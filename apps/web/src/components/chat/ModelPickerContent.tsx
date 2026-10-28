@@ -205,7 +205,7 @@ function modelJumpLabelsByKey(
 
 function ModelPickerProviderNotices({
   setupEntries,
-  updateRequiredNotices,
+  modelNotices,
   emptyLabel,
   onRequestClose,
   onOpenProviderSetup,
@@ -251,7 +251,7 @@ function ModelPickerProviderNotices({
       )}
       {updateRequiredNotices.map(({ instanceId, notice, canUpdateInSettings }) => (
         <p
-          key={instanceId}
+          key={key}
           className="shrink-0 border-t border-border/70 px-3 py-2 text-xs leading-snug text-muted-foreground"
         >
           {notice}
@@ -824,7 +824,8 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         )
       : [];
 
-  const updateRequiredNotices = instanceEntries.flatMap((entry) => {
+  // Models a provider never offers. A search can span instances; then each line names its own.
+  const noticesByEntry = instanceEntries.flatMap((entry) => {
     const shown = isSearching
       ? matchesLockedProvider(entry)
       : entry.instanceId === selectedEntry?.instanceId;
@@ -841,6 +842,13 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
         ]
       : [];
   });
+  const modelNotices = noticesByEntry.flatMap(({ entry, notices }) =>
+    notices.map(({ kind, text }) => ({
+      key: `${kind}:${entry.instanceId}`,
+      notice: noticesByEntry.length > 1 ? `${entry.displayName}: ${text}` : text,
+      opensProviderSettings: kind === "update",
+    })),
+  );
 
   const modelJumpModelKeys = visibleModels
     .filter((model) => !getModelDisabledReason?.(model.instanceId, model.slug))
@@ -1244,7 +1252,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
             />
             <ModelPickerProviderNotices
               setupEntries={providerSetupEntries}
-              updateRequiredNotices={updateRequiredNotices}
+              modelNotices={modelNotices}
               emptyLabel={
                 selectedInstanceId === "favorites" && !isSearching
                   ? gt`No favorites yet`

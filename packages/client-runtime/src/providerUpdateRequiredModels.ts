@@ -113,3 +113,19 @@ export function formatProviderUpdateRequiredNotice(
     )}`,
   );
 }
+
+/** Explains models the account's organization turned off, which pickers never list. */
+export function formatProviderRestrictedModelsNotice(
+  provider: Pick<ServerProvider, "restrictedModels">,
+  searchQuery = "",
+): string | null {
+  const query = searchQuery.trim().toLocaleLowerCase();
+  const models = (provider.restrictedModels ?? []).filter(
+    (model) =>
+      query.length === 0 ||
+      model.name.toLocaleLowerCase().includes(query) ||
+      model.slug.toLocaleLowerCase().includes(query),
+  );
+  if (models.length === 0) return null;
+  return `Your organization has turned off ${formatModelList(models.map((model) => model.name))}.`;
+}

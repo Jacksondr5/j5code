@@ -59,7 +59,8 @@ export type ModelOption = {
   readonly providerSubProviders?: T3ServerConfig["providers"][number]["subProviders"];
 };
 
-type ProviderUpdateRequired = Pick<
+/** The provider fields naming models it never offers, which pickers explain instead. */
+type ProviderWithheldModels = Pick<
   T3ServerConfig["providers"][number],
   "driver" | "updateRequiredModels" | "versionAdvisory"
 >;
@@ -222,7 +223,10 @@ export function isModelSelectionUnavailable(
   const provider = config.providers.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
-  if (isDisabledForProject(config, provider, selection.instanceId, projectId)) {
+  if (
+    isDisabledForProject(config, provider, selection.instanceId, projectId) ||
+    isRestrictedModel(provider, selection.model)
+  ) {
     return true;
   }
   const driver =
@@ -296,7 +300,8 @@ export function resolveSelectableModelSelection(
   return provider &&
     isProviderEnabledForProject(config, provider, projectId) &&
     provider.installed &&
-    provider.auth.status !== "unauthenticated"
+    provider.auth.status !== "unauthenticated" &&
+    !isRestrictedModel(provider, selection.model)
     ? selection
     : null;
 }

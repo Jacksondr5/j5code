@@ -303,8 +303,13 @@ const mergeProviderModels = (
       !updateRequiredSlugs.has(model.slug) &&
       !unavailableSubProviders.has(model.subProvider ?? ""),
   );
+  const entitledNextModels = nextModels.filter((model) => !restrictedSlugs.has(model.slug));
 
-  if (shouldRetainMissingModels && nextModels.length === 0 && retainablePreviousModels.length > 0) {
+  if (
+    shouldRetainMissingModels &&
+    entitledNextModels.length === 0 &&
+    retainablePreviousModels.length > 0
+  ) {
     return retainablePreviousModels;
   }
 
@@ -335,7 +340,7 @@ const mergeProviderModels = (
         : {}),
     };
   });
-  const nextSlugs = new Set(nextModels.map((model) => model.slug));
+  const nextSlugs = new Set(entitledNextModels.map((model) => model.slug));
   return shouldRetainMissingModels
     ? [...mergedModels, ...retainablePreviousModels.filter((model) => !nextSlugs.has(model.slug))]
     : mergedModels;
@@ -413,7 +418,7 @@ export const mergeProviderSnapshot = (
           ...nextWorkspaceSnapshots,
         ].slice(-MAX_WORKSPACE_SNAPSHOTS_PER_PROVIDER);
   return {
-    ...(savedAccount?.status === "ready" ? nextWithoutMessage : nextProvider),
+    ...(savedAccount?.status === "ready" ? nextWithoutMessage : next),
     ...savedAccount,
     models,
     ...(retainsReadyCatalog(

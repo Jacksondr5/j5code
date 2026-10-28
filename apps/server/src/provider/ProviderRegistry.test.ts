@@ -51,6 +51,7 @@ import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import * as ModelManifest from "./ModelManifest.ts";
 import { applyProviderCompatibility } from "./providerCompatibility.ts";
+import { hydrateCachedProvider } from "./providerStatusCache.ts";
 import * as ResetCreditCoordinator from "./resetCreditCoordinator.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -3411,6 +3412,96 @@ it.layer(
           }),
         ),
       ),
+    );
+    const fableTurnedOff = new Set(["claude-fable-5-1", "claude-fable-5"]);
+    const claudeVersion = (version: string) =>
+      layerMockSpawner((args) => {
+        const joined = args.join(" ");
+        if (joined === "--version")
+          return { stdout: `${version} (Claude Code)\n`, stderr: "", code: 0 };
+        throw new Error(`Unexpected args: ${joined}`);
+      });
+
+    it.effect.each(["firstParty", "gateway"])(
+      "leaves out and names the models the organization turned off on %s",
+      (apiProvider) =>
+        Effect.gen(function* () {
+          const status = yield* checkClaudeProviderStatus(
+            { ...defaultClaudeSettings, customModels: ["claude-fable-5-1", "claude-via-proxy"] },
+            claudeCapabilities({ apiProvider, restrictedModels: fableTurnedOff }),
+          );
+          const slugs = status.models.map((model) => model.slug);
+          assert.notInclude(slugs, "claude-fable-5-1");
+          assert.notInclude(slugs, "claude-fable-5");
+          assert.include(slugs, "claude-opus-5-5");
+          assert.include(slugs, "claude-via-proxy");
+          assert.deepStrictEqual(status.restrictedModels, [
+            { slug: "claude-fable-5-1", name: "Claude Fable 5.1" },
+            { slug: "claude-fable-5", name: "Claude Fable 5" },
+          ]);
+          assert.strictEqual(
+            status.message,
+            "Your organization has turned off Claude Fable 5.1 and Claude Fable 5.",
+          );
+        }).pipe(Effect.provide(claudeVersion("2.1.293"))),
+    );
+
+    it.effect.each([
+      { backend: "Bedrock", apiProvider: "bedrock" },
+      { backend: "Vertex", apiProvider: "vertex" },
+      { backend: "Foundry", apiProvider: "foundry" },
+      { backend: "a backend the CLI does not report", apiProvider: undefined },
+    ])("keeps every model on $backend", ({ apiProvider }) =>
+      Effect.gen(function* () {
+        const status = yield* checkClaudeProviderStatus(
+          defaultClaudeSettings,
+          claudeCapabilities({ apiProvider, restrictedModels: fableTurnedOff }),
+        );
+        assert.include(
+          status.models.map((model) => model.slug),
+          "claude-fable-5-1",
+        );
+        assert.strictEqual(status.restrictedModels, undefined);
+        assert.strictEqual(status.message, undefined);
+      }).pipe(Effect.provide(claudeVersion("2.1.293"))),
+    );
+
+    it.effect("withholds a turned-off custom model, whatever release date it carries", () =>
+      Effect.gen(function* () {
+        const status = yield* checkClaudeProviderStatus(
+          {
+            ...defaultClaudeSettings,
+            customModels: ["claude-opus-4-1-20250805", "claude-via-proxy"],
+          },
+          claudeCapabilities({
+            apiProvider: "firstParty",
+            restrictedModels: new Set(["claude-opus-4-1"]),
+          }),
+        );
+        const slugs = status.models.map((model) => model.slug);
+        assert.notInclude(slugs, "claude-opus-4-1-20250805");
+        assert.include(slugs, "claude-via-proxy");
+        assert.deepStrictEqual(
+          status.restrictedModels?.map((model) => model.slug),
+          ["claude-opus-4-1-20250805"],
+        );
+      }).pipe(Effect.provide(claudeVersion("2.1.293"))),
+    );
+
+    it.effect("does not ask for a CLI update to unlock a model the organization turned off", () =>
+      Effect.gen(function* () {
+        const status = yield* checkClaudeProviderStatus(
+          defaultClaudeSettings,
+          claudeCapabilities({ apiProvider: "firstParty", restrictedModels: fableTurnedOff }),
+        );
+        const gated = (status.updateRequiredModels ?? []).map((model) => model.slug);
+        assert.notInclude(gated, "claude-fable-5-1");
+        assert.include(gated, "claude-opus-5-5");
+        assert.strictEqual(
+          status.message,
+          "Claude Code v2.1.250 is too old for Claude Opus 5.5. Upgrade to v2.1.280 or newer to access it. Your organization has turned off Claude Fable 5.1 and Claude Fable 5.",
+        );
+      }).pipe(Effect.provide(claudeVersion("2.1.250"))),
     );
   });
 });
