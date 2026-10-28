@@ -575,6 +575,7 @@ function computeModelOptions(
         provider?.updateRequiredModels?.some((gated) => gated.slug === slug)
           ? { isUnavailable: true }
           : {}),
+        ...(withheldModels ? { providerWithheldModels: withheldModels } : {}),
         capabilities: model?.capabilities ?? null,
         selection: fallbackModelSelection,
       });
