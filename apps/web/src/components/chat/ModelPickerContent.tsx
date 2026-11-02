@@ -845,7 +845,7 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
   const modelNotices = noticesByEntry.flatMap(({ entry, notices }) =>
     notices.map(({ kind, text }) => ({
       key: `${kind}:${entry.instanceId}`,
-      notice: noticesByEntry.length > 1 ? `${entry.displayName}: ${text}` : text,
+      notice: isSearching ? `${entry.displayName}: ${text}` : text,
       opensProviderSettings: kind === "update",
     })),
   );
