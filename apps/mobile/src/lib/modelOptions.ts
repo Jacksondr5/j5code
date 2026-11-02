@@ -405,16 +405,6 @@ function computeModelOptions(
   includeHidden: boolean,
 ): ReadonlyArray<ModelOption> {
   const options = new Map<string, ModelOption>();
-  const lockedProvider = config?.providers.find(
-    (provider) => provider.instanceId === providerInstanceId,
-  );
-  const matchesLockedProvider = (provider: T3ServerConfig["providers"][number]) => {
-    if (providerInstanceId === undefined || provider.instanceId === providerInstanceId) return true;
-    if (!lockedProvider || provider.driver !== lockedProvider.driver) return false;
-    const groupKey = lockedProvider.continuation?.groupKey;
-    if (groupKey) return provider.continuation?.groupKey === groupKey;
-    return provider.driver !== "antigravity";
-  };
   const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
     const configValue = config?.settings?.providerInstances[instanceId]?.config;
     if (configValue === null || typeof configValue !== "object") return undefined;
@@ -459,7 +449,7 @@ function computeModelOptions(
 
   for (const provider of config?.providers ?? []) {
     if (
-      !matchesLockedProvider(provider) ||
+      !matchesLockedProvider(config, provider, providerInstanceId) ||
       isDriverDisallowed(config, provider.driver) ||
       !isProviderEnabledForProject(config, provider, projectId) ||
       !provider.installed ||
@@ -585,7 +575,12 @@ function computeModelOptions(
   return [...options.values()];
 }
 
-export function groupByProvider(options: ReadonlyArray<ModelOption>): ReadonlyArray<ProviderGroup> {
+export function groupByProvider(
+  options: ReadonlyArray<ModelOption>,
+  config?: T3ServerConfig | null,
+  projectId: ProjectId | null = null,
+  providerInstanceId?: ModelSelection["instanceId"],
+): ReadonlyArray<ProviderGroup> {
   const groups = new Map<
     string,
     {
@@ -609,6 +604,26 @@ export function groupByProvider(options: ReadonlyArray<ModelOption>): ReadonlyAr
         subProviders: option.providerSubProviders,
       });
     }
+  }
+
+  for (const provider of config?.providers ?? []) {
+    const withheldModels = providerWithheldModels(provider);
+    if (
+      !withheldModels ||
+      groups.has(provider.instanceId) ||
+      !matchesLockedProvider(config, provider, providerInstanceId) ||
+      isDriverDisallowed(config, provider.driver) ||
+      !isProviderEnabledForProject(config, provider, projectId) ||
+      !provider.installed ||
+      provider.auth.status === "unauthenticated" ||
+      (provider.driver === "antigravity" && provider.availability === "unavailable")
+    )
+      continue;
+    groups.set(provider.instanceId, {
+      providerLabel: providerDisplayLabel(provider),
+      models: [],
+      withheldModels,
+    });
   }
 
   return [...groups.entries()].map(([providerKey, group]) => ({

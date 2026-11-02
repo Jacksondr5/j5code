@@ -388,6 +388,9 @@ function ThreadSettingsSessionProvider(
             props.projectId,
             true,
           ),
+          config,
+          props.projectId,
+          props.lockedProviderInstanceId,
         )
       : props.providerGroups;
   const legacyFavorites = AsyncResult.isSuccess(preferences)
@@ -1627,7 +1630,12 @@ export function ExistingThreadSettingsRouteScreen({
       cwd={selectedThreadCwd}
       providerInstanceId={modelSelection.instanceId}
       {...(lockedProviderInstanceId ? { lockedProviderInstanceId } : {})}
-      providerGroups={groupByProvider(modelOptions)}
+      providerGroups={groupByProvider(
+        modelOptions,
+        serverConfig,
+        selectedThread.projectId,
+        lockedProviderInstanceId,
+      )}
       selectedModel={modelSelection}
       prompt={prompt}
       onPromptChange={(text) => setComposerDraftText(draftKey, text)}
