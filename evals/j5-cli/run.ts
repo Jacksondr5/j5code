@@ -21,6 +21,8 @@ import * as Scope from "effect/Scope";
 
 import {
   gradeSample,
+  pastedText,
+  worldFilePaths,
   type McpToolUseCase,
   type SampleRun,
   withDevices,
@@ -194,7 +196,9 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
       await Effect.runPromise(Scope.close(deviceScope, Exit.void));
     }
     const durationMs = Date.now() - startedAt;
-    const checks = run ? gradeSample(testCase.expect, run) : [];
+    const checks = run
+      ? gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase))
+      : [];
     const pass = run !== undefined && checks.every((check) => check.pass);
     const row: Row = {
       id: testCase.id,
