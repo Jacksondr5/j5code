@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  desktopAppScheme,
-  serverBaseFromHost,
-  signInHost,
-  signInOutcomeOf,
-  signInUrl,
-} from "./signIn.logic";
+import { serverBaseFromHost, signInHost, signInOutcomeOf, signInUrl } from "./signIn.ts";
 
 describe("sign-in on the pairing page", () => {
   it("names the J5 Connect only when the server offers sign-in", () => {
@@ -34,13 +28,7 @@ describe("sign-in on the pairing page", () => {
   });
 });
 
-describe("sign-in from the desktop app", () => {
-  it("knows its own scheme only inside the desktop app", () => {
-    expect(desktopAppScheme("j5code:")).toBe("j5code");
-    expect(desktopAppScheme("j5code-dev:")).toBe("j5code-dev");
-    expect(desktopAppScheme("https:")).toBeNull();
-  });
-
+describe("sign-in from an app, at an address a person typed", () => {
   it("turns a typed host into a server address", () => {
     expect(serverBaseFromHost("j5.example.test")).toBe("https://j5.example.test");
     expect(serverBaseFromHost("192.0.2.4:3773")).toBe("http://192.0.2.4:3773");

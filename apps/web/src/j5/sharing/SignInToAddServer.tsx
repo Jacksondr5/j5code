@@ -3,7 +3,9 @@ import { LogInIcon } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { toastManager } from "../../components/ui/toast";
 import { ensureLocalApi } from "../../localApi";
-import { desktopAppScheme, serverBaseFromHost, signInUrl } from "./signIn.logic";
+import { serverBaseFromHost, signInUrl } from "@t3tools/client-runtime/j5/sign-in";
+
+import { desktopAppScheme } from "./signIn.logic";
 
 /**
  * In the desktop app's Add environment dialog: sign in at the server typed in, through the system

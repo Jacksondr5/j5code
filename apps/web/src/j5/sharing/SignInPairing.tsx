@@ -1,3 +1,4 @@
+import { signInHost, signInOutcomeOf, signInUrl } from "@t3tools/client-runtime/j5/sign-in";
 import { J5_IDENTITY_DESCRIBE_PATH } from "@t3tools/contracts/j5";
 import { LogInIcon } from "lucide-react";
 import { type ComponentProps, useEffect, useState } from "react";
@@ -10,7 +11,7 @@ import { Button } from "../../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../../components/ui/standalone-page";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 import { DESCRIBE_TIMEOUT_MS } from "./joinPage.logic";
-import { SIGN_IN_OUTCOME_WORDS, signInHost, signInOutcomeOf, signInUrl } from "./signIn.logic";
+import { SIGN_IN_OUTCOME_WORDS } from "./signIn.logic";
 
 async function describeSignIn(): Promise<string | null> {
   try {
