@@ -13,7 +13,7 @@ export { needsArchiveWarning } from "@t3tools/client-runtime/j5/archive-flow";
 export interface ArchiveWarningConfirmation {
   readonly message: string;
   readonly content: ReactNode;
-  readonly confirmLabel: "Archive" | "Archive anyway";
+  readonly confirmLabel: string;
 }
 
 const toConfirmation = (warning: Shared.ArchiveWarning): ArchiveWarningConfirmation => ({
@@ -28,7 +28,7 @@ const toConfirmation = (warning: Shared.ArchiveWarning): ArchiveWarningConfirmat
 export const formatArchiveWarning = (input: {
   readonly threadTitle: string;
   readonly preflight: ArchivePreflight;
-}): ArchiveWarningConfirmation => toConfirmation(Shared.buildArchiveWarning(input));
+}): ArchiveWarningConfirmation => toConfirmation(Shared.buildArchiveWarning(input, m));
 
 export function archiveWithPreflight<Result>(input: {
   readonly threadRef: ScopedThreadRef;
@@ -45,10 +45,10 @@ export function archiveWithPreflight<Result>(input: {
       toastManager.add({
         type: "warning",
         title: m(
-          msg("{threadTitle} is seat {seat} of Crew {crewName}", {
-            threadTitle: input.threadTitle,
+          msg("{thread} is seat {seat} of Crew {crew}", {
+            thread: input.threadTitle,
             seat: crewSeat.seat,
-            crewName: crewSeat.crewName,
+            crew: crewSeat.crewName,
           }),
         ),
         description: m(
@@ -60,5 +60,6 @@ export function archiveWithPreflight<Result>(input: {
     confirm: (warning) => input.confirm(toConfirmation(warning)),
     ...(input.confirmCleanArchive ? { confirmCleanArchive: input.confirmCleanArchive } : {}),
     archive: input.archive,
+    resolve: m,
   });
 }

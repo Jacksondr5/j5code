@@ -1,5 +1,7 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { SpawnedChild, SpawnedChildrenEntry } from "@t3tools/contracts/j5";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import { scopedThreadKey, scopeThreadRef } from "../environment/scoped.ts";
 import type { SubagentPillSegment, ThreadTurnSubagents } from "../state/threadSubagents.ts";
@@ -194,13 +196,28 @@ export const j5AgentsPillSegment = (
   turn: ThreadTurnSubagents | null,
   upstream: SubagentPillSegment | null,
   children: { readonly running: number; readonly total: number },
+  resolve: MFunctionType = mFallback,
 ): SubagentPillSegment | null => {
   if (children.total === 0) return upstream;
   // The sheet lists every subagent of the turn, even one upstream's pill no longer counts.
   const live = (turn?.liveCount ?? 0) + children.running;
   const total = (turn?.subagents.length ?? 0) + children.total;
   if (live > 0)
-    return { label: `${live}/${total}`, accessibilityLabel: `${live} of ${total} agents working` };
-  const agents = `${total} ${total === 1 ? "agent" : "agents"}`;
-  return { label: agents, accessibilityLabel: `${agents}, none working` };
+    return {
+      label: `${live}/${total}`,
+      accessibilityLabel: resolve(msg("{live} of {total} agents working", { live, total })),
+    };
+  return {
+    label: resolve(
+      msg("{count, plural, one {{count} agent} other {{count} agents}}", { count: total }),
+    ),
+    accessibilityLabel: resolve(
+      msg(
+        "{count, plural, one {{count} agent, none working} other {{count} agents, none working}}",
+        {
+          count: total,
+        },
+      ),
+    ),
+  };
 };

@@ -3,6 +3,9 @@
  * the parser does not understand stays raw. It reads every field, including ones the timeline no
  * longer draws, since the strict parse keeps an unreadable block raw and the approval summary reads them.
  */
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
+
 export interface CrewNoticeMessage {
   readonly role: string;
   readonly text: string;
@@ -218,7 +221,10 @@ const CONTEXT_OPEN = "<j5_crew_delivery_context>\n";
 const CONTEXT_CLOSE = "\n</j5_crew_delivery_context>";
 const ROSTER_CHANGED_OPEN = "<j5_crew_roster_changed>";
 
-export const presentCrewContext = (message: CrewNoticeMessage): CrewContextNotice | null => {
+export const presentCrewContext = (
+  message: CrewNoticeMessage,
+  resolve: MFunctionType = mFallback,
+): CrewContextNotice | null => {
   if (message.role !== "user" || message.createdBy !== "system") return null;
   const { text } = message;
   if (!text.startsWith(CONTEXT_OPEN) || !text.endsWith(CONTEXT_CLOSE)) return null;
@@ -227,8 +233,12 @@ export const presentCrewContext = (message: CrewNoticeMessage): CrewContextNotic
     .replaceAll("<\\/j5_crew_delivery_context>", "</j5_crew_delivery_context>");
   if (body.trim() === "") return null;
   return body.startsWith(ROSTER_CHANGED_OPEN)
-    ? { kind: "roster-changed", title: "Roster changed", text: body }
-    : { kind: "introduction", title: "Introduction", text: body };
+    ? { kind: "roster-changed", title: resolve(msg("Roster changed")), text: body }
+    : {
+        kind: "introduction",
+        title: resolve(msg("Introduction", { $context: "a Crew member's introduction notice" })),
+        text: body,
+      };
 };
 
 /** Null for anything that is not a Crew notice; the ordinary renderer then owns the message. */
@@ -254,6 +264,8 @@ export interface CrewNoticeLine {
   /** Null when the seat's thread was never created: the line names it and doesn't link. */
   readonly threadId: string | null;
   readonly reason: string;
+  /** The line as one sentence: the Crew when named, the seat, and the reason. */
+  readonly summary: string;
   /** The error or fact behind the reason, for the line to open to. */
   readonly detail: string | null;
   readonly tone: "bad" | "warn";
@@ -264,7 +276,10 @@ export interface CrewNoticeLine {
  * that didn't end clean. A seat that started or finished cleanly has no line; its row on the Fleet
  * page and the Captain's expander says so.
  */
-export const crewNoticeLines = (notice: CrewNoticePresentation): ReadonlyArray<CrewNoticeLine> => {
+export const crewNoticeLines = (
+  notice: CrewNoticePresentation,
+  resolve: MFunctionType = mFallback,
+): ReadonlyArray<CrewNoticeLine> => {
   if (notice.kind === "gate") {
     if (notice.decision !== "approved") return [];
     const threadOf = (seat: string) =>
@@ -274,7 +289,8 @@ export const crewNoticeLines = (notice: CrewNoticePresentation): ReadonlyArray<C
         seat: failure.seat,
         crewName: null,
         threadId: threadOf(failure.seat),
-        reason: "couldn't start",
+        reason: resolve(msg("couldn't start", { $context: "a Crew seat" })),
+        summary: resolve(msg("{seat} couldn't start", { seat: failure.seat })),
         detail: failure.detail,
         tone: "bad" as const,
       })),
@@ -282,7 +298,8 @@ export const crewNoticeLines = (notice: CrewNoticePresentation): ReadonlyArray<C
         seat: seat.seat,
         crewName: null,
         threadId: null,
-        reason: "was never created",
+        reason: resolve(msg("was never created", { $context: "a Crew seat" })),
+        summary: resolve(msg("{seat} was never created", { seat: seat.seat })),
         detail: seat.detail,
         tone: "bad" as const,
       })),
@@ -290,7 +307,8 @@ export const crewNoticeLines = (notice: CrewNoticePresentation): ReadonlyArray<C
         seat,
         crewName: null,
         threadId: threadOf(seat),
-        reason: "hasn't confirmed it started",
+        reason: resolve(msg("hasn't confirmed it started", { $context: "a Crew seat" })),
+        summary: resolve(msg("{seat} hasn't confirmed it started", { seat })),
         detail: null,
         tone: "warn" as const,
       })),
@@ -301,16 +319,31 @@ export const crewNoticeLines = (notice: CrewNoticePresentation): ReadonlyArray<C
   return notice.seats.flatMap((seat): ReadonlyArray<CrewNoticeLine> => {
     const crewName = severalCrews ? seat.crewName : null;
     if (seat.runStatus === "completed") return [];
-    const ended =
-      seat.runStatus === "failed" || seat.runStatus === "errored"
-        ? "run failed"
-        : `run ${seat.runStatus}`;
+    const failed = seat.runStatus === "failed" || seat.runStatus === "errored";
+    const ended = failed
+      ? resolve(msg("run failed", { $context: "a Crew seat's run" }))
+      : resolve(msg("run {status}", { status: seat.runStatus }));
+    const summary =
+      crewName === null
+        ? failed
+          ? resolve(msg("{seat} run failed", { seat: seat.seat }))
+          : resolve(msg("{seat} run {status}", { seat: seat.seat, status: seat.runStatus }))
+        : failed
+          ? resolve(msg("{crew} {seat} run failed", { crew: crewName, seat: seat.seat }))
+          : resolve(
+              msg("{crew} {seat} run {status}", {
+                crew: crewName,
+                seat: seat.seat,
+                status: seat.runStatus,
+              }),
+            );
     return [
       {
         seat: seat.seat,
         crewName,
         threadId: seat.threadId,
         reason: ended,
+        summary,
         detail: seat.failure,
         tone: "bad",
       },
@@ -322,31 +355,77 @@ export const crewNoticeLines = (notice: CrewNoticePresentation): ReadonlyArray<C
  * The stored launch report records the approved members, including ones never created. The
  * approver is named when the notice carries one, which only a shared conversation's does.
  */
-export const crewApprovalSummary = (notice: CrewNoticePresentation): string | null => {
+export const crewApprovalSummary = (
+  notice: CrewNoticePresentation,
+  resolve: MFunctionType = mFallback,
+): string | null => {
   if (notice.kind !== "gate" || notice.decision !== "approved" || notice.requestKind !== "roster")
     return null;
   const count = notice.roster.length + notice.notCreated.length;
-  const by = notice.decidedBy ? ` · by ${notice.decidedBy}` : "";
-  return `Crew approved · ${count} ${count === 1 ? "member" : "members"}${by}`;
+  return notice.decidedBy
+    ? resolve(
+        msg(
+          "{count, plural, one {Crew approved · {count} member · by {person}} other {Crew approved · {count} members · by {person}}}",
+          { count, person: notice.decidedBy },
+        ),
+      )
+    : resolve(
+        msg(
+          "{count, plural, one {Crew approved · {count} member} other {Crew approved · {count} members}}",
+          { count },
+        ),
+      );
 };
 
 /** A declined request's one line. */
-export const crewDeclinedSummary = (notice: Extract<CrewNoticePresentation, { kind: "gate" }>) =>
-  `Crew ${notice.crewName === null ? "" : `${notice.crewName} `}· ${notice.requestKind === "roster" ? "roster" : "seat"} declined${notice.decidedBy === null ? "" : ` by ${notice.decidedBy}`}`;
+export const crewDeclinedSummary = (
+  notice: Extract<CrewNoticePresentation, { kind: "gate" }>,
+  resolve: MFunctionType = mFallback,
+) => {
+  const roster = notice.requestKind === "roster";
+  const crew = notice.crewName;
+  const person = notice.decidedBy;
+  if (crew === null) {
+    if (person === null)
+      return roster ? resolve(msg("Crew · roster declined")) : resolve(msg("Crew · seat declined"));
+    return roster
+      ? resolve(msg("Crew · roster declined by {person}", { person }))
+      : resolve(msg("Crew · seat declined by {person}", { person }));
+  }
+  if (person === null)
+    return roster
+      ? resolve(msg("Crew {crew} · roster declined", { crew }))
+      : resolve(msg("Crew {crew} · seat declined", { crew }));
+  return roster
+    ? resolve(msg("Crew {crew} · roster declined by {person}", { crew, person }))
+    : resolve(msg("Crew {crew} · seat declined by {person}", { crew, person }));
+};
 
 /** A declined request's detail; a custom seat has no agent id, so it is named alone. */
-export const crewDeclinedDetail = (notice: Extract<CrewNoticePresentation, { kind: "gate" }>) => {
+export const crewDeclinedDetail = (
+  notice: Extract<CrewNoticePresentation, { kind: "gate" }>,
+  resolve: MFunctionType = mFallback,
+) => {
   const requested = notice.requestedSeats
     .map(({ seat, agentId }) => (agentId === "" ? seat : `${seat} (${agentId})`))
     .join(", ");
-  return `${requested === "" ? "" : `Requested: ${requested}\n\n`}The Captain can revise the request and propose again.`;
+  return requested === ""
+    ? resolve(msg("The Captain can revise the request and propose again."))
+    : resolve(
+        msg("Requested: {seats}\n\nThe Captain can revise the request and propose again.", {
+          seats: requested,
+        }),
+      );
 };
 
 /** The notice's own line, beside the lines of the seats in it; null when it has none. */
-export const crewNoticeSummary = (notice: CrewNoticePresentation): string | null =>
+export const crewNoticeSummary = (
+  notice: CrewNoticePresentation,
+  resolve: MFunctionType = mFallback,
+): string | null =>
   notice.kind === "gate" && notice.decision === "declined"
-    ? crewDeclinedSummary(notice)
-    : crewApprovalSummary(notice);
+    ? crewDeclinedSummary(notice, resolve)
+    : crewApprovalSummary(notice, resolve);
 
 /** Completed finishes and successful additions take no row in the timeline. */
 export const isHiddenCrewNotice = (message: CrewNoticeMessage): boolean => {

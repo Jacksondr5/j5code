@@ -46,12 +46,13 @@ export function ThreadSearchMatchExcerpt(props: {
     readonly author?: ThreadSearchAuthor | undefined;
   };
 }) {
+  const messages = useMessages();
   const isUser = props.match.source === "user";
   return (
     <span className="truncate text-xs text-muted-foreground/85">
       <span className={isUser ? "text-info-foreground" : "text-success-foreground"}>
         {/* J5: another person's message is named, not "You" (FORK.md case 94). */}
-        {threadSearchMatchLabel(props.match)}:
+        {threadSearchMatchLabel(props.match, messages)}:
       </span>{" "}
       <HighlightedSearchText
         text={props.match.snippet}
