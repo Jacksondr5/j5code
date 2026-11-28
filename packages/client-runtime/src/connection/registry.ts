@@ -586,6 +586,7 @@ export const make = Effect.gen(function* () {
         // J5 (case 125): a replaced credential's cache is cleared before the new one is stored.
         if (previous !== undefined && (yield* replacesCredential(credentials, registration))) {
           yield* forgetReplacedCredential(cache, environmentId, closeServiceScope(environmentId));
+          yield* ownedDataCleanup.clear(environmentId);
         }
         let entry = registered;
         if (previous !== undefined) {
