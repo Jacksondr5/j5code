@@ -135,7 +135,7 @@ export function AdjudicationDock(props: {
   const pending = sends.isPending(answerKey);
   const error = sends.errorOf(answerKey);
   const urgency = urgencyBadge[shown.urgency];
-  const openFor = formatElapsedDurationLabel(shown.openedAt);
+  const openFor = formatElapsedDurationLabel(shown.openedAt, undefined, messages);
   const threadRef = threadId == null ? undefined : scopeThreadRef(environmentId, threadId);
 
   const readiness = attachments.ready(answerKey, environmentId, intake.preparing);

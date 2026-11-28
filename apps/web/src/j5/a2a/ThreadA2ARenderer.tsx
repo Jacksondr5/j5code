@@ -9,11 +9,10 @@ import {
   resolveJ5UserMessagePresentation,
   type J5NoticeKind,
   type J5PromptKind,
-  type J5UserMessagePresentation,
 } from "@t3tools/client-runtime/j5/user-message";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import {
   BellIcon,
   BotIcon,
@@ -32,6 +31,7 @@ import { TimelineRowCtx } from "../../components/chat/timelineRowContext";
 import { Badge } from "../../components/ui/badge";
 import { useQuietThreadShell } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { m, type MessageResolver } from "~/i18n/messages";
 import type { ResolvedUserMessageContext } from "~/lib/composerContextRecords";
 import type { ChatMessage } from "~/types";
 import { renderCrewNotice } from "../crew/CrewNoticeRenderer";
@@ -73,13 +73,15 @@ const NOTICE_ICONS: Partial<Record<J5NoticeKind, LucideIcon>> = {
 };
 
 function J5PlatformNotice(props: {
-  readonly notice: Extract<J5UserMessagePresentation, { group: "notice" }>;
+  readonly message: ChatMessage;
   readonly timestampLabel: string | undefined;
 }) {
   const { participantLabels } = use(TimelineRowCtx);
-  const { notice } = props;
+  const messages = useMessages();
+  const notice = presentJ5UserMessage(props.message, { resolve: messages });
+  if (notice?.group !== "notice") return null;
   const named = (text: string) =>
-    nameJ5NoticeParticipants(text, notice.participantIds, participantLabels);
+    nameJ5NoticeParticipants(text, notice.participantIds, participantLabels, messages);
   return (
     <J5NoticeLine
       kind={notice.kind}
@@ -105,7 +107,7 @@ export function renderThreadA2ADelivery(props: ThreadA2ADeliveryCompositionInput
   if (sharedNote !== null) return sharedNote;
   const presentation = presentJ5UserMessage(props.message);
   if (presentation?.group !== "notice" || presentation.summary === null) return null;
-  return <J5PlatformNotice notice={presentation} timestampLabel={props.timestampLabel} />;
+  return <J5PlatformNotice message={props.message} timestampLabel={props.timestampLabel} />;
 }
 
 const PROMPT_ICONS: Record<Exclude<J5PromptKind, "automation">, LucideIcon> = {
@@ -117,8 +119,8 @@ const PROMPT_ICONS: Record<Exclude<J5PromptKind, "automation">, LucideIcon> = {
  * What upstream's Automation row shows for J5's other platform prompts (group 5). Null for anything
  * else, an automation run included: that row reads its own.
  */
-export function j5PromptRow(message: ChatMessage) {
-  const j5 = presentJ5UserMessage(message);
+export function j5PromptRow(message: ChatMessage, resolve: MessageResolver = m) {
+  const j5 = presentJ5UserMessage(message, { resolve });
   if (j5?.group !== "prompt" || j5.kind === "automation") return null;
   return {
     text: j5.text,
@@ -141,9 +143,11 @@ export function literalUserMessageContext(text: string): ResolvedUserMessageCont
  */
 export function useJ5UserMessagePresentation(message: ChatMessage) {
   const ctx = use(TimelineRowCtx);
+  const resolve = useMessages();
   const access = useConnectionAccess(ctx.activeThreadEnvironmentId);
   const presentation = resolveJ5UserMessagePresentation(message, {
     viewerParticipantId: access?.kind === "person" ? access.personId : null,
+    resolve,
   });
   const j5 = presentation.j5;
   const senderThreadRef = j5SenderThreadRef({
@@ -160,6 +164,7 @@ export function useJ5UserMessagePresentation(message: ChatMessage) {
     participantLabels: ctx.participantLabels,
     // A linked environment's sender keeps the title it sent, as upstream's row does.
     senderThreadTitle: senderThread?.title || message.linkedSender?.title,
+    resolve,
   });
   const literalContext = j5?.unwrapped ? literalUserMessageContext(presentation.text) : null;
   return {

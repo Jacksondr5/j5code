@@ -27,6 +27,7 @@ function ArchiveWarningWorktreeList({
   readonly worktrees: ReadonlyArray<CrewArchiveWorktreeEstimate>;
   readonly heading: string;
 }) {
+  const messages = useMessages();
   if (worktrees.length === 0) return null;
   return (
     <div>
@@ -45,7 +46,7 @@ function ArchiveWarningWorktreeList({
             </Tooltip>
             {worktree.reason === null ? null : (
               <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                {worktreeReasonLabel[worktree.reason]}
+                {messages(worktreeReasonLabel[worktree.reason])}
               </span>
             )}
           </li>
@@ -93,10 +94,11 @@ export function ArchiveWarningWorktreeSection({
 
 /** The seats of one Crew with what ends for each; shared by the Captain's dialog and the Fleet page. */
 export function ArchiveWarningCrewSeats({ crew }: { readonly crew: ArchiveWarningCrew }) {
+  const messages = useMessages();
   return (
     <ul className="mt-1 space-y-1">
       {crew.seats.map((seat) => {
-        const consequences = archiveWarningSeatConsequences(seat);
+        const consequences = archiveWarningSeatConsequences(seat, messages);
         return (
           <li key={seat.seat} className="flex items-baseline gap-2 text-sm">
             <span className="shrink-0 text-xs uppercase tracking-wide text-muted-foreground">
@@ -193,8 +195,9 @@ function ArchiveWarningRowView({ row }: { readonly row: ArchiveWarningRow }) {
 export function ArchiveWarningContent({ payload }: { readonly payload: ArchiveWarningPayload }) {
   const askCount = payload.openAsks.length;
   const crews = payload.crews?.state === "known" ? payload.crews.crews : [];
-  const askHeader = archiveWarningAskHeader(askCount);
   const gt = useGT();
+  const messages = useMessages();
+  const askHeader = archiveWarningAskHeader(askCount, messages);
   return (
     <div className="space-y-3 text-left">
       {payload.factsUnavailable ? (
@@ -271,7 +274,7 @@ export function ArchiveWarningContent({ payload }: { readonly payload: ArchiveWa
       ) : null}
       {payload.worktrees === undefined ? (
         <p className="border-t border-border/60 pt-3 text-muted-foreground">
-          {ARCHIVE_WARNING_WORKSPACE_NOTE}
+          {messages(ARCHIVE_WARNING_WORKSPACE_NOTE)}
         </p>
       ) : (
         <ArchiveWarningWorktreeSection worktrees={payload.worktrees} />

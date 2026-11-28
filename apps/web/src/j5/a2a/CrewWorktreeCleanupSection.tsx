@@ -13,6 +13,7 @@ import { useState } from "react";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
+import { m } from "../../i18n/messages";
 import { formatElapsedDurationLabel } from "../../timestampFormat";
 import { useLogicalProjects } from "../logicalProjects";
 import {
@@ -78,7 +79,7 @@ export function useWorktreeCleanupInbox() {
       setPinned((current) => new Map(current).set(key, { ...item, ...decidedItem }));
       notifyHumanInboxChanged(item.environmentId);
     } catch (cause) {
-      const failure = answerFailure(cause);
+      const failure = answerFailure(cause, m);
       setErrors((current) => ({ ...current, [key]: failure.message }));
       if (failure.alreadyAnswered) setPinned((current) => new Map(current).set(key, null));
     }
@@ -115,10 +116,11 @@ function ItemHeader({
   readonly showEnvironment: boolean;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const projectOf = useLogicalProjects();
   const needsAttention = cleanupNeedsAttention(item.entries);
   const since = item.status === "open" ? item.filedAt : item.decidedAt;
-  const age = since === null ? "" : formatElapsedDurationLabel(since);
+  const age = since === null ? "" : formatElapsedDurationLabel(since, undefined, messages);
   return (
     <summary className="flex cursor-pointer list-none items-start gap-3 px-1 py-4 outline-hidden marker:hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4 [&::-webkit-details-marker]:hidden">
       {item.status === "open" ? (
@@ -164,13 +166,13 @@ function ItemHeader({
                       age,
                       $context: "how long an Inbox item has been open; age is like '5m'",
                     })
-                  : answeredAgeLabel(age)}
+                  : answeredAgeLabel(age, messages)}
               </span>
             </>
           ) : null}
         </div>
         <h2 className="mt-1 break-words text-pretty text-base font-semibold leading-snug text-foreground">
-          {cleanupTitle(item)}
+          {cleanupTitle(item, messages)}
         </h2>
       </div>
       <ChevronRightIcon
@@ -192,6 +194,7 @@ function PendingRows({
   readonly selected: ReadonlySet<string>;
   readonly onToggle: (path: string) => void;
 }) {
+  const messages = useMessages();
   const [showAll, setShowAll] = useState(false);
   const { shown, hidden } = sliceCleanupRows(orderCleanupRows(item.entries), showAll);
   return (
@@ -218,7 +221,7 @@ function PendingRows({
                       rel="noreferrer"
                       target="_blank"
                     >
-                      {pullRequestLabel(entry.pullRequestUrl)}
+                      {pullRequestLabel(entry.pullRequestUrl, messages)}
                       <ArrowUpRightIcon aria-hidden className="size-3" />
                     </a>
                   )}
@@ -228,11 +231,11 @@ function PendingRows({
                 </span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">
                   <span className={entry.uncommittedFiles === 0 ? undefined : "text-foreground"}>
-                    {uncommittedFilesLabel(entry.uncommittedFiles)}
+                    {uncommittedFilesLabel(entry.uncommittedFiles, messages)}
                   </span>
                   {" · "}
                   <span className={entry.commitsAhead ? "text-foreground" : undefined}>
-                    {commitsAheadLabel(entry.commitsAhead)}
+                    {commitsAheadLabel(entry.commitsAhead, messages)}
                   </span>
                 </span>
               </span>
@@ -275,7 +278,7 @@ function OpenBody({
   );
   const canAnswer = item.sourceReady && mayAnswer;
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const buttons = cleanupButtons(selected, item.entries);
+  const buttons = cleanupButtons(selected, item.entries, messages);
   const hold = !canAnswer || pending;
   return (
     <div className="border-t border-border/50 px-1 pb-5 pt-4">
@@ -343,6 +346,7 @@ function ResultBody({
   readonly item: ScopedWorktreeCleanup;
   readonly error: string | undefined;
 }) {
+  const messages = useMessages();
   return (
     <div className="border-t border-border/50 px-1 pb-5 pt-4">
       {error === undefined ? null : (
@@ -350,8 +354,10 @@ function ResultBody({
           {error}
         </p>
       )}
-      <p className="mb-2.5 text-xs text-muted-foreground">{outcomeSummary(item.entries)}</p>
-      {groupCleanupOutcomes(item.entries).map((group) => (
+      <p className="mb-2.5 text-xs text-muted-foreground">
+        {outcomeSummary(item.entries, messages)}
+      </p>
+      {groupCleanupOutcomes(item.entries, messages).map((group) => (
         <div className="mb-2.5" key={group.outcome}>
           <div className="mb-0.5 flex items-center gap-1.5 text-xs font-medium">
             {groupIcon[group.outcome]}
@@ -359,7 +365,7 @@ function ResultBody({
           </div>
           <ul>
             {group.rows.map((entry) => {
-              const reason = outcomeReason(entry);
+              const reason = outcomeReason(entry, messages);
               return (
                 <li
                   className="flex min-w-0 items-start justify-between gap-3 border-t border-border/50 py-1.5 ps-5 text-sm"
@@ -441,8 +447,10 @@ export function DecidedCleanupRow({
   readonly item: ScopedWorktreeCleanup;
   readonly showEnvironment: boolean;
 }) {
+  const messages = useMessages();
   const projectOf = useLogicalProjects();
-  const age = item.decidedAt === null ? "" : formatElapsedDurationLabel(item.decidedAt);
+  const age =
+    item.decidedAt === null ? "" : formatElapsedDurationLabel(item.decidedAt, undefined, messages);
   return (
     <li className="flex min-w-0 items-start gap-3 py-3">
       {cleanupNeedsAttention(item.entries) ? (
@@ -451,13 +459,17 @@ export function DecidedCleanupRow({
         <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
       )}
       <div className="min-w-0 flex-1">
-        <p className="break-words text-sm font-medium text-foreground/80">{cleanupTitle(item)}</p>
+        <p className="break-words text-sm font-medium text-foreground/80">
+          {cleanupTitle(item, messages)}
+        </p>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           J5 · {projectOf(item.environmentId, item.projectId)?.displayName ?? item.projectId}
           {showEnvironment ? ` · ${item.environmentLabel}` : ""}
-          {` · ${answeredAgeLabel(age)}`}
+          {` · ${answeredAgeLabel(age, messages)}`}
         </p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{outcomeSummary(item.entries)}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {outcomeSummary(item.entries, messages)}
+        </p>
       </div>
     </li>
   );

@@ -7,7 +7,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import {
   useRef,
@@ -165,6 +165,7 @@ function SpawnedChildGroupRows(
 ) {
   const { group, isOpen } = props;
   const gt = useGT();
+  const messages = useMessages();
   const canOperate = useAtomValue(j5Environment.stopCrew.permissionAtom(props.environmentId));
   const stoppable = canOperate ? stoppableCrew(group) : null;
   const [stopping, setStopping] = useState(false);
@@ -286,10 +287,13 @@ function SpawnedChildGroupRows(
                     <span>
                       {child.seat === null
                         ? gt("Idle", { $context: "status of a Peer Agent that is not running" })
-                        : seatQuietLabel({
-                            notStarted: child.seat.notStarted,
-                            runtime: thread.runtime,
-                          })}
+                        : seatQuietLabel(
+                            {
+                              notStarted: child.seat.notStarted,
+                              runtime: thread.runtime,
+                            },
+                            messages,
+                          )}
                     </span>
                   ) : (
                     <>

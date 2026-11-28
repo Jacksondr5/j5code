@@ -1,6 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 import { CircleAlertIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -47,13 +47,12 @@ function CrewSeatLine(props: {
   const { line, input } = props;
   const gt = useGT();
   const threadRef = seatRef(input, line.threadId);
-  const summary = [line.crewName, line.seat, line.reason].filter(Boolean).join(" ");
   return (
     <J5NoticeLine
       kind={line.tone === "bad" ? "crew-seat-bad" : "crew-seat-warn"}
       icon={line.tone === "bad" ? CircleAlertIcon : TriangleAlertIcon}
       tone={line.tone}
-      summary={summary}
+      summary={line.summary}
       timestampLabel={input.timestampLabel}
     >
       {line.detail === null && threadRef === null ? null : (
@@ -71,17 +70,17 @@ function CrewSeatLine(props: {
 }
 
 function CrewApprovedLine(props: {
-  readonly summary: string;
   readonly notice: Extract<CrewNoticePresentation, { kind: "gate" }>;
   readonly input: CrewNoticeRenderInput;
 }) {
   const { notice, input } = props;
   const gt = useGT();
+  const messages = useMessages();
   return (
     <J5NoticeLine
       kind="crew-approved"
       icon={UsersIcon}
-      summary={props.summary}
+      summary={crewApprovalSummary(notice, messages) ?? ""}
       timestampLabel={input.timestampLabel}
     >
       {notice.changes === null ? null : (
@@ -108,8 +107,10 @@ function CrewContextLine(props: {
   readonly context: NonNullable<ReturnType<typeof presentCrewContext>>;
   readonly input: CrewNoticeRenderInput;
 }) {
-  const { context, input } = props;
+  const { input } = props;
   const gt = useGT();
+  const messages = useMessages();
+  const context = presentCrewContext(input.message, messages) ?? props.context;
   return (
     <J5NoticeLine
       kind={`crew-context-${context.kind}`}
@@ -132,16 +133,28 @@ function CrewDeclinedLine(props: {
   readonly input: CrewNoticeRenderInput;
 }) {
   const { notice, input } = props;
+  const messages = useMessages();
   return (
     <J5NoticeLine
       kind="crew-declined"
       icon={UsersIcon}
-      summary={crewDeclinedSummary(notice)}
+      summary={crewDeclinedSummary(notice, messages)}
       timestampLabel={input.timestampLabel}
     >
-      <J5NoticeDetailText text={crewDeclinedDetail(notice)} />
+      <J5NoticeDetailText text={crewDeclinedDetail(notice, messages)} />
     </J5NoticeLine>
   );
+}
+
+function CrewSeatLines(props: {
+  readonly notice: CrewNoticePresentation;
+  readonly input: CrewNoticeRenderInput;
+}) {
+  const messages = useMessages();
+  return crewNoticeLines(props.notice, messages).map((line, index) => (
+    // oxlint-disable-next-line react/no-array-index-key -- a folded notice can repeat a seat with the same reason, so no field is unique.
+    <CrewSeatLine key={`${line.threadId ?? line.seat}:${index}`} line={line} input={props.input} />
+  ));
 }
 
 /**
@@ -157,16 +170,12 @@ export function renderCrewNotice(input: CrewNoticeRenderInput): ReactNode {
   if (notice.kind === "gate" && notice.decision === "declined") {
     return <CrewDeclinedLine notice={notice} input={input} />;
   }
-  const summary = crewApprovalSummary(notice);
   return (
     <div className="flex flex-col items-start gap-1">
-      {summary === null || notice.kind !== "gate" ? null : (
-        <CrewApprovedLine summary={summary} notice={notice} input={input} />
+      {crewApprovalSummary(notice) === null || notice.kind !== "gate" ? null : (
+        <CrewApprovedLine notice={notice} input={input} />
       )}
-      {crewNoticeLines(notice).map((line, index) => (
-        // oxlint-disable-next-line react/no-array-index-key -- a folded notice can repeat a seat with the same reason, so no field is unique.
-        <CrewSeatLine key={`${line.threadId ?? line.seat}:${index}`} line={line} input={input} />
-      ))}
+      <CrewSeatLines notice={notice} input={input} />
     </div>
   );
 }
