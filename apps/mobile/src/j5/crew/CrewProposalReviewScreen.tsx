@@ -403,7 +403,13 @@ export function CrewProposalReviewScreen(props: Params) {
         threadId={threadId}
         proposal={proposal}
         canResolve={permitted && writesToCaptain && server.connected}
-        waitsForServer={server.connected ? null : askWaitsForServerLine(server.label, resolve)}
+        waitsForServer={
+          server.connected
+            ? null
+            : server.label === null
+              ? gt("This server isn't connected. You can answer when it's back.")
+              : askWaitsForServerLine(server.label, resolve)
+        }
         onAnswering={(held) => setAnswering(held ? proposal : null)}
         onResolved={() => {
           query.refresh();

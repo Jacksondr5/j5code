@@ -40,20 +40,29 @@ export function personaDetailRows(
       },
   usageLine: string | null,
   providers: ReadonlyArray<ServerProvider> = [],
-  environmentLabel?: string,
+  /** The server's name; null for one without a name, undefined to leave it out. */
+  environmentLabel?: string | null,
   resolve: MessageResolver = m,
 ): ReadonlyArray<PersonaDetailRow> {
   const origin = persona.origin?.kind === "folder" ? persona.origin.path : persona.originLabel;
   const source =
     origin === null || environmentLabel === undefined
       ? origin
-      : resolve(
-          msg("{origin} on {environment}", {
-            origin,
-            environment: environmentLabel,
-            $context: "where a persona comes from: a folder path or source, then the environment",
-          }),
-        );
+      : environmentLabel === null
+        ? resolve(
+            msg("{origin} on this environment", {
+              origin,
+              $context: "where a persona comes from: a folder path or source",
+            }),
+          )
+        : resolve(
+            msg("{origin} on {environment}", {
+              origin,
+              environment: environmentLabel,
+              $context:
+                "where a persona comes from: a folder path or source, then the server's name",
+            }),
+          );
   return [
     {
       label: resolve(

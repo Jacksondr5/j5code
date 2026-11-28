@@ -32,7 +32,7 @@ export interface PersonaSheetActionRow {
  */
 export function PersonaSheet(props: {
   readonly environmentId: EnvironmentId;
-  readonly environmentLabel: string;
+  readonly environmentLabel: string | null;
   readonly persona: AgentPersonaCatalogRow;
   readonly usageLine: string | null;
   readonly actions: ReadonlyArray<PersonaSheetActionRow>;

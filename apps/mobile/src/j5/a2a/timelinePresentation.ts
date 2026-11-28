@@ -1,6 +1,7 @@
 import {
   presentCrewContext,
   presentCrewNotice,
+  type CrewContextNotice,
   type CrewNoticePresentation,
 } from "@t3tools/client-runtime/j5/crew-notices";
 import {
@@ -127,7 +128,11 @@ export function presentJ5TimelineNotice(
   labels: ReadonlyMap<string, string>,
   resolve: MessageResolver = m,
 ):
-  | { readonly kind: "context"; readonly title: string; readonly text: string }
+  | {
+      readonly kind: "context";
+      readonly contextKind: CrewContextNotice["kind"];
+      readonly text: string;
+    }
   | { readonly kind: "crew"; readonly notice: CrewNoticePresentation }
   | {
       readonly kind: "line";
@@ -138,7 +143,7 @@ export function presentJ5TimelineNotice(
   | null {
   if (message.role !== "user" || message.createdBy !== "system") return null;
   const context = presentCrewContext(message, resolve);
-  if (context !== null) return { kind: "context", title: context.title, text: context.text };
+  if (context !== null) return { kind: "context", contextKind: context.kind, text: context.text };
   const crew = presentCrewNotice(message);
   if (crew !== null) return { kind: "crew", notice: crew };
   const notice = presentJ5UserMessage(message, { resolve });

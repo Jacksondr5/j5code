@@ -229,7 +229,9 @@ function SpawnedAgentGroup(props: {
       </View>
       {stoppable !== null && !server.connected ? (
         <Text className="pt-1 text-xs text-foreground-muted">
-          {gt("{server} isn't connected.", { server: server.label })}
+          {server.label === null
+            ? gt("This server isn't connected.")
+            : gt("{server} isn't connected.", { server: server.label })}
         </Text>
       ) : null}
       {group.rows.map(({ child, thread }) => (

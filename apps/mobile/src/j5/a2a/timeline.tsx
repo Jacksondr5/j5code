@@ -4,6 +4,7 @@ import {
   crewDeclinedDetail,
   crewDeclinedSummary,
   crewNoticeLines,
+  type CrewContextNotice,
   type CrewNoticePresentation,
 } from "@t3tools/client-runtime/j5/crew-notices";
 import type {
@@ -71,7 +72,7 @@ export function renderJ5TimelineNotice(input: {
       {notice.kind === "context" ? (
         // What the model read, long and not written for the person, so it opens on request.
         <J5ContextNotice
-          title={notice.title}
+          contextKind={notice.contextKind}
           text={notice.text}
           timestampLabel={input.timestampLabel}
         />
@@ -89,7 +90,7 @@ export function renderJ5TimelineNotice(input: {
 }
 
 function J5ContextNotice(props: {
-  readonly title: string;
+  readonly contextKind: CrewContextNotice["kind"];
   readonly text: string;
   readonly timestampLabel: string;
 }) {
@@ -97,10 +98,11 @@ function J5ContextNotice(props: {
   return (
     <J5NoticeLine
       icon="person.2"
-      summary={gt("{title} from J5", {
-        title: props.title,
-        $context: "what J5 told the agent; title names the context, such as a Crew brief",
-      })}
+      summary={
+        props.contextKind === "roster-changed"
+          ? gt("Roster changed from J5", { $context: "J5 told a Crew member its roster changed" })
+          : gt("Introduction from J5", { $context: "J5's introduction to a new Crew member" })
+      }
       timestampLabel={props.timestampLabel}
     >
       <Text selectable className="font-mono text-xs leading-relaxed text-foreground-muted">
@@ -371,15 +373,21 @@ export function J5MessageAuthorLine(props: {
         </Text>
       );
     }
-    const authorName = author.name ?? gt("Someone without a name");
     return (
       <PersonLine name={author.name}>
         {author.editedBy === null ? (
-          <Text className="font-t3-medium text-xs text-foreground">{authorName}</Text>
+          <Text className="font-t3-medium text-xs text-foreground">
+            {author.name ?? gt("Someone without a name")}
+          </Text>
+        ) : author.name === null ? (
+          <T>
+            <Text className="font-t3-medium text-xs text-foreground">Someone without a name</Text> ·
+            edited by <Var>{author.editedBy}</Var>
+          </T>
         ) : (
           <T>
             <Text className="font-t3-medium text-xs text-foreground">
-              <Var>{authorName}</Var>
+              <Var>{author.name}</Var>
             </Text>{" "}
             · edited by <Var>{author.editedBy}</Var>
           </T>

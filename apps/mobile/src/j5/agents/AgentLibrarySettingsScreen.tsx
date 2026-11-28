@@ -426,7 +426,7 @@ function OwnerAgentLibrarySettingsScreen() {
   const environmentLabel =
     connectedEnvironments.find(
       (environment) => environment.environmentId === effectiveEnvironmentId,
-    )?.environmentLabel ?? gt("this environment");
+    )?.environmentLabel ?? null;
 
   return (
     <SettingsScreen
@@ -500,9 +500,11 @@ function OwnerAgentLibrarySettingsScreen() {
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={gt("Environment, {environment}", {
-                  environment: environmentLabel,
-                })}
+                accessibilityLabel={
+                  environmentLabel === null
+                    ? gt("Environment, this environment")
+                    : gt("Environment, {environment}", { environment: environmentLabel })
+                }
                 className="min-h-14 flex-row items-center gap-3 px-4 py-3 active:opacity-70"
               >
                 <Text textRole="body" className="text-foreground">
@@ -513,7 +515,7 @@ function OwnerAgentLibrarySettingsScreen() {
                   className="min-w-0 flex-1 text-right text-foreground-muted"
                   numberOfLines={1}
                 >
-                  {environmentLabel}
+                  {environmentLabel ?? gt("this environment")}
                 </Text>
                 <SymbolView
                   name="chevron.down"

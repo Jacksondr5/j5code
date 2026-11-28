@@ -31,7 +31,7 @@ function browsePlatform(os: string | null | undefined): string {
 /** Browse the environment's folders (never the phone's) and choose one for the library. */
 export function AgentFolderPickerModal(props: {
   readonly environmentId: EnvironmentId;
-  readonly environmentLabel: string;
+  readonly environmentLabel: string | null;
   readonly onClose: () => void;
   readonly onSelect: (path: string) => void;
 }) {
@@ -85,10 +85,16 @@ export function AgentFolderPickerModal(props: {
             </View>
             <View className="gap-3 px-5 pb-3">
               <Text className="text-sm text-foreground-muted">
-                <T>
-                  Folders on <Var>{props.environmentLabel}</Var>. Open a folder to browse into it,
-                  then choose it.
-                </T>
+                {props.environmentLabel === null ? (
+                  <T>
+                    Folders on this environment. Open a folder to browse into it, then choose it.
+                  </T>
+                ) : (
+                  <T>
+                    Folders on <Var>{props.environmentLabel}</Var>. Open a folder to browse into it,
+                    then choose it.
+                  </T>
+                )}
               </Text>
               <TextInput
                 accessibilityLabel={gt("Folder path")}
