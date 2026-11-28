@@ -285,7 +285,9 @@ export const peeringReachFrom = (input: {
   readonly probes: ReadonlyArray<PeerProbeResponse>;
   /** Why the expected server's own address list could not be read, if it could not. */
   readonly addressesError?: string | null;
+  readonly resolve?: MFunctionType;
 }): PeeringReach => {
+  const resolve = input.resolve ?? mFallback;
   const addressesError = input.addressesError ?? null;
   if (input.candidates.length === 0) return { kind: "untested", error: addressesError };
   const reached = input.candidates.find((origin) =>
@@ -302,11 +304,24 @@ export const peeringReachFrom = (input: {
     errors: [
       ...(addressesError === null
         ? []
-        : [`${input.expected.label} could not list its addresses: ${addressesError}`]),
+        : [
+            resolve(
+              msg("{server} could not list its addresses: {error}", {
+                server: input.expected.label,
+                error: addressesError,
+              }),
+            ),
+          ]),
       ...input.probes.map((probe) =>
         probe.outcome === "failed"
           ? probe.error
-          : `${hostOf(probe.origin)}: ${probe.label} answered, not ${input.expected.label}`,
+          : resolve(
+              msg("{host}: {answered} answered, not {expected}", {
+                host: hostOf(probe.origin),
+                answered: probe.label,
+                expected: input.expected.label,
+              }),
+            ),
       ),
     ],
   };
@@ -456,11 +471,21 @@ export const peeringLines = (
   choice: PeeringChoice,
   local: Pick<PeeringServer, "label">,
   remote: Pick<PeeringServer, "label">,
+  resolve: MFunctionType = mFallback,
 ): ReadonlyArray<string> => {
   const direct = (from: string, to: string, origin: string) =>
-    `${from} sends A2A messages to ${to} directly${origin.length > 0 ? `, at ${origin}` : ""}.`;
+    origin.length > 0
+      ? resolve(
+          msg("{from} sends A2A messages to {to} directly, at {origin}.", { from, to, origin }),
+        )
+      : resolve(msg("{from} sends A2A messages to {to} directly.", { from, to }));
   const stored = (storer: string, poller: string) =>
-    `${storer} stores A2A messages for ${poller} and waits for ${poller} to poll for them.`;
+    resolve(
+      msg("{storer} stores A2A messages for {poller} and waits for {poller} to poll for them.", {
+        storer,
+        poller,
+      }),
+    );
   switch (choice.connections) {
     case "both":
       return [

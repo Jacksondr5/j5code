@@ -130,25 +130,56 @@ export function splitRecordText(text: string): ReadonlyArray<RecordPart> {
 }
 
 /** What an open ask says in place of its answer box while its server isn't connected. */
-export const askWaitsForServerLine = (environmentLabel: string) =>
-  `${environmentLabel} isn't connected. You can answer when it's back.`;
+export const askWaitsForServerLine = (
+  environmentLabel: string,
+  resolve: MFunctionType = mFallback,
+) =>
+  resolve(
+    msg("{environment} isn't connected. You can answer when it's back.", {
+      environment: environmentLabel,
+    }),
+  );
 
-export function j5SourceNotice(source: J5ReadSource<unknown>): string | null {
+export function j5SourceNotice(
+  source: J5ReadSource<unknown>,
+  resolve: MFunctionType = mFallback,
+): string | null {
+  const environment = source.environmentLabel;
+  const saved = source.data !== null;
   switch (source.status) {
     case "ready":
       return null;
     case "loading":
-      return `${source.environmentLabel}: loading…`;
+      return resolve(msg("{environment}: loading…", { environment }));
     case "offline":
       return source.reconnecting === true
-        ? `${source.environmentLabel}: reconnecting…${source.data === null ? "" : " (showing saved results)."}`
-        : `${source.environmentLabel}: offline${source.data === null ? "" : " (showing saved results)"}.`;
+        ? saved
+          ? resolve(msg("{environment}: reconnecting… (showing saved results).", { environment }))
+          : resolve(msg("{environment}: reconnecting…", { environment }))
+        : saved
+          ? resolve(msg("{environment}: offline (showing saved results).", { environment }))
+          : resolve(msg("{environment}: offline.", { environment }));
     case "unsupported":
       return source.guest === true
-        ? `${source.environmentLabel}: not shared with you.`
-        : `${source.environmentLabel}: this server does not provide this J5 feature.`;
+        ? resolve(msg("{environment}: not shared with you.", { environment }))
+        : resolve(
+            msg("{environment}: this server does not provide this J5 feature.", { environment }),
+          );
     case "error":
-      return `${source.environmentLabel}: ${source.error ?? "could not refresh"}${source.data === null ? "" : " (showing saved results)."}`;
+      return source.error === null
+        ? saved
+          ? resolve(
+              msg("{environment}: could not refresh (showing saved results).", { environment }),
+            )
+          : resolve(msg("{environment}: could not refresh", { environment }))
+        : saved
+          ? resolve(
+              msg("{environment}: {error} (showing saved results).", {
+                environment,
+                error: source.error,
+              }),
+            )
+          : resolve(msg("{environment}: {error}", { environment, error: source.error }));
   }
 }
 

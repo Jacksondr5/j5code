@@ -229,24 +229,42 @@ export const answerFailure = (cause: unknown, resolve: MFunctionType = mFallback
   return { message: alreadyAnswered ? resolve(ANSWERED_ALREADY) : message, alreadyAnswered };
 };
 
-const countOf = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
-
 /** The Inbox's count line: worktree cleanups are approvals of their own, not questions. */
-export const inboxSummary = (input: {
-  readonly questions: number;
-  readonly complete: boolean;
-  readonly agentRequests: number;
-  readonly worktreeCleanups: number;
-}) =>
+export const inboxSummary = (
+  input: {
+    readonly questions: number;
+    readonly complete: boolean;
+    readonly agentRequests: number;
+    readonly worktreeCleanups: number;
+  },
+  resolve: MFunctionType = mFallback,
+) =>
   [
-    `${countOf(input.questions, "question", "questions")} ${input.complete ? "open" : "loaded"}`,
+    input.complete
+      ? resolve(
+          msg("{count, plural, one {{count} question open} other {{count} questions open}}", {
+            count: input.questions,
+          }),
+        )
+      : resolve(
+          msg("{count, plural, one {{count} question loaded} other {{count} questions loaded}}", {
+            count: input.questions,
+          }),
+        ),
     input.agentRequests === 0
       ? null
-      : countOf(input.agentRequests, "agent request", "agent requests"),
+      : resolve(
+          msg("{count, plural, one {{count} agent request} other {{count} agent requests}}", {
+            count: input.agentRequests,
+          }),
+        ),
     input.worktreeCleanups === 0
       ? null
-      : countOf(input.worktreeCleanups, "worktree cleanup", "worktree cleanups"),
+      : resolve(
+          msg("{count, plural, one {{count} worktree cleanup} other {{count} worktree cleanups}}", {
+            count: input.worktreeCleanups,
+          }),
+        ),
   ]
     .filter((part) => part !== null)
     .join(" · ");
