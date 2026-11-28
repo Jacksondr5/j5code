@@ -104,6 +104,13 @@ export const AllowPersonaOnceRequest = Schema.Struct({
 });
 export type AllowPersonaOnceRequest = typeof AllowPersonaOnceRequest.Type;
 
+/** "Don't allow" on the same ask, by the same people: a fixed reply that grants nothing. */
+export const DeclinePersonaRequest = Schema.Struct({
+  exchangeId: Schema.String.check(Schema.isNonEmpty()),
+  clientRequestId: Schema.String.check(Schema.isNonEmpty()),
+});
+export type DeclinePersonaRequest = typeof DeclinePersonaRequest.Type;
+
 /** The Owner's "Save persona" on an ask carrying an agent's persona draft. */
 export const SavePersonaDraftRequest = Schema.Struct({
   exchangeId: Schema.String.check(Schema.isNonEmpty()),
@@ -1233,6 +1240,7 @@ export const J5_CLIENT_ACTION_WS_METHODS = {
   respondCrewRuntimeRequest: "j5.crews.respondRuntimeRequest",
   answerHumanExchange: "j5.inbox.answer",
   allowPersonaOnce: "j5.inbox.allowPersonaOnce",
+  declinePersona: "j5.inbox.declinePersona",
   savePersonaDraft: "j5.inbox.savePersonaDraft",
   answerCrewWorktreeCleanup: "j5.crews.answerWorktreeCleanup",
   issuePeerCredential: "j5.peers.issueCredential",
@@ -1279,6 +1287,11 @@ export const J5ClientActionRpcGroup = RpcGroup.make(
   }),
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce, {
     payload: AllowPersonaOnceRequest,
+    success: AnswerHumanExchangeResponse,
+    error: clientActionError,
+  }),
+  Rpc.make(J5_CLIENT_ACTION_WS_METHODS.declinePersona, {
+    payload: DeclinePersonaRequest,
     success: AnswerHumanExchangeResponse,
     error: clientActionError,
   }),

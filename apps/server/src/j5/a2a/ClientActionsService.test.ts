@@ -367,7 +367,7 @@ it.effect(
 );
 
 it.effect(
-  "allows a blocked persona once: the fixed reply answers the ask, then it is granted",
+  "allows a blocked persona once, or doesn't: each fixed reply answers the ask, and only allowing grants",
   () => {
     const seen = calls();
     return Effect.gen(function* () {
@@ -441,6 +441,25 @@ it.effect(
         .pipe(Effect.flip);
       assert.include(stuck.message, "can't be allowed once");
       assert.lengthOf(new Set(seen.answerCommandIds), 1);
+      // "Don't allow" answers with its own fixed reply and grants nothing, so a retry is refused.
+      const declinedId = yield* file("exchange:declined", "access-above-caller");
+      yield* actions.declinePersona({
+        personId: owner,
+        exchangeId: "exchange:declined",
+        clientRequestId: "decline-1",
+      });
+      assert.strictEqual(
+        seen.answerMessages.at(-1),
+        `Not allowed: reviewer stays blocked for this launch (${declinedId}). Don't ask again about it, and don't recreate the persona as a custom worker or plain agent. Do the work another way within your limits, or ask the person how to proceed. If you asked on a Crew member's behalf, tell it.`,
+      );
+      const retry = yield* escalations
+        .grantedWaiver({
+          escalationId: declinedId,
+          callerParticipantId: "agent:j5:a2a:thread:asker",
+          personaId: "reviewer",
+        })
+        .pipe(Effect.flip);
+      assert.include(retry.message, "has not been allowed");
     }).pipe(Effect.provide(serviceWith(seen)));
   },
 );

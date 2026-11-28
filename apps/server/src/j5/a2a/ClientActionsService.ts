@@ -22,6 +22,7 @@ import type {
   CrewRuntimeRequestRespondResponse,
   CrewStopRequest,
   CrewStopResponse,
+  DeclinePersonaRequest,
 } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -37,6 +38,7 @@ import {
   AgentPersonaEscalationError,
   AgentPersonaEscalations,
   allowedOnceReply,
+  declinedReply,
 } from "../agents/agentPersonaEscalation.ts";
 import {
   AgentPersonaDraftError,
@@ -134,6 +136,17 @@ export class ClientActionsService extends Context.Service<
      */
     readonly allowPersonaOnce: (
       input: AllowPersonaOnceRequest & { readonly personId: ParticipantId },
+      beforeReply?: Parameters<A2AHumanInbox["Service"]["answer"]>[1],
+    ) => Effect.Effect<
+      typeof AnswerHumanExchangeResponse.Type,
+      Failure<A2AHumanInbox["Service"]["answer"]> | AgentPersonaEscalationError | SqlError
+    >;
+    /**
+     * "Don't allow" on the same ask: answers it with the fixed reply and grants nothing, so the
+     * escalation stays unallowed and a retry with it is refused.
+     */
+    readonly declinePersona: (
+      input: DeclinePersonaRequest & { readonly personId: ParticipantId },
       beforeReply?: Parameters<A2AHumanInbox["Service"]["answer"]>[1],
     ) => Effect.Effect<
       typeof AnswerHumanExchangeResponse.Type,
@@ -332,6 +345,27 @@ const make = Effect.gen(function* () {
           escalationId: grant.escalationId,
           grantedBy: input.personId,
         });
+        yield* worker.notify;
+        return { result };
+      },
+    ),
+    declinePersona: Effect.fn("j5.a2a.clientActions.declinePersona")(
+      function* (input, beforeReply) {
+        const escalation = yield* escalations.grantable(input.exchangeId);
+        const acceptedAt = DateTime.formatIso(yield* DateTime.now);
+        const result = yield* inbox.answer(
+          {
+            commandId: CommCommandId.make(
+              `command:j5:a2a:human:${encodeURIComponent(input.personId)}:${encodeURIComponent(input.exchangeId)}:${encodeURIComponent(input.clientRequestId)}`,
+            ),
+            personId: input.personId,
+            exchangeId: ExchangeId.make(input.exchangeId),
+            message: declinedReply(escalation),
+            acceptedAt,
+          },
+          beforeReply,
+          claimAnswerAttachments,
+        );
         yield* worker.notify;
         return { result };
       },

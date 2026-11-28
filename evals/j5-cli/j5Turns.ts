@@ -8,11 +8,19 @@ import * as Schema from "effect/Schema";
 
 import type { AgentCrewInstance } from "../../apps/server/src/j5/a2a/AgentCrewInstanceService.ts";
 import type { CrewProposal } from "../../apps/server/src/j5/a2a/AgentCrewProposalService.ts";
-import type { LedgerProjectId, ParticipantId } from "../../apps/server/src/j5/a2a/contracts.ts";
+import type {
+  ExchangeId,
+  LedgerProjectId,
+  ParticipantId,
+} from "../../apps/server/src/j5/a2a/contracts.ts";
 import { crewLaunchReportText } from "../../apps/server/src/j5/a2a/crewGateNotice.ts";
 import { deliveryContext } from "../../apps/server/src/j5/a2a/CrewTurnContext.ts";
-import { formatPeerEnvelope } from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
+import {
+  formatClosedHumanEnvelope,
+  formatPeerEnvelope,
+} from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
 import { spawnFirstTurnText } from "../../apps/server/src/j5/a2a/spawnIds.ts";
+import { declinedReply } from "../../apps/server/src/j5/agents/agentPersonaEscalation.ts";
 import type { McpToolUseCase } from "../mcp-tool-use/run.ts";
 import { PROJECT } from "./j5Results.ts";
 
@@ -49,9 +57,21 @@ const LaunchReport = Schema.Struct({
   crewLaunchReport: Schema.Struct({ crew: Crew, proposalId: Schema.String }),
 });
 
+/** A person's "Don't allow" on the agent's ask about a refused persona, as the Inbox answers it. */
+const PersonaDeclined = Schema.Struct({
+  personaDeclined: Schema.Struct({
+    from: Schema.String,
+    name: Schema.optional(Schema.String),
+    exchangeId: Schema.String,
+    intent: Schema.String,
+    personaId: Schema.String,
+    escalationId: Schema.String,
+  }),
+});
+
 export const J5Turns = Schema.Record(
   Schema.String,
-  Schema.Union([CrewFirstTurn, PeerTurn, LaunchReport]),
+  Schema.Union([CrewFirstTurn, PeerTurn, LaunchReport, PersonaDeclined]),
 );
 type J5Turn = (typeof J5Turns.Type)[string];
 
@@ -68,6 +88,15 @@ const envelope = (message: typeof PeerMessage.Type) =>
 
 const render = (turn: J5Turn): string => {
   if ("peerMessage" in turn) return envelope(turn.peerMessage);
+  if ("personaDeclined" in turn) {
+    const declined = turn.personaDeclined;
+    return formatClosedHumanEnvelope({
+      senderId: declined.from as ParticipantId,
+      senderLabel: declined.name,
+      answeredAsk: { exchangeId: declined.exchangeId as ExchangeId, intent: declined.intent },
+      message: declinedReply(declined),
+    });
+  }
   if ("crewFirstTurn" in turn) {
     const { crew, seat, assignment } = turn.crewFirstTurn;
     const self = crew.roster.find((member) => member.seat === seat);

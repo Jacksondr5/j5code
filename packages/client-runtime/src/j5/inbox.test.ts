@@ -529,11 +529,12 @@ describe("ownerAskAction", () => {
     summary: "Draft.",
   };
 
-  it("offers Allow this once only for an open block one exception can lift", () => {
+  it("offers Allow this once and Don't allow only for an open block one exception can lift", () => {
     expect(ownerAskAction({ escalation })).toMatchObject({
       kind: "allow-once",
       detail:
         "Lets reviewer start once on a model Models for custom members doesn't check. Later launches keep its usual limits.",
+      decline: { label: "Don't allow" },
     });
     expect(ownerAskAction({ escalation: { ...escalation, waivable: null } })).toBeNull();
     expect(ownerAskAction({ escalation: { ...escalation, status: "granted" } })).toBeNull();

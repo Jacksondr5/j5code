@@ -326,7 +326,8 @@ export function answerAttachmentSupport(
 
 /**
  * The one server action an ask carries while it is still open to take: "Allow this once" for a
- * blocked persona launch, or "Save persona" for an agent's persona draft. `detail` says what it does.
+ * blocked persona launch, beside its "Don't allow", or "Save persona" for an agent's persona
+ * draft. `detail` says what it does.
  */
 export function ownerAskAction(item: Pick<HumanInboxItem, "escalation" | "personaDraft">) {
   const { escalation, personaDraft } = item;
@@ -337,6 +338,12 @@ export function ownerAskAction(item: Pick<HumanInboxItem, "escalation" | "person
       pendingLabel: "Allowing…",
       failed: "Could not allow it once.",
       detail: `Lets ${escalation.personaId} start once on ${ALLOW_ONCE_LIFTS[escalation.waivable]}. Later launches keep its usual limits.`,
+      decline: {
+        label: "Don't allow",
+        pendingLabel: "Declining…",
+        failed: "Could not decline it.",
+        detail: `Keeps ${escalation.personaId} blocked for this launch and tells the agent not to ask again.`,
+      },
     };
   if (personaDraft?.status === "open")
     return {

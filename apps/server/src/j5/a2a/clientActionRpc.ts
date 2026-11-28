@@ -18,6 +18,7 @@ import {
   type CrewRuntimeRequestRespondRequest,
   type CrewStopRequest,
   type CrewWorktreeCleanupAnswerRequest,
+  type DeclinePersonaRequest,
   type ForgetEnvironmentLinkRequest,
   type IssuePeerCredentialRequest,
   type PeerProbeRequest,
@@ -53,6 +54,7 @@ export const CLIENT_ACTION_RPC_SCOPES = {
   [METHODS.respondCrewRuntimeRequest]: AuthOrchestrationOperateScope,
   [METHODS.answerHumanExchange]: AuthOrchestrationOperateScope,
   [METHODS.allowPersonaOnce]: AuthOrchestrationOperateScope,
+  [METHODS.declinePersona]: AuthOrchestrationOperateScope,
   [METHODS.savePersonaDraft]: AuthSettingsWriteScope,
   [METHODS.answerCrewWorktreeCleanup]: AuthSettingsWriteScope,
   [METHODS.issuePeerCredential]: AuthAccessWriteScope,
@@ -63,6 +65,16 @@ export const CLIENT_ACTION_RPC_SCOPES = {
   [METHODS.probePeer]: AuthAccessWriteScope,
   [METHODS.forgetEnvironmentLink]: AuthAccessWriteScope,
 } as const;
+
+const ESCALATION_ANSWER_REFUSALS = [
+  // requireWrites' refusal.
+  "J5ActionError",
+  "AgentPersonaEscalationError",
+  "A2AExchangeNotOpenError",
+  "A2AExchangeAlreadyAnsweredError",
+  "A2AAskAnsweredError",
+  "A2AAskNotYoursError",
+];
 
 const proposalFailure = failAsJ5ActionError({
   refusals: [
@@ -214,16 +226,24 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
         ),
         Effect.catch(
           failAsJ5ActionError({
-            refusals: [
-              // requireWrites' refusal.
-              "J5ActionError",
-              "AgentPersonaEscalationError",
-              "A2AExchangeNotOpenError",
-              "A2AExchangeAlreadyAnsweredError",
-              "A2AAskAnsweredError",
-              "A2AAskNotYoursError",
-            ],
+            refusals: ESCALATION_ANSWER_REFUSALS,
             failed: "Allowing the persona once failed.",
+          }),
+        ),
+      ),
+    // The same people, on the same ask: it answers with a fixed reply and grants nothing.
+    [METHODS.declinePersona]: (input: DeclinePersonaRequest) =>
+      writesAskingThread(input.exchangeId).pipe(
+        Effect.andThen(personOf),
+        Effect.flatMap((personId) =>
+          actions.declinePersona({ ...input, personId }, (reply) =>
+            conversation.recordReply(personId, reply),
+          ),
+        ),
+        Effect.catch(
+          failAsJ5ActionError({
+            refusals: ESCALATION_ANSWER_REFUSALS,
+            failed: "Not allowing the persona failed.",
           }),
         ),
       ),

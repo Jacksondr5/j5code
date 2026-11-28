@@ -181,6 +181,16 @@ const clientFor = (scopes: ReadonlyArray<AuthEnvironmentScope>) =>
               durableAtSeq: 1,
             },
           }),
+        declinePersona: (input) =>
+          reached("decline-persona", {
+            result: {
+              messageId: LedgerMessageId.make("message:decline-persona"),
+              exchangeId: ExchangeId.make(input.exchangeId),
+              exchangeState: "closed" as const,
+              joinedExistingExchange: false,
+              durableAtSeq: 1,
+            },
+          }),
         savePersonaDraft: (input) =>
           reached("save-persona", {
             result: {
@@ -343,6 +353,9 @@ const callEach = (client: Effect.Success<ReturnType<typeof clientFor>>["client"]
     ),
     [ACTIONS.allowPersonaOnce]: outcome(
       client[ACTIONS.allowPersonaOnce]({ exchangeId: "ask:1", clientRequestId: "allow-1" }),
+    ),
+    [ACTIONS.declinePersona]: outcome(
+      client[ACTIONS.declinePersona]({ exchangeId: "ask:1", clientRequestId: "decline-1" }),
     ),
     [ACTIONS.savePersonaDraft]: outcome(
       client[ACTIONS.savePersonaDraft]({ exchangeId: "ask:1", clientRequestId: "save-1" }),
