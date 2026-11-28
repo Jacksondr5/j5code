@@ -166,7 +166,7 @@ describe("J5 orchestration instructions", () => {
     }
   });
 
-  it("uses delegate_task where the native Subagent tool falls short and once per review round", () => {
+  it("uses delegate_task where the native Subagent tool falls short and to re-check a delegate", () => {
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
       "for same-provider work when the native Subagent tool cannot run the chosen model",
@@ -195,11 +195,12 @@ describe("J5 orchestration instructions", () => {
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Never switch unasked");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "Every new delegated review or re-check is a new `delegate_task`",
+      "To re-check a delegate's work, start a new `delegate_task`; never message its thread.",
     );
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "prior findings");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Track each round by its own `taskId`");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Fix small review findings yourself");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "start no replacement");
+    // Review method belongs to the review skill, not the standing text (D54).
+    assert.notInclude(J5_ORCHESTRATION_INSTRUCTIONS, "Track each round");
+    assert.notInclude(J5_ORCHESTRATION_INSTRUCTIONS, "Fix small review findings yourself");
   });
 
   it("ends the turn on a running delegate and keeps children from delegating", () => {
