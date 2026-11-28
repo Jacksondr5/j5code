@@ -1,3 +1,4 @@
+import { T, useGT } from "gt-react-native";
 import { useEffect } from "react";
 import { Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,6 +15,7 @@ export function AgentLibraryToast(props: {
   onDismiss: () => void;
 }) {
   const { notification, onDismiss } = props;
+  const gt = useGT();
   const insets = useSafeAreaInsets();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dismisses the toast after a delay, a timer owned by its lifetime.
   useEffect(() => {
@@ -47,12 +49,14 @@ export function AgentLibraryToast(props: {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Dismiss notification"
+          accessibilityLabel={gt("Dismiss notification")}
           hitSlop={8}
           className="px-2 py-1"
           onPress={onDismiss}
         >
-          <Text>Dismiss</Text>
+          <Text>
+            <T>Dismiss</T>
+          </Text>
         </Pressable>
       </View>
     </View>

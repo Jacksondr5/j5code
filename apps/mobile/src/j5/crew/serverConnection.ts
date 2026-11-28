@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 
 import { useEnvironmentPresentation } from "../../state/presentation";
 
@@ -7,9 +8,10 @@ import { useEnvironmentPresentation } from "../../state/presentation";
  * the phone already loaded stays readable while the server is away, but takes no action.
  */
 export function useServerConnection(environmentId: EnvironmentId) {
+  const gt = useGT();
   const { presentation } = useEnvironmentPresentation(environmentId);
   return {
     connected: presentation?.connection.phase === "connected",
-    label: presentation?.entry.target.label ?? "This server",
+    label: presentation?.entry.target.label ?? gt("This server"),
   };
 }

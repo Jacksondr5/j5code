@@ -4,6 +4,7 @@ import type {
   J5UserMessagePresentation,
 } from "@t3tools/client-runtime/j5/user-message";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -41,22 +42,60 @@ function J5QueuedSender(props: {
   readonly j5: J5UserMessagePresentation;
   readonly labels: ReadonlyMap<string, string>;
 }) {
+  const gt = useGT();
   const { j5 } = props;
-  if (j5.group === "person") return j5.viaInbox ? <SenderLine name="You · via Inbox" /> : null;
+  if (j5.group === "person") {
+    return j5.viaInbox ? (
+      <SenderLine
+        name={gt("You · via Inbox", {
+          $context: "sender of a message the reader sent from the Inbox",
+        })}
+      />
+    ) : null;
+  }
   const name = j5MessageAuthorName({
     presentation: j5,
     participantLabels: props.labels,
     senderThreadTitle: undefined,
   });
   if (j5.group !== "participant") {
-    return <SenderLine name={j5.group === "other-person" ? `${name} · via Inbox` : name} />;
+    return (
+      <SenderLine
+        name={
+          j5.group === "other-person"
+            ? gt("{name} · via Inbox", {
+                name,
+                $context: "sender of a message another person sent from the Inbox",
+              })
+            : name
+        }
+      />
+    );
   }
   return (
     <SenderLine name={name}>
-      {j5.tag === "automation" ? <Tag label="Automation" /> : null}
-      {j5.tag === "outside-agent" ? <Tag label="Outside agent" /> : null}
-      {j5.badge === "expects-reply" ? <Tag label="Expects reply" tone="warning" /> : null}
-      {j5.badge === "replied" ? <Tag label="Replied" tone="success" /> : null}
+      {j5.tag === "automation" ? (
+        <Tag label={gt("Automation", { $context: "tag on a message sent by an automation" })} />
+      ) : null}
+      {j5.tag === "outside-agent" ? (
+        <Tag
+          label={gt("Outside agent", {
+            $context: "tag on a message sent by an agent connected from outside, over MCP",
+          })}
+        />
+      ) : null}
+      {j5.badge === "expects-reply" ? (
+        <Tag
+          label={gt("Expects reply", { $context: "badge, the sender is waiting for a reply" })}
+          tone="warning"
+        />
+      ) : null}
+      {j5.badge === "replied" ? (
+        <Tag
+          label={gt("Replied", { $context: "badge, the message has been replied to" })}
+          tone="success"
+        />
+      ) : null}
     </SenderLine>
   );
 }

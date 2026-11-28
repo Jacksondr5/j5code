@@ -4,10 +4,12 @@ import { deriveJ5LineageRows, type J5LineageRow } from "@t3tools/client-runtime/
 import { j5LedgerSupported } from "@t3tools/client-runtime/j5/readSources";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { msg, T, useGT, useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { useEnvironmentServerConfig, useQuietThreadShell } from "../../state/entities";
 import { accessConfirmedAtom } from "../connection/memory";
 import { j5Sharing } from "../sharing/guestAccess";
@@ -50,8 +52,10 @@ export function useJ5ParentRow(ref: ScopedThreadRef | null): J5LineageRow | null
 }
 
 /** What a member thread's Agents pill reads when it has no agents of its own (D11). */
-export const parentRoleLabel = (parent: J5LineageRow) =>
-  parent.role === "captain" ? "Captain" : "Parent";
+export const parentRoleLabel = (parent: J5LineageRow, resolve: MessageResolver = m) =>
+  parent.role === "captain"
+    ? resolve(msg("Captain", { $context: "role, the Crew's Captain that leads this thread" }))
+    : resolve(msg("Parent", { $context: "role, the thread that spawned this one" }));
 
 /**
  * The member thread's Captain or spawner, at the top of its Agents sheet (D11), where upstream's
@@ -62,22 +66,33 @@ export function J5ParentRow(props: {
   readonly parent: J5LineageRow;
   readonly onOpen: (target: { environmentId: EnvironmentId; threadId: ThreadId }) => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { parent } = props;
   const shell = useQuietThreadShell(scopeThreadRef(props.environmentId, parent.threadId));
-  const role = parentRoleLabel(parent);
+  const role = parentRoleLabel(parent, resolve);
   // Named as web's Lineage row names it. Until a name is known the line stays blank, at its height,
   // rather than showing a placeholder that the real name then replaces.
   const name = shell?.title ?? parent.displayName ?? null;
-  const detail = parent.crew === null ? role : `${role} · ${parent.crew.crewName}`;
+  const detail =
+    parent.crew === null
+      ? role
+      : gt("{role} · {crew}", {
+          role,
+          crew: parent.crew.crewName,
+          $context: "role is Captain or Parent, crew is the Crew's name",
+        });
   return (
     <View>
       <View className="min-h-11 flex-row items-center border-b border-border pt-3">
-        <Text className="text-xs font-t3-medium text-foreground">Parent</Text>
+        <Text className="text-xs font-t3-medium text-foreground">
+          <T context="section heading, the thread that spawned this one">Parent</T>
+        </Text>
       </View>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={name === null ? detail : `${name}, ${detail}`}
-        accessibilityHint="Opens the parent's thread"
+        accessibilityLabel={name === null ? detail : gt("{name}, {detail}", { name, detail })}
+        accessibilityHint={gt("Opens the parent's thread")}
         onPress={() =>
           props.onOpen({ environmentId: props.environmentId, threadId: parent.threadId })
         }

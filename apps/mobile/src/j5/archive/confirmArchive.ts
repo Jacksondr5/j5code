@@ -4,8 +4,10 @@ import {
   readArchivePreflight,
 } from "@t3tools/client-runtime/j5/archive-flow";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { msg } from "gt-react-native";
 
 import * as Dialog from "../../components/ui/Dialog";
+import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { j5Environment } from "../state";
 import { presentArchiveWarning } from "./ArchiveWarningSheet";
@@ -21,8 +23,18 @@ export async function confirmJ5Archive(thread: EnvironmentThreadShell): Promise<
     readPreflight: () => readArchivePreflight(j5Environment, appAtomRegistry, threadRef),
     refuseCrewSeat: (crewSeat) =>
       Dialog.alert(
-        `${thread.title} is seat ${crewSeat.seat} of Crew ${crewSeat.crewName}`,
-        "Crew members are never archived one by one. Retire the whole Crew with Archive crew on the Fleet page in J5 on web or desktop, or message the member instead.",
+        m(
+          msg("{title} is seat {seat} of Crew {crewName}", {
+            title: thread.title,
+            seat: crewSeat.seat,
+            crewName: crewSeat.crewName,
+          }),
+        ),
+        m(
+          msg(
+            "Crew members are never archived one by one. Retire the whole Crew with Archive crew on the Fleet page in J5 on web or desktop, or message the member instead.",
+          ),
+        ),
       ),
     confirm: presentArchiveWarning,
     archive: async () => true,

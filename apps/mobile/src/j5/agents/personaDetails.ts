@@ -4,6 +4,9 @@ import {
   type AgentPersonaCatalogRow,
 } from "@t3tools/client-runtime/j5/agent-personas";
 import type { ServerProvider, AgentPersonaModelEntry } from "@t3tools/contracts";
+import { msg } from "gt-react-native";
+
+import { m, type MessageResolver } from "../../i18n/messages";
 
 export interface PersonaDetailRow {
   readonly label: string;
@@ -38,32 +41,83 @@ export function personaDetailRows(
   usageLine: string | null,
   providers: ReadonlyArray<ServerProvider> = [],
   environmentLabel?: string,
+  resolve: MessageResolver = m,
 ): ReadonlyArray<PersonaDetailRow> {
   const origin = persona.origin?.kind === "folder" ? persona.origin.path : persona.originLabel;
   const source =
-    origin === null || environmentLabel === undefined ? origin : `${origin} on ${environmentLabel}`;
+    origin === null || environmentLabel === undefined
+      ? origin
+      : resolve(
+          msg("{origin} on {environment}", {
+            origin,
+            environment: environmentLabel,
+            $context: "where a persona comes from: a folder path or source, then the environment",
+          }),
+        );
   return [
-    { label: "Status", value: persona.availabilityLabel },
+    {
+      label: resolve(
+        msg("Status", { $context: "noun, row label for whether a persona can launch" }),
+      ),
+      value: persona.availabilityLabel,
+    },
     ...persona.blockedReasons.map((reason) => ({
-      label: "Reason",
+      label: resolve(msg("Reason", { $context: "noun, row label for why a persona is blocked" })),
       value: reason,
       tone: "danger" as const,
     })),
-    ...(source === null ? [] : [{ label: "Source", value: source }]),
-    ...(persona.overridesFolder ? [{ label: "Override", value: AGENT_PERSONA_OVERRIDE_NOTE }] : []),
-    { label: "Access", value: persona.authority },
+    ...(source === null
+      ? []
+      : [
+          {
+            label: resolve(
+              msg("Source", { $context: "noun, row label for where a persona comes from" }),
+            ),
+            value: source,
+          },
+        ]),
+    ...(persona.overridesFolder
+      ? [
+          {
+            label: resolve(
+              msg("Override", {
+                $context: "noun, row label noting this persona overrides another",
+              }),
+            ),
+            value: AGENT_PERSONA_OVERRIDE_NOTE,
+          },
+        ]
+      : []),
+    {
+      label: resolve(msg("Access", { $context: "noun, row label for a persona's access level" })),
+      value: persona.authority,
+    },
     ...(models.status === "loaded"
       ? (models.models ?? models.route).map((entry, index) => {
           const label = agentPersonaEntryLabel(entry, providers);
           return {
-            label: `Model ${index + 1}`,
+            label: resolve(msg("Model {number}", { number: index + 1 })),
             value: [label.provider, entry.model, label.reasoning]
               .filter((part) => part !== undefined)
               .join(" · "),
           };
         })
-      : [{ label: "Model", value: models.status === "loading" ? "Loading…" : persona.route }]),
-    { label: "Description", value: persona.description },
-    ...(usageLine === null ? [] : [{ label: "Usage", value: usageLine }]),
+      : [
+          {
+            label: resolve(msg("Model", { $context: "noun, row label for a persona's model" })),
+            value: models.status === "loading" ? resolve(msg("Loading…")) : persona.route,
+          },
+        ]),
+    { label: resolve(msg("Description")), value: persona.description },
+    ...(usageLine === null
+      ? []
+      : [
+          {
+            label: resolve(
+              msg("Usage", { $context: "noun, row label for how often a persona is used" }),
+            ),
+            value: usageLine,
+          },
+        ]),
   ];
 }

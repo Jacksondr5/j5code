@@ -19,6 +19,7 @@ import { spansMultipleEnvironments } from "@t3tools/client-runtime/j5/readSource
 import type { EnvironmentId } from "@t3tools/contracts";
 import { scopedInboxItemKey } from "@t3tools/contracts/j5";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { type ComponentProps, forwardRef, useCallback, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
@@ -70,9 +71,18 @@ type SenderLabels = ScopedParticipantLabels;
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
 const URGENCY = {
-  blocking: { label: "Blocking", className: "text-danger-foreground" },
-  soon: { label: "Soon", className: "text-warning-foreground" },
-  fyi: { label: "FYI", className: "text-foreground-muted" },
+  blocking: {
+    label: msg("Blocking", { $context: "urgency of a question, it blocks the agent's work" }),
+    className: "text-danger-foreground",
+  },
+  soon: {
+    label: msg("Soon", { $context: "urgency of a question, it needs an answer soon" }),
+    className: "text-warning-foreground",
+  },
+  fyi: {
+    label: msg("FYI", { $context: "urgency of a question, for your information only" }),
+    className: "text-foreground-muted",
+  },
 } as const;
 
 /** Null while the name is on its way, so the line does not swap a stand-in for it. */
@@ -104,6 +114,7 @@ function refreshAll() {
  * worktree cleanups, and the asks already answered.
  */
 export function InboxScreen() {
+  const gt = useGT();
   const navigation = useNavigation();
   const openSources = useAtomValue(openInboxSourcesAtom);
   const answeredSources = useAtomValue(answeredInboxSourcesAtom);
@@ -162,9 +173,10 @@ export function InboxScreen() {
     }),
   );
   const insets = useSafeAreaInsets();
+  const title = gt("Inbox", { $context: "screen title" });
   const content = (
     <>
-      <NativeStackScreenOptions options={{ title: "Inbox" }} />
+      <NativeStackScreenOptions options={{ title }} />
       {[...notices].map(([notice, offline]) => (
         <Notice
           key={notice}
@@ -178,12 +190,14 @@ export function InboxScreen() {
         seatApprovals.length > 0 ||
         agentQuestions.length > 0 ||
         cleanups.inPlace.length > 0 ? null : loading ? (
-          <Text className="text-foreground-muted">Loading your inbox…</Text>
+          <Text className="text-foreground-muted">
+            <T>Loading your inbox…</T>
+          </Text>
         ) : (
           <EmptyState
             variant="plain"
-            title="Nothing waiting on you"
-            detail="When an agent asks you something, it shows up here."
+            title={gt("Nothing waiting on you")}
+            detail={gt("When an agent asks you something, it shows up here.")}
           />
         )
       ) : (
@@ -250,7 +264,7 @@ export function InboxScreen() {
   // Android draws every page's bar in the screen; upstream's route presets hide the native one.
   return Platform.OS === "android" ? (
     <View className="flex-1 bg-sheet">
-      <AppBar title="Inbox" onBack={() => navigation.goBack()} />
+      <AppBar title={title} onBack={() => navigation.goBack()} />
       {list}
     </View>
   ) : (
@@ -278,14 +292,21 @@ function ItemMeta(props: {
   readonly trailing?: string | null;
   readonly numberOfLines?: number;
 }) {
+  const gt = useGT();
   const { item } = props;
   const parts = [
     senderName(item, props.labels),
     item.projectTitle,
-    item.forEveryone === true ? "for everyone here" : null,
-    props.showEnvironment || !item.connected
-      ? `${props.showEnvironment ? item.environmentLabel : ""}${item.connected ? "" : props.showEnvironment ? " (offline)" : "offline"}`
+    item.forEveryone === true
+      ? gt("for everyone here", { $context: "an ask sent to everyone on the server" })
       : null,
+    !props.showEnvironment
+      ? item.connected
+        ? null
+        : gt("offline", { $context: "adjective, the question's server is offline" })
+      : item.connected
+        ? item.environmentLabel
+        : gt("{environment} (offline)", { environment: item.environmentLabel }),
     props.trailing ?? null,
   ].filter((part): part is string => part !== null && part !== "");
   return (
@@ -309,9 +330,12 @@ function InboxItem(props: {
   /** Why this ask's last answer was not delivered, or a stale list after it was. */
   readonly error: string | null;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { item } = props;
   const [expanded, setExpanded] = useState(false);
   const urgency = URGENCY[item.urgency];
+  const urgencyLabel = resolve(urgency.label);
   const ownName = useOwnName(item.environmentId);
   const mayAnswer = useAtomValue(
     j5Environment.answerHumanExchange.permissionAtom(item.environmentId),
@@ -323,12 +347,16 @@ function InboxItem(props: {
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={`${urgency.label}. ${item.intent}`}
+        accessibilityLabel={gt("{urgency}. {intent}", {
+          urgency: urgencyLabel,
+          intent: item.intent,
+          $context: "urgency is Blocking, Soon or FYI; intent is the ask in a few words",
+        })}
         onPress={() => setExpanded(!expanded)}
         className="gap-1"
       >
         <View className="flex-row items-center gap-2">
-          <J5CardEyebrow label={urgency.label} className={urgency.className} />
+          <J5CardEyebrow label={urgencyLabel} className={urgency.className} />
           <View className="flex-1" />
           <SymbolView
             name={expanded ? "chevron.down" : "chevron.right"}
@@ -341,7 +369,14 @@ function InboxItem(props: {
           item={item}
           labels={props.labels}
           showEnvironment={props.showEnvironment}
-          trailing={props.closed === undefined ? `open ${relativeTime(item.openedAt)}` : null}
+          trailing={
+            props.closed === undefined
+              ? gt("open {age}", {
+                  age: relativeTime(item.openedAt, undefined, resolve),
+                  $context: "how long ago the ask was opened, such as '5m'",
+                })
+              : null
+          }
         />
       </Pressable>
       {expanded ? (
@@ -352,7 +387,9 @@ function InboxItem(props: {
           )}
           {item.followUps?.map((followUp) => (
             <View className="gap-1" key={followUp.messageId}>
-              <Text className="text-xs font-t3-medium text-foreground-muted">Follow-up</Text>
+              <Text className="text-xs font-t3-medium text-foreground-muted">
+                <T context="noun, a follow-up message to the question">Follow-up</T>
+              </Text>
               <InboxMessage item={item} markdown={followUp.message} />
             </View>
           ))}
@@ -402,6 +439,7 @@ function InboxMessage(props: {
 }
 
 function OpenSenderThread(props: { readonly item: PresentedHumanInboxItem }) {
+  const gt = useGT();
   const openLinkedThread = useOpenLinkedThread();
   const { item } = props;
   const available = item.connected && item.senderThreadId !== null;
@@ -424,10 +462,10 @@ function OpenSenderThread(props: { readonly item: PresentedHumanInboxItem }) {
         className={`font-t3-medium text-sm ${available ? "text-primary-text" : "text-foreground-muted"}`}
       >
         {available
-          ? "Open thread"
+          ? gt("Open thread", { $context: "verb, link that opens the asking agent's thread" })
           : item.senderThreadId === null
-            ? "The sender is no longer in the roster"
-            : "Its server is offline"}
+            ? gt("The sender is no longer in the roster")
+            : gt("Its server is offline")}
       </Text>
     </Pressable>
   );
@@ -455,7 +493,11 @@ function AnsweredShelf(props: {
           size={12}
           tintColorClassName="accent-icon-muted"
         />
-        <Text className="font-t3-medium text-foreground-muted">Answered {count}</Text>
+        <Text className="font-t3-medium text-foreground-muted">
+          <T context="heading of the folded list of answered asks; the number is how many">
+            Answered <Var>{count}</Var>
+          </T>
+        </Text>
       </Pressable>
       {open
         ? props.items.map((item) => (
@@ -485,21 +527,25 @@ function AnsweredItem(props: {
   readonly labels: SenderLabels;
   readonly showEnvironment: boolean;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { item } = props;
   const openLinkedThread = useOpenLinkedThread();
   const ownName = useOwnName(item.environmentId);
-  const answerer =
+  const answered =
     item.answeredBy === null || item.answeredBy === undefined
-      ? null
+      ? gt("answered", { $context: "status of an ask someone has answered" })
       : item.answeredBy === ownName
-        ? "you"
-        : item.answeredBy;
-  const answered = answerer === null ? "answered" : `answered by ${answerer}`;
+        ? gt("answered by you")
+        : gt("answered by {name}", { name: item.answeredBy });
   const { senderThreadId } = item;
   return (
     // The whole card opens the sender's thread; offline, or with the sender gone, it is inert.
     <J5LinkCard
-      accessibilityLabel={`Open ${item.intent}`}
+      accessibilityLabel={gt("Open {intent}", {
+        intent: item.intent,
+        $context: "verb; intent is the ask in a few words",
+      })}
       onPress={
         item.connected && senderThreadId !== null
           ? () =>
@@ -518,10 +564,14 @@ function AnsweredItem(props: {
         numberOfLines={1}
       />
       <Text className="text-xs text-foreground-muted">
-        {item.terminalAt ? `${answered} · ${relativeTime(item.terminalAt)}` : answered}
+        {item.terminalAt
+          ? `${answered} · ${relativeTime(item.terminalAt, undefined, resolve)}`
+          : answered}
       </Text>
       {item.connected && senderThreadId === null ? (
-        <Text className="text-xs text-foreground-muted">The sender is no longer in the roster</Text>
+        <Text className="text-xs text-foreground-muted">
+          <T>The sender is no longer in the roster</T>
+        </Text>
       ) : null}
     </J5LinkCard>
   );

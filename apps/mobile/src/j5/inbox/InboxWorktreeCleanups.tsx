@@ -21,12 +21,14 @@ import {
   uncommittedFilesLabel,
   worktreeCleanupKey,
 } from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Linking, Platform, Pressable, View } from "react-native";
 
 import { type AppSymbolName, SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { relativeTime } from "../../lib/time";
 import { useProjects } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -39,7 +41,9 @@ import {
   worktreeCleanupSourcesAtom,
 } from "./inboxSources";
 
-const UNAVAILABLE = "This environment is unavailable, or only an Owner of this server can answer.";
+const UNAVAILABLE = msg(
+  "This environment is unavailable, or only an Owner of this server can answer.",
+);
 
 /**
  * An Owner's worktree cleanups, as web answers them. One answered on this device stays in place
@@ -124,19 +128,29 @@ function cleanupMeta(
   item: ScopedWorktreeCleanup,
   projectTitle: string | null,
   showEnvironment: boolean,
+  resolve: MessageResolver = m,
 ) {
   const since = item.status === "open" ? item.filedAt : item.decidedAt;
-  const age = since === null ? null : relativeTime(since);
+  const age = since === null ? null : relativeTime(since, undefined, resolve);
   return [
     "J5",
     projectTitle,
-    showEnvironment || !item.connected
-      ? `${showEnvironment ? item.environmentLabel : ""}${item.connected ? "" : showEnvironment ? " (offline)" : "offline"}`
-      : null,
+    !showEnvironment
+      ? item.connected
+        ? null
+        : resolve(msg("offline", { $context: "adjective, the question's server is offline" }))
+      : item.connected
+        ? item.environmentLabel
+        : resolve(msg("{environment} (offline)", { environment: item.environmentLabel })),
     age === null
       ? null
       : item.status === "open"
-        ? `open ${age}`
+        ? resolve(
+            msg("open {age}", {
+              age,
+              $context: "how long ago the ask was opened, such as '5m'",
+            }),
+          )
         : answeredAgeLabel({ elapsed: age, justNow: false }),
   ].filter((part): part is string => part !== null && part !== "");
 }
@@ -149,22 +163,33 @@ function WorktreeCleanup(props: {
   readonly error: string | undefined;
   readonly onAnswer: (item: ScopedWorktreeCleanup, removePaths: ReadonlyArray<string>) => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { item } = props;
   const [expanded, setExpanded] = useState(false);
-  const title = shownTitle(item);
+  const title = shownTitle(item, resolve);
   const attention = cleanupNeedsAttention(item.entries);
   return (
     <J5Card>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={item.status === "open" ? `FYI. ${title}` : title}
+        accessibilityLabel={
+          item.status === "open"
+            ? gt("FYI. {title}", { title, $context: "FYI is the cleanup's urgency" })
+            : title
+        }
         onPress={() => setExpanded(!expanded)}
         className="gap-1"
       >
         <View className="flex-row items-center gap-2">
           {item.status === "open" ? (
-            <J5CardEyebrow label="FYI" className="text-foreground-muted" />
+            <J5CardEyebrow
+              label={gt("FYI", {
+                $context: "urgency of a question, for your information only",
+              })}
+              className="text-foreground-muted"
+            />
           ) : (
             <SymbolView
               name={attention ? "exclamationmark.triangle" : "checkmark.circle.fill"}
@@ -181,7 +206,7 @@ function WorktreeCleanup(props: {
         </View>
         <Text className="text-base font-t3-bold">{title}</Text>
         <Text className="text-xs text-foreground-muted" numberOfLines={2}>
-          {cleanupMeta(item, props.projectTitle, props.showEnvironment).join(" · ")}
+          {cleanupMeta(item, props.projectTitle, props.showEnvironment, resolve).join(" · ")}
         </Text>
       </Pressable>
       {expanded ? (
@@ -203,10 +228,16 @@ function WorktreeCleanup(props: {
 }
 
 /** What was asked while it is open; once decided, what came of it. */
-const shownTitle = (item: ScopedWorktreeCleanup) =>
+const shownTitle = (item: ScopedWorktreeCleanup, resolve: MessageResolver = m) =>
   item.status === "open"
     ? cleanupTitle(item)
-    : `Worktrees from "${item.crewName}": ${outcomeSummary(item.entries)}`;
+    : resolve(
+        msg('Worktrees from "{crew}": {outcome}', {
+          crew: item.crewName,
+          outcome: outcomeSummary(item.entries),
+          $context: "crew is the Crew's name; outcome summarises what was removed and kept",
+        }),
+      );
 
 function OpenBody(props: {
   readonly item: ScopedWorktreeCleanup;
@@ -214,6 +245,8 @@ function OpenBody(props: {
   readonly error: string | undefined;
   readonly onAnswer: (item: ScopedWorktreeCleanup, removePaths: ReadonlyArray<string>) => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { item } = props;
   const mayAnswer = useAtomValue(
     j5Environment.answerCrewWorktreeCleanup.permissionAtom(item.environmentId),
@@ -228,11 +261,19 @@ function OpenBody(props: {
   const buttons = cleanupButtons(selected, item.entries);
   const removeSelected = () => {
     const paths = pickedCleanupPaths(selected, item.entries);
-    const count = paths.length === 1 ? "this worktree" : `these ${paths.length} worktrees`;
+    const count = paths.length;
     Dialog.confirm({
-      title: paths.length === 1 ? "Remove 1 worktree?" : `Remove ${paths.length} worktrees?`,
-      message: `Removing ${count} discards their uncommitted changes. Their branches are kept.`,
-      confirmText: "Remove",
+      title: gt(
+        "{count, plural, one {Remove {count} worktree?} other {Remove {count} worktrees?}}",
+        {
+          count,
+        },
+      ),
+      message: gt(
+        "{count, plural, =1 {Removing this worktree discards their uncommitted changes. Their branches are kept.} other {Removing these {count} worktrees discards their uncommitted changes. Their branches are kept.}}",
+        { count },
+      ),
+      confirmText: gt("Remove", { $context: "verb, confirms removing the selected worktrees" }),
       destructive: true,
       onConfirm: () => {
         setSent("remove");
@@ -243,7 +284,7 @@ function OpenBody(props: {
   return (
     <>
       <Text className="text-sm text-foreground-secondary">
-        Removing a worktree keeps its branch and discards its uncommitted changes.
+        <T>Removing a worktree keeps its branch and discards its uncommitted changes.</T>
       </Text>
       <View className="gap-1">
         {shown.map((entry) => {
@@ -271,7 +312,10 @@ function OpenBody(props: {
       {hidden > 0 ? (
         <Pressable accessibilityRole="button" hitSlop={6} onPress={() => setShowAll(true)}>
           <Text className="font-t3-medium text-sm text-foreground-secondary">
-            Show {hidden} more
+            {gt("{count, plural, one {Show {count} more} other {Show {count} more}}", {
+              count: hidden,
+              $context: "reveals the hidden worktrees in the list",
+            })}
           </Text>
         </Pressable>
       ) : null}
@@ -280,12 +324,14 @@ function OpenBody(props: {
           {props.error}
         </Text>
       )}
-      {canAnswer ? null : <Text className="text-xs text-foreground-muted">{UNAVAILABLE}</Text>}
+      {canAnswer ? null : (
+        <Text className="text-xs text-foreground-muted">{resolve(UNAVAILABLE)}</Text>
+      )}
       {/* Web's row: Keep all on the left, Select all and Remove on the right. Too narrow for all
           three, the pair drops to a second line together rather than running past the card. */}
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <J5CompactButton
-          label="Keep all"
+          label={gt("Keep all", { $context: "verb, keeps every worktree in the cleanup" })}
           disabled={!canAnswer}
           loading={props.pending && sent === "keep"}
           inactive={props.pending}
@@ -296,7 +342,7 @@ function OpenBody(props: {
         />
         <View className="flex-row items-center gap-2">
           <J5CompactButton
-            label="Select all"
+            label={gt("Select all", { $context: "verb, selects every worktree in the cleanup" })}
             disabled={!canAnswer || buttons.selectAllDisabled}
             inactive={props.pending}
             onPress={() => setSelected(new Set(item.entries.map((entry) => entry.path)))}
@@ -415,6 +461,7 @@ export function DecidedCleanupRow(props: {
   readonly item: ScopedWorktreeCleanup;
   readonly showEnvironment: boolean;
 }) {
+  const resolve = useMessages();
   const projects = useProjects();
   const projectTitle =
     projects.find(
@@ -423,9 +470,9 @@ export function DecidedCleanupRow(props: {
     )?.title ?? null;
   return (
     <J5Card className="gap-1">
-      <Text className="text-sm font-t3-medium">{shownTitle(props.item)}</Text>
+      <Text className="text-sm font-t3-medium">{shownTitle(props.item, resolve)}</Text>
       <Text className="text-xs text-foreground-muted" numberOfLines={2}>
-        {cleanupMeta(props.item, projectTitle, props.showEnvironment).join(" · ")}
+        {cleanupMeta(props.item, projectTitle, props.showEnvironment, resolve).join(" · ")}
       </Text>
     </J5Card>
   );

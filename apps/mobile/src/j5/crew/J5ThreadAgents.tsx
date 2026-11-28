@@ -20,6 +20,7 @@ import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contract
 import type { SpawnedChild } from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";
 import { Atom } from "effect/reactivity";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 
@@ -86,10 +87,11 @@ export function useJ5AgentsPillSegment(
   turn: ThreadTurnSubagents | null,
   upstream: SubagentPillSegment | null,
 ): SubagentPillSegment | null {
+  const resolve = useMessages();
   const parent = useJ5ParentRow(ref);
   const segment = j5AgentsPillSegment(turn, upstream, useJ5AgentCounts(ref));
   if (segment !== null || parent === null) return segment;
-  const role = parentRoleLabel(parent);
+  const role = parentRoleLabel(parent, resolve);
   return { label: role, accessibilityLabel: role };
 }
 
@@ -153,6 +155,7 @@ function SpawnedAgentGroup(props: {
   readonly group: SpawnedChildGroup<EnvironmentThreadShell>;
   readonly onOpen: (child: ChildTarget) => void;
 }) {
+  const gt = useGT();
   const { group } = props;
   const canStop = useAtomValue(j5Environment.stopCrew.permissionAtom(props.environmentId));
   const stoppable = canStop ? stoppableCrew(group) : null;
@@ -171,7 +174,7 @@ function SpawnedAgentGroup(props: {
       .catch((error: unknown) => {
         // The server names the Crew by its id, which agents need; the person knows it by name.
         Dialog.alert(
-          `Couldn't stop crew ${crew.crewName}`,
+          gt("Couldn't stop crew {crew}", { crew: crew.crewName }),
           (error instanceof Error ? error.message : String(error)).replaceAll(
             crew.crewInstanceId,
             crew.crewName,
@@ -182,9 +185,9 @@ function SpawnedAgentGroup(props: {
   };
   const confirmStop = (crew: { readonly crewInstanceId: string; readonly crewName: string }) =>
     Dialog.confirm({
-      title: `Stop crew ${crew.crewName}?`,
-      message: "Its running seats stop their turns. The Crew and its seats stay.",
-      confirmText: "Stop",
+      title: gt("Stop crew {crew}?", { crew: crew.crewName }),
+      message: gt("Its running seats stop their turns. The Crew and its seats stay."),
+      confirmText: gt("Stop", { $context: "verb, confirms stopping the Crew's running seats" }),
       destructive: true,
       onConfirm: () => stop(crew),
     });
@@ -204,15 +207,17 @@ function SpawnedAgentGroup(props: {
       >
         <Text className="min-w-0 flex-1 text-xs text-foreground-muted" numberOfLines={1}>
           <Text className="text-xs font-t3-medium text-foreground">
-            {group.crew === null ? "Peer Agents" : group.crew.crewName}
+            {group.crew === null
+              ? gt("Peer Agents", { $context: "heading, agents spawned outside a Crew" })
+              : group.crew.crewName}
           </Text>
           {group.crew === null ? null : ` · ${group.summary}`}
         </Text>
         {stoppable === null ? null : (
           // Interrupts this Crew's running seats; it retires nothing.
           <Button
-            label="Stop crew"
-            accessibilityLabel={`Stop crew ${stoppable.crewName}`}
+            label={gt("Stop crew", { $context: "verb, interrupts the Crew's running seats" })}
+            accessibilityLabel={gt("Stop crew {crew}", { crew: stoppable.crewName })}
             tone="danger"
             size="compact"
             loading={stopping}
@@ -223,7 +228,7 @@ function SpawnedAgentGroup(props: {
       </View>
       {stoppable !== null && !server.connected ? (
         <Text className="pt-1 text-xs text-foreground-muted">
-          {`${server.label} isn't connected.`}
+          {gt("{server} isn't connected.", { server: server.label })}
         </Text>
       ) : null}
       {group.rows.map(({ child, thread }) => (
@@ -245,6 +250,8 @@ function SpawnedAgentRow(props: {
   readonly thread: EnvironmentThreadShell | undefined;
   readonly onOpen: (child: ChildTarget) => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { child, thread } = props;
   const status = crewAgentStatus(
     { isSeat: child.seat !== null, replacedBy: child.replaced?.replacedBy ?? null },
@@ -267,7 +274,9 @@ function SpawnedAgentRow(props: {
               numberOfLines={1}
               className="min-w-0 shrink font-t3-medium text-sm text-foreground"
             >
-              {thread?.title ?? child.seat?.seat ?? "Agent"}
+              {thread?.title ??
+                child.seat?.seat ??
+                gt("Agent", { $context: "noun, an agent whose thread has no title yet" })}
             </Text>
             <Text
               accessibilityElementsHidden
@@ -286,7 +295,7 @@ function SpawnedAgentRow(props: {
           {thread === undefined ? null : (
             <>
               <Text className="shrink-0 text-xs tabular-nums text-foreground-muted">
-                {relativeTime(thread.updatedAt)}
+                {relativeTime(thread.updatedAt, undefined, resolve)}
               </Text>
               <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-subtle" />
             </>
@@ -294,7 +303,9 @@ function SpawnedAgentRow(props: {
         </View>
         {renamedSeat === null ? null : (
           <Text numberOfLines={1} className="text-xs text-foreground-muted">
-            Seat {renamedSeat}
+            <T context="noun, the Crew seat a renamed agent fills">
+              Seat <Var>{renamedSeat}</Var>
+            </T>
           </Text>
         )}
       </View>
@@ -310,7 +321,7 @@ function SpawnedAgentRow(props: {
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityHint="Opens this agent's thread"
+      accessibilityHint={gt("Opens this agent's thread")}
       onPress={() => props.onOpen({ environmentId: props.environmentId, threadId: thread.id })}
       className="border-b border-border active:opacity-70"
     >

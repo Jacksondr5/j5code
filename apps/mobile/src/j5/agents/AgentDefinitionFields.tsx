@@ -12,6 +12,7 @@ import {
   agentPersonaEntryDriver,
 } from "@t3tools/client-runtime/j5/agent-personas";
 import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
+import { T, useGT, Var } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -35,6 +36,7 @@ export function AgentRoutePolicyFields(props: {
   disabled: boolean;
   onChange: (next: AgentRoutePolicyValue) => void;
 }) {
+  const gt = useGT();
   const { value, disabled } = props;
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId));
   const choices = agentPersonaModelChoices(providers ?? [], [
@@ -55,7 +57,9 @@ export function AgentRoutePolicyFields(props: {
   return (
     <>
       <View className="gap-2">
-        <Text className="text-sm font-t3-medium">Access level</Text>
+        <Text className="text-sm font-t3-medium">
+          <T>Access level</T>
+        </Text>
         <View pointerEvents={disabled ? "none" : "auto"}>
           <Menu
             actions={AGENT_PERSONA_POLICY_OPTIONS.map((policy) => ({
@@ -72,7 +76,7 @@ export function AgentRoutePolicyFields(props: {
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Access level"
+              accessibilityLabel={gt("Access level")}
               accessibilityState={{ disabled }}
               disabled={disabled}
               className="rounded-xl border border-border px-3 py-3"
@@ -89,7 +93,8 @@ export function AgentRoutePolicyFields(props: {
         <Text className="text-xs text-foreground-muted">{policyNote}</Text>
       )}
       {value.modelRoute.map((target, index) => {
-        const label = `Model ${index + 1}`;
+        const number = index + 1;
+        const label = gt("Model {number}", { number });
         const effort = agentPersonaEntryReasoning(target);
         const driver = agentPersonaEntryDriver(target, providers ?? []);
         const unsupported = drivers && driver && !drivers.includes(driver);
@@ -157,7 +162,9 @@ export function AgentRoutePolicyFields(props: {
               </View>
               <View className="w-28">
                 <View className="gap-2">
-                  <Text className="text-sm font-t3-medium">Reasoning</Text>
+                  <Text className="text-sm font-t3-medium">
+                    <T context="noun, field label for a model's reasoning effort">Reasoning</T>
+                  </Text>
                   <View pointerEvents={reasoningDisabled ? "none" : "auto"}>
                     <Menu
                       actions={(selected?.efforts ?? []).map((effort) => ({
@@ -179,12 +186,15 @@ export function AgentRoutePolicyFields(props: {
                     >
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`${label} reasoning`}
+                        accessibilityLabel={gt("Model {number} reasoning", { number })}
                         accessibilityState={{ disabled: reasoningDisabled }}
                         disabled={reasoningDisabled}
                         className="rounded-xl border border-border px-3 py-3"
                       >
-                        <Text numberOfLines={1}>{effort ?? "Default"}</Text>
+                        <Text numberOfLines={1}>
+                          {effort ??
+                            gt("Default", { $context: "reasoning effort, the model's default" })}
+                        </Text>
                       </Pressable>
                     </Menu>
                   </View>
@@ -193,23 +203,25 @@ export function AgentRoutePolicyFields(props: {
             </View>
             {unsupported ? (
               <Text className="text-xs text-foreground-muted">
-                This provider cannot enforce {value.access}.
+                <T>
+                  This provider cannot enforce <Var>{value.access}</Var>.
+                </T>
               </Text>
             ) : null}
             <View className="flex-row gap-4">
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Move ${label} up`}
+                accessibilityLabel={gt("Move Model {number} up", { number })}
                 disabled={disabled || index === 0}
                 onPress={() => moveEntry(-1)}
               >
                 <Text className={disabled || index === 0 ? "text-foreground-muted" : undefined}>
-                  Up
+                  <T context="button that moves a model earlier in the list">Up</T>
                 </Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Move ${label} down`}
+                accessibilityLabel={gt("Move Model {number} down", { number })}
                 disabled={disabled || index === value.modelRoute.length - 1}
                 onPress={() => moveEntry(1)}
               >
@@ -220,12 +232,12 @@ export function AgentRoutePolicyFields(props: {
                       : undefined
                   }
                 >
-                  Down
+                  <T context="button that moves a model later in the list">Down</T>
                 </Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Remove ${label}`}
+                accessibilityLabel={gt("Remove Model {number}", { number })}
                 disabled={disabled || value.modelRoute.length === 1}
                 onPress={() =>
                   props.onChange({
@@ -239,7 +251,7 @@ export function AgentRoutePolicyFields(props: {
                     disabled || value.modelRoute.length === 1 ? "text-foreground-muted" : undefined
                   }
                 >
-                  Remove
+                  <T context="verb, button that removes a model from the list">Remove</T>
                 </Text>
               </Pressable>
             </View>
@@ -262,23 +274,25 @@ export function AgentRoutePolicyFields(props: {
               : undefined
           }
         >
-          Add model
+          <T>Add model</T>
         </Text>
       </Pressable>
       <Text className="text-xs text-foreground-muted">
-        Model availability and access level support are checked for each launch.
+        <T>Model availability and access level support are checked for each launch.</T>
       </Text>
       <View className="flex-row items-center justify-between gap-3">
         <View className="flex-1 gap-0.5">
-          <Text className="text-sm font-t3-medium">Independent reviewer</Text>
+          <Text className="text-sm font-t3-medium">
+            <T>Independent reviewer</T>
+          </Text>
           <Text className="text-xs text-foreground-muted">
-            Prefers a model that didn't write the work it reviews. Never blocks a launch.
+            <T>Prefers a model that didn't write the work it reviews. Never blocks a launch.</T>
           </Text>
         </View>
         <ThemedSwitch
           value={value.independentReviewer === true}
           disabled={disabled}
-          accessibilityLabel="Independent reviewer"
+          accessibilityLabel={gt("Independent reviewer")}
           onValueChange={(independentReviewer) => props.onChange({ ...value, independentReviewer })}
         />
       </View>

@@ -5,6 +5,7 @@ import {
 import { getAddProjectInitialQuery } from "@t3tools/client-runtime/operations/projects";
 import { appendBrowsePathSegment } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT, Var } from "gt-react-native";
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -34,6 +35,7 @@ export function AgentFolderPickerModal(props: {
   readonly onClose: () => void;
   readonly onSelect: (path: string) => void;
 }) {
+  const gt = useGT();
   const serverConfig = useServerConfigs().get(props.environmentId);
   const platform = browsePlatform(serverConfig?.environment.platform.os);
   const [pathInput, setPathInput] = useState(() =>
@@ -72,18 +74,24 @@ export function AgentFolderPickerModal(props: {
             behavior={Platform.OS === "ios" ? "padding" : undefined}
           >
             <View className="flex-row items-center justify-between px-5 py-3">
-              <Text className="text-xl font-t3-semibold">Choose a library folder</Text>
+              <Text className="text-xl font-t3-semibold">
+                <T>Choose a library folder</T>
+              </Text>
               <Pressable accessibilityRole="button" onPress={props.onClose} className="px-3 py-2">
-                <Text>Cancel</Text>
+                <Text>
+                  <T>Cancel</T>
+                </Text>
               </Pressable>
             </View>
             <View className="gap-3 px-5 pb-3">
               <Text className="text-sm text-foreground-muted">
-                Folders on {props.environmentLabel}. Open a folder to browse into it, then choose
-                it.
+                <T>
+                  Folders on <Var>{props.environmentLabel}</Var>. Open a folder to browse into it,
+                  then choose it.
+                </T>
               </Text>
               <TextInput
-                accessibilityLabel="Folder path"
+                accessibilityLabel={gt("Folder path")}
                 autoCapitalize="none"
                 autoCorrect={false}
                 value={pathInput}
@@ -111,7 +119,9 @@ export function AgentFolderPickerModal(props: {
                   <ActivityIndicator />
                 </View>
               ) : visibleEntries.length === 0 ? (
-                <Text className="px-2 py-2 text-sm text-foreground-muted">No subfolders.</Text>
+                <Text className="px-2 py-2 text-sm text-foreground-muted">
+                  <T>No subfolders.</T>
+                </Text>
               ) : (
                 visibleEntries.map((entry) => (
                   <FolderRow
@@ -128,7 +138,7 @@ export function AgentFolderPickerModal(props: {
             </ScrollView>
             <View className="gap-2 px-5 pb-4">
               <Text className="text-xs text-foreground-muted" numberOfLines={1}>
-                {selection ?? "Enter a folder path to browse."}
+                {selection ?? gt("Enter a folder path to browse.")}
               </Text>
               <Pressable
                 accessibilityRole="button"
@@ -137,7 +147,9 @@ export function AgentFolderPickerModal(props: {
                 className="items-center rounded-xl bg-primary px-4 py-3 disabled:opacity-40"
                 onPress={() => selection && props.onSelect(selection)}
               >
-                <Text className="font-t3-semibold text-primary-foreground">Choose folder</Text>
+                <Text className="font-t3-semibold text-primary-foreground">
+                  <T>Choose folder</T>
+                </Text>
               </Pressable>
             </View>
           </KeyboardAvoidingView>
@@ -153,10 +165,11 @@ function FolderRow(props: {
   readonly selected?: boolean;
   readonly onPress: () => void;
 }) {
+  const gt = useGT();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.label === ".." ? "Parent folder" : props.label}
+      accessibilityLabel={props.label === ".." ? gt("Parent folder") : props.label}
       accessibilityState={{ selected: props.selected ?? false }}
       className={`flex-row items-center gap-3 rounded-xl px-3 py-3 ${props.selected ? "bg-primary/10" : "bg-card"}`}
       onPress={props.onPress}

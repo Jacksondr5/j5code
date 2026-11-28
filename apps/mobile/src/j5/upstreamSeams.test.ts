@@ -320,7 +320,7 @@ const SEAMS: ReadonlyArray<Seam> = [
     from: "../../j5/artifacts/artifactLinks",
     reaches: [
       "openArtifactLink(href, artifactLinkContext)",
-      "artifactLinkContextMenu(href, props.workspaceRoot)",
+      "artifactLinkContextMenu(href, props.workspaceRoot, m)",
       "onArtifactLinkMenuAction(href, actionId, artifactLinkContext)",
     ],
   },

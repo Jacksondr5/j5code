@@ -26,6 +26,7 @@ import {
   type EnvironmentId,
   type ServerProvider,
 } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react-native";
 import { Platform, Pressable, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAtomValue } from "@effect/atom-react";
@@ -50,9 +51,10 @@ import { PlaybookLibrarySettingsSection } from "../playbooks/PlaybookLibrarySett
 const noProvidersAtom = Atom.make<ReadonlyArray<ServerProvider>>([]);
 
 export function AgentLibrarySettingsScreen() {
+  const gt = useGT();
   // Personas and Playbooks are managed by a server's Owners (People and access AC27).
   return useOwnerSomewhere() === false ? (
-    <SettingsScreen title="Agent Setup">
+    <SettingsScreen title={gt("Agent Setup")}>
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="px-5 pt-4"
@@ -66,6 +68,7 @@ export function AgentLibrarySettingsScreen() {
 }
 
 function OwnerAgentLibrarySettingsScreen() {
+  const gt = useGT();
   const insets = useSafeAreaInsets();
   const { connectedEnvironments: connected } = useRemoteConnectionStatus();
   const ownedEnvironmentIds = useOwnedEnvironmentIds();
@@ -183,12 +186,19 @@ function OwnerAgentLibrarySettingsScreen() {
         type: "success",
         title:
           result.importedIds.length === 0
-            ? `${target.label} kept its existing ${definition.displayName}`
-            : `Copied ${definition.displayName} to ${target.label}`,
+            ? gt("{environment} kept its existing {name}", {
+                environment: target.label,
+                name: definition.displayName,
+              })
+            : gt("Copied {name} to {environment}", {
+                name: definition.displayName,
+                environment: target.label,
+              }),
       });
     });
     setBusy(false);
-    if (copied._tag === "Failure") setNotification(failureNotice("Persona action failed", copied));
+    if (copied._tag === "Failure")
+      setNotification(failureNotice(gt("Persona action failed"), copied));
   }
   async function saveFolders(folders: ReadonlyArray<string>) {
     if (effectiveEnvironmentId === null || busy) return;
@@ -199,7 +209,7 @@ function OwnerAgentLibrarySettingsScreen() {
     });
     setBusy(false);
     if (result._tag === "Failure") {
-      setNotification(failureNotice("Library folders not saved", result));
+      setNotification(failureNotice(gt("Library folders not saved"), result));
       return;
     }
     librarySources.refresh();
@@ -225,13 +235,15 @@ function OwnerAgentLibrarySettingsScreen() {
       if (result === null) return;
       setNotification({
         type: "success",
-        title: `Imported ${result.importedIds.length} persona(s).`,
+        title: gt("{count, plural, other {Imported {count} persona(s).}}", {
+          count: result.importedIds.length,
+        }),
       });
       catalog.refresh();
     });
     setBusy(false);
     if (imported._tag === "Failure") {
-      setNotification(failureNotice("Persona action failed", imported));
+      setNotification(failureNotice(gt("Persona action failed"), imported));
     }
   }
   const setAgentEnabled = useAtomCommand(agentPersonaEnvironment.setAgentPersonaEnabled, {
@@ -248,7 +260,7 @@ function OwnerAgentLibrarySettingsScreen() {
       input: { personaId, enabled },
     });
     if (result._tag === "Failure") {
-      setNotification(failureNotice("Persona action failed", result));
+      setNotification(failureNotice(gt("Persona action failed"), result));
       return false;
     }
     catalog.refresh();
@@ -263,14 +275,14 @@ function OwnerAgentLibrarySettingsScreen() {
     });
     setBusy(false);
     if (result._tag === "Failure") {
-      setNotification(failureNotice("Persona action failed", result));
+      setNotification(failureNotice(gt("Persona action failed"), result));
       return;
     }
-    setNotification({ type: "success", title: "Persona removed" });
+    setNotification({ type: "success", title: gt("Persona removed") });
     catalog.refresh();
   }
   async function readDefinition(personaId: string) {
-    if (effectiveEnvironmentId === null) throw new Error("Select an environment first.");
+    if (effectiveEnvironmentId === null) throw new Error(gt("Select an environment first."));
     const result = await readAgent({
       environmentId: effectiveEnvironmentId,
       input: { personaId },
@@ -287,7 +299,7 @@ function OwnerAgentLibrarySettingsScreen() {
     });
     setBusy(false);
     if (draft._tag === "Failure") {
-      setNotification(failureNotice("Persona action failed", draft));
+      setNotification(failureNotice(gt("Persona action failed"), draft));
       return;
     }
     if (effectiveEnvironmentId === null) return;
@@ -304,7 +316,8 @@ function OwnerAgentLibrarySettingsScreen() {
       await shareAgentDefinition(fileName, yaml);
     });
     setBusy(false);
-    if (shared._tag === "Failure") setNotification(failureNotice("Persona action failed", shared));
+    if (shared._tag === "Failure")
+      setNotification(failureNotice(gt("Persona action failed"), shared));
   }
   async function restorePersona(personaId: string) {
     if (effectiveEnvironmentId === null || busy) return;
@@ -315,10 +328,10 @@ function OwnerAgentLibrarySettingsScreen() {
     });
     setBusy(false);
     if (result._tag === "Failure") {
-      setNotification(failureNotice("Persona action failed", result));
+      setNotification(failureNotice(gt("Persona action failed"), result));
       return;
     }
-    setNotification({ type: "success", title: "Persona restored" });
+    setNotification({ type: "success", title: gt("Persona restored") });
     catalog.refresh();
   }
   const personas =
@@ -343,7 +356,7 @@ function OwnerAgentLibrarySettingsScreen() {
               return [
                 {
                   key: action,
-                  label: "Edit",
+                  label: gt("Edit", { $context: "verb, opens the persona editor" }),
                   disabled: locked,
                   onPress: () => {
                     if (viewedPersona.edit && effectiveEnvironmentId)
@@ -358,7 +371,7 @@ function OwnerAgentLibrarySettingsScreen() {
               return [
                 {
                   key: action,
-                  label: "Duplicate as personal persona",
+                  label: gt("Duplicate as personal persona"),
                   disabled: locked || viewedPersona.availability === "unsupported",
                   onPress: () => void duplicatePersona(id),
                 },
@@ -367,7 +380,10 @@ function OwnerAgentLibrarySettingsScreen() {
               return [
                 {
                   key: action,
-                  label: "Export YAML",
+                  label: gt("Export {format}", {
+                    format: "YAML",
+                    $context: "verb, exports the persona definition as a file",
+                  }),
                   disabled: busy,
                   onPress: () => void exportPersona(id),
                 },
@@ -375,7 +391,7 @@ function OwnerAgentLibrarySettingsScreen() {
             case "copy":
               return otherEnvironments.map((environment) => ({
                 key: `copy:${environment.environmentId}`,
-                label: `Copy to ${environment.environmentLabel}`,
+                label: gt("Copy to {environment}", { environment: environment.environmentLabel }),
                 disabled: busy,
                 onPress: () =>
                   void copyPersona(id, {
@@ -387,7 +403,7 @@ function OwnerAgentLibrarySettingsScreen() {
               return [
                 {
                   key: action,
-                  label: "Remove",
+                  label: gt("Remove", { $context: "verb, removes the persona from the library" }),
                   tone: "danger" as const,
                   disabled: locked,
                   onPress: () => void removePersona(id),
@@ -397,7 +413,7 @@ function OwnerAgentLibrarySettingsScreen() {
               return [
                 {
                   key: action,
-                  label: "Restore",
+                  label: gt("Restore", { $context: "verb, restores a removed persona" }),
                   disabled: locked,
                   onPress: () => void restorePersona(id),
                 },
@@ -408,14 +424,14 @@ function OwnerAgentLibrarySettingsScreen() {
   const environmentLabel =
     connectedEnvironments.find(
       (environment) => environment.environmentId === effectiveEnvironmentId,
-    )?.environmentLabel ?? "this environment";
+    )?.environmentLabel ?? gt("this environment");
 
   return (
     <SettingsScreen
-      title="Agent Setup"
+      title={gt("Agent Setup")}
       actions={[
         {
-          accessibilityLabel: "Create persona",
+          accessibilityLabel: gt("Create persona"),
           icon: "plus",
           disabled: locked || effectiveEnvironmentId === null,
           onPress: () => {
@@ -443,20 +459,27 @@ function OwnerAgentLibrarySettingsScreen() {
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
         {catalog.data?.diagnostics?.length ? (
-          <SettingsSection title="Library errors">
+          <SettingsSection title={gt("Library errors")}>
             {catalog.data.diagnostics.map((diagnostic, index) => (
               <InfoRow
                 key={`${diagnostic.path}:${diagnostic.message}`}
                 borderTop={index > 0}
                 tone="danger"
-                text={`Invalid persona file: ${diagnostic.path}: ${diagnostic.message}`}
+                text={gt("Invalid persona file: {path}: {message}", {
+                  path: diagnostic.path,
+                  message: diagnostic.message,
+                })}
               />
             ))}
           </SettingsSection>
         ) : null}
 
         {connectedEnvironments.length > 1 ? (
-          <SettingsSection title="Environment">
+          <SettingsSection
+            title={gt("Environment", {
+              $context: "noun, section that picks which environment's library to manage",
+            })}
+          >
             <Menu
               actions={connectedEnvironments.map((environment) => ({
                 id: environment.environmentId,
@@ -475,11 +498,13 @@ function OwnerAgentLibrarySettingsScreen() {
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Environment, ${environmentLabel}`}
+                accessibilityLabel={gt("Environment, {environment}", {
+                  environment: environmentLabel,
+                })}
                 className="min-h-14 flex-row items-center gap-3 px-4 py-3 active:opacity-70"
               >
                 <Text textRole="body" className="text-foreground">
-                  Environment
+                  <T context="noun, row label for the selected environment">Environment</T>
                 </Text>
                 <Text
                   textRole="footnote"
@@ -500,21 +525,24 @@ function OwnerAgentLibrarySettingsScreen() {
         ) : null}
 
         <SettingsSection
-          title="Personas"
+          title={gt("Personas")}
           footer={
             Platform.OS === "web"
-              ? "Use Settings → Agent Setup in the web app to import files."
-              : "In a Codex or Claude conversation, type @persona:id, or @ and the start of a persona’s name, to run a persona as a subagent."
+              ? gt("Use Settings → Agent Setup in the web app to import files.")
+              : gt(
+                  "In a {codex} or {claude} conversation, type {mention}, or {at} and the start of a persona’s name, to run a persona as a subagent.",
+                  { codex: "Codex", claude: "Claude", mention: "@persona:id", at: "@" },
+                )
           }
         >
           {effectiveEnvironmentId === null ? (
-            <InfoRow text="No connected environments" />
+            <InfoRow text={gt("No connected environments")} />
           ) : catalog.isPending && catalog.data == null ? (
-            <InfoRow text="Loading personas" />
+            <InfoRow text={gt("Loading personas")} />
           ) : catalog.error ? (
             <InfoRow tone="danger" text={catalog.error} />
           ) : personas.length === 0 ? (
-            <InfoRow text="No personas in this library" />
+            <InfoRow text={gt("No personas in this library")} />
           ) : (
             personas.map((persona, index) => (
               <PersonaRow
@@ -534,14 +562,14 @@ function OwnerAgentLibrarySettingsScreen() {
               <View className="border-t border-border-subtle" />
               <SettingsActionRow
                 icon="doc.text"
-                label="Import persona file"
+                label={gt("Import persona file")}
                 disabled={locked}
                 onPress={() => void importSelection("agent")}
               />
               <View className="border-t border-border-subtle" />
               <SettingsActionRow
                 icon="folder"
-                label="Import a folder of personas"
+                label={gt("Import a folder of personas")}
                 disabled={locked}
                 onPress={() => void importSelection("folder")}
               />
@@ -551,19 +579,26 @@ function OwnerAgentLibrarySettingsScreen() {
 
         {effectiveEnvironmentId !== null ? (
           <SettingsSection
-            title="Persona library sources"
+            title={gt("Persona library sources")}
             footer={
               librarySources.data?.configured === false
-                ? "Folders this environment reads YAML definitions from, on its machine. Bundled examples appear until a folder is configured or the default folder exists. Adding a folder writes agent-personas.json."
-                : "Folders this environment reads YAML definitions from, on its machine; relative paths resolve from its state directory. Files are read on every catalog request, so edits and git pulls apply without a restart."
+                ? gt(
+                    "Folders this environment reads YAML definitions from, on its machine. Bundled examples appear until a folder is configured or the default folder exists. Adding a folder writes {file}.",
+                    { file: "agent-personas.json" },
+                  )
+                : gt(
+                    "Folders this environment reads YAML definitions from, on its machine; relative paths resolve from its state directory. Files are read on every catalog request, so edits and git pulls apply without a restart.",
+                  )
             }
           >
             {librarySources.isPending && librarySources.data == null ? (
-              <InfoRow text="Loading folders" />
+              <InfoRow text={gt("Loading folders")} />
             ) : librarySources.error ? (
               <InfoRow tone="danger" text={librarySources.error} />
             ) : folders.length === 0 ? (
-              <InfoRow text="No source folders. Only personal and imported personas are available." />
+              <InfoRow
+                text={gt("No source folders. Only personal and imported personas are available.")}
+              />
             ) : (
               folders.map((folder, index) => (
                 <FolderRow
@@ -585,20 +620,28 @@ function OwnerAgentLibrarySettingsScreen() {
             <View className="border-t border-border-subtle" />
             <SettingsActionRow
               icon="plus"
-              label="Add folder"
+              label={gt("Add folder")}
               disabled={locked}
               onPress={() => setPickingFolder(true)}
             />
           </SettingsSection>
         ) : null}
-        <SettingsSection title="Playbooks">
+        <SettingsSection title={gt("Playbooks")}>
           <PlaybookLibrarySettingsSection environmentId={effectiveEnvironmentId} />
         </SettingsSection>
-        <SettingsSection title="Crews">
-          <InfoRow text="Crew settings (auto-approve, member models and reasoning) are in Agent Setup on web and desktop. The phone follows them." />
+        <SettingsSection title={gt("Crews")}>
+          <InfoRow
+            text={gt(
+              "Crew settings (auto-approve, member models and reasoning) are in Agent Setup on web and desktop. The phone follows them.",
+            )}
+          />
         </SettingsSection>
-        <SettingsSection title="Skills">
-          <InfoRow text="Skills are installed and linked to providers in Settings → Skills on web and desktop. Installed skills work in chat here." />
+        <SettingsSection title={gt("Skills")}>
+          <InfoRow
+            text={gt(
+              "Skills are installed and linked to providers in Settings → Skills on web and desktop. Installed skills work in chat here.",
+            )}
+          />
         </SettingsSection>
       </ScreenScrollView>
       {notification ? (
@@ -693,18 +736,25 @@ function PersonaRow(props: {
   readonly onToggle: (enabled: boolean) => Promise<boolean>;
   readonly onOpen: () => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { persona } = props;
   // The tapped value holds until the reread catalog shows it; a controlled Switch otherwise snaps
   // back to the old value while the toggle saves. A failed toggle drops it, so the row reverts.
   const [pending, setPending] = useState<boolean | null>(null);
   const enabled = pending ?? persona.enabled;
   if (pending !== null && pending === persona.enabled) setPending(null);
-  const marker = personaRowMarker({
-    removed: persona.removed,
-    blocked:
-      !persona.removed && persona.availability !== "available" && persona.blockedReasons.length > 0,
-    overrideLabel: persona.overridesFolder === null ? null : persona.originLabel,
-  });
+  const marker = personaRowMarker(
+    {
+      removed: persona.removed,
+      blocked:
+        !persona.removed &&
+        persona.availability !== "available" &&
+        persona.blockedReasons.length > 0,
+      overrideLabel: persona.overridesFolder === null ? null : persona.originLabel,
+    },
+    resolve,
+  );
   return (
     <View
       className={cn(
@@ -715,9 +765,11 @@ function PersonaRow(props: {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={
-          marker === null ? persona.displayName : `${persona.displayName}, ${marker.label}`
+          marker === null
+            ? persona.displayName
+            : gt("{name}, {status}", { name: persona.displayName, status: marker.label })
         }
-        accessibilityHint="Opens its details and actions"
+        accessibilityHint={gt("Opens its details and actions")}
         disabled={props.busy}
         onPress={props.onOpen}
         className="min-w-0 flex-1 gap-0.5 py-1 active:opacity-70"
@@ -750,7 +802,7 @@ function PersonaRow(props: {
           value={enabled}
           // Not disabled while a change saves, since a dimmed switch reads as a redraw.
           disabled={!props.canOperate}
-          accessibilityLabel={`Enable ${persona.displayName}`}
+          accessibilityLabel={gt("Enable {name}", { name: persona.displayName })}
           onValueChange={(next) => {
             // One change at a time: a second tap before the reread lands would race it.
             if (pending !== null) return;
@@ -773,6 +825,7 @@ function FolderRow(props: {
   readonly locked: boolean;
   readonly onRemove: () => void;
 }) {
+  const gt = useGT();
   const { folder } = props;
   const nudges = agentPersonaFolderNudges(folder.git);
   const missing = !folder.exists && props.configured !== false;
@@ -807,7 +860,7 @@ function FolderRow(props: {
         actions={[
           {
             id: "remove",
-            title: "Stop reading this folder",
+            title: gt("Stop reading this folder"),
             attributes: { destructive: true, disabled: props.locked },
           },
         ]}
@@ -817,7 +870,7 @@ function FolderRow(props: {
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Actions for ${folder.configuredPath}`}
+          accessibilityLabel={gt("Actions for {path}", { path: folder.configuredPath })}
           className="size-11 items-center justify-center"
         >
           <SymbolView

@@ -1,5 +1,6 @@
 import { presentAgentPersonaAssignment } from "@t3tools/client-runtime/j5/agent-personas";
 import type { OrchestrationV2AgentPersonaAssignment } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 import { View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -11,11 +12,20 @@ export function AgentIdentityChip(props: {
   /** Left inset that lines the chip up with the row's title text. */
   readonly inset?: number;
 }) {
+  const gt = useGT();
   if (props.assignment === undefined) return null;
   const presentation = presentAgentPersonaAssignment(props.assignment);
+  const label = { persona: presentation.personaLabel, route: presentation.routeLabel };
   return (
     <View
-      accessibilityLabel={`Persona ${presentation.personaLabel}, ${presentation.routeLabel}${presentation.switchNote === null ? "" : `. ${presentation.switchNote}`}`}
+      accessibilityLabel={
+        presentation.switchNote === null
+          ? gt("Persona {persona}, {route}", label)
+          : gt("Persona {persona}, {route}. {switchNote}", {
+              ...label,
+              switchNote: presentation.switchNote,
+            })
+      }
       className="mt-1 flex-row items-center gap-1 self-start rounded-full border border-border px-2 py-0.5"
       style={props.inset ? { marginLeft: props.inset } : undefined}
     >

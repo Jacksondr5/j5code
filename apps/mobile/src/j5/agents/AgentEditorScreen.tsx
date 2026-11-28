@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { T, useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -15,6 +16,7 @@ import {
 } from "./SettingsFormScreen";
 
 export function AgentEditorScreen() {
+  const gt = useGT();
   const props = useSettingsFormParams<"SettingsPersonaEdit">();
   const [draft, setDraft] = useState(props.initial);
   // Instructions are not in the catalog; load them once the page opens.
@@ -81,24 +83,32 @@ export function AgentEditorScreen() {
     exit.leaveAfterSave();
   }
   return (
-    <SettingsFormScreen title={"Edit persona"}>
+    <SettingsFormScreen title={gt("Edit persona")}>
       <Text className="text-sm text-foreground-muted">
-        Changes apply to this imported copy and future launches. The original file and existing
-        tasks stay unchanged.
+        <T>
+          Changes apply to this imported copy and future launches. The original file and existing
+          tasks stay unchanged.
+        </T>
       </Text>
       <View className="gap-2">
-        <Text>Name</Text>
+        <Text>
+          <T context="noun, field label for the persona's display name">Name</T>
+        </Text>
         <TextInput
-          accessibilityLabel="Name"
+          accessibilityLabel={gt("Name", {
+            $context: "noun, field label for the persona's display name",
+          })}
           value={draft.displayName}
           editable={!saving}
           onChangeText={(displayName) => setDraft({ ...draft, displayName })}
         />
       </View>
       <View className="gap-2">
-        <Text>Description</Text>
+        <Text>
+          <T>Description</T>
+        </Text>
         <TextInput
-          accessibilityLabel="Description"
+          accessibilityLabel={gt("Description")}
           multiline
           value={draft.description}
           editable={!saving}
@@ -106,20 +116,24 @@ export function AgentEditorScreen() {
         />
       </View>
       <View className="gap-2">
-        <Text>Instructions</Text>
+        <Text>
+          <T>Instructions</T>
+        </Text>
         <TextInput
-          accessibilityLabel="Instructions"
+          accessibilityLabel={gt("Instructions")}
           multiline
           autoCapitalize="sentences"
           autoCorrect={false}
           style={{ minHeight: 160 }}
-          placeholder={instructions === null ? "Loading…" : undefined}
+          placeholder={instructions === null ? gt("Loading…") : undefined}
           value={instructions ?? ""}
           editable={!saving && instructions !== null}
           onChangeText={setInstructions}
         />
         <Text className="text-xs text-foreground-muted">
-          Markdown. Instructions describe behavior; the access level below is what is enforced.
+          <T>
+            Markdown. Instructions describe behavior; the access level below is what is enforced.
+          </T>
         </Text>
       </View>
       <AgentRoutePolicyFields
@@ -148,7 +162,7 @@ export function AgentEditorScreen() {
         onPress={() => void submit()}
       >
         <Text className="font-t3-semibold text-primary-foreground">
-          {saving ? "Saving…" : "Save changes"}
+          {saving ? gt("Saving…") : gt("Save changes")}
         </Text>
       </Pressable>
     </SettingsFormScreen>

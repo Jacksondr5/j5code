@@ -7,6 +7,7 @@ import {
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { AgentPersonaCreateDraft } from "@t3tools/client-runtime/j5/agent-personas";
 import type { AgentPersonaEditInput, EnvironmentId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 import { useRef, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { KeyboardAwareScrollView, useKeyboardState } from "react-native-keyboard-controller";
@@ -41,6 +42,7 @@ export function useSettingsFormExit(options: {
   readonly hasChanges: boolean;
   readonly saving: boolean;
 }) {
+  const gt = useGT();
   const navigation = useNavigation();
   // Set once the save lands, so the removal guard lets the form close.
   const saved = useRef(false);
@@ -51,13 +53,13 @@ export function useSettingsFormExit(options: {
       return;
     }
     if (options.saving) {
-      Dialog.alert("Still working", "Wait for this to finish before leaving.");
+      Dialog.alert(gt("Still working"), gt("Wait for this to finish before leaving."));
       return;
     }
-    Dialog.alert("Discard changes?", "Your unsaved changes will be lost.", [
-      { text: "Keep editing", style: "cancel" },
+    Dialog.alert(gt("Discard changes?"), gt("Your unsaved changes will be lost."), [
+      { text: gt("Keep editing"), style: "cancel" },
       {
-        text: "Discard changes",
+        text: gt("Discard changes"),
         style: "destructive",
         onPress: () => navigation.dispatch(data.action),
       },
