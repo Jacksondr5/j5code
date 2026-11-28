@@ -45,6 +45,7 @@ export function presentSpawnerIdentity(
   const identity = presentParticipantIdentity({
     participantId: input.spawnedBy,
     participantLabels: input.participantLabels,
+    resolve,
   });
   if (!input.spawnedBy.startsWith("outside:")) return identity;
   return identity.tooltipParticipantId === null

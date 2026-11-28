@@ -322,7 +322,7 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
   const [expanded, setExpanded] = useState(false);
   const revealRef = findRevealRef(() => setExpanded(true));
   // J5 (case 7): J5's platform prompts draw as this row, with their own label, title and words.
-  const j5Prompt = j5PromptRow(row.message);
+  const j5Prompt = j5PromptRow(row.message, useMessages());
   const { text, scheduledTaskId } = j5Prompt ?? resolveUserMessagePresentation(row.message);
   const taskTitle = useScheduledTaskTitle(ctx.activeThreadEnvironmentId, scheduledTaskId);
   const summary = j5Prompt?.summary ?? taskTitle ?? text.trim().split(/\r?\n/, 1)[0] ?? "";

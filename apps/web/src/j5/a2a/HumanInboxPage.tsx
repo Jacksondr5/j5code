@@ -50,6 +50,7 @@ import { SidebarInset } from "../../components/ui/sidebar";
 import type { ComposerPromptEditorHandle } from "../../components/ComposerPromptEditorTiptap";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { isElectron } from "../../env";
+import { m } from "../../i18n/messages";
 import { randomUUID } from "../../lib/utils";
 import { useProject } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -132,9 +133,11 @@ function SenderName({
   readonly senderLabels: SenderLabels;
   readonly className?: string;
 }) {
+  const messages = useMessages();
   const sender = presentParticipantIdentity({
     participantId: item.senderId,
     participantLabels: senderLabels.get(item.environmentId) ?? noLabels,
+    resolve: messages,
   });
   if (sender.tooltipParticipantId === null)
     return <span className={className}>{sender.label}</span>;
@@ -372,7 +375,8 @@ function OpenInboxItem({
   );
   const canAnswer = item.sourceReady && mayAnswer;
   const ownName = useOwnName(item.environmentId);
-  const closedText = closed === undefined ? null : closedLine({ ...closed, ownName });
+  const closedText =
+    closed === undefined ? null : closedLine({ ...closed, ownName, resolve: messages });
   const itemKey = scopedInboxItemKey(item);
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
   const support = useAnswerAttachmentSupport(item.environmentId);
@@ -462,6 +466,7 @@ function OpenInboxItem({
               presentParticipantIdentity({
                 participantId: item.senderId,
                 participantLabels: senderLabels.get(item.environmentId) ?? noLabels,
+                resolve: messages,
               }).label
             }
           />
@@ -653,7 +658,8 @@ function AnsweredShelf({
 
 /** " · Priya answered", for an ask whose answerer the server names (AC16). */
 function AnsweredBy({ item }: { readonly item: HumanInboxItem }) {
-  const line = answeredByLine(item.answeredBy, useOwnName(item.environmentId));
+  const messages = useMessages();
+  const line = answeredByLine(item.answeredBy, useOwnName(item.environmentId), messages);
   return line === null ? null : <> · {line}</>;
 }
 
@@ -825,6 +831,7 @@ export function HumanInboxPage() {
       send: answerHumanExchange,
       refresh,
       notifyChanged: notifyHumanInboxChanged,
+      resolve: m,
       ...answerSendCallbacks(sends, itemKey, () => answerAttachments.delivered(itemKey)),
     });
   };

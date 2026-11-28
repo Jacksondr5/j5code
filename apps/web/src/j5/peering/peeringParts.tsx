@@ -1,5 +1,5 @@
 import { peerOriginWarning, type PeeringReach } from "@t3tools/client-runtime/j5/peering";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 
 import { Input } from "../../components/ui/input";
 
@@ -10,6 +10,8 @@ export interface StepReport {
   readonly title: string;
   readonly status: "done" | "failed" | "skipped";
   readonly detail: string | null;
+  /** The step issues a credential, which a later failed step leaves in place. */
+  readonly issuesCredential?: boolean;
 }
 
 export function ReachLine({
@@ -88,7 +90,8 @@ export function OriginField({
   /** Why this field must be filled in before the pair can be linked. */
   readonly error?: string | null;
 }) {
-  const warning = peerOriginWarning(value);
+  const messages = useMessages();
+  const warning = peerOriginWarning(value, messages);
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium text-foreground">
       {title}
@@ -114,7 +117,7 @@ export function StepList({ steps }: { readonly steps: ReadonlyArray<StepReport> 
   const gt = useGT();
   const failedAfterIssuing =
     steps.some((step) => step.status === "failed") &&
-    steps.some((step) => step.status === "done" && step.title.startsWith("Issue"));
+    steps.some((step) => step.status === "done" && step.issuesCredential === true);
   return (
     <ol className="space-y-1 text-xs">
       {steps.map((step) => (

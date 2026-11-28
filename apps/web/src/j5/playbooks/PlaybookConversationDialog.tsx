@@ -37,6 +37,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { waitForAtomValue } from "../../state/waitForAtomValue";
+import { m } from "../../i18n/messages";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { agentPersonaEnvironment } from "../agents/agentPersonaAtoms";
 import { openPlaybookDraft } from "./openPlaybookDraft";
@@ -102,6 +103,7 @@ export function PlaybookConversationDialog({
         if (launch.current?.key !== workspace.key) {
           const modelSelection = await ensurePlaybookAuthor({
             providers: providersByEnvironment.get(environmentId) ?? [],
+            resolve: m,
             readCatalog: async () => {
               const result = await readCatalog({ environmentId, input: {} });
               if (result._tag === "Failure") throw squashAtomCommandFailure(result);

@@ -2,7 +2,7 @@ import type {
   Highlight,
   HighlightArt as HighlightArtName,
 } from "@t3tools/client-runtime/j5/highlights";
-import { msg, T, useGT } from "gt-react";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { ExternalLinkIcon, XIcon } from "lucide-react";
 import { Fragment } from "react";
 
@@ -49,17 +49,19 @@ function HighlightEntry({
   readonly onDismiss: ((id: string) => void) | null;
 }) {
   const gt = useGT();
+  const messages = useMessages();
+  const title = messages(entry.title);
   return (
     <section
-      aria-label={entry.title}
+      aria-label={title}
       className={
         entry.art ? "relative grid min-h-31 grid-cols-[1fr_150px]" : "relative grid grid-cols-1"
       }
     >
       <div className={entry.art ? "py-3.5 ps-3.5 pe-1.5" : "px-3.5 py-3"}>
-        <h3 className="text-sm leading-5 font-semibold">{entry.title}</h3>
+        <h3 className="text-sm leading-5 font-semibold">{title}</h3>
         <p className="mt-0.5 text-xs leading-4.25 text-pretty text-muted-foreground">
-          {entry.description}
+          {messages(entry.description)}
         </p>
         {entry.learnMoreUrl ? (
           <Button
@@ -76,7 +78,7 @@ function HighlightEntry({
       {entry.art ? <HighlightTile art={entry.art} /> : null}
       {onDismiss ? (
         <Button
-          aria-label={gt("Dismiss {title}", { title: entry.title })}
+          aria-label={gt("Dismiss {title}", { title })}
           className="absolute end-2 top-2 z-2"
           onClick={() => onDismiss(entry.id)}
           size="icon-xs"

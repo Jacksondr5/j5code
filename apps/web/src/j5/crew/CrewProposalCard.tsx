@@ -116,7 +116,7 @@ export function CrewProposalCard(props: {
   const agents =
     catalog.data == null
       ? []
-      : presentAgentPersonaCatalog(catalog.data, providers ?? []).filter(
+      : presentAgentPersonaCatalog(catalog.data, providers ?? [], messages).filter(
           (agent) => agent.availability === "available",
         );
   const roster = crewProposalRoster(rows, messages);

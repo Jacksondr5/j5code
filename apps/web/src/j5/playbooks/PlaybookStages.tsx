@@ -14,7 +14,7 @@ import {
   CircleDotIcon,
   CircleIcon,
 } from "lucide-react";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { useId, useState } from "react";
 import { ComposerBanner } from "../../components/chat/ComposerBanner";
 import {
@@ -38,6 +38,7 @@ export function PlaybookStages({
   viewKey: string;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const [view, setViewState] = useState(() => playbookStagesView(viewKey));
   const setView = (next: PlaybookStagesView) => {
     rememberPlaybookStagesView(viewKey, next);
@@ -47,7 +48,7 @@ export function PlaybookStages({
   const contentId = useId();
   const run = selectedPlaybookRun(runs, view.selectedRunId);
   if (!run) return null;
-  const display = presentPlaybookStages(run);
+  const display = presentPlaybookStages(run, messages);
   const historical = run.runId !== runs[0]?.runId;
   const warning = stale || Boolean(run.issue);
   const runItems = runs.map((entry, index) => {

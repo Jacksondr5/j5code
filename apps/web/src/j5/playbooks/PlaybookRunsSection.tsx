@@ -57,7 +57,7 @@ function PlaybookRunCard({
   const gt = useGT();
   const messages = useMessages();
   const crewName = crewAnchorId === null ? undefined : crewNames?.get(crewAnchorId);
-  const display = presentPlaybook(run);
+  const display = presentPlaybook(run, messages);
   const owner = thread?.deletedAt === null ? thread : undefined;
   const activity =
     owner && live

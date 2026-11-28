@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { CrewProposalSeatRuntime, CrewSeatWorkspace } from "@t3tools/contracts/j5";
-import { T, useGT } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode } from "react";
 
@@ -19,7 +19,8 @@ import {
 /** Where the member works; a new worktree's line carries the commit it starts from, in full on hover. */
 function MemberWorkspace(props: { workspace: CrewSeatWorkspace }) {
   const { workspace } = props;
-  const line = describeCrewSeatWorkspace(workspace);
+  const messages = useMessages();
+  const line = describeCrewSeatWorkspace(workspace, messages);
   const className = "mt-1 break-words text-xs text-muted-foreground";
   if (workspace.type !== "worktree" || workspace.baseCommit === undefined)
     return <p className={className}>{line}</p>;

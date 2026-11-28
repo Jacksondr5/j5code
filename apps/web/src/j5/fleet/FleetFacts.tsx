@@ -324,7 +324,7 @@ function FleetFactDetailContent({
     runtime === undefined ? (
       gt("The live Fleet read has not provided this fact.")
     ) : runtime.state === "unknown" ? (
-      runtime.reason
+      messages(runtime.reason)
     ) : (
       <FleetRuntimeLabel runtime={runtime} live={live} showAbsolute />
     );
@@ -348,14 +348,14 @@ function FleetFactDetailContent({
     activity === undefined ? (
       gt("The live Fleet read has not provided this fact.")
     ) : activity.state === "unknown" ? (
-      activity.reason
+      messages(activity.reason)
     ) : (
       <FleetTimestamp
         at={activity.at}
         live={live}
         showAbsolute
         label={(now, timestampFormat) =>
-          `${activity.label} ${fleetAgo(activity.at, now, timestampFormat, messages)}`
+          `${messages(activity.label)} ${fleetAgo(activity.at, now, timestampFormat, messages)}`
         }
       />
     );
@@ -423,7 +423,11 @@ function FleetFactDetailContent({
           <p>{messages(incompleteDeliveryReason)}</p>
         ) : null}
         {runtime?.state !== "known" ? (
-          <p>{runtime?.reason ?? gt("Runtime facts are unavailable.")}</p>
+          <p>
+            {runtime?.reason === undefined
+              ? gt("Runtime facts are unavailable.")
+              : messages(runtime.reason)}
+          </p>
         ) : null}
         {runtime?.state === "known" &&
         facts?.asks !== undefined &&
@@ -465,7 +469,7 @@ export function FleetFactCells({
           runtime === undefined
             ? unknownReason
             : runtime.state === "unknown"
-              ? runtime.reason
+              ? messages(runtime.reason)
               : undefined
         }
       >
@@ -496,7 +500,7 @@ export function FleetFactCells({
         className="text-right text-xs text-muted-foreground"
         reason={
           activity?.state === "unknown"
-            ? activity.reason
+            ? messages(activity.reason)
             : activity?.state === "known"
               ? undefined
               : unknownReason
@@ -507,7 +511,7 @@ export function FleetFactCells({
             at={activity.at}
             live={live}
             label={(now, timestampFormat) =>
-              `${activity.label} ${fleetAgo(activity.at, now, timestampFormat, messages)}`
+              `${messages(activity.label)} ${fleetAgo(activity.at, now, timestampFormat, messages)}`
             }
           />
         ) : (
@@ -568,7 +572,7 @@ function FleetProblems({
             !ledgerKnown
               ? gt("This environment does not provide delivery problems.")
               : facts?.runtime.state === "unknown"
-                ? facts.runtime.reason
+                ? messages(facts.runtime.reason)
                 : gt("Runtime facts are unavailable.")
           }
         >

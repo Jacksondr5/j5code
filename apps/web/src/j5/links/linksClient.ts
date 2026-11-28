@@ -112,9 +112,10 @@ export const pairLinkOps: PairLinkOps = {
       return {
         ok: outcome.ok,
         steps: outcome.steps.map((step) => ({
-          title: peeringStepTitle(step.step, localSide, remoteSide),
+          title: peeringStepTitle(step.step, localSide, remoteSide, m),
           status: step.status,
           detail: step.detail,
+          issuesCredential: step.step === "issue-local" || step.step === "issue-remote",
         })),
       };
     }
@@ -135,9 +136,10 @@ export const pairLinkOps: PairLinkOps = {
     return {
       ok: outcome.ok,
       steps: outcome.steps.map((step) => ({
-        title: pollPeeringStepTitle(step.step, poller, storer),
+        title: pollPeeringStepTitle(step.step, poller, storer, m),
         status: step.status,
         detail: step.detail,
+        issuesCredential: step.step === "issue-store",
       })),
     };
   },
