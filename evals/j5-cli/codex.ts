@@ -49,7 +49,7 @@ const startAppServer = (env: NodeJS.ProcessEnv) => {
       error?: { message: string };
     };
     if (message.method !== undefined && message.id !== undefined) {
-      // A request from Codex, such as an approval. Full access asks for none; refuse anything else.
+      // A request from Codex, such as an approval.
       if (process.env.EVAL_DEBUG) console.error(`[codex] request ${message.method}`);
       // Full access: J5's Codex adapter accepts MCP elicitations (tool-call approvals) itself.
       if (message.method === "mcpServer/elicitation/request") {

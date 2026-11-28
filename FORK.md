@@ -894,7 +894,6 @@ explicitly marked.
 | `apps/server/src/device/DeviceHubOperations.ts`                             | N       | Android shutdown patch                             |
 | `apps/server/src/device/DeviceService.test.ts`                              | N       | Android shutdown patch                             |
 | `apps/server/src/device/DeviceService.ts`                                   | N       | Android shutdown patch                             |
-| `evals/mcp-tool-use/cases/orchestration.ndjson`                             | N       | Settle eval cases patch                            |
 | `apps/server/src/cloud/pinnedRuntime.test.ts`                               | N       | 50                                                 |
 | `apps/server/src/cloud/pinnedRuntime.ts`                                    | N       | 50                                                 |
 | `apps/server/src/cloud/selfUpdate.ts`                                       | N       | 40, 120, B                                         |
@@ -919,6 +918,7 @@ explicitly marked.
 | `apps/web/src/components/settings/SettingsPanels.tsx`                       | N       | 73, 87, 108                                        |
 | `apps/web/src/components/settings/settingsSearch.ts`                        | N       | 42–44, 72, 77, 87, 92, 105, 108                    |
 | `apps/web/src/components/settings/SettingsSidebarNav.tsx`                   | N       | 42, 72, 73                                         |
+| `evals/mcp-tool-use/cases/orchestration.ndjson`                             | N       | Settle eval cases patch                            |
 | `knip.jsonc`                                                                | N       | 95, 126                                            |
 | `packages/client-runtime/src/authorization/layer.test.ts`                   | N       | 70                                                 |
 | `packages/client-runtime/src/state/runtime.test.ts`                         | N       | 42                                                 |
