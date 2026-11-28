@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import {
   J5_ACCESS_WS_METHODS,
+  J5_CLIENT_ACTION_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
   LEVEL_PERMISSIONS,
@@ -359,6 +360,14 @@ it.layer(testLayer)("access gate", (it) => {
       assert.match(yield* call(session, WS_METHODS.terminalOpen, { threadId: other }), /^refused/);
       // The server's own surfaces are not theirs.
       assert.match(yield* call(session, J5_CLIENT_READ_WS_METHODS.readFleet, {}), /^refused/);
+      // Allowing their agent's persona once reaches its handler, which checks the asking thread.
+      assert.strictEqual(
+        yield* call(session, J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce, {
+          exchangeId: "ask:persona",
+          clientRequestId: "allow-1",
+        }),
+        "ran",
+      );
       // Upstream's own check still runs: a Collaborator holds no access management.
       assert.match(yield* call(session, WS_METHODS.subscribeAuthAccess, {}), /^refused/);
     }),
