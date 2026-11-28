@@ -76,6 +76,10 @@ const writeSession = (
   return sessionId;
 };
 
+// Upstream's decoder drops keys J5's version of a tool adds, such as delegate_task's persona.
+const keepJ5Keys = (raw: unknown, normalized: unknown) =>
+  isRecord(raw) && isRecord(normalized) ? { ...raw, ...normalized } : normalized;
+
 /** Answers shell and file calls from the simulator by rewriting them before they run. */
 const simulatingHook =
   (sample: Sample): HookCallback =>
@@ -163,7 +167,7 @@ export const runClaude = async (
               step,
               id: block.id,
               tool: normalizeToolName(block.name),
-              input: normalizeToolInput(block.name, block.input),
+              input: keepJ5Keys(block.input, normalizeToolInput(block.name, block.input)),
             });
           } else if (block.type === "text") {
             run.text += `${block.text}\n`;
