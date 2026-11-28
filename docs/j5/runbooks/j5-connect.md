@@ -42,9 +42,16 @@ Then fill in these values:
   `profile email offline_access`; J5 Connect adds `openid`. `J5_CONNECT_OIDC_GET_USER_INFO` is
   `true` (the default) or `false`; leave it `true` so J5 Connect reads the person's details from
   the provider's UserInfo endpoint when a refresh brings no ID token.
-- `J5_CONNECT_CLIENTS` lists the J5 servers that may sign people in, as a JSON array. Each entry
-  has exactly `id`, `name`, `secret` and `redirectURIs`. Put the value in single quotes, so that a
-  `$` in a secret stays as it is.
+- `J5_CONNECT_CLIENTS` is optional: J5 servers to create as clients when J5 Connect starts, as a
+  JSON array. Each entry has exactly `id`, `name`, `secret` and `redirectURIs`. Put the value in
+  single quotes, so that a `$` in a secret stays as it is. It only creates clients that are
+  missing; manage them afterwards with the [client commands](#manage-clients).
+
+Start it:
+
+```bash
+docker compose up -d --build
+```
 
 Keep the two named volumes across upgrades. Back up Postgres, which holds the signing keys and
 everyone's sign-in state, and keep your `.env` and Caddy's data where you can recover them.
@@ -116,12 +123,24 @@ install:
    `/api/j5/identity/callback`. Add `--address <url>` for an address the server can't find
    itself, such as an HTTPS name in front of it; repeat it for several.
 
-2. Pick a client id for the server, and generate its secret with `openssl rand -base64 32`. Keep
-   the secret in a file only you can read on the server, and give it to whoever runs J5 Connect.
-3. On J5 Connect, add the server to `J5_CONNECT_CLIENTS` with that id, secret and redirect URIs,
-   and start it with `docker compose up -d --build`. After a later change to the clients, run
-   `docker compose up -d connect`.
-4. On the J5 server, join, repeating every `--address` you gave in step 1:
+2. On J5 Connect, in `infra/j5-connect/`, add a client for the server with a client id of your
+   choosing and every redirect URI from step 1. J5 Connect keeps running:
+
+   ```bash
+   docker compose exec connect j5-connect clients add --id j5-server --name "J5 server" \
+     --redirect-uri https://j5.example.com/api/j5/identity/callback
+   ```
+
+   It prints the client's secret once. Give it to the server's Owner, who keeps it in a file only
+   they can read on the server. To use a secret you already have instead, pass it from a file on
+   the host:
+
+   ```bash
+   docker compose exec -T connect j5-connect clients add --id j5-server --name "J5 server" \
+     --redirect-uri https://j5.example.com/api/j5/identity/callback --secret-file - < ./secret-file
+   ```
+
+3. On the J5 server, join, repeating every `--address` you gave in step 1:
 
    ```bash
    j5 auth connect join https://connect.example.com \
@@ -134,10 +153,30 @@ install:
    stdin. Joining checks the secret and every redirect URI first. If one is missing, it prints the
    full list and changes nothing.
 
-When a server gains an address, run `redirect-uris` with it, register the new URI, and join again
-with every `--address`, old and new. An Owner can also join from **Settings → People → Sign-in**
+An Owner can also join from **Settings → People → Sign-in**
 ([People and sharing](../user/people-and-sharing.md#signing-in-through-j5-connect)). To stop
 trusting a J5 Connect, run `j5 auth connect leave`, or choose **Leave** under **Sign-in**.
+
+### Manage clients
+
+Each command runs on J5 Connect, in `infra/j5-connect/`, while it keeps running, and starts with
+`docker compose exec connect j5-connect clients`:
+
+- `list` prints every client's id and redirect URIs, as JSON.
+- `update --id ID --redirect-uri URI [--redirect-uri URI …]` replaces a client's redirect URIs
+  with the ones given, so pass every one the server needs. When a server gains an address, run
+  `redirect-uris` on it with every `--address`, old and new, update its client with the full list,
+  and join again with every `--address`.
+- `rotate --id ID [--secret-file PATH]` gives a client a new secret and keeps its id, name and
+  redirect URIs. It prints the new secret once when no file is given. Sign-in can fail for a moment
+  while it runs. The server's Owner then joins again with the new secret, and its signed-in
+  people stay signed in. Until they do, the server can't confirm anyone, and after a day it signs
+  them all out.
+- `remove --id ID` deletes a client, and its server can no longer sign anyone in. If
+  `J5_CONNECT_CLIENTS` lists it, take it out first, or the next start creates it again.
+
+A `--secret-file` path is inside the container. To read a file on the host, pass `--secret-file -`
+and run the command as `docker compose exec -T connect … < ./secret-file`.
 
 ## How long access lasts
 
