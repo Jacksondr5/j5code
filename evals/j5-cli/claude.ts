@@ -106,6 +106,7 @@ export const runClaude = async (
   sample: Sample,
   options: {
     readonly model: string;
+    readonly effort: string;
     readonly cwd: string;
     readonly mcpUrl: string;
     readonly maxTurns: number;
@@ -124,7 +125,11 @@ export const runClaude = async (
   if (prompt === undefined) throw new Error(UNSUPPORTED_EMPTY_PROMPT);
   const resumeId = writeSession(sample, history, { ...options, version });
   const j5Options = makeClaudeQueryOptions({
-    modelSelection: { instanceId: ProviderInstanceId.make("claudeAgent"), model: options.model },
+    modelSelection: {
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      model: options.model,
+      options: [{ id: "effort", value: options.effort }],
+    },
     nativeThreadId: resumeId ?? NodeCrypto.randomUUID(),
     resume: resumeId !== undefined,
     cwd: options.cwd,
