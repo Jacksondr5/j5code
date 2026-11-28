@@ -38,7 +38,7 @@ export const J5EnvironmentToolkit = Toolkit.make(
  * delegates here starts through `t3_thread_launch` (register D42). An agent here uses
  * `j5_spawn_agent`.
  */
-const linkSessionsOnly = (): boolean => {
+export const linkSessionsOnly = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.client?.linked === true;

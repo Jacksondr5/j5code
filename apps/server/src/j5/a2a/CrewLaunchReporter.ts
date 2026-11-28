@@ -322,7 +322,8 @@ const makeLayer = (daemon: boolean) =>
               if (instance === null) return;
               const missing: Array<string> = [];
               for (const member of instance.members.filter(crewSeatReservedBy(proposal.id))) {
-                if (kept.has(member.seatName)) continue;
+                // A seat on another machine has no thread here; its launch said what became of it.
+                if (kept.has(member.seatName) || member.host !== undefined) continue;
                 if ((yield* getThreadRecordsIfPresent(threads, member.threadId, [])) === null)
                   missing.push(member.seatName);
               }

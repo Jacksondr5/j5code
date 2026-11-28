@@ -1,4 +1,4 @@
-import { ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -23,6 +23,15 @@ export interface AgentCrewMember {
   readonly reason: string | null;
   /** Ids of the playbook steps the seat owns; the store always sets it, [] when none. */
   readonly playbookStepIds?: ReadonlyArray<string> | undefined;
+  /** The linked J5 machine the seat lives on, and its project there; absent for a seat here. */
+  readonly host?: CrewSeatHost | undefined;
+  /** The name the seat launched under here; absent for one from before it was recorded. */
+  readonly agentDisplayName?: string | undefined;
+}
+
+export interface CrewSeatHost {
+  readonly environmentId: EnvironmentId;
+  readonly projectId: ProjectId;
 }
 
 export type NewAgentCrewMember = Omit<AgentCrewMember, "addedVersion">;
@@ -89,6 +98,77 @@ export interface AgentCrewMembership {
   readonly notStarted?: boolean;
   readonly seatName: string;
 }
+
+/** One seat of a Crew as its members are told it. */
+export const CrewRosterEntry = Schema.Struct({
+  seat: Schema.String,
+  participantId: Schema.String,
+  agentDisplayName: Schema.String,
+  reason: Schema.NullOr(Schema.String),
+});
+export type CrewRosterEntry = typeof CrewRosterEntry.Type;
+/**
+ * The roster a Crew's seats are told: each seat, the name it launched under (a seat from before
+ * that was recorded falls back to its persona id), and its responsibility.
+ */
+export const crewRosterOf = (
+  instance: Pick<AgentCrewInstance, "members">,
+): ReadonlyArray<CrewRosterEntry> =>
+  instance.members.map((member) => ({
+    seat: member.seatName,
+    participantId: member.participantId,
+    agentDisplayName: member.agentDisplayName ?? member.agentId ?? "custom",
+    reason: member.reason,
+  }));
+const RosterJson = Schema.fromJsonString(Schema.Array(CrewRosterEntry));
+const encodeRosterJson = Schema.encodeSync(RosterJson);
+const decodeRosterJson = Schema.decodeUnknownSync(RosterJson);
+
+/**
+ * A seat here whose Crew and Captain are on another machine: what this server holds the seat to,
+ * and briefs it from. The Crew itself lives with its Captain.
+ */
+export interface CrewHostSeat {
+  readonly threadId: ThreadId;
+  readonly participantId: ParticipantId;
+  readonly crewInstanceId: string;
+  readonly crewDisplayName: string;
+  readonly seatName: string;
+  readonly captainEnvironmentId: EnvironmentId;
+  readonly captainParticipantId: ParticipantId;
+  readonly captainThreadId: ThreadId;
+  readonly roster: ReadonlyArray<CrewRosterEntry>;
+  readonly createdAt: string;
+  readonly retiredAt: string | null;
+}
+
+interface HostSeatRow {
+  readonly thread_id: string;
+  readonly participant_id: string;
+  readonly crew_instance_id: string;
+  readonly crew_display_name: string;
+  readonly seat_name: string;
+  readonly captain_environment_id: string;
+  readonly captain_participant_id: string;
+  readonly captain_thread_id: string;
+  readonly roster_json: string;
+  readonly created_at: string;
+  readonly retired_at: string | null;
+}
+
+const hostSeatFromRow = (row: HostSeatRow): CrewHostSeat => ({
+  threadId: ThreadId.make(row.thread_id),
+  participantId: ParticipantId.make(row.participant_id),
+  crewInstanceId: row.crew_instance_id,
+  crewDisplayName: row.crew_display_name,
+  seatName: row.seat_name,
+  captainEnvironmentId: EnvironmentId.make(row.captain_environment_id),
+  captainParticipantId: ParticipantId.make(row.captain_participant_id),
+  captainThreadId: ThreadId.make(row.captain_thread_id),
+  roster: decodeRosterJson(row.roster_json),
+  createdAt: row.created_at,
+  retiredAt: row.retired_at,
+});
 
 export type AddMembersOutcome =
   | { readonly status: "added"; readonly instance: AgentCrewInstance }
@@ -203,6 +283,19 @@ export interface AgentCrewInstanceServiceShape {
     id: string,
     input: ReplaceMemberInput,
   ) => Effect.Effect<ReplaceMemberOutcome, SqlError | CrewStepAlreadyOwnedError>;
+  /**
+   * Records a seat here whose Captain is on another machine. A retry of the same seat keeps the
+   * first record; a seat record for another Crew or seat under this thread is refused.
+   */
+  readonly recordHostSeat: (
+    seat: Omit<CrewHostSeat, "retiredAt">,
+  ) => Effect.Effect<"recorded" | "conflict", SqlError>;
+  readonly readHostSeat: (threadId: ThreadId) => Effect.Effect<CrewHostSeat | null, SqlError>;
+  /** Replaces a seat record's roster with the one its Captain's server sent. */
+  readonly updateHostSeatRoster: (
+    threadId: ThreadId,
+    roster: ReadonlyArray<CrewRosterEntry>,
+  ) => Effect.Effect<void, SqlError>;
   /** Which live Crew a participant sits in, if any; a retired Crew's seat is a plain agent again. */
   readonly findMembership: (
     participantId: ParticipantId,
@@ -290,6 +383,9 @@ interface MemberRow {
   readonly added_version: number;
   readonly reason: string | null;
   readonly playbook_step_ids: string | null;
+  readonly agent_display_name: string | null;
+  readonly host_environment_id: string | null;
+  readonly host_project_id: string | null;
 }
 
 const StepIds = Schema.fromJsonString(Schema.Array(Schema.String));
@@ -335,6 +431,15 @@ const memberFromRow = (row: MemberRow): AgentCrewMember => ({
   addedVersion: row.added_version,
   reason: row.reason,
   playbookStepIds: row.playbook_step_ids === null ? [] : decodeStepIds(row.playbook_step_ids),
+  ...(row.agent_display_name == null ? {} : { agentDisplayName: row.agent_display_name }),
+  ...(row.host_environment_id === null || row.host_project_id === null
+    ? {}
+    : {
+        host: {
+          environmentId: EnvironmentId.make(row.host_environment_id),
+          projectId: ProjectId.make(row.host_project_id),
+        },
+      }),
 });
 
 const replacedFromRow = (row: ReplacedRow): AgentCrewReplacedMember => ({
@@ -390,7 +495,7 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
       ) {
         if (rows.length === 0) return [];
         const members = yield* sql<MemberRow>`
-          SELECT member.*, CASE WHEN context.thread_id IS NULL THEN NULL
+          SELECT member.*, context.agent_display_name, CASE WHEN context.thread_id IS NULL THEN NULL
             WHEN context.delivered_roster IS NULL THEN 1 ELSE 0 END AS not_started
           FROM j5_agent_crew_member AS member
           LEFT JOIN j5_crew_seat_context AS context ON context.thread_id = member.thread_id
@@ -420,11 +525,12 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
           yield* sql`
             INSERT OR IGNORE INTO j5_agent_crew_member (
               crew_instance_id, seat_name, agent_id, participant_id, thread_id, ordinal,
-              added_version, reason, playbook_step_ids
+              added_version, reason, playbook_step_ids, host_environment_id, host_project_id
             ) VALUES (
               ${id}, ${member.seatName}, ${member.agentId}, ${member.participantId},
               ${member.threadId}, ${firstOrdinal + index}, ${version}, ${member.reason},
-              ${encodeOptionalStepIds(member.playbookStepIds)}
+              ${encodeOptionalStepIds(member.playbookStepIds)},
+              ${member.host?.environmentId ?? null}, ${member.host?.projectId ?? null}
             )
             ON CONFLICT (crew_instance_id, seat_name)
             DO UPDATE SET playbook_step_ids = excluded.playbook_step_ids
@@ -595,11 +701,15 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
       const findMembership = Effect.fn("j5.a2a.agentCrewInstances.findMembership")(function* (
         participantId: ParticipantId,
       ) {
+        // A seat here whose Captain is on another machine is a member too, by its seat record.
         const rows = yield* sql<{ readonly crew_instance_id: string; readonly seat_name: string }>`
           SELECT member.crew_instance_id, member.seat_name
           FROM j5_agent_crew_member member
           JOIN j5_agent_crew_instance instance ON instance.id = member.crew_instance_id
           WHERE member.participant_id = ${participantId} AND instance.archived_at IS NULL
+          UNION ALL
+          SELECT crew_instance_id, seat_name FROM j5_crew_host_seat
+          WHERE participant_id = ${participantId} AND retired_at IS NULL
           LIMIT 1
         `;
         const row = rows[0];
@@ -607,6 +717,50 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
           ? null
           : { crewInstanceId: row.crew_instance_id, seatName: row.seat_name };
       });
+
+      const recordHostSeat = Effect.fn("j5.a2a.agentCrewInstances.recordHostSeat")(function* (
+        seat: Omit<CrewHostSeat, "retiredAt">,
+      ) {
+        yield* sql`
+          INSERT OR IGNORE INTO j5_crew_host_seat (
+            thread_id, participant_id, crew_instance_id, crew_display_name, seat_name,
+            captain_environment_id, captain_participant_id, captain_thread_id, roster_json,
+            created_at
+          ) VALUES (
+            ${seat.threadId}, ${seat.participantId}, ${seat.crewInstanceId},
+            ${seat.crewDisplayName}, ${seat.seatName}, ${seat.captainEnvironmentId},
+            ${seat.captainParticipantId}, ${seat.captainThreadId}, ${encodeRosterJson(seat.roster)},
+            ${seat.createdAt}
+          )
+        `;
+        const [stored] = yield* sql<HostSeatRow>`
+          SELECT * FROM j5_crew_host_seat WHERE thread_id = ${seat.threadId}
+        `;
+        return stored !== undefined &&
+          stored.crew_instance_id === seat.crewInstanceId &&
+          stored.seat_name === seat.seatName &&
+          stored.captain_environment_id === seat.captainEnvironmentId
+          ? ("recorded" as const)
+          : ("conflict" as const);
+      });
+
+      const readHostSeat = Effect.fn("j5.a2a.agentCrewInstances.readHostSeat")(function* (
+        threadId: ThreadId,
+      ) {
+        const [row] = yield* sql<HostSeatRow>`
+          SELECT * FROM j5_crew_host_seat WHERE thread_id = ${threadId}
+        `;
+        return row === undefined ? null : hostSeatFromRow(row);
+      });
+
+      const updateHostSeatRoster = Effect.fn("j5.a2a.agentCrewInstances.updateHostSeatRoster")(
+        function* (threadId: ThreadId, roster: ReadonlyArray<CrewRosterEntry>) {
+          yield* sql`
+            UPDATE j5_crew_host_seat SET roster_json = ${encodeRosterJson(roster)}
+            WHERE thread_id = ${threadId}
+          `;
+        },
+      );
 
       const listForCaptain = Effect.fn("j5.a2a.agentCrewInstances.listForCaptain")(
         function* (input: {
@@ -728,6 +882,9 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         record,
         addMembers,
         read,
+        recordHostSeat,
+        readHostSeat,
+        updateHostSeatRoster,
         findMembership,
         removeMembers,
         replaceMember,
