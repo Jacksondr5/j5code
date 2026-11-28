@@ -14,11 +14,13 @@ import { ClientActionsService } from "./ClientActionsService.ts";
 import { makeClientReadRpcHandlers } from "./clientReadRpc.ts";
 import { ClientReadsService } from "./ClientReadsService.ts";
 import { EnvironmentLinkService } from "./EnvironmentLinkService.ts";
+import { participantIdForThread } from "./HomeRegistrar.ts";
 import { PeerAdminService } from "./PeerAdminService.ts";
 import { layer as readChangesLayer } from "./ReadChanges.ts";
 
 /**
- * Who reads and answers a Crew's prompts (Crews AC23, Shared conversations AC11): the access
+ * Who reads and answers a Crew's prompts (Crews AC23, Shared conversations AC11), and who lets an
+ * agent's blocked persona past once: the access
  * checks of the real handlers, over real people and levels, with the Crew services stood in for.
  */
 
@@ -64,6 +66,7 @@ const crewServices = Layer.mergeAll(
         members: [],
         worktrees: [],
       }),
+    allowPersonaOnce: () => Effect.succeed({ result: {} as never }),
   }),
   Layer.mock(PeerAdminService)({}),
   Layer.mock(EnvironmentLinkService)({}),
@@ -181,6 +184,46 @@ it.effect("only an Owner archives a Crew, for now", () =>
       );
     assert.match(yield* archive(wide), /^refused: Only an Owner/);
     assert.strictEqual(yield* archive(owner), "allowed");
+  }).pipe(Effect.provide(conversationLayer)),
+);
+
+it.effect("whoever writes to the asking agent's thread allows its persona once", () =>
+  Effect.gen(function* () {
+    yield* seed;
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO j5_a2a_exchange (
+        project_id, exchange_id, sender_id, receiver_id, status, intent, opened_seq, created_at,
+        updated_at
+      ) VALUES (
+        ${PROJECT}, 'ask:persona', ${participantIdForThread(CAPTAIN)}, 'human:someone', 'open',
+        'Allow the reviewer once?', 1, ${AT}, ${AT}
+      )
+    `;
+    const allow = (session: { readonly sessionId: string; readonly subject: string }) =>
+      handlersFor(session).pipe(
+        Effect.flatMap(({ actions }) =>
+          outcome(
+            actions["j5.inbox.allowPersonaOnce"]({
+              exchangeId: "ask:persona",
+              clientRequestId: "allow-1",
+            }),
+          ),
+        ),
+      );
+    const writer = yield* connection("Cole", [
+      { scope: { kind: "thread", threadId: CAPTAIN }, level: "collaborator" },
+    ]);
+    const viewer = yield* connection("Vera", [
+      { scope: { kind: "thread", threadId: CAPTAIN }, level: "viewer" },
+    ]);
+    // Writing to a seat is not writing to the Captain that asked.
+    const onSeat = yield* connection("Sid", [
+      { scope: { kind: "thread", threadId: SEAT }, level: "collaborator" },
+    ]);
+    assert.strictEqual(yield* allow(writer), "allowed");
+    assert.match(yield* allow(viewer), /^refused: You cannot write to this thread/);
+    assert.match(yield* allow(onSeat), /^refused: You cannot write to this thread/);
   }).pipe(Effect.provide(conversationLayer)),
 );
 

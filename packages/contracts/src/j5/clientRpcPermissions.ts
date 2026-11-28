@@ -55,8 +55,9 @@ export const J5_CLIENT_GUARDED_RPC_SCOPES = {
   [J5_CLIENT_ACTION_WS_METHODS.archiveCrew]: AuthSettingsWriteScope,
   [J5_CLIENT_ACTION_WS_METHODS.respondCrewRuntimeRequest]: AuthOrchestrationOperateScope,
   [J5_CLIENT_ACTION_WS_METHODS.answerHumanExchange]: AuthOrchestrationOperateScope,
-  // Letting a blocked persona past its limit once is the Owner's call.
-  [J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce]: AuthSettingsWriteScope,
+  // Whoever writes to the asking agent's thread may let its blocked persona past once; the
+  // server checks the thread.
+  [J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce]: AuthOrchestrationOperateScope,
   // Saving an agent's persona draft changes the library, which is the Owner's.
   [J5_CLIENT_ACTION_WS_METHODS.savePersonaDraft]: AuthSettingsWriteScope,
   [J5_CLIENT_ACTION_WS_METHODS.answerCrewWorktreeCleanup]: AuthSettingsWriteScope,

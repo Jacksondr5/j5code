@@ -99,8 +99,8 @@ reviews in author_threads when that is not your own work. A persona the user nam
 in the message that started this turn runs as saved; one you pick yourself must be within the access
 you run with, on an entry the project's Models for custom members checks. A refused persona stays
 blocked and its refusal gives a code and an escalation_id: never recreate it as a custom worker or
-plain agent to get around its limits. Escalate it instead, and retry with allow_once only after an
-Owner allows it once. Without a persona it runs in your permission and interaction modes, or in
+plain agent to get around its limits. Escalate it instead, and retry with allow_once only after it
+is allowed once. Without a persona it runs in your permission and interaction modes, or in
 narrower ones you set with runtime_mode and interaction_mode. Without a persona its model and
 reasoning level must be ones the project's Models for custom members lists allow; an ineligible one
 is refused with the eligible ones. Attach files to the brief with attachments. Choose its workspace
@@ -118,7 +118,7 @@ work."
 |                     |                                       |          | immutable assignment (SP3 below)                                       |
 | `author_threads`    | thread ids                            | no       | Only for an independent reviewer persona: the                          |
 |                     |                                       |          | threads it reviews; the caller's by default                            |
-| `allow_once`        | escalation id                         | no       | Retries a refused persona launch an Owner allowed                      |
+| `allow_once`        | escalation id                         | no       | Retries a refused persona launch a person allowed                      |
 |                     |                                       |          | once ([blocked personas](../agent-personas/index.md#blocked-personas)) |
 | `provider`          | id from `orchestrator_capabilities`   | without  | Chosen per task — no inherit default (Jackson,                         |
 |                     |                                       | persona  | 2026-08-29: inheriting is wrong more than right).                      |
@@ -247,7 +247,7 @@ seats it reviews runs on: every seat that is not a reviewer, unless reviews name
 roster is auto-approved, no seat may have more access than you run with, and persona seats use only
 their models checked in Models for custom members. A refused persona stays blocked and its refusal
 gives a code and an escalation_id: never recreate it as a custom worker or plain agent to get around
-its limits. Escalate it instead, and retry with allow_once only after an Owner allows it once. To
+its limits. Escalate it instead, and retry with allow_once only after it is allowed once. To
 have the crew follow a playbook, set playbook to a name from j5_playbook_list and give seats the
 step ids they own (steps, from j5_playbook_read); a step has one owner, steps no seat owns are yours
 as Captain, and the result reports unowned steps and any step whose persona differs from its seat's.
@@ -279,7 +279,7 @@ Published with `destructiveHint: true`: depending on the project setting, this c
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`              | string                                                                                                                       | yes      | The Crew's display name                                                                                                                                                                                                                                                                                   |
 | `brief`             | string                                                                                                                       | yes      | The shared brief included with each seat's first assignment                                                                                                                                                                                                                                               |
-| `seats`             | 1–12 of `{seat, persona?, allow_once?, model_selection?, runtime_mode?, reason, instructions?, steps?, reviews?, workspace}` | yes      | Seat name, persona id from `j5_list_personas` (none for a custom seat), an escalation an Owner allowed once for that persona, why, wiring, custom-seat runtime, the playbook step ids the seat owns, the seats an independent reviewer reviews, and where it works (the `j5_spawn_agent` workspace shape) |
+| `seats`             | 1–12 of `{seat, persona?, allow_once?, model_selection?, runtime_mode?, reason, instructions?, steps?, reviews?, workspace}` | yes      | Seat name, persona id from `j5_list_personas` (none for a custom seat), an escalation a person allowed once for that persona, why, wiring, custom-seat runtime, the playbook step ids the seat owns, the seats an independent reviewer reviews, and where it works (the `j5_spawn_agent` workspace shape) |
 | `playbook`          | string                                                                                                                       | no       | A playbook name from `j5_playbook_list` in the Captain's workspace; the Crew follows it                                                                                                                                                                                                                   |
 | `client_request_id` | string                                                                                                                       | no       | Supply and reuse to make retries safe                                                                                                                                                                                                                                                                     |
 
@@ -320,7 +320,7 @@ seat's model and reasoning level must be ones the project's Models for custom me
 Saved personas use their own configuration, held to the models that list checks and to no more
 access than you run with; a refusal names the limit. A refused persona stays blocked and its refusal
 gives a code and an escalation_id: never recreate it as a custom worker or plain agent to get around
-its limits. Escalate it instead, and retry with allow_once only after an Owner allows it once. A
+its limits. Escalate it instead, and retry with allow_once only after it is allowed once. A
 persona marked independent_reviewer prefers a model none of the members it reviews runs on: every
 member that is not a reviewer, unless reviews names some. Optionally give a brief; otherwise the
 seat gets the Crew's brief. On a playbook Crew, steps may claim only unowned step ids from
@@ -347,7 +347,7 @@ so use a fresh one for new work. Works under every approval policy, including ap
 | `steps`                           | string[]       | no       | Playbook step ids no seat owns yet; only on a Crew that follows a playbook |
 | `reviews`                         | string[]       | no       | Independent reviewer personas only: the members it reviews                 |
 | `replaces`                        | string         | no       | A live member's seat this one replaces; never the Captain                  |
-| `allow_once`                      | string         | no       | An escalation an Owner allowed once, to retry this persona seat            |
+| `allow_once`                      | string         | no       | An escalation a person allowed once, to retry this persona seat            |
 | `workspace`                       | object         | yes      | Where the seat works; the same three choices as `j5_propose_crew`          |
 | `client_request_id`               | string         | no       | Supply and reuse to make retries safe                                      |
 

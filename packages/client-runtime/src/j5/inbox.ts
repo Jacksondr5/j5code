@@ -325,7 +325,7 @@ export function answerAttachmentSupport(
 }
 
 /**
- * The one Owner action an ask carries while it is still open to take: "Allow this once" for a
+ * The one server action an ask carries while it is still open to take: "Allow this once" for a
  * blocked persona launch, or "Save persona" for an agent's persona draft. `detail` says what it does.
  */
 export function ownerAskAction(item: Pick<HumanInboxItem, "escalation" | "personaDraft">) {

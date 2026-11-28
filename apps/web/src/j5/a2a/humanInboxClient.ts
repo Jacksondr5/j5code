@@ -27,7 +27,7 @@ export async function answerHumanExchange(
   return result.value;
 }
 
-/** The Owner's "Allow this once" on an ask escalating a blocked persona. */
+/** "Allow this once" on an ask escalating a blocked persona. */
 export async function allowPersonaOnce(
   environmentId: EnvironmentId,
   input: AllowPersonaOnceRequest,

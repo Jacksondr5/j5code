@@ -275,7 +275,10 @@ describe("saved agent subagent invocation", () => {
         turn.eligible = () => false;
         const refused = String(yield* invoke());
         assert.include(refused, "[models_exhausted]");
-        assert.include(refused, "An Owner can allow it once past a model");
+        assert.include(
+          refused,
+          "Anyone who can write to the asking thread can allow it once past a model",
+        );
         const escalationId = /escalation_id: (escalation-[0-9a-f-]+)/.exec(refused)![1]!;
 
         // Asking is not granting: the retry waits for the Owner's answer.

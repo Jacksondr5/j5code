@@ -529,7 +529,7 @@ describe("ownerAskAction", () => {
     summary: "Draft.",
   };
 
-  it("offers Allow this once only for an open block an Owner can lift", () => {
+  it("offers Allow this once only for an open block one exception can lift", () => {
     expect(ownerAskAction({ escalation })).toMatchObject({
       kind: "allow-once",
       detail:
