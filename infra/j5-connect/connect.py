@@ -3,10 +3,14 @@ import json
 import os
 import re
 import signal
+import socket
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from clients import DEX_GRPC_ADDRESS, client_write_lock, create, read_seeds
 
 ROOT = Path(__file__).resolve().parent
 
@@ -28,6 +32,8 @@ def render_template(value, env):
 
 
 def validate(config, provider, env):
+    if config.get("grpc") != {"addr": DEX_GRPC_ADDRESS, "reflection": False}:
+        raise ValueError("Dex gRPC must use the loopback listener with reflection off")
     if env.get("DEX_SESSIONS_ENABLED") != "false" or "sessions" in config:
         raise ValueError("Dex sessions must be disabled")
     grants = config["oauth2"].get("grantTypes", [])
@@ -52,31 +58,6 @@ def render_config(env):
     provider = env.get("J5_CONNECT_PROVIDER", "oidc")
     if provider not in ("oidc", "github", "google"):
         raise ValueError("J5_CONNECT_PROVIDER must be oidc, github or google")
-    try:
-        clients = json.loads(required(env, "J5_CONNECT_CLIENTS"))
-    except json.JSONDecodeError:
-        raise ValueError("J5_CONNECT_CLIENTS must be valid JSON") from None
-    if not isinstance(clients, list) or not clients:
-        raise ValueError("J5_CONNECT_CLIENTS requires at least one registered client")
-    ids = set()
-    for client in clients:
-        if not isinstance(client, dict) or not all(
-            isinstance(client.get(key), str) and client[key] for key in ("id", "name", "secret")
-        ):
-            raise ValueError("Each J5 client requires a nonempty id, name and secret")
-        if set(client) - {"id", "name", "secret", "redirectURIs"}:
-            raise ValueError("J5 clients may only set id, name, secret and redirectURIs")
-        if client["secret"] == "replace-with-a-random-secret":
-            raise ValueError("Replace the example J5 client secret with a generated secret")
-        redirects = client.get("redirectURIs")
-        if not isinstance(redirects, list) or not redirects or not all(
-            isinstance(uri, str) and uri for uri in redirects
-        ):
-            raise ValueError("Each J5 client requires at least one explicit redirect URI")
-        if client["id"] in ids:
-            raise ValueError("Each J5 client must have a unique id")
-        ids.add(client["id"])
-
     values = dict(env, J5_CONNECT_CALLBACK=issuer + "/callback")
     config = render_template(json.loads((ROOT / "dex.json").read_text()), values)
     connector = json.loads((ROOT / "connectors" / f"{provider}.json").read_text())
@@ -97,12 +78,31 @@ def render_config(env):
         if env.get("J5_CONNECT_OIDC_SCOPES"):
             connector["config"]["scopes"] = env["J5_CONNECT_OIDC_SCOPES"].split()
     config["connectors"] = [connector]
-    config["staticClients"] = clients
     validate(config, provider, env)
     return config
 
 
-def run_processes(commands):
+def seed_clients(dex, seeds):
+    if not seeds:
+        return
+    host, port = DEX_GRPC_ADDRESS.split(":")
+    deadline = time.monotonic() + 15
+    while dex.poll() is None:
+        try:
+            with socket.create_connection((host, int(port)), timeout=1):
+                break
+        except OSError:
+            if time.monotonic() >= deadline:
+                raise RuntimeError("Dex client API did not start")
+            time.sleep(0.1)
+    else:
+        raise RuntimeError(f"Dex exited ({dex.returncode}) before seeding clients")
+    with client_write_lock():
+        for client in seeds:
+            create(client)
+
+
+def run_processes(commands, seeds):
     processes = []
 
     def stop(_signal, _frame):
@@ -113,6 +113,8 @@ def run_processes(commands):
     try:
         for command, env in commands:
             processes.append(subprocess.Popen(command, env=env))
+            if len(processes) == 1:
+                seed_clients(processes[0], seeds)
         pid, status = os.wait()
         exited = next(process for process in processes if process.pid == pid)
         exited.returncode = os.waitstatus_to_exitcode(status)
@@ -127,6 +129,7 @@ def run_processes(commands):
 def main():
     try:
         config = render_config(os.environ)
+        seeds = read_seeds(os.environ)
     except (ValueError, KeyError) as error:
         raise SystemExit(f"Invalid J5 Connect config: {error}") from None
     caddy_env = {
@@ -142,6 +145,7 @@ def main():
                 (["dex", "serve", dex_config.name], os.environ),
                 (["/usr/bin/caddy", "run", "--config", str(ROOT / "Caddyfile")], caddy_env),
             ],
+            seeds,
         )
 
 

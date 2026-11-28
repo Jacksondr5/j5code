@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from clients import read_seeds
 from connect import main, render_config, validate
 
 ENV = {
@@ -29,7 +30,7 @@ class ConfigTest(unittest.TestCase):
                 self.assertEqual(connector["config"]["redirectURI"], ENV["J5_CONNECT_ISSUER"] + "/callback")
                 self.assertEqual(connector["config"]["clientSecret"], ENV["J5_CONNECT_UPSTREAM_CLIENT_SECRET"])
                 self.assertEqual(config["storage"]["config"]["password"], ENV["POSTGRES_PASSWORD"])
-                self.assertEqual(config["staticClients"][0]["secret"], "fixture-$-client")
+                self.assertNotIn("staticClients", config)
 
     def test_oidc_issuer_namespaces_subjects(self):
         first = render_config(ENV)["connectors"][0]["id"]
@@ -65,17 +66,32 @@ class ConfigTest(unittest.TestCase):
     def test_rejects_unsupported_client_fields_and_example_secret(self):
         client, = json.loads(ENV["J5_CONNECT_CLIENTS"])
         for overrides, error in (
-            ({"trustedPeers": ["another-client"]}, "may only set"),
+            ({"trustedPeers": ["another-client"]}, "require exactly"),
+            ({"public": False}, "require exactly"),
             ({"secret": "replace-with-a-random-secret"}, "Replace the example"),
         ):
             with self.subTest(overrides=overrides), self.assertRaisesRegex(ValueError, error):
-                render_config(dict(ENV, J5_CONNECT_CLIENTS=json.dumps([dict(client, **overrides)])))
+                read_seeds(dict(ENV, J5_CONNECT_CLIENTS=json.dumps([dict(client, **overrides)])))
+
+    def test_seeds_are_optional_and_unique(self):
+        self.assertEqual(read_seeds({}), [])
+        self.assertEqual(read_seeds(ENV)[0]["secret"], "fixture-$-client")
+        client, = json.loads(ENV["J5_CONNECT_CLIENTS"])
+        with self.assertRaisesRegex(ValueError, "unique id"):
+            read_seeds(dict(ENV, J5_CONNECT_CLIENTS=json.dumps([client, client])))
+
+    def test_rejects_non_loopback_grpc_or_reflection(self):
+        config = render_config(ENV)
+        for override in ({"addr": "0.0.0.0:5558"}, {"reflection": True}):
+            with self.subTest(override=override), self.assertRaisesRegex(ValueError, "loopback listener"):
+                validate(dict(config, grpc=dict(config["grpc"], **override)), "oidc", ENV)
 
     def test_caddy_environment_excludes_credentials(self):
         paths = {"XDG_DATA_HOME": "/data", "XDG_CONFIG_HOME": "/config"}
         with patch.dict(os.environ, dict(ENV, **paths)), patch("connect.run_processes") as run:
             main()
-        commands, = run.call_args.args
+        commands, seeds = run.call_args.args
+        self.assertEqual(seeds, read_seeds(ENV))
         _, caddy_env = commands[1]
         self.assertEqual(caddy_env, dict(paths, J5_CONNECT_HOST="connect.example.test"))
 

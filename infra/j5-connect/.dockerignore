@@ -2,5 +2,6 @@
 !Caddyfile
 !dex.json
 !connect.py
+!clients.py
 !connectors/
 !connectors/*.json
