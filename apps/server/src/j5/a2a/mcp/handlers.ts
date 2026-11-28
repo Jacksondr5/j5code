@@ -11,6 +11,7 @@ import {
 import { type ChatAttachment, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { playbookHandlers } from "../../playbooks/mcp.ts";
 import { playbookWorkspaceRoot } from "../../playbooks/workspace.ts";
+import { crewSeatHandler } from "./crewSeatHandler.ts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as DateTime from "effect/DateTime";
@@ -544,6 +545,7 @@ const handlers = {
       });
     }).pipe(Effect.mapError(failure)),
   ),
+  j5_crew_seat: crewSeatHandler,
   j5_clear_own_ask: actsAsThreadCaller(
     "j5_clear_own_ask",
     "An outside agent cannot ask, so it has no ask to withdraw.",
@@ -906,6 +908,17 @@ const handlers = {
       Effect.gen(function* () {
         const crypto = yield* SecureRandom.SecureRandom;
         const captain = yield* preflightCrewCaptain(scope, "j5_request_crew_member");
+        const elsewhere =
+          input.environment_id !== undefined && input.environment_id !== scope.environmentId;
+        if (elsewhere !== (input.project_id !== undefined))
+          return yield* stateError(
+            elsewhere
+              ? "A seat on another machine joins a project there, so j5_request_crew_member needs to be told which."
+              : "project_id names a project on another machine, and environment_id names none.",
+            elsewhere
+              ? "Call t3_project_list with that environmentId and retry with one of its project ids as project_id."
+              : "Retry without project_id to seat the member here, or with the environment_id it belongs to.",
+          );
         const requestKey = input.client_request_id ?? (yield* crypto.uuidV4().pipe(Effect.orDie));
         const outcome = yield* (yield* CrewProposalService)
           .requestMember({
@@ -926,6 +939,14 @@ const handlers = {
               ...(input.reviews === undefined ? {} : { reviews: input.reviews }),
               ...(input.replaces === undefined ? {} : { replaces: input.replaces }),
               workspace: spawnWorkspaceFromInput(input.workspace),
+              ...(elsewhere && input.project_id !== undefined
+                ? {
+                    host: {
+                      environmentId: input.environment_id!,
+                      projectId: ProjectId.make(input.project_id),
+                    },
+                  }
+                : {}),
             },
             brief: input.brief ?? null,
           })

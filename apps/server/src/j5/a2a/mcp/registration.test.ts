@@ -36,7 +36,9 @@ import { CrewProposalService } from "../CrewProposalService.ts";
 import { AgentPersonaDrafts } from "../../agents/agentPersonaDrafts.ts";
 import { AgentPersonaEscalations } from "../../agents/agentPersonaEscalation.ts";
 import { CrewMemberModels } from "../../agents/crewMemberModels.ts";
+import { CrewLaunchService } from "../CrewLaunchService.ts";
 import { CrewStopService } from "../CrewStopService.ts";
+import { LinkSessionService } from "../LinkSessionService.ts";
 import { PeerRegistryService } from "../PeerRegistryService.ts";
 import { PlaybookCrewRelay } from "../../playbooks/PlaybookCrewRelay.ts";
 import { PlaybookStore } from "../../playbooks/PlaybookStore.ts";
@@ -127,6 +129,8 @@ const layerStubServices = Layer.mergeAll(
   Layer.mock(AgentPersonaEscalations)({}),
   Layer.mock(AgentPersonaDrafts)({}),
   Layer.mock(CrewStopService)({}),
+  Layer.mock(CrewLaunchService)({}),
+  Layer.mock(LinkSessionService)({}),
   Layer.mock(PeerRegistryService)({}),
   Layer.mock(PlaybookCrewRelay)({}),
   Layer.mock(PlaybookStore)({}),

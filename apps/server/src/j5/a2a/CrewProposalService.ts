@@ -86,6 +86,7 @@ const launchSeatOf = (seat: CrewProposalSeat): CrewLaunchSeat => {
     reviews: seat.reviews,
     workspace: seat.workspace,
     allowOnce: seat.allowOnce,
+    host: seat.host,
   };
 };
 
@@ -1264,9 +1265,14 @@ export const layer = Layer.effect(
         proposal,
         captain,
         withPersonaSwaps(
+          // By name: a seat on another machine resolves there, so it has no entry here.
           withBaseCommits(
             seats,
-            resolved.map(({ workspace }) => workspace),
+            seats.map(
+              (seat) =>
+                resolved.find((entry) => entry.seat.name === seat.seat)?.workspace ??
+                seat.workspace!,
+            ),
           ),
           plan.swapsBySeat,
         ),
