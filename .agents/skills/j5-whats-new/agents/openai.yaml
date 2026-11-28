@@ -1,0 +1,4 @@
+interface:
+  display_name: "J5 What's New Pages"
+  short_description: "Jackson's decisions for the What's new release pages"
+  default_prompt: "Use $j5-whats-new before making or changing a What's new page."
