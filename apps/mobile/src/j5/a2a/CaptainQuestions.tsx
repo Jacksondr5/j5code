@@ -287,7 +287,7 @@ export function QuestionPanel(props: {
           <>
             {/* Read-only until its server is back, as in the Inbox; typed words wait for then. */}
             <Text className="text-sm text-foreground-muted">
-              {askWaitsForServerLine(shown.environmentLabel)}
+              {askWaitsForServerLine(shown.environmentLabel, resolve)}
             </Text>
             {footer(false)}
           </>

@@ -134,7 +134,12 @@ function SeatRow(props: {
       ) : null}
       {swaps.map((swap) => (
         <Text key={swap.stepId} className="text-sm text-warning-foreground">
-          {stepTitle(props.playbook ?? null, swap.stepId)} {describePersonaSwap(swap, seat.seat)}
+          {describePersonaSwap(
+            swap,
+            seat.seat,
+            resolve,
+            stepTitle(props.playbook ?? null, swap.stepId),
+          )}
         </Text>
       ))}
     </View>
@@ -398,7 +403,7 @@ export function CrewProposalReviewScreen(props: Params) {
         threadId={threadId}
         proposal={proposal}
         canResolve={permitted && writesToCaptain && server.connected}
-        waitsForServer={server.connected ? null : askWaitsForServerLine(server.label)}
+        waitsForServer={server.connected ? null : askWaitsForServerLine(server.label, resolve)}
         onAnswering={(held) => setAnswering(held ? proposal : null)}
         onResolved={() => {
           query.refresh();

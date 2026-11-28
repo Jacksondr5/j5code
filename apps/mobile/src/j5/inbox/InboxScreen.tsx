@@ -121,6 +121,7 @@ function refreshAll() {
  */
 export function InboxScreen() {
   const gt = useGT();
+  const resolve = useMessages();
   const navigation = useNavigation();
   const openSources = useAtomValue(openInboxSourcesAtom);
   const answeredSources = useAtomValue(answeredInboxSourcesAtom);
@@ -174,7 +175,7 @@ export function InboxScreen() {
       ...cleanupSources.sources,
       ...decidedCleanupSources.sources,
     ].flatMap((source) => {
-      const notice = source.status === "loading" ? null : j5SourceNotice(source);
+      const notice = source.status === "loading" ? null : j5SourceNotice(source, resolve);
       return notice === null ? [] : [[notice, source.status === "offline"] as const];
     }),
   );
@@ -404,7 +405,7 @@ function InboxItem(props: {
           {closedText === null && !item.connected ? (
             // Read-only until its server is back; words typed earlier are kept for then.
             <Text className="text-sm text-foreground-muted">
-              {askWaitsForServerLine(item.environmentLabel)}
+              {askWaitsForServerLine(item.environmentLabel, resolve)}
             </Text>
           ) : (
             <AnswerArea

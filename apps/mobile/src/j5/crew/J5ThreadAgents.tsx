@@ -128,6 +128,7 @@ function SpawnedAgentGroups(props: {
   readonly onOpen: (child: ChildTarget) => void;
   readonly spawned: ReadonlyArray<SpawnedChild>;
 }) {
+  const resolve = useMessages();
   const threads = useThreadShells();
   // Children are placed on the parent's environment; the same local id elsewhere is unrelated.
   const threadsById = new Map(
@@ -135,7 +136,7 @@ function SpawnedAgentGroups(props: {
       .filter((thread) => thread.environmentId === props.environmentId)
       .map((thread) => [thread.id as string, thread]),
   );
-  const groups = groupSpawnedChildren(selectSpawnedChildRows(props.spawned, threadsById));
+  const groups = groupSpawnedChildren(selectSpawnedChildRows(props.spawned, threadsById), resolve);
   return (
     <>
       {groups.map((group) => (
