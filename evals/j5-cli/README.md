@@ -18,7 +18,7 @@ CLAUDE_TOKEN_FILE=<file> node evals/j5-cli/launch.ts run -- \
 ```
 
 - **Choosing what runs:**
-  - `--case <id>` (repeatable; default: every case for the harness), `--harness claude|codex`, `--model`, `--effort`.
+  - `--case <id>` (repeatable; default: every case for the harness), `--harness claude|codex`, `--model`, `--effort` (Codex's reasoning effort, or Claude's effort option; Claude's `ultrathink` prompt prefix is not added).
   - `--catalog j5|upstream`: the T3 tools listed. The default `j5` lists what J5's server lists, with J5's own tools. `upstream` lists upstream's set, for comparing with upstream's runner.
 - **Samples:** `--samples <n>`. Without it, each case runs 2 samples, and a 3rd when the first 2 disagree, as upstream does.
 - **Comparing:** `--baseline <results.jsonl>` adds the earlier pass rates. With `--stop-on-regression`, cases that passed every baseline sample run first, and the run stops at the first one that fails.
