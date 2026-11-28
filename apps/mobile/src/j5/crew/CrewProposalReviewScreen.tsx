@@ -19,7 +19,7 @@ import type {
   CrewProposalSeatRuntime,
 } from "@t3tools/contracts/j5";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { T, useGT, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -84,6 +84,7 @@ function SeatRow(props: {
   readonly onRemove: () => void;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const { seat, runtime } = props;
   const swaps = runtime?.personaSwaps ?? seat.personaSwaps ?? [];
   return (
@@ -113,7 +114,7 @@ function SeatRow(props: {
       <Text className="text-sm text-foreground-muted">{seat.reason}</Text>
       {runtime?.workspace && runtime.workspace.type !== "shared" ? (
         <Text className="text-sm text-foreground-muted">
-          {describeCrewSeatWorkspace(runtime.workspace)}
+          {describeCrewSeatWorkspace(runtime.workspace, resolve)}
         </Text>
       ) : null}
       {crewSeatStopsForApprovals(seat, runtime) ? (
@@ -341,6 +342,7 @@ function Review(props: {
 /** A Captain's Crew proposal: approve, decline, or remove seats first. */
 export function CrewProposalReviewScreen(props: Params) {
   const gt = useGT();
+  const resolve = useMessages();
   const navigation = useNavigation();
   const environmentId = props.route.params.environmentId as EnvironmentId;
   const threadId = props.route.params.threadId as ThreadId;
@@ -350,7 +352,7 @@ export function CrewProposalReviewScreen(props: Params) {
   const server = useServerConnection(environmentId);
   // Held from this page's own answer to the pop: the list may drop it before the answer returns.
   const [answering, setAnswering] = useState<CrewProposal | null>(null);
-  const review = crewProposalReview(query.data, props.route.params.proposalId, answering);
+  const review = crewProposalReview(query.data, props.route.params.proposalId, answering, resolve);
   // Android draws every page's bar in the screen; upstream's route presets hide the native one.
   const title = gt("Crew proposal", { $context: "screen title" });
   const header =

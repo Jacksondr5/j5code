@@ -4,7 +4,7 @@ import type {
   J5UserMessagePresentation,
 } from "@t3tools/client-runtime/j5/user-message";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
@@ -43,6 +43,7 @@ function J5QueuedSender(props: {
   readonly labels: ReadonlyMap<string, string>;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const { j5 } = props;
   if (j5.group === "person") {
     return j5.viaInbox ? (
@@ -57,6 +58,7 @@ function J5QueuedSender(props: {
     presentation: j5,
     participantLabels: props.labels,
     senderThreadTitle: undefined,
+    resolve,
   });
   if (j5.group !== "participant") {
     return (

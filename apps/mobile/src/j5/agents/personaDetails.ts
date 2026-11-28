@@ -84,7 +84,7 @@ export function personaDetailRows(
                 $context: "noun, row label noting this persona overrides another",
               }),
             ),
-            value: AGENT_PERSONA_OVERRIDE_NOTE,
+            value: resolve(AGENT_PERSONA_OVERRIDE_NOTE),
           },
         ]
       : []),
@@ -94,7 +94,7 @@ export function personaDetailRows(
     },
     ...(models.status === "loaded"
       ? (models.models ?? models.route).map((entry, index) => {
-          const label = agentPersonaEntryLabel(entry, providers);
+          const label = agentPersonaEntryLabel(entry, providers, resolve);
           return {
             label: resolve(msg("Model {number}", { number: index + 1 })),
             value: [label.provider, entry.model, label.reasoning]

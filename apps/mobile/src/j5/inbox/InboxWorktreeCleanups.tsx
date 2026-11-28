@@ -75,7 +75,7 @@ export function useWorktreeCleanupInbox() {
     if (result._tag === "Success") {
       setAnsweredHere((current) => new Map(current).set(key, { ...item, ...result.value.item }));
     } else {
-      const failure = answerFailure(squashAtomCommandFailure(result));
+      const failure = answerFailure(squashAtomCommandFailure(result), m);
       setErrors((current) => ({ ...current, [key]: failure.message }));
       if (failure.alreadyAnswered) setAnsweredHere((current) => new Map(current).set(key, null));
     }
@@ -151,7 +151,7 @@ function cleanupMeta(
               $context: "how long ago the ask was opened, such as '5m'",
             }),
           )
-        : answeredAgeLabel({ elapsed: age, justNow: false }),
+        : answeredAgeLabel({ elapsed: age, justNow: false }, resolve),
   ].filter((part): part is string => part !== null && part !== "");
 }
 
@@ -230,11 +230,11 @@ function WorktreeCleanup(props: {
 /** What was asked while it is open; once decided, what came of it. */
 const shownTitle = (item: ScopedWorktreeCleanup, resolve: MessageResolver = m) =>
   item.status === "open"
-    ? cleanupTitle(item)
+    ? cleanupTitle(item, resolve)
     : resolve(
         msg('Worktrees from "{crew}": {outcome}', {
           crew: item.crewName,
-          outcome: outcomeSummary(item.entries),
+          outcome: outcomeSummary(item.entries, resolve),
           $context: "crew is the Crew's name; outcome summarises what was removed and kept",
         }),
       );
@@ -258,7 +258,7 @@ function OpenBody(props: {
   // Which answer is sending, so that one shows the spinner.
   const [sent, setSent] = useState<"keep" | "remove" | null>(null);
   const { shown, hidden } = sliceCleanupRows(orderCleanupRows(item.entries), showAll);
-  const buttons = cleanupButtons(selected, item.entries);
+  const buttons = cleanupButtons(selected, item.entries, resolve);
   const removeSelected = () => {
     const paths = pickedCleanupPaths(selected, item.entries);
     const count = paths.length;
@@ -365,6 +365,7 @@ function OpenBody(props: {
 const PICKED_TINT = Platform.OS === "ios" ? "accent-primary-text" : "accent-focus";
 
 function EntryLines(props: { readonly entry: ScopedWorktreeCleanup["entries"][number] }) {
+  const resolve = useMessages();
   const { entry } = props;
   return (
     <View className="min-w-0 flex-1 gap-0.5">
@@ -380,7 +381,7 @@ function EntryLines(props: { readonly entry: ScopedWorktreeCleanup["entries"][nu
             }
           >
             <Text className="text-xs text-foreground-secondary underline">
-              {pullRequestLabel(entry.pullRequestUrl)}
+              {pullRequestLabel(entry.pullRequestUrl, resolve)}
             </Text>
           </Pressable>
         )}
@@ -389,7 +390,8 @@ function EntryLines(props: { readonly entry: ScopedWorktreeCleanup["entries"][nu
         {entry.branch ?? entry.path}
       </Text>
       <Text className="text-xs text-foreground-muted">
-        {uncommittedFilesLabel(entry.uncommittedFiles)} · {commitsAheadLabel(entry.commitsAhead)}
+        {uncommittedFilesLabel(entry.uncommittedFiles, resolve)} ·{" "}
+        {commitsAheadLabel(entry.commitsAhead, resolve)}
       </Text>
     </View>
   );
@@ -409,6 +411,7 @@ function ResultBody(props: {
   readonly item: ScopedWorktreeCleanup;
   readonly error: string | undefined;
 }) {
+  const resolve = useMessages();
   return (
     <>
       {props.error === undefined ? null : (
@@ -416,8 +419,10 @@ function ResultBody(props: {
           {props.error}
         </Text>
       )}
-      <Text className="text-xs text-foreground-muted">{outcomeSummary(props.item.entries)}</Text>
-      {groupCleanupOutcomes(props.item.entries).map((group) => (
+      <Text className="text-xs text-foreground-muted">
+        {outcomeSummary(props.item.entries, resolve)}
+      </Text>
+      {groupCleanupOutcomes(props.item.entries, resolve).map((group) => (
         <View key={group.outcome} className="gap-1">
           <View className="flex-row items-center gap-1.5">
             <SymbolView
@@ -428,7 +433,7 @@ function ResultBody(props: {
             <Text className="text-xs font-t3-bold">{group.label}</Text>
           </View>
           {group.rows.map((entry) => {
-            const reason = outcomeReason(entry);
+            const reason = outcomeReason(entry, resolve);
             return (
               <View key={entry.path} className="gap-0.5 border-t border-border-subtle py-1.5 pl-5">
                 <Text className="text-sm">{entry.threadTitle}</Text>

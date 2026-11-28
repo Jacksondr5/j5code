@@ -7,7 +7,9 @@ import {
 } from "@t3tools/client-runtime/j5/playbooks";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { msg } from "gt-react-native";
 
+import { m } from "../../i18n/messages";
 import { useServerConfigs } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -46,7 +48,7 @@ export function useStartPlaybookConversation(environmentId: EnvironmentId) {
       workspaces.find((entry) => entry.projectId === input.projectId) ?? workspaces[0];
     if (!workspace)
       throw new Error(
-        "Add a project to open a conversation. You can import playbooks without one.",
+        m(msg("Add a project to open a conversation. You can import playbooks without one.")),
       );
     if (input.playbook === null)
       await ensurePlaybookAuthor({
@@ -69,6 +71,7 @@ export function useStartPlaybookConversation(environmentId: EnvironmentId) {
           const result = await createPersona({ environmentId, input: definition });
           if (result._tag === "Failure") throw squashAtomCommandFailure(result);
         },
+        resolve: m,
       });
     const draftId = preparePlaybookDraft(
       workspace,

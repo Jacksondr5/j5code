@@ -33,6 +33,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { Notice } from "../../components/ui/Notice";
 import { useOpenLinkedThread } from "../../features/threads/useOpenLinkedThread";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { relativeTime } from "../../lib/time";
 import { NativeScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
@@ -86,12 +87,17 @@ const URGENCY = {
 } as const;
 
 /** Null while the name is on its way, so the line does not swap a stand-in for it. */
-const senderName = (item: PresentedHumanInboxItem, labels: SenderLabels) =>
+const senderName = (
+  item: PresentedHumanInboxItem,
+  labels: SenderLabels,
+  resolve: MessageResolver = m,
+) =>
   labels.isPending(item.environmentId, item.senderId)
     ? null
     : presentParticipantIdentity({
         participantId: item.senderId,
         participantLabels: labels.labels.get(item.environmentId) ?? NO_LABELS,
+        resolve,
       }).label;
 
 /** The reader's own name on an item's server, so "Priya answered" can read "You answered". */
@@ -293,9 +299,10 @@ function ItemMeta(props: {
   readonly numberOfLines?: number;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const { item } = props;
   const parts = [
-    senderName(item, props.labels),
+    senderName(item, props.labels, resolve),
     item.projectTitle,
     item.forEveryone === true
       ? gt("for everyone here", { $context: "an ask sent to everyone on the server" })
@@ -341,7 +348,8 @@ function InboxItem(props: {
     j5Environment.answerHumanExchange.permissionAtom(item.environmentId),
   );
   const canAnswer = item.sourceReady && mayAnswer;
-  const closedText = props.closed === undefined ? null : closedLine({ ...props.closed, ownName });
+  const closedText =
+    props.closed === undefined ? null : closedLine({ ...props.closed, ownName, resolve });
   return (
     <J5Card>
       <Pressable

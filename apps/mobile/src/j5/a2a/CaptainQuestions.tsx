@@ -183,7 +183,7 @@ export function QuestionPanel(props: {
   const { shown, others, next: nextAsk } = view;
   const closed = answers.closedOf(shown);
   const closedText =
-    closed === undefined ? null : closedLine({ ...closed, ownName: questions.ownName });
+    closed === undefined ? null : closedLine({ ...closed, ownName: questions.ownName, resolve });
   const delivering = answers.pendingKey !== null;
   const sending = answers.pendingKey === scopedInboxItemKey(shown);
   const markdown = (value: string) => (

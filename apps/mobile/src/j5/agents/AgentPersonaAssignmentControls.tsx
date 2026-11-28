@@ -9,7 +9,7 @@ import type {
   OrchestrationV2AgentPersonaAssignment,
   ThreadId,
 } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 
 import { View } from "react-native";
 
@@ -36,7 +36,8 @@ export function AgentPersonaAssignmentControls(props: {
   readonly onPressModel?: () => void;
 }) {
   const gt = useGT();
-  const presentation = presentAgentPersonaAssignment(props.assignment);
+  const resolve = useMessages();
+  const presentation = presentAgentPersonaAssignment(props.assignment, resolve);
   const label = { persona: presentation.personaLabel, route: presentation.routeLabel };
   const handoffs = useEnvironmentQuery(
     props.environmentId === undefined || props.threadId === undefined
@@ -45,7 +46,7 @@ export function AgentPersonaAssignmentControls(props: {
         agentPersonaEnvironment.handoffs({ environmentId: props.environmentId, input: {} }),
   );
   const handoff = handoffs.data?.handoffs.find((entry) => entry.threadId === props.threadId);
-  const handoffPresentation = handoff === undefined ? null : presentAgentHandoff(handoff);
+  const handoffPresentation = handoff === undefined ? null : presentAgentHandoff(handoff, resolve);
   const catalog = useEnvironmentQuery(
     props.environmentId === undefined
       ? null
@@ -105,7 +106,7 @@ export function AgentPersonaAssignmentControls(props: {
       {!compact && drift === "changed" ? (
         <ComposerInlineControl
           accessibilityLabel={gt("Persona definition changed since launch")}
-          accessibilityHint={AGENT_PERSONA_DRIFT_MESSAGE}
+          accessibilityHint={resolve(AGENT_PERSONA_DRIFT_MESSAGE)}
           icon="exclamationmark.triangle"
           label={gt("Changed", {
             $context: "persona definition changed since the thread launched",

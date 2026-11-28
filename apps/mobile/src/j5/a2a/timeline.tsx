@@ -13,7 +13,7 @@ import type {
   J5UserMessagePresentation,
 } from "@t3tools/client-runtime/j5/user-message";
 import { isSharedNote } from "@t3tools/client-runtime/j5/shared-conversation";
-import { T, useGT, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -51,7 +51,11 @@ export function renderJ5TimelineNotice(input: {
   if (isSharedNote(input.message)) {
     return <SharedConversationNote message={input.message} timestampLabel={input.timestampLabel} />;
   }
-  const notice = presentJ5TimelineNotice(input.message, input.timeline.labels);
+  const notice = presentJ5TimelineNotice(
+    input.message,
+    input.timeline.labels,
+    input.timeline.resolve,
+  );
   if (notice === null) return null;
   if (notice.kind === "crew") {
     return (
@@ -223,21 +227,22 @@ function CrewNotice(props: {
   readonly environmentId: string;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const { notice, timestampLabel, environmentId } = props;
   if (notice.kind === "gate" && notice.decision === "declined") {
     return (
       <View className="mb-5 items-start px-1">
         <J5NoticeLine
           icon="person.2"
-          summary={crewDeclinedSummary(notice)}
+          summary={crewDeclinedSummary(notice, resolve)}
           timestampLabel={timestampLabel}
         >
-          <J5NoticeDetailText text={crewDeclinedDetail(notice)} />
+          <J5NoticeDetailText text={crewDeclinedDetail(notice, resolve)} />
         </J5NoticeLine>
       </View>
     );
   }
-  const summary = crewApprovalSummary(notice);
+  const summary = crewApprovalSummary(notice, resolve);
   return (
     <View className="mb-5 items-start gap-1 px-1">
       {summary === null || notice.kind !== "gate" ? null : (
@@ -262,13 +267,13 @@ function CrewNotice(props: {
           </View>
         </J5NoticeLine>
       )}
-      {crewNoticeLines(notice).map((line, index) => (
+      {crewNoticeLines(notice, resolve).map((line, index) => (
         <J5NoticeLine
           // oxlint-disable-next-line react/no-array-index-key -- a folded notice can repeat a seat with the same reason, so no field is unique.
           key={`${line.threadId ?? line.seat}:${index}`}
           icon={line.tone === "bad" ? "exclamationmark.circle" : "exclamationmark.triangle"}
           tone={line.tone}
-          summary={[line.crewName, line.seat, line.reason].filter(Boolean).join(" ")}
+          summary={line.summary}
           timestampLabel={timestampLabel}
         >
           {line.detail === null && line.threadId === null ? null : (
@@ -343,6 +348,7 @@ export function J5MessageAuthorLine(props: {
   readonly timeline: J5Timeline;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const j5 = props.presentation.j5;
   if (j5 === null) return null;
   if (j5.group === "person") {
@@ -386,6 +392,7 @@ export function J5MessageAuthorLine(props: {
       presentation: j5,
       participantLabels: props.timeline.labels,
       senderThreadTitle: undefined,
+      resolve,
     });
     return (
       <PersonLine name={j5.senderName ?? props.timeline.labels.get(j5.senderId) ?? null}>
@@ -422,6 +429,7 @@ function ParticipantAuthorLine(props: {
   readonly j5: Extract<J5UserMessagePresentation, { group: "participant" }>;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const { j5 } = props;
   const openLinkedThread = useOpenLinkedThread();
   const sender = useSenderThread(props.message, props.presentation, props.timeline);
@@ -433,6 +441,7 @@ function ParticipantAuthorLine(props: {
         presentation: j5,
         participantLabels: props.timeline.labels,
         senderThreadTitle: sender.title,
+        resolve,
       })
     : " ";
   const { ref } = sender;

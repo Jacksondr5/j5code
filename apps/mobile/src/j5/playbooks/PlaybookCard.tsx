@@ -109,7 +109,7 @@ const positionLine = (
     ? resolve(msg("Out of date"))
     : run.issue
       ? resolve(msg("Needs attention"))
-      : presentPlaybookStages(run).position;
+      : presentPlaybookStages(run, resolve).position;
 
 /** "PLAYBOOK · Step 2 of 4" and its segments, then "‹title› · ‹current step›" (D10). */
 function PlaybookFaceRows(props: {
@@ -136,7 +136,7 @@ function PlaybookFaceRows(props: {
         {run.title}
         <Text className="text-sm font-sans text-foreground-secondary">
           {" "}
-          · {presentPlaybookStages(run).currentTitle}
+          · {presentPlaybookStages(run, messages).currentTitle}
         </Text>
       </Text>
     </>
@@ -148,7 +148,7 @@ export function PlaybookCardFace(props: { readonly card: PlaybookCardState }) {
 }
 
 export const playbookCardLabel = (card: PlaybookCardState, resolve: MessageResolver = m) => {
-  const display = presentPlaybookStages(card.active);
+  const display = presentPlaybookStages(card.active, resolve);
   return resolve(
     msg("Playbook {title}. {position}. {currentTitle}", {
       title: card.active.title,
@@ -165,8 +165,9 @@ export function PlaybookSteps(props: {
 }) {
   const { card } = props;
   const gt = useGT();
+  const messages = useMessages();
   const { runs, shown: run, view } = card;
-  const display = presentPlaybookStages(run);
+  const display = presentPlaybookStages(run, messages);
   return (
     <View className="px-4 pb-3" accessibilityLabel={gt("Playbook progress")}>
       <View className={`${J5_CARD_CHROME} px-4 pb-2.5 pt-[5.25px]`}>

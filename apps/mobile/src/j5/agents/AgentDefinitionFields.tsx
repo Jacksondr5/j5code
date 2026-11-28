@@ -12,7 +12,7 @@ import {
   agentPersonaEntryDriver,
 } from "@t3tools/client-runtime/j5/agent-personas";
 import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
-import { T, useGT, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -37,12 +37,14 @@ export function AgentRoutePolicyFields(props: {
   onChange: (next: AgentRoutePolicyValue) => void;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const { value, disabled } = props;
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId));
-  const choices = agentPersonaModelChoices(providers ?? [], [
-    ...(props.retainRoute ?? []),
-    ...value.modelRoute,
-  ]);
+  const choices = agentPersonaModelChoices(
+    providers ?? [],
+    [...(props.retainRoute ?? []), ...value.modelRoute],
+    resolve,
+  );
   const modelGroups = agentPersonaModelGroups(choices);
   const catalog = useEnvironmentQuery(
     agentPersonaEnvironment.catalog({ environmentId: props.environmentId, input: {} }),
@@ -53,7 +55,11 @@ export function AgentRoutePolicyFields(props: {
     value.modelRoute,
     value.access,
     providers ?? [],
+    resolve,
   );
+  const policyLabel = AGENT_PERSONA_POLICY_OPTIONS.find(
+    (item) => item.value === value.access,
+  )?.label;
   return (
     <>
       <View className="gap-2">
@@ -64,7 +70,7 @@ export function AgentRoutePolicyFields(props: {
           <Menu
             actions={AGENT_PERSONA_POLICY_OPTIONS.map((policy) => ({
               id: policy.value,
-              title: policy.label,
+              title: resolve(policy.label),
               state: policy.value === value.access ? "on" : "off",
             }))}
             onPressAction={({ nativeEvent }) => {
@@ -82,8 +88,7 @@ export function AgentRoutePolicyFields(props: {
               className="rounded-xl border border-border px-3 py-3"
             >
               <Text numberOfLines={1}>
-                {AGENT_PERSONA_POLICY_OPTIONS.find((item) => item.value === value.access)?.label ??
-                  value.access}
+                {policyLabel === undefined ? value.access : resolve(policyLabel)}
               </Text>
             </Pressable>
           </Menu>

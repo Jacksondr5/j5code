@@ -89,7 +89,7 @@ export function useJ5AgentsPillSegment(
 ): SubagentPillSegment | null {
   const resolve = useMessages();
   const parent = useJ5ParentRow(ref);
-  const segment = j5AgentsPillSegment(turn, upstream, useJ5AgentCounts(ref));
+  const segment = j5AgentsPillSegment(turn, upstream, useJ5AgentCounts(ref), resolve);
   if (segment !== null || parent === null) return segment;
   const role = parentRoleLabel(parent, resolve);
   return { label: role, accessibilityLabel: role };
@@ -256,6 +256,7 @@ function SpawnedAgentRow(props: {
   const status = crewAgentStatus(
     { isSeat: child.seat !== null, replacedBy: child.replaced?.replacedBy ?? null },
     thread,
+    resolve,
   );
   // A seat thread is titled by its seat, so the seat is named again only once renamed.
   const renamedSeat =

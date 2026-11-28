@@ -4,6 +4,7 @@ import {
   type J5UserMessageInput,
 } from "@t3tools/client-runtime/j5/user-message";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useMessages } from "gt-react-native";
 
 import { environmentShell } from "../../state/shell";
 import { accessConfirmedAtom } from "../connection/memory";
@@ -18,6 +19,7 @@ export function useJ5Timeline(
   threadId: ThreadId,
   messages: ReadonlyArray<J5UserMessageInput>,
 ): J5Timeline {
+  const resolve = useMessages();
   const access = useAtomValue(j5Sharing.connectionAccess(environmentId));
   const accessConfirmed = useAtomValue(accessConfirmedAtom(environmentId));
   const narrow = useAtomValue(j5Sharing.isNarrow(environmentId));
@@ -35,5 +37,6 @@ export function useJ5Timeline(
     environmentId,
     viewerParticipantId: access?.kind === "person" ? access.personId : null,
     sharedAuthors: authors,
+    resolve,
   };
 }

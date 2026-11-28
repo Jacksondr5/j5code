@@ -1,6 +1,6 @@
 import { presentAgentPersonaAssignment } from "@t3tools/client-runtime/j5/agent-personas";
 import type { OrchestrationV2AgentPersonaAssignment } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -13,8 +13,9 @@ export function AgentIdentityChip(props: {
   readonly inset?: number;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   if (props.assignment === undefined) return null;
-  const presentation = presentAgentPersonaAssignment(props.assignment);
+  const presentation = presentAgentPersonaAssignment(props.assignment, resolve);
   const label = { persona: presentation.personaLabel, route: presentation.routeLabel };
   return (
     <View

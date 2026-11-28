@@ -171,7 +171,7 @@ const SEAMS: ReadonlyArray<Seam> = [
     file: "features/threads/thread-search-match.tsx",
     record: "case 99: search authors",
     from: "@t3tools/client-runtime/j5/shared-conversation",
-    reaches: ["threadSearchMatchLabel(props.match)"],
+    reaches: ["threadSearchMatchLabel(props.match, resolve)"],
   },
   {
     file: "features/threads/thread-list-v2-items.tsx",

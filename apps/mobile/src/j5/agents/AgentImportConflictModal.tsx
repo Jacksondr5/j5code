@@ -3,7 +3,7 @@ import type {
   AgentPersonaImportConflict,
   AgentPersonaImportConflictError,
 } from "@t3tools/contracts";
-import { T, useGT } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, Switch, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -14,6 +14,7 @@ export function AgentImportConflictModal(props: {
   onConfirm: (selected: ReadonlyArray<AgentPersonaImportConflict> | null) => void;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const [selected, setSelected] = useState(props.error.conflicts);
   return (
     <Modal
@@ -42,7 +43,7 @@ export function AgentImportConflictModal(props: {
           <ScrollView contentContainerClassName="gap-4 px-5 pb-6">
             <Text>{props.error.message}</Text>
             <Text className="text-sm text-foreground-muted">
-              {AGENT_PERSONA_IMPORT_CONFIRMATION_MESSAGE}
+              {resolve(AGENT_PERSONA_IMPORT_CONFIRMATION_MESSAGE)}
             </Text>
             {props.error.conflicts.map((conflict) => {
               const checked = selected.some(({ personaId }) => personaId === conflict.personaId);

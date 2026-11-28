@@ -52,6 +52,7 @@ const noProvidersAtom = Atom.make<ReadonlyArray<ServerProvider>>([]);
 
 export function AgentLibrarySettingsScreen() {
   const gt = useGT();
+  const resolve = useMessages();
   // Personas and Playbooks are managed by a server's Owners (People and access AC27).
   return useOwnerSomewhere() === false ? (
     <SettingsScreen title={gt("Agent Setup")}>
@@ -59,7 +60,7 @@ export function AgentLibrarySettingsScreen() {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="px-5 pt-4"
       >
-        <Text className="text-base text-foreground-muted">{LIBRARY_FOR_OWNERS}</Text>
+        <Text className="text-base text-foreground-muted">{resolve(LIBRARY_FOR_OWNERS)}</Text>
       </ScreenScrollView>
     </SettingsScreen>
   ) : (
@@ -69,6 +70,7 @@ export function AgentLibrarySettingsScreen() {
 
 function OwnerAgentLibrarySettingsScreen() {
   const gt = useGT();
+  const m = useMessages();
   const insets = useSafeAreaInsets();
   const { connectedEnvironments: connected } = useRemoteConnectionStatus();
   const ownedEnvironmentIds = useOwnedEnvironmentIds();
@@ -295,7 +297,7 @@ function OwnerAgentLibrarySettingsScreen() {
     setBusy(true);
     const draft = await settlePromise(async () => {
       const read = await readDefinition(personaId);
-      return agentPersonaDuplicateDraft(read.definition);
+      return agentPersonaDuplicateDraft(read.definition, m);
     });
     setBusy(false);
     if (draft._tag === "Failure") {
@@ -337,7 +339,7 @@ function OwnerAgentLibrarySettingsScreen() {
   const personas =
     catalog.data === null || catalog.data === undefined
       ? []
-      : presentAgentPersonaCatalog(catalog.data, providers ?? []);
+      : presentAgentPersonaCatalog(catalog.data, providers ?? [], m);
 
   const viewedPersona = personas.find((persona) => persona.personaId === viewing);
   const sheetActions: ReadonlyArray<PersonaSheetActionRow> =
@@ -666,7 +668,7 @@ function OwnerAgentLibrarySettingsScreen() {
           persona={viewedPersona}
           usageLine={(() => {
             const entry = usageById.get(viewedPersona.personaId);
-            return entry === undefined ? null : presentAgentPersonaUsage(entry).line;
+            return entry === undefined ? null : presentAgentPersonaUsage(entry, m).line;
           })()}
           actions={sheetActions}
           onClose={() => setViewing(null)}
@@ -826,8 +828,9 @@ function FolderRow(props: {
   readonly onRemove: () => void;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const { folder } = props;
-  const nudges = agentPersonaFolderNudges(folder.git);
+  const nudges = agentPersonaFolderNudges(folder.git, resolve);
   const missing = !folder.exists && props.configured !== false;
   return (
     <View
@@ -848,7 +851,7 @@ function FolderRow(props: {
         <Text
           className={cn("text-sm", missing ? "text-danger-foreground" : "text-foreground-muted")}
         >
-          {agentPersonaFolderStatusLabel(folder, props.configured)}
+          {agentPersonaFolderStatusLabel(folder, props.configured, resolve)}
         </Text>
         {nudges.map((nudge) => (
           <Text key={nudge} className="text-sm text-foreground">

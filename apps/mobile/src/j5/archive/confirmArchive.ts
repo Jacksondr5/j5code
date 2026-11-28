@@ -38,6 +38,7 @@ export async function confirmJ5Archive(thread: EnvironmentThreadShell): Promise<
       ),
     confirm: presentArchiveWarning,
     archive: async () => true,
+    resolve: m,
   });
   return proceed === true;
 }

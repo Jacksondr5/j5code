@@ -8,7 +8,7 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { isPersonName } from "@t3tools/contracts/j5";
-import { T, useGT, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { Modal, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -53,6 +53,7 @@ function NameQuestion({
   readonly kind: "claim" | "first-owner";
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const presentation = useAtomValue(environmentPresentations.presentationsAtom).get(environmentId);
   const serverName = presentation?.entry.target.label ?? null;
   const claimable = useEnvironmentQuery(
@@ -75,7 +76,7 @@ function NameQuestion({
   const save = async () => {
     const typed = name.trim();
     if (naming && !isPersonName(typed)) {
-      setError(NAME_NOT_USABLE);
+      setError(messages(NAME_NOT_USABLE));
       return;
     }
     setBusy(true);
@@ -208,7 +209,7 @@ function NameQuestion({
                           <ListChoiceRow
                             key={person.personId}
                             label={person.name}
-                            description={level === null ? undefined : levelLabel(level)}
+                            description={level === null ? undefined : levelLabel(level, messages)}
                             selected={choice === person.personId}
                             separated={index > 0}
                             disabled={busy}

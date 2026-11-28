@@ -7,7 +7,7 @@ import {
 } from "@t3tools/client-runtime/j5/agent-personas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentPersonaAccess, AgentPersonaModelEntry } from "@t3tools/contracts";
-import { T, useGT } from "gt-react-native";
+import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -37,6 +37,7 @@ type PersonaDraft = {
 /** Author a personal agent; it is stored as an imported definition of this environment. */
 export function AgentCreateScreen() {
   const gt = useGT();
+  const resolve = useMessages();
   const props = useSettingsFormParams<"SettingsPersonaNew">();
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId));
   const catalog = useEnvironmentQuery(
@@ -69,7 +70,7 @@ export function AgentCreateScreen() {
     saving,
   });
   const modelRoute = draft.modelRoute ?? defaultRoute;
-  const idError = agentPersonaIdError(draft.id);
+  const idError = agentPersonaIdError(draft.id, resolve);
   const create = useAtomCommand(agentPersonaEnvironment.createAgentPersona, {
     reportFailure: false,
   });

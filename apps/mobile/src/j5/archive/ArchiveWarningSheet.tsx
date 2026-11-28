@@ -141,6 +141,7 @@ function WorktreeList({
   readonly heading: string;
   readonly worktrees: NonNullable<ArchiveWarningWorktrees>;
 }) {
+  const m = useMessages();
   if (worktrees.length === 0) return null;
   return (
     <View className="gap-2">
@@ -156,7 +157,7 @@ function WorktreeList({
             middleEllipsis
             details={[
               path.includes(worktree.seat) ? null : worktree.seat,
-              worktree.reason === null ? null : worktreeReasonLabel[worktree.reason],
+              worktree.reason === null ? null : m(worktreeReasonLabel[worktree.reason]),
             ]}
           />
         );
@@ -198,6 +199,7 @@ function WorktreeSection({ worktrees }: { readonly worktrees: ArchiveWarningWork
 
 function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayload }) {
   const gt = useGT();
+  const m = useMessages();
   const crews = payload.crews?.state === "known" ? payload.crews.crews : [];
   const asks = asksByUrgency(payload.openAsks);
   const placed =
@@ -243,7 +245,7 @@ function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayl
                   title={seat.participant.displayName}
                   details={[
                     seat.participant.displayName === seat.seat ? null : seat.seat,
-                    archiveWarningSeatConsequences(seat) || null,
+                    archiveWarningSeatConsequences(seat, m) || null,
                   ]}
                 />
               ))}
@@ -267,7 +269,7 @@ function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayl
       {asks.length > 0 ? (
         <View className="gap-2">
           <AppText textRole="body" className="font-t3-medium text-foreground">
-            {archiveWarningAskHeader(asks.length)}
+            {archiveWarningAskHeader(asks.length, m)}
           </AppText>
           {asks.map((row, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- a fixed list read once for the sheet; entries have no id and may repeat.
@@ -277,7 +279,7 @@ function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayl
       ) : null}
       {payload.worktrees === undefined ? (
         <AppText textRole="footnote" className="text-foreground-muted">
-          {ARCHIVE_WARNING_WORKSPACE_NOTE}
+          {m(ARCHIVE_WARNING_WORKSPACE_NOTE)}
         </AppText>
       ) : (
         <WorktreeSection worktrees={payload.worktrees} />
