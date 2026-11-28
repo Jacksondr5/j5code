@@ -169,13 +169,13 @@ export function asYourselfWords(
     return title === null
       ? resolve(
           msg(
-            "{level, select, viewer {You are already on {server}. This link adds the whole server as a Viewer.} collaborator {You are already on {server}. This link adds the whole server as a Collaborator.} other {You are already on {server}. This link adds the whole server as a Owner.}}",
+            "{level, select, viewer {You are already on {server}. This link adds the whole server as a Viewer.} collaborator {You are already on {server}. This link adds the whole server as a Collaborator.} other {You are already on {server}. This link adds the whole server as an Owner.}}",
             { server, level },
           ),
         )
       : resolve(
           msg(
-            "{level, select, viewer {You are already on {server}. This link adds {title} as a Viewer.} collaborator {You are already on {server}. This link adds {title} as a Collaborator.} other {You are already on {server}. This link adds {title} as a Owner.}}",
+            "{level, select, viewer {You are already on {server}. This link adds {title} as a Viewer.} collaborator {You are already on {server}. This link adds {title} as a Collaborator.} other {You are already on {server}. This link adds {title} as an Owner.}}",
             { server, title, level },
           ),
         );
@@ -185,13 +185,13 @@ export function asYourselfWords(
     return title === null
       ? resolve(
           msg(
-            "{level, select, viewer {You are already on {server} as {name} This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name} This link adds the whole server as a Collaborator.} other {You are already on {server} as {name} This link adds the whole server as a Owner.}}",
+            "{level, select, viewer {You are already on {server} as {name} This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name} This link adds the whole server as a Collaborator.} other {You are already on {server} as {name} This link adds the whole server as an Owner.}}",
             { server, name, level },
           ),
         )
       : resolve(
           msg(
-            "{level, select, viewer {You are already on {server} as {name} This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name} This link adds {title} as a Collaborator.} other {You are already on {server} as {name} This link adds {title} as a Owner.}}",
+            "{level, select, viewer {You are already on {server} as {name} This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name} This link adds {title} as a Collaborator.} other {You are already on {server} as {name} This link adds {title} as an Owner.}}",
             { server, name, title, level },
           ),
         );
@@ -199,13 +199,13 @@ export function asYourselfWords(
   return title === null
     ? resolve(
         msg(
-          "{level, select, viewer {You are already on {server} as {name}. This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name}. This link adds the whole server as a Collaborator.} other {You are already on {server} as {name}. This link adds the whole server as a Owner.}}",
+          "{level, select, viewer {You are already on {server} as {name}. This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name}. This link adds the whole server as a Collaborator.} other {You are already on {server} as {name}. This link adds the whole server as an Owner.}}",
           { server, name, level },
         ),
       )
     : resolve(
         msg(
-          "{level, select, viewer {You are already on {server} as {name}. This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name}. This link adds {title} as a Collaborator.} other {You are already on {server} as {name}. This link adds {title} as a Owner.}}",
+          "{level, select, viewer {You are already on {server} as {name}. This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name}. This link adds {title} as a Collaborator.} other {You are already on {server} as {name}. This link adds {title} as an Owner.}}",
           { server, name, title, level },
         ),
       );
