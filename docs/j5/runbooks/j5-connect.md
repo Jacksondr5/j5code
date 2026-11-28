@@ -42,12 +42,9 @@ Then fill in these values:
   `profile email offline_access`; J5 Connect adds `openid`. `J5_CONNECT_OIDC_GET_USER_INFO` is
   `true` (the default) or `false`; leave it `true` so J5 Connect reads the person's details from
   the provider's UserInfo endpoint when a refresh brings no ID token.
-- `J5_CONNECT_CLIENTS` is optional: J5 servers to create as clients when J5 Connect starts, as a
-  JSON array. Each entry has exactly `id`, `name`, `secret` and `redirectURIs`. Put the value in
-  single quotes, so that a `$` in a secret stays as it is. It only creates clients that are
-  missing; manage them afterwards with the [client commands](#manage-clients).
 
-Start it:
+Start it. It starts with no J5 servers registered; you add each one as it joins
+([Join a J5 server](#join-a-j5-server)):
 
 ```bash
 docker compose up -d --build
@@ -167,13 +164,13 @@ Each command runs on J5 Connect, in `infra/j5-connect/`, while it keeps running,
   with the ones given, so pass every one the server needs. When a server gains an address, run
   `redirect-uris` on it with every `--address`, old and new, update its client with the full list,
   and join again with every `--address`.
-- `rotate --id ID [--secret-file PATH]` gives a client a new secret and keeps its id, name and
-  redirect URIs. It prints the new secret once when no file is given. Sign-in can fail for a moment
-  while it runs. The server's Owner then joins again with the new secret, and its signed-in
-  people stay signed in. Until they do, the server can't confirm anyone, and after a day it signs
-  them all out.
-- `remove --id ID` deletes a client, and its server can no longer sign anyone in. If
-  `J5_CONNECT_CLIENTS` lists it, take it out first, or the next start creates it again.
+- `rotate --id ID [--secret-file PATH]` gives a client a new secret, which must differ from the
+  current one, and keeps its id, name and redirect URIs. It prints the new secret once when no file
+  is given. Sign-in can fail for a moment while it runs. If it fails partway, run `list`: `add`
+  the client again if it's missing, or run `rotate` again if it's there. The server's Owner then
+  joins again with the new secret, and its signed-in people stay signed in. Until they do, the
+  server can't confirm anyone, and after a day it signs them all out.
+- `remove --id ID` deletes a client, and its server can no longer sign anyone in.
 
 A `--secret-file` path is inside the container. To read a file on the host, pass `--secret-file -`
 and run the command as `docker compose exec -T connect … < ./secret-file`.
