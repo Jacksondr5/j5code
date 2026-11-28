@@ -951,6 +951,12 @@ it.effect(
         callerAccess: { runtimeMode: "full-access" },
       });
       assert.include(undefined_.message, "without its definition");
+      const mismatched = yield* refused("delegated:mismatched", {
+        definition: BUILT_IN_AGENT_PERSONAS.scout,
+        pickSource: "agent",
+        callerAccess: { runtimeMode: "full-access" },
+      });
+      assert.include(mismatched.message, "isn't that persona's (it is scout's)");
       const overLink = yield* refused("delegated:over-link", {
         pickSource: "agent",
         callerAccess: { runtimeMode: "full-access" },

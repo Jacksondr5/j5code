@@ -2675,6 +2675,16 @@ it.effect("refuses a linked machine's spawn with no agent of its own, or no way 
         true,
         "came from another machine without its definition",
       ],
+      [
+        linkedScope({}),
+        {
+          ...withoutModel(linkedArgs),
+          persona: "nobody-here",
+          linked_spawn: { ...linkedArgs.linked_spawn, persona_definition: reviewer },
+        },
+        true,
+        "with a definition that isn't that persona's (it is reviewer's)",
+      ],
     ] as const) {
       const harness = yield* spawnHarness({
         checkout: { isRepo: false, refName: null },
@@ -2797,5 +2807,21 @@ it.effect("holds a person's pick on another machine to the thread it is asked fr
         interactionMode: "default",
       });
     }).pipe(Effect.provide(harness.layer));
+
+    // A J5 there that spawns but would read its own library is refused before anything is sent.
+    const older = yield* spawnHarness({
+      checkout: { isRepo: false, refName: null },
+      peer: { capabilities: { spawn: true, personaDelegate: true } },
+    });
+    yield* Effect.gen(function* () {
+      yield* importPersonas([reviewer]);
+      const refused = yield* older.call({ ...withoutModel(remoteArgs), persona: "reviewer" });
+      assert.isTrue(refused.isFailure);
+      assert.include(
+        message(refused),
+        "can't start a Peer Agent with a persona from another machine",
+      );
+      assert.deepStrictEqual(yield* Ref.get(older.peerCalls), []);
+    }).pipe(Effect.provide(older.layer));
   }),
 );

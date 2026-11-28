@@ -13,6 +13,8 @@ import {
 } from "@t3tools/contracts";
 import { mentionedPersonaIds } from "@t3tools/shared/j5/agentMention";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { exceededDispatchModeLimit } from "../../orchestration-v2/DispatchModeLimit.ts";
@@ -46,7 +48,7 @@ import {
 import { prepareAgentPersonaPeerSpawn } from "./agentPersonaSpawn.ts";
 import {
   agentPersonaPolicy,
-  type AgentPersonaDefinition,
+  AgentPersonaDefinition,
   type AgentPersonaId,
 } from "./agentPersonas.ts";
 import { CrewMemberModels } from "./crewMemberModels.ts";
@@ -604,6 +606,27 @@ export const turnPickSource = Effect.fn("j5.agents.turnPickSource")(function* (
     ? ("person" as const)
     : ("agent" as const);
 });
+
+const decodePersonaDefinition = Schema.decodeUnknownOption(AgentPersonaDefinition);
+
+/**
+ * The definition a linked machine sent with a persona, or why it can't be run: it sent none (an
+ * older J5), or one that isn't that persona's. Read by the agent there, on its own machine.
+ */
+export const receivedPersonaDefinition = (sent: unknown, personaId: string) => {
+  if (sent === undefined)
+    return Result.fail({
+      state: `Persona ${personaId} came from another machine without its definition.`,
+      next: "Update J5 on your machine, so it sends the persona from its library, then retry.",
+    });
+  const definition = decodePersonaDefinition(sent);
+  return Option.isSome(definition) && definition.value.id === personaId
+    ? Result.succeed(definition.value)
+    : Result.fail({
+        state: `Persona ${personaId} came from another machine with a definition that isn't that persona's${Option.isSome(definition) ? ` (it is ${definition.value.id}'s)` : ""}, so nothing was started.`,
+        next: "Retry, and tell the person if it happens again.",
+      });
+};
 
 /**
  * What to do about a persona refused on the other machine of a link. The definition came from the

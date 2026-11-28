@@ -6,7 +6,7 @@ import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
 import * as ThreadManagementService from "../../orchestration-v2/ThreadManagementService.ts";
 import * as OrchestratorMcpService from "../../mcp/OrchestratorMcpService.ts";
 import {
-  AgentPersonaDefinition,
+  type AgentPersonaDefinition,
   type EnvironmentId,
   isAgentPersonaReasoningOptionId,
   type ModelSelection,
@@ -57,6 +57,7 @@ import { CrewMemberModels } from "../agents/crewMemberModels.ts";
 import {
   personaBlockedThereNextStep,
   personaToSend,
+  receivedPersonaDefinition,
   pickAgentPersona,
   resolveCallerAccess,
   turnPickSource,
@@ -385,19 +386,12 @@ const linkedSpawner = Effect.fn("j5.a2a.mcp.linkedSpawner")(function* (
   return { sender, facts, serverName };
 });
 
-const decodePersonaDefinition = Schema.decodeUnknownOption(AgentPersonaDefinition);
-
 /** The persona a linked server sent from its library; this library plays no part. */
 const linkedPersonaDefinition = (facts: J5LinkedSpawnFacts, personaId: string) => {
-  const definition = decodePersonaDefinition(facts.persona_definition);
-  return Option.isSome(definition) && definition.value.id === personaId
-    ? Effect.succeed(definition.value)
-    : Effect.fail(
-        stateError(
-          `Persona ${personaId} came from another machine without its definition.`,
-          "Update J5 on your machine, so it sends the persona from its library, then retry.",
-        ),
-      );
+  const received = receivedPersonaDefinition(facts.persona_definition, personaId);
+  return Result.isSuccess(received)
+    ? Effect.succeed(received.success)
+    : Effect.fail(stateError(received.failure.state, received.failure.next));
 };
 
 /** The narrower of the access a linked server sent for its agent and the link's level here. */

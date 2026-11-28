@@ -2,10 +2,13 @@ import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import { clientModeCeiling, type McpClientCaller } from "../../mcp/McpInvocationContext.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
-import { personaBlockedThereNextStep, pickDelegatedPersona } from "./agentPersonaPick.ts";
+import {
+  personaBlockedThereNextStep,
+  pickDelegatedPersona,
+  receivedPersonaDefinition,
+} from "./agentPersonaPick.ts";
 import { CrewMemberModels } from "./crewMemberModels.ts";
 import {
-  AgentPersonaDefinition,
   type AgentPersonaId,
   isAgentPersonaAuthorityPolicy,
   ProviderDriverKind,
@@ -26,7 +29,7 @@ import { modelSelectionsEqual } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { validateAgentPersonaAssignment } from "./agentPersonaAssignment.ts";
@@ -248,8 +251,6 @@ export const j5DelegatedAgentPersona = (
         delegated: { ...request.delegated, linkLevel: clientModeCeiling(client).runtimeMode },
       };
 
-const decodePersonaDefinition = Schema.decodeUnknownOption(AgentPersonaDefinition);
-
 /**
  * A persona a linked J5 machine delegated here, from the definition it sent, against this
  * machine's models. An agent's pick is held to the narrower of the caller's access and the link's
@@ -266,14 +267,12 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
     readonly memberModels: CrewMemberModels["Service"];
   },
 ) {
-  const definition = decodePersonaDefinition(delegated.definition).pipe(
-    Option.filter(({ id }) => id === personaId),
-    Option.getOrUndefined,
-  );
-  if (definition === undefined)
+  const received = receivedPersonaDefinition(delegated.definition, personaId);
+  if (Result.isFailure(received))
     return yield* new AgentPersonaLibraryError({
-      message: `Persona ${personaId} came from another machine without its definition. Update J5 on your machine, so it sends the persona from its library, then retry.`,
+      message: `${received.failure.state} ${received.failure.next}`,
     });
+  const definition = received.success;
   const linkLevel = delegated.linkLevel ?? "approval-required";
   const callerMode =
     runtimeModeRank(delegated.callerAccess.runtimeMode) < runtimeModeRank(linkLevel)
