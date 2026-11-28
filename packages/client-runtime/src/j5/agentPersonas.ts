@@ -1,4 +1,6 @@
 import * as Schema from "effect/Schema";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 import {
   AgentPersonaImportConflictError,
   agentPersonaReasoningDescriptor,
@@ -16,7 +18,6 @@ import type {
   AgentPersonaFolderGitStatus,
   AgentPersonaLibraryFolder,
   AgentPersonaOrigin,
-  AgentPersonaPickConstraint,
   AgentPersonaRouteAttempt,
   AgentPersonaRouteFailureCode,
   AgentPersonaUsage,
@@ -35,21 +36,28 @@ import type {
 } from "@t3tools/contracts";
 
 const AUTHORITY_LABELS: Readonly<Record<AgentPersonaAuthorityPolicy, string>> = {
-  "read-only": "Read only",
-  "workspace-write": "Workspace write",
-  "critic-review": "Review only",
-  "critic-fix": "Targeted fixes",
-  diagnostic: "Diagnostic writes",
-  "publish-only": "Publish only",
-  "full-access": "Full access",
+  "read-only": msg("Read only"),
+  "workspace-write": msg("Workspace write"),
+  "critic-review": msg("Review only"),
+  "critic-fix": msg("Targeted fixes"),
+  diagnostic: msg("Diagnostic writes"),
+  "publish-only": msg("Publish only"),
+  "full-access": msg("Full access"),
 };
 
 /** A policy name this app does not know (from a newer server) shows as unsupported, never as another policy. */
-const authorityLabel = (policy: string) =>
-  isAgentPersonaAuthorityPolicy(policy) ? AUTHORITY_LABELS[policy] : `${policy} (unsupported)`;
+const authorityLabel = (policy: string, resolve: MFunctionType) =>
+  isAgentPersonaAuthorityPolicy(policy)
+    ? resolve(AUTHORITY_LABELS[policy])
+    : resolve(msg("{policy} (unsupported)", { policy }));
 
-const unsupportedPolicyReason = (policy: string) =>
-  `Runtime policy "${policy}" is not supported by this app version. Update the app to launch this persona.`;
+const unsupportedPolicyReason = (policy: string, resolve: MFunctionType) =>
+  resolve(
+    msg(
+      'Runtime policy "{policy}" is not supported by this app version. Update the app to launch this persona.',
+      { policy },
+    ),
+  );
 
 export interface AgentPersonaCatalogRow {
   readonly personaId: AgentPersonaId;
@@ -72,7 +80,7 @@ export interface AgentPersonaCatalogRow {
   readonly unsandboxed: boolean;
   /** Unsupported: the default policy is one this app does not know, so it cannot be launched or edited here. */
   readonly availability: "available" | "blocked" | "disabled" | "removed" | "unsupported";
-  readonly availabilityLabel: "Available" | "Blocked" | "Disabled" | "Removed" | "Unsupported";
+  readonly availabilityLabel: string;
   readonly route: string;
   /** One line per rejected route explaining a Blocked badge; empty unless blocked. */
   readonly blockedReasons: ReadonlyArray<string>;
@@ -98,13 +106,14 @@ export function agentPersonaEntryLabel(
     readonly options?: ModelSelection["options"];
   },
   providers: ReadonlyArray<ServerProvider>,
+  resolve: MFunctionType = mFallback,
 ) {
   const provider = providers.find(({ instanceId }) => instanceId === target.instanceId);
   const label =
     target.driver !== undefined
       ? providerLabel(target.driver)
       : provider === undefined
-        ? (target.instanceId ?? "Provider")
+        ? (target.instanceId ?? resolve(msg("Provider", { $context: "an agent runtime" })))
         : providers.filter(({ driver }) => driver === provider.driver).length > 1
           ? `${providerLabel(provider.driver)} · ${provider.instanceId}`
           : providerLabel(provider.driver);
@@ -118,16 +127,17 @@ export function agentPersonaEntryLabel(
 
 export function presentAgentPersonaAssignment(
   assignment: OrchestrationV2AgentPersonaAssignment,
+  resolve: MFunctionType = mFallback,
 ): AgentPersonaAssignmentPresentation {
   const name =
     assignment.displayName ??
     `${assignment.personaId[0]?.toUpperCase()}${assignment.personaId.slice(1)}`;
   const mode = !isAgentPersonaAuthorityPolicy(assignment.authorityPolicy)
-    ? ` · ${authorityLabel(assignment.authorityPolicy)}`
+    ? ` · ${authorityLabel(assignment.authorityPolicy, resolve)}`
     : assignment.authorityPolicy === "critic-fix"
-      ? " · Fix"
+      ? ` · ${resolve(msg("Fix", { $context: "noun, a critic persona's mode" }))}`
       : assignment.personaId === "critic"
-        ? " · Review"
+        ? ` · ${resolve(msg("Review", { $context: "noun, a critic persona's mode" }))}`
         : "";
   const provider = providerLabel(assignment.resolvedDriver);
   const effort = assignment.resolvedModelSelection.options?.find(({ id }) =>
@@ -141,7 +151,7 @@ export function presentAgentPersonaAssignment(
       .join(" · "),
     switchNote:
       assignment.modelSwitchedBy === "person"
-        ? "A person changed its model or reasoning since launch."
+        ? resolve(msg("A person changed its model or reasoning since launch."))
         : null,
   };
 }
@@ -149,6 +159,7 @@ export function presentAgentPersonaAssignment(
 export function presentAgentPersonaCatalog(
   catalog: OrchestrationV2AgentPersonaCatalog,
   providers: ReadonlyArray<ServerProvider> = [],
+  resolve: MFunctionType = mFallback,
 ): ReadonlyArray<AgentPersonaCatalogRow> {
   return catalog.personas.map((persona) => {
     const available = persona.availability.status === "available";
@@ -178,7 +189,7 @@ export function presentAgentPersonaCatalog(
           : null,
       origin: persona.origin ?? null,
       originLabel: persona.origin
-        ? agentPersonaOriginLabel(persona.origin, persona.overridesFolder)
+        ? agentPersonaOriginLabel(persona.origin, persona.overridesFolder, resolve)
         : null,
       overridesFolder: persona.overridesFolder ?? null,
       displayName: persona.displayName,
@@ -192,9 +203,10 @@ export function presentAgentPersonaCatalog(
         ? persona.allowedAuthorityPolicies
         : [persona.access]
       )
-        .map(
-          (policy) =>
-            `${authorityLabel(policy)}${persona.access === undefined && policy === persona.defaultAuthorityPolicy ? " (default)" : ""}`,
+        .map((policy) =>
+          persona.access === undefined && policy === persona.defaultAuthorityPolicy
+            ? resolve(msg("{policy} (default)", { policy: authorityLabel(policy, resolve) }))
+            : authorityLabel(policy, resolve),
         )
         .join(", "),
       // Unsupported wins over Removed and Disabled: those states can be undone, and the row must
@@ -209,16 +221,16 @@ export function presentAgentPersonaCatalog(
               ? "available"
               : "blocked",
       availabilityLabel: unsupported
-        ? "Unsupported"
+        ? resolve(msg("Unsupported", { $context: "persona availability" }))
         : removed
-          ? "Removed"
+          ? resolve(msg("Removed", { $context: "persona availability" }))
           : disabled
-            ? "Disabled"
+            ? resolve(msg("Disabled", { $context: "persona availability" }))
             : available
-              ? "Available"
-              : "Blocked",
+              ? resolve(msg("Available", { $context: "persona availability" }))
+              : resolve(msg("Blocked", { $context: "persona availability" })),
       blockedReasons: unsupported
-        ? [unsupportedPolicyReason(persona.defaultAuthorityPolicy)]
+        ? [unsupportedPolicyReason(persona.defaultAuthorityPolicy, resolve)]
         : disabled || removed
           ? []
           : persona.availability.status === "unavailable"
@@ -232,41 +244,45 @@ export function presentAgentPersonaCatalog(
                       failures,
                     })),
                 providers,
+                resolve,
               )
             : [],
       route: available
-        ? `${providerLabel(persona.availability.resolvedDriver)} · ${persona.availability.resolvedModelSelection.model} · entry ${1 + (persona.availability.resolvedEntryIndex ?? (persona.availability.resolvedRoute === "primary" ? 0 : 1))}`
+        ? resolve(
+            msg("{provider} · {model} · entry {entry}", {
+              provider: providerLabel(persona.availability.resolvedDriver),
+              model: persona.availability.resolvedModelSelection.model,
+              entry:
+                1 +
+                (persona.availability.resolvedEntryIndex ??
+                  (persona.availability.resolvedRoute === "primary" ? 0 : 1)),
+            }),
+          )
         : persona.availability.reason === "authority-not-enforceable"
-          ? "Required authority is not yet enforceable"
+          ? resolve(msg("Required authority is not yet enforceable"))
           : removed
-            ? "Removed from this library"
+            ? resolve(msg("Removed from this library"))
             : disabled
-              ? "Disabled for new launches"
-              : "Ordered model entries unavailable",
+              ? resolve(msg("Disabled for new launches"))
+              : resolve(msg("Ordered model entries unavailable")),
     };
   });
 }
 
 const ROUTE_FAILURE_TEXT: Readonly<Record<AgentPersonaRouteFailureCode, string>> = {
-  "provider-not-configured": "provider is not configured on this environment",
-  "provider-unavailable": "provider is unavailable",
-  "provider-disabled": "provider is disabled",
-  "provider-not-installed": "provider is not installed",
-  "provider-error": "provider reported an error",
-  "provider-unauthenticated": "provider is not signed in",
-  "model-not-advertised": "model is not offered by the signed-in provider",
-  "reasoning-effort-not-advertised": "reasoning effort is not offered for this model",
-  "authority-not-enforceable": "access level is not enforceable on this provider yet",
-  "usage-limit": "provider is at its usage limit",
-  "option-not-advertised": "model options are not offered by this provider",
-  "model-not-eligible": "model or reasoning level is not checked in Models for custom members",
-  "access-above-caller": "broader access than the agent picking it runs with",
-};
-
-/** The one limit "Allow this once" lifts, as the person reads it on the button. */
-export const ALLOW_ONCE_LIFTS: Readonly<Record<AgentPersonaPickConstraint, string>> = {
-  "model-not-eligible": "a model Models for custom members doesn't check",
-  "access-above-caller": "broader access than the agent asking runs with",
+  "provider-not-configured": msg("provider is not configured on this environment"),
+  "provider-unavailable": msg("provider is unavailable"),
+  "provider-disabled": msg("provider is disabled"),
+  "provider-not-installed": msg("provider is not installed"),
+  "provider-error": msg("provider reported an error"),
+  "provider-unauthenticated": msg("provider is not signed in"),
+  "model-not-advertised": msg("model is not offered by the signed-in provider"),
+  "reasoning-effort-not-advertised": msg("reasoning effort is not offered for this model"),
+  "authority-not-enforceable": msg("access level is not enforceable on this provider yet"),
+  "usage-limit": msg("provider is at its usage limit"),
+  "option-not-advertised": msg("model options are not offered by this provider"),
+  "model-not-eligible": msg("model or reasoning level is not checked in Models for custom members"),
+  "access-above-caller": msg("broader access than the agent picking it runs with"),
 };
 
 /** "Primary · Codex gpt-5.6-terra: model is not offered…" for each rejected route. */
@@ -275,17 +291,18 @@ function agentPersonaBlockedReasons(
     AgentPersonaRouteAttempt & { readonly options?: ModelSelection["options"] }
   >,
   providers: ReadonlyArray<ServerProvider>,
+  resolve: MFunctionType,
 ): ReadonlyArray<string> {
   return attempts.map((attempt) => {
     const label =
       attempt.entryIndex === undefined
         ? attempt.route === "primary"
-          ? "Primary"
-          : "Fallback"
-        : `Entry ${attempt.entryIndex + 1}`;
-    const reasons = attempt.failures.map((code) => ROUTE_FAILURE_TEXT[code]).join("; ");
-    const entry = agentPersonaEntryLabel(attempt, providers);
-    return `${label} · ${entry.provider} ${attempt.model}${entry.reasoning === undefined ? "" : ` (${entry.reasoning})`}: ${reasons === "" ? "unavailable" : reasons}`;
+          ? resolve(msg("Primary", { $context: "a persona's first model route" }))
+          : resolve(msg("Fallback", { $context: "a persona's second model route" }))
+        : resolve(msg("Entry {number}", { number: attempt.entryIndex + 1 }));
+    const reasons = attempt.failures.map((code) => resolve(ROUTE_FAILURE_TEXT[code])).join("; ");
+    const entry = agentPersonaEntryLabel(attempt, providers, resolve);
+    return `${label} · ${entry.provider} ${attempt.model}${entry.reasoning === undefined ? "" : ` (${entry.reasoning})`}: ${reasons === "" ? resolve(msg("unavailable", { $context: "a persona's model route" })) : reasons}`;
   });
 }
 
@@ -296,26 +313,33 @@ export async function prepareAgentPersonaImport(
     readonly size: number;
     readonly text: () => Promise<string>;
   }>,
+  resolve: MFunctionType = mFallback,
 ) {
   const definitions = files.filter((file) => isAgentPersonaDefinitionFile(file.name));
   if (definitions.length === 0)
-    throw new Error("No YAML persona definitions found in the selection.");
+    throw new Error(resolve(msg("No YAML persona definitions found in the selection.")));
   if (definitions.length > AGENT_PERSONA_IMPORT_MAX_FILES)
     throw new Error(
-      `Select at most ${AGENT_PERSONA_IMPORT_MAX_FILES} persona definitions at a time.`,
+      resolve(
+        msg("Select at most {count} persona definitions at a time.", {
+          count: AGENT_PERSONA_IMPORT_MAX_FILES,
+        }),
+      ),
     );
   const result: Array<{ name: string; content: string }> = [];
   for (const file of definitions) {
-    if (file.size > AGENT_PERSONA_IMPORT_MAX_BYTES) throw new Error(`${file.name} exceeds 64 KiB.`);
+    if (file.size > AGENT_PERSONA_IMPORT_MAX_BYTES)
+      throw new Error(resolve(msg("{file} exceeds 64 KiB.", { file: file.name })));
     result.push({ name: file.name, content: await file.text() });
   }
   return result;
 }
 
+/** Labels are `msg()` keys: resolve them where they render. */
 export const AGENT_PERSONA_POLICY_OPTIONS = [
-  { value: "read-only", label: "Read only" },
-  { value: "workspace-write", label: "Workspace write" },
-  { value: "full-access", label: "Full access (unsandboxed)" },
+  { value: "read-only", label: msg("Read only") },
+  { value: "workspace-write", label: msg("Workspace write") },
+  { value: "full-access", label: msg("Full access (unsandboxed)") },
 ] as const satisfies ReadonlyArray<{ value: AgentPersonaAccess; label: string }>;
 
 export const agentPersonaModelChoiceId = (target: AgentPersonaModelEntry) =>
@@ -366,6 +390,7 @@ export function agentPersonaModelGroups(choices: ReturnType<typeof agentPersonaM
 export function agentPersonaModelChoices(
   providers: ReadonlyArray<ServerProvider>,
   current: ReadonlyArray<AgentPersonaModelEntry>,
+  resolve: MFunctionType = mFallback,
 ) {
   const choices = new Map<
     string,
@@ -435,10 +460,17 @@ export function agentPersonaModelChoices(
         ...(typeof configuredEffort === "string" ? [configuredEffort] : []),
       ]),
     ];
-    const entryLabel = agentPersonaEntryLabel(target, providers).provider;
+    const entryLabel = agentPersonaEntryLabel(target, providers, resolve).provider;
     choices.set(id, {
       id,
-      label: `${entryLabel} · ${target.model}${model ? "" : " (not advertised)"}`,
+      label: model
+        ? `${entryLabel} · ${target.model}`
+        : resolve(
+            msg("{provider} · {model} (not advertised)", {
+              provider: entryLabel,
+              model: target.model,
+            }),
+          ),
       instanceLabel: entryLabel,
       modelLabel: target.model,
       available: false,
@@ -505,8 +537,9 @@ export async function importAgentPersonasWithConfirmation(
   }
 }
 
-export const AGENT_PERSONA_IMPORT_CONFIRMATION_MESSAGE =
-  "Turn off agents you don’t want to replace.";
+export const AGENT_PERSONA_IMPORT_CONFIRMATION_MESSAGE = msg(
+  "Turn off agents you don’t want to replace.",
+);
 
 const AGENT_PERSONA_ID_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
@@ -521,10 +554,12 @@ export function agentPersonaIdFromName(name: string): string {
 }
 
 /** Human-readable reason an ID cannot be used, or null when it is acceptable. */
-export function agentPersonaIdError(id: string): string | null {
-  if (id.trim() === "") return "Enter an ID.";
+export function agentPersonaIdError(id: string, resolve: MFunctionType = mFallback): string | null {
+  if (id.trim() === "") return resolve(msg("Enter an ID."));
   if (!AGENT_PERSONA_ID_PATTERN.test(id))
-    return "Use lowercase letters, digits, and single hyphens, starting with a letter.";
+    return resolve(
+      msg("Use lowercase letters, digits, and single hyphens, starting with a letter."),
+    );
   return null;
 }
 
@@ -560,11 +595,17 @@ export const agentPersonaEntryDriver = (
     ? target.driver
     : providers.find(({ instanceId }) => instanceId === target.instanceId)?.driver;
 
-function listLabels(drivers: ReadonlyArray<ProviderDriverKind>): string {
+function listLabels(drivers: ReadonlyArray<ProviderDriverKind>, resolve: MFunctionType): string {
   const labels = drivers.map(providerLabel);
   return labels.length < 2
     ? labels.join("")
-    : `${labels.slice(0, -1).join(", ")} and ${labels.at(-1)}`;
+    : resolve(
+        msg("{items} and {last}", {
+          items: labels.slice(0, -1).join(", "),
+          last: labels.at(-1)!,
+          $context: "a list of provider names",
+        }),
+      );
 }
 
 /** The editor's line under Runtime policy: where it is sandboxed and which chosen routes won't launch. */
@@ -573,13 +614,14 @@ export function agentPersonaPolicyNote(
   modelRoute: ReadonlyArray<AgentPersonaModelEntry>,
   policy?: AgentPersonaAuthorityPolicy,
   providers: ReadonlyArray<ServerProvider> = [],
+  resolve: MFunctionType = mFallback,
 ): string | null {
   if (drivers === undefined) return null;
   const unsandboxed = policy === "full-access";
   if (drivers.length === 0) {
     return unsandboxed
-      ? "No provider supports this access level yet, so it won't launch."
-      : "No provider can sandbox this access level yet, so it won't launch.";
+      ? resolve(msg("No provider supports this access level yet, so it won't launch."))
+      : resolve(msg("No provider can sandbox this access level yet, so it won't launch."));
   }
   const outside = [
     ...new Set(
@@ -589,12 +631,27 @@ export function agentPersonaPolicyNote(
       }),
     ),
   ].filter((driver) => !drivers.includes(driver));
-  const where = unsandboxed
-    ? `Unsandboxed: runs with full access on ${listLabels(drivers)}.`
-    : `Sandboxed on ${listLabels(drivers)}.`;
-  return outside.length === 0
-    ? where
-    : `${where} ${listLabels(outside)} routes won't launch with this access level.`;
+  const providersList = listLabels(drivers, resolve);
+  if (outside.length === 0)
+    return unsandboxed
+      ? resolve(
+          msg("Unsandboxed: runs with full access on {providers}.", { providers: providersList }),
+        )
+      : resolve(msg("Sandboxed on {providers}.", { providers: providersList }));
+  const outsideList = listLabels(outside, resolve);
+  return unsandboxed
+    ? resolve(
+        msg(
+          "Unsandboxed: runs with full access on {providers}. {outside} routes won't launch with this access level.",
+          { providers: providersList, outside: outsideList },
+        ),
+      )
+    : resolve(
+        msg("Sandboxed on {providers}. {outside} routes won't launch with this access level.", {
+          providers: providersList,
+          outside: outsideList,
+        }),
+      );
 }
 
 export interface AgentPersonaCreateDraft {
@@ -610,12 +667,15 @@ export interface AgentPersonaCreateDraft {
 /** Prefill the create dialog from any listed agent; the copy gets its own name and ID. */
 export function agentPersonaDuplicateDraft(
   definition: AgentPersonaDefinitionView,
+  resolve: MFunctionType = mFallback,
 ): AgentPersonaCreateDraft {
   const access = definition.access;
   if (access === undefined)
-    throw new Error("Update the environment to duplicate this persona with its access level.");
+    throw new Error(
+      resolve(msg("Update the environment to duplicate this persona with its access level.")),
+    );
   return {
-    displayName: `${definition.displayName} copy`,
+    displayName: resolve(msg("{name} copy", { name: definition.displayName })),
     id: agentPersonaIdFromName(`${definition.id}-copy`),
     description: definition.description,
     instructions: definition.instructions,
@@ -647,8 +707,9 @@ export function agentPersonaDrift(
   return current.definitionDigest === assignment.definitionDigest ? "current" : "changed";
 }
 
-export const AGENT_PERSONA_DRIFT_MESSAGE =
-  "This persona's definition changed after this task launched. The task keeps the definition it started with; start a new task to use the current one.";
+export const AGENT_PERSONA_DRIFT_MESSAGE = msg(
+  "This persona's definition changed after this task launched. The task keeps the definition it started with; start a new task to use the current one.",
+);
 
 const parentFolder = (path: string) =>
   path
@@ -663,25 +724,32 @@ const parentFolder = (path: string) =>
 export function agentPersonaOriginLabel(
   origin: AgentPersonaOrigin,
   overridesFolder?: string,
+  resolve: MFunctionType = mFallback,
 ): string {
   switch (origin.kind) {
     case "bundled":
-      return "Bundled example";
+      return resolve(msg("Bundled example"));
     case "imported": {
-      if (overridesFolder === undefined) return "Personal";
+      if (overridesFolder === undefined)
+        return resolve(msg("Personal", { $context: "where a persona comes from" }));
       const folder = parentFolder(overridesFolder);
-      return folder === undefined ? "Overrides folder" : `Overrides ${folder}`;
+      return folder === undefined
+        ? resolve(msg("Overrides folder", { $context: "where a persona comes from" }))
+        : resolve(msg("Overrides {folder}", { folder }));
     }
     case "folder": {
       const folder = parentFolder(origin.path);
-      return folder === undefined ? "Folder" : `Folder · ${folder}`;
+      return folder === undefined
+        ? resolve(msg("Folder", { $context: "where a persona comes from" }))
+        : resolve(msg("Folder · {folder}", { folder }));
     }
   }
 }
 
 /** What an override means, wherever its badge is explained. */
-export const AGENT_PERSONA_OVERRIDE_NOTE =
-  "Hides the team version for everyone on this server. To get it back, Remove this persona, then Restore the team one.";
+export const AGENT_PERSONA_OVERRIDE_NOTE = msg(
+  "Hides the team version for everyone on this server. To get it back, Remove this persona, then Restore the team one.",
+);
 
 const compactCount = (value: number): string =>
   value >= 1_000_000
@@ -691,12 +759,18 @@ const compactCount = (value: number): string =>
       : String(value);
 
 /** Whole-unit duration such as "45s", "2m 10s", or "1h 5m". */
-export function formatAgentPersonaDuration(milliseconds: number): string {
+export function formatAgentPersonaDuration(
+  milliseconds: number,
+  resolve: MFunctionType = mFallback,
+): string {
   const seconds = Math.round(milliseconds / 1000);
-  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 60) return resolve(msg("{seconds}s", { seconds }));
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  if (minutes < 60)
+    return resolve(msg("{minutes}m {seconds}s", { minutes, seconds: seconds % 60 }));
+  return resolve(
+    msg("{hours}h {minutes}m", { hours: Math.floor(minutes / 60), minutes: minutes % 60 }),
+  );
 }
 
 export interface AgentPersonaUsageSummary {
@@ -705,22 +779,54 @@ export interface AgentPersonaUsageSummary {
 }
 
 /** One dense line per agent; absent metrics are left out rather than shown as zero. */
-export function presentAgentPersonaUsage(entry: AgentPersonaUsageEntry): AgentPersonaUsageSummary {
+export function presentAgentPersonaUsage(
+  entry: AgentPersonaUsageEntry,
+  resolve: MFunctionType = mFallback,
+): AgentPersonaUsageSummary {
   const parts = [
-    `${entry.threads} ${entry.threads === 1 ? "task" : "tasks"}`,
-    `${entry.runs} ${entry.runs === 1 ? "run" : "runs"}`,
+    resolve(
+      msg("{count, plural, one {{count} task} other {{count} tasks}}", { count: entry.threads }),
+    ),
+    resolve(msg("{count, plural, one {{count} run} other {{count} runs}}", { count: entry.runs })),
   ];
-  if (entry.runs > 0) parts.push(`${entry.completedRuns} completed`, `${entry.failedRuns} failed`);
+  if (entry.runs > 0)
+    parts.push(
+      resolve(msg("{count} completed", { count: entry.completedRuns, $context: "runs" })),
+      resolve(msg("{count} failed", { count: entry.failedRuns, $context: "runs" })),
+    );
   if (entry.averageRunDurationMs !== null)
-    parts.push(`avg ${formatAgentPersonaDuration(entry.averageRunDurationMs)}`);
+    parts.push(
+      resolve(
+        msg("avg {duration}", {
+          duration: formatAgentPersonaDuration(entry.averageRunDurationMs, resolve),
+        }),
+      ),
+    );
   if (entry.inputTokens !== null && entry.outputTokens !== null)
-    parts.push(`${compactCount(entry.inputTokens)} in / ${compactCount(entry.outputTokens)} out`);
-  if (entry.lastLaunchedAt !== null) parts.push(`last ${entry.lastLaunchedAt.slice(0, 10)}`);
+    parts.push(
+      resolve(
+        msg("{input} in / {output} out", {
+          input: compactCount(entry.inputTokens),
+          output: compactCount(entry.outputTokens),
+          $context: "tokens",
+        }),
+      ),
+    );
+  if (entry.lastLaunchedAt !== null)
+    parts.push(
+      resolve(
+        msg("last {date}", { date: entry.lastLaunchedAt.slice(0, 10), $context: "last launched" }),
+      ),
+    );
   return {
     line: parts.join(" · "),
-    routes: entry.routes.map(
-      (route) =>
-        `${providerLabel(route.driver)} · ${route.model} (${route.threads} ${route.threads === 1 ? "task" : "tasks"})`,
+    routes: entry.routes.map((route) =>
+      resolve(
+        msg(
+          "{count, plural, one {{provider} · {model} ({count} task)} other {{provider} · {model} ({count} tasks)}}",
+          { provider: providerLabel(route.driver), model: route.model, count: route.threads },
+        ),
+      ),
     ),
   };
 }
@@ -734,14 +840,20 @@ export function agentPersonaUsageById(
 /** The only git prompts the roles spec allows: uncommitted work and a remote that moved on. */
 export function agentPersonaFolderNudges(
   git: AgentPersonaFolderGitStatus | null,
+  resolve: MFunctionType = mFallback,
 ): ReadonlyArray<string> {
   if (git === null) return [];
   const nudges: string[] = [];
   if (git.uncommittedChanges)
-    nudges.push("Uncommitted changes in this folder. Commit to share them.");
+    nudges.push(resolve(msg("Uncommitted changes in this folder. Commit to share them.")));
   if (git.remoteAhead !== null && git.remoteAhead > 0)
     nudges.push(
-      `${git.remoteAhead} new ${git.remoteAhead === 1 ? "commit" : "commits"} on the remote. Pull to update this library.`,
+      resolve(
+        msg(
+          "{count, plural, one {{count} new commit on the remote. Pull to update this library.} other {{count} new commits on the remote. Pull to update this library.}}",
+          { count: git.remoteAhead },
+        ),
+      ),
     );
   return nudges;
 }
@@ -753,9 +865,17 @@ export function agentPersonaFolderNudges(
 export function agentPersonaFolderStatusLabel(
   folder: AgentPersonaLibraryFolder,
   configured: boolean | undefined = true,
+  resolve: MFunctionType = mFallback,
 ): string {
-  if (!folder.exists) return configured ? "Missing" : "Default · not created";
-  return `${folder.definitionCount} ${folder.definitionCount === 1 ? "definition" : "definitions"}`;
+  if (!folder.exists)
+    return configured
+      ? resolve(msg("Missing", { $context: "a persona library folder" }))
+      : resolve(msg("Default · not created"));
+  return resolve(
+    msg("{count, plural, one {{count} definition} other {{count} definitions}}", {
+      count: folder.definitionCount,
+    }),
+  );
 }
 
 /**
@@ -809,27 +929,37 @@ export interface AgentHandoffPresentation {
 }
 
 /** Status text for a saved-agent task's declared handoff artifact. */
-export function presentAgentHandoff(handoff: AgentHandoff): AgentHandoffPresentation {
+export function presentAgentHandoff(
+  handoff: AgentHandoff,
+  resolve: MFunctionType = mFallback,
+): AgentHandoffPresentation {
   const logicalPath = `artifacts/${handoff.path}`;
+  const artifact = handoff.artifact;
   switch (handoff.status) {
     case "written":
       return {
-        label: handoff.artifact,
-        detail: `${handoff.artifact} written to ${logicalPath}`,
+        label: artifact,
+        detail: resolve(msg("{artifact} written to {path}", { artifact, path: logicalPath })),
         tone: "success",
         logicalPath,
       };
     case "nudged":
       return {
-        label: `${handoff.artifact} pending`,
-        detail: `The run ended without ${handoff.artifact} at ${logicalPath}.`,
+        label: resolve(msg("{artifact} pending", { artifact })),
+        detail: resolve(
+          msg("The run ended without {artifact} at {path}.", { artifact, path: logicalPath }),
+        ),
         tone: "warning",
         logicalPath,
       };
     case "missing":
       return {
-        label: `${handoff.artifact} missing`,
-        detail: `The agent finished without writing ${logicalPath}. Treat the task as incomplete.`,
+        label: resolve(msg("{artifact} missing", { artifact })),
+        detail: resolve(
+          msg("The agent finished without writing {path}. Treat the task as incomplete.", {
+            path: logicalPath,
+          }),
+        ),
         tone: "error",
         logicalPath,
       };

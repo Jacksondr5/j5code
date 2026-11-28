@@ -199,7 +199,7 @@ describe("the decided item", () => {
   });
 
   it("gives each row its reason: not picked, why it was skipped, git's own text", () => {
-    expect(decided.map(outcomeReason)).toEqual([
+    expect(decided.map((entry) => outcomeReason(entry))).toEqual([
       null,
       "Not picked",
       "A session is open in it",

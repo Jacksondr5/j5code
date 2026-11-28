@@ -2,6 +2,8 @@ import type { EnvironmentId, ServerSelfUpdateCapability } from "@t3tools/contrac
 import { PeerOrigin, type PeerProbeResponse } from "@t3tools/contracts/j5";
 import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassification";
 import * as Schema from "effect/Schema";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 /**
  * The client's side of peering: it is the one party connected to both servers,
@@ -37,16 +39,35 @@ const PEERING_STEPS: ReadonlyArray<PeeringStep> = [
   "record-local",
 ];
 
-export const peeringStepTitle = (step: PeeringStep, local: PeeringSide, remote: PeeringSide) => {
+export const peeringStepTitle = (
+  step: PeeringStep,
+  local: PeeringSide,
+  remote: PeeringSide,
+  resolve: MFunctionType = mFallback,
+) => {
   switch (step) {
     case "issue-local":
-      return `Issue a credential on ${local.label} for ${remote.label}`;
+      return resolve(
+        msg("Issue a credential on {issuer} for {holder}", {
+          issuer: local.label,
+          holder: remote.label,
+        }),
+      );
     case "issue-remote":
-      return `Issue a credential on ${remote.label} for ${local.label}`;
+      return resolve(
+        msg("Issue a credential on {issuer} for {holder}", {
+          issuer: remote.label,
+          holder: local.label,
+        }),
+      );
     case "record-remote":
-      return `Record ${remote.label} on ${local.label}`;
+      return resolve(
+        msg("Record {peer} on {recorder}", { peer: remote.label, recorder: local.label }),
+      );
     case "record-local":
-      return `Record ${local.label} on ${remote.label}`;
+      return resolve(
+        msg("Record {peer} on {recorder}", { peer: local.label, recorder: remote.label }),
+      );
   }
 };
 
@@ -59,12 +80,19 @@ export const defaultPeerOrigin = (httpBaseUrl: string | null): string =>
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"]);
 
 /** Names the trap the definition warns about: an address that works for this client but not between servers. */
-export const peerOriginWarning = (origin: string): string | null => {
+export const peerOriginWarning = (
+  origin: string,
+  resolve: MFunctionType = mFallback,
+): string | null => {
   if (origin.trim().length === 0) return null;
   try {
     const url = new URL(origin);
     return LOOPBACK_HOSTS.has(url.hostname)
-      ? "This is a loopback address. It works for this client, but the other server cannot reach it; use the address that server can reach."
+      ? resolve(
+          msg(
+            "This is a loopback address. It works for this client, but the other server cannot reach it; use the address that server can reach.",
+          ),
+        )
       : null;
   } catch {
     return null;
@@ -78,33 +106,54 @@ export type PeeringReadiness =
   | { readonly kind: "invalid-origin"; readonly message: string }
   | { readonly kind: "ready" };
 
-export const resolvePeeringReadiness = (input: {
-  readonly otherLabel: string | null;
-  readonly otherConnected: boolean;
-  readonly otherCanManage: boolean;
-  readonly localOrigin: string;
-  readonly remoteOrigin: string;
-}): PeeringReadiness => {
+export const resolvePeeringReadiness = (
+  input: {
+    readonly otherLabel: string | null;
+    readonly otherConnected: boolean;
+    readonly otherCanManage: boolean;
+    readonly localOrigin: string;
+    readonly remoteOrigin: string;
+  },
+  resolve: MFunctionType = mFallback,
+): PeeringReadiness => {
   if (input.otherLabel === null) {
-    return { kind: "missing-environment", message: "Choose the environment to peer with." };
+    return {
+      kind: "missing-environment",
+      message: resolve(msg("Choose the environment to peer with.")),
+    };
   }
   if (!input.otherConnected) {
     return {
       kind: "environment-disconnected",
-      message: `Connect to ${input.otherLabel} first; peering needs both servers reachable from this client.`,
+      message: resolve(
+        msg(
+          "Connect to {environment} first; peering needs both servers reachable from this client.",
+          {
+            environment: input.otherLabel,
+          },
+        ),
+      ),
     };
   }
   if (!input.otherCanManage) {
     return {
       kind: "read-only-environment",
-      message: `This connection to ${input.otherLabel} cannot manage access (it lacks access:write), so it cannot issue a peer credential there.`,
+      message: resolve(
+        msg(
+          "This connection to {environment} cannot manage access (it lacks {scope}), so it cannot issue a peer credential there.",
+          { environment: input.otherLabel, scope: "access:write" },
+        ),
+      ),
     };
   }
   if (!isPeerOrigin(input.localOrigin) || !isPeerOrigin(input.remoteOrigin)) {
     return {
       kind: "invalid-origin",
-      message:
-        "Each origin must be an http(s) address with no path, such as https://home.example:3773.",
+      message: resolve(
+        msg("Each origin must be an http(s) address with no path, such as {example}.", {
+          example: "https://home.example:3773",
+        }),
+      ),
     };
   }
   return { kind: "ready" };
@@ -442,10 +491,18 @@ export const pollPeeringStepTitle = (
   step: PollPeeringStep,
   poller: Pick<PeeringSide, "label">,
   storer: Pick<PeeringSide, "label">,
+  resolve: MFunctionType = mFallback,
 ) =>
   step === "issue-store"
-    ? `Issue a credential on ${storer.label} for ${poller.label} to poll with`
-    : `Record ${storer.label} on ${poller.label} to poll`;
+    ? resolve(
+        msg("Issue a credential on {issuer} for {holder} to poll with", {
+          issuer: storer.label,
+          holder: poller.label,
+        }),
+      )
+    : resolve(
+        msg("Record {peer} on {recorder} to poll", { peer: storer.label, recorder: poller.label }),
+      );
 
 /**
  * Poll mode, in two steps: the server that can be reached issues a credential
