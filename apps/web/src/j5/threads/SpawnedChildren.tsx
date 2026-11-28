@@ -93,6 +93,7 @@ function SpawnedChildrenRows(
     readonly spawned: ReadonlyArray<SpawnedChild>;
   },
 ) {
+  const messages = useMessages();
   const children = props.spawned;
   const threads = useThreadShells();
   const expandedSet = useSyncExternalStore(subscribeExpansion, getExpansion, getExpansion);
@@ -113,7 +114,7 @@ function SpawnedChildrenRows(
       params: buildThreadRouteParams(scopeThreadRef(child.environmentId, child.id)),
     });
   };
-  const groups = groupSpawnedChildren(rows);
+  const groups = groupSpawnedChildren(rows, messages);
   const providerEntries = new Map(
     deriveProviderInstanceEntries(
       serverConfigs.get(props.thread.environmentId)?.providers ?? [],

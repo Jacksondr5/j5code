@@ -473,7 +473,7 @@ function OpenInboxItem({
           {closedText === null && !item.connected ? (
             // Read-only until its server is back; words typed earlier are kept for then.
             <p className="mt-4 text-sm text-muted-foreground">
-              {askWaitsForServerLine(item.environmentLabel)}
+              {askWaitsForServerLine(item.environmentLabel, messages)}
             </p>
           ) : (
             // The whole reply takes a dropped file, as the composer's whole form does.
@@ -681,6 +681,7 @@ const useInboxRefresh = createVisibleRefreshHook(() => {
 
 export function HumanInboxPage() {
   const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const openSources = useAtomValue(openInboxSourcesAtom);
   const answeredSources = useAtomValue(answeredInboxSourcesAtom);
@@ -798,7 +799,7 @@ export function HumanInboxPage() {
     ...new Set(
       [...openSources.sources, ...answeredSources.sources, ...runtimeSources.sources].flatMap(
         (source) => {
-          const notice = j5SourceNotice(source);
+          const notice = j5SourceNotice(source, messages);
           return notice === null ? [] : [notice];
         },
       ),
@@ -877,12 +878,15 @@ export function HumanInboxPage() {
                   <p className="mt-1 text-sm text-muted-foreground">
                     {loading && items.length === 0
                       ? gt("Loading questions waiting on you…")
-                      : inboxSummary({
-                          questions: items.length,
-                          complete,
-                          agentRequests: runtimeRequests.length + nativeQuestions.length,
-                          worktreeCleanups: cleanups.openCount,
-                        })}
+                      : inboxSummary(
+                          {
+                            questions: items.length,
+                            complete,
+                            agentRequests: runtimeRequests.length + nativeQuestions.length,
+                            worktreeCleanups: cleanups.openCount,
+                          },
+                          messages,
+                        )}
                   </p>
                 </div>
                 <Button

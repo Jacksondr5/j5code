@@ -135,7 +135,7 @@ export function FleetPage() {
     ...new Set([
       ...fleetProblemNotices(problemSummary, messages),
       ...sources.sources.flatMap((source) => {
-        const notice = j5SourceNotice(source);
+        const notice = j5SourceNotice(source, messages);
         return notice === null ? [] : [notice];
       }),
     ]),

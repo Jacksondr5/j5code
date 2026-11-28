@@ -6,7 +6,7 @@ import {
   type PeeringReach,
 } from "@t3tools/client-runtime/j5/peering";
 import * as Schema from "effect/Schema";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
@@ -88,6 +88,7 @@ export function PeerEditDialog({
   readonly onOriginChanged?: (side: PeerPairSide, origin: string) => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const sides = editableSides(pair);
   const other = (side: PeerPairSide) =>
     pair.sides[0].environmentId === side.environmentId ? pair.sides[1] : pair.sides[0];
@@ -253,11 +254,14 @@ export function PeerEditDialog({
               </AlertTitle>
               <AlertDescription>
                 <ul className="space-y-1 text-foreground">
-                  {peeringLines(choiceOf(pair, origins), pair.sides[0], pair.sides[1]).map(
-                    (line) => (
-                      <li key={line}>{line}</li>
-                    ),
-                  )}
+                  {peeringLines(
+                    choiceOf(pair, origins),
+                    pair.sides[0],
+                    pair.sides[1],
+                    messages,
+                  ).map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
                 </ul>
               </AlertDescription>
             </Alert>

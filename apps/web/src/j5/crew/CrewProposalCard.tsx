@@ -278,7 +278,12 @@ export function CrewProposalCard(props: {
                       : []
                   ).map((swap) => (
                     <p key={swap.stepId} className="mt-1 break-words text-xs text-warning">
-                      {stepTitle(playbook, swap.stepId)} {describePersonaSwap(swap, seat.seat)}
+                      {describePersonaSwap(
+                        swap,
+                        seat.seat,
+                        messages,
+                        stepTitle(playbook, swap.stepId),
+                      )}
                     </p>
                   ))}
                 </CrewProposalMemberRow>
