@@ -3,14 +3,12 @@ import json
 import os
 import re
 import signal
-import socket
 import subprocess
 import tempfile
-import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from clients import DEX_GRPC_ADDRESS, client_write_lock, create, read_seeds
+from clients import DEX_GRPC_ADDRESS
 
 ROOT = Path(__file__).resolve().parent
 
@@ -82,27 +80,7 @@ def render_config(env):
     return config
 
 
-def seed_clients(dex, seeds):
-    if not seeds:
-        return
-    host, port = DEX_GRPC_ADDRESS.split(":")
-    deadline = time.monotonic() + 15
-    while dex.poll() is None:
-        try:
-            with socket.create_connection((host, int(port)), timeout=1):
-                break
-        except OSError:
-            if time.monotonic() >= deadline:
-                raise RuntimeError("Dex client API did not start")
-            time.sleep(0.1)
-    else:
-        raise RuntimeError(f"Dex exited ({dex.returncode}) before seeding clients")
-    with client_write_lock():
-        for client in seeds:
-            create(client)
-
-
-def run_processes(commands, seeds):
+def run_processes(commands):
     processes = []
 
     def stop(_signal, _frame):
@@ -113,8 +91,6 @@ def run_processes(commands, seeds):
     try:
         for command, env in commands:
             processes.append(subprocess.Popen(command, env=env))
-            if len(processes) == 1:
-                seed_clients(processes[0], seeds)
         pid, status = os.wait()
         exited = next(process for process in processes if process.pid == pid)
         exited.returncode = os.waitstatus_to_exitcode(status)
@@ -129,7 +105,6 @@ def run_processes(commands, seeds):
 def main():
     try:
         config = render_config(os.environ)
-        seeds = read_seeds(os.environ)
     except (ValueError, KeyError) as error:
         raise SystemExit(f"Invalid J5 Connect config: {error}") from None
     caddy_env = {
@@ -145,7 +120,6 @@ def main():
                 (["dex", "serve", dex_config.name], os.environ),
                 (["/usr/bin/caddy", "run", "--config", str(ROOT / "Caddyfile")], caddy_env),
             ],
-            seeds,
         )
 
 

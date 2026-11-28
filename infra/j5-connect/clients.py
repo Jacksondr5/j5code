@@ -32,22 +32,6 @@ def validate_redirects(redirects):
         raise ValueError("Each J5 client requires at least one explicit redirect URI")
 
 
-def read_seeds(env):
-    try:
-        clients = json.loads(env.get("J5_CONNECT_CLIENTS") or "[]")
-    except json.JSONDecodeError:
-        raise ValueError("J5_CONNECT_CLIENTS must be valid JSON") from None
-    if not isinstance(clients, list):
-        raise ValueError("J5_CONNECT_CLIENTS must be a JSON array")
-    ids = set()
-    for client in clients:
-        validate_client(client)
-        if client["id"] in ids:
-            raise ValueError("Each J5 client must have a unique id")
-        ids.add(client["id"])
-    return clients
-
-
 def rpc(method, fields):
     result = subprocess.run(
         [
@@ -95,19 +79,11 @@ def rotate(client_id, secret):
     previous = get(client_id)
     replacement = dict(previous, secret=secret)
     validate_client(replacement)
+    if secret == previous["secret"]:
+        raise ValueError("The new secret must differ from the current secret")
     delete(client_id)
-    try:
-        if not create(replacement):
-            raise RuntimeError("Client already exists")
-    except RuntimeError:
-        # A lost CreateClient reply can leave the replacement active. Create never overwrites.
-        try:
-            restored = create(previous)
-        except RuntimeError:
-            restored = False
-        if restored:
-            raise RuntimeError("Secret rotation failed; the previous client was restored") from None
-        raise RuntimeError("Secret rotation could not be confirmed; inspect the client before retrying") from None
+    if not create(replacement):
+        raise RuntimeError("Client already exists")
 
 
 @contextmanager
@@ -159,7 +135,12 @@ def main():
                     raise ValueError("Client does not exist")
             else:
                 delete(args.id)
-                print("Remove any matching J5_CONNECT_CLIENTS seed to prevent recreation at startup.")
+        if args.action == "rotate":
+            print(
+                "Give the new secret to the server's owner. They must run `j5 auth connect join` again "
+                "with it, or signed-in people are signed out within a day.",
+                file=sys.stderr,
+            )
         if args.action in ("add", "rotate") and args.secret_file is None:
             print(secret)
     except (ValueError, OSError, RuntimeError) as error:

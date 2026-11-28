@@ -121,6 +121,7 @@ def test_offboarding(compose, directory):
         assert status == 200 and tokens.get("id_token") and tokens.get("refresh_token"), "Code exchange failed"
         return tokens
 
+    assert json.loads(clients("list")) == [], "Connect did not start with an empty client list"
     client_secret = clients("add", "--id", CLIENT, "--name", "Live test client", "--redirect-uri", CALLBACK)
     assert len(client_secret) >= 32, "Generated secret missing"
     assert {"id": CLIENT, "redirectURIs": [CALLBACK]} in json.loads(clients("list"))
@@ -128,6 +129,14 @@ def test_offboarding(compose, directory):
     tokens = sign_in(CALLBACK)
     print("Upstream password sign-in and PKCE code exchange: HTTP 200 (tokens redacted)")
 
+    unchanged = subprocess.run(
+        [*compose, "exec", "-T", "connect", "j5-connect", "clients", "rotate",
+         "--id", CLIENT, "--secret-file", "-"],
+        input=client_secret + "\n", text=True, capture_output=True,
+    )
+    assert unchanged.returncode == 1 and "must differ from the current secret" in unchanged.stderr
+    assert not unchanged.stdout
+    print("Rejected an unchanged secret supplied on stdin")
     status, refreshed = token("refresh_token", refresh_token=tokens["refresh_token"])
     assert status == 200 and refreshed.get("refresh_token"), "Initial refresh failed"
     assert refreshed["refresh_token"] != tokens["refresh_token"], "Refresh token did not rotate"
@@ -141,7 +150,12 @@ def test_offboarding(compose, directory):
     assert status == 400 and not redirect, f"Old redirect URI returned HTTP {status}"
     print("Updated client redirect URI live. Old URI refused with HTTP 400")
 
-    rotated_secret = clients("rotate", "--id", CLIENT)
+    rotated = subprocess.run(
+        [*compose, "exec", "-T", "connect", "j5-connect", "clients", "rotate", "--id", CLIENT],
+        text=True, capture_output=True, check=True,
+    )
+    assert "j5 auth connect join" in rotated.stderr and "within a day" in rotated.stderr
+    rotated_secret = rotated.stdout.strip()
     assert rotated_secret != client_secret and len(rotated_secret) >= 32
     status, _ = token("refresh_token", refresh_token=refreshed["refresh_token"])
     assert status == 401, f"Previous client secret returned HTTP {status}"
@@ -172,11 +186,6 @@ def test_offboarding(compose, directory):
     assert status in (400, 404) and not redirect, f"Removed client returned HTTP {status}"
     print(f"Removed client live. Subsequent sign-in refused with HTTP {status}")
 
-    clients("update", "--id", "j5-fixture", "--redirect-uri", UPDATED_CALLBACK)
-    run(*compose, "restart", "connect")
-    run(*compose, "up", "--no-build", "--wait", "--wait-timeout", "60", "connect")
-    assert {"id": "j5-fixture", "redirectURIs": [UPDATED_CALLBACK]} in json.loads(clients("list"))
-    print("Startup seed preserved a previously updated client")
 
 
 if __name__ == "__main__":
