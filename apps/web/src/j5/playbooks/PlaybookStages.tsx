@@ -14,6 +14,7 @@ import {
   CircleDotIcon,
   CircleIcon,
 } from "lucide-react";
+import { T, useGT } from "gt-react";
 import { useId, useState } from "react";
 import { ComposerBanner } from "../../components/chat/ComposerBanner";
 import {
@@ -36,6 +37,7 @@ export function PlaybookStages({
   /** The thread the bar belongs to, so its view survives being hidden for a question. */
   viewKey: string;
 }) {
+  const gt = useGT();
   const [view, setViewState] = useState(() => playbookStagesView(viewKey));
   const setView = (next: PlaybookStagesView) => {
     rememberPlaybookStagesView(viewKey, next);
@@ -48,10 +50,31 @@ export function PlaybookStages({
   const display = presentPlaybookStages(run);
   const historical = run.runId !== runs[0]?.runId;
   const warning = stale || Boolean(run.issue);
-  const runItems = runs.map((entry, index) => ({
-    value: entry.runId,
-    label: `${index === 0 ? "Latest: " : ""}${entry.title} · ${entry.status} · ${new Date(entry.createdAt).toLocaleString()}`,
-  }));
+  const runItems = runs.map((entry, index) => {
+    const createdAt = new Date(entry.createdAt).toLocaleString();
+    return {
+      value: entry.runId,
+      label:
+        index === 0
+          ? gt("Latest: {title} · {status} · {createdAt}", {
+              title: entry.title,
+              status: entry.status,
+              createdAt,
+            })
+          : `${entry.title} · ${entry.status} · ${createdAt}`,
+    };
+  });
+  const toggleVariables = {
+    title: run.title,
+    status: display.status,
+    position: display.position,
+    currentTitle: display.currentTitle,
+  };
+  const toggleLabel = `${
+    expanded
+      ? gt("Collapse playbook: {title}. {status}. {position}. {currentTitle}", toggleVariables)
+      : gt("Expand playbook: {title}. {status}. {position}. {currentTitle}", toggleVariables)
+  }${historical ? `. ${gt("Earlier run")}` : ""}${stale ? `. ${gt("Progress out of date")}` : ""}`;
   return (
     <ComposerBanner.Attachment>
       <ComposerBanner.Root density="comfortable" variant={warning ? "warning" : "default"}>
@@ -59,7 +82,7 @@ export function PlaybookStages({
           render={<button type="button" />}
           aria-expanded={expanded}
           aria-controls={expanded ? contentId : undefined}
-          aria-label={`${expanded ? "Collapse" : "Expand"} playbook: ${run.title}. ${display.status}. ${display.position}. ${display.currentTitle}${historical ? ". Earlier run" : ""}${stale ? ". Progress out of date" : ""}`}
+          aria-label={toggleLabel}
           onClick={() => setView({ ...view, expanded: !expanded })}
           onPointerDown={(event) => event.preventDefault()}
         >
@@ -73,10 +96,16 @@ export function PlaybookStages({
           </ComposerBanner.Content>
           <ComposerBanner.Actions>
             {historical && (
-              <span className="hidden text-muted-foreground @min-[400px]:inline">History</span>
+              <span className="hidden text-muted-foreground @min-[400px]:inline">
+                {gt("History", {
+                  $context: "badge, marks the shown playbook run as an earlier one",
+                })}
+              </span>
             )}
             {stale ? (
-              <span className="text-warning">Out of date</span>
+              <span className="text-warning">
+                <T>Out of date</T>
+              </span>
             ) : run.status !== "active" || run.issue ? (
               <span
                 className={
@@ -91,10 +120,17 @@ export function PlaybookStages({
               </span>
             ) : null}
             <ComposerBanner.Count
-              aria-label={`${display.completedSteps} of ${run.total} stages complete`}
+              aria-label={gt(
+                "{total, plural, one {{completed} of {total} stages complete} other {{completed} of {total} stages complete}}",
+                { completed: display.completedSteps, total: run.total },
+              )}
               className={run.status === "completed" ? "text-success" : undefined}
             >
-              <span className="sr-only">Stage </span>
+              <span className="sr-only">
+                {gt("Stage", {
+                  $context: "noun, screen-reader prefix before a playbook stage count like 2/5",
+                })}{" "}
+              </span>
               {display.completedSteps}/{run.total}
             </ComposerBanner.Count>
             {display.steps.length > 1 && display.steps.length <= 10 && (
@@ -124,7 +160,7 @@ export function PlaybookStages({
           <ComposerBanner.Scroll
             id={contentId}
             role="region"
-            aria-label="Playbook stages"
+            aria-label={gt("Playbook stages")}
             className="max-h-[min(16rem,30dvh)]"
           >
             <ComposerBanner.Body>
@@ -138,7 +174,7 @@ export function PlaybookStages({
                       setView({ ...view, selectedRunId: playbookRunSelection(runs, runId) })
                     }
                   >
-                    <SelectTrigger size="xs" aria-label="Playbook run">
+                    <SelectTrigger size="xs" aria-label={gt("Playbook run")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectPopup>
@@ -153,7 +189,7 @@ export function PlaybookStages({
               )}
               {stale && (
                 <p role="status" className="my-2 text-warning">
-                  Progress could not refresh. Showing the last received state.
+                  <T>Progress could not refresh. Showing the last received state.</T>
                 </p>
               )}
               {run.issue && (
@@ -162,7 +198,7 @@ export function PlaybookStages({
                 </p>
               )}
             </ComposerBanner.Body>
-            <ComposerBanner.Children render={<ol />} aria-label="Playbook stage list">
+            <ComposerBanner.Children render={<ol />} aria-label={gt("Playbook stage list")}>
               {display.steps.map((step, index) => (
                 <ComposerBanner.Row
                   key={step.id}

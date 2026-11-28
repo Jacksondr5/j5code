@@ -13,6 +13,7 @@ import type {
   CrewWorkspaceOptions,
 } from "@t3tools/contracts/j5";
 import { buildProviderOptionSelectionsFromDescriptors } from "@t3tools/shared/model";
+import { msg } from "gt-react";
 
 import { CUSTOM_AGENT } from "./crewProposalDraft";
 
@@ -30,23 +31,23 @@ export interface CrewSeatDraft {
 export const CREW_ACCESS_OPTIONS = [
   {
     value: "approval-required",
-    label: "Supervised",
-    description: "Ask before commands and file changes.",
+    label: msg("Supervised", { $context: "permission mode, agent asks before acting" }),
+    description: msg("Ask before commands and file changes."),
   },
   {
     value: "auto-accept-edits",
-    label: "Auto-accept edits",
-    description: "Auto-approve edits, ask before other actions.",
+    label: msg("Auto-accept edits"),
+    description: msg("Auto-approve edits, ask before other actions."),
   },
   {
     value: "auto",
-    label: "Auto",
-    description: "Supported providers approve routine actions; others still ask.",
+    label: msg("Auto", { $context: "permission mode, provider approves routine actions" }),
+    description: msg("Supported providers approve routine actions; others still ask."),
   },
   {
     value: "full-access",
-    label: "Full access",
-    description: "Allow commands and edits without prompts.",
+    label: msg("Full access"),
+    description: msg("Allow commands and edits without prompts."),
   },
 ] as const;
 
@@ -89,9 +90,9 @@ export const chooseCrewSeatPersona = (draft: CrewSeatDraft, agentId: string): Cr
 });
 
 export const CREW_WORKSPACE_OPTIONS = [
-  { value: "shared", label: "Captain's checkout" },
-  { value: "worktree", label: "New worktree" },
-  { value: "existing_worktree", label: "Existing worktree" },
+  { value: "shared", label: msg("Captain's checkout") },
+  { value: "worktree", label: msg("New worktree") },
+  { value: "existing_worktree", label: msg("Existing worktree") },
 ] as const;
 
 /**

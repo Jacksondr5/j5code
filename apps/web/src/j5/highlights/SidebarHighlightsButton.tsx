@@ -1,4 +1,5 @@
 import { unseenHighlights } from "@t3tools/client-runtime/j5/highlights";
+import { useGT } from "gt-react";
 import { GiftIcon } from "lucide-react";
 import { useEffect } from "react";
 
@@ -25,6 +26,7 @@ const HIDE_BELOW_CLASS_NAME = isElectron
  * the update button beside it opens on hover.
  */
 export function SidebarHighlightsButton() {
+  const gt = useGT();
   const seen = useSeenHighlights();
   const hydrated = useClientSettingsHydrationStatus() === "ready";
   const onboardingCompletedAt = useClientSettings((settings) => settings.onboardingCompletedAt);
@@ -43,7 +45,8 @@ export function SidebarHighlightsButton() {
 
   if (unseen.length === 0 && !popover.open) return null;
 
-  const label = unseen.length > 0 ? `What's new, ${unseen.length} new` : "What's new";
+  const label =
+    unseen.length > 0 ? gt("What's new, {count} new", { count: unseen.length }) : gt("What's new");
 
   return (
     <SidebarMenuItem
@@ -93,10 +96,14 @@ export function SidebarHighlightsButton() {
               <HighlightsList
                 entries={unseen}
                 onDismiss={dismissHighlight}
-                title="New in J5 Code"
+                title={gt("New in {product}", { product: "J5 Code" })}
               />
             ) : (
-              <HighlightsList entries={clientHighlights} onDismiss={null} title="What's new" />
+              <HighlightsList
+                entries={clientHighlights}
+                onDismiss={null}
+                title={gt("What's new")}
+              />
             )}
           </PopoverPopup>
         ) : null}

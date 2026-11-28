@@ -30,6 +30,7 @@ import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/markdownPipel
 import { projectScriptCwd } from "@t3tools/shared/projectScripts";
 import * as Cause from "effect/Cause";
 import { useNavigate } from "@tanstack/react-router";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   ArrowUpRightIcon,
   CheckCircle2Icon,
@@ -157,15 +158,30 @@ function ForEveryoneMark({ item }: { readonly item: HumanInboxItem }) {
   return (
     <>
       <span aria-hidden>·</span>
-      <span className="shrink-0">for everyone here</span>
+      <span className="shrink-0">
+        <T context="an ask addressed to everyone who can write to the asking agent's thread">
+          for everyone here
+        </T>
+      </span>
     </>
   );
 }
 
 const urgencyPresentation = {
-  blocking: { label: "Blocking", variant: "destructive" as const },
-  soon: { label: "Soon", variant: "warning" as const },
-  fyi: { label: "FYI", variant: "secondary" as const },
+  blocking: {
+    label: msg("Blocking", { $context: "urgency badge on an ask: the agent cannot go on" }),
+    variant: "destructive" as const,
+  },
+  soon: {
+    label: msg("Soon", { $context: "urgency badge on an ask: an answer is wanted soon" }),
+    variant: "warning" as const,
+  },
+  fyi: {
+    label: msg("FYI", {
+      $context: "urgency badge on an ask that needs no answer, short for 'for your information'",
+    }),
+    variant: "secondary" as const,
+  },
 };
 
 function OpenThreadButton({
@@ -177,6 +193,7 @@ function OpenThreadButton({
   readonly environmentAvailable: boolean;
   readonly onOpen: (item: HumanInboxItem) => void;
 }) {
+  const gt = useGT();
   const available = environmentAvailable && item.senderThreadId !== null;
   return (
     <Button
@@ -188,13 +205,13 @@ function OpenThreadButton({
         available
           ? undefined
           : item.senderThreadId === null
-            ? "The sender is no longer in the active roster."
-            : "No active environment is available."
+            ? gt("The sender is no longer in the active roster.")
+            : gt("No active environment is available.")
       }
       type="button"
       variant="ghost"
     >
-      Open thread
+      <T>Open thread</T>
       <ArrowUpRightIcon aria-hidden className="size-3.5" />
     </Button>
   );
@@ -300,7 +317,9 @@ export function InboxMessage({
       {item.personaDraft === undefined ? null : <J5RecordPanel text={item.personaDraft.summary} />}
       {item.followUps?.map((followUp) => (
         <div className="flex flex-col gap-1" key={followUp.messageId}>
-          <p className="text-xs font-medium text-muted-foreground">Follow-up</p>
+          <p className="text-xs font-medium text-muted-foreground">
+            <T context="heading over an agent's follow-up message on its ask">Follow-up</T>
+          </p>
           {markdown(followUp.message)}
         </div>
       ))}
@@ -343,6 +362,8 @@ function OpenInboxItem({
   readonly showEnvironment: boolean;
   readonly onOpenThread: (item: HumanInboxItem) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const urgency = urgencyPresentation[item.urgency];
   const [expanded, setExpanded] = useState(false);
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
@@ -377,7 +398,7 @@ function OpenInboxItem({
       >
         <summary className="flex cursor-pointer list-none items-start gap-3 px-1 py-4 outline-hidden marker:hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4 [&::-webkit-details-marker]:hidden">
           <Badge className="mt-0.5" variant={urgency.variant}>
-            <span className="uppercase tracking-wide">{urgency.label}</span>
+            <span className="uppercase tracking-wide">{messages(urgency.label)}</span>
           </Badge>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -393,8 +414,13 @@ function OpenInboxItem({
                 <>
                   <span aria-hidden>·</span>
                   <span className="truncate">
-                    {showEnvironment ? item.environmentLabel : ""}
-                    {item.connected ? "" : showEnvironment ? " (offline)" : "offline"}
+                    {showEnvironment
+                      ? item.connected
+                        ? item.environmentLabel
+                        : gt("{environment} (offline)", { environment: item.environmentLabel })
+                      : item.connected
+                        ? ""
+                        : gt("offline", { $context: "the ask's environment is not connected" })}
                   </span>
                 </>
               ) : null}
@@ -405,7 +431,12 @@ function OpenInboxItem({
                     <TooltipTrigger
                       render={<time className="tabular-nums" dateTime={item.openedAt} />}
                     >
-                      open <RelativeAge timestamp={item.openedAt} fallback="" />
+                      <T context="how long the ask has been open; the value is a relative age like '5m'">
+                        open{" "}
+                        <Var>
+                          <RelativeAge timestamp={item.openedAt} fallback="" />
+                        </Var>
+                      </T>
                     </TooltipTrigger>
                     <TooltipPopup>
                       {formatChatTimestampTooltip(item.openedAt, timestampFormat)}
@@ -457,7 +488,7 @@ function OpenInboxItem({
                 {/* A collapsed ask mounts no editor: the Inbox can list many, and the words are stored. */}
                 {expanded ? (
                   <InboxReplyEditor
-                    ariaLabel={`Answer ${item.intent}`}
+                    ariaLabel={gt("Answer {intent}", { intent: item.intent })}
                     draftKey={itemKey}
                     editorRef={editorRef}
                     environmentId={item.environmentId}
@@ -466,7 +497,7 @@ function OpenInboxItem({
                     onSubmit={() => {
                       if (sendable && !pending) answer(item);
                     }}
-                    placeholder="Type the answer exactly as it should be delivered"
+                    placeholder={gt("Type the answer exactly as it should be delivered")}
                     readOnly={!canAnswer || closedText !== null}
                     value={answerText}
                   />
@@ -513,12 +544,16 @@ function OpenInboxItem({
                       title={
                         canAnswer
                           ? (waitingOn ?? undefined)
-                          : "This environment is unavailable or this connection is read-only."
+                          : gt("This environment is unavailable or this connection is read-only.")
                       }
                       onClick={() => answer(item)}
                       type="button"
                     >
-                      {pending ? "Delivering…" : "Answer"}
+                      {pending
+                        ? gt("Delivering…")
+                        : gt("Answer", {
+                            $context: "verb, button that sends the answer to an ask",
+                          })}
                     </Button>
                   </div>
                 )}
@@ -547,6 +582,7 @@ function AnsweredShelf({
   readonly projectNameOf: ProjectNameOf;
   readonly showEnvironment: boolean;
 }) {
+  const gt = useGT();
   if (items.length === 0 && cleanups.length === 0) return null;
   return (
     <details className="group/shelf border-t border-border pt-4">
@@ -555,7 +591,7 @@ function AnsweredShelf({
           aria-hidden
           className="size-4 transition-transform duration-150 group-open/shelf:rotate-90"
         />
-        Answered
+        <T context="heading of the Inbox shelf that lists asks already answered">Answered</T>
         <span className="tabular-nums text-muted-foreground/70">
           {items.length + cleanups.length}
         </span>
@@ -570,14 +606,28 @@ function AnsweredShelf({
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
                   <SenderName item={item} senderLabels={senderLabels} /> · {projectNameOf(item)}
                   {showEnvironment ? ` · ${item.environmentLabel}` : ""}
-                  {item.forEveryone === true ? " · for everyone here" : ""}
-                  {" · answered"}
-                  {item.terminalAt ? (
+                  {item.forEveryone === true ? (
                     <>
-                      {" "}
-                      <RelativeTime timestamp={item.terminalAt} />
+                      {" · "}
+                      {gt("for everyone here", {
+                        $context:
+                          "an ask addressed to everyone who can write to the asking agent's thread",
+                      })}
                     </>
-                  ) : null}
+                  ) : (
+                    ""
+                  )}
+                  {" · "}
+                  {item.terminalAt ? (
+                    <T context="when an ask was answered; the value is a relative time like '5m ago'">
+                      answered{" "}
+                      <Var>
+                        <RelativeTime timestamp={item.terminalAt} />
+                      </Var>
+                    </T>
+                  ) : (
+                    gt("answered", { $context: "an ask in the Inbox's Answered shelf" })
+                  )}
                   <AnsweredBy item={item} />
                 </p>
               </div>
@@ -624,6 +674,7 @@ const useInboxRefresh = createVisibleRefreshHook(() => {
 });
 
 export function HumanInboxPage() {
+  const gt = useGT();
   const navigate = useNavigate();
   const openSources = useAtomValue(openInboxSourcesAtom);
   const answeredSources = useAtomValue(answeredInboxSourcesAtom);
@@ -801,8 +852,10 @@ export function HumanInboxPage() {
     <SidebarInset className="h-dvh min-h-0 overflow-hidden">
       <InboxWithThreadPanel>
         <WorkspacePageHeader electron={isElectron}>
-          <WorkspaceBreadcrumb ariaLabel="Inbox breadcrumb">
-            <WorkspaceBreadcrumbItem current>Inbox</WorkspaceBreadcrumbItem>
+          <WorkspaceBreadcrumb ariaLabel={gt("Inbox breadcrumb")}>
+            <WorkspaceBreadcrumbItem current>
+              <T>Inbox</T>
+            </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
         </WorkspacePageHeader>
         <ScrollArea className="min-h-0 flex-1">
@@ -811,10 +864,12 @@ export function HumanInboxPage() {
             <div className="chat-content-lane">
               <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
                 <div>
-                  <h1 className="text-balance text-2xl font-semibold tracking-tight">Inbox</h1>
+                  <h1 className="text-balance text-2xl font-semibold tracking-tight">
+                    <T>Inbox</T>
+                  </h1>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {loading && items.length === 0
-                      ? "Loading questions waiting on you…"
+                      ? gt("Loading questions waiting on you…")
                       : inboxSummary({
                           questions: items.length,
                           complete,
@@ -824,7 +879,7 @@ export function HumanInboxPage() {
                   </p>
                 </div>
                 <Button
-                  aria-label="Refresh inbox"
+                  aria-label={gt("Refresh inbox")}
                   disabled={refreshing}
                   onClick={() => void refresh().catch(() => undefined)}
                   size="sm"
@@ -832,7 +887,7 @@ export function HumanInboxPage() {
                   variant="ghost"
                 >
                   <RefreshCwIcon aria-hidden className="size-4" />
-                  Refresh
+                  <T context="verb, button that reloads the Inbox">Refresh</T>
                 </Button>
               </div>
 
@@ -863,9 +918,11 @@ export function HumanInboxPage() {
                   <span className="flex size-10 items-center justify-center rounded-full bg-success/10 text-success">
                     <InboxIcon aria-hidden className="size-5" />
                   </span>
-                  <h2 className="mt-4 text-base font-medium">Nothing is waiting on you</h2>
+                  <h2 className="mt-4 text-base font-medium">
+                    <T>Nothing is waiting on you</T>
+                  </h2>
                   <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">
-                    New questions from agents will arrive here in urgency order.
+                    <T>New questions from agents will arrive here in urgency order.</T>
                   </p>
                 </div>
               ) : (

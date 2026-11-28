@@ -1,6 +1,7 @@
 import { peeringCandidates } from "@t3tools/client-runtime/j5/peering";
 import { linkableMachines } from "@t3tools/client-runtime/link-request";
 import type { AuthMcpClientAccess, EnvironmentId } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "../../components/ui/button";
@@ -21,6 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select";
+import type { MessageResolver } from "../../i18n/messages";
 import { useRelayEnvironmentDiscovery } from "../../state/environments";
 import { readPreparedConnection } from "../../state/session";
 import { listPeerAddresses } from "../peering/peeringClient";
@@ -56,7 +58,7 @@ export function LinkExplainer({ children }: { readonly children: ReactNode }) {
         rel="noreferrer"
         className="whitespace-nowrap text-primary hover:underline"
       >
-        How does this work?
+        <T>How does this work?</T>
       </a>
     </>
   );
@@ -84,16 +86,25 @@ export function ToolsDirection({
   );
 }
 
-const fixedLevel = (level: AuthMcpClientAccess | null) =>
-  level === null ? undefined : `${toolsLevelLabel(level)} · change it on the pair's row`;
+const fixedLevel = (level: AuthMcpClientAccess | null, resolve: MessageResolver) =>
+  level === null
+    ? undefined
+    : resolve(
+        msg("{level} · change it on the pair's row", { level: toolsLevelLabel(level, resolve) }),
+      );
 
-const names = (servers: ReadonlyArray<{ readonly label: string }>) =>
+const names = (servers: ReadonlyArray<{ readonly label: string }>, resolve: MessageResolver) =>
   servers.length <= 1
     ? (servers[0]?.label ?? "")
-    : `${servers
-        .slice(0, -1)
-        .map((server) => server.label)
-        .join(", ")} and ${servers.at(-1)!.label}`;
+    : resolve(
+        msg("{list} and {last}", {
+          list: servers
+            .slice(0, -1)
+            .map((server) => server.label)
+            .join(", "),
+          last: servers.at(-1)!.label,
+        }),
+      );
 
 interface LinkedPair {
   readonly candidate: LinkCandidate;
@@ -122,6 +133,8 @@ export function LinkServersDialog({
   /** Opened by itself for a server just added: that server is fixed, and declining is "Not now". */
   readonly offer?: boolean;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const { environments, servers } = links;
   const discovery = useRelayEnvironmentDiscovery();
   const [sharedId, setSharedId] = useState(defaultServerId);
@@ -134,7 +147,7 @@ export function LinkServersDialog({
   const [busy, setBusy] = useState(false);
   const [linked, setLinked] = useState<ReadonlyArray<LinkedPair> | null>(null);
 
-  const { local, candidates } = linkCandidatesFor(links, sharedId);
+  const { local, candidates } = linkCandidatesFor(links, sharedId, messages);
   const chosen = candidates.filter(
     (candidate): candidate is LinkCandidate & { readonly server: LinkSetupServer } =>
       candidate.unavailable === null &&
@@ -161,14 +174,17 @@ export function LinkServersDialog({
       route:
         local === null || candidate.support !== "full"
           ? null
-          : pairRouteOf({
-              local,
-              remote: candidate.server,
-              check: checks[candidate.environmentId] ?? null,
-              edits: pairEdits,
-              changing: changing === candidate.environmentId,
-              levels: { localLevel, remoteLevel },
-            }),
+          : pairRouteOf(
+              {
+                local,
+                remote: candidate.server,
+                check: checks[candidate.environmentId] ?? null,
+                edits: pairEdits,
+                changing: changing === candidate.environmentId,
+                levels: { localLevel, remoteLevel },
+              },
+              messages,
+            ),
       localLevel,
       remoteLevel,
     } as const;
@@ -266,8 +282,10 @@ export function LinkServersDialog({
 
   const close = () => onOpenChange(false);
   const title = offer
-    ? `Link ${local?.label ?? "this server"} with your other servers?`
-    : "Link servers";
+    ? local === null
+      ? gt("Link this server with your other servers?")
+      : gt("Link {server} with your other servers?", { server: local.label })
+    : gt("Link servers");
 
   return (
     <Dialog
@@ -283,7 +301,7 @@ export function LinkServersDialog({
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             <LinkExplainer>
-              Their agents can message each other and use tools on the other server.
+              <T>Their agents can message each other and use tools on the other server.</T>
             </LinkExplainer>
           </DialogDescription>
         </DialogHeader>
@@ -291,7 +309,7 @@ export function LinkServersDialog({
           {linked !== null ? (
             <ul className="space-y-2">
               {linked.map(({ candidate, result }) => {
-                const outcome = pairResultOf(result);
+                const outcome = pairResultOf(result, messages);
                 return (
                   <li
                     key={candidate.environmentId}
@@ -308,40 +326,48 @@ export function LinkServersDialog({
                   </li>
                 );
               })}
-              {busy ? <li className="text-xs text-muted-foreground">Linking…</li> : null}
+              {busy ? (
+                <li className="text-xs text-muted-foreground">
+                  <T>Linking…</T>
+                </li>
+              ) : null}
             </ul>
           ) : (
             <div className="space-y-4">
               <div className="flex items-center gap-2 text-sm font-medium text-foreground">
-                <span>Link</span>
-                {offer ? (
-                  <span>{local?.label ?? sharedId}</span>
-                ) : (
-                  <Select
-                    disabled={busy}
-                    value={sharedId}
-                    onValueChange={(value) => {
-                      if (value === null || value === sharedId) return;
-                      setSharedId(value as EnvironmentId);
-                      setTicked(new Set());
-                      setEdits({});
-                      setChanging(null);
-                    }}
-                  >
-                    <SelectTrigger size="xs" className="w-48" aria-label="Server to link">
-                      <SelectValue>{local?.label ?? sharedId}</SelectValue>
-                    </SelectTrigger>
-                    <SelectPopup align="start" alignItemWithTrigger={false}>
-                      {servers.map((id) => (
-                        <SelectItem key={id} value={id}>
-                          {environments.find((environment) => environment.environmentId === id)
-                            ?.label ?? id}
-                        </SelectItem>
-                      ))}
-                    </SelectPopup>
-                  </Select>
-                )}
-                <span>with</span>
+                <T>
+                  <span>Link</span>
+                  <Var>
+                    {offer ? (
+                      <span>{local?.label ?? sharedId}</span>
+                    ) : (
+                      <Select
+                        disabled={busy}
+                        value={sharedId}
+                        onValueChange={(value) => {
+                          if (value === null || value === sharedId) return;
+                          setSharedId(value as EnvironmentId);
+                          setTicked(new Set());
+                          setEdits({});
+                          setChanging(null);
+                        }}
+                      >
+                        <SelectTrigger size="xs" className="w-48" aria-label={gt("Server to link")}>
+                          <SelectValue>{local?.label ?? sharedId}</SelectValue>
+                        </SelectTrigger>
+                        <SelectPopup align="start" alignItemWithTrigger={false}>
+                          {servers.map((id) => (
+                            <SelectItem key={id} value={id}>
+                              {environments.find((environment) => environment.environmentId === id)
+                                ?.label ?? id}
+                            </SelectItem>
+                          ))}
+                        </SelectPopup>
+                      </Select>
+                    )}
+                  </Var>
+                  <span>with</span>
+                </T>
               </div>
 
               <div className="space-y-1.5">
@@ -354,7 +380,7 @@ export function LinkServersDialog({
                   const line =
                     candidate.unavailable ??
                     (candidate.support === "tools-only"
-                      ? "T3 Code · tools only"
+                      ? gt("{product} · tools only", { product: "T3 Code" })
                       : (setup?.route?.line ?? null));
                   // A level set under Change still applies once Change is closed, so the line says it.
                   const ownLevels =
@@ -363,11 +389,17 @@ export function LinkServersDialog({
                       : [
                           setup.pairEdits.localLevel === undefined || candidate.localLevel !== null
                             ? null
-                            : `${local.label}'s agents: ${toolsLevelLabel(setup.pairEdits.localLevel)}`,
+                            : gt("{server}''s agents: {level}", {
+                                server: local.label,
+                                level: toolsLevelLabel(setup.pairEdits.localLevel, messages),
+                              }),
                           setup.pairEdits.remoteLevel === undefined ||
                           candidate.remoteLevel !== null
                             ? null
-                            : `${candidate.label}'s agents: ${toolsLevelLabel(setup.pairEdits.remoteLevel)}`,
+                            : gt("{server}''s agents: {level}", {
+                                server: candidate.label,
+                                level: toolsLevelLabel(setup.pairEdits.remoteLevel, messages),
+                              }),
                         ].filter((part) => part !== null);
                   return (
                     <div
@@ -411,7 +443,9 @@ export function LinkServersDialog({
                             )}
                             {ownLevels.length === 0 ? null : (
                               <span className="block text-xs text-muted-foreground">
-                                Its own Tools levels · {ownLevels.join(" · ")}
+                                <T>
+                                  Its own Tools levels · <Var>{ownLevels.join(" · ")}</Var>
+                                </T>
                               </span>
                             )}
                           </span>
@@ -422,10 +456,22 @@ export function LinkServersDialog({
                             size="xs"
                             variant="ghost"
                             disabled={busy}
-                            aria-label={`${isChanging ? "Done changing" : "Change"} ${candidate.label}`}
+                            aria-label={
+                              isChanging
+                                ? gt("Done changing {server}", { server: candidate.label })
+                                : gt("Change {server}", { server: candidate.label })
+                            }
                             onClick={() => setChanging(isChanging ? null : candidate.environmentId)}
                           >
-                            {isChanging ? "Done" : "Change"}
+                            {isChanging ? (
+                              <T context="verb, closes the route and level options for one pair">
+                                Done
+                              </T>
+                            ) : (
+                              <T context="verb, opens the route and level options for one pair">
+                                Change
+                              </T>
+                            )}
                           </Button>
                         ) : null}
                       </div>
@@ -441,10 +487,17 @@ export function LinkServersDialog({
                             />
                           )}
                           <div className="space-y-1.5" hidden={!levelsOf(candidate).own}>
-                            <p className="text-xs font-medium text-foreground">Tools</p>
+                            <p className="text-xs font-medium text-foreground">
+                              <T context="heading over what each server's agents may do on the other">
+                                Tools
+                              </T>
+                            </p>
                             <ToolsDirection
-                              label={`${local.label}'s agents on ${candidate.label}`}
-                              fixed={fixedLevel(candidate.localLevel)}
+                              label={gt("{holder}''s agents on {other}", {
+                                holder: local.label,
+                                other: candidate.label,
+                              })}
+                              fixed={fixedLevel(candidate.localLevel, messages)}
                             >
                               <ToolsLevelPicker
                                 value={setup.pairEdits.localLevel ?? levels.local}
@@ -457,8 +510,11 @@ export function LinkServersDialog({
                               />
                             </ToolsDirection>
                             <ToolsDirection
-                              label={`${candidate.label}'s agents on ${local.label}`}
-                              fixed={fixedLevel(candidate.remoteLevel)}
+                              label={gt("{holder}''s agents on {other}", {
+                                holder: candidate.label,
+                                other: local.label,
+                              })}
+                              fixed={fixedLevel(candidate.remoteLevel, messages)}
                             >
                               <ToolsLevelPicker
                                 value={setup.pairEdits.remoteLevel ?? levels.remote}
@@ -478,27 +534,41 @@ export function LinkServersDialog({
                 })}
                 {candidates.length === 0 ? (
                   <p className="text-xs text-muted-foreground">
-                    Add another environment under Environments first.
+                    <T>Add another environment under Environments first.</T>
                   </p>
                 ) : null}
               </div>
 
               {local === null ? null : (
                 <div className="space-y-1.5">
-                  <p className="text-xs font-medium text-foreground">Tools</p>
-                  <ToolsDirection label={`${local.label}'s agents on these servers`}>
+                  <p className="text-xs font-medium text-foreground">
+                    <T context="heading over what each server's agents may do on the other">
+                      Tools
+                    </T>
+                  </p>
+                  <ToolsDirection
+                    label={gt("{server}''s agents on these servers", { server: local.label })}
+                  >
                     <ToolsLevelPicker
                       value={levels.local}
                       holder={local.label}
-                      other="each ticked server"
+                      other={gt("each ticked server", {
+                        $context:
+                          "every server ticked in the link dialog, used inside a sentence as the server agents act on",
+                      })}
                       disabled={busy}
                       onChange={(level) => setLevels((current) => ({ ...current, local: level }))}
                     />
                   </ToolsDirection>
-                  <ToolsDirection label={`These servers' agents on ${local.label}`}>
+                  <ToolsDirection
+                    label={gt("These servers' agents on {server}", { server: local.label })}
+                  >
                     <ToolsLevelPicker
                       value={levels.remote}
-                      holder="Each ticked server"
+                      holder={gt("Each ticked server", {
+                        $context:
+                          "every server ticked in the link dialog, used inside a sentence as the server whose agents act",
+                      })}
                       other={local.label}
                       disabled={busy}
                       onChange={(level) => setLevels((current) => ({ ...current, remote: level }))}
@@ -509,7 +579,9 @@ export function LinkServersDialog({
 
               {turnsOn.length > 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  Turns on Linked environments on {names(turnsOn)}.
+                  {gt("Turns on Linked environments on {servers}.", {
+                    servers: names(turnsOn, messages),
+                  })}
                 </p>
               ) : null}
             </div>
@@ -518,15 +590,23 @@ export function LinkServersDialog({
         <DialogFooter>
           {linked !== null ? (
             <Button disabled={busy} onClick={close}>
-              Done
+              <T context="verb, closes the link dialog after linking">Done</T>
             </Button>
           ) : (
             <>
               <Button variant="outline" disabled={busy} onClick={close}>
-                {offer ? "Not now" : "Cancel"}
+                {offer ? <T>Not now</T> : <T>Cancel</T>}
               </Button>
               <Button disabled={!ready || busy} onClick={() => void link()}>
-                {busy ? "Linking…" : chosen.length > 1 ? `Link ${chosen.length} servers` : "Link"}
+                {busy ? (
+                  <T>Linking…</T>
+                ) : chosen.length > 1 ? (
+                  gt("{count, plural, one {Link {count} server} other {Link {count} servers}}", {
+                    count: chosen.length,
+                  })
+                ) : (
+                  <T context="verb, links the chosen servers">Link</T>
+                )}
               </Button>
             </>
           )}

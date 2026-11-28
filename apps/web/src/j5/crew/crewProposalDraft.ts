@@ -1,5 +1,7 @@
 import type { CrewProposalSeat } from "@t3tools/contracts/j5";
 import { removeSeat } from "@t3tools/client-runtime/j5/crew-proposals";
+import { msg } from "gt-react";
+import { m, type MessageResolver } from "~/i18n/messages";
 import { applyCrewSeatDraft, crewSeatDraft, type CrewSeatDraft } from "./crewSeatRuntime";
 
 /** The persona choice for a seat that runs without a persona: named and briefed on the card. */
@@ -8,26 +10,30 @@ export const CUSTOM_AGENT = "__custom__";
 export const addSeat = (
   seats: ReadonlyArray<CrewProposalSeat>,
   draft: CrewSeatDraft,
+  resolve: MessageResolver = m,
 ): { readonly seats: ReadonlyArray<CrewProposalSeat>; readonly error: string | null } => {
   const seatName = draft.seat.trim().toLowerCase().replace(/\s+/g, "-");
   if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(seatName))
-    return { seats, error: "Seat names are lowercase words joined by hyphens." };
+    return { seats, error: resolve(msg("Seat names are lowercase words joined by hyphens.")) };
   if (seats.some((seat) => seat.seat === seatName))
-    return { seats, error: `Seat ${seatName} already exists.` };
+    return { seats, error: resolve(msg("Seat {seatName} already exists.", { seatName })) };
   if (draft.agentId.length === 0)
-    return { seats, error: "Pick a persona for the seat, or Custom crew member." };
+    return { seats, error: resolve(msg("Pick a persona for the seat, or Custom crew member.")) };
   const custom = draft.agentId === CUSTOM_AGENT;
   const instructions = draft.instructions.trim();
   const personaInstructions = draft.personaInstructions?.trim();
   // A custom seat has no persona; its instructions are all it will know beyond the brief.
   if (custom && instructions.length === 0)
-    return { seats, error: "Give the custom crew member its instructions." };
+    return { seats, error: resolve(msg("Give the custom crew member its instructions.")) };
   // A replacement is stored as non-empty text, so a cleared box would silently fall back to the persona's own.
   if (!custom && personaInstructions === "")
     return {
       seats,
-      error:
-        "Member instructions can't be empty. Use Reset to persona text to go back to the persona's own.",
+      error: resolve(
+        msg(
+          "Member instructions can't be empty. Use Reset to persona text to go back to the persona's own.",
+        ),
+      ),
     };
   return {
     seats: [
@@ -53,10 +59,11 @@ export const saveSeat = (
   seats: ReadonlyArray<CrewProposalSeat>,
   seatName: string,
   draft: CrewSeatDraft,
+  resolve: MessageResolver = m,
 ): { readonly seats: ReadonlyArray<CrewProposalSeat>; readonly error: string | null } => {
   const current = seats.find((seat) => seat.seat === seatName);
-  if (!current) return { seats, error: "This seat is no longer in the roster." };
-  const validated = addSeat(removeSeat(seats, seatName), draft);
+  if (!current) return { seats, error: resolve(msg("This seat is no longer in the roster.")) };
+  const validated = addSeat(removeSeat(seats, seatName), draft, resolve);
   if (validated.error !== null) return { seats, error: validated.error };
   // The card cannot reassign playbook steps or whom a reviewer reviews, so an edit keeps both.
   // An edit keeps the seat's own workspace, or its lack of one; only a new seat defaults.
@@ -82,8 +89,9 @@ export const describeSeatAgent = (
     readonly displayName: string;
   }>,
   agentId: string | null,
+  resolve: MessageResolver = m,
 ): string => {
-  if (agentId === null) return "Custom crew member";
+  if (agentId === null) return resolve(msg("Custom crew member"));
   const row = rows.find((candidate) => candidate.personaId === agentId);
   return row?.displayName ?? agentId;
 };
@@ -106,13 +114,16 @@ export const newCrewProposalRow = (id: string): CrewProposalRow => ({
 });
 
 /** Incomplete rows stay in the draft, but never authorize a preview or a launch. */
-export const crewProposalRoster = (rows: ReadonlyArray<CrewProposalRow>) => {
+export const crewProposalRoster = (
+  rows: ReadonlyArray<CrewProposalRow>,
+  resolve: MessageResolver = m,
+) => {
   const errors = new Map<string, string>();
   const seats = rows.map((row) => {
     const result =
       row.original === null
-        ? addSeat([], row.value)
-        : saveSeat([row.original], row.original.seat, row.value);
+        ? addSeat([], row.value, resolve)
+        : saveSeat([row.original], row.original.seat, row.value, resolve);
     if (result.error !== null) errors.set(row.id, result.error);
     return result.error === null
       ? result.seats[0]!
@@ -127,7 +138,10 @@ export const crewProposalRoster = (rows: ReadonlyArray<CrewProposalRow>) => {
       seats[i]!.seat.length > 0 &&
       seats.some((seat, j) => i !== j && seat.seat === seats[i]!.seat)
     )
-      errors.set(rows[i]!.id, `Seat ${seats[i]!.seat} already exists.`);
+      errors.set(
+        rows[i]!.id,
+        resolve(msg("Seat {seatName} already exists.", { seatName: seats[i]!.seat })),
+      );
   }
   return { seats, errors };
 };

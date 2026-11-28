@@ -12,6 +12,7 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import type { AuthMcpClientAccess, EnvironmentId } from "@t3tools/contracts";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useId, useState } from "react";
 
 import { Button } from "../../components/ui/button";
@@ -70,6 +71,8 @@ function OpenLinkRequestDialog(props: {
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const { item } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const listId = useId();
   const links = useManagedLinks();
   const machines = useLinkableMachines(props.environmentId, true);
@@ -88,7 +91,7 @@ function OpenLinkRequestDialog(props: {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ReadonlyArray<StepReport> | null>(null);
 
-  const { local, candidates } = linkCandidatesFor(links, props.environmentId);
+  const { local, candidates } = linkCandidatesFor(links, props.environmentId, messages);
   // A request that names no server is answered by picking one. That includes an address the
   // agent's server could not put a name to: the person may have added that server since.
   const picks = item.environmentId === undefined;
@@ -130,15 +133,18 @@ function OpenLinkRequestDialog(props: {
   const route =
     local === null || !needsMessaging
       ? null
-      : pairRouteOf({
-          local,
-          remote: selected.server,
-          check: checks[selected.environmentId] ?? null,
-          edits,
-          changing,
-          // A request makes this server's direction alone.
-          levels: { localLevel: level, remoteLevel: "off" },
-        });
+      : pairRouteOf(
+          {
+            local,
+            remote: selected.server,
+            check: checks[selected.environmentId] ?? null,
+            edits,
+            changing,
+            // A request makes this server's direction alone.
+            levels: { localLevel: level, remoteLevel: "off" },
+          },
+          messages,
+        );
   // Setting up messaging issues a credential on this server too, which answering alone does not.
   const cannotPeer =
     local === null || selected === null
@@ -147,9 +153,15 @@ function OpenLinkRequestDialog(props: {
         // one direction must not touch; removing the pair on its row is the person's to choose.
         // A live link the agent can use as it is changes nothing, so it is still offered.
         selected.blocked === null && state !== "existing" && selected.clearLeftover !== null
-        ? `Only one of ${local.label} and ${selected.label} records the other, so they are half linked. Remove their link in Settings → Environments, then answer this request.`
+        ? gt(
+            "Only one of {local} and {other} records the other, so they are half linked. Remove their link in Settings → Environments, then answer this request.",
+            { local: local.label, other: selected.label },
+          )
         : needsMessaging && !links.servers.includes(props.environmentId)
-          ? `This app can't manage access on ${local.label}, so it can't set up messaging from here.`
+          ? gt(
+              "This app can't manage access on {server}, so it can't set up messaging from here.",
+              { server: local.label },
+            )
           : null;
   const turnsOn =
     local === null || selected === null || state === "existing"
@@ -164,7 +176,10 @@ function OpenLinkRequestDialog(props: {
   const missing = picks
     ? null
     : selected === null
-      ? `${linkRequestTargetName(item)} isn't in this app. Add it under Settings → Environments, then answer this request.`
+      ? gt(
+          "{server} isn't in this app. Add it under Settings → Environments, then answer this request.",
+          { server: linkRequestTargetName(item) },
+        )
       : selected.blocked;
 
   const close = () => props.onOpenChange(false);
@@ -242,13 +257,18 @@ function OpenLinkRequestDialog(props: {
     }
   };
 
-  const here = local?.label ?? "This server";
+  const here =
+    local?.label ??
+    gt("This server", { $context: "stands in for the name of the server the agent is on" });
   const title =
     selected !== null && state === "renew"
-      ? `Renew ${here}'s tools on ${selected.label}`
+      ? gt("Renew {server}''s tools on {other}", { server: here, other: selected.label })
       : picks
-        ? `Link ${here} with another server`
-        : `Link ${here} with ${selected?.label ?? linkRequestTargetName(item)}`;
+        ? gt("Link {server} with another server", { server: here })
+        : gt("Link {server} with {other}", {
+            server: here,
+            other: selected?.label ?? linkRequestTargetName(item),
+          });
 
   const routeBlock = (candidate: LinkCandidate & { readonly server: LinkSetupServer }) =>
     candidate.environmentId !== selected?.environmentId ||
@@ -268,9 +288,9 @@ function OpenLinkRequestDialog(props: {
   const lineOf = (candidate: LinkCandidate) =>
     candidate.blocked ??
     (candidate.support === "tools-only"
-      ? "T3 Code · tools only"
+      ? gt("{product} · tools only", { product: "T3 Code" })
       : candidate.messaging
-        ? `Already exchanges messages with ${here}`
+        ? gt("Already exchanges messages with {server}", { server: here })
         : candidate.environmentId === selected?.environmentId
           ? (route?.line ?? null)
           : null);
@@ -282,7 +302,11 @@ function OpenLinkRequestDialog(props: {
         disabled={busy}
         onClick={() => setChanging((current) => !current)}
       >
-        {changing ? "Done" : "Change"}
+        {changing ? (
+          <T context="verb, closes the options for how messages travel">Done</T>
+        ) : (
+          <T context="verb, opens the options for how messages travel">Change</T>
+        )}
       </Button>
     ) : null;
 
@@ -299,12 +323,15 @@ function OpenLinkRequestDialog(props: {
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             {state === "renew" ? (
-              `${here}'s agents could use tools there until the link ran out.${
-                selected?.messaging === true ? " Messages still work." : ""
-              }`
+              `${gt("{server}''s agents could use tools there until the link ran out.", {
+                server: here,
+              })}${selected?.messaging === true ? ` ${gt("Messages still work.")}` : ""}`
             ) : (
               <LinkExplainer>
-                Their agents can message each other, and {here}'s agents can use tools there.
+                <T>
+                  Their agents can message each other, and <Var>{here}</Var>'s agents can use tools
+                  there.
+                </T>
               </LinkExplainer>
             )}
           </DialogDescription>
@@ -316,7 +343,7 @@ function OpenLinkRequestDialog(props: {
             ) : picks ? (
               <div className="space-y-1.5">
                 <span id={listId} className="sr-only">
-                  Server
+                  <T context="label for the list of servers to link with">Server</T>
                 </span>
                 <RadioGroup
                   aria-labelledby={listId}
@@ -378,7 +405,10 @@ function OpenLinkRequestDialog(props: {
                   })}
                 </RadioGroup>
                 <p className="text-xs text-muted-foreground">
-                  A server that isn't listed has to be added to this app first, under Environments.
+                  <T>
+                    A server that isn't listed has to be added to this app first, under
+                    Environments.
+                  </T>
                 </p>
               </div>
             ) : selected !== null && state !== "existing" && lineOf(selected) !== null ? (
@@ -402,16 +432,37 @@ function OpenLinkRequestDialog(props: {
             {selected === null || selected.blocked !== null || local === null ? null : state ===
               "existing" ? (
               <p className="text-sm text-muted-foreground">
-                <span className="font-medium text-foreground">
-                  {here}'s agents can already use tools on {selected.label}
-                </span>
-                {link === null ? "" : `, at ${toolsLevelLabel(link.access)}`}. The agent can use
-                that link as it is. To change the level, use the pair's row in Settings.
+                {link === null ? (
+                  <T>
+                    <span className="font-medium text-foreground">
+                      <Var>{here}</Var>'s agents can already use tools on{" "}
+                      <Var>{selected.label}</Var>
+                    </span>
+                    . The agent can use that link as it is. To change the level, use the pair's row
+                    in Settings.
+                  </T>
+                ) : (
+                  <T>
+                    <span className="font-medium text-foreground">
+                      <Var>{here}</Var>'s agents can already use tools on{" "}
+                      <Var>{selected.label}</Var>
+                    </span>
+                    , at <Var>{toolsLevelLabel(link.access, messages)}</Var>. The agent can use that
+                    link as it is. To change the level, use the pair's row in Settings.
+                  </T>
+                )}
               </p>
             ) : (
               <div className="space-y-1.5">
-                <p className="text-xs font-medium text-foreground">Tools</p>
-                <ToolsDirection label={`${here}'s agents on ${selected.label}`}>
+                <p className="text-xs font-medium text-foreground">
+                  <T context="heading over what each server's agents may do on the other">Tools</T>
+                </p>
+                <ToolsDirection
+                  label={gt("{holder}''s agents on {other}", {
+                    holder: here,
+                    other: selected.label,
+                  })}
+                >
                   <ToolsLevelPicker
                     value={level}
                     holder={here}
@@ -424,18 +475,24 @@ function OpenLinkRequestDialog(props: {
                   />
                 </ToolsDirection>
                 <ToolsDirection
-                  label={`${selected.label}'s agents on ${here}`}
-                  fixed={`${
-                    selected.remoteLevel === null ? "Off" : toolsLevelLabel(selected.remoteLevel)
-                  } · change it in Settings`}
+                  label={gt("{holder}''s agents on {other}", {
+                    holder: selected.label,
+                    other: here,
+                  })}
+                  fixed={gt("{level} · change it in Settings", {
+                    level: toolsLevelLabel(selected.remoteLevel ?? "off", messages),
+                  })}
                 />
               </div>
             )}
 
             {turnsOn.length > 0 ? (
               <p className="text-xs text-muted-foreground">
-                Turns on Linked environments on{" "}
-                {turnsOn.map((server) => server.label).join(" and ")}.
+                {gt("Turns on Linked environments on {servers}.", {
+                  servers: turnsOn
+                    .map((server) => server.label)
+                    .reduce((list, last) => gt("{list} and {last}", { list, last })),
+                })}
               </p>
             ) : null}
             {cannotPeer !== null ? <p className="text-xs text-destructive">{cannotPeer}</p> : null}
@@ -449,17 +506,19 @@ function OpenLinkRequestDialog(props: {
         </DialogPanel>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={close}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           {missing !== null ? null : (
             <Button disabled={!ready || busy} onClick={() => void submit()}>
-              {busy
-                ? "Linking…"
-                : state === "existing"
-                  ? "Use this link"
-                  : state === "renew"
-                    ? "Renew"
-                    : "Link"}
+              {busy ? (
+                <T>Linking…</T>
+              ) : state === "existing" ? (
+                <T>Use this link</T>
+              ) : state === "renew" ? (
+                <T context="verb, renews this server's tools on the other server">Renew</T>
+              ) : (
+                <T context="verb, links this server with the chosen one">Link</T>
+              )}
             </Button>
           )}
         </DialogFooter>

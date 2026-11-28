@@ -7,6 +7,7 @@ import {
   CircleXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { Badge } from "../../components/ui/badge";
@@ -49,6 +50,7 @@ import {
  * the others that are decided go to the Answered shelf.
  */
 export function useWorktreeCleanupInbox() {
+  const gt = useGT();
   const openSources = useAtomValue(openWorktreeCleanupSourcesAtom);
   const decidedSources = useAtomValue(decidedWorktreeCleanupSourcesAtom);
   const open = mergeWorktreeCleanupSources(openSources);
@@ -85,7 +87,7 @@ export function useWorktreeCleanupInbox() {
     } catch {
       setErrors((current) => ({
         ...current,
-        [key]: current[key] ?? "The inbox could not be refreshed. The list may be stale.",
+        [key]: current[key] ?? gt("The inbox could not be refreshed. The list may be stale."),
       }));
     }
     setPendingKey(null);
@@ -101,7 +103,9 @@ export function useWorktreeCleanupInbox() {
   };
 }
 
-const unavailable = "This environment is unavailable, or only an Owner of this server can answer.";
+const unavailable = msg(
+  "This environment is unavailable, or only an Owner of this server can answer.",
+);
 
 function ItemHeader({
   item,
@@ -110,6 +114,7 @@ function ItemHeader({
   readonly item: ScopedWorktreeCleanup;
   readonly showEnvironment: boolean;
 }) {
+  const gt = useGT();
   const projectOf = useLogicalProjects();
   const needsAttention = cleanupNeedsAttention(item.entries);
   const since = item.status === "open" ? item.filedAt : item.decidedAt;
@@ -118,7 +123,11 @@ function ItemHeader({
     <summary className="flex cursor-pointer list-none items-start gap-3 px-1 py-4 outline-hidden marker:hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4 [&::-webkit-details-marker]:hidden">
       {item.status === "open" ? (
         <Badge className="mt-0.5" variant="secondary">
-          <span className="uppercase tracking-wide">FYI</span>
+          <span className="uppercase tracking-wide">
+            <T context="badge on an Inbox item that needs no answer, short for 'for your information'">
+              FYI
+            </T>
+          </span>
         </Badge>
       ) : needsAttention ? (
         <TriangleAlertIcon aria-hidden className="mt-1 size-4 shrink-0 text-warning" />
@@ -136,8 +145,13 @@ function ItemHeader({
             <>
               <span aria-hidden>·</span>
               <span className="truncate">
-                {showEnvironment ? item.environmentLabel : ""}
-                {item.connected ? "" : showEnvironment ? " (offline)" : "offline"}
+                {showEnvironment
+                  ? item.connected
+                    ? item.environmentLabel
+                    : gt("{environment} (offline)", { environment: item.environmentLabel })
+                  : item.connected
+                    ? ""
+                    : gt("offline", { $context: "the item's environment is not connected" })}
               </span>
             </>
           ) : null}
@@ -145,7 +159,12 @@ function ItemHeader({
             <>
               <span aria-hidden>·</span>
               <span className="tabular-nums">
-                {item.status === "open" ? `open ${age}` : answeredAgeLabel(age)}
+                {item.status === "open"
+                  ? gt("open {age}", {
+                      age,
+                      $context: "how long an Inbox item has been open; age is like '5m'",
+                    })
+                  : answeredAgeLabel(age)}
               </span>
             </>
           ) : null}
@@ -229,7 +248,9 @@ function PendingRows({
           type="button"
           variant="ghost-muted"
         >
-          Show {hidden} more
+          <T>
+            Show <Var>{hidden}</Var> more
+          </T>
         </Button>
       ) : null}
     </>
@@ -247,6 +268,8 @@ function OpenBody({
   readonly error: string | undefined;
   readonly onAnswer: (item: ScopedWorktreeCleanup, removePaths: ReadonlyArray<string>) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const mayAnswer = useAtomValue(
     j5Environment.answerCrewWorktreeCleanup.permissionAtom(item.environmentId),
   );
@@ -257,7 +280,7 @@ function OpenBody({
   return (
     <div className="border-t border-border/50 px-1 pb-5 pt-4">
       <p className="mb-2.5 text-sm text-foreground/85">
-        Removing a worktree keeps its branch and discards its uncommitted changes.
+        <T>Removing a worktree keeps its branch and discards its uncommitted changes.</T>
       </p>
       <PendingRows
         disabled={hold}
@@ -275,11 +298,11 @@ function OpenBody({
           disabled={hold}
           onClick={() => onAnswer(item, [])}
           size="sm"
-          title={canAnswer ? undefined : unavailable}
+          title={canAnswer ? undefined : messages(unavailable)}
           type="button"
           variant="outline"
         >
-          Keep all
+          <T>Keep all</T>
         </Button>
         <div className="flex gap-2">
           <Button
@@ -289,7 +312,7 @@ function OpenBody({
             type="button"
             variant="outline"
           >
-            Select all
+            <T>Select all</T>
           </Button>
           <Button
             disabled={hold || buttons.removeDisabled}
@@ -298,7 +321,7 @@ function OpenBody({
             type="button"
             variant="destructive"
           >
-            {pending ? "Removing…" : buttons.removeLabel}
+            {pending ? gt("Removing…") : buttons.removeLabel}
           </Button>
         </div>
       </div>
@@ -382,9 +405,10 @@ export function CrewWorktreeCleanupSection({
   readonly onAnswer: (item: ScopedWorktreeCleanup, removePaths: ReadonlyArray<string>) => void;
   readonly showEnvironment: boolean;
 }) {
+  const gt = useGT();
   if (items.length === 0) return null;
   return (
-    <ol aria-label="Worktree cleanup" className="divide-y divide-border/70">
+    <ol aria-label={gt("Worktree cleanup")} className="divide-y divide-border/70">
       {items.map((item) => {
         const key = worktreeCleanupKey(item);
         return (

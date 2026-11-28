@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/j5/user-message";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
 import {
   BellIcon,
   BotIcon,
@@ -212,11 +213,12 @@ export function J5SenderLine({
   readonly threadRef: ScopedThreadRef | null;
   readonly participantLabels: ReadonlyMap<string, string>;
 }) {
+  const gt = useGT();
   const j5 = presentation.j5;
   if (j5?.group === "person" && j5.viaInbox) {
     return (
       <p className="me-1 text-2xs text-muted-foreground/70" data-j5-message-author="inbox">
-        You · via Inbox
+        <T>You · via Inbox</T>
       </p>
     );
   }
@@ -231,14 +233,18 @@ export function J5SenderLine({
           size="xs"
         />
         <span className="font-medium text-foreground">{presentation.authorName}</span>
-        <span>· via Inbox</span>
+        <span>
+          <T context="follows the name of the person who answered through the Inbox">· via Inbox</T>
+        </span>
       </p>
     );
   }
   if (j5?.group !== "participant") {
     return <SharedMessageAuthorLine threadRef={threadRef} message={message} />;
   }
-  const name = presentation.authorName ?? "Agent";
+  const name =
+    presentation.authorName ??
+    gt("Agent", { $context: "author of a message from an unnamed agent" });
   return (
     <p
       className="flex min-w-0 max-w-[80%] items-center gap-1.5 text-xs text-muted-foreground"
@@ -251,31 +257,39 @@ export function J5SenderLine({
         <Link
           className="truncate font-medium text-foreground hover:underline"
           params={buildThreadRouteParams(presentation.senderThreadRef)}
-          title="Open the sender's thread"
+          title={gt("Open the sender's thread")}
           to="/$environmentId/$threadId"
         >
           {name}
         </Link>
       )}
-      {j5.tag === "brief" ? <span className="shrink-0">· brief</span> : null}
+      {j5.tag === "brief" ? (
+        <span className="shrink-0">
+          <T context="follows the agent's name; marks the message as the brief it was spawned with">
+            · brief
+          </T>
+        </span>
+      ) : null}
       {j5.tag === "automation" ? (
         <Badge variant="outline" size="sm">
-          Automation
+          <T context="badge, the message came from a scheduled automation">Automation</T>
         </Badge>
       ) : null}
       {j5.tag === "outside-agent" ? (
         <Badge variant="outline" size="sm">
-          Outside agent
+          <T context="badge, the sender is an agent signed in from outside the app">
+            Outside agent
+          </T>
         </Badge>
       ) : null}
       {j5.badge === "expects-reply" ? (
         <Badge variant="warning" size="sm">
-          Expects reply
+          <T context="badge, the sending agent expects a reply">Expects reply</T>
         </Badge>
       ) : null}
       {j5.badge === "replied" ? (
         <Badge variant="success" size="sm">
-          Replied
+          <T context="badge, the message has been replied to">Replied</T>
         </Badge>
       ) : null}
     </p>

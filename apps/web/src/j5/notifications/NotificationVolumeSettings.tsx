@@ -1,3 +1,4 @@
+import { useGT } from "gt-react";
 import { useState, useSyncExternalStore, type CSSProperties } from "react";
 
 import { SettingResetButton, SettingsRow } from "../../components/settings/settingsLayout";
@@ -9,6 +10,7 @@ import {
 } from "./notificationVolume";
 
 export function NotificationVolumeSettings() {
+  const gt = useGT();
   const searchableSetting = useSearchableSetting();
   const volume = useSyncExternalStore(subscribeNotificationVolume, getNotificationVolume, () => 1);
   const [error, setError] = useState<string | null>(null);
@@ -23,18 +25,20 @@ export function NotificationVolumeSettings() {
       setNotificationVolume(next);
       setError(null);
     } catch {
-      setError("Could not save notification volume. Allow local storage and try again.");
+      setError(gt("Could not save notification volume. Allow local storage and try again."));
     }
   };
   return (
     <SettingsRow
       {...searchableSetting("notification-volume")}
-      description="Volume for completion, input and approval sounds, including previews. Saved only on this device. Set to 0% to mute."
+      description={gt(
+        "Volume for completion, input and approval sounds, including previews. Saved only on this device. Set to 0% to mute.",
+      )}
       status={error ? <span role="alert">{error}</span> : undefined}
       resetAction={
         volume !== 1 ? (
           <SettingResetButton
-            ariaLabel="Reset notification volume to default"
+            ariaLabel={gt("Reset notification volume to default")}
             onClick={() => save(1)}
           />
         ) : null
@@ -48,7 +52,7 @@ export function NotificationVolumeSettings() {
             {percent}%
           </output>
           <input
-            aria-label="Notification volume"
+            aria-label={gt("Notification volume")}
             className="settings-slider min-w-0 flex-1"
             id="notification-volume-slider"
             max={100}

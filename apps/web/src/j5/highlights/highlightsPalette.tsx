@@ -1,4 +1,5 @@
 import { useLocation } from "@tanstack/react-router";
+import { useGT } from "gt-react";
 import { GiftIcon } from "lucide-react";
 import { useEffect } from "react";
 
@@ -13,17 +14,27 @@ import {
 import { useSidebar } from "../../components/ui/sidebar";
 import { openHighlights, useHighlightsPopover } from "./highlightsPopover";
 
-const WHATS_NEW_ITEM: CommandPaletteActionItem = {
-  kind: "action",
-  value: "action:j5-whats-new",
-  searchTerms: ["what's new", "whats new", "highlights", "new features", "release", "changelog"],
-  title: "What's new",
-  icon: <GiftIcon className={ITEM_ICON_CLASS} />,
-  run: async () => openHighlights("all"),
-};
-
 /** The palette's "What's new": every highlight in the sidebar's popover, nothing to dismiss. */
-export const HIGHLIGHTS_PALETTE_ITEMS: ReadonlyArray<CommandPaletteActionItem> = [WHATS_NEW_ITEM];
+export function useHighlightsPaletteItems(): ReadonlyArray<CommandPaletteActionItem> {
+  const gt = useGT();
+  return [
+    {
+      kind: "action",
+      value: "action:j5-whats-new",
+      searchTerms: [
+        "what's new",
+        "whats new",
+        "highlights",
+        "new features",
+        "release",
+        "changelog",
+      ],
+      title: gt("What's new"),
+      icon: <GiftIcon className={ITEM_ICON_CLASS} />,
+      run: async () => openHighlights("all"),
+    },
+  ];
+}
 
 /**
  * The list opens from the sidebar's utility row, which a utility page replaces with Back and a

@@ -6,6 +6,7 @@ import {
   type PeeringReach,
 } from "@t3tools/client-runtime/j5/peering";
 import * as Schema from "effect/Schema";
+import { T, useGT, Var } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "../../components/ui/alert";
@@ -86,6 +87,7 @@ export function PeerEditDialog({
   /** A side now reaches the other at a new address; what else was made at the old one follows. */
   readonly onOriginChanged?: (side: PeerPairSide, origin: string) => void;
 }) {
+  const gt = useGT();
   const sides = editableSides(pair);
   const other = (side: PeerPairSide) =>
     pair.sides[0].environmentId === side.environmentId ? pair.sides[1] : pair.sides[0];
@@ -156,7 +158,10 @@ export function PeerEditDialog({
     const steps: Array<StepReport> = [];
     // Each side is its own server's change, so one that is refused never keeps the other from being tried.
     for (const side of changed) {
-      const title = `Change the address ${side.label} reaches ${other(side).label} at`;
+      const title = gt("Change the address {server} reaches {other} at", {
+        server: side.label,
+        other: other(side).label,
+      });
       const origin = cleanOrigin(valueOf(side));
       try {
         await changePeerOrigin(side.environmentId, other(side).environmentId, origin);
@@ -186,25 +191,40 @@ export function PeerEditDialog({
     >
       <DialogPopup className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Edit address</DialogTitle>
+          <DialogTitle>
+            <T>Edit address</T>
+          </DialogTitle>
           <DialogDescription>
-            Change the address each server reaches the other at. Messages waiting and open Exchanges
-            carry on. A direction that has tools is linked again at the new address, which starts
-            its 30 days again; one that has run out is left for you to renew. To change how messages
-            travel, remove the link and link the servers again.
+            <T>
+              Change the address each server reaches the other at. Messages waiting and open
+              Exchanges carry on. A direction that has tools is linked again at the new address,
+              which starts its 30 days again; one that has run out is left for you to renew. To
+              change how messages travel, remove the link and link the servers again.
+            </T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <FixedServer title="Server" label={pair.sides[0].label} />
-              <FixedServer title="Linked with" label={pair.sides[1].label} />
+              <FixedServer
+                title={gt("Server", { $context: "label for the first server of a linked pair" })}
+                label={pair.sides[0].label}
+              />
+              <FixedServer
+                title={gt("Linked with", {
+                  $context: "label for the second server of a linked pair",
+                })}
+                label={pair.sides[1].label}
+              />
             </div>
 
             {reaches === null ? (
               <Alert>
                 <AlertTitle>
-                  Checking how {pair.sides[0].label} and {pair.sides[1].label} reach each other…
+                  <T>
+                    Checking how <Var>{pair.sides[0].label}</Var> and{" "}
+                    <Var>{pair.sides[1].label}</Var> reach each other…
+                  </T>
                 </AlertTitle>
               </Alert>
             ) : (
@@ -228,7 +248,9 @@ export function PeerEditDialog({
             )}
 
             <Alert variant="info">
-              <AlertTitle>How messages travel</AlertTitle>
+              <AlertTitle>
+                <T>How messages travel</T>
+              </AlertTitle>
               <AlertDescription>
                 <ul className="space-y-1 text-foreground">
                   {peeringLines(choiceOf(pair, origins), pair.sides[0], pair.sides[1]).map(
@@ -246,7 +268,10 @@ export function PeerEditDialog({
                 return (
                   <div key={side.environmentId} className="flex flex-col gap-1.5">
                     <OriginField
-                      title={`${side.label} reaches ${other(side).label} at`}
+                      title={gt("{server} reaches {other} at", {
+                        server: side.label,
+                        other: other(side).label,
+                      })}
                       value={value}
                       onChange={(next) =>
                         setEdits((current) => new Map(current).set(side.environmentId, next))
@@ -255,7 +280,9 @@ export function PeerEditDialog({
                     />
                     {cleanOrigin(value) !== side.record.origin ? (
                       <span className="text-xs text-muted-foreground">
-                        Was {side.record.origin}.
+                        <T>
+                          Was <Var>{side.record.origin}</Var>.
+                        </T>
                       </span>
                     ) : null}
                   </div>
@@ -273,13 +300,13 @@ export function PeerEditDialog({
             rel="noreferrer"
             className="mr-auto self-center text-xs text-primary hover:underline"
           >
-            How does this work?
+            <T>How does this work?</T>
           </a>
           <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           <Button disabled={!ready} onClick={() => void save()}>
-            {busy ? "Saving…" : "Save"}
+            {busy ? <T>Saving…</T> : <T>Save</T>}
           </Button>
         </DialogFooter>
       </DialogPopup>

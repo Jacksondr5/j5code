@@ -3,6 +3,7 @@ import type { FleetDerivedFacts } from "@t3tools/client-runtime/j5/fleetFacts";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import type { FleetAgent, FleetAgentFacts, FleetRuntimeFact } from "@t3tools/contracts/j5";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useId, useState, type ReactNode } from "react";
 
 import { Button } from "../../components/ui/button";
@@ -28,8 +29,9 @@ import {
   fleetProblemLabel,
 } from "./fleetPresentation";
 
-const incompleteDeliveryReason =
-  "Delivery problems may be missing because an environment is unavailable or does not provide complete delivery facts.";
+const incompleteDeliveryReason = msg(
+  "Delivery problems may be missing because an environment is unavailable or does not provide complete delivery facts.",
+);
 
 function FleetFactHint({
   reason,
@@ -62,11 +64,12 @@ function FleetTimeLabel({
   now,
 }: TimedLabelProps & { readonly now?: number }) {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const absolute = fleetTime(at, undefined, timestampFormat);
+  const messages = useMessages();
+  const absolute = fleetTime(at, undefined, timestampFormat, messages);
   return (
     <FleetFactHint reason={at == null ? undefined : absolute}>
       <time dateTime={at ?? undefined}>
-        {label?.(now, timestampFormat) ?? fleetAgo(at, now, timestampFormat)}
+        {label?.(now, timestampFormat) ?? fleetAgo(at, now, timestampFormat, messages)}
       </time>
       {showAbsolute && now !== undefined && at != null ? ` (${absolute})` : null}
     </FleetFactHint>
@@ -91,12 +94,14 @@ function FleetRuntimeLabel({
   readonly live: boolean;
   readonly showAbsolute?: boolean | undefined;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   if (
     runtime.state !== "known" ||
     runtime.settled ||
     (runtime.status !== "idle" && runtime.status !== "waiting-to-start")
   ) {
-    return <>{fleetStatusLabel(runtime)}</>;
+    return <>{fleetStatusLabel(runtime, undefined, undefined, messages)}</>;
   }
   return (
     <FleetTimestamp
@@ -105,8 +110,15 @@ function FleetRuntimeLabel({
       showAbsolute={showAbsolute}
       label={(now, timestampFormat) =>
         runtime.status === "waiting-to-start" && runtime.since !== null
-          ? `Waiting to start · ${now === undefined ? `since ${fleetTime(runtime.since, undefined, timestampFormat)}` : `${fleetMinutes(runtime.since, now)}m`}`
-          : fleetStatusLabel(runtime, now, timestampFormat)
+          ? now === undefined
+            ? gt("Waiting to start · since {time}", {
+                time: fleetTime(runtime.since, undefined, timestampFormat, messages),
+              })
+            : gt("Waiting to start · {minutes}m", {
+                minutes: fleetMinutes(runtime.since, now),
+                $context: "minutes abbreviated as m",
+              })
+          : fleetStatusLabel(runtime, now, timestampFormat, messages)
       }
     />
   );
@@ -115,13 +127,13 @@ function FleetRuntimeLabel({
 export function FleetSourceReadout() {
   const sources = useAtomValue(fleetSourcesAtom);
   const live = useAtomValue(fleetEnvironmentLivenessAtom);
+  const gt = useGT();
   return (
     <div className="my-3 space-y-1 text-xs text-muted-foreground">
-      {sources.sources.map((source) => (
-        <p key={source.environmentId}>
-          {source.environmentLabel} · ledger read{" "}
-          {source.data?.asOf === undefined ? (
-            <FleetFactHint reason="This environment does not report its Fleet read time.">
+      {sources.sources.map((source) => {
+        const readTime =
+          source.data?.asOf === undefined ? (
+            <FleetFactHint reason={gt("This environment does not report its Fleet read time.")}>
               ?
             </FleetFactHint>
           ) : (
@@ -130,12 +142,23 @@ export function FleetSourceReadout() {
               live={live.get(source.environmentId) === true}
               showAbsolute
             />
-          )}
-          {live.get(source.environmentId) === true
-            ? " · runtime live"
-            : " · stale, current facts unavailable"}
-        </p>
-      ))}
+          );
+        return (
+          <p key={source.environmentId}>
+            {live.get(source.environmentId) === true ? (
+              <T>
+                <Var>{source.environmentLabel}</Var> · ledger read <Var>{readTime}</Var> · runtime
+                live
+              </T>
+            ) : (
+              <T>
+                <Var>{source.environmentLabel}</Var> · ledger read <Var>{readTime}</Var> · stale,
+                current facts unavailable
+              </T>
+            )}
+          </p>
+        );
+      })}
     </div>
   );
 }
@@ -156,6 +179,7 @@ function AskDetails({
   readonly now?: number | undefined;
 }) {
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
+  const messages = useMessages();
   return (
     <div className="space-y-2">
       {(
@@ -166,27 +190,54 @@ function AskDetails({
       ).map(([label, entries]) => (
         <div key={label}>
           <p>
-            {label} {entries.length}
+            {label === "Owes" ? (
+              <T>
+                Owes <Var>{entries.length}</Var>
+              </T>
+            ) : (
+              <T>
+                Awaiting <Var>{entries.length}</Var>
+              </T>
+            )}
           </p>
-          {entries.map((ask) => (
-            <p key={ask.exchangeId}>
-              <span>
-                {ask.counterpartyName ?? ask.counterpartyId}
-                {ask.counterpartyName === null ? " (name unavailable)" : ""}
-              </span>
-              {` · ${ask.intent} · `}
-              {!live
-                ? `${asOf === undefined ? "age ?" : `${fleetMinutes(ask.openedAt, Date.parse(asOf))}m at last read`} · `
-                : null}
-              opened{" "}
-              {plain ? (
-                fleetAgo(ask.openedAt, now, timestampFormat)
-              ) : (
-                <FleetTimestamp at={ask.openedAt} live={live} showAbsolute={showAbsolute} />
-              )}
-              {!live ? " (stale)" : null}
-            </p>
-          ))}
+          {entries.map((ask) => {
+            const opened = plain ? (
+              fleetAgo(ask.openedAt, now, timestampFormat, messages)
+            ) : (
+              <FleetTimestamp at={ask.openedAt} live={live} showAbsolute={showAbsolute} />
+            );
+            return (
+              <p key={ask.exchangeId}>
+                <span>
+                  {ask.counterpartyName === null ? (
+                    <T>
+                      <Var>{ask.counterpartyId}</Var> (name unavailable)
+                    </T>
+                  ) : (
+                    ask.counterpartyName
+                  )}
+                </span>
+                {live ? (
+                  <T>
+                    {" "}
+                    · <Var>{ask.intent}</Var> · opened <Var>{opened}</Var>
+                  </T>
+                ) : asOf === undefined ? (
+                  <T>
+                    {" "}
+                    · <Var>{ask.intent}</Var> · age ? · opened <Var>{opened}</Var> (stale)
+                  </T>
+                ) : (
+                  <T>
+                    {" "}
+                    · <Var>{ask.intent}</Var> ·{" "}
+                    <Var>{fleetMinutes(ask.openedAt, Date.parse(asOf))}</Var>
+                    m at last read · opened <Var>{opened}</Var> (stale)
+                  </T>
+                )}
+              </p>
+            );
+          })}
         </div>
       ))}
     </div>
@@ -203,7 +254,9 @@ function FleetAskTooltipContent({ now, ...props }: AskTooltipProps & { readonly 
   return (
     <Tooltip>
       <TooltipTrigger render={<span className="text-right text-xs tabular-nums" />}>
-        Owes {props.asks.owed.length} · Awaiting {props.asks.awaited.length}
+        <T>
+          Owes <Var>{props.asks.owed.length}</Var> · Awaiting <Var>{props.asks.awaited.length}</Var>
+        </T>
       </TooltipTrigger>
       <TooltipPopup>
         <AskDetails {...props} plain now={now} />
@@ -232,17 +285,18 @@ export function FleetFactDetails({
 }) {
   const [open, setOpen] = useState(false);
   const contentId = useId();
+  const gt = useGT();
   return (
     <div className="px-3 pb-2 text-xs">
       <Button
-        aria-label={`Facts for ${title}`}
+        aria-label={gt("Facts for {title}", { title })}
         aria-expanded={open}
         aria-controls={contentId}
         onClick={() => setOpen((expanded) => !expanded)}
         variant="ghost"
         size="xs"
       >
-        Facts
+        <T context="button that shows an agent's measured details in the Fleet roster">Facts</T>
       </Button>
       <div id={contentId} hidden={!open}>
         {open ? <FleetFactDetailContent environmentId={environmentId} agent={agent} /> : null}
@@ -264,61 +318,85 @@ function FleetFactDetailContent({
   const asOf = useAtomValue(fleetReadTimeAtom(environmentId));
   const runtime = facts?.runtime;
   const activity = facts?.lastActivity;
+  const gt = useGT();
+  const messages = useMessages();
+  const status =
+    runtime === undefined ? (
+      gt("The live Fleet read has not provided this fact.")
+    ) : runtime.state === "unknown" ? (
+      runtime.reason
+    ) : (
+      <FleetRuntimeLabel runtime={runtime} live={live} showAbsolute />
+    );
+  const environmentRead =
+    asOf === undefined ? (
+      gt("This environment does not report its Fleet read time.")
+    ) : (
+      <FleetTimestamp at={asOf} live={live} showAbsolute />
+    );
+  const provenance =
+    agent.outsideSpawner !== undefined
+      ? gt("Spawned by {name}", {
+          name: agent.outsideSpawner.name ?? agent.outsideSpawner.participantId,
+        })
+      : agent.origin === "unknown"
+        ? gt("This environment has no recorded provenance for this agent.")
+        : agent.origin === "agent"
+          ? gt("Spawned by an agent.")
+          : gt("Unrecorded.", { $context: "Fleet agent provenance that was never recorded" });
+  const lastActivity =
+    activity === undefined ? (
+      gt("The live Fleet read has not provided this fact.")
+    ) : activity.state === "unknown" ? (
+      activity.reason
+    ) : (
+      <FleetTimestamp
+        at={activity.at}
+        live={live}
+        showAbsolute
+        label={(now, timestampFormat) =>
+          `${activity.label} ${fleetAgo(activity.at, now, timestampFormat, messages)}`
+        }
+      />
+    );
   return (
     <div className="mt-2 space-y-2">
-      {!live ? <p>Showing the last measured facts; this environment is unavailable.</p> : null}
+      {!live ? (
+        <p>
+          <T>Showing the last measured facts; this environment is unavailable.</T>
+        </p>
+      ) : null}
       <p>
-        Status:{" "}
-        {runtime === undefined ? (
-          "The live Fleet read has not provided this fact."
-        ) : runtime.state === "unknown" ? (
-          runtime.reason
-        ) : (
-          <FleetRuntimeLabel runtime={runtime} live={live} showAbsolute />
-        )}
+        <T>
+          Status: <Var>{status}</Var>
+        </T>
       </p>
       <p>
-        Environment read:{" "}
-        {asOf === undefined ? (
-          "This environment does not report its Fleet read time."
-        ) : (
-          <FleetTimestamp at={asOf} live={live} showAbsolute />
-        )}
+        <T>
+          Environment read: <Var>{environmentRead}</Var>
+        </T>
       </p>
       <p>
-        Provenance:{" "}
-        {agent.outsideSpawner !== undefined
-          ? `Spawned by ${agent.outsideSpawner.name ?? agent.outsideSpawner.participantId}`
-          : agent.origin === "unknown"
-            ? "This environment has no recorded provenance for this agent."
-            : agent.origin === "agent"
-              ? "Spawned by an agent."
-              : "Unrecorded."}
+        <T>
+          Provenance: <Var>{provenance}</Var>
+        </T>
       </p>
       {facts?.asks === undefined ? (
-        <p>This environment does not provide owed and awaited Exchange details.</p>
+        <p>
+          <T>This environment does not provide owed and awaited Exchange details.</T>
+        </p>
       ) : (
         <AskDetails asks={facts.asks} live={live} asOf={asOf} showAbsolute />
       )}
       <p>
-        Last activity:{" "}
-        {activity === undefined ? (
-          "The live Fleet read has not provided this fact."
-        ) : activity.state === "unknown" ? (
-          activity.reason
-        ) : (
-          <FleetTimestamp
-            at={activity.at}
-            live={live}
-            showAbsolute
-            label={(now, timestampFormat) =>
-              `${activity.label} ${fleetAgo(activity.at, now, timestampFormat)}`
-            }
-          />
-        )}
+        <T>
+          Last activity: <Var>{lastActivity}</Var>
+        </T>
       </p>
       <div>
-        <p>Problems</p>
+        <p>
+          <T context="heading for an agent's measured problems in the Fleet roster">Problems</T>
+        </p>
         {facts?.problems.map((problem) => (
           <p
             key={
@@ -331,23 +409,29 @@ function FleetFactDetailContent({
               at={problem.at}
               live={live}
               showAbsolute
-              label={(now, timestampFormat) => fleetProblemLabel(problem, now, timestampFormat)}
+              label={(now, timestampFormat) =>
+                fleetProblemLabel(problem, now, timestampFormat, messages)
+              }
             />
           </p>
         ))}
         {facts?.asks === undefined ? (
-          <p>This environment does not provide delivery problems.</p>
+          <p>
+            <T>This environment does not provide delivery problems.</T>
+          </p>
         ) : facts.problemsIncomplete ? (
-          <p>{incompleteDeliveryReason}</p>
+          <p>{messages(incompleteDeliveryReason)}</p>
         ) : null}
         {runtime?.state !== "known" ? (
-          <p>{runtime?.reason ?? "Runtime facts are unavailable."}</p>
+          <p>{runtime?.reason ?? gt("Runtime facts are unavailable.")}</p>
         ) : null}
         {runtime?.state === "known" &&
         facts?.asks !== undefined &&
         !facts.problemsIncomplete &&
         facts.problems.length === 0 ? (
-          <p>No measured problems.</p>
+          <p>
+            <T>No measured problems.</T>
+          </p>
         ) : null}
       </div>
     </div>
@@ -370,7 +454,9 @@ export function FleetFactCells({
   const asOf = useAtomValue(fleetReadTimeAtom(environmentId));
   const runtime = facts?.runtime;
   const activity = facts?.lastActivity;
-  const unknownReason = "The live Fleet read has not provided this fact.";
+  const gt = useGT();
+  const messages = useMessages();
+  const unknownReason = gt("The live Fleet read has not provided this fact.");
   return (
     <>
       <FleetFactHint
@@ -384,18 +470,22 @@ export function FleetFactCells({
         }
       >
         {notStarted ? (
-          "Not started"
+          <T context="Crew seat status before its first assignment">Not started</T>
         ) : runtime === undefined ? (
           "?"
         ) : (
           <FleetRuntimeLabel runtime={runtime} live={live} />
         )}
-        {!live ? <span className="ms-1 text-muted-foreground">(stale)</span> : null}
+        {!live ? (
+          <span className="ms-1 text-muted-foreground">
+            <T>(stale)</T>
+          </span>
+        ) : null}
       </FleetFactHint>
       {facts?.asks === undefined ? (
         <FleetFactHint
           className="text-right text-xs text-muted-foreground"
-          reason="This environment does not provide owed and awaited Exchange details."
+          reason={gt("This environment does not provide owed and awaited Exchange details.")}
         >
           ?
         </FleetFactHint>
@@ -417,7 +507,7 @@ export function FleetFactCells({
             at={activity.at}
             live={live}
             label={(now, timestampFormat) =>
-              `${activity.label} ${fleetAgo(activity.at, now, timestampFormat)}`
+              `${activity.label} ${fleetAgo(activity.at, now, timestampFormat, messages)}`
             }
           />
         ) : (
@@ -438,6 +528,8 @@ function FleetProblems({
   readonly ledgerKnown: boolean;
   readonly live: boolean;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const runtimeKnown = facts?.runtime.state === "known";
   if (facts?.problems.length === 0 && !facts.problemsIncomplete && runtimeKnown && ledgerKnown)
     return null;
@@ -455,13 +547,18 @@ function FleetProblems({
           <FleetTimestamp
             at={problem.at}
             live={live}
-            label={(now, timestampFormat) => fleetProblemLabel(problem, now, timestampFormat)}
+            label={(now, timestampFormat) =>
+              fleetProblemLabel(problem, now, timestampFormat, messages)
+            }
           />
         </span>
       ))}
       {ledgerKnown && facts?.problemsIncomplete ? (
-        <FleetFactHint className="text-muted-foreground" reason={incompleteDeliveryReason}>
-          Delivery problems ?
+        <FleetFactHint
+          className="text-muted-foreground"
+          reason={messages(incompleteDeliveryReason)}
+        >
+          <T>Delivery problems ?</T>
         </FleetFactHint>
       ) : null}
       {!ledgerKnown || !runtimeKnown ? (
@@ -469,13 +566,13 @@ function FleetProblems({
           className="text-muted-foreground"
           reason={
             !ledgerKnown
-              ? "This environment does not provide delivery problems."
+              ? gt("This environment does not provide delivery problems.")
               : facts?.runtime.state === "unknown"
                 ? facts.runtime.reason
-                : "Runtime facts are unavailable."
+                : gt("Runtime facts are unavailable.")
           }
         >
-          Problems ?
+          <T>Problems ?</T>
         </FleetFactHint>
       ) : null}
     </span>
@@ -491,10 +588,12 @@ export function FleetCrewSummary({
 }) {
   const facts = useAtomValue(fleetFactsAtom);
   const live = useAtomValue(fleetLiveRowsAtom);
+  const messages = useMessages();
   const summary = fleetCrewSummary(
     agents.map((agent) => fleetAgentKey(environmentId, agent.participantId)),
     facts,
     live,
+    messages,
   );
   return summary === "" ? null : <> · {summary}</>;
 }

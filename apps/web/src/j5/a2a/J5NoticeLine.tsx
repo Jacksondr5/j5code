@@ -1,5 +1,6 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { useGT } from "gt-react";
 import { ChevronDownIcon, type LucideIcon } from "lucide-react";
 import { use, useState, type ReactNode } from "react";
 
@@ -124,11 +125,12 @@ export function J5NoticeActions({ children }: { readonly children: ReactNode }) 
 
 export function J5OpenThread({
   threadRef,
-  label = "Open thread",
+  label,
 }: {
   readonly threadRef: ScopedThreadRef;
   readonly label?: string;
 }) {
+  const gt = useGT();
   const navigate = useNavigate();
   return (
     <InlineButton
@@ -140,7 +142,7 @@ export function J5OpenThread({
       }
       tone="muted"
     >
-      {label}
+      {label ?? gt("Open thread")}
     </InlineButton>
   );
 }

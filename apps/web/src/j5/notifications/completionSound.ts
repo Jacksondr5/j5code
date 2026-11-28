@@ -1,3 +1,6 @@
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
+
 import { completionSoundStorage, type CompletionSound } from "./completionSoundStorage";
 
 export const COMPLETION_SOUND_MAX_BYTES = 5 * 1024 * 1024;
@@ -7,9 +10,9 @@ export async function validateCompletionSound(
   file: File,
   decode: (bytes: ArrayBuffer) => Promise<{ readonly duration: number }>,
 ): Promise<CompletionSound> {
-  if (!/\.mp3$/i.test(file.name)) throw new Error("Choose an MP3 file.");
+  if (!/\.mp3$/i.test(file.name)) throw new Error(m(msg("Choose an MP3 file.")));
   if (file.size === 0 || file.size > COMPLETION_SOUND_MAX_BYTES)
-    throw new Error("Choose a non-empty MP3 no larger than 5 MiB.");
+    throw new Error(m(msg("Choose a non-empty MP3 no larger than 5 MiB.")));
   const bytes = await file.arrayBuffer();
   const header = new Uint8Array(bytes);
   const id3 = header[0] === 0x49 && header[1] === 0x44 && header[2] === 0x33;
@@ -19,19 +22,19 @@ export async function validateCompletionSound(
     (header[1] & 0xe0) === 0xe0 &&
     (header[1] & 0x18) !== 0x08 &&
     (header[1] & 0x06) === 0x02;
-  if (!id3 && !frame) throw new Error("This file is not an MP3.");
+  if (!id3 && !frame) throw new Error(m(msg("This file is not an MP3.")));
   let decoded;
   try {
     decoded = await decode(bytes.slice(0));
   } catch {
-    throw new Error("This MP3 could not be decoded. Choose another file.");
+    throw new Error(m(msg("This MP3 could not be decoded. Choose another file.")));
   }
   if (
     !Number.isFinite(decoded.duration) ||
     decoded.duration <= 0 ||
     decoded.duration > COMPLETION_SOUND_MAX_SECONDS
   )
-    throw new Error("Choose an MP3 that is at most 30 seconds long.");
+    throw new Error(m(msg("Choose an MP3 that is at most 30 seconds long.")));
   return { name: file.name, bytes, duration: decoded.duration };
 }
 

@@ -1,4 +1,5 @@
 import { peerOriginWarning, type PeeringReach } from "@t3tools/client-runtime/j5/peering";
+import { T, useGT, Var } from "gt-react";
 
 import { Input } from "../../components/ui/input";
 
@@ -20,21 +21,30 @@ export function ReachLine({
   readonly to: { readonly label: string };
   readonly reach: PeeringReach;
 }) {
+  const gt = useGT();
   switch (reach.kind) {
     case "reached":
       return (
         <li>
           <span className="text-foreground">
-            ✓ {from.label} reaches {to.label}
+            <T>
+              ✓ <Var>{from.label}</Var> reaches <Var>{to.label}</Var>
+            </T>
           </span>
-          <span className="block text-xs">at {reach.origin}</span>
+          <span className="block text-xs">
+            <T>
+              at <Var>{reach.origin}</Var>
+            </T>
+          </span>
         </li>
       );
     case "failed":
       return (
         <li>
           <span className="text-foreground">
-            ✕ {from.label} can't reach {to.label}
+            <T>
+              ✕ <Var>{from.label}</Var> can't reach <Var>{to.label}</Var>
+            </T>
           </span>
           {reach.errors.map((error) => (
             <span key={error} className="block font-mono text-xs">
@@ -47,12 +57,17 @@ export function ReachLine({
       return (
         <li>
           <span className="text-foreground">
-            ? Couldn't test {from.label} reaching {to.label}
+            <T>
+              ? Couldn't test <Var>{from.label}</Var> reaching <Var>{to.label}</Var>
+            </T>
           </span>
           <span className="block text-xs">
             {reach.error === null
-              ? `${to.label} only knows loopback addresses for itself`
-              : `${to.label} could not list its addresses: ${reach.error}`}
+              ? gt("{server} only knows loopback addresses for itself", { server: to.label })
+              : gt("{server} could not list its addresses: {error}", {
+                  server: to.label,
+                  error: reach.error,
+                })}
           </span>
         </li>
       );
@@ -96,6 +111,7 @@ export function OriginField({
 }
 
 export function StepList({ steps }: { readonly steps: ReadonlyArray<StepReport> }) {
+  const gt = useGT();
   const failedAfterIssuing =
     steps.some((step) => step.status === "failed") &&
     steps.some((step) => step.status === "done" && step.title.startsWith("Issue"));
@@ -112,9 +128,11 @@ export function StepList({ steps }: { readonly steps: ReadonlyArray<StepReport> 
                   : "text-foreground"
             }
           >
-            {step.status === "done" ? "Done" : step.status === "failed" ? "Failed" : "Skipped"}
-            {": "}
-            {step.title}
+            {step.status === "done"
+              ? gt("Done: {step}", { step: step.title })
+              : step.status === "failed"
+                ? gt("Failed: {step}", { step: step.title })
+                : gt("Skipped: {step}", { step: step.title })}
           </span>
           {step.detail !== null ? (
             <span className="text-muted-foreground">{step.detail}</span>
@@ -123,9 +141,11 @@ export function StepList({ steps }: { readonly steps: ReadonlyArray<StepReport> 
       ))}
       {failedAfterIssuing ? (
         <li className="text-muted-foreground">
-          Nothing was undone. Messaging the two servers already had, if any, still works.
-          Credentials issued in this attempt stay listed under Sharing &amp; access on the server
-          that issued them until a later link replaces them, or you revoke them there.
+          <T>
+            Nothing was undone. Messaging the two servers already had, if any, still works.
+            Credentials issued in this attempt stay listed under Sharing &amp; access on the server
+            that issued them until a later link replaces them, or you revoke them there.
+          </T>
         </li>
       ) : null}
     </ol>
