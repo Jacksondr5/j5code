@@ -1677,7 +1677,7 @@ export const layer = Layer.effect(
         });
       if (input.seats.length !== 1)
         return yield* refuse(
-          "A seat on another machine is added on its own; add the others apart.",
+          "A seat on another machine is added on its own: request the others in separate calls.",
         );
       if (input.replacement !== undefined || (seat.steps?.length ?? 0) > 0)
         return yield* refuse(
