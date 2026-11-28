@@ -6,8 +6,9 @@ import {
   type ScopedHumanInboxItem,
   scopedInboxItemKey,
 } from "@t3tools/contracts/j5";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
-import { ALLOW_ONCE_LIFTS } from "./agentPersonas.ts";
 import type { J5ReadSource, J5ReadSources } from "./readSources.ts";
 
 export type PresentedHumanInboxItem = ScopedHumanInboxItem & {
@@ -59,10 +60,13 @@ export function mergeOpenInboxCounts(
  * What an inbox bell says: its badge, if any, and its spoken label. A count some server could not
  * refresh is marked: `3*` when it is a last-known count, `?` when nothing is known.
  */
-export function inboxBellPresentation(input: {
-  readonly count: number | null;
-  readonly incomplete: boolean;
-}): { readonly badge: string | null; readonly label: string } {
+export function inboxBellPresentation(
+  input: {
+    readonly count: number | null;
+    readonly incomplete: boolean;
+  },
+  resolve: MFunctionType = mFallback,
+): { readonly badge: string | null; readonly label: string } {
   const { count, incomplete } = input;
   const badge = incomplete
     ? count !== null && count > 0
@@ -71,7 +75,18 @@ export function inboxBellPresentation(input: {
     : count !== null && count > 0
       ? String(count)
       : null;
-  const label = `${count === null ? "Open inbox" : `Open inbox, ${incomplete ? "last known " : ""}${count} open`}${incomplete ? "; some environments could not be refreshed" : ""}`;
+  const label =
+    count === null
+      ? incomplete
+        ? resolve(msg("Open inbox; some environments could not be refreshed"))
+        : resolve(msg("Open inbox"))
+      : incomplete
+        ? resolve(
+            msg("Open inbox, last known {count} open; some environments could not be refreshed", {
+              count,
+            }),
+          )
+        : resolve(msg("Open inbox, {count} open", { count }));
   return { badge, label };
 }
 
@@ -204,9 +219,12 @@ export function closedInboxAnswerKeys(input: {
 export function answeredByLine(
   answeredBy: string | null | undefined,
   ownName: string | null,
+  resolve: MFunctionType = mFallback,
 ): string | null {
   if (answeredBy === null || answeredBy === undefined) return null;
-  return ownName !== null && answeredBy === ownName ? "You answered" : `${answeredBy} answered`;
+  return ownName !== null && answeredBy === ownName
+    ? resolve(msg("You answered"))
+    : resolve(msg("{person} answered", { person: answeredBy }));
 }
 
 /**
@@ -219,11 +237,18 @@ export function closedLine(input: {
   readonly answered: { readonly answeredBy: string | null | undefined } | null;
   readonly answeredReadSinceClose: boolean;
   readonly ownName: string | null;
+  readonly resolve?: MFunctionType;
 }): string {
+  const resolve = input.resolve ?? mFallback;
   if (input.answered !== null) {
-    return answeredByLine(input.answered.answeredBy, input.ownName) ?? "Answered";
+    return (
+      answeredByLine(input.answered.answeredBy, input.ownName, resolve) ??
+      resolve(msg("Answered", { $context: "an ask's state" }))
+    );
   }
-  return input.answeredReadSinceClose ? "The agent withdrew this" : "No longer open";
+  return input.answeredReadSinceClose
+    ? resolve(msg("The agent withdrew this"))
+    : resolve(msg("No longer open"));
 }
 
 /** One answer being delivered: a retry with the same words reuses its `clientRequestId`. */
@@ -254,7 +279,9 @@ export async function submitHumanInboxAnswer(input: {
   readonly onAccepted: () => void;
   readonly setPendingExchangeId: (exchangeId: string | null) => void;
   readonly setError: (message: string | null) => void;
+  readonly resolve?: MFunctionType;
 }) {
+  const resolve = input.resolve ?? mFallback;
   const itemKey = scopedInboxItemKey(input.item);
   input.setPendingExchangeId(itemKey);
   input.setError(null);
@@ -277,7 +304,9 @@ export async function submitHumanInboxAnswer(input: {
         clientRequestId: attempt.clientRequestId,
       });
     } catch (cause) {
-      input.setError(cause instanceof Error ? cause.message : "Could not deliver the answer.");
+      input.setError(
+        cause instanceof Error ? cause.message : resolve(msg("Could not deliver the answer.")),
+      );
       return;
     }
     input.attempts.delete(itemKey);
@@ -287,7 +316,9 @@ export async function submitHumanInboxAnswer(input: {
       await input.refresh(input.item.environmentId, input.item.personId);
     } catch {
       input.setError(
-        "Answer delivered, but the inbox could not be refreshed. The list may be stale.",
+        resolve(
+          msg("Answer delivered, but the inbox could not be refreshed. The list may be stale."),
+        ),
       );
     }
   } finally {
@@ -328,28 +359,57 @@ export function answerAttachmentSupport(
  * The one Owner action an ask carries while it is still open to take: "Allow this once" for a
  * blocked persona launch, or "Save persona" for an agent's persona draft. `detail` says what it does.
  */
-export function ownerAskAction(item: Pick<HumanInboxItem, "escalation" | "personaDraft">) {
+export function ownerAskAction(
+  item: Pick<HumanInboxItem, "escalation" | "personaDraft">,
+  resolve: MFunctionType = mFallback,
+) {
   const { escalation, personaDraft } = item;
-  if (escalation?.status === "open" && escalation.waivable !== null)
+  if (escalation?.status === "open" && escalation.waivable !== null) {
+    const persona = escalation.personaId;
     return {
       kind: "allow-once" as const,
-      label: "Allow this once",
-      pendingLabel: "Allowing…",
-      failed: "Could not allow it once.",
-      detail: `Lets ${escalation.personaId} start once on ${ALLOW_ONCE_LIFTS[escalation.waivable]}. Later launches keep its usual limits.`,
+      label: resolve(msg("Allow this once")),
+      pendingLabel: resolve(msg("Allowing…")),
+      failed: resolve(msg("Could not allow it once.")),
+      detail:
+        escalation.waivable === "model-not-eligible"
+          ? resolve(
+              msg(
+                "Lets {persona} start once on a model Models for custom members doesn't check. Later launches keep its usual limits.",
+                { persona },
+              ),
+            )
+          : resolve(
+              msg(
+                "Lets {persona} start once on broader access than the agent asking runs with. Later launches keep its usual limits.",
+                { persona },
+              ),
+            ),
     };
-  if (personaDraft?.status === "open")
+  }
+  if (personaDraft?.status === "open") {
+    const persona = personaDraft.personaId;
     return {
       kind: "save-persona" as const,
-      label: "Save persona",
-      pendingLabel: "Saving…",
-      failed: "Could not save the persona.",
+      label: resolve(msg("Save persona")),
+      pendingLabel: resolve(msg("Saving…")),
+      failed: resolve(msg("Could not save the persona.")),
       detail:
         personaDraft.mode === "create"
-          ? `Adds ${personaDraft.personaId} to this server's persona library, for everyone on it.`
+          ? resolve(
+              msg("Adds {persona} to this server's persona library, for everyone on it.", {
+                persona,
+              }),
+            )
           : personaDraft.overridesFolder
-            ? `Saves ${personaDraft.personaId} as an override of the team persona for everyone on this server. Later team updates stay hidden until the override is removed and the team persona restored.`
-            : `Saves the edit to ${personaDraft.personaId} for everyone on this server.`,
+            ? resolve(
+                msg(
+                  "Saves {persona} as an override of the team persona for everyone on this server. Later team updates stay hidden until the override is removed and the team persona restored.",
+                  { persona },
+                ),
+              )
+            : resolve(msg("Saves the edit to {persona} for everyone on this server.", { persona })),
     };
+  }
   return null;
 }

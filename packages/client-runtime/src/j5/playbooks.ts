@@ -19,6 +19,8 @@ import {
   PLAYBOOK_MENTION_PREFIX,
   playbookMentionReplacement,
 } from "@t3tools/shared/j5/agentMention";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 import { LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS } from "./playbookAuthorLegacy.ts";
 import { defaultAgentPersonaModelRoute } from "./agentPersonas.ts";
 import type { StartThreadTurnInput } from "../operations/commands.ts";
@@ -58,7 +60,9 @@ export async function ensurePlaybookAuthor(input: {
   createPersona: (definition: AgentPersonaCreateInput) => Promise<unknown>;
   readDefinition?: (personaId: string) => Promise<AgentPersonaDefinitionView>;
   editPersona?: (input: AgentPersonaEditInput) => Promise<unknown>;
+  resolve?: MFunctionType;
 }) {
+  const resolve = input.resolve ?? mFallback;
   const findAuthor = async () =>
     (await input.readCatalog()).personas.find(({ personaId }) => personaId === PLAYBOOK_AUTHOR_ID);
   let persona = await findAuthor();
@@ -69,12 +73,17 @@ export async function ensurePlaybookAuthor(input: {
     );
     if (!modelRoute)
       throw new Error(
-        "Playbook Author needs an authenticated Codex provider with an available model. Configure one in Settings → Providers for this environment.",
+        resolve(
+          msg(
+            "Playbook Author needs an authenticated Codex provider with an available model. Configure one in Settings → Providers for this environment.",
+          ),
+        ),
       );
     try {
       await input.createPersona({
         id: PLAYBOOK_AUTHOR_ID,
         displayName: "Playbook Author",
+        // oxlint-disable-next-line t3code/no-untranslated-copy -- saved into the server's persona library, which every client and agent reads
         description: "Helps you design, write, and validate agent-led playbooks.",
         instructions: PLAYBOOK_AUTHOR_INSTRUCTIONS,
         access: "workspace-write",
@@ -89,11 +98,19 @@ export async function ensurePlaybookAuthor(input: {
   }
   if (!persona || persona.availability.status !== "available")
     throw new Error(
-      "Playbook Author is unavailable. Enable or restore it and check its model route in Settings → Agent Setup for this environment.",
+      resolve(
+        msg(
+          "Playbook Author is unavailable. Enable or restore it and check its model route in Settings → Agent Setup for this environment.",
+        ),
+      ),
     );
   if (persona.defaultAuthorityPolicy !== "workspace-write")
     throw new Error(
-      "Playbook Author needs Workspace write authority to save YAML. Update it in Settings → Agent Setup for this environment.",
+      resolve(
+        msg(
+          "Playbook Author needs Workspace write authority to save YAML. Update it in Settings → Agent Setup for this environment.",
+        ),
+      ),
     );
   // Saved authors predate environment libraries. Update only the exact stock instructions,
   // using the existing digest guard so a concurrent human edit is never overwritten.
@@ -143,6 +160,7 @@ export function playbookAuthorLaunch(input: {
       bootstrap: {
         createThread: {
           projectId: workspace.projectId,
+          // oxlint-disable-next-line t3code/no-untranslated-copy -- a saved thread title, read by everyone on the server
           title: "Create playbook",
           modelSelection,
           runtimeMode: "auto-accept-edits",
@@ -297,18 +315,21 @@ export function playbookSelectionText(text: string, trigger: PlaybookTriggerRang
   return isPlaybookMention(text, trigger) ? playbookMentionReplacement(name) : `/playbook ${name} `;
 }
 
-export function presentPlaybook(run: PlaybookProgress) {
+export function presentPlaybook(run: PlaybookProgress, resolve: MFunctionType = mFallback) {
   const current = run.steps.find((step) => step.id === run.currentStepId);
   return {
     status:
       run.status === "active"
         ? run.issue
-          ? "Needs attention"
-          : "In progress"
+          ? resolve(msg("Needs attention", { $context: "Playbook run status" }))
+          : resolve(msg("In progress", { $context: "Playbook run status" }))
         : run.status === "completed"
-          ? "Completed"
-          : "Cancelled",
-    position: run.position === null ? "Step unavailable" : `Step ${run.position} of ${run.total}`,
+          ? resolve(msg("Completed", { $context: "Playbook run status" }))
+          : resolve(msg("Cancelled", { $context: "Playbook run status" })),
+    position:
+      run.position === null
+        ? resolve(msg("Step unavailable"))
+        : resolve(msg("Step {position} of {total}", { position: run.position, total: run.total })),
     currentTitle: current?.title ?? run.currentStepId,
     steps: run.steps.map((step, index) => {
       const state =
@@ -325,21 +346,23 @@ export function presentPlaybook(run: PlaybookProgress) {
         ...step,
         state,
         current: state === "current",
-        label: {
-          current: "Current",
-          last: "Last position",
-          available: "Available",
-          earlier: "Earlier",
-          later: "Later",
-        }[state],
+        label: resolve(
+          {
+            current: msg("Current", { $context: "Playbook step position" }),
+            last: msg("Last position", { $context: "Playbook step position" }),
+            available: msg("Available", { $context: "Playbook step position" }),
+            earlier: msg("Earlier", { $context: "Playbook step position" }),
+            later: msg("Later", { $context: "Playbook step position" }),
+          }[state],
+        ),
       } as const;
     }),
   };
 }
 
 /** Task-style stage progress follows the live order; backtracking reopens following stages. */
-export function presentPlaybookStages(run: PlaybookProgress) {
-  const display = presentPlaybook(run);
+export function presentPlaybookStages(run: PlaybookProgress, resolve: MFunctionType = mFallback) {
+  const display = presentPlaybook(run, resolve);
   const steps = display.steps.map((step) => {
     const status =
       run.status === "completed" || step.state === "earlier"
@@ -350,7 +373,13 @@ export function presentPlaybookStages(run: PlaybookProgress) {
     return {
       ...step,
       status,
-      label: { completed: "Completed", inProgress: "Running", pending: "Pending" }[status],
+      label: resolve(
+        {
+          completed: msg("Completed", { $context: "Playbook step status" }),
+          inProgress: msg("Running", { $context: "Playbook step status" }),
+          pending: msg("Pending", { $context: "Playbook step status" }),
+        }[status],
+      ),
     } as const;
   });
   return {

@@ -7,6 +7,8 @@ import {
   type ThreadSearchAuthor,
   typedText,
 } from "@t3tools/contracts/j5";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 export { typedText };
 
@@ -34,13 +36,17 @@ export function authorIndex(record: ThreadAuthors | null): ThreadAuthorIndex {
  * Who a message search hit is from, as its label reads: an agent, the reader, or another person by
  * the name the server tells. A user-role hit the server names no one for keeps upstream's "You".
  */
-export function threadSearchMatchLabel(match: {
-  readonly source: "user" | "assistant";
-  readonly author?: ThreadSearchAuthor | undefined;
-}): string {
-  if (match.source === "assistant") return "Agent";
-  if (match.author?._tag === "person") return match.author.name ?? "Someone";
-  return "You";
+export function threadSearchMatchLabel(
+  match: {
+    readonly source: "user" | "assistant";
+    readonly author?: ThreadSearchAuthor | undefined;
+  },
+  resolve: MFunctionType = mFallback,
+): string {
+  if (match.source === "assistant") return resolve(msg("Agent", { $context: "message author" }));
+  if (match.author?._tag === "person")
+    return match.author.name ?? resolve(msg("Someone", { $context: "message author" }));
+  return resolve(msg("You", { $context: "message author" }));
 }
 
 // Keyed by the message object the timeline holds, so nothing is kept for a thread off screen.

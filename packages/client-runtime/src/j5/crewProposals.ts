@@ -6,6 +6,8 @@ import type {
   CrewProposalSeatRuntime,
   CrewSeatWorkspace,
 } from "@t3tools/contracts/j5";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 interface GateLike {
   readonly status: "open" | "approved" | "declined";
@@ -45,12 +47,26 @@ export const crewSeatStopsForApprovals = (
   runtime.runtimeMode !== "full-access" &&
   (seat.agentId === null || seat.runtimeMode !== undefined);
 
-export const describeCrewSeatWorkspace = (workspace: CrewSeatWorkspace): string =>
+export const describeCrewSeatWorkspace = (
+  workspace: CrewSeatWorkspace,
+  resolve: MFunctionType = mFallback,
+): string =>
   workspace.type === "shared"
-    ? "Captain's checkout"
+    ? resolve(msg("Captain's checkout"))
     : workspace.type === "worktree"
-      ? `New worktree from ${workspace.baseRef}${workspace.baseCommit === undefined ? "" : ` @ ${workspace.baseCommit.slice(0, 8)}`}`
-      : `Existing worktree on ${workspace.branch ?? workspace.worktreePath}`;
+      ? workspace.baseCommit === undefined
+        ? resolve(msg("New worktree from {ref}", { ref: workspace.baseRef }))
+        : resolve(
+            msg("New worktree from {ref} @ {commit}", {
+              ref: workspace.baseRef,
+              commit: workspace.baseCommit.slice(0, 8),
+            }),
+          )
+      : resolve(
+          msg("Existing worktree on {branch}", {
+            branch: workspace.branch ?? workspace.worktreePath,
+          }),
+        );
 
 /** A step's live title for the card; the id when the definition no longer has it. */
 export const stepTitle = (playbook: CrewProposalPlaybook | null, id: string): string =>
@@ -181,6 +197,7 @@ export const crewProposalReview = <T extends { readonly id: string; readonly sta
   listed: ReadonlyArray<T> | null,
   proposalId: string,
   answering: T | null,
+  resolve: MFunctionType = mFallback,
 ): CrewProposalReview<T> => {
   if (answering !== null) return { kind: "open", proposal: answering };
   if (listed === null) return { kind: "loading" };
@@ -190,7 +207,11 @@ export const crewProposalReview = <T extends { readonly id: string; readonly sta
     kind: "answered",
     detail:
       proposal === undefined
-        ? "This Crew proposal is no longer open."
-        : `This Crew proposal was ${proposal.status}.`,
+        ? resolve(msg("This Crew proposal is no longer open."))
+        : proposal.status === "approved"
+          ? resolve(msg("This Crew proposal was approved."))
+          : proposal.status === "declined"
+            ? resolve(msg("This Crew proposal was declined."))
+            : resolve(msg("This Crew proposal was {status}.", { status: proposal.status })),
   };
 };

@@ -15,6 +15,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
@@ -181,17 +183,19 @@ export const offeredLevel = (levels: ReadonlyArray<HeldPersonLevel>): PersonLeve
   highestLevel(levels.map((held) => held.level));
 
 const LEVEL_LABELS: Record<PersonLevel, string> = {
-  viewer: "Viewer",
-  collaborator: "Collaborator",
-  owner: "Owner",
+  viewer: msg("Viewer", { $context: "access level a person holds" }),
+  collaborator: msg("Collaborator", { $context: "access level a person holds" }),
+  owner: msg("Owner", { $context: "access level a person holds" }),
 };
-export const levelLabel = (level: PersonLevel) => LEVEL_LABELS[level];
+export const levelLabel = (level: PersonLevel, resolve: MFunctionType = mFallback) =>
+  resolve(LEVEL_LABELS[level]);
 
 /** What a person is told when a name is not one the server will take, before it is sent. */
-export const NAME_NOT_USABLE =
-  "Use a name of one line, up to 80 characters, with no invisible characters, no square or angle brackets, and no level in parentheses such as (owner).";
+export const NAME_NOT_USABLE = msg(
+  "Use a name of one line, up to 80 characters, with no invisible characters, no square or angle brackets, and no level in parentheses such as (owner).",
+);
 /** What a person is told when the name they chose is someone else's on this server. */
-export const NAME_IN_USE = "That name is already in use on this server. Choose another.";
+export const NAME_IN_USE = msg("That name is already in use on this server. Choose another.");
 
 /** Whether a refusal is the server's "that name is someone else's", by the refusal's stable name. */
 export const nameIsInUse = (error: unknown) =>
@@ -421,21 +425,33 @@ export function ownerSomewhereState(input: {
  * What an Owner-only Settings page says, in its place, to someone who reaches it by a link or its
  * address and owns no connected server. Someone who writes nowhere has no agent to ask.
  */
-export function ownerOnlySettingsNotice(input: {
-  readonly serverName: string | null;
-  readonly writesSomewhere: boolean;
-}): { readonly title: string; readonly body: string } {
-  const server = input.serverName ?? "this server";
+export function ownerOnlySettingsNotice(
+  input: {
+    readonly serverName: string | null;
+    readonly writesSomewhere: boolean;
+  },
+  resolve: MFunctionType = mFallback,
+): { readonly title: string; readonly body: string } {
+  const server = input.serverName;
   return {
-    title: "Only an Owner can change this",
-    body: input.writesSomewhere
-      ? `Ask an Owner of ${server}, or an agent on a thread you can write to.`
-      : `Ask an Owner of ${server}.`,
+    title: resolve(msg("Only an Owner can change this")),
+    body:
+      server === null
+        ? input.writesSomewhere
+          ? resolve(msg("Ask an Owner of this server, or an agent on a thread you can write to."))
+          : resolve(msg("Ask an Owner of this server."))
+        : input.writesSomewhere
+          ? resolve(
+              msg("Ask an Owner of {server}, or an agent on a thread you can write to.", {
+                server,
+              }),
+            )
+          : resolve(msg("Ask an Owner of {server}.", { server })),
   };
 }
 
 /** What J5's Personas and Playbooks pages say to someone who owns no connected server. */
-export const LIBRARY_FOR_OWNERS = "Personas and Playbooks are managed by a server's Owners.";
+export const LIBRARY_FOR_OWNERS = msg("Personas and Playbooks are managed by a server's Owners.");
 
 /**
  * What this person is across every connected server, for the pages that list servers (People and

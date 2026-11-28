@@ -1,5 +1,7 @@
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import type { ParticipantIdentitiesResponse } from "@t3tools/contracts/j5";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import { scopeThreadRef } from "../environment/scoped.ts";
 import type { J5UserMessagePresentation } from "./userMessagePresentation.ts";
@@ -41,15 +43,20 @@ export function presentParticipantIdentity(input: {
   readonly participantId: string;
   readonly participantLabels: ReadonlyMap<string, string>;
   readonly annotateHumanInbox?: boolean;
+  readonly resolve?: MFunctionType;
 }): ParticipantIdentityPresentation {
+  const resolve = input.resolve ?? mFallback;
   const label = input.participantLabels.get(input.participantId);
   if (label === undefined) {
-    return { label: "Unnamed participant", tooltipParticipantId: input.participantId };
+    return {
+      label: resolve(msg("Unnamed participant")),
+      tooltipParticipantId: input.participantId,
+    };
   }
   return {
     label:
       input.annotateHumanInbox && input.participantId.startsWith("human:")
-        ? `${label} (inbox)`
+        ? resolve(msg("{name} (inbox)", { name: label }))
         : label,
     tooltipParticipantId: null,
   };
@@ -60,6 +67,7 @@ export function nameJ5NoticeParticipants(
   text: string,
   participantIds: ReadonlyArray<string>,
   participantLabels: ReadonlyMap<string, string>,
+  resolve: MFunctionType = mFallback,
 ): string {
   return [...participantIds]
     .sort((left, right) => right.length - left.length)
@@ -67,7 +75,7 @@ export function nameJ5NoticeParticipants(
       (named, participantId) =>
         named.replaceAll(
           participantId,
-          presentParticipantIdentity({ participantId, participantLabels }).label,
+          presentParticipantIdentity({ participantId, participantLabels, resolve }).label,
         ),
       text,
     );
@@ -103,14 +111,24 @@ export function j5MessageAuthorName(input: {
   readonly presentation: J5UserMessagePresentation | null;
   readonly participantLabels: ReadonlyMap<string, string>;
   readonly senderThreadTitle: string | undefined;
+  readonly resolve?: MFunctionType;
 }): string | null {
+  const resolve = input.resolve ?? mFallback;
   const j5 = input.presentation;
   if (j5?.group === "participant") {
     const label = j5.senderId === null ? undefined : input.participantLabels.get(j5.senderId);
-    return label || input.senderThreadTitle?.trim() || "Agent";
+    return (
+      label ||
+      input.senderThreadTitle?.trim() ||
+      resolve(msg("Agent", { $context: "message author" }))
+    );
   }
   if (j5?.group === "other-person") {
-    return j5.senderName ?? input.participantLabels.get(j5.senderId) ?? "Someone without a name";
+    return (
+      j5.senderName ??
+      input.participantLabels.get(j5.senderId) ??
+      resolve(msg("Someone without a name"))
+    );
   }
   return null;
 }

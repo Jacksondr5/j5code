@@ -73,7 +73,8 @@ export function resolveJ5ReadSource<A>(input: {
         ? null
         : failure instanceof Error
           ? failure.message
-          : "The environment request failed.",
+          : // oxlint-disable-next-line t3code/no-untranslated-copy -- stands in for an error's own (English) message in read-model data
+            "The environment request failed.",
     refreshing: connected && input.result.waiting,
     ...(input.guest === true ? { guest: true as const } : {}),
     ...(status === "offline" && input.reconnecting === true ? { reconnecting: true as const } : {}),
