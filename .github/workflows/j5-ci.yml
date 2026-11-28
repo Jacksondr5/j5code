@@ -210,8 +210,8 @@ jobs:
   test_server:
     name: Test Server ${{ matrix.shard }}
     runs-on: ubuntu-24.04
-    # The Chromium install below can take over eleven minutes and the shard's tests about fourteen.
-    timeout-minutes: 40
+    # Shards have taken up to about 23 minutes; this leaves about 50% headroom.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
