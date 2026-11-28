@@ -195,26 +195,70 @@ export const fleetCrewSummary = (
 };
 
 const crewCountLabel = (label: string, count: number, resolve: MessageResolver) => {
-  const $context = "number of Crew seats in this state, in a Crew summary";
   switch (label) {
     case "unknown":
-      return resolve(msg("{count} unknown", { count, $context }));
+      return resolve(
+        msg("{count} unknown", {
+          count,
+          $context: "number of Crew seats in this state, in a Crew summary",
+        }),
+      );
     case "settled":
-      return resolve(msg("{count} settled", { count, $context }));
+      return resolve(
+        msg("{count} settled", {
+          count,
+          $context: "number of Crew seats in this state, in a Crew summary",
+        }),
+      );
     case "waiting to start":
-      return resolve(msg("{count} waiting to start", { count, $context }));
+      return resolve(
+        msg("{count} waiting to start", {
+          count,
+          $context: "number of Crew seats in this state, in a Crew summary",
+        }),
+      );
     case "working":
-      return resolve(msg("{count} working", { count, $context }));
+      return resolve(
+        msg("{count} working", {
+          count,
+          $context: "number of Crew seats in this state, in a Crew summary",
+        }),
+      );
     case "waiting":
-      return resolve(msg("{count} waiting", { count, $context }));
+      return resolve(
+        msg("{count} waiting", {
+          count,
+          $context: "number of Crew seats in this state, in a Crew summary",
+        }),
+      );
     case "approval":
-      return resolve(msg("{count} approval", { count, $context }));
+      return resolve(
+        msg("{count} approval", {
+          count,
+          $context: "number of Crew seats in this state, in a Crew summary",
+        }),
+      );
     case "input":
-      return resolve(msg("{count} input", { count, $context }));
+      return resolve(
+        msg("{count} input", {
+          count,
+          $context: "number of Crew seats in this state, in a Crew summary",
+        }),
+      );
     case "failed":
-      return resolve(msg("{count} failed", { count, $context }));
+      return resolve(
+        msg("{count} failed", {
+          count,
+          $context: "number of Crew seats in this state, in a Crew summary",
+        }),
+      );
     case "idle":
-      return resolve(msg("{count} idle", { count, $context }));
+      return resolve(
+        msg("{count} idle", {
+          count,
+          $context: "number of Crew seats in this state, in a Crew summary",
+        }),
+      );
     default:
       return `${count} ${label}`;
   }
