@@ -1,8 +1,10 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import * as Shared from "@t3tools/client-runtime/j5/archive-flow";
+import { msg } from "gt-react";
 import { createElement, type ReactNode } from "react";
 
 import { toastManager } from "../../components/ui/toast";
+import { m } from "../../i18n/messages";
 import { readArchivePreflight, type ArchivePreflight } from "./archiveFlowClient";
 import { ArchiveWarningContent } from "./ArchiveWarningContent";
 
@@ -42,9 +44,18 @@ export function archiveWithPreflight<Result>(input: {
     refuseCrewSeat: (crewSeat) =>
       toastManager.add({
         type: "warning",
-        title: `${input.threadTitle} is seat ${crewSeat.seat} of Crew ${crewSeat.crewName}`,
-        description:
-          "Crew members are never archived one by one. Retire the whole Crew with Archive crew on the Fleet page, or message the member instead.",
+        title: m(
+          msg("{threadTitle} is seat {seat} of Crew {crewName}", {
+            threadTitle: input.threadTitle,
+            seat: crewSeat.seat,
+            crewName: crewSeat.crewName,
+          }),
+        ),
+        description: m(
+          msg(
+            "Crew members are never archived one by one. Retire the whole Crew with Archive crew on the Fleet page, or message the member instead.",
+          ),
+        ),
       }),
     confirm: (warning) => input.confirm(toConfirmation(warning)),
     ...(input.confirmCleanArchive ? { confirmCleanArchive: input.confirmCleanArchive } : {}),

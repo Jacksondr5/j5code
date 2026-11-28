@@ -215,7 +215,7 @@ function channelSwitchBlockReason(
   const version = release.version;
   // J5: FORK.md case 120.
   if (isJ5ChannelSwitchBlock(block))
-    return j5ChannelSwitchBlockReason(block, { version, from, to });
+    return j5ChannelSwitchBlockReason(block, { version, from, to }, resolve);
   switch (block) {
     case "server-predates-checks":
       return resolve(
@@ -246,7 +246,7 @@ function localChannelSwitchBlockReason(
   const version = release.version;
   // J5: FORK.md case 120.
   if (isJ5ChannelSwitchBlock(block)) {
-    return j5ChannelSwitchBlockMessage(block, { version, from, to });
+    return j5ChannelSwitchBlockMessage(block, { version, from, to }, resolve);
   }
   switch (block) {
     case "server-predates-checks":

@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
+import { useGT } from "gt-react";
 import { CircleAlertIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -44,6 +45,7 @@ function CrewSeatLine(props: {
   readonly input: CrewNoticeRenderInput;
 }) {
   const { line, input } = props;
+  const gt = useGT();
   const threadRef = seatRef(input, line.threadId);
   const summary = [line.crewName, line.seat, line.reason].filter(Boolean).join(" ");
   return (
@@ -59,7 +61,7 @@ function CrewSeatLine(props: {
           {line.detail === null ? null : <J5NoticeDetailText text={line.detail} />}
           {threadRef === null ? null : (
             <J5NoticeActions>
-              <J5OpenThread threadRef={threadRef} label="Open seat thread" />
+              <J5OpenThread threadRef={threadRef} label={gt("Open seat thread")} />
             </J5NoticeActions>
           )}
         </>
@@ -74,6 +76,7 @@ function CrewApprovedLine(props: {
   readonly input: CrewNoticeRenderInput;
 }) {
   const { notice, input } = props;
+  const gt = useGT();
   return (
     <J5NoticeLine
       kind="crew-approved"
@@ -82,7 +85,9 @@ function CrewApprovedLine(props: {
       timestampLabel={input.timestampLabel}
     >
       {notice.changes === null ? null : (
-        <J5NoticeDetailText text={`Changed by the person: ${notice.changes}.`} />
+        <J5NoticeDetailText
+          text={gt("Changed by the person: {changes}.", { changes: notice.changes })}
+        />
       )}
       <J5NoticeActions>
         {notice.roster.map((seat) => {
@@ -98,6 +103,47 @@ function CrewApprovedLine(props: {
   );
 }
 
+/** What the model read, long and not written for the person, so it opens on request. */
+function CrewContextLine(props: {
+  readonly context: NonNullable<ReturnType<typeof presentCrewContext>>;
+  readonly input: CrewNoticeRenderInput;
+}) {
+  const { context, input } = props;
+  const gt = useGT();
+  return (
+    <J5NoticeLine
+      kind={`crew-context-${context.kind}`}
+      icon={UsersIcon}
+      summary={gt("{title} from {product}", { title: context.title, product: "J5" })}
+      timestampLabel={input.timestampLabel}
+    >
+      <pre
+        className="whitespace-pre-wrap break-words text-xs leading-relaxed"
+        data-thread-find-text="true"
+      >
+        {context.text}
+      </pre>
+    </J5NoticeLine>
+  );
+}
+
+function CrewDeclinedLine(props: {
+  readonly notice: Extract<CrewNoticePresentation, { kind: "gate" }>;
+  readonly input: CrewNoticeRenderInput;
+}) {
+  const { notice, input } = props;
+  return (
+    <J5NoticeLine
+      kind="crew-declined"
+      icon={UsersIcon}
+      summary={crewDeclinedSummary(notice)}
+      timestampLabel={input.timestampLabel}
+    >
+      <J5NoticeDetailText text={crewDeclinedDetail(notice)} />
+    </J5NoticeLine>
+  );
+}
+
 /**
  * Null for anything that is not a Crew notice; the caller then falls through to its own rendering.
  * Every Crew notice is a platform notice's one line. Approval summaries remain visible; completed
@@ -105,37 +151,11 @@ function CrewApprovedLine(props: {
  */
 export function renderCrewNotice(input: CrewNoticeRenderInput): ReactNode {
   const context = presentCrewContext(input.message);
-  if (context !== null) {
-    // What the model read, long and not written for the person, so it opens on request.
-    return (
-      <J5NoticeLine
-        kind={`crew-context-${context.kind}`}
-        icon={UsersIcon}
-        summary={`${context.title} from J5`}
-        timestampLabel={input.timestampLabel}
-      >
-        <pre
-          className="whitespace-pre-wrap break-words text-xs leading-relaxed"
-          data-thread-find-text="true"
-        >
-          {context.text}
-        </pre>
-      </J5NoticeLine>
-    );
-  }
+  if (context !== null) return <CrewContextLine context={context} input={input} />;
   const notice = presentCrewNotice(input.message);
   if (notice === null) return null;
   if (notice.kind === "gate" && notice.decision === "declined") {
-    return (
-      <J5NoticeLine
-        kind="crew-declined"
-        icon={UsersIcon}
-        summary={crewDeclinedSummary(notice)}
-        timestampLabel={input.timestampLabel}
-      >
-        <J5NoticeDetailText text={crewDeclinedDetail(notice)} />
-      </J5NoticeLine>
-    );
+    return <CrewDeclinedLine notice={notice} input={input} />;
   }
   const summary = crewApprovalSummary(notice);
   return (

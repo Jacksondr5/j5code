@@ -1,6 +1,7 @@
 import { type ChatAttachment, type EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { answerAttachmentSupport } from "@t3tools/client-runtime/j5/inbox";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
+import { msg, useMessages } from "gt-react";
 import { useEffect, useState } from "react";
 
 import {
@@ -40,6 +41,7 @@ import {
   useAttachmentUploadStore,
 } from "../../lib/attachmentUploadQueue";
 import { attachmentUploadBlockReason } from "../../lib/attachmentUploadState";
+import { m } from "../../i18n/messages";
 import { useServerConfigs } from "../../state/entities";
 import { AnswerErrorAlert } from "./AnswerErrorAlert";
 import {
@@ -58,7 +60,7 @@ const NO_FILES: ReadonlyArray<ComposerFileAttachment> = [];
 const NO_IDS: ReadonlyArray<string> = [];
 // A snapshot copy carries composer context the Inbox answer has no composer for.
 const copySnapshotUnavailable = (): Promise<void> =>
-  Promise.reject(new Error("Copy this snapshot from its thread's composer."));
+  Promise.reject(new Error(m(msg("Copy this snapshot from its thread's composer."))));
 const NO_PENDING_INPUTS: never[] = [];
 
 function without<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
@@ -106,6 +108,7 @@ export function useAnswerUploads(
  * delivered or removed releases them.
  */
 export function useAnswerAttachments() {
+  const resolve = useMessages();
   const drafts = inboxAnswerDrafts(useComposerDraftStore((state) => state.draftsByThreadKey));
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
   const uploadsByImageId = useAttachmentUploadStore((state) => state.uploadsByImageId);
@@ -134,20 +137,25 @@ export function useAnswerAttachments() {
       preparing: number = countPreparingComposerImages(composerTargetKey(inboxAnswerDraftId(key))),
     ): { readonly attachments: ReadonlyArray<ChatAttachment> } | { readonly blocked: string } => {
       // A preparing image joins the draft later; sending now would leave it out.
-      if (preparing > 0) return { blocked: "Wait for the image to finish preparing." };
+      if (preparing > 0)
+        return { blocked: resolve(msg("Wait for the image to finish preparing.")) };
       const attachments = list(key);
       if (attachments.length === 0) return { attachments: [] };
       const lost = attachments.find(needsReattach);
-      if (lost !== undefined) return { blocked: `Attach ${lost.name} again or remove it.` };
+      if (lost !== undefined)
+        return { blocked: resolve(msg("Attach {name} again or remove it.", { name: lost.name })) };
       const uploaded = getUploadedAttachments({ environmentId, images: attachments });
       if (uploaded !== null) return { attachments: uploaded };
       return {
         blocked:
-          attachmentUploadBlockReason({
-            imageIds: attachments.map((attachment) => attachment.id),
-            uploadsByImageId,
-            environmentId,
-          }) ?? "An attachment failed to upload. Retry it or remove it.",
+          attachmentUploadBlockReason(
+            {
+              imageIds: attachments.map((attachment) => attachment.id),
+              uploadsByImageId,
+              environmentId,
+            },
+            resolve,
+          ) ?? resolve(msg("An attachment failed to upload. Retry it or remove it.")),
       };
     },
   };

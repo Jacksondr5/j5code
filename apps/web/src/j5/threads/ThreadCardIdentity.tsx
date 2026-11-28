@@ -4,6 +4,7 @@ import type {
   OrchestrationV2AgentPersonaAssignment,
   ThreadId,
 } from "@t3tools/contracts";
+import { useMessages } from "gt-react";
 
 import { Badge } from "../../components/ui/badge";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
@@ -50,7 +51,8 @@ export function ThreadCardIdentityView(props: {
   readonly membership: ThreadCrewMembership | undefined;
 }) {
   const label = props.projectName;
-  const chip = presentCrewMembership(props.membership);
+  const messages = useMessages();
+  const chip = presentCrewMembership(props.membership, messages);
   const agent = <AgentIdentityChip assignment={props.agentPersonaAssignment} />;
   if (label === null && chip === null)
     return <span className="flex flex-1 items-center gap-1">{agent}</span>;

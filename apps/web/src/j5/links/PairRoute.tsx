@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { Badge } from "../../components/ui/badge";
@@ -63,10 +64,12 @@ export function PairRouteChange({
   readonly disabled: boolean;
 }) {
   const labelId = useId();
+  const gt = useGT();
+  const messages = useMessages();
   return (
     <div className="space-y-2">
       <p id={labelId} className="text-xs font-medium text-foreground">
-        How messages travel
+        <T>How messages travel</T>
       </p>
       <RadioGroup
         aria-labelledby={labelId}
@@ -78,7 +81,7 @@ export function PairRouteChange({
         }}
       >
         {route.options.map((option) => {
-          const wording = routeWording(option.connections, local, remote);
+          const wording = routeWording(option.connections, local, remote, messages);
           return (
             <label
               key={option.connections}
@@ -90,7 +93,7 @@ export function PairRouteChange({
               </span>
               {option.recommended ? (
                 <Badge variant="success" size="sm">
-                  Recommended
+                  <T context="badge on the way of travelling the check picked">Recommended</T>
                 </Badge>
               ) : null}
             </label>
@@ -102,8 +105,8 @@ export function PairRouteChange({
           key={field}
           title={
             field === "remoteOrigin"
-              ? `${local.label} reaches ${remote.label} at`
-              : `${remote.label} reaches ${local.label} at`
+              ? gt("{server} reaches {other} at", { server: local.label, other: remote.label })
+              : gt("{server} reaches {other} at", { server: remote.label, other: local.label })
           }
           value={route.choice?.[field] ?? ""}
           error={error}

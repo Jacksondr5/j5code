@@ -4,31 +4,50 @@ import type { FleetProblem, FleetRuntimeFact } from "@t3tools/contracts/j5";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { formatChatTimestampTooltip, formatElapsedDurationLabel } from "../../timestampFormat";
 import type { CrewSeatState } from "@t3tools/client-runtime/j5/crew-state";
+import { msg } from "gt-react";
+import { m, type MessageResolver } from "~/i18n/messages";
 
 export { fleetAgentKey } from "@t3tools/client-runtime/j5/fleetFacts";
 
-export const fleetProblemNotices = (summary: FleetProblemSummary): ReadonlyArray<string> => [
+export const fleetProblemNotices = (
+  summary: FleetProblemSummary,
+  resolve: MessageResolver = m,
+): ReadonlyArray<string> => [
   ...(summary.incompleteSources
     ? [
-        "Problem coverage is incomplete: some environments are unavailable or do not report Fleet facts.",
+        resolve(
+          msg(
+            "Problem coverage is incomplete: some environments are unavailable or do not report Fleet facts.",
+          ),
+        ),
       ]
     : []),
   ...(summary.unmeasuredAgents > 0
     ? [
-        `${summary.unmeasuredAgents} ${summary.unmeasuredAgents === 1 ? "agent" : "agents"} unmeasured.`,
+        resolve(
+          msg(
+            "{count, plural, one {{count} agent unmeasured.} other {{count} agents unmeasured.}}",
+          ),
+          { count: summary.unmeasuredAgents },
+        ),
       ]
     : []),
   ...(summary.incompleteSources || summary.unmeasuredAgents > 0
-    ? ["Counts include current measured problems only."]
+    ? [resolve(msg("Counts include current measured problems only."))]
     : []),
 ];
 
-export const fleetBadgeLabel = (summary: FleetProblemSummary) =>
+export const fleetBadgeLabel = (summary: FleetProblemSummary, resolve: MessageResolver = m) =>
   `${
     summary.hasReadableSource
-      ? `Open fleet, ${summary.agentsWithProblems} ${summary.agentsWithProblems === 1 ? "agent has" : "agents have"} measured problems.`
-      : "Open fleet, problem count unavailable."
-  } ${fleetProblemNotices(summary).join(" ")}`.trim();
+      ? resolve(
+          msg(
+            "{count, plural, one {Open fleet, {count} agent has measured problems.} other {Open fleet, {count} agents have measured problems.}}",
+          ),
+          { count: summary.agentsWithProblems },
+        )
+      : resolve(msg("Open fleet, problem count unavailable."))
+  } ${fleetProblemNotices(summary, resolve).join(" ")}`.trim();
 
 export const fleetSourceIsLive = (
   source: Pick<J5ReadSource<unknown>, "connected" | "status">,
@@ -40,20 +59,24 @@ export const fleetTime = (
   at: string | null | undefined,
   now?: number,
   timestampFormat: TimestampFormat = "locale",
+  resolve: MessageResolver = m,
 ) =>
   at == null
     ? "?"
     : (now === undefined
-        ? formatChatTimestampTooltip(at, timestampFormat)
-        : formatElapsedDurationLabel(at, now)) || "?";
+        ? formatChatTimestampTooltip(at, timestampFormat, resolve)
+        : formatElapsedDurationLabel(at, now, resolve)) || "?";
 
 export const fleetAgo = (
   at: string | null | undefined,
   now?: number,
   timestampFormat?: TimestampFormat,
+  resolve: MessageResolver = m,
 ) => {
-  const time = fleetTime(at, now, timestampFormat);
-  return now === undefined || time === "just now" || time === "?" ? time : `${time} ago`;
+  const time = fleetTime(at, now, timestampFormat, resolve);
+  return now === undefined || time === resolve(msg("just now")) || time === "?"
+    ? time
+    : resolve(msg("{time} ago", { time }));
 };
 
 export const fleetMinutes = (since: string, now: number) =>
@@ -63,24 +86,34 @@ export const fleetStatusLabel = (
   runtime: FleetRuntimeFact,
   now?: number,
   timestampFormat?: TimestampFormat,
+  resolve: MessageResolver = m,
 ) => {
   if (runtime.state === "unknown") return "?";
-  if (runtime.settled) return "Settled";
+  if (runtime.settled) return resolve(msg("Settled", { $context: "Fleet agent status" }));
   switch (runtime.status) {
     case "working":
-      return "Working";
+      return resolve(msg("Working", { $context: "Fleet agent status" }));
     case "waiting":
-      return "Waiting";
+      return resolve(msg("Waiting", { $context: "Fleet agent status" }));
     case "approval":
-      return "Approval";
+      return resolve(msg("Approval", { $context: "Fleet agent status, waiting on an approval" }));
     case "input":
-      return "Input";
+      return resolve(msg("Input", { $context: "Fleet agent status, waiting on user input" }));
     case "failed":
-      return "Failed";
+      return resolve(msg("Failed", { $context: "Fleet agent status" }));
     case "waiting-to-start":
-      return "Waiting to start";
-    case "idle":
-      return `Idle${now === undefined ? " since" : ""} ${fleetTime(runtime.since, now, timestampFormat)}`;
+      return resolve(msg("Waiting to start"));
+    case "idle": {
+      const time = fleetTime(runtime.since, now, timestampFormat, resolve);
+      return now === undefined
+        ? resolve(msg("Idle since {time}", { time }))
+        : resolve(
+            msg("Idle {time}", {
+              time,
+              $context: "Fleet agent status; time is how long, such as 5m",
+            }),
+          );
+    }
   }
 };
 
@@ -101,14 +134,41 @@ export const fleetProblemLabel = (
   problem: FleetProblem,
   now?: number,
   timestampFormat?: TimestampFormat,
+  resolve: MessageResolver = m,
 ) => {
   switch (problem.kind) {
     case "failed-run":
-      return `Latest run failed · ${problem.at === null ? "time unavailable" : fleetAgo(problem.at, now, timestampFormat)}`;
+      return problem.at === null
+        ? resolve(msg("Latest run failed · time unavailable"))
+        : resolve(
+            msg("Latest run failed · {time}", {
+              time: fleetAgo(problem.at, now, timestampFormat, resolve),
+            }),
+          );
     case "dispatch-overdue":
-      return `Run not dispatched · requested ${fleetAgo(problem.at, now, timestampFormat)}`;
-    case "delivery-failed":
-      return `Delivery failed · to ${problem.receiverName ?? problem.receiverId} · ${fleetAgo(problem.at, now, timestampFormat)} · ${problem.reason ?? "reason unavailable"}`;
+      return resolve(
+        msg("Run not dispatched · requested {time}", {
+          time: fleetAgo(problem.at, now, timestampFormat, resolve),
+        }),
+      );
+    case "delivery-failed": {
+      const receiver = problem.receiverName ?? problem.receiverId;
+      const time = fleetAgo(problem.at, now, timestampFormat, resolve);
+      return problem.reason === null
+        ? resolve(
+            msg("Delivery failed · to {receiver} · {time} · reason unavailable", {
+              receiver,
+              time,
+            }),
+          )
+        : resolve(
+            msg("Delivery failed · to {receiver} · {time} · {reason}", {
+              receiver,
+              time,
+              reason: problem.reason,
+            }),
+          );
+    }
   }
 };
 
@@ -116,6 +176,7 @@ export const fleetCrewSummary = (
   keys: ReadonlyArray<string>,
   facts: ReadonlyMap<string, FleetDerivedFacts>,
   live: ReadonlyMap<string, boolean>,
+  resolve: MessageResolver = m,
 ) => {
   const counts = new Map<string, number>();
   for (const key of keys) {
@@ -130,5 +191,31 @@ export const fleetCrewSummary = (
             : runtime.status;
     counts.set(label, (counts.get(label) ?? 0) + 1);
   }
-  return [...counts].map(([label, count]) => `${count} ${label}`).join(" · ");
+  return [...counts].map(([label, count]) => crewCountLabel(label, count, resolve)).join(" · ");
+};
+
+const crewCountLabel = (label: string, count: number, resolve: MessageResolver) => {
+  const $context = "number of Crew seats in this state, in a Crew summary";
+  switch (label) {
+    case "unknown":
+      return resolve(msg("{count} unknown", { count, $context }));
+    case "settled":
+      return resolve(msg("{count} settled", { count, $context }));
+    case "waiting to start":
+      return resolve(msg("{count} waiting to start", { count, $context }));
+    case "working":
+      return resolve(msg("{count} working", { count, $context }));
+    case "waiting":
+      return resolve(msg("{count} waiting", { count, $context }));
+    case "approval":
+      return resolve(msg("{count} approval", { count, $context }));
+    case "input":
+      return resolve(msg("{count} input", { count, $context }));
+    case "failed":
+      return resolve(msg("{count} failed", { count, $context }));
+    case "idle":
+      return resolve(msg("{count} idle", { count, $context }));
+    default:
+      return `${count} ${label}`;
+  }
 };

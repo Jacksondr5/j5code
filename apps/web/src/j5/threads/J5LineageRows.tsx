@@ -9,9 +9,11 @@ import { threadKey } from "@t3tools/client-runtime/state/entities";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { FleetProject } from "@t3tools/contracts/j5";
 import { useNavigate } from "@tanstack/react-router";
+import { msg, useMessages } from "gt-react";
 import { BotIcon, CornerLeftUpIcon } from "lucide-react";
 import { Atom } from "effect/reactivity";
 
+import type { MessageResolver } from "~/i18n/messages";
 import { ThreadDetailsControl } from "../../components/chat/ThreadDetailsControl";
 import { ThreadRelationshipIcon } from "../../components/chat/ThreadRelationshipIcon";
 import {
@@ -32,20 +34,29 @@ import { fleetSourcesAtom } from "../state";
 const EMPTY: ReadonlyArray<FleetProject> = [];
 
 const ROLE_NAME: Record<J5LineageRow["role"], string> = {
-  captain: "Captain",
-  parent: "Parent agent",
-  seat: "Crew seat",
-  peer: "Peer Agent",
+  captain: msg("Captain"),
+  parent: msg("Parent agent"),
+  seat: msg("Crew seat"),
+  peer: msg("Peer Agent"),
 };
 
 // The row is narrow beside a persona chip, so it names the role; the tooltip names the Crew.
-const rowLabel = (row: J5LineageRow) => row.crew?.seat ?? ROLE_NAME[row.role];
+const rowLabel = (row: J5LineageRow, resolve: MessageResolver) =>
+  row.crew?.seat ?? resolve(ROLE_NAME[row.role]);
 
-const rowHint = (row: J5LineageRow) => {
-  if (row.crew === null) return row.role === "peer" ? "Open Peer Agent" : "Open parent agent";
+const rowHint = (row: J5LineageRow, resolve: MessageResolver) => {
+  if (row.crew === null)
+    return row.role === "peer"
+      ? resolve(msg("Open Peer Agent"))
+      : resolve(msg("Open parent agent"));
   return row.crew.seat === null
-    ? `Open the Captain of ${row.crew.crewName}`
-    : `Open the ${row.crew.seat} seat of ${row.crew.crewName}`;
+    ? resolve(msg("Open the Captain of {crewName}", { crewName: row.crew.crewName }))
+    : resolve(
+        msg("Open the {seat} seat of {crewName}", {
+          seat: row.crew.seat,
+          crewName: row.crew.crewName,
+        }),
+      );
 };
 
 // Keyed per environment so another environment's roster change leaves this panel alone.
@@ -79,9 +90,10 @@ function J5LineageRowItem(props: {
   readonly row: J5LineageRow;
 }) {
   const navigate = useNavigate();
+  const resolve = useMessages();
   const ref = scopeThreadRef(props.environmentId, props.row.threadId);
   const shell = useQuietThreadShell(ref);
-  const label = rowLabel(props.row);
+  const label = rowLabel(props.row, resolve);
   const title = shell?.title ?? props.row.displayName ?? label;
   const isChild = props.row.role === "seat" || props.row.role === "peer";
   return (
@@ -118,7 +130,7 @@ function J5LineageRowItem(props: {
             </span>
           </TooltipTrigger>
           <TooltipPopup side="left">
-            <LineageTooltipContent title={title} hint={rowHint(props.row)} />
+            <LineageTooltipContent title={title} hint={rowHint(props.row, resolve)} />
           </TooltipPopup>
         </Tooltip>
       </div>

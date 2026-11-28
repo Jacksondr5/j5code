@@ -2,10 +2,12 @@ import type {
   Highlight,
   HighlightArt as HighlightArtName,
 } from "@t3tools/client-runtime/j5/highlights";
+import { msg, T, useGT } from "gt-react";
 import { ExternalLinkIcon, XIcon } from "lucide-react";
 import { Fragment } from "react";
 
 import { APP_BASE_NAME, APP_VERSION } from "../../branding";
+import { m } from "../../i18n/messages";
 import { Button } from "../../components/ui/button";
 import { toastManager } from "../../components/ui/toast";
 import { ensureLocalApi } from "../../localApi";
@@ -23,7 +25,7 @@ const ART: Record<HighlightArtName, () => React.ReactNode> = {
 function openLearnMore(url: string) {
   ensureLocalApi()
     .shell.openExternal(url)
-    .catch(() => toastManager.add({ type: "error", title: "Unable to open the page" }));
+    .catch(() => toastManager.add({ type: "error", title: m(msg("Unable to open the page")) }));
 }
 
 /** The 150-wide art column; only it carries the art palette, and its edge fades into the text. */
@@ -46,6 +48,7 @@ function HighlightEntry({
   readonly entry: Highlight;
   readonly onDismiss: ((id: string) => void) | null;
 }) {
+  const gt = useGT();
   return (
     <section
       aria-label={entry.title}
@@ -65,7 +68,7 @@ function HighlightEntry({
             size="xs"
             variant="outline"
           >
-            Learn more
+            <T>Learn more</T>
             <ExternalLinkIcon aria-hidden className="ms-0.5 size-3" />
           </Button>
         ) : null}
@@ -73,7 +76,7 @@ function HighlightEntry({
       {entry.art ? <HighlightTile art={entry.art} /> : null}
       {onDismiss ? (
         <Button
-          aria-label={`Dismiss ${entry.title}`}
+          aria-label={gt("Dismiss {title}", { title: entry.title })}
           className="absolute end-2 top-2 z-2"
           onClick={() => onDismiss(entry.id)}
           size="icon-xs"
@@ -110,7 +113,9 @@ export function HighlightsList({
       <HighlightArtSprite />
       <div className="min-h-0 overflow-y-auto">
         {entries.length === 0 ? (
-          <p className="px-3.5 pt-1 pb-3.5 text-muted-foreground">Nothing yet.</p>
+          <p className="px-3.5 pt-1 pb-3.5 text-muted-foreground">
+            <T>Nothing yet.</T>
+          </p>
         ) : (
           entries.map((entry, index) => (
             <Fragment key={entry.id}>

@@ -1,3 +1,4 @@
+import { T, useGT } from "gt-react";
 import { ArrowUpRightIcon } from "lucide-react";
 
 import { Button } from "../../components/ui/button";
@@ -8,12 +9,13 @@ export function NativeQuestionInboxSection(props: {
   readonly questions: ReadonlyArray<ScopedNativeQuestionInboxItem>;
   readonly onOpenThread: (question: ScopedNativeQuestionInboxItem) => void;
 }) {
+  const gt = useGT();
   const projectOf = useLogicalProjects();
   if (props.questions.length === 0) return null;
   return (
-    <section aria-label="Agent questions" className="mt-6">
+    <section aria-label={gt("Agent questions")} className="mt-6">
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-        Agent questions
+        <T>Agent questions</T>
       </h2>
       <ul className="space-y-4">
         {props.questions.map((question) => (
@@ -26,13 +28,16 @@ export function NativeQuestionInboxSection(props: {
               {projectOf(question.environmentId, question.projectId)?.displayName ??
                 question.projectId}
               {question.crew ? ` · ${question.crew.name} · ${question.crew.seat}` : ""}
-              {` · ${question.environmentLabel}${question.connected ? "" : " (offline)"}`}
+              {" · "}
+              {question.connected
+                ? question.environmentLabel
+                : gt("{environment} (offline)", { environment: question.environmentLabel })}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span>
                 {question.responseCapability === "live"
-                  ? "Waiting for an answer to continue."
-                  : "Asked a question while continuing its work."}
+                  ? gt("Waiting for an answer to continue.")
+                  : gt("Asked a question while continuing its work.")}
               </span>
               <Button
                 variant="ghost"
@@ -40,7 +45,7 @@ export function NativeQuestionInboxSection(props: {
                 disabled={!question.connected}
                 onClick={() => props.onOpenThread(question)}
               >
-                Open question <ArrowUpRightIcon aria-hidden className="size-3.5" />
+                <T>Open question</T> <ArrowUpRightIcon aria-hidden className="size-3.5" />
               </Button>
             </div>
           </li>

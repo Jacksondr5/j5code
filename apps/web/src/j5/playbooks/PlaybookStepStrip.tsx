@@ -1,4 +1,5 @@
 import type { presentPlaybook } from "@t3tools/client-runtime/j5/playbooks";
+import { useGT } from "gt-react";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 
 const stepColor = {
@@ -14,6 +15,7 @@ export function PlaybookStepStrip({
 }: {
   steps: ReturnType<typeof presentPlaybook>["steps"];
 }) {
+  const gt = useGT();
   if (steps.length === 0) return null;
   return (
     <Tooltip<string>>
@@ -21,7 +23,7 @@ export function PlaybookStepStrip({
         <>
           <ol
             className="relative z-10 grid min-w-0 auto-cols-fr grid-flow-col gap-px"
-            aria-label="Playbook steps"
+            aria-label={gt("Playbook steps")}
           >
             {steps.map((step, index) => {
               const description = `${index + 1}. ${step.title} · ${step.label}`;
