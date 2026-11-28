@@ -20,7 +20,8 @@ import { requireThreadScope } from "../../mcp/McpInvocationContext.ts";
 import * as PeerForwarding from "../../peer/PeerForwarding.ts";
 import { PeerRegistryService } from "../a2a/PeerRegistryService.ts";
 import { invokeAgent } from "./agentInvocation.ts";
-import { resolveCallerAccess, turnPickSource } from "./agentPersonaPick.ts";
+import { participantIdForThread } from "../a2a/HomeRegistrar.ts";
+import { personaToSend, resolveCallerAccess, turnPickSource } from "./agentPersonaPick.ts";
 import { resolveReviewAuthors } from "./agentPersonaReviewIndependence.ts";
 import {
   AgentPersonaEscalations,
@@ -168,8 +169,8 @@ export const delegateTask = Effect.fn("j5.delegateTask")(function* (input: J5Del
 });
 
 /**
- * A persona delegated to a linked J5 machine, which resolves it from its own library against its
- * own models. Only J5 machines peer, and a plain T3 Code machine would run a plain delegate in its
+ * A persona delegated to a linked J5 machine, sent from this library and run there against that
+ * machine's models. Only J5 machines peer, and a plain T3 Code machine would run a plain delegate in its
  * place, so the machine must be peered. The pick's facts go with it; the machine holds the pick to
  * them and to the link's level.
  */
@@ -200,10 +201,10 @@ const delegatePersonaToPeer = Effect.fn("j5.delegatePersonaToPeer")(function* (
     return yield* refuse(
       `This server is not peered with ${environmentId}. Only J5 machines peer, and a persona delegated to a machine that isn't one would run as a plain delegate instead. Peer the two machines, or run the persona here without target.`,
     );
-  // An older J5 there would drop the persona and run a plain delegate in its place.
+  // An older J5 there would drop the persona, or look it up in its own library.
   if (
     (yield* peers.capabilities(environmentId).pipe(Effect.mapError(storeFailure)))
-      .personaDelegate !== true
+      .personaDefinition !== true
   )
     return yield* refuse(
       `"${peered.label}" runs an older J5 that can't run a persona delegated from another machine. Update J5 there, or run the persona here without target. If it was just updated, try again once the two machines have reconnected.`,
@@ -218,6 +219,10 @@ const delegatePersonaToPeer = Effect.fn("j5.delegatePersonaToPeer")(function* (
     );
   const pickFailure = (error: { readonly message: string }) =>
     new OrchestratorMcpFailure({ code: "invalid_request", message: error.message });
+  const definition = yield* personaToSend({
+    personaId: input.personaId,
+    escalateFor: participantIdForThread(thread.threadId),
+  }).pipe(Effect.mapError(pickFailure));
   const pickSource = yield* turnPickSource(thread.threadId, input.personaId).pipe(
     Effect.mapError(pickFailure),
   );
@@ -240,6 +245,7 @@ const delegatePersonaToPeer = Effect.fn("j5.delegatePersonaToPeer")(function* (
     agentPersona: {
       personaId,
       delegated: {
+        definition,
         pickSource,
         callerAccess: {
           runtimeMode: callerAccess.runtimeMode,

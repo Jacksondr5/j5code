@@ -909,7 +909,15 @@ const delegatedPersonaLaunch = (
     personaId,
     ...(delegated === undefined
       ? {}
-      : { delegated: { ...delegated, authorModels: [], authorsPartlyUnknown: false } }),
+      : {
+          delegated: {
+            // What the delegating machine's library holds, under the id it asked for.
+            definition: { ...BUILT_IN_AGENT_PERSONAS.builder, id: personaId },
+            ...delegated,
+            authorModels: [],
+            authorsPartlyUnknown: false,
+          },
+        }),
   },
 });
 
@@ -937,14 +945,12 @@ it.effect(
 
       const unsaid = yield* refused("delegated:unsaid");
       assert.include(unsaid.message, "without who picked it");
-      // A persona this machine lacks is no block, so the refusal doesn't say to unblock it.
-      const missing = yield* refused(
-        "delegated:missing",
-        { pickSource: "agent", callerAccess: { runtimeMode: "full-access" } },
-        "nobody-here",
-      );
-      assert.include(missing.message, "That machine's persona library has no nobody-here");
-      assert.notInclude(missing.message, "blocked on that machine");
+      const undefined_ = yield* refused("delegated:no-definition", {
+        definition: undefined,
+        pickSource: "agent",
+        callerAccess: { runtimeMode: "full-access" },
+      });
+      assert.include(undefined_.message, "without its definition");
       const overLink = yield* refused("delegated:over-link", {
         pickSource: "agent",
         callerAccess: { runtimeMode: "full-access" },
@@ -969,6 +975,19 @@ it.effect(
       );
       assert.equal(launched.projection.thread.agentPersonaAssignment?.personaId, "builder");
       assert.equal(launched.projection.thread.modelSelection.model, "gpt-5.6-sol");
+      // The definition sent runs whether or not this machine's library holds the persona.
+      const elsewhere = yield* launches.launch(
+        delegatedPersonaLaunch(
+          "delegated:not-here",
+          {
+            pickSource: "agent",
+            callerAccess: { runtimeMode: "full-access" },
+            linkLevel: "auto-accept-edits",
+          },
+          "nobody-here",
+        ),
+      );
+      assert.equal(elsewhere.projection.thread.agentPersonaAssignment?.personaId, "nobody-here");
     }).pipe(Effect.provide(switchLayer(harness)), Effect.scoped);
   },
 );

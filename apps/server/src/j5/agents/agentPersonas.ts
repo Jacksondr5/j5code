@@ -1,11 +1,9 @@
 import {
   BUILT_IN_AGENT_PERSONA_IDS,
   AgentPersonaAuthorityPolicy,
-  AgentPersonaAccess,
-  AgentPersonaModelEntry,
-  AgentPersonaId,
+  AgentPersonaDefinition,
+  type AgentPersonaId,
   AgentPersonaModelTarget,
-  TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
@@ -26,33 +24,10 @@ export type { AgentPersonaId };
 export type AgentArtifactId = string;
 export type AgentAuthorityPolicyId = AgentPersonaAuthorityPolicy;
 
-const NonEmpty = TrimmedNonEmptyString;
 const AgentModelTarget = AgentPersonaModelTarget;
 export type AgentModelTarget = typeof AgentModelTarget.Type;
 
-export const AgentPersonaDefinition = Schema.Struct({
-  id: AgentPersonaId,
-  version: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
-  displayName: NonEmpty,
-  description: NonEmpty,
-  acceptedInput: Schema.optional(NonEmpty),
-  // Retained only for stored-definition identity; their values never affect behavior.
-  artifacts: Schema.optional(Schema.Unknown),
-  inputArtifacts: Schema.optional(Schema.Unknown),
-  outputArtifact: Schema.optional(Schema.Unknown),
-  authority: Schema.optional(
-    Schema.Struct({
-      defaultPolicy: AgentPersonaAuthorityPolicy,
-      allowedPolicies: Schema.Array(AgentPersonaAuthorityPolicy),
-    }),
-  ),
-  access: Schema.optional(AgentPersonaAccess),
-  modelRoute: Schema.NonEmptyArray(AgentPersonaModelEntry),
-  instructions: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32768)),
-  // Absent unless set, so a definition saved before the flag keeps its digest.
-  independentReviewer: Schema.optional(Schema.Boolean),
-});
-export type AgentPersonaDefinition = typeof AgentPersonaDefinition.Type;
+export { AgentPersonaDefinition };
 
 const LegacyAgentPersonaDefinition = Schema.Struct({
   ...AgentPersonaDefinition.fields,

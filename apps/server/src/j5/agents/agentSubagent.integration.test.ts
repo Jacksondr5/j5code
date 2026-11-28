@@ -305,7 +305,7 @@ it.effect("sends a persona to a peered machine with its pick's facts, and nothin
   Effect.gen(function* () {
     const { orchestrator, scope, threadId } = yield* runningParent;
     const peered = EnvironmentId.make("environment:peered");
-    // Peered, but on a J5 from before persona delegation: it would run a plain delegate.
+    // Peered, but on a J5 from before personas travelled: it would read its own library.
     const older = EnvironmentId.make("environment:older");
     const sent: Array<Parameters<Mcp.OrchestratorMcpServiceShape["delegateTask"]>[1]> = [];
     const machines = Layer.merge(
@@ -323,7 +323,9 @@ it.effect("sends a persona to a peered machine with its pick's facts, and nothin
               : null,
           ),
         capabilities: (environmentId) =>
-          Effect.succeed(environmentId === older ? { spawn: true } : ownPeerCapabilities),
+          Effect.succeed(
+            environmentId === older ? { spawn: true, personaDelegate: true } : ownPeerCapabilities,
+          ),
       }),
     );
     const delegate = (input: Omit<Parameters<typeof delegateTask>[0], "task" | "persona">) =>
@@ -350,6 +352,17 @@ it.effect("sends a persona to a peered machine with its pick's facts, and nothin
       const error = yield* delegate(input).pipe(Effect.flip);
       assert.include(error.message, refusal);
     }
+    // The persona goes from this library, so one it lacks is refused here.
+    const missing = yield* delegateTask({
+      task: "Review the change.",
+      persona: "nobody-here",
+      target: { environmentId: peered },
+    }).pipe(
+      Effect.provideService(McpInvocationContext, scope),
+      Effect.provide(machines),
+      Effect.flip,
+    );
+    assert.include(missing.message, "[persona_not_found]");
     assert.lengthOf(sent, 0);
     assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).subagents, 0);
 
@@ -359,6 +372,7 @@ it.effect("sends a persona to a peered machine with its pick's facts, and nothin
     assert.deepEqual(sent[0]?.agentPersona, {
       personaId: "scout",
       delegated: {
+        definition: BUILT_IN_AGENT_PERSONAS.scout,
         pickSource: "agent",
         callerAccess: { runtimeMode: "full-access" },
         authorModels: [modelSelection.model],
