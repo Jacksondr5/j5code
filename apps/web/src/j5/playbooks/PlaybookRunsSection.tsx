@@ -26,6 +26,7 @@ import { useVisibleRefresh } from "../useVisibleRefresh";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { fleetCrewAnchorId } from "../fleet/fleet.logic";
 import { useNarrowEnvironmentIds } from "../sharing/access";
+import { isJustNow } from "../elapsed";
 
 /** The Fleet page's Crews, so a Crew-linked run can name its Crew and jump to its group. */
 interface PlaybookRunCrewLinks {
@@ -158,7 +159,7 @@ function PlaybookRunCard({
         </p>
       )}
       <p className="mt-1 text-xs text-muted-foreground">
-        {age === messages(msg("just now")) ? (
+        {isJustNow(run.updatedAt, nowMs) ? (
           <T>
             Updated{" "}
             <time dateTime={run.updatedAt}>

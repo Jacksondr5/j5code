@@ -6,6 +6,7 @@ import { formatChatTimestampTooltip, formatElapsedDurationLabel } from "../../ti
 import type { CrewSeatState } from "@t3tools/client-runtime/j5/crew-state";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "~/i18n/messages";
+import { isJustNow } from "../elapsed";
 
 export { fleetAgentKey } from "@t3tools/client-runtime/j5/fleetFacts";
 
@@ -74,7 +75,7 @@ export const fleetAgo = (
   resolve: MessageResolver = m,
 ) => {
   const time = fleetTime(at, now, timestampFormat, resolve);
-  return now === undefined || time === resolve(msg("just now")) || time === "?"
+  return now === undefined || time === "?" || (typeof at === "string" && isJustNow(at, now))
     ? time
     : resolve(msg("{time} ago", { time }));
 };

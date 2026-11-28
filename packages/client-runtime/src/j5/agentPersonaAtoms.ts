@@ -1,8 +1,10 @@
 import { J5_AGENT_PERSONA_WS_METHODS } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
+import { msg } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { translatableMessage } from "../errors/translatable.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import {
   EnvironmentRpcUnavailableError,
@@ -32,7 +34,7 @@ export function createAgentPersonaEnvironmentAtoms<R, E>(
           const supervisor = yield* EnvironmentSupervisor;
           return yield* new EnvironmentRpcUnavailableError({
             environmentId: supervisor.target.environmentId,
-            message: "Personas are not shared with you on this server.",
+            ...translatableMessage(msg("Personas are not shared with you on this server.")),
           });
         }
         return yield* request(J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog, input);

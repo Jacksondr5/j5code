@@ -13,8 +13,10 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { msg } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { translatableMessage } from "../errors/translatable.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import {
   EnvironmentRpcUnavailableError,
@@ -44,7 +46,15 @@ const isUnknownRequestTag = (cause: Cause.Cause<unknown>, tag: string) =>
 const needsNewerServer = (environmentId: EnvironmentId, subject: "action" | "view") =>
   new EnvironmentRpcUnavailableError({
     environmentId,
-    message: `This ${subject} needs a newer server. Update the server hosting this environment, then try again.`,
+    ...translatableMessage(
+      subject === "action"
+        ? msg(
+            "This action needs a newer server. Update the server hosting this environment, then try again.",
+          )
+        : msg(
+            "This view needs a newer server. Update the server hosting this environment, then try again.",
+          ),
+    ),
   });
 
 /**
@@ -100,7 +110,7 @@ const j5Read = Effect.fn("j5.read")(function* <TTag extends J5ReadTag>(
   if (!READS_A_NARROW_PERSON_SENDS.has(tag) && (yield* connectionIsKnownNarrow)) {
     return yield* new EnvironmentRpcUnavailableError({
       environmentId: supervisor.target.environmentId,
-      message: "This is not shared with you on this server.",
+      ...translatableMessage(msg("This is not shared with you on this server.")),
     });
   }
   return yield* request(tag, input).pipe(

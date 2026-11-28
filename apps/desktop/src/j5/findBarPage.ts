@@ -1,6 +1,6 @@
 import { msg } from "gt-i18n";
 
-import { m } from "../i18n/messages.ts";
+import { activeUiLocale, m } from "../i18n/messages.ts";
 import type { FindMatches } from "./findBarProtocol.ts";
 
 const escapeHtml = (text: string) =>
@@ -21,8 +21,9 @@ export const findMatchesLabel = (matches: FindMatches | null): string =>
         );
 
 // Colors follow the app's default light and dark tokens; the window's theme setting drives
-// prefers-color-scheme through nativeTheme.themeSource. Built when the bar's view is made.
-export const findBarHtml = () => `<!doctype html><html><head><meta charset="utf-8">
+// prefers-color-scheme through nativeTheme.themeSource. Built for each UI language.
+export const findBarHtml =
+  () => `<!doctype html><html lang="${escapeHtml(activeUiLocale())}"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>${escapeHtml(m(msg("Find", { $context: "noun, the find bar's title" })))}</title><style>
 :root { color-scheme: light dark; --bg: #fff; --text: #18181b; --muted: #71717a; --line: #e4e4e7; --hover: #f4f4f5; --ring: #4f46e5; }

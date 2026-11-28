@@ -675,7 +675,8 @@ export function agentPersonaDuplicateDraft(
       resolve(msg("Update the environment to duplicate this persona with its access level.")),
     );
   return {
-    displayName: resolve(msg("{name} copy", { name: definition.displayName })),
+    // English: the name is saved into the server's persona library, which every client and agent reads.
+    displayName: `${definition.displayName} copy`,
     id: agentPersonaIdFromName(`${definition.id}-copy`),
     description: definition.description,
     instructions: definition.instructions,

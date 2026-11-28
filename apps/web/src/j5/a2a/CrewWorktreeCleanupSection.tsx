@@ -15,6 +15,7 @@ import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { m } from "../../i18n/messages";
 import { formatElapsedDurationLabel } from "../../timestampFormat";
+import { isJustNow } from "../elapsed";
 import { useLogicalProjects } from "../logicalProjects";
 import {
   decidedWorktreeCleanupSourcesAtom,
@@ -166,7 +167,10 @@ function ItemHeader({
                       age,
                       $context: "how long an Inbox item has been open; age is like '5m'",
                     })
-                  : answeredAgeLabel(age, messages)}
+                  : answeredAgeLabel(
+                      { elapsed: age, justNow: since !== null && isJustNow(since) },
+                      messages,
+                    )}
               </span>
             </>
           ) : null}
@@ -465,7 +469,10 @@ export function DecidedCleanupRow({
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           J5 · {projectOf(item.environmentId, item.projectId)?.displayName ?? item.projectId}
           {showEnvironment ? ` · ${item.environmentLabel}` : ""}
-          {` · ${answeredAgeLabel(age, messages)}`}
+          {` · ${answeredAgeLabel(
+            { elapsed: age, justNow: item.decidedAt !== null && isJustNow(item.decidedAt) },
+            messages,
+          )}`}
         </p>
         <p className="mt-0.5 text-xs text-muted-foreground">
           {outcomeSummary(item.entries, messages)}

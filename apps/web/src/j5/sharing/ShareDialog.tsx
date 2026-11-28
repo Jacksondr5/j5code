@@ -759,10 +759,13 @@ function MadeLink({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  // A link just made is never expired, and its lifetime rounds up to a whole minute.
-  const left = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, messages) ?? "";
-  // Only a device link has no level, and its sentences name none.
+  const lifetime = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, messages);
+  // Past its expiry, a link reads as expiring "in moments".
+  const left = lifetime ?? "";
+  const soon = lifetime === null ? "yes" : "no";
+  // Only a device link should have no level; an invite without one reads "Access".
   const level = link.level === null ? "" : levelLabel(link.level, messages);
+  const access = link.level === null ? "none" : "level";
   const person = link.personName;
   const scope = { where: scopeTitle.where, scope: scopeTitle.title };
   const title =
@@ -774,33 +777,33 @@ function MadeLink({
   const description =
     link.use === "many"
       ? gt(
-          "{where, select, server {Anyone who opens it joins as a Viewer of this server until it expires in {left}.} project {Anyone who opens it joins as a Viewer of A project that is no longer listed until it expires in {left}.} thread {Anyone who opens it joins as a Viewer of A thread that is no longer listed until it expires in {left}.} other {Anyone who opens it joins as a Viewer of {scope} until it expires in {left}.}}",
-          { ...scope, left },
+          "{where, select, server {Anyone who opens it joins as a Viewer of this server until it expires in {soon, select, yes {moments} other {{left}}}.} project {Anyone who opens it joins as a Viewer of A project that is no longer listed until it expires in {soon, select, yes {moments} other {{left}}}.} thread {Anyone who opens it joins as a Viewer of A thread that is no longer listed until it expires in {soon, select, yes {moments} other {{left}}}.} other {Anyone who opens it joins as a Viewer of {scope} until it expires in {soon, select, yes {moments} other {{left}}}.}}",
+          { ...scope, left, soon },
         )
       : link.kind === "device"
         ? person === null
           ? gt(
-              "Open it on the device to add. It pairs one more device as them, and expires in {left}.",
-              { left },
+              "Open it on the device to add. It pairs one more device as them, and expires in {soon, select, yes {moments} other {{left}}}.",
+              { left, soon },
             )
           : gt(
-              "Open it on the device to add. It pairs one more device as {person}, and expires in {left}.",
-              { person, left },
+              "Open it on the device to add. It pairs one more device as {person}, and expires in {soon, select, yes {moments} other {{left}}}.",
+              { person, left, soon },
             )
         : person === null
           ? gt(
-              "{where, select, server {Send it to them. Opening it pairs one device as them. {level} on this server, expires in {left}.} project {Send it to them. Opening it pairs one device as them. {level} on A project that is no longer listed, expires in {left}.} thread {Send it to them. Opening it pairs one device as them. {level} on A thread that is no longer listed, expires in {left}.} other {Send it to them. Opening it pairs one device as them. {level} on {scope}, expires in {left}.}}",
-              { ...scope, level, left },
+              "{where, select, server {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on this server, expires in {soon, select, yes {moments} other {{left}}}.} project {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A project that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} thread {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A thread that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} other {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on {scope}, expires in {soon, select, yes {moments} other {{left}}}.}}",
+              { ...scope, level, left, soon, access },
             )
           : // A name that ends in a full stop, "Marco R.", ends the sentence itself.
             person.endsWith(".")
             ? gt(
-                "{where, select, server {Send it to {person} Opening it pairs one device as them. {level} on this server, expires in {left}.} project {Send it to {person} Opening it pairs one device as them. {level} on A project that is no longer listed, expires in {left}.} thread {Send it to {person} Opening it pairs one device as them. {level} on A thread that is no longer listed, expires in {left}.} other {Send it to {person} Opening it pairs one device as them. {level} on {scope}, expires in {left}.}}",
-                { ...scope, person, level, left },
+                "{where, select, server {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on this server, expires in {soon, select, yes {moments} other {{left}}}.} project {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A project that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} thread {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A thread that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} other {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on {scope}, expires in {soon, select, yes {moments} other {{left}}}.}}",
+                { ...scope, person, level, left, soon, access },
               )
             : gt(
-                "{where, select, server {Send it to {person}. Opening it pairs one device as them. {level} on this server, expires in {left}.} project {Send it to {person}. Opening it pairs one device as them. {level} on A project that is no longer listed, expires in {left}.} thread {Send it to {person}. Opening it pairs one device as them. {level} on A thread that is no longer listed, expires in {left}.} other {Send it to {person}. Opening it pairs one device as them. {level} on {scope}, expires in {left}.}}",
-                { ...scope, person, level, left },
+                "{where, select, server {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on this server, expires in {soon, select, yes {moments} other {{left}}}.} project {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A project that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} thread {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A thread that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} other {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on {scope}, expires in {soon, select, yes {moments} other {{left}}}.}}",
+                { ...scope, person, level, left, soon, access },
               );
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>

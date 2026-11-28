@@ -1,6 +1,9 @@
 import type { ExecutionEnvironmentDescriptor } from "@t3tools/contracts";
 
+import { msg } from "gt-i18n";
+
 import { ConnectionBlockedError } from "../connection/model.ts";
+import { translatableDetail } from "../errors/translatable.ts";
 
 /**
  * Refuses a J5 server whose ledger predates the re-key to projects: this client's J5 views cannot
@@ -14,6 +17,10 @@ export function j5ServerCompatibilityError(
   if (j5Squadrons !== true || j5ProjectLedger === true) return null;
   return new ConnectionBlockedError({
     reason: "unsupported",
-    detail: `This client requires a newer server. Update the server on ${descriptor.label} to connect.`,
+    ...translatableDetail(
+      msg("This client requires a newer server. Update the server on {host} to connect.", {
+        host: descriptor.label,
+      }),
+    ),
   });
 }

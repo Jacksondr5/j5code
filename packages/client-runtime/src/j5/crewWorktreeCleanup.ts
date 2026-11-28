@@ -204,12 +204,18 @@ export const pullRequestLabel = (url: string, resolve: MFunctionType = mFallback
     : resolve(msg("PR #{number}", { number }));
 };
 
-/** `elapsed` comes from a formatter using the same resolver, so its "just now" matches. */
-export const answeredAgeLabel = (elapsed: string, resolve: MFunctionType = mFallback) =>
-  elapsed === resolve(msg("just now"))
+/**
+ * When it was answered: `justNow` when the client's own formatter would read the time as "just
+ * now", else `elapsed` as it formats it ("5m"); an empty `elapsed` when the time is unknown.
+ */
+export const answeredAgeLabel = (
+  age: { readonly elapsed: string; readonly justNow: boolean },
+  resolve: MFunctionType = mFallback,
+) =>
+  age.justNow
     ? resolve(msg("answered just now"))
-    : elapsed
-      ? resolve(msg("answered {elapsed} ago", { elapsed }))
+    : age.elapsed
+      ? resolve(msg("answered {elapsed} ago", { elapsed: age.elapsed }))
       : resolve(msg("answered", { $context: "a worktree cleanup was answered" }));
 
 export const ANSWERED_ALREADY = msg("This worktree cleanup was already answered.");

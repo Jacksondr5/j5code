@@ -133,7 +133,11 @@ function cleanupMeta(
     showEnvironment || !item.connected
       ? `${showEnvironment ? item.environmentLabel : ""}${item.connected ? "" : showEnvironment ? " (offline)" : "offline"}`
       : null,
-    age === null ? null : item.status === "open" ? `open ${age}` : answeredAgeLabel(age),
+    age === null
+      ? null
+      : item.status === "open"
+        ? `open ${age}`
+        : answeredAgeLabel({ elapsed: age, justNow: false }),
   ].filter((part): part is string => part !== null && part !== "");
 }
 
