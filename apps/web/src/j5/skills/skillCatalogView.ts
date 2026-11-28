@@ -1,5 +1,8 @@
 import { SkillCatalogError, type SkillCatalogApplyResult } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { msg } from "gt-react";
+
+import { m, type MessageResolver } from "../../i18n/messages";
 import { skillChangeFeedback } from "./skillChangeFeedback";
 
 const isSkillCatalogError = Schema.is(Schema.Struct(SkillCatalogError.fields));
@@ -18,14 +21,26 @@ export function isSourceSaveable(draft: string, configured: string): boolean {
 /** Surface blocked installations before the counts, including partial success. */
 export function summarizeApplyResult(
   result: Pick<SkillCatalogApplyResult, "installed" | "removed" | "unchanged" | "conflicts">,
+  resolve: MessageResolver = m,
 ): string {
-  const counts = `Installed ${result.installed} links, removed ${result.removed}, ${result.unchanged} unchanged.`;
+  const counts = {
+    installed: result.installed,
+    removed: result.removed,
+    unchanged: result.unchanged,
+  };
   const blocked = result.conflicts.length;
   const summary =
     blocked > 0
-      ? `${blocked} skill ${blocked === 1 ? "link was" : "links were"} blocked by existing files or links. ${counts}`
-      : counts;
-  return result.installed || result.removed ? skillChangeFeedback(summary) : summary;
+      ? resolve(
+          msg(
+            "{blocked, plural, one {{blocked} skill link was blocked by existing files or links.} other {{blocked} skill links were blocked by existing files or links.}} Installed {installed} links, removed {removed}, {unchanged} unchanged.",
+            { blocked, ...counts },
+          ),
+        )
+      : resolve(
+          msg("Installed {installed} links, removed {removed}, {unchanged} unchanged.", counts),
+        );
+  return result.installed || result.removed ? skillChangeFeedback(summary, resolve) : summary;
 }
 
 /**

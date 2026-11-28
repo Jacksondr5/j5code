@@ -1,6 +1,7 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { PersonScope, ProjectOrThreadScope, ScopePeople } from "@t3tools/contracts/j5";
+import { useGT } from "gt-react";
 import { useEffect } from "react";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -33,22 +34,30 @@ export function useScopeTitle(environmentId: EnvironmentId, scope: PersonScope |
       shell.environmentId === environmentId &&
       shell.projectId === scope.projectId,
   ).length;
-  const serverName = server?.label ?? "this server";
+  const gt = useGT();
+  const serverName =
+    server?.label ?? gt("this server", { $context: "stands in for a server name" });
   if (scope === null) return { title: null, detail: null, project: null, serverName };
   switch (scope.kind) {
     case "server":
-      return { title: serverName, detail: "Whole server", project: null, serverName };
+      return { title: serverName, detail: gt("Whole server"), project: null, serverName };
     case "project":
       return {
-        title: project?.title ?? "A project that is no longer listed",
-        detail: `Project · ${projectThreads} ${projectThreads === 1 ? "thread" : "threads"}`,
+        title: project?.title ?? gt("A project that is no longer listed"),
+        detail: gt(
+          "{count, plural, one {Project · {count} thread} other {Project · {count} threads}}",
+          { count: projectThreads },
+        ),
         project,
         serverName,
       };
     case "thread":
       return {
-        title: thread?.title ?? "A thread that is no longer listed",
-        detail: project === null ? "Thread" : `Thread in ${project.title}`,
+        title: thread?.title ?? gt("A thread that is no longer listed"),
+        detail:
+          project === null
+            ? gt("Thread", { $context: "noun, what is being shared" })
+            : gt("Thread in {project}", { project: project.title }),
         project,
         serverName,
       };

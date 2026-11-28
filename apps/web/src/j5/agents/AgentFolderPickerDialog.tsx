@@ -5,6 +5,7 @@ import {
 import { getAddProjectInitialQuery } from "@t3tools/client-runtime/operations/projects";
 import { appendBrowsePathSegment } from "@t3tools/client-runtime/state/projects";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { CornerLeftUpIcon, FileTextIcon, FolderIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -36,13 +37,15 @@ function browsePlatform(os: string | null | undefined): string {
  */
 export function AgentFolderPickerDialog(props: {
   readonly environmentId: EnvironmentId;
-  readonly environmentLabel: string;
+  /** Undefined reads as "this environment". */
+  readonly environmentLabel: string | undefined;
   readonly mode?: "folder" | "file";
   readonly title: string;
   readonly confirmLabel: string;
   readonly onClose: () => void;
   readonly onSelect: (path: string) => void;
 }) {
+  const gt = useGT();
   const pickFile = props.mode === "file";
   const serverConfig = useServerConfigs().get(props.environmentId);
   const platform = browsePlatform(serverConfig?.environment.platform.os);
@@ -94,15 +97,25 @@ export function AgentFolderPickerDialog(props: {
         <DialogHeader>
           <DialogTitle>{props.title}</DialogTitle>
           <DialogDescription>
-            {pickFile
-              ? `Files on ${props.environmentLabel}. Open folders to browse, then choose a YAML file.`
-              : `Folders on ${props.environmentLabel}. Open a folder to browse into it, then choose it.`}
+            {props.environmentLabel === undefined
+              ? pickFile
+                ? gt("Files on this environment. Open folders to browse, then choose a YAML file.")
+                : gt(
+                    "Folders on this environment. Open a folder to browse into it, then choose it.",
+                  )
+              : pickFile
+                ? gt("Files on {environment}. Open folders to browse, then choose a YAML file.", {
+                    environment: props.environmentLabel,
+                  })
+                : gt("Folders on {environment}. Open a folder to browse into it, then choose it.", {
+                    environment: props.environmentLabel,
+                  })}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <Input
             value={pathInput}
-            aria-label={pickFile ? "File path" : "Folder path"}
+            aria-label={pickFile ? gt("File path") : gt("Folder path")}
             font="mono"
             autoComplete="off"
             spellCheck={false}
@@ -110,7 +123,7 @@ export function AgentFolderPickerDialog(props: {
           />
           <div
             role="listbox"
-            aria-label={pickFile ? "Folders and files" : "Folders"}
+            aria-label={pickFile ? gt("Folders and files") : gt("Folders")}
             className="max-h-72 overflow-y-auto rounded-md border border-border"
           >
             {browsePath.canBrowseUp && browsePath.parentPath ? (
@@ -127,10 +140,12 @@ export function AgentFolderPickerDialog(props: {
               <p className="px-3 py-2 text-sm text-destructive-foreground">{error}</p>
             ) : (browseState.isPending && browseState.data === null) ||
               (fileState.isPending && fileState.data === null) ? (
-              <p className="px-3 py-2 text-sm text-muted-foreground">Reading folders…</p>
+              <p className="px-3 py-2 text-sm text-muted-foreground">
+                <T>Reading folders…</T>
+              </p>
             ) : visibleEntries.length === 0 && files.visibleEntries.length === 0 ? (
               <p className="px-3 py-2 text-sm text-muted-foreground">
-                {pickFile ? "No subfolders or YAML files." : "No subfolders."}
+                {pickFile ? gt("No subfolders or YAML files.") : gt("No subfolders.")}
               </p>
             ) : (
               <>
@@ -166,12 +181,13 @@ export function AgentFolderPickerDialog(props: {
             )}
           </div>
           <p className="break-all font-mono text-xs text-muted-foreground">
-            {selection ?? (pickFile ? "Choose a YAML file." : "Open a folder or enter its path.")}
+            {selection ??
+              (pickFile ? gt("Choose a YAML file.") : gt("Open a folder or enter its path."))}
           </p>
         </DialogPanel>
         <DialogFooter>
           <Button variant="outline" onClick={props.onClose}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           <Button
             disabled={selection === null}

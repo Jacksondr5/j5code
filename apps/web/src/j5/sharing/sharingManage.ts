@@ -6,8 +6,10 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import { J5_ACCESS_WS_METHODS, J5_PEOPLE_WS_METHODS } from "@t3tools/contracts/j5";
 import { NAME_IN_USE, nameIsInUse } from "@t3tools/client-runtime/j5/sharing";
+import { msg } from "gt-react";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
+import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { j5Environment, j5Sharing } from "../state";
 
@@ -77,8 +79,8 @@ export function refreshSharing(environmentId: EnvironmentId) {
  */
 export function refusalMessage(result: Parameters<typeof squashAtomCommandFailure>[0]): string {
   const error = squashAtomCommandFailure(result);
-  if (nameIsInUse(error)) return NAME_IN_USE;
+  if (nameIsInUse(error)) return m(NAME_IN_USE);
   return error instanceof Error && error.message.trim() !== ""
     ? error.message
-    : "The server did not say why.";
+    : m(msg("The server did not say why."));
 }

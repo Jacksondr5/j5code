@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useMessages } from "gt-react";
 
 import { useConnectionAccess } from "./access";
 import { viewOnlyComposerProps } from "./viewOnlyComposer.logic";
@@ -8,9 +9,11 @@ export function useViewOnlyComposerProps(
   environmentId: EnvironmentId | null,
   canOperateThread: boolean,
 ): { readonly placeholder?: string } {
+  const messages = useMessages();
   const access = useConnectionAccess(environmentId);
-  return viewOnlyComposerProps({
+  const props = viewOnlyComposerProps({
     personNotOwner: access?.kind === "person" && !access.owner,
     canOperateThread,
   });
+  return props.placeholder === undefined ? props : { placeholder: messages(props.placeholder) };
 }

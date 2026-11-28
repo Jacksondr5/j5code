@@ -1,4 +1,5 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
+import { T, useGT, Var } from "gt-react";
 import type { ReactNode } from "react";
 
 import { PersonAvatar } from "./PersonAvatar";
@@ -19,7 +20,7 @@ export function renderSharedConversationNote(props: {
   return (
     <details className="text-xs text-muted-foreground" data-j5-shared-conversation="note">
       <summary className="cursor-pointer select-none">
-        The agent was given a note with the next message
+        <T>The agent was given a note with the next message</T>
         {props.timestampLabel ? ` · ${props.timestampLabel}` : null}
       </summary>
       <p className="mt-1.5 border-l border-border pl-3 break-words whitespace-pre-wrap">
@@ -42,16 +43,19 @@ export function SharedMessageAuthorLine({
   readonly threadRef: ScopedThreadRef | null;
   readonly message: { readonly id: string };
 }) {
+  const gt = useGT();
   const author = useAnySharedMessageAuthor(threadRef, message);
   if (author === undefined) return null;
   if (author.you) {
     return author.editedBy === null ? null : (
       <p className="me-1 text-2xs text-muted-foreground/70" data-j5-shared-conversation="author">
-        Edited by {author.editedBy}
+        <T>
+          Edited by <Var>{author.editedBy}</Var>
+        </T>
       </p>
     );
   }
-  const name = author.name ?? "Someone without a name";
+  const name = author.name ?? gt("Someone without a name");
   return (
     <p
       className="flex items-center gap-1.5 text-xs text-muted-foreground"
@@ -59,7 +63,13 @@ export function SharedMessageAuthorLine({
     >
       <PersonAvatar name={author.name} size="xs" />
       <span className="font-medium text-foreground">{name}</span>
-      {author.editedBy === null ? null : <span>· edited by {author.editedBy}</span>}
+      {author.editedBy === null ? null : (
+        <span>
+          <T>
+            · edited by <Var>{author.editedBy}</Var>
+          </T>
+        </span>
+      )}
     </p>
   );
 }
@@ -80,7 +90,15 @@ export function PromptAnsweredBy({
   if (answer === undefined) return null;
   return (
     <span className="shrink-0 text-muted-foreground" data-j5-shared-conversation="answered-by">
-      · answered by {answer.you ? "you" : (answer.name ?? "someone")}
+      {answer.you ? (
+        <T>· answered by you</T>
+      ) : answer.name === null ? (
+        <T>· answered by someone</T>
+      ) : (
+        <T>
+          · answered by <Var>{answer.name}</Var>
+        </T>
+      )}
     </span>
   );
 }

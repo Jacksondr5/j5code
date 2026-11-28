@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { PeopleEntry, PeopleLink, PersonLevel, PersonScope } from "@t3tools/contracts/j5";
 import { isPersonName, levelReaches } from "@t3tools/contracts/j5";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { CheckIcon, CopyIcon, Link2Icon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -36,6 +37,7 @@ import { toastManager } from "../../components/ui/toast";
 import { Toggle, ToggleGroup } from "../../components/ui/toggle-group";
 import { namedClipboardTarget, useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { m } from "../../i18n/messages";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { IconAction } from "./IconAction";
@@ -90,6 +92,8 @@ export function ShareDialog({
   readonly scope: PersonScope | null;
   readonly onClose: () => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const [pickedScope, setPickedScope] = useState<PersonScope | null>(null);
   const scope = givenScope ?? pickedScope;
   const titles = useScopeTitle(environmentId, scope);
@@ -122,7 +126,9 @@ export function ShareDialog({
       <MadeLink
         environmentId={environmentId}
         link={made}
-        scopeTitle={titles.title ?? "it"}
+        scopeTitle={
+          titles.title ?? gt("it", { $context: "stands in for the name of what is shared" })
+        }
         nowMs={nowMs}
         onBack={() => setMade(null)}
         onClose={onClose}
@@ -138,7 +144,9 @@ export function ShareDialog({
             <span className="flex items-center gap-2">
               {titles.project === null ? null : <ProjectFavicon project={titles.project} />}
               <span className="min-w-0 truncate">
-                {titles.title === null ? "Share" : `Share ${titles.title}`}
+                {titles.title === null
+                  ? gt("Share", { $context: "verb, title of the share dialog" })
+                  : gt("Share {title}", { title: titles.title })}
               </span>
             </span>
           </DialogTitle>
@@ -156,11 +164,11 @@ export function ShareDialog({
             <>
               <div className="overflow-hidden rounded-lg border border-border">
                 <p className="bg-muted/40 px-2.5 pt-1.5 pb-0.5 text-2xs font-medium text-muted-foreground">
-                  Who has it
+                  <T>Who has it</T>
                 </p>
                 {access.rows === null ? (
                   <p className="px-2.5 py-2 text-xs text-muted-foreground">
-                    {access.error ?? "Reading who reaches it…"}
+                    {access.error ?? gt("Reading who reaches it…")}
                   </p>
                 ) : (
                   access.rows.map((row, index) => (
@@ -185,7 +193,14 @@ export function ShareDialog({
                     nowMs={nowMs}
                     indent={false}
                     // A link for one person who is not on the server yet names who it is for.
-                    label={link.use === "one" ? `${link.personName ?? "One person"} · ` : null}
+                    label={
+                      link.use === "one" ? (
+                        <>
+                          {link.personName ?? gt("One person", { $context: "who a link is for" })}{" "}
+                          ·{" "}
+                        </>
+                      ) : null
+                    }
                   />
                 ))}
               </div>
@@ -202,14 +217,14 @@ export function ShareDialog({
                 />
               ) : null}
               <Alert>
-                <AlertDescription>{historyNote(scope)}</AlertDescription>
+                <AlertDescription>{historyNote(scope, messages)}</AlertDescription>
               </Alert>
             </>
           )}
         </DialogPanel>
         <DialogFooter variant="bare">
           <Button variant="outline" onClick={onClose}>
-            Done
+            <T>Done</T>
           </Button>
         </DialogFooter>
       </DialogPopup>
@@ -239,11 +254,13 @@ export function AccessRowLine({
 }) {
   const setLevel = useAtomCommand(sharingManage.setLevel, { reportFailure: false });
   const removeLevel = useAtomCommand(sharingManage.removeLevel, { reportFailure: false });
+  const gt = useGT();
+  const messages = useMessages();
   const [pending, setPending] = useState<PersonLevel | null>(null);
   const [busy, setBusy] = useState(false);
-  const name = row.name ?? "Someone without a name yet";
+  const name = row.name ?? gt("Someone without a name yet");
   const controls = canManage && row.personId !== null && row.here !== null && !row.firstOwner;
-  const view = accessRowView(row);
+  const view = accessRowView(row, messages);
 
   const apply = async (level: PersonLevel) => {
     if (row.personId === null) return;
@@ -257,7 +274,7 @@ export function AccessRowLine({
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: "Could not change the level",
+        title: m(msg("Could not change the level")),
         description: refusalMessage(result),
       });
     }
@@ -277,7 +294,7 @@ export function AccessRowLine({
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: `Could not remove ${name}`,
+        title: m(msg("Could not remove {name}", { name })),
         description: refusalMessage(result),
       });
     }
@@ -292,10 +309,14 @@ export function AccessRowLine({
         <span className="flex min-w-0 max-w-full items-center gap-2">
           <PersonAvatar name={row.name} size="sm" />
           <span className="min-w-0 truncate">{name}</span>
-          {row.you ? <span className="shrink-0 text-xs text-muted-foreground">· you</span> : null}
+          {row.you ? (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              <T context="marks the signed-in person in a list of people">· you</T>
+            </span>
+          ) : null}
           {row.firstOwner ? (
             <Badge variant="outline" size="sm">
-              first owner
+              <T context="badge, the person who set up the server">first owner</T>
             </Badge>
           ) : null}
         </span>
@@ -307,16 +328,28 @@ export function AccessRowLine({
           {controls && row.here !== null ? (
             <>
               {view.hereIsOutranked ? (
-                <span className="text-xs text-muted-foreground">· here</span>
+                <span className="text-xs text-muted-foreground">
+                  <T context="the level held on this thing itself, not a wider one">· here</T>
+                </span>
               ) : null}
               <LevelSelect
                 levels={levelsAt(scope)}
                 value={pending ?? row.here}
                 disabled={busy}
-                label={`${name}'s level on this ${scope.kind}`}
+                label={
+                  scope.kind === "thread"
+                    ? gt("{name}'s level on this thread", { name })
+                    : scope.kind === "project"
+                      ? gt("{name}'s level on this project", { name })
+                      : gt("{name}'s level on this server", { name })
+                }
                 onChange={choose}
               />
-              <IconAction label={`Remove ${name}`} disabled={busy} onClick={() => void remove()}>
+              <IconAction
+                label={gt("Remove {name}", { name })}
+                disabled={busy}
+                onClick={() => void remove()}
+              >
                 <XIcon className="size-3.5" />
               </IconAction>
             </>
@@ -328,10 +361,12 @@ export function AccessRowLine({
           <WritingWarning name={row.name} />
           <div className="flex justify-end gap-2">
             <Button size="xs" variant="outline" disabled={busy} onClick={() => setPending(null)}>
-              Cancel
+              <T>Cancel</T>
             </Button>
             <Button size="xs" disabled={busy} onClick={() => void apply(pending)}>
-              Make {levelLabel(pending)}
+              <T context="button that gives someone a level">
+                Make <Var>{levelLabel(pending, messages)}</Var>
+              </T>
             </Button>
           </div>
         </div>
@@ -363,6 +398,7 @@ function LevelSelect({
   readonly label: string;
   readonly onChange: (level: PersonLevel) => void;
 }) {
+  const messages = useMessages();
   return (
     <Select
       value={value}
@@ -370,12 +406,12 @@ function LevelSelect({
       onValueChange={(next) => onChange(next as PersonLevel)}
     >
       <SelectTrigger size="xs" aria-label={label}>
-        <SelectValue>{levelLabel(value)}</SelectValue>
+        <SelectValue>{levelLabel(value, messages)}</SelectValue>
       </SelectTrigger>
       <SelectPopup align="end" alignItemWithTrigger={false}>
         {levels.map((level) => (
           <SelectItem hideIndicator key={level} value={level}>
-            {levelLabel(level)}
+            {levelLabel(level, messages)}
           </SelectItem>
         ))}
       </SelectPopup>
@@ -385,7 +421,8 @@ function LevelSelect({
 
 /** The statement of AC37, before anyone is given writing. */
 export function WritingWarning({ name }: { readonly name: string | null }) {
-  const { lead, rest } = writingWarning(name);
+  const messages = useMessages();
+  const { lead, rest } = writingWarning(name, messages);
   return (
     <Alert variant="warning">
       <AlertDescription>
@@ -414,14 +451,20 @@ export function LinkLine({
   /** What the line says before the link's own details; the People page names what it opens. */
   readonly label?: React.ReactNode;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const addressFor = useLinkAddress(environmentId);
   const revokeLink = useAtomCommand(sharingManage.revokeLink, { reportFailure: false });
   const [busy, setBusy] = useState(false);
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: namedClipboardTarget("link"),
-    onCopy: () => toastManager.add({ type: "success", title: "Link copied" }),
+    onCopy: () => toastManager.add({ type: "success", title: m(msg("Link copied")) }),
     onError: (error) =>
-      toastManager.add({ type: "error", title: "Could not copy", description: error.message }),
+      toastManager.add({
+        type: "error",
+        title: m(msg("Could not copy")),
+        description: error.message,
+      }),
   });
   if (lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs) === null) return null;
   const address = addressFor(link.token);
@@ -432,7 +475,7 @@ export function LinkLine({
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: "Could not revoke the link",
+        title: m(msg("Could not revoke the link")),
         description: refusalMessage(result),
       });
     }
@@ -445,12 +488,16 @@ export function LinkLine({
       <Link2Icon className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">
         {label}
-        {linkMeta(link, nowMs)}
+        {linkMeta(link, nowMs, messages)}
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-1">
         <IconAction
-          label="Copy link"
-          tooltip={isCopied ? "Copied" : "Copy link"}
+          label={gt("Copy link")}
+          tooltip={
+            isCopied
+              ? gt("Copied", { $context: "tooltip after the link was copied" })
+              : gt("Copy link")
+          }
           disabled={address === null}
           onClick={() => (address === null ? undefined : copyToClipboard(address, undefined))}
         >
@@ -466,7 +513,7 @@ export function LinkLine({
           disabled={!canManage || busy}
           onClick={() => void revoke()}
         >
-          {busy ? "Revoking…" : "Revoke"}
+          {busy ? gt("Revoking…") : gt("Revoke", { $context: "verb, revokes a share link" })}
         </Button>
       </span>
     </div>
@@ -495,6 +542,8 @@ function AddForm({
   readonly onMade: (link: PeopleLink) => void;
   readonly onShared: () => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const createLink = useAtomCommand(sharingManage.createLink, { reportFailure: false });
   const setLevel = useAtomCommand(sharingManage.setLevel, { reportFailure: false });
   const [mode, setMode] = useState<AddMode>("person");
@@ -529,7 +578,7 @@ function AddForm({
       return;
     }
     if (mode === "person" && !isPersonName(typed)) {
-      setError(NAME_NOT_USABLE);
+      setError(m(NAME_NOT_USABLE));
       return;
     }
     const result = await createLink({
@@ -549,7 +598,7 @@ function AddForm({
               },
     });
     if (result._tag === "Failure") {
-      setError(`The link could not be made. ${refusalMessage(result)}`);
+      setError(m(msg("The link could not be made. {reason}", { reason: refusalMessage(result) })));
       return;
     }
     onShared();
@@ -566,7 +615,7 @@ function AddForm({
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-dashed border-border p-3">
       <ToggleGroup
-        aria-label="Who the link is for"
+        aria-label={gt("Who the link is for")}
         value={[mode]}
         onValueChange={(next) => {
           const value = next[0];
@@ -574,13 +623,19 @@ function AddForm({
           setError(null);
         }}
       >
-        <Toggle value="person">Add a person</Toggle>
-        <Toggle value="anyone">Anyone with the link</Toggle>
+        <Toggle value="person">
+          <T>Add a person</T>
+        </Toggle>
+        <Toggle value="anyone">
+          <T>Anyone with the link</T>
+        </Toggle>
       </ToggleGroup>
       {mode === "person" ? (
         <>
           <label className="block">
-            <span className="mb-1.5 block text-xs font-medium text-foreground">Name</span>
+            <span className="mb-1.5 block text-xs font-medium text-foreground">
+              <T context="a person's name">Name</T>
+            </span>
             <Autocomplete
               items={matches}
               itemToStringValue={(person: PeopleEntry) => person.name ?? ""}
@@ -592,7 +647,7 @@ function AddForm({
               }}
             >
               <AutocompleteInput
-                placeholder="Their name on this server"
+                placeholder={gt("Their name on this server")}
                 disabled={busy}
                 maxLength={80}
                 required
@@ -604,7 +659,7 @@ function AddForm({
                       <AutocompleteItem key={person.personId} value={person}>
                         <span className="min-w-0 truncate">{person.name}</span>
                         <span className="text-xs text-muted-foreground">
-                          Already on this server
+                          <T>Already on this server</T>
                         </span>
                       </AutocompleteItem>
                     ))}
@@ -614,20 +669,24 @@ function AddForm({
             </Autocomplete>
           </label>
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-medium text-foreground">Level</p>
+            <p className="text-xs font-medium text-foreground">
+              <T context="access level a person gets">Level</T>
+            </p>
             <div className="w-36 shrink-0">
               <LevelSelect
                 levels={levelsAt(scope)}
                 value={level}
                 disabled={busy}
-                label="Level"
+                label={gt("Level", { $context: "access level a person gets" })}
                 onChange={setLevelChoice}
               />
             </div>
           </div>
           {raises ? (
             <p className="text-xs text-muted-foreground">
-              {existing.name} is already on this server, so no link is needed.
+              <T>
+                <Var>{existing.name}</Var> is already on this server, so no link is needed.
+              </T>
             </p>
           ) : (
             <LinkLifetimeRow
@@ -635,8 +694,10 @@ function AddForm({
               onChange={setLifetime}
               helper={
                 addsDevice
-                  ? `${existing.name} already reaches this. The link pairs one more device as them.`
-                  : "One use, one device."
+                  ? gt("{name} already reaches this. The link pairs one more device as them.", {
+                      name: existing.name,
+                    })
+                  : gt("One use, one device.")
               }
               disabled={busy}
             />
@@ -646,13 +707,15 @@ function AddForm({
       ) : (
         <>
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-medium text-foreground">Level</p>
-            <p className="text-xs text-muted-foreground">Viewer</p>
+            <p className="text-xs font-medium text-foreground">
+              <T context="access level a person gets">Level</T>
+            </p>
+            <p className="text-xs text-muted-foreground">{levelLabel("viewer", messages)}</p>
           </div>
           <LinkLifetimeRow
             value={lifetime}
             onChange={setLifetime}
-            helper="Anyone who opens it joins; nobody new after that."
+            helper={gt("Anyone who opens it joins; nobody new after that.")}
             disabled={busy}
           />
         </>
@@ -665,15 +728,18 @@ function AddForm({
           disabled={busy || (mode === "person" && typed === "")}
           onClick={() => void submit()}
         >
-          {raises ? (busy ? "Sharing…" : "Share") : busy ? "Making link…" : "Make link"}
+          {raises
+            ? busy
+              ? gt("Sharing…")
+              : gt("Share", { $context: "verb, gives someone the level with no link" })
+            : busy
+              ? gt("Making link…")
+              : gt("Make link")}
         </Button>
       </div>
     </div>
   );
 }
-
-// A name that ends in a full stop, "Marco R.", ends the sentence itself.
-const endSentence = (text: string) => (text.endsWith(".") ? text : `${text}.`);
 
 /** The link just made, with its route, address and code to send (design §1, "After Make link"). */
 function MadeLink({
@@ -691,21 +757,55 @@ function MadeLink({
   readonly onBack: () => void;
   readonly onClose: () => void;
 }) {
-  const left = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs) ?? "moments";
-  const level = link.level === null ? null : levelLabel(link.level);
+  const gt = useGT();
+  const messages = useMessages();
+  const left =
+    lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, messages) ??
+    gt("moments", { $context: "a link expires in moments" });
+  // Only a device link has no level.
+  const level =
+    link.level === null
+      ? gt("Access", { $context: "noun, stands in for a level" })
+      : levelLabel(link.level, messages);
   const person = link.personName;
+  const scope = scopeTitle;
   const title =
     link.use === "many"
-      ? "Link for anyone"
+      ? gt("Link for anyone")
       : person === null
-        ? "Link for one person"
-        : `Link for ${person}`;
+        ? gt("Link for one person")
+        : gt("Link for {person}", { person });
   const description =
     link.use === "many"
-      ? `Anyone who opens it joins as a Viewer of ${scopeTitle} until it expires in ${left}.`
+      ? gt("Anyone who opens it joins as a Viewer of {scope} until it expires in {left}.", {
+          scope,
+          left,
+        })
       : link.kind === "device"
-        ? `Open it on the device to add. It pairs one more device as ${person ?? "them"}, and expires in ${left}.`
-        : `${endSentence(`Send it to ${person ?? "them"}`)} Opening it pairs one device as them. ${level ?? "Access"} on ${scopeTitle}, expires in ${left}.`;
+        ? person === null
+          ? gt(
+              "Open it on the device to add. It pairs one more device as them, and expires in {left}.",
+              { left },
+            )
+          : gt(
+              "Open it on the device to add. It pairs one more device as {person}, and expires in {left}.",
+              { person, left },
+            )
+        : person === null
+          ? gt(
+              "Send it to them. Opening it pairs one device as them. {level} on {scope}, expires in {left}.",
+              { level, scope, left },
+            )
+          : // A name that ends in a full stop, "Marco R.", ends the sentence itself.
+            person.endsWith(".")
+            ? gt(
+                "Send it to {person} Opening it pairs one device as them. {level} on {scope}, expires in {left}.",
+                { person, level, scope, left },
+              )
+            : gt(
+                "Send it to {person}. Opening it pairs one device as them. {level} on {scope}, expires in {left}.",
+                { person, level, scope, left },
+              );
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogPopup className="max-w-md">
@@ -720,15 +820,17 @@ function MadeLink({
           <ShareLinkPanel
             environmentId={environmentId}
             token={link.token}
-            whoCannotOpen={link.use === "many" ? "People" : (person ?? "They")}
+            whoCannotOpen={link.use === "many" ? { many: true } : { many: false, name: person }}
             meta={null}
           />
         </DialogPanel>
         <DialogFooter variant="bare">
           <Button variant="outline" onClick={onBack}>
-            Back
+            <T>Back</T>
           </Button>
-          <Button onClick={onClose}>Done</Button>
+          <Button onClick={onClose}>
+            <T>Done</T>
+          </Button>
         </DialogFooter>
       </DialogPopup>
     </Dialog>

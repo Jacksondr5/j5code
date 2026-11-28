@@ -6,8 +6,11 @@ import {
   type SkillCatalogApplyResult,
   type SkillCatalogReplacement,
 } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+
+import { m } from "../../i18n/messages";
 
 import { SkillInventoryPanel } from "./SkillManagementSettings";
 import { skillCatalogEnvironment } from "./skillCatalogAtoms";
@@ -71,10 +74,14 @@ function upstreamOf(
 
 /** Installing skills is for a server's Owners (People and access AC20). */
 export function SkillInstallerSettings() {
+  const gt = useGT();
+  const messages = useMessages();
   return !useIsOwnerSomewhere() ? (
     <SettingsPageContainer>
-      <SettingsSection title="Skills">
-        <SettingsUnavailableGroup message={SKILLS_FOR_OWNERS}>{null}</SettingsUnavailableGroup>
+      <SettingsSection title={gt("Skills", { $context: "settings page title" })}>
+        <SettingsUnavailableGroup message={messages(SKILLS_FOR_OWNERS)}>
+          {null}
+        </SettingsUnavailableGroup>
       </SettingsSection>
     </SettingsPageContainer>
   ) : (
@@ -83,6 +90,7 @@ export function SkillInstallerSettings() {
 }
 
 function MemberSkillInstallerSettings() {
+  const gt = useGT();
   const ownedEnvironmentIds = useOwnedEnvironmentIds();
   const { environments: everyEnvironment } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -115,10 +123,10 @@ function MemberSkillInstallerSettings() {
   return (
     <SettingsPageContainer>
       {pinnedEnvironmentId === null && pickerEnvironments.length > 1 ? (
-        <SettingsSection title="Environment">
+        <SettingsSection title={gt("Environment", { $context: "settings section title" })}>
           <SettingsRow
-            title="Environment"
-            description="Skills are installed on the selected environment's machine."
+            title={gt("Environment", { $context: "settings row label, picks an environment" })}
+            description={gt("Skills are installed on the selected environment's machine.")}
             control={
               <Select
                 value={effectiveEnvironmentId ?? undefined}
@@ -129,7 +137,7 @@ function MemberSkillInstallerSettings() {
                   if (environment) setSelectedEnvironmentId(environment.environmentId);
                 }}
               >
-                <SelectTrigger className="w-full sm:w-56" aria-label="Skills environment">
+                <SelectTrigger className="w-full sm:w-56" aria-label={gt("Skills environment")}>
                   <SelectValue>{selectedEnvironment?.label}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -145,17 +153,21 @@ function MemberSkillInstallerSettings() {
         </SettingsSection>
       ) : null}
       {effectiveEnvironmentId === null ? (
-        <SettingsSection title="Catalog">
+        <SettingsSection
+          title={gt("Catalog", { $context: "settings section title, the skill catalog" })}
+        >
           <SettingsRow
-            title="No connected environments"
-            description="Connect an environment to manage its skill catalog."
+            title={gt("No connected environments")}
+            description={gt("Connect an environment to manage its skill catalog.")}
           />
         </SettingsSection>
       ) : (
         <div key={effectiveEnvironmentId} className="grid min-w-0 gap-6">
           <SettingsSection
             id="installed-skills"
-            title="Installed"
+            title={gt("Installed", {
+              $context: "settings section title, the skills installed now",
+            })}
             variant="plain"
             headerAction={
               // Scroll instead of linking to #skill-catalog: Electron's hash router
@@ -167,7 +179,7 @@ function MemberSkillInstallerSettings() {
                   document.getElementById("skill-catalog")?.scrollIntoView({ block: "start" })
                 }
               >
-                Manage catalog
+                <T>Manage catalog</T>
               </Button>
             }
           >
@@ -181,6 +193,8 @@ function MemberSkillInstallerSettings() {
 }
 
 export function SkillCatalogPanel({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const messages = useMessages();
   const { environments } = useEnvironments();
   const configuredSource =
     environments.find((environment) => environment.environmentId === environmentId)?.serverConfig
@@ -330,7 +344,11 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
       setLastApply(result.value);
       const message = summarizeApplyResult(result.value);
       setNotice(message);
-      toastManager.add({ type: "info", title: "Skills", description: message });
+      toastManager.add({
+        type: "info",
+        title: m(msg("Skills", { $context: "toast title, the Skills settings page" })),
+        description: message,
+      });
     }
     status.refresh();
   }
@@ -351,9 +369,18 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
       const cause = squashAtomCommandFailure(result);
       setApplyFailure({ message: messageOf(cause), partial: null });
     } else {
-      const message = `Catalog updated from ${result.value.upstream}. Review the skill groups and choose Apply changes to update installed skills.`;
+      const message = m(
+        msg(
+          "Catalog updated from {upstream}. Review the skill groups and choose Apply changes to update installed skills.",
+          { upstream: result.value.upstream },
+        ),
+      );
       setNotice(message);
-      toastManager.add({ type: "info", title: "Skills", description: message });
+      toastManager.add({
+        type: "info",
+        title: m(msg("Skills", { $context: "toast title, the Skills settings page" })),
+        description: message,
+      });
     }
     status.refresh();
   }
@@ -393,12 +420,15 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
 
   return (
     <>
-      <SettingsSection id="skill-catalog" title="Catalog">
+      <SettingsSection
+        id="skill-catalog"
+        title={gt("Catalog", { $context: "settings section title, the skill catalog" })}
+      >
         <SettingsRow
-          title="Catalog source"
+          title={gt("Catalog source")}
           description={
             <span className="break-all">
-              {configuredSource || "Add a catalog to install groups of skills."}
+              {configuredSource || gt("Add a catalog to install groups of skills.")}
             </span>
           }
           control={
@@ -410,12 +440,12 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                   disabled={updateDisabled}
                   title={
                     upstream === null
-                      ? "This catalog has no Git upstream to update from."
-                      : `Update from ${upstream}.`
+                      ? gt("This catalog has no Git upstream to update from.")
+                      : gt("Update from {upstream}.", { upstream })
                   }
                   onClick={() => void updateCheckout()}
                 >
-                  {operation === "update" ? "Updating…" : "Update catalog"}
+                  {operation === "update" ? <T>Updating…</T> : <T>Update catalog</T>}
                 </Button>
               ) : null}
               <Button
@@ -424,7 +454,7 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                 disabled={busy || !canOperate}
                 onClick={() => setSourceEditorOpen(true)}
               >
-                {configuredSource ? "Change source…" : "Add source…"}
+                {configuredSource ? <T>Change source…</T> : <T>Add source…</T>}
               </Button>
             </>
           }
@@ -432,16 +462,18 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
           {sourceEditorOpen ? (
             <div className="grid gap-3 pt-2 pb-3">
               <p className="text-xs text-muted-foreground">
-                Choose a Git URL or an absolute folder on this environment. Skills link to this
-                folder, so keep it in place.
+                <T>
+                  Choose a Git URL or an absolute folder on this environment. Skills link to this
+                  folder, so keep it in place.
+                </T>
               </p>
               <Input
-                aria-label="Catalog source"
+                aria-label={gt("Catalog source")}
                 autoFocus
                 size="sm"
                 value={displayedSource}
                 disabled={busy}
-                placeholder="Git URL or /path/to/catalog"
+                placeholder={gt("Git URL or {examplePath}", { examplePath: "/path/to/catalog" })}
                 autoComplete="off"
                 spellCheck={false}
                 font="mono"
@@ -469,7 +501,7 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                     });
                   }}
                 >
-                  Choose source
+                  <T>Choose source</T>
                 </Button>
                 <Button
                   size="xs"
@@ -478,7 +510,7 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                   }
                   onClick={() => void saveSource()}
                 >
-                  {operation === "save" ? "Saving…" : "Save source"}
+                  {operation === "save" ? <T>Saving…</T> : <T>Save source</T>}
                 </Button>
                 <Button
                   size="xs"
@@ -490,7 +522,7 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                     setSaveError(null);
                   }}
                 >
-                  Cancel
+                  <T>Cancel</T>
                 </Button>
                 {configuredSource ? (
                   <Button
@@ -499,13 +531,13 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                     disabled={
                       busy || displayedSource === DEFAULT_SERVER_SETTINGS.skillCatalogSource
                     }
-                    title="Clear the catalog source, then save."
+                    title={gt("Clear the catalog source, then save.")}
                     onClick={() => {
                       setDraft(DEFAULT_SERVER_SETTINGS.skillCatalogSource);
                       setNotice(null);
                     }}
                   >
-                    Clear source
+                    <T>Clear source</T>
                   </Button>
                 ) : null}
               </div>
@@ -513,7 +545,9 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
           ) : null}
           {saveError ? (
             <p role="alert" className="pb-3 text-sm text-destructive-foreground">
-              {saveError} The previous source is still active.
+              <T>
+                <Var>{saveError}</Var> The previous source is still active.
+              </T>
             </p>
           ) : null}
           {status.error ? (
@@ -528,20 +562,22 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                   disabled={busy}
                   onClick={() => status.refresh()}
                 >
-                  {sourceMismatch ? "Reload with current source" : "Retry status"}
+                  {sourceMismatch ? <T>Reload with current source</T> : <T>Retry status</T>}
                 </Button>
               </div>
             </div>
           ) : null}
           {configuredSource && status.data === null && !status.error ? (
             <p className="pb-3 text-sm text-muted-foreground">
-              {status.isPending ? "Loading catalog status…" : "No catalog status yet."}
+              {status.isPending ? <T>Loading catalog status…</T> : <T>No catalog status yet.</T>}
             </p>
           ) : null}
           {status.data ? (
             <div className="grid gap-2 pb-3 text-xs text-muted-foreground">
               {status.data.git.dirty ? (
-                <p className="text-warning">The catalog has local changes.</p>
+                <p className="text-warning">
+                  <T>The catalog has local changes.</T>
+                </p>
               ) : null}
               {status.data.warnings.map((warning) => (
                 <p key={warning} className="text-warning">
@@ -549,15 +585,30 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                 </p>
               ))}
               <details>
-                <summary className="w-fit cursor-pointer">Catalog details</summary>
+                <summary className="w-fit cursor-pointer">
+                  <T>Catalog details</T>
+                </summary>
                 <div className="space-y-1 pt-2 break-words">
-                  <p>Folder: {status.data.catalogDir}</p>
                   <p>
-                    Git: {upstream ?? "no upstream"} ·{" "}
-                    {status.data.git.dirty ? "local changes" : "no local changes"}
+                    <T>
+                      Folder: <Var>{status.data.catalogDir}</Var>
+                    </T>
+                  </p>
+                  <p>
+                    {upstream !== null
+                      ? status.data.git.dirty
+                        ? gt("Git: {upstream} · local changes", { upstream })
+                        : gt("Git: {upstream} · no local changes", { upstream })
+                      : status.data.git.dirty
+                        ? gt("Git: no upstream · local changes")
+                        : gt("Git: no upstream · no local changes")}
                   </p>
                   {status.data.targets.length > 0 ? (
-                    <p>Installs to: {status.data.targets.join(", ")}</p>
+                    <p>
+                      <T>
+                        Installs to: <Var>{status.data.targets.join(", ")}</Var>
+                      </T>
+                    </p>
                   ) : null}
                 </div>
               </details>
@@ -567,10 +618,10 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
       </SettingsSection>
       {configuredSource ? (
         <SettingsSection
-          title="Skill groups"
+          title={gt("Skill groups")}
           headerAction={
             <Button size="xs" disabled={applyDisabled} onClick={() => setReviewingApply(true)}>
-              {operation === "apply" ? "Applying…" : "Apply changes"}
+              {operation === "apply" ? <T>Applying…</T> : <T>Apply changes</T>}
             </Button>
           }
         >
@@ -580,10 +631,17 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                 key={`${selectionScope}:${group.name}`}
                 title={<span className="font-mono">{group.name}</span>}
                 description={group.description}
-                status={`${group.skills.length} skills${group.depends.length > 0 ? ` · needs ${group.depends.join(", ")}` : ""}`}
+                status={
+                  group.depends.length > 0
+                    ? gt("{count} skills · needs {groups}", {
+                        count: group.skills.length,
+                        groups: group.depends.join(", "),
+                      })
+                    : gt("{count} skills", { count: group.skills.length })
+                }
                 control={
                   <Checkbox
-                    aria-label={`Install ${group.name} group`}
+                    aria-label={gt("Install {group} group", { group: group.name })}
                     checked={selectedGroups.includes(group.name)}
                     disabled={applyDisabled}
                     onCheckedChange={() => toggleGroup(group.name)}
@@ -596,7 +654,7 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                       aria-hidden
                       className="size-3.5 shrink-0 group-open/skill-group:rotate-90"
                     />
-                    View skills
+                    <T>View skills</T>
                   </summary>
                   {group.skills.length > 0 ? (
                     <ul className="ml-2 grid gap-3 border-l border-border pt-2 pl-4">
@@ -610,27 +668,31 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                       ))}
                     </ul>
                   ) : (
-                    <p className="pt-2 pl-6 text-muted-foreground">No skills in this group.</p>
+                    <p className="pt-2 pl-6 text-muted-foreground">
+                      <T>No skills in this group.</T>
+                    </p>
                   )}
                 </details>
               </SettingsRow>
             ))
           ) : (
             <SettingsRow
-              title={status.data ? "No groups" : "No groups available"}
+              title={status.data ? gt("No groups") : gt("No groups available")}
               description={
                 status.data
-                  ? "This catalog defines no groups."
+                  ? gt("This catalog defines no groups.")
                   : configuredSource
-                    ? "Groups will appear when catalog status loads."
-                    : "Choose a catalog source to see its groups."
+                    ? gt("Groups will appear when catalog status loads.")
+                    : gt("Choose a catalog source to see its groups.")
               }
             />
           )}
           {notice ||
           applyFailure ||
           (lastApply && (lastApply.conflicts.length || lastApply.failed.length)) ? (
-            <SettingsRow title="Last action">
+            <SettingsRow
+              title={gt("Last action", { $context: "label for the result of the latest change" })}
+            >
               <div className="grid gap-1 pt-2 pb-3 text-sm">
                 {notice ? (
                   <p role="status" className="text-muted-foreground">
@@ -640,16 +702,20 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                 {applyFailure ? (
                   <p role="alert" className="text-destructive-foreground">
                     {applyFailure.message}
-                    {applyFailure.partial ? ` ${summarizeApplyResult(applyFailure.partial)}` : null}
+                    {applyFailure.partial
+                      ? ` ${summarizeApplyResult(applyFailure.partial, messages)}`
+                      : null}
                   </p>
                 ) : null}
                 {lastApply && (lastApply.conflicts.length > 0 || lastApply.failed.length > 0) ? (
                   <>
                     {lastApply.conflicts.length > 0 ? (
                       <p role="alert" className="text-destructive-foreground">
-                        The conflicting paths were left unchanged. Review links before replacing
-                        them; they may be used by another environment. Existing files or folders
-                        must be moved manually.
+                        <T>
+                          The conflicting paths were left unchanged. Review links before replacing
+                          them; they may be used by another environment. Existing files or folders
+                          must be moved manually.
+                        </T>
                       </p>
                     ) : null}
                     {replacementOptions.length > 0 ? (
@@ -662,18 +728,23 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                             setReplacementPaths(replacementOptions.map((option) => option.linkPath))
                           }
                         >
-                          Use this catalog…
+                          <T>Use this catalog…</T>
                         </Button>
                       </div>
                     ) : null}
                     {lastApply.conflicts.map((conflict) => (
                       <p key={`${conflict.skill}${conflict.linkPath}`} className="break-words">
-                        Conflict: {conflict.skill} at {conflict.linkPath}: {conflict.detail}
+                        <T>
+                          Conflict: <Var>{conflict.skill}</Var> at <Var>{conflict.linkPath}</Var>:{" "}
+                          <Var>{conflict.detail}</Var>
+                        </T>
                       </p>
                     ))}
                     {lastApply.failed.map((failed) => (
                       <p key={failed.linkPath} className="text-destructive-foreground">
-                        Failed: {failed.linkPath}: {failed.error}
+                        <T>
+                          Failed: <Var>{failed.linkPath}</Var>: <Var>{failed.error}</Var>
+                        </T>
                       </p>
                     ))}
                   </>
@@ -686,29 +757,37 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
       <Dialog open={reviewingApply && catalogReady} onOpenChange={setReviewingApply}>
         <DialogPopup className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Apply skill changes</DialogTitle>
+            <DialogTitle>
+              <T>Apply skill changes</T>
+            </DialogTitle>
             <DialogDescription>
-              Selected groups and their dependencies will be installed or refreshed. This catalog’s
-              links for unselected groups will be removed. Other sources are kept.
+              <T>
+                Selected groups and their dependencies will be installed or refreshed. This
+                catalog’s links for unselected groups will be removed. Other sources are kept.
+              </T>
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <div className="grid gap-4 text-sm">
               {[
                 {
-                  title: "Add groups",
+                  title: gt("Add groups", { $context: "list heading: groups this change adds" }),
                   groups: selectedGroups.filter(
                     (name) => !status.data?.selectedGroups.includes(name),
                   ),
                 },
                 {
-                  title: "Keep and refresh groups",
+                  title: gt("Keep and refresh groups", {
+                    $context: "list heading: groups this change keeps and refreshes",
+                  }),
                   groups: selectedGroups.filter((name) =>
                     status.data?.selectedGroups.includes(name),
                   ),
                 },
                 {
-                  title: "Remove groups",
+                  title: gt("Remove groups", {
+                    $context: "list heading: groups this change removes",
+                  }),
                   groups: (status.data?.selectedGroups ?? []).filter(
                     (name) => !selectedGroups.includes(name),
                   ),
@@ -727,21 +806,23 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                 ))}
               {selectedGroups.length === 0 ? (
                 <p role="alert">
-                  No groups selected. Applying removes all links owned by this catalog.
+                  <T>No groups selected. Applying removes all links owned by this catalog.</T>
                 </p>
               ) : null}
               <p className="text-xs text-muted-foreground">
-                Existing files and links from other sources will not be replaced without a separate
-                confirmation. Running provider sessions may need restarting.
+                <T>
+                  Existing files and links from other sources will not be replaced without a
+                  separate confirmation. Running provider sessions may need restarting.
+                </T>
               </p>
             </div>
           </DialogPanel>
           <DialogFooter>
             <Button variant="outline" onClick={() => setReviewingApply(false)}>
-              Cancel
+              <T>Cancel</T>
             </Button>
             <Button disabled={applyDisabled} onClick={() => void applySelected()}>
-              Confirm changes
+              <T>Confirm changes</T>
             </Button>
           </DialogFooter>
         </DialogPopup>
@@ -754,10 +835,14 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
       >
         <DialogPopup className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Use this catalog</DialogTitle>
+            <DialogTitle>
+              <T>Use this catalog</T>
+            </DialogTitle>
             <DialogDescription>
-              Replace the selected links with this catalog's skills. Source folders are kept. This
-              affects every environment using these provider skill folders.
+              <T>
+                Replace the selected links with this catalog's skills. Source folders are kept. This
+                affects every environment using these provider skill folders.
+              </T>
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
@@ -767,7 +852,7 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                   <input
                     type="checkbox"
                     className="mt-1"
-                    aria-label={`Replace ${option.linkPath}`}
+                    aria-label={gt("Replace {path}", { path: option.linkPath })}
                     checked={replacementPaths?.includes(option.linkPath) ?? false}
                     onChange={(event) =>
                       setReplacementPaths((paths) =>
@@ -779,9 +864,21 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                   />
                   <span className="grid min-w-0 gap-1 break-words">
                     <strong>{option.skill}</strong>
-                    <span>Link: {option.linkPath}</span>
-                    <span>Current target: {option.currentTarget}</span>
-                    <span>New target: {option.target}</span>
+                    <span>
+                      <T context="noun, the path of a skill link">
+                        Link: <Var>{option.linkPath}</Var>
+                      </T>
+                    </span>
+                    <span>
+                      <T>
+                        Current target: <Var>{option.currentTarget}</Var>
+                      </T>
+                    </span>
+                    <span>
+                      <T>
+                        New target: <Var>{option.target}</Var>
+                      </T>
+                    </span>
                   </span>
                 </label>
               ))}
@@ -789,7 +886,7 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
           </DialogPanel>
           <DialogFooter>
             <Button variant="outline" onClick={() => setReplacementPaths(null)}>
-              Cancel
+              <T>Cancel</T>
             </Button>
             <Button
               disabled={!canReplace || !replacementPaths?.length}
@@ -801,7 +898,7 @@ export function SkillCatalogPanel({ environmentId }: { readonly environmentId: E
                 )
               }
             >
-              Replace selected links
+              <T>Replace selected links</T>
             </Button>
           </DialogFooter>
         </DialogPopup>

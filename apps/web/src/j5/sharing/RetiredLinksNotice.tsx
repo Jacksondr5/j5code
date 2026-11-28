@@ -1,8 +1,10 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { msg } from "gt-react";
 import { useEffect } from "react";
 
 import { toastManager } from "../../components/ui/toast";
+import { m } from "../../i18n/messages";
 import { useEnvironments } from "../../state/environments";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useConnectionAccess } from "./access";
@@ -42,12 +44,14 @@ function ServerRetiredLinksNotice({
       toastManager.close(id);
     };
     const id = toastManager.add({
-      title: `Old share links on ${label} stopped working`,
-      description: "Share links made before this update no longer work. Make new ones from People.",
+      title: m(msg("Old share links on {server} stopped working", { server: label })),
+      description: m(
+        msg("Share links made before this update no longer work. Make new ones from People."),
+      ),
       timeout: 0,
       onClose: persistSeen,
       actionProps: {
-        children: "Open People",
+        children: m(msg("Open People", { $context: "button, opens the People settings page" })),
         onClick: () => {
           dismiss();
           void navigate({ to: "/settings/people" });
@@ -55,7 +59,10 @@ function ServerRetiredLinksNotice({
       },
       data: {
         actionLayout: "stacked-end",
-        secondaryActionProps: { children: "Dismiss", onClick: dismiss },
+        secondaryActionProps: {
+          children: m(msg("Dismiss", { $context: "verb, closes the notice" })),
+          onClick: dismiss,
+        },
         secondaryActionVariant: "ghost",
       },
     });

@@ -1,5 +1,6 @@
 import { agentPersonaMentionItems } from "@t3tools/client-runtime/j5/agent-mentions";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { BotIcon } from "lucide-react";
 
 import { ComposerControl, ComposerControlIcon } from "../../components/chat/ComposerControl";
@@ -18,6 +19,7 @@ export function AgentDraftPicker(props: {
   readonly size: "xs" | "sm";
   readonly disabled?: boolean;
 }) {
+  const gt = useGT();
   const catalog = useEnvironmentQuery(
     agentPersonaEnvironment.catalog({ environmentId: props.environmentId, input: {} }),
   );
@@ -27,11 +29,11 @@ export function AgentDraftPicker(props: {
     <Menu>
       <MenuTrigger
         disabled={props.disabled}
-        aria-label="Start this task as a persona"
+        aria-label={gt("Start this task as a persona")}
         render={<ComposerControl type="button" size={props.size} />}
       >
         <ComposerControlIcon icon={BotIcon} size={props.size} />
-        Persona
+        <T context="noun, composer control that starts a task as a persona">Persona</T>
       </MenuTrigger>
       <MenuPopup align="start">
         {agents.map((agent) => (

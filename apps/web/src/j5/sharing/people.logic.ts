@@ -11,10 +11,10 @@ import type {
 import { LEVEL_PERMISSIONS, levelReaches } from "@t3tools/contracts/j5";
 import { levelLabel } from "@t3tools/client-runtime/j5/sharing";
 import { AUTH_SCOPE_OPTIONS } from "@t3tools/shared/authScopeOptions";
+import { msg } from "gt-react";
 
+import { m, type MessageResolver } from "../../i18n/messages";
 import { lifetimeLeft } from "./shareLink.logic";
-
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export { levelLabel };
 
@@ -104,16 +104,24 @@ export function accessRowsForServer(people: ReadonlyArray<PeopleEntry>): Readonl
 }
 
 /** "Owner · server", "Viewer · via Live test repo": where a wider level is held. */
-export function widerLabel(reach: ScopeReach): string {
+export function widerLabel(reach: ScopeReach, resolve: MessageResolver = m): string {
+  const level = levelLabel(reach.level, resolve);
+  const place = reach.scopeTitle;
   switch (reach.via) {
     case "server":
-      return `${levelLabel(reach.level)} · server`;
+      return resolve(
+        msg("{level} · server", { $context: "an access level held on the whole server", level }),
+      );
     case "project":
-      return `${levelLabel(reach.level)} · via ${reach.scopeTitle ?? "its project"}`;
+      return place === null
+        ? resolve(msg("{level} · via its project", { level }))
+        : resolve(msg("{level} · via {place}", { level, place }));
     case "ancestor":
-      return `${levelLabel(reach.level)} · via ${reach.scopeTitle ?? "the thread above"}`;
+      return place === null
+        ? resolve(msg("{level} · via the thread above", { level }))
+        : resolve(msg("{level} · via {place}", { level, place }));
     case "thread":
-      return levelLabel(reach.level);
+      return level;
   }
 }
 
@@ -125,23 +133,49 @@ export const raisesToWriting = (from: PersonLevel | null, to: PersonLevel) =>
   levelReaches(to, "collaborator") && !levelReaches(from, to);
 
 /** The statement before someone is given writing (AC37). */
-export function writingWarning(name: string | null) {
+export function writingWarning(name: string | null, resolve: MessageResolver = m) {
   const who = name === null || name.trim() === "" ? null : name.trim();
   return {
-    lead: `You are inviting ${who ?? "them"} to talk to and control an AI agent on your device.`,
-    rest: `Make sure you trust them. Anything the agent can do, ${who ?? "they"} can ask it to do.`,
+    lead:
+      who === null
+        ? resolve(msg("You are inviting them to talk to and control an AI agent on your device."))
+        : resolve(
+            msg("You are inviting {who} to talk to and control an AI agent on your device.", {
+              who,
+            }),
+          ),
+    rest:
+      who === null
+        ? resolve(
+            msg("Make sure you trust them. Anything the agent can do, they can ask it to do."),
+          )
+        : resolve(
+            msg("Make sure you trust them. Anything the agent can do, {who} can ask it to do.", {
+              who,
+            }),
+          ),
   };
 }
 
 /** What sharing a thing gives away, said every time (AC37). */
-export function historyNote(scope: PersonScope): string {
+export function historyNote(scope: PersonScope, resolve: MessageResolver = m): string {
   switch (scope.kind) {
     case "thread":
-      return "Sharing a thread shares the agent's whole history, including any agents it spawned.";
+      return resolve(
+        msg("Sharing a thread shares the agent's whole history, including any agents it spawned."),
+      );
     case "project":
-      return "Sharing a project shares every thread in it and its artifacts, including any agents they spawned.";
+      return resolve(
+        msg(
+          "Sharing a project shares every thread in it and its artifacts, including any agents they spawned.",
+        ),
+      );
     case "server":
-      return "Sharing the server shares every project and thread on it, including any agents they spawned.";
+      return resolve(
+        msg(
+          "Sharing the server shares every project and thread on it, including any agents they spawned.",
+        ),
+      );
   }
 }
 
@@ -150,18 +184,29 @@ export const linkInForce = (link: PeopleLink, nowMs: number) =>
   link.expiresAt.epochMilliseconds > nowMs;
 
 /** "Anyone with the link · Viewer · 6 days left · 2 joined", or "link unused · 2 days left". */
-export function linkMeta(link: PeopleLink, nowMs: number): string {
-  const left = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs);
-  const time = left === null ? "expired" : `${left} left`;
-  if (link.use === "one") return `link unused · ${time}`;
-  return [
-    "Anyone with the link",
-    link.level === null ? null : levelLabel(link.level),
-    time,
-    `${link.joined} joined`,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(" · ");
+export function linkMeta(link: PeopleLink, nowMs: number, resolve: MessageResolver = m): string {
+  const left = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, resolve);
+  const { joined } = link;
+  if (link.use === "one") {
+    return left === null
+      ? resolve(msg("link unused · expired"))
+      : resolve(msg("link unused · {left} left", { left }));
+  }
+  if (link.level === null) {
+    return left === null
+      ? resolve(msg("Anyone with the link · expired · {joined} joined", { joined }))
+      : resolve(msg("Anyone with the link · {left} left · {joined} joined", { left, joined }));
+  }
+  const level = levelLabel(link.level, resolve);
+  return left === null
+    ? resolve(msg("Anyone with the link · {level} · expired · {joined} joined", { level, joined }))
+    : resolve(
+        msg("Anyone with the link · {level} · {left} left · {joined} joined", {
+          level,
+          left,
+          joined,
+        }),
+      );
 }
 
 /** The person someone typed, when the name is exactly one already on the server (AC44's rule). */
@@ -187,13 +232,15 @@ const nameKey = (name: string) => name.trim().replace(/\s+/gu, " ").toLowerCase(
 export function filterPeople(
   people: ReadonlyArray<PeopleEntry>,
   query: string,
+  resolve: MessageResolver = m,
 ): ReadonlyArray<PeopleEntry> {
   const key = nameKey(query);
   if (key === "") return people;
+  // Matches the label People shows for a person with no name.
+  const unnamed = resolve(msg("Someone without a name yet"));
   return people.filter(
     (person) =>
-      nameKey(person.name ?? "Someone without a name yet").includes(key) ||
-      person.personId.toLowerCase().includes(key),
+      nameKey(person.name ?? unnamed).includes(key) || person.personId.toLowerCase().includes(key),
   );
 }
 
@@ -223,13 +270,18 @@ export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyAr
   return parts;
 }
 
-export const devicesLabel = (devices: number) =>
-  devices === 0 ? "no devices" : count(devices, "device", "devices");
+export const devicesLabel = (devices: number, resolve: MessageResolver = m) =>
+  devices === 0
+    ? resolve(msg("no devices"))
+    : resolve(
+        msg("{devices, plural, one {{devices} device} other {{devices} devices}}", { devices }),
+      );
 
-export const threadsLabel = (threads: number) => count(threads, "thread", "threads");
+export const threadsLabel = (threads: number, resolve: MessageResolver = m) =>
+  resolve(msg("{threads, plural, one {{threads} thread} other {{threads} threads}}", { threads }));
 
 /** "Desktop · Linux · Chrome", from what the device said of itself when it paired. */
-export function deviceLabel(device: PersonDevice): string {
+export function deviceLabel(device: PersonDevice, resolve: MessageResolver = m): string {
   // oxlint-disable-next-line t3code/no-rpc-permission-bypass -- session metadata a device gave of itself, not an RPC client
   const { deviceType, os, browser } = device.client;
   const parts = [
@@ -237,7 +289,7 @@ export function deviceLabel(device: PersonDevice): string {
     os ?? null,
     browser ?? null,
   ].filter((part): part is string => part !== null && part !== "");
-  return parts.length === 0 ? "Unknown device" : parts.join(" · ");
+  return parts.length === 0 ? resolve(msg("Unknown device")) : parts.join(" · ");
 }
 
 /**
@@ -246,36 +298,88 @@ export function deviceLabel(device: PersonDevice): string {
  * back. A device keeps only these, whatever its person's level (AC18), so one frozen narrow can be
  * found here and paired again.
  */
-export function deviceCeiling(device: Pick<PersonDevice, "ceiling">): ReadonlyArray<string> | null {
+export function deviceCeiling(
+  device: Pick<PersonDevice, "ceiling">,
+  resolve: MessageResolver = m,
+): ReadonlyArray<string> | null {
   const { ceiling } = device;
   if (ceiling === null || LEVEL_PERMISSIONS.owner.every((scope) => ceiling.includes(scope))) {
     return null;
   }
-  return ceiling.map(
-    (scope) => AUTH_SCOPE_OPTIONS.find((option) => option.scope === scope)?.title ?? scope,
-  );
+  return ceiling.map((scope) => {
+    const title = AUTH_SCOPE_OPTIONS.find((option) => option.scope === scope)?.title;
+    return title === undefined ? scope : resolve(title);
+  });
 }
 
 /** What an Owner is told before a person is removed altogether (AC49). */
-export function removePersonWarning(name: string | null): string {
-  return `Remove ${name ?? "this person"}? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.`;
+export function removePersonWarning(name: string | null, resolve: MessageResolver = m): string {
+  return name === null
+    ? resolve(
+        msg(
+          "Remove this person? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
+        ),
+      )
+    : resolve(
+        msg(
+          "Remove {name}? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
+          { name },
+        ),
+      );
 }
 
 /** What an Owner is told before one level is removed. */
-export function removeLevelWarning(name: string | null, title: string): string {
-  return `Take ${title} away from ${name ?? "this person"}? It leaves their list unless something wider still covers it.`;
+export function removeLevelWarning(
+  name: string | null,
+  title: string,
+  resolve: MessageResolver = m,
+): string {
+  return name === null
+    ? resolve(
+        msg(
+          "Take {title} away from this person? It leaves their list unless something wider still covers it.",
+          { title },
+        ),
+      )
+    : resolve(
+        msg(
+          "Take {title} away from {name}? It leaves their list unless something wider still covers it.",
+          { title, name },
+        ),
+      );
 }
 
-/** What a person is told before leaving a scope they hold (AC48). */
-export function leaveWording(scope: PersonScope, title: string) {
+/** What a person is told before leaving a scope they hold (AC48); `title` is `null` when unknown. */
+export function leaveWording(
+  scope: PersonScope,
+  title: string | null,
+  resolve: MessageResolver = m,
+) {
   return {
-    title: `Leave ${title}?`,
+    title:
+      title !== null
+        ? resolve(msg("Leave {title}?", { title }))
+        : scope.kind === "thread"
+          ? resolve(msg("Leave this thread?"))
+          : scope.kind === "project"
+            ? resolve(msg("Leave this project?"))
+            : resolve(msg("Leave this server?")),
     description:
       scope.kind === "thread"
-        ? "It disappears from your list. To get it back, ask an Owner to share it again."
+        ? resolve(
+            msg("It disappears from your list. To get it back, ask an Owner to share it again."),
+          )
         : scope.kind === "project"
-          ? "Every thread in it disappears from your list. To get them back, ask an Owner to share it again."
-          : "Everything on this server that you reach through it disappears from your list. To get it back, ask an Owner to share it again.",
+          ? resolve(
+              msg(
+                "Every thread in it disappears from your list. To get them back, ask an Owner to share it again.",
+              ),
+            )
+          : resolve(
+              msg(
+                "Everything on this server that you reach through it disappears from your list. To get it back, ask an Owner to share it again.",
+              ),
+            ),
   };
 }
 
@@ -285,7 +389,10 @@ export function leaveWording(scope: PersonScope, title: string) {
  * shown beside it, as its own control. A level held here that a wider one outranks is still the
  * one an Owner changes here, so it is labelled as this thing's.
  */
-export function accessRowView(row: AccessRow): {
+export function accessRowView(
+  row: AccessRow,
+  resolve: MessageResolver = m,
+): {
   readonly effective: string;
   /** The level held on the thing itself, when there is one. */
   readonly here: PersonLevel | null;
@@ -295,7 +402,10 @@ export function accessRowView(row: AccessRow): {
   const widerWins =
     row.wider !== null && (row.here === null || RANK[row.wider.level] < RANK[row.here]);
   return {
-    effective: widerWins && row.wider !== null ? widerLabel(row.wider) : levelLabel(row.level),
+    effective:
+      widerWins && row.wider !== null
+        ? widerLabel(row.wider, resolve)
+        : levelLabel(row.level, resolve),
     here: row.here,
     hereIsOutranked: widerWins && row.here !== null,
   };

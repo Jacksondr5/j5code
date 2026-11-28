@@ -1,6 +1,7 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
 import { UsersIcon } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 
@@ -39,7 +40,7 @@ function Frame({ children }: { readonly children: ReactNode }) {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden bg-background">
         <WorkspacePageHeader electron={isElectron} className="border-b border-border">
           <span className="text-sm font-medium text-foreground md:text-muted-foreground/60">
-            Shared with you
+            <T>Shared with you</T>
           </span>
         </WorkspacePageHeader>
         {children}
@@ -81,10 +82,14 @@ function Landing({
             <UsersIcon />
           </EmptyMedia>
           <EmptyHeader>
-            <EmptyTitle>Nothing is shared with you</EmptyTitle>
+            <EmptyTitle>
+              <T>Nothing is shared with you</T>
+            </EmptyTitle>
             <EmptyDescription>
-              Ask an Owner of this server to share a thread or project with you. This device stays
-              paired, so a new share will appear here on its own.
+              <T>
+                Ask an Owner of this server to share a thread or project with you. This device stays
+                paired, so a new share will appear here on its own.
+              </T>
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
@@ -155,6 +160,7 @@ function SharedProject({
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
 }) {
+  const gt = useGT();
   const project = useProject(scopeProjectRef(environmentId, projectId));
   // Most recently active first, as the sidebar lists them.
   const lastActive = (thread: { latestUserMessageAt?: string | null; updatedAt: string }) =>
@@ -168,7 +174,9 @@ function SharedProject({
       <div className="flex min-h-8 items-center gap-2 px-2.5 text-xs font-medium text-muted-foreground">
         <ProjectFavicon project={project} />
         <span className="min-w-0 truncate">{project.title}</span>
-        <span className="shrink-0 font-normal">· project</span>
+        <span className="shrink-0 font-normal">
+          <T context="marks a row as a project">· project</T>
+        </span>
       </div>
       {threads.slice(0, MOST_THREADS_LISTED).map((thread) => (
         <Link
@@ -182,7 +190,10 @@ function SharedProject({
       ))}
       {threads.length > MOST_THREADS_LISTED ? (
         <p className="px-2.5 pl-8 text-xs text-muted-foreground">
-          and {threads.length - MOST_THREADS_LISTED} more in the sidebar
+          {gt("and {count} more in the sidebar", {
+            $context: "more threads of this project",
+            count: threads.length - MOST_THREADS_LISTED,
+          })}
         </p>
       ) : null}
     </div>

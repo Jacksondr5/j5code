@@ -11,8 +11,10 @@ import type {
   SkillLinkInspect,
 } from "@t3tools/contracts";
 import type { SkillOrigin } from "@t3tools/shared/j5/skillInventory";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { MoreHorizontalIcon } from "lucide-react";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { SettingsRow, SettingsSection } from "../../components/settings/settingsLayout";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../../components/ui/menu";
 import { Button } from "../../components/ui/button";
@@ -38,10 +40,14 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { skillLinkEnvironment } from "./skillLinkAtoms";
 import { skillChangeFeedback } from "./skillChangeFeedback";
 
-function messageOf(error: unknown) {
+function messageOf(error: unknown, resolve: MessageResolver = m) {
   const message = error instanceof Error ? error.message : String(error);
   return message.includes("Unknown request tag: j5.skills.links.")
-    ? "This environment's server does not support skill linking yet. Update and restart the app or server hosting this environment, then reconnect."
+    ? resolve(
+        msg(
+          "This environment's server does not support skill linking yet. Update and restart the app or server hosting this environment, then reconnect.",
+        ),
+      )
     : message;
 }
 export type SkillLinkSelection = {
@@ -60,6 +66,8 @@ type Props = {
 };
 
 export function SkillLinksPanel(props: Props) {
+  const gt = useGT();
+  const messages = useMessages();
   const canOperate = useAtomValue(skillLinkEnvironment.remove.permissionAtom(props.environmentId));
   const links = useEnvironmentQuery(
     props.connected
@@ -72,7 +80,11 @@ export function SkillLinksPanel(props: Props) {
   const [message, setMessage] = useState("");
   function showResult(message: string) {
     setMessage(message);
-    toastManager.add({ type: "info", title: "Skills", description: message });
+    toastManager.add({
+      type: "info",
+      title: m(msg("Skills", { $context: "toast title, the Skills settings page" })),
+      description: message,
+    });
   }
   async function unlink(id: string, forget = false) {
     if (running.current) return;
@@ -121,7 +133,7 @@ export function SkillLinksPanel(props: Props) {
         />
       ) : null}
       <SettingsSection
-        title="Managed links"
+        title={gt("Managed links")}
         headerAction={
           <Button
             variant="ghost"
@@ -129,76 +141,111 @@ export function SkillLinksPanel(props: Props) {
             disabled={!props.connected || busy || links.isPending}
             onClick={() => links.refresh()}
           >
-            Refresh links
+            <T>Refresh links</T>
           </Button>
         }
       >
         {message ? (
-          <SettingsRow title="Last action" status={<p role="status">{message}</p>} />
+          <SettingsRow
+            title={gt("Last action", { $context: "label for the result of the latest change" })}
+            status={<p role="status">{message}</p>}
+          />
         ) : null}
         {links.error ? (
           <SettingsRow
-            title="Links unavailable"
+            title={gt("Links unavailable")}
             status={
               <p role="alert" className="text-destructive-foreground">
-                {messageOf(links.error)}
+                {messageOf(links.error, messages)}
               </p>
             }
           />
         ) : null}
-        {links.data?.map((link) => (
-          <SettingsRow
-            key={link.id}
-            title={link.skillName}
-            description={`${props.providers.find((provider) => provider.instanceId === link.targetInstanceId)?.displayName ?? link.targetInstanceId} · ${link.scope === "user" ? "User" : "Project"}`}
-            status={
-              link.status !== "linked" ? (
-                <p className="text-warning">
-                  {link.status === "broken"
-                    ? "Broken link: source or SKILL.md is unavailable. You can still unlink it."
-                    : link.status === "missing"
-                      ? "Link is missing. Remove its managed record."
-                      : "Destination was changed or replaced. Forget its record without changing any files."}
-                </p>
-              ) : undefined
-            }
-            control={
-              <Menu>
-                <MenuTrigger
-                  aria-label={`More actions for ${link.skillName} link`}
-                  render={<Button variant="ghost" size="icon-sm" />}
-                >
-                  <MoreHorizontalIcon className="size-4" />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem
-                    disabled={busy || !props.connected || !canOperate}
-                    onClick={() => void unlink(link.id, link.status === "changed")}
-                  >
-                    {link.status === "changed"
-                      ? "Forget record"
+        {links.data?.map((link) => {
+          const provider =
+            props.providers.find((entry) => entry.instanceId === link.targetInstanceId)
+              ?.displayName ?? link.targetInstanceId;
+          return (
+            <SettingsRow
+              key={link.id}
+              title={link.skillName}
+              description={
+                link.scope === "user"
+                  ? gt("{provider} · User", {
+                      provider,
+                      $context: "link scope: the user's own skill folder",
+                    })
+                  : gt("{provider} · Project", {
+                      provider,
+                      $context: "link scope: the project's skill folder",
+                    })
+              }
+              status={
+                link.status !== "linked" ? (
+                  <p className="text-warning">
+                    {link.status === "broken"
+                      ? gt(
+                          "Broken link: source or {skillFile} is unavailable. You can still unlink it.",
+                          { skillFile: "SKILL.md" },
+                        )
                       : link.status === "missing"
-                        ? "Remove record"
-                        : "Remove provider link"}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            }
-          >
-            <details className="pb-3 text-xs text-muted-foreground">
-              <summary className="w-fit cursor-pointer">Link details</summary>
-              <div className="space-y-1 pt-2 break-words">
-                <p>Destination: {link.destinationPath}</p>
-                <p>Source: {link.sourcePath}</p>
-              </div>
-            </details>
-          </SettingsRow>
-        ))}
-        {links.isPending && !links.data ? <SettingsRow title="Loading links…" /> : null}
+                        ? gt("Link is missing. Remove its managed record.")
+                        : gt(
+                            "Destination was changed or replaced. Forget its record without changing any files.",
+                          )}
+                  </p>
+                ) : undefined
+              }
+              control={
+                <Menu>
+                  <MenuTrigger
+                    aria-label={gt("More actions for {skill} link", { skill: link.skillName })}
+                    render={<Button variant="ghost" size="icon-sm" />}
+                  >
+                    <MoreHorizontalIcon className="size-4" />
+                  </MenuTrigger>
+                  <MenuPopup align="end">
+                    <MenuItem
+                      disabled={busy || !props.connected || !canOperate}
+                      onClick={() => void unlink(link.id, link.status === "changed")}
+                    >
+                      {link.status === "changed" ? (
+                        <T>Forget record</T>
+                      ) : link.status === "missing" ? (
+                        <T>Remove record</T>
+                      ) : (
+                        <T>Remove provider link</T>
+                      )}
+                    </MenuItem>
+                  </MenuPopup>
+                </Menu>
+              }
+            >
+              <details className="pb-3 text-xs text-muted-foreground">
+                <summary className="w-fit cursor-pointer">
+                  <T>Link details</T>
+                </summary>
+                <div className="space-y-1 pt-2 break-words">
+                  <p>
+                    <T context="where the link is placed">
+                      Destination: <Var>{link.destinationPath}</Var>
+                    </T>
+                  </p>
+                  <p>
+                    <T context="the folder the link points at">
+                      Source: <Var>{link.sourcePath}</Var>
+                    </T>
+                  </p>
+                </div>
+              </details>
+            </SettingsRow>
+          );
+        })}
+        {links.isPending && !links.data ? <SettingsRow title={gt("Loading links…")} /> : null}
         {links.data?.length === 0 ? (
           <SettingsRow
-            title="No managed links yet"
-            description="Links created here will appear here."
+            title={gt("No managed links yet")}
+            description={gt("Links created here will appear here.")}
           />
         ) : null}
       </SettingsSection>
@@ -212,6 +259,7 @@ function LinkSkillDialog(
     readonly onLinked: (message: string) => void;
   },
 ) {
+  const gt = useGT();
   const destinations = props.providers.filter(
     (provider) => provider.driver === "codex" || provider.driver === "claudeAgent",
   );
@@ -296,16 +344,20 @@ function LinkSkillDialog(
     >
       <DialogPopup className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Make skill available</DialogTitle>
+          <DialogTitle>
+            <T>Make skill available</T>
+          </DialogTitle>
           <DialogDescription>
-            Make {props.selection.source.name} available to a provider by linking its source folder.
-            Edits to that folder are shared.
+            <T>
+              Make <Var>{props.selection.source.name}</Var> available to a provider by linking its
+              source folder. Edits to that folder are shared.
+            </T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <div className="grid gap-3">
             <label className="grid gap-2 text-sm">
-              Destination provider
+              <T>Destination provider</T>
               <Select
                 value={targetId ?? ""}
                 disabled={busy}
@@ -315,12 +367,15 @@ function LinkSkillDialog(
                   )
                 }
               >
-                <SelectTrigger aria-label="Link destination provider">
+                <SelectTrigger aria-label={gt("Link destination provider")}>
                   <SelectValue>
                     {destinations.find((provider) => provider.instanceId === targetId)
                       ?.displayName ??
                       targetId ??
-                      "No Codex or Claude instances"}
+                      gt("No {codex} or {claude} instances", {
+                        codex: "Codex",
+                        claude: "Claude",
+                      })}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
@@ -333,7 +388,9 @@ function LinkSkillDialog(
               </Select>
             </label>
             <label className="grid gap-2 text-sm">
-              Scope
+              <T context="noun, where the link is made: the user's folder or the project's">
+                Scope
+              </T>
               <Select
                 value={scope}
                 disabled={busy}
@@ -341,15 +398,25 @@ function LinkSkillDialog(
                   if (value === "user" || value === "project") setScope(value);
                 }}
               >
-                <SelectTrigger aria-label="Link scope">
+                <SelectTrigger aria-label={gt("Link scope")}>
                   <SelectValue>
-                    {scope === "user" ? "User" : `Project: ${props.projectTitle}`}
+                    {scope === "user"
+                      ? gt("User", { $context: "link scope: the user's own skill folder" })
+                      : gt("Project: {project}", { project: String(props.projectTitle) })}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
-                  <SelectItem value="user">User</SelectItem>
+                  <SelectItem value="user">
+                    <T context="link scope: the user's own skill folder">User</T>
+                  </SelectItem>
                   <SelectItem value="project" disabled={!props.projectId}>
-                    Project: {props.projectTitle ?? "Select a project first"}
+                    {props.projectTitle !== undefined ? (
+                      <T>
+                        Project: <Var>{props.projectTitle}</Var>
+                      </T>
+                    ) : (
+                      <T>Project: Select a project first</T>
+                    )}
                   </SelectItem>
                 </SelectPopup>
               </Select>
@@ -357,18 +424,26 @@ function LinkSkillDialog(
             {checked ? (
               <div className="space-y-2 text-xs break-words">
                 <p>
-                  <strong>Source folder:</strong> {checked.sourcePath}
+                  <T>
+                    <strong>Source folder:</strong> <Var>{checked.sourcePath}</Var>
+                  </T>
                 </p>
                 <p>
-                  <strong>Destination:</strong> {checked.destinationPath}
+                  <T>
+                    <strong>Destination:</strong> <Var>{checked.destinationPath}</Var>
+                  </T>
                 </p>
                 {checked.sharedWith.length > 1 ? (
                   <p>
-                    This destination is shared by{" "}
-                    {checked.sharedWith
-                      .map((entry) => `${entry.label} (${entry.instanceId})`)
-                      .join(", ")}
-                    . Linking or unlinking here affects all of them.
+                    <T>
+                      This destination is shared by{" "}
+                      <Var>
+                        {checked.sharedWith
+                          .map((entry) => `${entry.label} (${entry.instanceId})`)
+                          .join(", ")}
+                      </Var>
+                      . Linking or unlinking here affects all of them.
+                    </T>
                   </p>
                 ) : null}
                 {checked.warnings.map((warning) => (
@@ -379,14 +454,16 @@ function LinkSkillDialog(
                 {checked.conflict ? <p role="alert">{checked.conflict}</p> : null}
                 {checked.status === "already-linked" ? (
                   <p>
-                    The same source is already linked. Continuing leaves it unchanged; existing
-                    links created elsewhere remain unmanaged.
+                    <T>
+                      The same source is already linked. Continuing leaves it unchanged; existing
+                      links created elsewhere remain unmanaged.
+                    </T>
                   </p>
                 ) : null}
               </div>
             ) : !error ? (
               <p className="text-sm">
-                {props.connected ? "Preparing preview…" : "Environment disconnected."}
+                {props.connected ? <T>Preparing preview…</T> : <T>Environment disconnected.</T>}
               </p>
             ) : null}
             {error ? (
@@ -398,13 +475,13 @@ function LinkSkillDialog(
         </DialogPanel>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={props.onClose}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           <Button
             disabled={busy || !props.connected || !checked || checked.status === "conflict"}
             onClick={() => void link()}
           >
-            {busy ? "Making available…" : "Make available"}
+            {busy ? <T>Making available…</T> : <T>Make available</T>}
           </Button>
         </DialogFooter>
       </DialogPopup>
@@ -418,6 +495,7 @@ function UnlinkSkillDialog(
     readonly onUnlinked: (message: string) => void;
   },
 ) {
+  const gt = useGT();
   const inspect = useAtomCommand(skillLinkEnvironment.inspect, { reportFailure: false });
   const unlink = useAtomCommand(skillLinkEnvironment.unlink, { reportFailure: false });
   const previewDeletion = useAtomCommand(skillLinkEnvironment.deletePreview, {
@@ -512,7 +590,19 @@ function UnlinkSkillDialog(
           }
         : previous,
     );
-    const counts = `${removed.size} ${removed.size === 1 ? "link" : "links"} removed. Source files stay in place.${result.value.refreshFailed ? " Discovery refresh failed; retry Refresh." : ""}`;
+    const counts = result.value.refreshFailed
+      ? m(
+          msg(
+            "{count, plural, one {{count} link removed. Source files stay in place. Discovery refresh failed; retry Refresh.} other {{count} links removed. Source files stay in place. Discovery refresh failed; retry Refresh.}}",
+            { count: removed.size },
+          ),
+        )
+      : m(
+          msg(
+            "{count, plural, one {{count} link removed. Source files stay in place.} other {{count} links removed. Source files stay in place.}}",
+            { count: removed.size },
+          ),
+        );
     const summary = removed.size > 0 ? skillChangeFeedback(counts) : counts;
     setMessage(summary);
     props.onUnlinked(summary);
@@ -569,16 +659,19 @@ function UnlinkSkillDialog(
         <DialogHeader>
           <DialogTitle>
             {checkedDeletion || props.selection.action === "delete"
-              ? "Delete source folder:"
-              : "Remove provider links:"}{" "}
-            {props.selection.source.name}
+              ? gt("Delete source folder: {skill}", { skill: props.selection.source.name })
+              : gt("Remove provider links: {skill}", { skill: props.selection.source.name })}
           </DialogTitle>
           <DialogDescription>
             {checkedDeletion
-              ? "Permanently delete the original skill and its files."
+              ? gt("Permanently delete the original skill and its files.")
               : props.selection.action === "delete"
-                ? "Remove existing provider links before deleting the source folder. Providers sharing a destination are unlinked together."
-                : "Remove a provider link or all links shown here, including links created elsewhere. This keeps the source folder and its files. Providers sharing a destination are unlinked together."}
+                ? gt(
+                    "Remove existing provider links before deleting the source folder. Providers sharing a destination are unlinked together.",
+                  )
+                : gt(
+                    "Remove a provider link or all links shown here, including links created elsewhere. This keeps the source folder and its files. Providers sharing a destination are unlinked together.",
+                  )}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -586,9 +679,11 @@ function UnlinkSkillDialog(
             {checkedDeletion ? (
               <>
                 <p role="alert" className="text-sm text-destructive-foreground">
-                  This permanently deletes this skill folder and every file inside it from this
-                  environment’s machine. This cannot be undone. Other providers linking to this
-                  folder will lose access.
+                  <T>
+                    This permanently deletes this skill folder and every file inside it from this
+                    environment’s machine. This cannot be undone. Other providers linking to this
+                    folder will lose access.
+                  </T>
                 </p>
                 <p className="break-all font-mono text-xs">{checkedDeletion.expectedPath}</p>
               </>
@@ -609,32 +704,40 @@ function UnlinkSkillDialog(
                       variant="outline"
                       size="sm"
                       disabled={busy || !props.connected}
-                      aria-label={`Remove provider link ${option.label}`}
+                      aria-label={gt("Remove provider link {link}", { link: option.label })}
                       onClick={() => void remove([option])}
                     >
-                      Remove provider link
+                      <T>Remove provider link</T>
                     </Button>
                   </div>
                 ))}
                 {!props.connected ? (
-                  <p>Environment disconnected.</p>
+                  <p>
+                    <T>Environment disconnected.</T>
+                  </p>
                 ) : options === null && errors.length === 0 ? (
-                  <p>Checking existing links…</p>
+                  <p>
+                    <T>Checking existing links…</T>
+                  </p>
                 ) : options?.length === 0 ? (
                   <div className="grid gap-2">
-                    <p>No removable links found.</p>
+                    <p>
+                      <T>No removable links found.</T>
+                    </p>
                     {props.selection.origin === "Personal" ||
                     props.selection.origin === "Project" ? (
                       <>
                         <p className="text-sm text-muted-foreground">
-                          An original skill folder must be deleted to remove it from the provider.
+                          <T>
+                            An original skill folder must be deleted to remove it from the provider.
+                          </T>
                         </p>
                         <Button
                           variant="destructive"
                           disabled={busy || !props.connected}
                           onClick={() => void prepareDeletion()}
                         >
-                          {busy ? "Checking…" : "Delete source folder…"}
+                          {busy ? <T>Checking…</T> : <T>Delete source folder…</T>}
                         </Button>
                       </>
                     ) : null}
@@ -656,7 +759,11 @@ function UnlinkSkillDialog(
             disabled={busy}
             onClick={checkedDeletion ? () => setDeletion(null) : props.onClose}
           >
-            {checkedDeletion ? "Cancel" : "Close"}
+            {checkedDeletion ? (
+              <T>Cancel</T>
+            ) : (
+              <T context="verb, button that closes the dialog">Close</T>
+            )}
           </Button>
           {checkedDeletion ? (
             <Button
@@ -664,11 +771,11 @@ function UnlinkSkillDialog(
               disabled={busy || !props.connected}
               onClick={() => void permanentlyDelete()}
             >
-              {busy ? "Deleting…" : "Permanently delete source folder"}
+              {busy ? <T>Deleting…</T> : <T>Permanently delete source folder</T>}
             </Button>
           ) : options && options.length > 1 ? (
             <Button disabled={busy || !props.connected} onClick={() => void remove(options)}>
-              {busy ? "Removing links…" : "Remove all shown links"}
+              {busy ? <T>Removing links…</T> : <T>Remove all shown links</T>}
             </Button>
           ) : null}
         </DialogFooter>

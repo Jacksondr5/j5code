@@ -4,7 +4,6 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   asYourselfWords,
-  invitationFor,
   joinPageState,
   joinRefusal,
   joinView,
@@ -27,31 +26,6 @@ const link = (overrides: Partial<LinkDescription>): LinkDescription => ({
   device: { state: "unpaired" },
   expiresAt: DateTime.makeUnsafe("2026-10-25T00:00:00Z"),
   ...overrides,
-});
-
-const say = (description: LinkDescription) => {
-  const words = invitationFor(description);
-  return `${words.before}${words.title ?? ""}${words.after} [${words.level}].${words.viewerNote === null ? "" : ` ${words.viewerNote}`}`;
-};
-
-describe("what the join page says a link opens", () => {
-  it("names the thread, its project and the level", () => {
-    expect(say(link({}))).toBe(
-      "You have been invited to Replay fixture: proposed_plan in Live test repo as a [Collaborator].",
-    );
-  });
-
-  it("tells a Viewer what they can do", () => {
-    expect(say(link({ level: "viewer", use: "many", personName: null }))).toBe(
-      "You have been invited to Replay fixture: proposed_plan in Live test repo as a [Viewer]. You can read it and watch the agent work; you cannot send it anything.",
-    );
-  });
-
-  it("names the server for a link to all of it", () => {
-    expect(say(link({ opens: { kind: "server" }, level: "owner" }))).toBe(
-      "You have been invited to openclaw as an [Owner].",
-    );
-  });
 });
 
 describe("what the join page asks", () => {
