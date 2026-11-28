@@ -206,6 +206,6 @@ it("tells an outside agent to tell the person, and everyone else how to escalate
     escalationId: "escalation-1",
     waivable: "access-above-caller",
   });
-  assert.include(waivable, "with a button on your ask; a typed reply never allows it");
+  assert.include(waivable, "with a button on the ask; a typed reply never allows it");
   assert.include(waivable, "retry the same launch with allow_once");
 });

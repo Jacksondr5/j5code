@@ -35,6 +35,7 @@ import { SharedThreads } from "../sharing/SharedThreads.ts";
 import { ClientActionsService } from "./ClientActionsService.ts";
 import { crewCaptainThread } from "./crewCaptainThread.ts";
 import { EnvironmentLinkService } from "./EnvironmentLinkService.ts";
+import { threadIdForParticipant } from "./HomeRegistrar.ts";
 import { PeerAdminService, peerAdminRefusal } from "./PeerAdminService.ts";
 
 const METHODS = J5_CLIENT_ACTION_WS_METHODS;
@@ -51,7 +52,7 @@ export const CLIENT_ACTION_RPC_SCOPES = {
   [METHODS.archiveCrew]: AuthSettingsWriteScope,
   [METHODS.respondCrewRuntimeRequest]: AuthOrchestrationOperateScope,
   [METHODS.answerHumanExchange]: AuthOrchestrationOperateScope,
-  [METHODS.allowPersonaOnce]: AuthSettingsWriteScope,
+  [METHODS.allowPersonaOnce]: AuthOrchestrationOperateScope,
   [METHODS.savePersonaDraft]: AuthSettingsWriteScope,
   [METHODS.answerCrewWorktreeCleanup]: AuthSettingsWriteScope,
   [METHODS.issuePeerCredential]: AuthAccessWriteScope,
@@ -115,6 +116,22 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
   // A Viewer reads a roster's prompt and how it was answered, with nothing to press (AC11).
   const readsCaptainOf = (target: Parameters<typeof crewCaptainThread>[1]) =>
     services(requireReaches(session, crewCaptainThread(sql, target)));
+  // Whoever could pick a persona in the asking agent's thread may let its pick past once.
+  const writesAskingThread = (exchangeId: string) =>
+    services(
+      requireWrites(
+        session,
+        Effect.suspend(
+          () => sql<{ readonly sender_id: string }>`
+            SELECT sender_id FROM j5_a2a_exchange WHERE exchange_id = ${exchangeId} LIMIT 1
+          `,
+        ).pipe(
+          Effect.map((rows) =>
+            rows[0] === undefined ? null : threadIdForParticipant(rows[0].sender_id),
+          ),
+        ),
+      ),
+    );
   return {
     [METHODS.previewCrewProposal]: (input: CrewProposalPreviewRequest) =>
       readsCaptainOf({ kind: "proposal", proposalId: input.proposalId }).pipe(
@@ -186,9 +203,9 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
             .pipe(Effect.catch(failAsJ5ActionError({ failed: "Human inbox operation failed." }))),
         ),
       ),
-    // Letting a blocked persona past its limit is the Owner's call; anyone may still reply in text.
+    // Anyone may still reply in text, which allows nothing.
     [METHODS.allowPersonaOnce]: (input: AllowPersonaOnceRequest) =>
-      services(requireOwner(session, "allows a blocked persona once")).pipe(
+      writesAskingThread(input.exchangeId).pipe(
         Effect.andThen(personOf),
         Effect.flatMap((personId) =>
           actions.allowPersonaOnce({ ...input, personId }, (reply) =>
@@ -198,7 +215,7 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
         Effect.catch(
           failAsJ5ActionError({
             refusals: [
-              // requireOwner's refusal.
+              // requireWrites' refusal.
               "J5ActionError",
               "AgentPersonaEscalationError",
               "A2AExchangeNotOpenError",

@@ -129,7 +129,7 @@ export class ClientActionsService extends Context.Service<
       Failure<A2AHumanInbox["Service"]["answer"]>
     >;
     /**
-     * The Owner's "Allow this once": answers an ask escalating a refused persona with the fixed
+     * "Allow this once": answers an ask escalating a refused persona with the fixed
      * reply, then grants its one waiver for the asking agent's retry.
      */
     readonly allowPersonaOnce: (

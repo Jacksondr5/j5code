@@ -12,8 +12,9 @@ import { notifyHumanInboxChanged } from "./humanInboxRefresh";
 type Item = Pick<HumanInboxItem, "exchangeId" | "escalation" | "personaDraft">;
 
 /**
- * The Owner's answer to an ask that carries a server record: "Allow this once" for a blocked
- * persona, or "Save persona" for an agent's persona draft. Shown only to an Owner.
+ * The answer to an ask that carries a server record: "Allow this once" for a blocked persona,
+ * shown to anyone who may operate (the server checks they write to the asking thread), or "Save
+ * persona" for an agent's persona draft, shown only to an Owner.
  */
 export function OwnerAskAction(props: {
   readonly environmentId: EnvironmentId;

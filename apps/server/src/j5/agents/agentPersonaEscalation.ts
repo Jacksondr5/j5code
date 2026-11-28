@@ -42,7 +42,7 @@ const encodeScope = Schema.encodeEffect(Schema.fromJsonString(AgentPersonaWaiver
 
 /** The rule every persona launch tool states, in the same words. */
 export const BLOCKED_PERSONA_TOOL_TEXT =
-  "A refused persona stays blocked and its refusal gives a code and an escalation_id: never recreate it as a custom worker or plain agent to get around its limits. Escalate it instead, and retry with allow_once only after an Owner allows it once.";
+  "A refused persona stays blocked and its refusal gives a code and an escalation_id: never recreate it as a custom worker or plain agent to get around its limits. Escalate it instead, and retry with allow_once only after it is allowed once.";
 
 /** The retry field on every persona launch tool. */
 export const AllowOnceInput = Schema.String.check(Schema.isNonEmpty()).annotate({
@@ -80,8 +80,8 @@ export const personaBlockText = (block: {
           `escalation_id: ${block.escalationId}.`,
           block.waivable === null
             ? "No single exception lets it run, so the cause must be fixed."
-            : `An Owner can allow it once past ${CONSTRAINT_TEXT[block.waivable]}, with a button on your ask; a typed reply never allows it, so don't ask for one.`,
-          "A Crew member tells its Captain the escalation_id; anyone else asks the person with j5_send_message (expect_reply, escalation_id) in a new ask, not a regarding follow-up.",
+            : `Anyone who can write to the asking thread can allow it once past ${CONSTRAINT_TEXT[block.waivable]}, with a button on the ask; a typed reply never allows it, so don't ask for one.`,
+          "A Crew member tells its Captain the escalation_id; anyone else asks the person driving its thread with j5_send_message (expect_reply, escalation_id) in a new ask, not a regarding follow-up.",
           block.waivable === null
             ? ""
             : "If they allow it once, retry the same launch with allow_once set to the escalation_id.",
@@ -158,7 +158,7 @@ export class AgentPersonaEscalations extends Context.Service<
     readonly forExchanges: (
       exchangeIds: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyMap<string, AgentPersonaEscalationView>, SqlError>;
-    /** The ask's waivable escalation, open and ready for the Owner's "Allow this once". */
+    /** The ask's waivable escalation, open and ready for "Allow this once". */
     /** Granted already is fine: a retried grant replays its answer and grants nothing new. */
     readonly grantable: (exchangeId: string) => Effect.Effect<
       {
@@ -340,7 +340,7 @@ export const layer = Layer.effect(
         );
       if (row.status !== "granted" || row.waivable === null || row.scope_json === null)
         return yield* refuse(
-          `allow_once ${input.escalationId} has not been allowed: only an Owner's "Allow this once" on the ask grants it, never a text reply.`,
+          `allow_once ${input.escalationId} has not been allowed: only "Allow this once" on the ask grants it, never a text reply.`,
         );
       const scope = yield* decodeScope(row.scope_json).pipe(
         Effect.mapError(() =>

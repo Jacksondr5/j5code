@@ -70,7 +70,7 @@ A persona that can't start stays blocked: the agent never recreates it as a plai
 
 The agent then asks you, so the request reaches your Inbox. In a crew, a member tells its Captain, and the Captain asks you; the request also appears above the Captain's composer. The request shows J5's own record of what blocked the launch in a panel of its own, apart from the agent's words, so nothing the agent writes can change it.
 
-When one limit stood in the way, either a model **Models for custom members** doesn't check or broader access than the asking agent runs with, an Owner sees **Allow this once** on the request. It answers the request and lets one launch attempt past that limit; the agent then retries it. If that attempt fails, the agent asks you again. It never changes the persona, and the next launch meets the usual limits again. A provider that can't enforce the persona's access is never allowed, even once. Collaborators see the request and can reply in words, which allows nothing.
+When one limit stood in the way, either a model **Models for custom members** doesn't check or broader access than the asking agent runs with, **Allow this once** appears on the request for anyone who can write to the asking agent's thread, Collaborators included, since they could pick that persona there themselves. It answers the request and lets one launch attempt past that limit; the agent then retries it. If that attempt fails, the agent asks you again. It never changes the persona, and the next launch meets the usual limits again. A provider that can't enforce the persona's access is never allowed, even once. Anyone who can't write to that thread can't allow it, and a reply in words allows nothing.
 
 ## Editing personas in conversation
 

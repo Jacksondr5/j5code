@@ -95,7 +95,7 @@ export const AnswerHumanExchangeResponse = Schema.Struct({
 });
 
 /**
- * The Owner's "Allow this once" on an ask escalating a refused persona launch: it answers the
+ * "Allow this once", by anyone who writes to the asking thread, on an ask escalating a refused persona launch: it answers the
  * ask with a fixed reply and lets the asking agent retry that one launch past its one limit.
  */
 export const AllowPersonaOnceRequest = Schema.Struct({

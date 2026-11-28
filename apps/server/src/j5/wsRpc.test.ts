@@ -462,7 +462,6 @@ describe("J5 client action RPC scopes", () => {
                     : method.startsWith("j5.playbooks.") ||
                         method === ACTIONS.archiveCrew ||
                         method === ACTIONS.answerCrewWorktreeCleanup ||
-                        method === ACTIONS.allowPersonaOnce ||
                         method === ACTIONS.savePersonaDraft
                       ? AuthSettingsWriteScope
                       : AuthOrchestrationOperateScope,

@@ -13,9 +13,9 @@ import { j5Environment } from "../state";
 import { inboxCountQueryAtom, readInboxSources } from "./inboxSources";
 
 /**
- * The Owner's answer to an ask that carries a server record, as on web: "Allow this once" for a
- * blocked persona launch, or "Save persona" for an agent's persona draft. Null unless this
- * connection is an Owner who may take it; a typed reply answers the ask but grants or saves nothing.
+ * The answer to an ask that carries a server record, as on web: "Allow this once" for a blocked
+ * persona launch, or "Save persona" for an agent's persona draft (an Owner's). Null unless this
+ * connection may take it; a typed reply answers the ask but grants or saves nothing.
  */
 export function useOwnerAskAction(
   environmentId: EnvironmentId,
