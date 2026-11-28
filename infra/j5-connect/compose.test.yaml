@@ -12,9 +12,6 @@ services:
       J5_CONNECT_UPSTREAM_ISSUER: http://upstream.localhost:${J5_CONNECT_TEST_UPSTREAM_PORT:-5557}
       J5_CONNECT_UPSTREAM_CLIENT_ID: connect-fixture
       J5_CONNECT_UPSTREAM_CLIENT_SECRET: fixture-upstream-secret
-      J5_CONNECT_CLIENTS: >-
-        [{"id":"j5-fixture","name":"J5 test server","secret":"fixture-j5-secret",
-          "redirectURIs":["http://localhost/callback"]}]
       POSTGRES_PASSWORD: fixture-postgres-password
     ports: !override
       - "127.0.0.1:${J5_CONNECT_TEST_HTTPS_PORT:-8443}:443"

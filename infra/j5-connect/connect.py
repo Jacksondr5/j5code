@@ -8,6 +8,8 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from clients import DEX_GRPC_ADDRESS
+
 ROOT = Path(__file__).resolve().parent
 
 
@@ -28,6 +30,8 @@ def render_template(value, env):
 
 
 def validate(config, provider, env):
+    if config.get("grpc") != {"addr": DEX_GRPC_ADDRESS, "reflection": False}:
+        raise ValueError("Dex gRPC must use the loopback listener with reflection off")
     if env.get("DEX_SESSIONS_ENABLED") != "false" or "sessions" in config:
         raise ValueError("Dex sessions must be disabled")
     grants = config["oauth2"].get("grantTypes", [])
@@ -52,31 +56,6 @@ def render_config(env):
     provider = env.get("J5_CONNECT_PROVIDER", "oidc")
     if provider not in ("oidc", "github", "google"):
         raise ValueError("J5_CONNECT_PROVIDER must be oidc, github or google")
-    try:
-        clients = json.loads(required(env, "J5_CONNECT_CLIENTS"))
-    except json.JSONDecodeError:
-        raise ValueError("J5_CONNECT_CLIENTS must be valid JSON") from None
-    if not isinstance(clients, list) or not clients:
-        raise ValueError("J5_CONNECT_CLIENTS requires at least one registered client")
-    ids = set()
-    for client in clients:
-        if not isinstance(client, dict) or not all(
-            isinstance(client.get(key), str) and client[key] for key in ("id", "name", "secret")
-        ):
-            raise ValueError("Each J5 client requires a nonempty id, name and secret")
-        if set(client) - {"id", "name", "secret", "redirectURIs"}:
-            raise ValueError("J5 clients may only set id, name, secret and redirectURIs")
-        if client["secret"] == "replace-with-a-random-secret":
-            raise ValueError("Replace the example J5 client secret with a generated secret")
-        redirects = client.get("redirectURIs")
-        if not isinstance(redirects, list) or not redirects or not all(
-            isinstance(uri, str) and uri for uri in redirects
-        ):
-            raise ValueError("Each J5 client requires at least one explicit redirect URI")
-        if client["id"] in ids:
-            raise ValueError("Each J5 client must have a unique id")
-        ids.add(client["id"])
-
     values = dict(env, J5_CONNECT_CALLBACK=issuer + "/callback")
     config = render_template(json.loads((ROOT / "dex.json").read_text()), values)
     connector = json.loads((ROOT / "connectors" / f"{provider}.json").read_text())
@@ -97,7 +76,6 @@ def render_config(env):
         if env.get("J5_CONNECT_OIDC_SCOPES"):
             connector["config"]["scopes"] = env["J5_CONNECT_OIDC_SCOPES"].split()
     config["connectors"] = [connector]
-    config["staticClients"] = clients
     validate(config, provider, env)
     return config
 
