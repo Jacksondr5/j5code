@@ -1,8 +1,30 @@
+import { msg } from "gt-i18n";
+
+import { m } from "../i18n/messages.ts";
+import type { FindMatches } from "./findBarProtocol.ts";
+
+const escapeHtml = (text: string) =>
+  text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+
+/** The count beside the field, in the UI language; the page only shows it. */
+export const findMatchesLabel = (matches: FindMatches | null): string =>
+  matches === null
+    ? ""
+    : matches.total === 0
+      ? m(msg("No results", { $context: "find in page" }))
+      : m(
+          msg("{active} of {total}", {
+            active: String(matches.active),
+            total: String(matches.total),
+            $context: "find in page match position",
+          }),
+        );
+
 // Colors follow the app's default light and dark tokens; the window's theme setting drives
-// prefers-color-scheme through nativeTheme.themeSource.
-export const FIND_BAR_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+// prefers-color-scheme through nativeTheme.themeSource. Built when the bar's view is made.
+export const findBarHtml = () => `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<title>Find</title><style>
+<title>${escapeHtml(m(msg("Find", { $context: "noun, the find bar's title" })))}</title><style>
 :root { color-scheme: light dark; --bg: #fff; --text: #18181b; --muted: #71717a; --line: #e4e4e7; --hover: #f4f4f5; --ring: #4f46e5; }
 @media (prefers-color-scheme: dark) { :root { --bg: #111; --text: #f5f5f5; --muted: #a3a3a3; --line: #ffffff24; --hover: #ffffff14; --ring: #6d7cff; } }
 * { box-sizing: border-box; }
@@ -16,7 +38,7 @@ button { flex: none; display: grid; place-items: center; width: 24px; height: 24
 button:hover { background: var(--hover); color: var(--text); }
 button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 </style></head><body><form role="search">
-<input id="query" type="text" aria-label="Find in page" placeholder="Find" spellcheck="false" autocomplete="off">
+<input id="query" type="text" aria-label="${escapeHtml(m(msg("Find in page")))}" placeholder="${escapeHtml(m(msg("Find", { $context: "find bar field placeholder" })))}" spellcheck="false" autocomplete="off">
 <output id="count" aria-live="polite"></output>
-<button id="close" type="button" aria-label="Close find">×</button>
+<button id="close" type="button" aria-label="${escapeHtml(m(msg("Close find")))}">×</button>
 </form></body></html>`;
