@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
+import { withJ5Turns } from "./j5Turns.ts";
 import { loadCases, sampleFor, splitConversation, t3McpTools } from "./upstream.ts";
 
 const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
@@ -47,4 +48,15 @@ it("lists each catalog's tools by their own visibility rules", () => {
   const child = loadCases([], "j5").find(({ setup }) => setup.role === "delegated-child");
   if (child === undefined) throw new Error("No delegated-child case.");
   assert.isBelow(t3McpTools(child, "j5").length, top.length);
+});
+
+it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
+  const testCase = one("crew-member-prep");
+  const raw = { j5Turns: {} };
+  assert.throws(
+    () => withJ5Turns({ ...testCase, prompt: "{{j5:firstTurn}}" }, {}),
+    /crew-member-prep/,
+  );
+  const setup = { ...testCase.setup, context: "{{j5:firstTurn}}" };
+  assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
 });

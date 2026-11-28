@@ -131,10 +131,16 @@ const render = (turn: J5Turn): string => {
 
 const decodeTurns = Schema.decodeUnknownSync(J5Turns);
 
+const resolved = (testCase: McpToolUseCase) => {
+  if (JSON.stringify(testCase).includes("{{j5:"))
+    throw new Error(`${testCase.id}: a {{j5:...}} placeholder is left unfilled.`);
+  return testCase;
+};
+
 /** The case with each `{{j5:<name>}}` in its prompt and earlier turns replaced by that turn. */
 export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseCase => {
   const spec = (raw as { readonly j5Turns?: unknown }).j5Turns;
-  if (spec === undefined) return testCase;
+  if (spec === undefined) return resolved(testCase);
   const turns = decodeTurns(spec);
   const fill = (text: string) =>
     text.replace(/\{\{j5:([\w-]+)\}\}/g, (_, name: string) => {
@@ -142,7 +148,7 @@ export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseC
       if (turn === undefined) throw new Error(`${testCase.id}: no j5Turns entry named ${name}.`);
       return render(turn);
     });
-  return {
+  return resolved({
     ...testCase,
     prompt: fill(testCase.prompt),
     setup: {
@@ -155,5 +161,5 @@ export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseC
             ),
           }),
     },
-  };
+  });
 };
