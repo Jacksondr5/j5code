@@ -68,9 +68,15 @@ import {
   historyNote,
   levelLabel,
   levelsAt,
+  makeLevelLabel,
+  widenLabel,
+  widenQuestion,
   linkInForce,
   raisesToWriting,
+  heldPlaceLabel,
+  heldPlaceVariables,
   removeLevelWarning,
+  type HeldPlace,
   peopleServerState,
   removePersonWarning,
   rosterProjectIds,
@@ -391,7 +397,9 @@ function LinkOpens({
   readonly link: PeopleLink;
 }) {
   const gt = useGT();
-  const title = useHeldTitle(environmentId, link.scope);
+  const messages = useMessages();
+  const place = useHeldPlace(environmentId, link.scope);
+  const title = place === null ? null : heldPlaceLabel(place, messages);
   return (
     <>
       {link.use === "one" ? (
@@ -406,12 +414,11 @@ function LinkOpens({
   );
 }
 
-/** The name a person knows a held scope by; the server's is "whole server". */
-function useHeldTitle(
+/** Where a held scope is, by the title a person knows it by. */
+function useHeldPlace(
   environmentId: EnvironmentId,
   scope: HeldPersonLevel["scope"] | null,
-): string | null {
-  const gt = useGT();
+): HeldPlace | null {
   const thread = useThreadShell(
     scope?.kind === "thread" ? scopeThreadRef(environmentId, scope.threadId) : null,
   );
@@ -419,9 +426,9 @@ function useHeldTitle(
     scope?.kind === "project" ? scopeProjectRef(environmentId, scope.projectId) : null,
   );
   if (scope === null) return null;
-  if (scope.kind === "server") return gt("whole server", { $context: "where a level is held" });
-  if (scope.kind === "project") return project?.title ?? gt("a project that is no longer listed");
-  return thread?.title ?? gt("a thread that is no longer listed");
+  if (scope.kind === "server") return { kind: "server" };
+  if (scope.kind === "project") return { kind: "project", title: project?.title ?? null };
+  return { kind: "thread", title: thread?.title ?? null };
 }
 
 /** "Owner · whole server · 2 devices", "Collaborator · [icon] Live test repo · Viewer · 1 thread". */
@@ -520,16 +527,7 @@ function PersonRow({
   /** `title` is the project's; `null` widens to the whole server. */
   const widenTo = async (level: PersonLevel, scope: PersonScope, title: string | null) => {
     const held = person.levels.find((entry) => sameScope(entry.scope, scope))?.level ?? null;
-    const label = levelLabel(level, m);
-    const who = person.name;
-    const question =
-      title === null
-        ? who === null
-          ? m(msg("Make this person {level} on the whole server?", { level: label }))
-          : m(msg("Make {name} {level} on the whole server?", { name: who, level: label }))
-        : who === null
-          ? m(msg("Make this person {level} on {title}?", { level: label, title }))
-          : m(msg("Make {name} {level} on {title}?", { name: who, level: label, title }));
+    const question = widenQuestion(level, person.name, title, m);
     const confirmed = await requestConfirmDialog(question, undefined, {
       content: (
         <div className="flex flex-col gap-2">
@@ -537,9 +535,7 @@ function PersonRow({
           {raisesToWriting(held, level) ? <WritingWarning name={person.name} /> : null}
         </div>
       ),
-      confirmLabel: m(
-        msg("Make {level}", { $context: "button that gives someone a level", level: label }),
-      ),
+      confirmLabel: makeLevelLabel(level, m),
     });
     if (confirmed !== true) return;
     await change(m(msg("Could not change the level")), () =>
@@ -626,9 +622,7 @@ function PersonRow({
                 <MenuSeparator />
                 <MenuSub>
                   <MenuSubTrigger disabled={!canManage || widenProjects.length === 0}>
-                    <T>
-                      Make <Var>{levelLabel(widen.level, messages)}</Var> on project
-                    </T>
+                    {widenLabel(widen.level, "project", messages)}
                   </MenuSubTrigger>
                   <MenuSubPopup>
                     {widenProjects.map((project) => (
@@ -652,9 +646,7 @@ function PersonRow({
                   disabled={!canManage}
                   onClick={() => void widenTo(widen.level, { kind: "server" }, null)}
                 >
-                  <T>
-                    Make <Var>{levelLabel(widen.level, messages)}</Var> on whole server…
-                  </T>
+                  {widenLabel(widen.level, "server", messages)}
                 </MenuItem>
               </>
             )}
@@ -738,7 +730,9 @@ function HeldLevelLine({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const title = useHeldTitle(environmentId, held.scope) ?? "";
+  const place = useHeldPlace(environmentId, held.scope)!;
+  const title = heldPlaceLabel(place, messages);
+  const placeValues = heldPlaceVariables(place);
   const project = useProject(
     held.scope.kind === "project" ? scopeProjectRef(environmentId, held.scope.projectId) : null,
   );
@@ -756,7 +750,7 @@ function HeldLevelLine({
   };
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
-      removeLevelWarning(person.name, title, m),
+      removeLevelWarning(person.name, place, m),
       { variant: "destructive" },
       { confirmLabel: m(msg("Remove", { $context: "verb, confirms taking a level away" })) },
     );
@@ -782,7 +776,13 @@ function HeldLevelLine({
                 else void apply(level);
               }}
             >
-              <SelectTrigger size="xs" aria-label={gt("Level on {title}", { title })}>
+              <SelectTrigger
+                size="xs"
+                aria-label={gt(
+                  "{where, select, server {Level on whole server} missingProject {Level on a project that is no longer listed} missingThread {Level on a thread that is no longer listed} other {Level on {title}}}",
+                  placeValues,
+                )}
+              >
                 <SelectValue>{levelLabel(pending ?? held.level, messages)}</SelectValue>
               </SelectTrigger>
               <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -796,8 +796,14 @@ function HeldLevelLine({
             <IconAction
               label={
                 person.name === null
-                  ? gt("Take {title} away from this person", { title })
-                  : gt("Take {title} away from {name}", { title, name: person.name })
+                  ? gt(
+                      "{where, select, server {Take whole server away from this person} missingProject {Take a project that is no longer listed away from this person} missingThread {Take a thread that is no longer listed away from this person} other {Take {title} away from this person}}",
+                      placeValues,
+                    )
+                  : gt(
+                      "{where, select, server {Take whole server away from {name}} missingProject {Take a project that is no longer listed away from {name}} missingThread {Take a thread that is no longer listed away from {name}} other {Take {title} away from {name}}}",
+                      { ...placeValues, name: person.name },
+                    )
               }
               onClick={() => void remove()}
             >
@@ -828,9 +834,7 @@ function HeldLevelLine({
               <T>Cancel</T>
             </Button>
             <Button size="xs" onClick={() => void apply(pending)}>
-              <T context="button that gives someone a level">
-                Make <Var>{levelLabel(pending, messages)}</Var>
-              </T>
+              {makeLevelLabel(pending, messages)}
             </Button>
           </div>
         </div>
@@ -971,7 +975,7 @@ function OwnLevelLine({
   readonly held: HeldPersonLevel;
 }) {
   const messages = useMessages();
-  const title = useHeldTitle(environmentId, held.scope) ?? "";
+  const title = heldPlaceLabel(useHeldPlace(environmentId, held.scope)!, messages);
   const project = useProject(
     held.scope.kind === "project" ? scopeProjectRef(environmentId, held.scope.projectId) : null,
   );

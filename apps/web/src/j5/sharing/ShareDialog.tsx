@@ -49,6 +49,7 @@ import {
   historyNote,
   levelLabel,
   levelsAt,
+  makeLevelLabel,
   linkMeta,
   placeLinks,
   peopleMatching,
@@ -57,7 +58,7 @@ import {
   sameScope,
   writingWarning,
 } from "./people.logic";
-import { useAccessRows, useScopeTitle } from "./scopeAccess";
+import { type ScopeTitle, useAccessRows, useScopeTitle } from "./scopeAccess";
 import {
   DEFAULT_LINK_LIFETIME,
   lifetimeLeft,
@@ -121,14 +122,12 @@ export function ShareDialog({
     personId === null ? [] : (placed?.underPerson.get(personId) ?? []);
   const trailingLinks = placed?.after ?? [];
 
-  if (made !== null && scope !== null) {
+  if (made !== null && titles.title !== null) {
     return (
       <MadeLink
         environmentId={environmentId}
         link={made}
-        scopeTitle={
-          titles.title ?? gt("it", { $context: "stands in for the name of what is shared" })
-        }
+        scopeTitle={titles.title}
         nowMs={nowMs}
         onBack={() => setMade(null)}
         onClose={onClose}
@@ -146,7 +145,10 @@ export function ShareDialog({
               <span className="min-w-0 truncate">
                 {titles.title === null
                   ? gt("Share", { $context: "verb, title of the share dialog" })
-                  : gt("Share {title}", { title: titles.title })}
+                  : gt(
+                      "{where, select, server {Share this server} project {Share A project that is no longer listed} thread {Share A thread that is no longer listed} other {Share {title}}}",
+                      { ...titles.title },
+                    )}
               </span>
             </span>
           </DialogTitle>
@@ -364,9 +366,7 @@ export function AccessRowLine({
               <T>Cancel</T>
             </Button>
             <Button size="xs" disabled={busy} onClick={() => void apply(pending)}>
-              <T context="button that gives someone a level">
-                Make <Var>{levelLabel(pending, messages)}</Var>
-              </T>
+              {makeLevelLabel(pending, messages)}
             </Button>
           </div>
         </div>
@@ -752,23 +752,19 @@ function MadeLink({
 }: {
   readonly environmentId: EnvironmentId;
   readonly link: PeopleLink;
-  readonly scopeTitle: string;
+  readonly scopeTitle: ScopeTitle;
   readonly nowMs: number;
   readonly onBack: () => void;
   readonly onClose: () => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const left =
-    lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, messages) ??
-    gt("moments", { $context: "a link expires in moments" });
-  // Only a device link has no level.
-  const level =
-    link.level === null
-      ? gt("Access", { $context: "noun, stands in for a level" })
-      : levelLabel(link.level, messages);
+  // A link just made is never expired, and its lifetime rounds up to a whole minute.
+  const left = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, messages) ?? "";
+  // Only a device link has no level, and its sentences name none.
+  const level = link.level === null ? "" : levelLabel(link.level, messages);
   const person = link.personName;
-  const scope = scopeTitle;
+  const scope = { where: scopeTitle.where, scope: scopeTitle.title };
   const title =
     link.use === "many"
       ? gt("Link for anyone")
@@ -777,10 +773,10 @@ function MadeLink({
         : gt("Link for {person}", { person });
   const description =
     link.use === "many"
-      ? gt("Anyone who opens it joins as a Viewer of {scope} until it expires in {left}.", {
-          scope,
-          left,
-        })
+      ? gt(
+          "{where, select, server {Anyone who opens it joins as a Viewer of this server until it expires in {left}.} project {Anyone who opens it joins as a Viewer of A project that is no longer listed until it expires in {left}.} thread {Anyone who opens it joins as a Viewer of A thread that is no longer listed until it expires in {left}.} other {Anyone who opens it joins as a Viewer of {scope} until it expires in {left}.}}",
+          { ...scope, left },
+        )
       : link.kind === "device"
         ? person === null
           ? gt(
@@ -793,18 +789,18 @@ function MadeLink({
             )
         : person === null
           ? gt(
-              "Send it to them. Opening it pairs one device as them. {level} on {scope}, expires in {left}.",
-              { level, scope, left },
+              "{where, select, server {Send it to them. Opening it pairs one device as them. {level} on this server, expires in {left}.} project {Send it to them. Opening it pairs one device as them. {level} on A project that is no longer listed, expires in {left}.} thread {Send it to them. Opening it pairs one device as them. {level} on A thread that is no longer listed, expires in {left}.} other {Send it to them. Opening it pairs one device as them. {level} on {scope}, expires in {left}.}}",
+              { ...scope, level, left },
             )
           : // A name that ends in a full stop, "Marco R.", ends the sentence itself.
             person.endsWith(".")
             ? gt(
-                "Send it to {person} Opening it pairs one device as them. {level} on {scope}, expires in {left}.",
-                { person, level, scope, left },
+                "{where, select, server {Send it to {person} Opening it pairs one device as them. {level} on this server, expires in {left}.} project {Send it to {person} Opening it pairs one device as them. {level} on A project that is no longer listed, expires in {left}.} thread {Send it to {person} Opening it pairs one device as them. {level} on A thread that is no longer listed, expires in {left}.} other {Send it to {person} Opening it pairs one device as them. {level} on {scope}, expires in {left}.}}",
+                { ...scope, person, level, left },
               )
             : gt(
-                "Send it to {person}. Opening it pairs one device as them. {level} on {scope}, expires in {left}.",
-                { person, level, scope, left },
+                "{where, select, server {Send it to {person}. Opening it pairs one device as them. {level} on this server, expires in {left}.} project {Send it to {person}. Opening it pairs one device as them. {level} on A project that is no longer listed, expires in {left}.} thread {Send it to {person}. Opening it pairs one device as them. {level} on A thread that is no longer listed, expires in {left}.} other {Send it to {person}. Opening it pairs one device as them. {level} on {scope}, expires in {left}.}}",
+                { ...scope, person, level, left },
               );
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>

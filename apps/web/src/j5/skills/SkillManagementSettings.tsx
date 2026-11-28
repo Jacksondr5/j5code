@@ -423,6 +423,7 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
         const group = visibleRows.filter((row) => row.origin === origin);
         if (!group.length) return null;
         const originLabel = messages(SKILL_ORIGIN_LABELS[origin]);
+        const category = origin === "Built-in" ? "builtIn" : origin;
         return (
           <Collapsible
             key={origin}
@@ -447,8 +448,14 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                       size="icon-xs"
                       aria-label={
                         collapsedOrigins.has(origin)
-                          ? gt("Expand {category} skills", { category: originLabel })
-                          : gt("Collapse {category} skills", { category: originLabel })
+                          ? gt(
+                              "{category, select, Plugin {Expand Plugin skills} Catalog {Expand Catalog skills} Project {Expand Project skills} Personal {Expand Personal skills} builtIn {Expand Built-in skills} other {Expand Other skills}}",
+                              { category },
+                            )
+                          : gt(
+                              "{category, select, Plugin {Collapse Plugin skills} Catalog {Collapse Catalog skills} Project {Collapse Project skills} Personal {Collapse Personal skills} builtIn {Collapse Built-in skills} other {Collapse Other skills}}",
+                              { category },
+                            )
                       }
                     />
                   }
@@ -462,7 +469,10 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
               <CollapsiblePanel>
                 <SettingsGroup
                   role="list"
-                  aria-label={gt("{category} skill inventory", { category: originLabel })}
+                  aria-label={gt(
+                    "{category, select, Plugin {Plugin skill inventory} Catalog {Catalog skill inventory} Project {Project skill inventory} Personal {Personal skill inventory} builtIn {Built-in skill inventory} other {Other skill inventory}}",
+                    { category },
+                  )}
                 >
                   {group.map((row) => {
                     const selectedRecords = displayedProviders.flatMap((provider) =>

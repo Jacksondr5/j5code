@@ -21,17 +21,29 @@ export const toolsLevelLabel = (level: ToolsLevel, resolve: MessageResolver = m)
       )
     : resolve(accessConfig[level].label);
 
-const describe = (level: ToolsLevel, holder: string, other: string, resolve: MessageResolver) =>
+/** Which side, if any, is every server ticked in the link dialog rather than one named server. */
+type TickedSide = "holder" | "target" | "none";
+
+const describe = (
+  level: ToolsLevel,
+  holder: string,
+  other: string,
+  ticked: TickedSide,
+  resolve: MessageResolver,
+) =>
   level === "off"
     ? resolve(
-        msg("Messages only. {holder}''s agents can't use tools on {other}.", { holder, other }),
+        msg(
+          "{ticked, select, holder {Messages only. Each ticked server''s agents can't use tools on {other}.} target {Messages only. {holder}''s agents can't use tools on each ticked server.} other {Messages only. {holder}''s agents can't use tools on {other}.}}",
+          { ticked, holder, other },
+        ),
       )
     : level === "full-access"
       ? resolve(
-          msg("{description} Also needed to act on {other}''s own threads.", {
-            description: resolve(accessConfig[level].description),
-            other,
-          }),
+          msg(
+            "{ticked, select, target {{description} Also needed to act on each ticked server''s own threads.} other {{description} Also needed to act on {other}''s own threads.}}",
+            { ticked, description: resolve(accessConfig[level].description), other },
+          ),
         )
       : resolve(accessConfig[level].description);
 
@@ -40,6 +52,7 @@ export function ToolsLevelPicker({
   value,
   holder,
   other,
+  ticked = "none",
   disabled = false,
   onlyOff = false,
   withoutOff = false,
@@ -52,6 +65,8 @@ export function ToolsLevelPicker({
   /** The server whose agents the level is for, and the server they would act on. */
   readonly holder: string;
   readonly other: string;
+  /** That side is every ticked server, named in the picker's own words; its name is ignored. */
+  readonly ticked?: TickedSide;
   readonly disabled?: boolean;
   /** Raising a level needs something this client cannot do; turning it off does not. */
   readonly onlyOff?: boolean;
@@ -72,7 +87,10 @@ export function ToolsLevelPicker({
       <SelectTrigger
         size="xs"
         className="w-40"
-        aria-label={gt("{holder}''s agents on {other}", { holder, other })}
+        aria-label={gt(
+          "{ticked, select, holder {Each ticked server''s agents on {other}} target {{holder}''s agents on each ticked server} other {{holder}''s agents on {other}}}",
+          { ticked, holder, other },
+        )}
       >
         <SelectValue>
           {unknown
@@ -93,7 +111,7 @@ export function ToolsLevelPicker({
                 {toolsLevelLabel(level, messages)}
               </span>
               <span className="text-xs leading-4 text-muted-foreground">
-                {describe(level, holder, other, messages)}
+                {describe(level, holder, other, ticked, messages)}
               </span>
             </span>
           </SelectItem>

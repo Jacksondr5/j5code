@@ -28,6 +28,7 @@ import {
 import { Radio, RadioGroup } from "../../components/ui/radio-group";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { peerLinkEnvironment, useLinkableMachines } from "../../state/peerLinks";
+import { useEnvironment } from "../../state/environments";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { StepList, type StepReport } from "../peering/peeringParts";
 import { pairLinkOps } from "./linksClient";
@@ -76,6 +77,7 @@ function OpenLinkRequestDialog(props: {
   const listId = useId();
   const links = useManagedLinks();
   const machines = useLinkableMachines(props.environmentId, true);
+  const environment = useEnvironment(props.environmentId);
   const nowMs = timeAtMinute(useNowMinute());
   const answer = useAtomCommand(peerLinkEnvironment.answerRequest, {
     label: "answer link request",
@@ -259,7 +261,9 @@ function OpenLinkRequestDialog(props: {
 
   const here =
     local?.label ??
-    gt("This server", { $context: "stands in for the name of the server the agent is on" });
+    // The agent's server is always one this client is connected to, so it has a label.
+    environment?.label ??
+    props.environmentId;
   const title =
     selected !== null && state === "renew"
       ? gt("Renew {server}''s tools on {other}", { server: here, other: selected.label })

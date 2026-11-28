@@ -24,7 +24,6 @@ import {
 } from "../../environments/primary";
 import { m } from "../../i18n/messages";
 import { describeLink } from "./describeLink";
-import { levelLabel } from "./people.logic";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import {
   ALREADY_YOURS,
@@ -137,7 +136,6 @@ function DeadLink() {
 
 /** "You have been invited to <thread> in <project> as a [Collaborator]." */
 function InvitationLine({ description }: { readonly description: LinkDescription }) {
-  const messages = useMessages();
   const server = description.serverName;
   if (description.kind === "device") {
     return description.personName === null ? (
@@ -152,12 +150,6 @@ function InvitationLine({ description }: { readonly description: LinkDescription
   }
   // Only a device link has no level.
   if (description.level === null) return null;
-  const an = description.level === "owner";
-  const level = (
-    <span className="inline-flex rounded-md bg-accent px-1.5 text-xs text-foreground">
-      {levelLabel(description.level, messages)}
-    </span>
-  );
   const { opens } = description;
   const title =
     opens.kind === "server" ? null : (
@@ -166,35 +158,53 @@ function InvitationLine({ description }: { readonly description: LinkDescription
       </strong>
     );
   const project = opens.kind === "thread" ? opens.projectTitle : null;
+  // The level is a tag inside the sentence; each level is its own sentence so its words agree.
+  const tag = "inline-flex rounded-md bg-accent px-1.5 text-xs text-foreground";
   const sentence =
     title === null ? (
-      an ? (
+      description.level === "viewer" ? (
         <T>
-          You have been invited to <Var>{server}</Var> as an <Var>{level}</Var>.
+          You have been invited to <Var>{server}</Var> as a <span className={tag}>Viewer</span>.
+        </T>
+      ) : description.level === "collaborator" ? (
+        <T>
+          You have been invited to <Var>{server}</Var> as a{" "}
+          <span className={tag}>Collaborator</span>.
         </T>
       ) : (
         <T>
-          You have been invited to <Var>{server}</Var> as a <Var>{level}</Var>.
+          You have been invited to <Var>{server}</Var> as an <span className={tag}>Owner</span>.
         </T>
       )
     ) : project === null ? (
-      an ? (
+      description.level === "viewer" ? (
         <T>
-          You have been invited to <Var>{title}</Var> as an <Var>{level}</Var>.
+          You have been invited to <Var>{title}</Var> as a <span className={tag}>Viewer</span>.
+        </T>
+      ) : description.level === "collaborator" ? (
+        <T>
+          You have been invited to <Var>{title}</Var> as a <span className={tag}>Collaborator</span>
+          .
         </T>
       ) : (
         <T>
-          You have been invited to <Var>{title}</Var> as a <Var>{level}</Var>.
+          You have been invited to <Var>{title}</Var> as an <span className={tag}>Owner</span>.
         </T>
       )
-    ) : an ? (
+    ) : description.level === "viewer" ? (
       <T>
-        You have been invited to <Var>{title}</Var> in <Var>{project}</Var> as an <Var>{level}</Var>
-        .
+        You have been invited to <Var>{title}</Var> in <Var>{project}</Var> as a{" "}
+        <span className={tag}>Viewer</span>.
+      </T>
+    ) : description.level === "collaborator" ? (
+      <T>
+        You have been invited to <Var>{title}</Var> in <Var>{project}</Var> as a{" "}
+        <span className={tag}>Collaborator</span>.
       </T>
     ) : (
       <T>
-        You have been invited to <Var>{title}</Var> in <Var>{project}</Var> as a <Var>{level}</Var>.
+        You have been invited to <Var>{title}</Var> in <Var>{project}</Var> as an{" "}
+        <span className={tag}>Owner</span>.
       </T>
     );
   return (

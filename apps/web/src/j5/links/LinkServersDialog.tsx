@@ -552,10 +552,8 @@ export function LinkServersDialog({
                     <ToolsLevelPicker
                       value={levels.local}
                       holder={local.label}
-                      other={gt("each ticked server", {
-                        $context:
-                          "every server ticked in the link dialog, used inside a sentence as the server agents act on",
-                      })}
+                      other=""
+                      ticked="target"
                       disabled={busy}
                       onChange={(level) => setLevels((current) => ({ ...current, local: level }))}
                     />
@@ -565,10 +563,8 @@ export function LinkServersDialog({
                   >
                     <ToolsLevelPicker
                       value={levels.remote}
-                      holder={gt("Each ticked server", {
-                        $context:
-                          "every server ticked in the link dialog, used inside a sentence as the server whose agents act",
-                      })}
+                      holder=""
+                      ticked="holder"
                       other={local.label}
                       disabled={busy}
                       onChange={(level) => setLevels((current) => ({ ...current, remote: level }))}

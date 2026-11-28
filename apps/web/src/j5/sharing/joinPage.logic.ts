@@ -2,7 +2,6 @@ import type { LinkDescription, LinkOpens } from "@t3tools/contracts/j5";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
-import { levelLabel } from "./people.logic";
 
 /** What the page shows for a link before anything is spent. */
 export type JoinPageState =
@@ -164,21 +163,21 @@ export function asYourselfWords(
 ): string {
   const { title } = opensWords(description.opens);
   const server = description.serverName;
-  const level = levelLabel(description.level ?? "viewer", resolve);
+  // Each level is its own sentence, so a language can make the level's words agree.
+  const level = description.level ?? "viewer";
   if (name === null) {
     return title === null
       ? resolve(
-          msg("You are already on {server}. This link adds the whole server as a {level}.", {
-            server,
-            level,
-          }),
+          msg(
+            "{level, select, viewer {You are already on {server}. This link adds the whole server as a Viewer.} collaborator {You are already on {server}. This link adds the whole server as a Collaborator.} other {You are already on {server}. This link adds the whole server as a Owner.}}",
+            { server, level },
+          ),
         )
       : resolve(
-          msg("You are already on {server}. This link adds {title} as a {level}.", {
-            server,
-            title,
-            level,
-          }),
+          msg(
+            "{level, select, viewer {You are already on {server}. This link adds {title} as a Viewer.} collaborator {You are already on {server}. This link adds {title} as a Collaborator.} other {You are already on {server}. This link adds {title} as a Owner.}}",
+            { server, title, level },
+          ),
         );
   }
   // A name that ends in a full stop, "Priya K.", ends the sentence itself.
@@ -186,37 +185,29 @@ export function asYourselfWords(
     return title === null
       ? resolve(
           msg(
-            "You are already on {server} as {name} This link adds the whole server as a {level}.",
+            "{level, select, viewer {You are already on {server} as {name} This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name} This link adds the whole server as a Collaborator.} other {You are already on {server} as {name} This link adds the whole server as a Owner.}}",
             { server, name, level },
           ),
         )
       : resolve(
-          msg("You are already on {server} as {name} This link adds {title} as a {level}.", {
-            server,
-            name,
-            title,
-            level,
-          }),
+          msg(
+            "{level, select, viewer {You are already on {server} as {name} This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name} This link adds {title} as a Collaborator.} other {You are already on {server} as {name} This link adds {title} as a Owner.}}",
+            { server, name, title, level },
+          ),
         );
   }
   return title === null
     ? resolve(
         msg(
-          "You are already on {server} as {name}. This link adds the whole server as a {level}.",
-          {
-            server,
-            name,
-            level,
-          },
+          "{level, select, viewer {You are already on {server} as {name}. This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name}. This link adds the whole server as a Collaborator.} other {You are already on {server} as {name}. This link adds the whole server as a Owner.}}",
+          { server, name, level },
         ),
       )
     : resolve(
-        msg("You are already on {server} as {name}. This link adds {title} as a {level}.", {
-          server,
-          name,
-          title,
-          level,
-        }),
+        msg(
+          "{level, select, viewer {You are already on {server} as {name}. This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name}. This link adds {title} as a Collaborator.} other {You are already on {server} as {name}. This link adds {title} as a Owner.}}",
+          { server, name, title, level },
+        ),
       );
 }
 

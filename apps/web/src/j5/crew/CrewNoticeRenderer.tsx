@@ -107,15 +107,17 @@ function CrewContextLine(props: {
   readonly context: NonNullable<ReturnType<typeof presentCrewContext>>;
   readonly input: CrewNoticeRenderInput;
 }) {
-  const { input } = props;
+  const { input, context } = props;
   const gt = useGT();
-  const messages = useMessages();
-  const context = presentCrewContext(input.message, messages) ?? props.context;
   return (
     <J5NoticeLine
       kind={`crew-context-${context.kind}`}
       icon={UsersIcon}
-      summary={gt("{title} from {product}", { title: context.title, product: "J5" })}
+      summary={
+        context.kind === "roster-changed"
+          ? gt("Roster changed from {product}", { product: "J5" })
+          : gt("Introduction from {product}", { product: "J5" })
+      }
       timestampLabel={input.timestampLabel}
     >
       <pre

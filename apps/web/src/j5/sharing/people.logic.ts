@@ -329,22 +329,117 @@ export function removePersonWarning(name: string | null, resolve: MessageResolve
 }
 
 /** What an Owner is told before one level is removed. */
-export function removeLevelWarning(
-  name: string | null,
-  title: string,
+/** "Make Collaborator": the button that gives someone a level. One string per level, via select. */
+export const makeLevelLabel = (level: PersonLevel, resolve: MessageResolver = m) =>
+  resolve(
+    msg(
+      "{level, select, viewer {Make Viewer} collaborator {Make Collaborator} other {Make Owner}}",
+      { level, $context: "button that gives someone a level" },
+    ),
+  );
+
+/** The People menu's items that widen a person to a project, or the whole server, at a level. */
+export const widenLabel = (
+  level: PersonLevel,
+  to: "project" | "server",
   resolve: MessageResolver = m,
-): string {
-  return name === null
+) =>
+  to === "project"
     ? resolve(
         msg(
-          "Take {title} away from this person? It leaves their list unless something wider still covers it.",
-          { title },
+          "{level, select, viewer {Make Viewer on project} collaborator {Make Collaborator on project} other {Make Owner on project}}",
+          { level },
         ),
       )
     : resolve(
         msg(
-          "Take {title} away from {name}? It leaves their list unless something wider still covers it.",
-          { title, name },
+          "{level, select, viewer {Make Viewer on whole server…} collaborator {Make Collaborator on whole server…} other {Make Owner on whole server…}}",
+          { level },
+        ),
+      );
+
+/** The question before widening someone; `title` is the project's, `null` the whole server. */
+export function widenQuestion(
+  level: PersonLevel,
+  name: string | null,
+  title: string | null,
+  resolve: MessageResolver = m,
+) {
+  if (title === null)
+    return name === null
+      ? resolve(
+          msg(
+            "{level, select, viewer {Make this person Viewer on the whole server?} collaborator {Make this person Collaborator on the whole server?} other {Make this person Owner on the whole server?}}",
+            { level },
+          ),
+        )
+      : resolve(
+          msg(
+            "{level, select, viewer {Make {name} Viewer on the whole server?} collaborator {Make {name} Collaborator on the whole server?} other {Make {name} Owner on the whole server?}}",
+            { level, name },
+          ),
+        );
+  return name === null
+    ? resolve(
+        msg(
+          "{level, select, viewer {Make this person Viewer on {title}?} collaborator {Make this person Collaborator on {title}?} other {Make this person Owner on {title}?}}",
+          { level, title },
+        ),
+      )
+    : resolve(
+        msg(
+          "{level, select, viewer {Make {name} Viewer on {title}?} collaborator {Make {name} Collaborator on {title}?} other {Make {name} Owner on {title}?}}",
+          { level, name, title },
+        ),
+      );
+}
+
+/**
+ * Where a level is held, as a sentence names it: the whole server, or a project or thread by its
+ * title, `null` when it is no longer listed. Sentences pick their words with `select` on `where`.
+ */
+export type HeldPlace =
+  | { readonly kind: "server" }
+  | { readonly kind: "project" | "thread"; readonly title: string | null };
+
+export const heldPlaceVariables = (place: HeldPlace) => ({
+  where:
+    place.kind === "server"
+      ? "server"
+      : place.title !== null
+        ? "named"
+        : place.kind === "project"
+          ? "missingProject"
+          : "missingThread",
+  title: place.kind === "server" ? "" : (place.title ?? ""),
+});
+
+/** The place on its own, as a row's label. */
+export const heldPlaceLabel = (place: HeldPlace, resolve: MessageResolver = m) =>
+  resolve(
+    msg(
+      "{where, select, server {whole server} missingProject {a project that is no longer listed} missingThread {a thread that is no longer listed} other {{title}}}",
+      { ...heldPlaceVariables(place), $context: "where a level is held" },
+    ),
+  );
+
+export function removeLevelWarning(
+  name: string | null,
+  place: HeldPlace,
+  resolve: MessageResolver = m,
+): string {
+  const values = heldPlaceVariables(place);
+  return name === null
+    ? resolve(
+        msg(
+          "{where, select, server {Take whole server away from this person? It leaves their list unless something wider still covers it.} missingProject {Take a project that is no longer listed away from this person? It leaves their list unless something wider still covers it.} missingThread {Take a thread that is no longer listed away from this person? It leaves their list unless something wider still covers it.} other {Take {title} away from this person? It leaves their list unless something wider still covers it.}}",
+          values,
+        ),
+      )
+    : resolve(
+        msg(
+          "{where, select, server {Take whole server away from {name}? It leaves their list unless something wider still covers it.} missingProject {Take a project that is no longer listed away from {name}? It leaves their list unless something wider still covers it.} missingThread {Take a thread that is no longer listed away from {name}? It leaves their list unless something wider still covers it.} other {Take {title} away from {name}? It leaves their list unless something wider still covers it.}}",
+          { ...values, name },
         ),
       );
 }

@@ -35,34 +35,46 @@ export function useScopeTitle(environmentId: EnvironmentId, scope: PersonScope |
       shell.projectId === scope.projectId,
   ).length;
   const gt = useGT();
-  const serverName =
-    server?.label ?? gt("this server", { $context: "stands in for a server name" });
-  if (scope === null) return { title: null, detail: null, project: null, serverName };
+  if (scope === null) return { title: null, detail: null, project: null };
   switch (scope.kind) {
     case "server":
-      return { title: serverName, detail: gt("Whole server"), project: null, serverName };
+      return {
+        title: scopeTitleOf("server", server?.label ?? null),
+        detail: gt("Whole server"),
+        project: null,
+      };
     case "project":
       return {
-        title: project?.title ?? gt("A project that is no longer listed"),
+        title: scopeTitleOf("project", project?.title ?? null),
         detail: gt(
           "{count, plural, one {Project · {count} thread} other {Project · {count} threads}}",
           { count: projectThreads },
         ),
         project,
-        serverName,
       };
     case "thread":
       return {
-        title: thread?.title ?? gt("A thread that is no longer listed"),
+        title: scopeTitleOf("thread", thread?.title ?? null),
         detail:
           project === null
             ? gt("Thread", { $context: "noun, what is being shared" })
             : gt("Thread in {project}", { project: project.title }),
         project,
-        serverName,
       };
   }
 }
+
+/**
+ * What is shared, for a sentence to name: its title, or which stand-in reads in its place when
+ * the client has no title for it. Sentences pick their words with `select` on `where`.
+ */
+export interface ScopeTitle {
+  readonly where: "named" | "server" | "project" | "thread";
+  readonly title: string;
+}
+
+const scopeTitleOf = (kind: "server" | "project" | "thread", title: string | null): ScopeTitle =>
+  title === null ? { where: kind, title: "" } : { where: "named", title };
 
 /**
  * Who reaches one thread or project, as the server tells anyone who reaches it (AC26). The
