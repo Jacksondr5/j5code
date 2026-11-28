@@ -25,7 +25,7 @@ export interface AgentCrewMember {
   readonly playbookStepIds?: ReadonlyArray<string> | undefined;
   /** The linked J5 machine the seat lives on, and its project there; absent for a seat here. */
   readonly host?: CrewSeatHost | undefined;
-  /** The name the seat launched under here; absent for one from before it was recorded. */
+  /** The name the seat launched under, here or on its host; absent for one from before that was recorded. */
   readonly agentDisplayName?: string | undefined;
 }
 
@@ -495,7 +495,9 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
       ) {
         if (rows.length === 0) return [];
         const members = yield* sql<MemberRow>`
-          SELECT member.*, context.agent_display_name, CASE WHEN context.thread_id IS NULL THEN NULL
+          SELECT member.*,
+            COALESCE(context.agent_display_name, member.host_agent_display_name) AS agent_display_name,
+            CASE WHEN context.thread_id IS NULL THEN NULL
             WHEN context.delivered_roster IS NULL THEN 1 ELSE 0 END AS not_started
           FROM j5_agent_crew_member AS member
           LEFT JOIN j5_crew_seat_context AS context ON context.thread_id = member.thread_id
@@ -525,12 +527,14 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
           yield* sql`
             INSERT OR IGNORE INTO j5_agent_crew_member (
               crew_instance_id, seat_name, agent_id, participant_id, thread_id, ordinal,
-              added_version, reason, playbook_step_ids, host_environment_id, host_project_id
+              added_version, reason, playbook_step_ids, host_environment_id, host_project_id,
+              host_agent_display_name
             ) VALUES (
               ${id}, ${member.seatName}, ${member.agentId}, ${member.participantId},
               ${member.threadId}, ${firstOrdinal + index}, ${version}, ${member.reason},
               ${encodeOptionalStepIds(member.playbookStepIds)},
-              ${member.host?.environmentId ?? null}, ${member.host?.projectId ?? null}
+              ${member.host?.environmentId ?? null}, ${member.host?.projectId ?? null},
+              ${member.host === undefined ? null : (member.agentDisplayName ?? null)}
             )
             ON CONFLICT (crew_instance_id, seat_name)
             DO UPDATE SET playbook_step_ids = excluded.playbook_step_ids

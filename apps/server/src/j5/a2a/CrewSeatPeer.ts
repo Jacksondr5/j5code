@@ -1,5 +1,5 @@
 import {
-  type EnvironmentId,
+  EnvironmentId,
   ModelSelection,
   ProjectId,
   ProviderInteractionMode,
@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
-import { CrewRosterEntry } from "./AgentCrewInstanceService.ts";
+import { type AgentCrewInstance, CrewRosterEntry } from "./AgentCrewInstanceService.ts";
 import { LedgerProjectId, ParticipantId } from "./contracts.ts";
 import { PeerRegistryService } from "./PeerRegistryService.ts";
 import { SpawnWorkspaceChoice } from "./spawnWorkspace.ts";
@@ -26,8 +26,20 @@ export const CREW_SEAT_TOOL = "j5_crew_seat";
 export const CrewSeatAction = Schema.Literals(["launch", "roster"]);
 export type CrewSeatAction = typeof CrewSeatAction.Type;
 
+/**
+ * Where a crewmate lives, so a seat on the other machine can message it as a seat here can: on
+ * the Captain's server, or on a third machine that holds it.
+ */
+const CrewSeatRoute = Schema.Struct({
+  participant_id: ParticipantId,
+  environment_id: EnvironmentId,
+  project_id: LedgerProjectId,
+});
+export type CrewSeatRoute = typeof CrewSeatRoute.Type;
+
 /** A seat for the other machine to create in a project of its own, with its Crew's facts. */
 export const CrewSeatLaunchRequest = Schema.Struct({
+  routes: Schema.Array(CrewSeatRoute),
   crew: Schema.Struct({
     instance_id: Schema.String,
     display_name: Schema.String,
@@ -77,14 +89,56 @@ export const CrewSeatRosterRequest = Schema.Struct({
   thread_id: ThreadId,
   crew_instance_id: Schema.String,
   roster: Schema.Array(CrewRosterEntry),
+  routes: Schema.Array(CrewSeatRoute),
 });
+
+/**
+ * The crewmates a seat on `hostEnvironmentId` reaches through another server: every member but
+ * itself and those beside it there, the Captain included.
+ */
+export const crewSeatRoutes = (input: {
+  readonly instance: AgentCrewInstance;
+  readonly here: EnvironmentId;
+  readonly hostEnvironmentId: EnvironmentId;
+  readonly seatParticipantId: ParticipantId;
+}): ReadonlyArray<CrewSeatRoute> =>
+  [
+    {
+      participantId: input.instance.captainParticipantId,
+      environmentId: input.here,
+      projectId: input.instance.projectId,
+    },
+    ...input.instance.members.map((member) => ({
+      participantId: member.participantId,
+      environmentId: member.host?.environmentId ?? input.here,
+      projectId:
+        member.host === undefined
+          ? input.instance.projectId
+          : LedgerProjectId.make(member.host.projectId),
+    })),
+  ]
+    .filter(
+      (route) =>
+        route.participantId !== input.seatParticipantId &&
+        route.environmentId !== input.hostEnvironmentId,
+    )
+    .map((route) => ({
+      participant_id: route.participantId,
+      environment_id: route.environmentId,
+      project_id: route.projectId,
+    }));
 export type CrewSeatRosterRequest = typeof CrewSeatRosterRequest.Type;
 
 export const CrewSeatRosterResult = Schema.Struct({ updated: Schema.Boolean });
 
 export class CrewSeatPeerError extends Schema.TaggedError<CrewSeatPeerError>()(
   "CrewSeatPeerError",
-  { code: Schema.String, detail: Schema.String },
+  {
+    code: Schema.String,
+    detail: Schema.String,
+    /** The other machine answered with a refusal, so it made nothing; false when the outcome is unknown. */
+    refused: Schema.Boolean,
+  },
 ) {
   override get message(): string {
     return this.detail;
@@ -100,11 +154,12 @@ export const crewSeatLink = Effect.fn("j5.a2a.crewSeatLink")(function* (
   environmentId: EnvironmentId,
 ) {
   const refuse = (code: string, detail: string) =>
-    Effect.fail(new CrewSeatPeerError({ code, detail }));
+    Effect.fail(new CrewSeatPeerError({ code, detail, refused: true }));
   const unreadable = (what: string) => (error: { readonly message: string }) =>
     new CrewSeatPeerError({
       code: "orchestration_error",
       detail: `${what} cannot be read now: ${error.message}`,
+      refused: true,
     });
   const links = yield* PeerLinks.PeerLinks;
   if (!(yield* links.enabled))
@@ -174,11 +229,23 @@ export const callCrewSeat = <S extends Schema.Decoder<unknown>>(input: {
       // J5's own refusals there aren't upstream failure codes, so they arrive as their JSON text.
       const refused =
         error.code === "orchestration_error" ? decodeJ5Failure(error.message) : Option.none();
+      // Only a refusal there, or a link it never let through, proves nothing was made; a bare
+      // `orchestration_error` may follow a commit there, so its outcome is unknown.
       return Option.isSome(refused)
-        ? new CrewSeatPeerError({ code: refused.value.code, detail: refused.value.message })
-        : new CrewSeatPeerError({ code: error.code, detail: error.message });
+        ? new CrewSeatPeerError({
+            code: refused.value.code,
+            detail: refused.value.message,
+            refused: true,
+          })
+        : new CrewSeatPeerError({
+            code: error.code,
+            detail: error.message,
+            refused: REFUSAL_CODES.has(error.code),
+          });
     }),
   );
+
+const REFUSAL_CODES = new Set(["capability_denied", "invalid_request", "thread_not_found"]);
 
 const decodeJ5Failure = Schema.decodeOption(
   Schema.fromJsonString(Schema.Struct({ code: Schema.String, message: Schema.String })),

@@ -1,13 +1,18 @@
 import { EnvironmentId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import { runtimeModeRank } from "../../../mcp/delegatedTaskModes.ts";
 import { clientModeCeiling, McpInvocationContext } from "../../../mcp/McpInvocationContext.ts";
 import { ProjectService } from "../../../project/ProjectService.ts";
-import { receivedPersonaDefinition } from "../../agents/agentPersonaPick.ts";
+import {
+  personaBlockedThereNextStep,
+  receivedPersonaDefinition,
+} from "../../agents/agentPersonaPick.ts";
 import { AgentCrewInstanceService } from "../AgentCrewInstanceService.ts";
 import { CrewLaunchService } from "../CrewLaunchService.ts";
 import {
@@ -15,9 +20,11 @@ import {
   type CrewSeatLaunchResult,
   CrewSeatRosterRequest,
   type CrewSeatAction,
+  type CrewSeatRoute,
 } from "../CrewSeatPeer.ts";
 import { LinkSessionService } from "../LinkSessionService.ts";
 import { PeerDirectory } from "../PeerDirectory.ts";
+import { recordPeerRoute } from "../peerCounterparty.ts";
 import { j5Writes } from "./outsideAgent.ts";
 
 const decodeLaunch = Schema.decodeUnknownEffect(CrewSeatLaunchRequest);
@@ -141,13 +148,47 @@ const launch = Effect.fn("j5.a2a.crewSeat.launch")(function* (raw: unknown) {
       project: { id: project.value.id, title: project.value.title },
     })
     .pipe(
-      Effect.mapError((error) => new CrewSeatRefusal({ code: error._tag, message: error.message })),
+      Effect.mapError(
+        (error) =>
+          new CrewSeatRefusal({
+            code: error._tag,
+            // A persona blocked here is lifted here; the Captain there has no ask to make of it.
+            message:
+              "blockCode" in error && error.blockCode !== undefined
+                ? `${error.message} ${personaBlockedThereNextStep}`
+                : error.message,
+          }),
+      ),
     );
+  if (outcome.kind !== "not_created") yield* recordRoutes(request.routes);
   return {
     kind: outcome.kind,
     ...(outcome.kind === "created" ? {} : { detail: outcome.detail }),
     agent_display_name: agentDisplayName,
   } satisfies CrewSeatLaunchResult;
+});
+
+/** So a seat here messages its crewmates, on its Captain's server or a third machine, at once. */
+const recordRoutes = Effect.fn("j5.a2a.crewSeat.recordRoutes")(function* (
+  routes: ReadonlyArray<CrewSeatRoute>,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const recordedAt = DateTime.formatIso(yield* DateTime.now);
+  yield* Effect.forEach(
+    routes,
+    (route) =>
+      recordPeerRoute(sql, {
+        participantId: route.participant_id,
+        environmentId: route.environment_id,
+        projectId: route.project_id,
+        recordedAt,
+      }),
+    { discard: true },
+  ).pipe(
+    Effect.mapError(
+      (error) => new CrewSeatRefusal({ code: "orchestration_error", message: error.message }),
+    ),
+  );
 });
 
 const roster = Effect.fn("j5.a2a.crewSeat.roster")(function* (raw: unknown) {
@@ -186,6 +227,7 @@ const roster = Effect.fn("j5.a2a.crewSeat.roster")(function* (raw: unknown) {
         (error) => new CrewSeatRefusal({ code: "orchestration_error", message: error.message }),
       ),
     );
+  yield* recordRoutes(request.routes);
   return { updated: true };
 });
 
