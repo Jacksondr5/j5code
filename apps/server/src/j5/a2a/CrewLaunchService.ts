@@ -70,6 +70,7 @@ import {
 import {
   callCrewSeat,
   crewSeatLink,
+  crewSeatRoutes,
   CrewSeatLaunchResult,
   CrewSeatRosterResult,
   type CrewSeatLaunchRequest,
@@ -148,7 +149,8 @@ export interface CrewSeatOrigin {
   readonly modelSelection: ModelSelection;
   /** Whose access an agent's pick is held to. */
   readonly caller: AgentPersonaPickCaller;
-  readonly escalateFor: ParticipantId;
+  /** Whose refusals are recorded as escalations; none for a seat a Captain on another machine sent. */
+  readonly escalateFor: ParticipantId | undefined;
   /** Personas sent from the Captain's library, in place of this one's. */
   readonly definitions?: ReadonlyMap<string, AgentPersonaDefinition> | undefined;
   /** The models of the work a reviewer reviews, sent with seats from another machine. */
@@ -1214,6 +1216,12 @@ export const layer = Layer.effect(
               thread_id: member.threadId,
               crew_instance_id: instance.id,
               roster,
+              routes: crewSeatRoutes({
+                instance,
+                here,
+                hostEnvironmentId: member.host!.environmentId,
+                seatParticipantId: member.participantId,
+              }),
             } satisfies CrewSeatRosterRequest,
             sender: {
               environmentId: here,
@@ -1565,8 +1573,11 @@ export const layer = Layer.effect(
           (yield* resolveSeats(input.captain, input.seats, input.pick, input.instance));
         yield* spendAllowances(resolved);
         const planned = plan(input.providerSessionId, input.requestKey, resolved);
-        if (input.replacement !== undefined)
-          return yield* replaceSeat(input, input.replacement, planned);
+        if (input.replacement !== undefined) {
+          const replaced = yield* replaceSeat(input, input.replacement, planned);
+          yield* tellHostRosters(input.captain, replaced.instance);
+          return replaced;
+        }
         const reserved = yield* reserveSeats(
           input,
           planned.map((member) => ({
@@ -1687,10 +1698,6 @@ export const layer = Layer.effect(
         return yield* refuse(
           "Allow this once lifts a block on this machine only; a persona blocked on another machine is unblocked there. Retry without allow_once.",
         );
-      if (seat.workspace.type === "shared")
-        return yield* refuse(
-          'workspace {"type":"shared"} is your own checkout, on this machine. Retry with a new worktree in the project there, or one of its worktrees.',
-        );
       const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
       const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
       const peers = yield* Effect.serviceOption(PeerRegistryService);
@@ -1711,6 +1718,10 @@ export const layer = Layer.effect(
       const label = yield* linked(crewSeatLink(host.environmentId)).pipe(
         Effect.mapError((error) => refuse(error.detail)),
       );
+      if (seat.workspace.type === "shared")
+        return yield* refuse(
+          `workspace {"type":"shared"} is your own checkout, on this machine. Retry with a new worktree in the project on "${label}", or one of its worktrees.`,
+        );
       const { captain } = input;
       // The persona goes from this library; one it lacks or has turned off is refused here.
       const definition =
@@ -1760,10 +1771,18 @@ export const layer = Layer.effect(
           reason: seat.reason,
           playbookStepIds: [],
           host,
+          agentDisplayName: definition?.displayName ?? "custom",
         },
       ]);
       const displayName = definition?.displayName ?? "custom";
+      const here = yield* environment.value.getEnvironmentId;
       const request = {
+        routes: crewSeatRoutes({
+          instance: reserved,
+          here,
+          hostEnvironmentId: host.environmentId,
+          seatParticipantId: participantId,
+        }),
         crew: {
           instance_id: reserved.id,
           display_name: reserved.displayName,
@@ -1805,7 +1824,7 @@ export const layer = Layer.effect(
           action: "launch",
           request,
           sender: {
-            environmentId: yield* environment.value.getEnvironmentId,
+            environmentId: here,
             threadId: captain.thread.id,
             title: captain.thread.title,
           },
@@ -1817,7 +1836,7 @@ export const layer = Layer.effect(
           success: CrewSeatLaunchResult,
         }),
       ).pipe(Effect.result);
-      if (Result.isFailure(launched) && launched.failure.code !== "peer_unreachable") {
+      if (Result.isFailure(launched) && launched.failure.refused) {
         // Refused there, so nothing was made: the row goes, as a seat refused here never had one.
         yield* crews.removeMembers(reserved.id, [seat.name]).pipe(Effect.ignore);
         return yield* refuse(`On "${label}": ${launched.failure.detail}`);
@@ -1826,7 +1845,7 @@ export const layer = Layer.effect(
         ? {
             seatName: seat.name,
             kind: "not_started",
-            detail: `"${label}" didn't answer, so seat thread ${threadId} may or may not exist there: ${launched.failure.detail}`,
+            detail: `"${label}" gave no answer to act on, so seat thread ${threadId} may or may not exist there: ${launched.failure.detail}`,
           }
         : launched.success.kind === "created"
           ? { seatName: seat.name, kind: "created" }
@@ -1895,7 +1914,8 @@ export const layer = Layer.effect(
           worktreePath: null,
           modelSelection: input.captain.modelSelection,
           caller: { access: input.captainServer.access },
-          escalateFor: input.captain.participantId,
+          // The Captain can't answer an escalation here: a block is lifted on this machine.
+          escalateFor: undefined,
           definitions: new Map(
             input.definition === undefined ? [] : [[input.definition.id, input.definition]],
           ),

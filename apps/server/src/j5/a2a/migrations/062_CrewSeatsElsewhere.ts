@@ -9,6 +9,8 @@ export default Effect.gen(function* () {
 
   yield* sql`ALTER TABLE j5_agent_crew_member ADD COLUMN host_environment_id TEXT`;
   yield* sql`ALTER TABLE j5_agent_crew_member ADD COLUMN host_project_id TEXT`;
+  // The name a seat on another machine launched under there, which its rosters here show.
+  yield* sql`ALTER TABLE j5_agent_crew_member ADD COLUMN host_agent_display_name TEXT`;
 
   yield* sql`
     CREATE TABLE j5_crew_host_seat (

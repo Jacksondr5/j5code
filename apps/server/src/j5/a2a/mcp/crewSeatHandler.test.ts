@@ -3,6 +3,7 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import {
   McpInvocationContext,
@@ -12,6 +13,8 @@ import { AgentCrewInstanceService, layer as crewLayer } from "../AgentCrewInstan
 import { participantIdForThread } from "../HomeRegistrar.ts";
 import { LinkSessionService } from "../LinkSessionService.ts";
 import { runJ5A2AMigrations } from "../Migrations.ts";
+import { LedgerProjectId } from "../contracts.ts";
+import { findPeerRoute } from "../peerCounterparty.ts";
 import { crewSeatActions } from "./crewSeatHandler.ts";
 
 const database = NodeSqliteClient.layer({ filename: ":memory:" });
@@ -45,6 +48,7 @@ const roster = (by: McpInvocationScope, crewInstanceId = "crew:far") =>
       thread_id: seatThread,
       crew_instance_id: crewInstanceId,
       roster: [{ seat: "sitter", participantId: "p", agentDisplayName: "custom", reason: null }],
+      routes: [],
     })
     .pipe(Effect.provideService(McpInvocationContext, by), Effect.flip);
 
@@ -91,9 +95,22 @@ it.effect("a seat here answers only to the server its Captain's link session nam
         thread_id: seatThread,
         crew_instance_id: "crew:far",
         roster: [{ seat: "sitter", participantId: "p", agentDisplayName: "custom", reason: null }],
+        routes: [
+          {
+            participant_id: participantIdForThread(ThreadId.make("thread:builder")),
+            environment_id: work,
+            project_id: LedgerProjectId.make("ledger:far"),
+          },
+        ],
       })
       .pipe(Effect.provideService(McpInvocationContext, linked("work-session")));
     assert.deepStrictEqual(updated, { updated: true });
     assert.lengthOf((yield* (yield* AgentCrewInstanceService).readHostSeat(seatThread))!.roster, 1);
+    // Its crewmate on the Captain's server is reachable from here at once.
+    const route = yield* findPeerRoute(
+      yield* SqlClient.SqlClient,
+      participantIdForThread(ThreadId.make("thread:builder")),
+    );
+    assert.equal(route?.environmentId, work);
   }).pipe(Effect.provide(layer)),
 );

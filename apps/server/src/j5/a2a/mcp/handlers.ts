@@ -914,7 +914,9 @@ const handlers = {
           return yield* stateError(
             elsewhere
               ? "A seat on another machine joins a project there, so j5_request_crew_member needs to be told which."
-              : "project_id names a project on another machine, and environment_id names none.",
+              : input.environment_id === undefined
+                ? "project_id names a project on another machine, and environment_id names none."
+                : "project_id names a project on another machine, and environment_id names this one.",
             elsewhere
               ? "Call t3_project_list with that environmentId and retry with one of its project ids as project_id."
               : "Retry without project_id to seat the member here, or with the environment_id it belongs to.",

@@ -1009,7 +1009,6 @@ const J5ClearOwnAskTool = Tool.make("j5_clear_own_ask", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
-/** Shared J5 toolkit bootstrap. Later J5 milestones append their tools here. */
 /**
  * A linked J5 server's door for the Crew seats its Captains keep here. Hidden from every agent;
  * the request rides opaque and each action decodes its own, so the tool list stays small.
@@ -1027,6 +1026,8 @@ const J5CrewSeatTool = Tool.make(CREW_SEAT_TOOL, {
     LinkSessionService,
     ProjectService,
     ThreadManagementService,
+    // The routes to a seat's crewmates.
+    SqlClient.SqlClient,
   ],
 })
   .annotate(Tool.Title, "Crew seat for a linked server")
@@ -1036,6 +1037,7 @@ const J5CrewSeatTool = Tool.make(CREW_SEAT_TOOL, {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, linkSessionsOnly);
 
+/** Shared J5 toolkit bootstrap. Later J5 milestones append their tools here. */
 export const J5Toolkit = Toolkit.make(
   ...playbookTools,
   J5SendMessageTool,

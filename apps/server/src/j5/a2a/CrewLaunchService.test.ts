@@ -3853,6 +3853,16 @@ it.effect("a seat added on another machine is reserved here and made there", () 
         (request.roster as ReadonlyArray<{ readonly seat: string }>).map(({ seat }) => seat),
         ["critic", "sitter"],
       );
+      // Its crewmates here, the Captain included, are reachable from the Mac.
+      const critic = added.instance.members.find((member) => member.seatName === "critic")!;
+      assert.sameMembers(
+        (request.routes as ReadonlyArray<{ readonly participant_id: string }>).map(
+          (route) => route.participant_id,
+        ),
+        [captainId, critic.participantId],
+      );
+      // Later rosters here name it as it launched there, not by its persona id.
+      assert.equal(sitter.agentDisplayName, BUILT_IN_AGENT_PERSONAS.builder.displayName);
       assert.equal((yield* findPeerRoute(sql, sitter.participantId))?.environmentId, mac);
 
       // Refused there: nothing was made, so the row goes.
@@ -3881,6 +3891,17 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       const unanswered = yield* add("add-asleep", "third");
       assert.equal(unanswered.seats[0]?.kind, "not_started");
       assert.isDefined(unanswered.instance.members.find((member) => member.seatName === "third"));
+
+      // A failure that isn't a refusal there may follow a commit there: kept the same way.
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: "The linked environment answered HTTP 502.",
+        }),
+      );
+      const unknown = yield* add("add-unknown", "fourth");
+      assert.equal(unknown.seats[0]?.kind, "not_started");
+      assert.isDefined(unknown.instance.members.find((member) => member.seatName === "fourth"));
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped),
 );
