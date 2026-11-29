@@ -57,7 +57,12 @@ export function AgentRoutePolicyFields(props: {
   );
   const nextChoice = nextAgentPersonaModelChoice(choices, value.modelRoute, drivers);
   return (
-    <View className="gap-4" pointerEvents={busy ? "none" : "auto"}>
+    <View
+      className="gap-4"
+      pointerEvents={busy ? "none" : "auto"}
+      accessibilityElementsHidden={busy}
+      importantForAccessibility={busy ? "no-hide-descendants" : "auto"}
+    >
       <SettingsSection title="Access" footer={policyNote ?? undefined}>
         <FormSelectRow
           label="Access level"
