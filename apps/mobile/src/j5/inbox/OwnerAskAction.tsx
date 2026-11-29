@@ -3,6 +3,7 @@ import { ownerAskAction } from "@t3tools/client-runtime/j5/inbox";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { HumanInboxItem } from "@t3tools/contracts/j5";
+import { useMessages } from "gt-react-native";
 import { useRef, useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
@@ -24,6 +25,7 @@ export function useOwnerAskAction(
   environmentId: EnvironmentId,
   item: Pick<HumanInboxItem, "exchangeId" | "escalation" | "personaDraft">,
 ) {
+  const messages = useMessages();
   const mayAllow = useAtomValue(j5Environment.allowPersonaOnce.permissionAtom(environmentId));
   const maySave = useAtomValue(j5Environment.savePersonaDraft.permissionAtom(environmentId));
   const allowOnce = useAtomCommand(j5Environment.allowPersonaOnce, { reportFailure: false });
@@ -33,7 +35,7 @@ export function useOwnerAskAction(
   // A retry after a lost reply reuses its request id, so it cannot answer twice; the other
   // button gets a fresh one, so it never replays the first's answer.
   const request = useRef<{ readonly choice: Choice; readonly id: string } | null>(null);
-  const action = ownerAskAction(item);
+  const action = ownerAskAction(item, messages);
   if (action === null || !(action.kind === "allow-once" ? mayAllow : maySave)) return null;
   const decline = action.kind === "allow-once" ? action.decline : null;
 
