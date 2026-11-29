@@ -310,20 +310,26 @@ const watch = Effect.fn("j5.a2a.crewSeat.watch")(function* (raw: unknown) {
     let current = yield* read;
     const deadline =
       (yield* Clock.currentTimeMillis) + Math.min(request.timeout_ms, CREW_SEAT_WATCH_MAX_MS);
+    const tell = threads
+      .getThreadRecords(threadId, ["runs"])
+      .pipe(Effect.map(({ runs }) => runsToTell(runs, request.runs_after)));
+    let telling = yield* tell;
+    let waited = false;
     // Each event wakes an unchanged seat's wait, which answers only once what the Captain shows
-    // has changed or the wait runs out.
-    while (request.seen !== null && current.key === request.seen) {
+    // has changed or the wait runs out. Failures still to tell, as a next page, answer at once.
+    while (request.seen !== null && current.key === request.seen && telling.failed.length === 0) {
       const remaining = deadline - (yield* Clock.currentTimeMillis);
       if (remaining <= 0) break;
       const moved = yield* threads
         .streamStoredEventsFrom({ threadId, afterSequence: sequence })
         .pipe(Stream.runHead, Effect.timeoutOption(Duration.millis(remaining)));
       if (Option.isNone(moved) || Option.isNone(moved.value)) break;
+      waited = true;
       sequence = yield* threads.getThreadEventSequence(threadId);
       current = yield* read;
     }
-    const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
-    const { failed, seenThrough } = runsToTell(runs, request.runs_after);
+    if (waited) telling = yield* tell;
+    const { failed, seenThrough } = telling;
     const failedRuns = yield* Effect.forEach(failed, (run) =>
       threads
         .getThreadRecords(threadId, ["runs", "turnItems", "messages"], {

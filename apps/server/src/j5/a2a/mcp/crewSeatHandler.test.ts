@@ -56,7 +56,13 @@ const layer = Layer.mergeAll(
         worktreePath: "/Users/someone/app",
         opens: { openedAt: 1, score: 1, picks: [{ query: "signing", at: 1 }] },
       }),
-    getThreadRecords: () => Effect.succeed({ runs: [] } as never),
+    getThreadRecords: () =>
+      Effect.succeed({
+        thread: { id: seatThread },
+        runs: waits.runs,
+        turnItems: [],
+        messages: [],
+      } as never),
     streamStoredEventsFrom: () => {
       waits.count += 1;
       return Stream.make({} as never);
@@ -68,6 +74,7 @@ const waits = {
   statuses: ["completed", "completed", "running"] as const satisfies ReadonlyArray<
     OrchestrationV2ThreadShell["status"]
   >,
+  runs: [] as Array<OrchestrationV2Run>,
 };
 const decodeOverTheLink = Schema.decodeEffect(
   Schema.fromJsonString(Schema.toCodecJson(CrewSeatWatchResult)),
@@ -169,13 +176,13 @@ it.effect("a watch answers the seat's shell in a form its Captain's server decod
       roster: [],
       createdAt: "2026-11-28T12:00:00.000Z",
     });
-    const watch = (seen: string | null) =>
+    const watch = (seen: string | null, runsAfter: number | null = null) =>
       crewSeatActions
         .watch({
           thread_id: seatThread,
           crew_instance_id: "crew:far",
           seen,
-          runs_after: null,
+          runs_after: runsAfter,
           timeout_ms: 1_000,
         })
         .pipe(Effect.provideService(McpInvocationContext, linked("work-session")));
@@ -195,6 +202,27 @@ it.effect("a watch answers the seat's shell in a form its Captain's server decod
     assert.equal(waits.count, 2);
     assert.equal(moved.shell.status, "running");
     assert.notEqual(moved.state_key, decoded.state_key);
+    // Twelve failures over a sleep, nothing shown changing since: both pages answer at once.
+    waits.runs = Array.from(
+      { length: 12 },
+      (_, index) =>
+        ({
+          id: RunId.make(`run:${index + 2}`),
+          ordinal: index + 2,
+          status: "failed",
+        }) as OrchestrationV2Run,
+    );
+    const first = yield* decodeOverTheLink(JSON.stringify(yield* watch(moved.state_key, 1)));
+    assert.lengthOf(first.failed_runs, 10);
+    assert.equal(first.runs_seen_through, 11);
+    const second = yield* decodeOverTheLink(
+      JSON.stringify(yield* watch(first.state_key, first.runs_seen_through)),
+    );
+    assert.deepStrictEqual(
+      second.failed_runs.map((run) => run.ordinal),
+      [12, 13],
+    );
+    assert.equal(waits.count, 2, "owed failures never wait on a change");
   }).pipe(Effect.provide(layer)),
 );
 
