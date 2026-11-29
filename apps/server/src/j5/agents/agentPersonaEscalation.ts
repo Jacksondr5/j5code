@@ -84,7 +84,7 @@ export const personaBlockText = (block: {
           "A Crew member tells its Captain the escalation_id; anyone else asks the person driving its thread with j5_send_message (expect_reply, escalation_id) in a new ask, not a regarding follow-up.",
           block.waivable === null
             ? ""
-            : "If they allow it once, retry the same launch with allow_once set to the escalation_id.",
+            : "If they allow it once, retry the same launch with allow_once set to the escalation_id. If they don't allow it, it stays blocked: don't ask again for it.",
         ]
           .filter((part) => part !== "")
           .join(" "),
@@ -98,6 +98,13 @@ export const allowedOnceReply = (grant: {
   readonly callerParticipantId: string;
 }) =>
   `Allowed once: ${grant.personaId} past ${CONSTRAINT_TEXT[grant.constraint]}. Only ${grant.callerParticipantId}, whose launch was refused, can use it: it retries that launch with allow_once: ${grant.escalationId}. If you asked on a Crew member's behalf, send it this id.`;
+
+/** The fixed reply "Don't allow" answers the same ask with. */
+export const declinedReply = (escalation: {
+  readonly personaId: string;
+  readonly escalationId: string;
+}) =>
+  `Not allowed: ${escalation.personaId} stays blocked for this launch (${escalation.escalationId}). Don't ask again about it, and don't recreate the persona as a custom worker or plain agent. Do the work another way within your limits, or ask the person how to proceed. If you asked on a Crew member's behalf, tell it.`;
 
 const ALLOW_ONCE_TEXT: Record<AgentPersonaPickConstraint, string> = {
   "model-not-eligible": "use a model that Models for custom members doesn't allow",

@@ -360,14 +360,18 @@ it.layer(testLayer)("access gate", (it) => {
       assert.match(yield* call(session, WS_METHODS.terminalOpen, { threadId: other }), /^refused/);
       // The server's own surfaces are not theirs.
       assert.match(yield* call(session, J5_CLIENT_READ_WS_METHODS.readFleet, {}), /^refused/);
-      // Allowing their agent's persona once reaches its handler, which checks the asking thread.
-      assert.strictEqual(
-        yield* call(session, J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce, {
-          exchangeId: "ask:persona",
-          clientRequestId: "allow-1",
-        }),
-        "ran",
-      );
+      // Allowing their agent's persona once, or not, reaches its handler, which checks the
+      // asking thread.
+      for (const method of [
+        J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce,
+        J5_CLIENT_ACTION_WS_METHODS.declinePersona,
+      ]) {
+        assert.strictEqual(
+          yield* call(session, method, { exchangeId: "ask:persona", clientRequestId: "answer-1" }),
+          "ran",
+          method,
+        );
+      }
       // Upstream's own check still runs: a Collaborator holds no access management.
       assert.match(yield* call(session, WS_METHODS.subscribeAuthAccess, {}), /^refused/);
     }),

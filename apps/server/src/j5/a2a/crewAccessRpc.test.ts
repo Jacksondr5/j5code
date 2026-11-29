@@ -67,6 +67,7 @@ const crewServices = Layer.mergeAll(
         worktrees: [],
       }),
     allowPersonaOnce: () => Effect.succeed({ result: {} as never }),
+    declinePersona: () => Effect.succeed({ result: {} as never }),
   }),
   Layer.mock(PeerAdminService)({}),
   Layer.mock(EnvironmentLinkService)({}),
@@ -187,7 +188,7 @@ it.effect("only an Owner archives a Crew, for now", () =>
   }).pipe(Effect.provide(conversationLayer)),
 );
 
-it.effect("whoever writes to the asking agent's thread allows its persona once", () =>
+it.effect("whoever writes to the asking agent's thread allows its persona once, or not", () =>
   Effect.gen(function* () {
     yield* seed;
     const sql = yield* SqlClient.SqlClient;
@@ -200,17 +201,14 @@ it.effect("whoever writes to the asking agent's thread allows its persona once",
         'Allow the reviewer once?', 1, ${AT}, ${AT}
       )
     `;
-    const allow = (session: { readonly sessionId: string; readonly subject: string }) =>
-      handlersFor(session).pipe(
-        Effect.flatMap(({ actions }) =>
-          outcome(
-            actions["j5.inbox.allowPersonaOnce"]({
-              exchangeId: "ask:persona",
-              clientRequestId: "allow-1",
-            }),
+    const answer =
+      (method: "j5.inbox.allowPersonaOnce" | "j5.inbox.declinePersona") =>
+      (session: { readonly sessionId: string; readonly subject: string }) =>
+        handlersFor(session).pipe(
+          Effect.flatMap(({ actions }) =>
+            outcome(actions[method]({ exchangeId: "ask:persona", clientRequestId: "answer-1" })),
           ),
-        ),
-      );
+        );
     const writer = yield* connection("Cole", [
       { scope: { kind: "thread", threadId: CAPTAIN }, level: "collaborator" },
     ]);
@@ -221,9 +219,11 @@ it.effect("whoever writes to the asking agent's thread allows its persona once",
     const onSeat = yield* connection("Sid", [
       { scope: { kind: "thread", threadId: SEAT }, level: "collaborator" },
     ]);
-    assert.strictEqual(yield* allow(writer), "allowed");
-    assert.match(yield* allow(viewer), /^refused: You cannot write to this thread/);
-    assert.match(yield* allow(onSeat), /^refused: You cannot write to this thread/);
+    for (const take of [answer("j5.inbox.allowPersonaOnce"), answer("j5.inbox.declinePersona")]) {
+      assert.strictEqual(yield* take(writer), "allowed");
+      assert.match(yield* take(viewer), /^refused: You cannot write to this thread/);
+      assert.match(yield* take(onSeat), /^refused: You cannot write to this thread/);
+    }
   }).pipe(Effect.provide(conversationLayer)),
 );
 

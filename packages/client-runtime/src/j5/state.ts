@@ -326,6 +326,11 @@ export function createJ5EnvironmentAtoms<R, E>(
       "j5:allow-persona-once",
       J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce,
     ),
+    declinePersona: createJ5ActionCommand(
+      runtime,
+      "j5:decline-persona",
+      J5_CLIENT_ACTION_WS_METHODS.declinePersona,
+    ),
     savePersonaDraft: createJ5ActionCommand(
       runtime,
       "j5:save-persona-draft",

@@ -353,8 +353,9 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [J5_CLIENT_READ_WS_METHODS.listHumanInbox]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.readOpenInboxCount]: narrowed,
   [J5_CLIENT_ACTION_WS_METHODS.answerHumanExchange]: narrowed,
-  // Its handler checks the person writes to the asking agent's thread.
+  // Their handlers check the person writes to the asking agent's thread.
   [J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce]: narrowed,
+  [J5_CLIENT_ACTION_WS_METHODS.declinePersona]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewProposals]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewMemberships]: narrowed,

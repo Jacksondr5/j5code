@@ -65,17 +65,18 @@ export function AnswerArea(props: {
           <Text className="text-sm text-foreground-muted">{props.closedText}</Text>
         ) : (
           <View className="flex-row items-center gap-2">
-            {owner === null ? null : (
+            {owner?.buttons.map((button) => (
               <J5CompactButton
-                label={owner.label}
-                loading={owner.pending}
-                inactive={props.busy || props.sending}
+                key={button.key}
+                label={button.label}
+                loading={button.loading}
+                inactive={props.busy || props.sending || (owner.pending && !button.loading)}
                 disabled={!item.sourceReady}
                 // What it does, which web shows on hover.
-                accessibilityHint={owner.detail}
-                onPress={() => void owner.run()}
+                accessibilityHint={button.detail}
+                onPress={() => void button.run()}
               />
-            )}
+            ))}
             <J5CompactButton
               label="Answer"
               tone="primary"

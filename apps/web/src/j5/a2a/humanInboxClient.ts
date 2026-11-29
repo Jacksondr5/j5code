@@ -2,6 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import type {
   AllowPersonaOnceRequest,
   AnswerHumanExchangeRequest,
+  DeclinePersonaRequest,
   SavePersonaDraftRequest,
 } from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";
@@ -33,6 +34,16 @@ export async function allowPersonaOnce(
   input: AllowPersonaOnceRequest,
 ) {
   const result = await runJ5Command(j5Environment.allowPersonaOnce, {
+    environmentId,
+    input,
+  });
+  if (result._tag === "Failure") throw Cause.squash(result.cause);
+  return result.value;
+}
+
+/** "Don't allow" on the same ask. */
+export async function declinePersona(environmentId: EnvironmentId, input: DeclinePersonaRequest) {
+  const result = await runJ5Command(j5Environment.declinePersona, {
     environmentId,
     input,
   });
