@@ -13210,7 +13210,7 @@
     }
   ],
   "bf58fe23f898620e": [
-    "Gone from ",
+    "Não está mais em ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -13218,23 +13218,22 @@
     }
   ],
   "0b7d62ad9f8c0c30": [
-    "On ",
+    "Em ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · not read yet"
+    " · ainda não lido"
   ],
   "a2e477686c865adb": [
-    "On ",
+    "Em ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · as of",
-    " ",
+    " · estado de ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -13276,14 +13275,13 @@
     }
   ],
   "7b4a9b4b1211e552": [
-    "Seat of ",
+    "Posição de ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · Captain on",
-    " ",
+    " · Capitão em ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14826,8 +14824,7 @@
   "c8a7d2583c67412e": "Parar",
   "a4f1a0b1e44be56c": "Desconhecido",
   "504bc0b26332cb4e": [
-    "as of",
-    " ",
+    "estado de ",
     {
       "i": 1,
       "k": "_gt_value_1",

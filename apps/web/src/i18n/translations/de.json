@@ -13213,7 +13213,7 @@
     }
   ],
   "bf58fe23f898620e": [
-    "Gone from ",
+    "Nicht mehr auf ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -13221,23 +13221,22 @@
     }
   ],
   "0b7d62ad9f8c0c30": [
-    "On ",
+    "Auf ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · not read yet"
+    " · noch nicht abgerufen"
   ],
   "a2e477686c865adb": [
-    "On ",
+    "Auf ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · as of",
-    " ",
+    " · Stand ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -13279,14 +13278,13 @@
     }
   ],
   "7b4a9b4b1211e552": [
-    "Seat of ",
+    "Platz in der Crew ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " · Captain on",
-    " ",
+    " · Kapitän auf ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14827,8 +14825,7 @@
   "c8a7d2583c67412e": "Stoppen",
   "a4f1a0b1e44be56c": "Unbekannt",
   "504bc0b26332cb4e": [
-    "as of",
-    " ",
+    "Stand ",
     {
       "i": 1,
       "k": "_gt_value_1",
