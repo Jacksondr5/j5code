@@ -1584,6 +1584,9 @@
   "522713f306fbe418": "还需 {duration}",
   "391f43ef06ab0614": "↻ {duration}",
   "c47ebef856c52c5f": "{duration} 后重置",
+  "2bc71e1582451a03": "Install the whole plugin separately; its skills may depend on hooks, MCP servers, or provider behavior.",
+  "8e999691cd761a73": "Built-in and administrator-managed skills cannot be linked.",
+  "ec7b5889735accbe": "The source is unclassified. Only standalone Personal, Project, and Catalog skills can be linked.",
   "aeac6844ac2cde59": "纯文本",
   "d1d2b3130458bf2e": "Assembly",
   "06ca993fa4236249": "想问什么都可以。@ 引用文件，$ 使用技能，/ 输入命令",
@@ -12601,15 +12604,9 @@
   "d120715f7012c6a8": "上移",
   "ab2f080ffa88fe7d": "下移",
   "25d809949821fc3f": "移除",
-  "f685d910e13fcf95": [
-    "此提供方无法强制执行",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "。"
-  ],
+  "d8ae75a799717df9": "此提供方无法强制执行“只读”。",
+  "54adcf8bf9b79972": "此提供方无法强制执行“工作区写入”。",
+  "53069ebaeb80d971": "此提供方无法强制执行“完全访问”。",
   "1552b9376ae0d36b": "没有可用的已登录提供方",
   "d76f635ed9a84ba4": "添加模型",
   "aef4061cb5d4369f": "每次启动时都会检查模型是否可用以及是否支持该访问级别。",

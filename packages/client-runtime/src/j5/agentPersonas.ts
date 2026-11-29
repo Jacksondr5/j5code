@@ -752,12 +752,15 @@ export const AGENT_PERSONA_OVERRIDE_NOTE = msg(
   "Hides the team version for everyone on this server. To get it back, Remove this persona, then Restore the team one.",
 );
 
-const compactCount = (value: number): string =>
-  value >= 1_000_000
-    ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
+const compactCount = (value: number, locale: string): string => {
+  // At most one decimal, a whole number without one, and no grouping, as English had it.
+  const scaled = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false });
+  return value >= 1_000_000
+    ? `${scaled.format(value / 1_000_000)}M`
     : value >= 1_000
-      ? `${(value / 1_000).toFixed(1).replace(/\.0$/, "")}k`
+      ? `${scaled.format(value / 1_000)}k`
       : String(value);
+};
 
 /** Whole-unit duration such as "45s", "2m 10s", or "1h 5m". */
 export function formatAgentPersonaDuration(
@@ -783,6 +786,8 @@ export interface AgentPersonaUsageSummary {
 export function presentAgentPersonaUsage(
   entry: AgentPersonaUsageEntry,
   resolve: MFunctionType = mFallback,
+  /** The UI language, for the token counts' decimal separator. */
+  locale = "en",
 ): AgentPersonaUsageSummary {
   const parts = [
     resolve(
@@ -807,8 +812,8 @@ export function presentAgentPersonaUsage(
     parts.push(
       resolve(
         msg("{input} in / {output} out", {
-          input: compactCount(entry.inputTokens),
-          output: compactCount(entry.outputTokens),
+          input: compactCount(entry.inputTokens, locale),
+          output: compactCount(entry.outputTokens, locale),
           $context: "tokens",
         }),
       ),

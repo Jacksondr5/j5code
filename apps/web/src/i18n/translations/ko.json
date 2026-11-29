@@ -1584,6 +1584,9 @@
   "522713f306fbe418": "{duration} 후",
   "391f43ef06ab0614": "↻ {duration}",
   "c47ebef856c52c5f": "{duration} 후 초기화",
+  "2bc71e1582451a03": "Install the whole plugin separately; its skills may depend on hooks, MCP servers, or provider behavior.",
+  "8e999691cd761a73": "Built-in and administrator-managed skills cannot be linked.",
+  "ec7b5889735accbe": "The source is unclassified. Only standalone Personal, Project, and Catalog skills can be linked.",
   "aeac6844ac2cde59": "일반 텍스트",
   "d1d2b3130458bf2e": "어셈블리",
   "06ca993fa4236249": "무엇이든 물어보세요. @ 파일, $ 스킬, / 명령",
@@ -12523,15 +12526,9 @@
   "d120715f7012c6a8": "위",
   "ab2f080ffa88fe7d": "아래",
   "25d809949821fc3f": "제거",
-  "f685d910e13fcf95": [
-    "이 제공자에서 ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " 권한을 적용할 수 없습니다."
-  ],
+  "d8ae75a799717df9": "이 제공자는 ‘읽기 전용’ 권한을 강제로 적용할 수 없습니다.",
+  "54adcf8bf9b79972": "이 제공자는 ‘작업 영역 쓰기’ 권한을 강제로 적용할 수 없습니다.",
+  "53069ebaeb80d971": "이 제공자는 ‘전체 액세스’ 권한을 강제로 적용할 수 없습니다.",
   "1552b9376ae0d36b": "로그인된 제공자 없음",
   "d76f635ed9a84ba4": "모델 추가",
   "aef4061cb5d4369f": "실행할 때마다 모델 가용성과 액세스 수준 지원 여부를 확인합니다.",

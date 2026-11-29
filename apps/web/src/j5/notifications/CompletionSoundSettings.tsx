@@ -1,4 +1,4 @@
-import { msg, T, useGT, Var } from "gt-react";
+import { msg, T, useGT, useLocale, Var } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { m } from "~/i18n/messages";
 
@@ -17,6 +17,12 @@ import type { CompletionSound } from "./completionSoundStorage";
 
 export function CompletionSoundSettings() {
   const gt = useGT();
+  // One decimal and no grouping, as toFixed(1) gave English; the separator follows the UI language.
+  const secondsFormat = new Intl.NumberFormat(useLocale(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  });
   const searchableSetting = useSearchableSetting();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mode = useScopedSettings((settings) => settings.notificationMode);
@@ -77,7 +83,7 @@ export function CompletionSoundSettings() {
           <span className="block">
             {sound ? (
               <T>
-                <Var>{sound.name}</Var> (<Var>{sound.duration.toFixed(1)}</Var> seconds)
+                <Var>{sound.name}</Var> (<Var>{secondsFormat.format(sound.duration)}</Var> seconds)
               </T>
             ) : (
               <T>Bundled default</T>
