@@ -53,7 +53,13 @@ const fleetFactRowsAtom = Atom.make((get): ReadonlyArray<FleetFactRow> => {
         const delivery = deliveries.get(key);
         return {
           key,
-          shell: thread?.source,
+          // A seat on another machine has no thread here: its facts are what its host last showed.
+          shell:
+            agent.host === undefined
+              ? thread?.source
+              : agent.host.goneAt === null
+                ? (agent.host.shell ?? undefined)
+                : undefined,
           pendingSubagentRequest: thread?.pendingSubagentRequest,
           ledger: delivery?.ledger,
           problemsIncomplete: delivery?.problemsIncomplete ?? true,
