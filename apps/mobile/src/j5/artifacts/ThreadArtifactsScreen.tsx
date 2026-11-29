@@ -128,7 +128,9 @@ export function ThreadArtifactsScreen(props: ThreadArtifactsParams) {
                   label={entry.path}
                   detail={[
                     sizeLabel(entry.byteLength, messages),
-                    entry.modifiedAt === null ? null : relativeTime(entry.modifiedAt),
+                    entry.modifiedAt === null
+                      ? null
+                      : relativeTime(entry.modifiedAt, undefined, messages),
                   ]
                     .filter((part) => part !== null)
                     .join(" · ")}

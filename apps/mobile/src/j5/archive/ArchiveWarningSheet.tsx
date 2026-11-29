@@ -97,7 +97,7 @@ function AskRow({ row }: { readonly row: ArchiveWarningRow }) {
         </AppText>
         <AppText textRole="label" className="ml-auto tabular-nums text-foreground-tertiary">
           <T>
-            open <Var>{relativeTime(row.openedAt)}</Var>
+            open <Var>{relativeTime(row.openedAt, undefined, m)}</Var>
           </T>
         </AppText>
       </View>

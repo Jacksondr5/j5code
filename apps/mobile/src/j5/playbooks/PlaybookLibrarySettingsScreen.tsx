@@ -213,8 +213,8 @@ function PlaybookLibrary({
       {project ? (
         <Text className="px-4 pb-3 text-xs text-foreground-muted">
           <T>
-            Includes <Var>{project.title}</Var>'s .j5/playbooks folder. Those override a library
-            playbook with the same name in that project.
+            Includes <Var>{project.title}</Var>'s <Var>{".j5/playbooks"}</Var> folder. Those
+            override a library playbook with the same name in that project.
           </T>
         </Text>
       ) : null}
