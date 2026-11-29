@@ -355,8 +355,9 @@ const make = Effect.gen(function* () {
         const acceptedAt = DateTime.formatIso(yield* DateTime.now);
         const result = yield* inbox.answer(
           {
+            // Its own ids, so an allow reusing this request id can't replay this answer and grant.
             commandId: CommCommandId.make(
-              `command:j5:a2a:human:${encodeURIComponent(input.personId)}:${encodeURIComponent(input.exchangeId)}:${encodeURIComponent(input.clientRequestId)}`,
+              `command:j5:a2a:human-decline:${encodeURIComponent(input.personId)}:${encodeURIComponent(input.exchangeId)}:${encodeURIComponent(input.clientRequestId)}`,
             ),
             personId: input.personId,
             exchangeId: ExchangeId.make(input.exchangeId),

@@ -460,6 +460,14 @@ it.effect(
         })
         .pipe(Effect.flip);
       assert.include(retry.message, "has not been allowed");
+      const allowAfter = yield* actions
+        .allowPersonaOnce({
+          personId: owner,
+          exchangeId: "exchange:declined",
+          clientRequestId: "decline-1",
+        })
+        .pipe(Effect.flip);
+      assert.equal(allowAfter._tag, "A2AExchangeAlreadyAnsweredError");
     }).pipe(Effect.provide(serviceWith(seen)));
   },
 );
