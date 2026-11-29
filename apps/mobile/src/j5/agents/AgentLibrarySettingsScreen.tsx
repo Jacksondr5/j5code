@@ -804,8 +804,9 @@ function PersonaRow(props: {
   return (
     <View
       className={cn(
-        // ListRowLayout's height, so persona rows match the Import rows in the same card (D16).
-        "min-h-14 flex-row items-center gap-3 px-4 py-3",
+        // The Import rows' height (D16). The padding sits on the text, not the row, so Android's
+        // 48 dp switch fits inside min-h-14 instead of growing the row.
+        "min-h-14 flex-row items-center gap-3 px-4",
         props.borderTop && "border-t border-border-subtle",
       )}
     >
@@ -817,7 +818,7 @@ function PersonaRow(props: {
         accessibilityHint="Opens its details and actions"
         disabled={props.busy}
         onPress={props.onOpen}
-        className="min-w-0 flex-1 gap-1 active:opacity-70"
+        className="min-w-0 flex-1 gap-1 py-3 active:opacity-70"
       >
         <Text
           textRole="body"
