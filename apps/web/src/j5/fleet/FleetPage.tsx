@@ -760,7 +760,7 @@ function HostedSeatNote(props: { readonly host: NonNullable<FleetAgent["host"]> 
   const { host } = props;
   const machine = host.machine ?? host.environmentId;
   return (
-    <span className="min-w-0 truncate text-xs text-muted-foreground">
+    <span className="text-xs text-muted-foreground">
       {host.goneAt !== null ? (
         <T>
           Gone from <Var>{machine}</Var>
@@ -881,18 +881,29 @@ export function FleetRowItem(
               </TooltipPopup>
             </Tooltip>
           )}
-          {agent.host === undefined ? null : <HostedSeatNote host={agent.host} />}
-          {agent.hostedFor === undefined ? null : (
-            <span className="min-w-0 truncate text-xs text-muted-foreground">
-              <T>
-                Seat of <Var>{agent.hostedFor.crewName}</Var> · Captain on{" "}
-                <Var>{agent.hostedFor.captainMachine}</Var>
-              </T>
-            </span>
-          )}
         </span>
         {/* A placement tree lives in one project, so only its root names it. */}
-        {props.row.depth === 0 ? <ProjectLabel {...props} agent={agent} /> : <span />}
+        {agent.host === undefined && agent.hostedFor === undefined ? (
+          props.row.depth === 0 ? (
+            <ProjectLabel {...props} agent={agent} />
+          ) : (
+            <span />
+          )
+        ) : (
+          // Where a seat across machines lives goes under its project, wrapping, never cut off.
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {props.row.depth === 0 ? <ProjectLabel {...props} agent={agent} /> : null}
+            {agent.host === undefined ? null : <HostedSeatNote host={agent.host} />}
+            {agent.hostedFor === undefined ? null : (
+              <span className="text-xs text-muted-foreground">
+                <T>
+                  Seat of <Var>{agent.hostedFor.crewName}</Var> · Captain on{" "}
+                  <Var>{agent.hostedFor.captainMachine}</Var>
+                </T>
+              </span>
+            )}
+          </span>
+        )}
         <FleetFactCells
           environmentId={environmentId}
           agent={agent}
