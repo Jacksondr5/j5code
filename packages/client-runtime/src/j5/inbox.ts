@@ -6,6 +6,8 @@ import {
   type ScopedHumanInboxItem,
   scopedInboxItemKey,
 } from "@t3tools/contracts/j5";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import { ALLOW_ONCE_LIFTS } from "./agentPersonas.ts";
 import type { J5ReadSource, J5ReadSources } from "./readSources.ts";
@@ -329,7 +331,10 @@ export function answerAttachmentSupport(
  * blocked persona launch, beside its "Don't allow", or "Save persona" for an agent's persona
  * draft. `detail` says what it does.
  */
-export function ownerAskAction(item: Pick<HumanInboxItem, "escalation" | "personaDraft">) {
+export function ownerAskAction(
+  item: Pick<HumanInboxItem, "escalation" | "personaDraft">,
+  resolve: MFunctionType = mFallback,
+) {
   const { escalation, personaDraft } = item;
   if (escalation?.status === "open" && escalation.waivable !== null)
     return {
@@ -339,10 +344,14 @@ export function ownerAskAction(item: Pick<HumanInboxItem, "escalation" | "person
       failed: "Could not allow it once.",
       detail: `Lets ${escalation.personaId} start once on ${ALLOW_ONCE_LIFTS[escalation.waivable]}. Later launches keep its usual limits.`,
       decline: {
-        label: "Don't allow",
-        pendingLabel: "Declining…",
-        failed: "Could not decline it.",
-        detail: `Keeps ${escalation.personaId} blocked for this launch and tells the agent not to ask again.`,
+        label: resolve(msg("Don't allow")),
+        pendingLabel: resolve(msg("Declining…")),
+        failed: resolve(msg("Could not decline it.")),
+        detail: resolve(
+          msg("Keeps {persona} blocked for this launch and tells the agent not to ask again.", {
+            persona: escalation.personaId,
+          }),
+        ),
       },
     };
   if (personaDraft?.status === "open")

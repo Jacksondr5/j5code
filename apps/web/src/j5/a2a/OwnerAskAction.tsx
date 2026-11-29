@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { ownerAskAction } from "@t3tools/client-runtime/j5/inbox";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useMessages } from "gt-react";
 import { useRef, useState } from "react";
 
 import { Button } from "../../components/ui/button";
@@ -31,6 +32,7 @@ export function OwnerAskAction(props: {
   readonly onDone?: () => void;
 }) {
   const { environmentId, item } = props;
+  const messages = useMessages();
   const mayAllow = useAtomValue(j5Environment.allowPersonaOnce.permissionAtom(environmentId));
   const maySave = useAtomValue(j5Environment.savePersonaDraft.permissionAtom(environmentId));
   const [pending, setPending] = useState<Choice | null>(null);
@@ -38,7 +40,7 @@ export function OwnerAskAction(props: {
   // A retry after a lost reply reuses its request id, so it cannot answer twice; the other
   // button gets a fresh one, so it never replays the first's answer.
   const request = useRef<{ readonly choice: Choice; readonly id: string } | null>(null);
-  const action = ownerAskAction(item);
+  const action = ownerAskAction(item, messages);
   if (action === null || !(action.kind === "allow-once" ? mayAllow : maySave)) return null;
   const decline = action.kind === "allow-once" ? action.decline : null;
 
