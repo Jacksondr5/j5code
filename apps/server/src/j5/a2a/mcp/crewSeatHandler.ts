@@ -37,7 +37,7 @@ import { j5Writes } from "./outsideAgent.ts";
 const decodeLaunch = Schema.decodeUnknownEffect(CrewSeatLaunchRequest);
 const decodeRoster = Schema.decodeUnknownEffect(CrewSeatRosterRequest);
 const decodeWatch = Schema.decodeUnknownEffect(CrewSeatWatchRequest);
-const encodeWatchResult = Schema.encodeEffect(CrewSeatWatchResult);
+const encodeWatchResult = Schema.encodeEffect(Schema.toCodecJson(CrewSeatWatchResult));
 
 class CrewSeatRefusal extends Schema.TaggedError<CrewSeatRefusal>()("CrewSeatRefusal", {
   code: Schema.String,

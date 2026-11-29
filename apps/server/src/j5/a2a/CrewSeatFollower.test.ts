@@ -4,7 +4,6 @@ import {
   OrchestratorMcpFailure,
   type OrchestrationV2ThreadShell,
   ProjectId,
-  ProviderInstanceId,
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
@@ -23,6 +22,7 @@ import { CrewSeatFollower, layer as followerLayer } from "./CrewSeatFollower.ts"
 import { A2ALedger, layer as ledgerLayer } from "./LedgerService.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
 import { ReadChanges } from "./ReadChanges.ts";
+import { agentThreadShell } from "../test-support/threadShell.ts";
 import { LedgerProjectId, ParticipantId } from "./contracts.ts";
 
 const NOW = DateTime.makeUnsafe("2026-11-29T12:00:00.000Z");
@@ -30,39 +30,8 @@ const seatThread = ThreadId.make("thread:sitter");
 const mac = EnvironmentId.make("environment:mac");
 const projectId = LedgerProjectId.make("ledger:follow");
 
-/** The seat's thread as the Mac shows it. */
-const shell = (status: OrchestrationV2ThreadShell["status"]): OrchestrationV2ThreadShell => ({
-  id: seatThread,
-  projectId: ProjectId.make("project:mac-app"),
-  title: "sitter",
-  providerInstanceId: ProviderInstanceId.make("codex"),
-  modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-6-luna" },
-  runtimeMode: "full-access",
-  interactionMode: "default",
-  branch: null,
-  worktreePath: null,
-  activeProviderThreadId: null,
-  lineage: { rootThreadId: seatThread, parentThreadId: null, relationshipToParent: null },
-  forkedFrom: null,
-  createdBy: "agent",
-  creationSource: "mcp",
-  activeRunId: null,
-  latestRunId: RunId.make("run:1"),
-  status,
-  pendingRuntimeRequest: null,
-  latestVisibleMessage: null,
-  latestUserMessageAt: null,
-  hasActionableProposedPlan: false,
-  itemCount: 0,
-  visibleItemCount: 0,
-  createdAt: NOW,
-  updatedAt: NOW,
-  archivedAt: null,
-  settledOverride: null,
-  settledAt: null,
-  lastVisitedAt: null,
-  deletedAt: null,
-});
+const shell = (status: OrchestrationV2ThreadShell["status"]) =>
+  agentThreadShell(seatThread, status);
 
 it.effect(
   "keeps what the host shows of a seat, tells a failed run once, and marks a gone seat",

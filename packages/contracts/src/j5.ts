@@ -19,6 +19,7 @@ export * from "./j5/sharing.ts";
 import { FleetAgentFacts, FleetDeliveryProblem } from "./j5/fleet.ts";
 
 import { ModelSelection } from "./modelSelection.ts";
+import { OrchestrationV2ThreadShell } from "./orchestrationV2.ts";
 import {
   ProviderApprovalDecision,
   ProviderApprovalOption,
@@ -469,6 +470,25 @@ export const FleetAgent = Schema.Struct({
   ),
   /** Set when its Captain replaced it on a live Crew; `crew` is then null. */
   replaced: Schema.optionalKey(ReplacedCrewSeat),
+  /**
+   * Set for a seat on another machine, its host: which, its thread there, and that thread as the
+   * host last showed it, as of `readAt`. `goneAt` is set once its link or thread ended there.
+   */
+  host: Schema.optionalKey(
+    Schema.Struct({
+      environmentId: Schema.String,
+      machine: Schema.NullOr(Schema.String),
+      threadId: Schema.String,
+      notStarted: Schema.Boolean,
+      readAt: Schema.NullOr(Schema.String),
+      goneAt: Schema.NullOr(Schema.String),
+      shell: Schema.NullOr(OrchestrationV2ThreadShell),
+    }),
+  ),
+  /** Set on the host for a seat whose Crew and Captain are on another machine. */
+  hostedFor: Schema.optionalKey(
+    Schema.Struct({ crewName: Schema.String, seat: Schema.String, captainMachine: Schema.String }),
+  ),
   /** Open Exchanges this agent owes a reply on. */
   openAsks: Schema.Number,
   /** Absent on older environments; clients must show unknown, never healthy. */

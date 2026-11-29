@@ -54,7 +54,9 @@ const isFinal = (error: CrewSeatPeerError) =>
   error.code === "thread_not_found" ||
   (error.code === "invalid_request" && error.detail.startsWith("No linked machine"));
 
-const encodeShell = Schema.encodeSync(Schema.fromJsonString(OrchestrationV2ThreadShell));
+const encodeShell = Schema.encodeSync(
+  Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadShell)),
+);
 
 type HostedMember = AgentCrewMember & { readonly host: CrewSeatHost };
 
@@ -119,7 +121,7 @@ const make = Effect.gen(function* () {
       },
       sender: { environmentId: here, threadId: captain.threadId, title: captain.title },
       limits: captain.limits,
-      success: CrewSeatWatchResult,
+      success: Schema.toCodecJson(CrewSeatWatchResult),
     }).pipe(
       Effect.catchIf(isFinal, (error) =>
         DateTime.now.pipe(
