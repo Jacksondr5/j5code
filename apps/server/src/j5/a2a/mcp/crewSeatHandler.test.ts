@@ -1,5 +1,11 @@
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, type OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type OrchestrationV2Run,
+  type OrchestrationV2ThreadShell,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -18,7 +24,7 @@ import { LinkSessionService } from "../LinkSessionService.ts";
 import { runJ5A2AMigrations } from "../Migrations.ts";
 import { LedgerProjectId } from "../contracts.ts";
 import { findPeerRoute } from "../peerCounterparty.ts";
-import { crewSeatActions } from "./crewSeatHandler.ts";
+import { crewSeatActions, runsToTell } from "./crewSeatHandler.ts";
 import { CrewSeatWatchResult } from "../CrewSeatPeer.ts";
 import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
 import { agentThreadShell } from "../../test-support/threadShell.ts";
@@ -191,3 +197,32 @@ it.effect("a watch answers the seat's shell in a form its Captain's server decod
     assert.notEqual(moved.state_key, decoded.state_key);
   }).pipe(Effect.provide(layer)),
 );
+
+it("tells each failed run once it ends, oldest page first, never moving past a run still going", () => {
+  const run = (ordinal: number, status: OrchestrationV2Run["status"]) =>
+    ({ id: RunId.make(`run:${ordinal}`), ordinal, status }) as OrchestrationV2Run;
+  const told = (result: ReturnType<typeof runsToTell>) => ({
+    failed: result.failed.map((failed) => failed.ordinal),
+    seenThrough: result.seenThrough,
+  });
+  // First look: only a failed latest run, never the history before it.
+  assert.deepStrictEqual(told(runsToTell([run(1, "failed"), run(2, "failed")], null)), {
+    failed: [2],
+    seenThrough: 2,
+  });
+  // Seen running, then failed: the cursor waited before it, so its failure is told.
+  const running = told(runsToTell([run(1, "completed"), run(2, "running")], null));
+  assert.deepStrictEqual(running, { failed: [], seenThrough: 1 });
+  assert.deepStrictEqual(told(runsToTell([run(1, "completed"), run(2, "failed")], 1)), {
+    failed: [2],
+    seenThrough: 2,
+  });
+  // Twelve missed failures: the oldest ten, then the rest from where that page ended.
+  const missed = Array.from({ length: 12 }, (_, index) => run(index + 2, "failed"));
+  const page = told(runsToTell(missed, 1));
+  assert.deepStrictEqual(page, { failed: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], seenThrough: 11 });
+  assert.deepStrictEqual(told(runsToTell(missed, page.seenThrough)), {
+    failed: [12, 13],
+    seenThrough: 13,
+  });
+});

@@ -189,10 +189,10 @@ const make = Effect.gen(function* () {
         .markHostRunsSeen(instance.id, member.seatName, { ordinal: failed.ordinal, toldRunId })
         .pipe(Effect.mapError(local("Recording the run told")));
     }
-    if (watched.latest_run_ordinal !== null)
+    if (watched.runs_seen_through !== null)
       yield* crews
         .markHostRunsSeen(instance.id, member.seatName, {
-          ordinal: watched.latest_run_ordinal,
+          ordinal: watched.runs_seen_through,
           toldRunId,
         })
         .pipe(Effect.mapError(local("Recording the runs seen")));

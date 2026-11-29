@@ -164,11 +164,11 @@ export const CrewSeatWatchResult = Schema.Struct({
   state_key: Schema.String,
   shell: OrchestrationV2ThreadShell,
   not_started: Schema.Boolean,
-  /** The newest run there; null before its first. */
-  latest_run_ordinal: Schema.NullOr(Schema.Number),
+  /** The ordinal the Captain has now heard through: never past a run still going; null before any. */
+  runs_seen_through: Schema.NullOr(Schema.Number),
   /**
-   * Every run that failed after `runs_after`, oldest first; with no `runs_after`, only a failed
-   * latest run, so a Captain is never told a seat's history again.
+   * The runs that failed after `runs_after`, oldest first, ten at most; with no `runs_after`, only
+   * a failed latest run, so a Captain is never told a seat's history again.
    */
   failed_runs: Schema.Array(
     Schema.Struct({

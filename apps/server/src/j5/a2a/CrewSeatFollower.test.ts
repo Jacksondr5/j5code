@@ -128,7 +128,7 @@ it.effect(
           state_key: "failed:run:1",
           shell: shell("failed"),
           not_started: false,
-          latest_run_ordinal: 1,
+          runs_seen_through: 1,
           failed_runs: [
             {
               run_id: RunId.make("run:1"),

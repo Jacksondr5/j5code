@@ -1,4 +1,4 @@
-import { EnvironmentId, type ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type OrchestrationV2Run, type ThreadId } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -29,7 +29,10 @@ import {
   CrewSeatWatchResult,
 } from "../CrewSeatPeer.ts";
 import { seatRunFacts } from "../CrewSeatFinishNotifier.ts";
-import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
+import {
+  isTerminalRunStatus,
+  ThreadManagementService,
+} from "../../../orchestration-v2/ThreadManagementService.ts";
 import { LinkSessionService } from "../LinkSessionService.ts";
 import { PeerDirectory } from "../PeerDirectory.ts";
 import { recordPeerRoute } from "../peerCounterparty.ts";
@@ -38,8 +41,27 @@ import { j5Writes } from "./outsideAgent.ts";
 const decodeLaunch = Schema.decodeUnknownEffect(CrewSeatLaunchRequest);
 const decodeRoster = Schema.decodeUnknownEffect(CrewSeatRosterRequest);
 const decodeWatch = Schema.decodeUnknownEffect(CrewSeatWatchRequest);
-/** The most failed runs one watch tells of; a seat that failed more while asleep sends its newest. */
+/** The most failed runs one watch tells of; the rest follow in the next answers, oldest first. */
 const FAILED_RUNS_MAX = 10;
+
+/**
+ * The failed runs to tell the Captain after `runsAfter`, oldest first, and the ordinal it has then
+ * heard through: never past a run still going, so its failure is told once it ends. On the first
+ * look (`runsAfter` null) only a failed latest run is told, never the seat's history.
+ */
+export const runsToTell = (runs: ReadonlyArray<OrchestrationV2Run>, runsAfter: number | null) => {
+  const ordered = runs.toSorted((a, b) => a.ordinal - b.ordinal);
+  const failed: Array<OrchestrationV2Run> = [];
+  let seenThrough = runsAfter;
+  for (const run of ordered) {
+    if (runsAfter !== null && run.ordinal <= runsAfter) continue;
+    if (!isTerminalRunStatus(run.status)) break;
+    if (run.status === "failed" && (runsAfter !== null || run === ordered.at(-1))) failed.push(run);
+    seenThrough = run.ordinal;
+    if (failed.length === FAILED_RUNS_MAX) break;
+  }
+  return { failed, seenThrough };
+};
 const encodeWatchResult = Schema.encodeEffect(Schema.toCodecJson(CrewSeatWatchResult));
 
 class CrewSeatRefusal extends Schema.TaggedError<CrewSeatRefusal>()("CrewSeatRefusal", {
@@ -301,17 +323,7 @@ const watch = Effect.fn("j5.a2a.crewSeat.watch")(function* (raw: unknown) {
       current = yield* read;
     }
     const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
-    const ordered = runs.toSorted((a, b) => a.ordinal - b.ordinal);
-    const latest = ordered.at(-1);
-    // Each run that failed since the Captain last heard; at first only the latest, so a seat's
-    // history is never told again. Capped, so a long sleep sends its newest failures.
-    const failed = (
-      request.runs_after === null
-        ? latest?.status === "failed"
-          ? [latest]
-          : []
-        : ordered.filter((run) => run.ordinal > request.runs_after! && run.status === "failed")
-    ).slice(-FAILED_RUNS_MAX);
+    const { failed, seenThrough } = runsToTell(runs, request.runs_after);
     const failedRuns = yield* Effect.forEach(failed, (run) =>
       threads
         .getThreadRecords(threadId, ["runs", "turnItems", "messages"], {
@@ -336,7 +348,7 @@ const watch = Effect.fn("j5.a2a.crewSeat.watch")(function* (raw: unknown) {
       state_key: current.key,
       shell: current.shell,
       not_started: current.notStarted,
-      latest_run_ordinal: latest?.ordinal ?? null,
+      runs_seen_through: seenThrough,
       failed_runs: failedRuns,
     });
   }).pipe(
