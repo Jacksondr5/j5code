@@ -2,12 +2,11 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as J5Contracts from "@t3tools/contracts/j5";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import { OrchestrationV2ThreadShell } from "@t3tools/contracts";
 
 import { PlaybookCrewRelay } from "../playbooks/PlaybookCrewRelay.ts";
 import { AgentCrewInstanceService, type AgentCrewInstance } from "./AgentCrewInstanceService.ts";
+import { crewSeatHostView } from "./crewSeatHostView.ts";
 import { A2ALedger } from "./LedgerService.ts";
 import { PeerRegistryService } from "./PeerRegistryService.ts";
 import { ParticipantPlacementService } from "./PlacementService.ts";
@@ -16,10 +15,6 @@ import { clientReadBatches } from "./clientReadBatches.ts";
 import { readFleetLedgerFacts } from "./fleetFacts.ts";
 import { outsideAgentNameRows } from "./outsideAgentNames.ts";
 import type { ParticipantPlacementView } from "./placementContracts.ts";
-
-const decodeShell = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadShell)),
-);
 
 // The response shape is the J5 contract the clients decode.
 export const FleetAgent = J5Contracts.FleetAgent;
@@ -90,18 +85,10 @@ export const projectFleetProject = (input: {
             ...(member.host === undefined
               ? {}
               : {
-                  host: {
-                    environmentId: member.host.environmentId,
-                    machine: input.machines?.get(member.host.environmentId) ?? null,
-                    threadId: member.threadId,
-                    notStarted: member.hostFollow?.notStarted ?? true,
-                    readAt: member.hostFollow?.readAt ?? null,
-                    goneAt: member.hostFollow?.goneAt ?? null,
-                    shell:
-                      member.hostFollow?.shellJson == null
-                        ? null
-                        : Option.getOrNull(decodeShell(member.hostFollow.shellJson)),
-                  },
+                  host: crewSeatHostView(
+                    { ...member, host: member.host },
+                    input.machines?.get(member.host.environmentId) ?? null,
+                  ),
                 }),
             openAsks: 0,
             ...(input.facts === undefined

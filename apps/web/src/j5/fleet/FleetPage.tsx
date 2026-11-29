@@ -42,6 +42,7 @@ import { archiveCrew } from "../crew/crewArchiveClient";
 import {
   classifyCrewSeat,
   crewHasRunningSeat,
+  hostSeatThread,
   seatQuietLabel,
   summarizeCrewState,
 } from "@t3tools/client-runtime/j5/crew-state";
@@ -88,6 +89,8 @@ const threadFor = (
   environmentId: EnvironmentId,
   agent: FleetAgent,
 ): (EnvironmentThreadShell & { readonly notStarted?: boolean }) | undefined => {
+  // A seat on another machine has no thread here: its state is what its host last showed.
+  if (agent.host !== undefined) return hostSeatThread(agent.host);
   const thread =
     agent.threadId === null
       ? undefined
@@ -750,6 +753,37 @@ function RetiredCrewCaptain(
 }
 
 /**
+ * Where a seat on another machine lives, and how fresh its state is: read from its host as of
+ * when that host last answered, never shown as idle or gone while it is only unreachable.
+ */
+function HostedSeatNote(props: { readonly host: NonNullable<FleetAgent["host"]> }) {
+  const { host } = props;
+  const machine = host.machine ?? host.environmentId;
+  return (
+    <span className="min-w-0 truncate text-xs text-muted-foreground">
+      {host.goneAt !== null ? (
+        <T>
+          Gone from <Var>{machine}</Var>
+        </T>
+      ) : host.readAt === null ? (
+        <T>
+          On <Var>{machine}</Var> · not read yet
+        </T>
+      ) : (
+        <T>
+          On <Var>{machine}</Var> · as of{" "}
+          <Var>
+            <time dateTime={host.readAt}>
+              <RelativeAge timestamp={host.readAt} fallback="?" />
+            </time>
+          </Var>
+        </T>
+      )}
+    </span>
+  );
+}
+
+/**
  * The project a row belongs to, with upstream's icon and display name. The row's own machine
  * follows once several are connected, since each machine keeps its own ledger. While the project
  * is unresolved the title the read carries stands in.
@@ -846,6 +880,15 @@ export function FleetRowItem(
                 </T>
               </TooltipPopup>
             </Tooltip>
+          )}
+          {agent.host === undefined ? null : <HostedSeatNote host={agent.host} />}
+          {agent.hostedFor === undefined ? null : (
+            <span className="min-w-0 truncate text-xs text-muted-foreground">
+              <T>
+                Seat of <Var>{agent.hostedFor.crewName}</Var> · Captain on{" "}
+                <Var>{agent.hostedFor.captainMachine}</Var>
+              </T>
+            </span>
           )}
         </span>
         {/* A placement tree lives in one project, so only its root names it. */}
