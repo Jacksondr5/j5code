@@ -5529,15 +5529,9 @@
   "dccbe82ddc26ebc6": "Revisor independiente",
   "cc118c66cdbd3d7a": "Nivel de acceso",
   "2b3d1118580959a0": "Razonamiento",
-  "f685d910e13fcf95": [
-    "Este proveedor no puede aplicar ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "."
-  ],
+  "d8ae75a799717df9": "This provider cannot enforce read-only.",
+  "54adcf8bf9b79972": "This provider cannot enforce workspace-write.",
+  "53069ebaeb80d971": "This provider cannot enforce full-access.",
   "1b94fa28464b1509": "Subir",
   "a41dcef01350c5a7": "Bajar",
   "1b615c2bf3052127": "Quitar",
