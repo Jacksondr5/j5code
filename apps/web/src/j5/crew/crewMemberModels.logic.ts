@@ -20,6 +20,8 @@ import {
   type CrewMemberReasoning,
   type CrewMemberReasoningLevel,
 } from "@t3tools/contracts/j5";
+import { msg } from "gt-react";
+import { m, type MessageResolver } from "~/i18n/messages";
 
 import { setCrewReasoning } from "./crewSeatRuntime";
 
@@ -83,10 +85,11 @@ export const setCrewMemberProviderChecked = (
 export const crewMemberModelsSummary = (
   list: CrewMemberModels,
   providers: ReadonlyArray<ServerProvider>,
+  resolve: MessageResolver = m,
 ) => {
   const { checked, total } = crewMemberModelCounts(list, providers);
   return {
-    label: `${checked} of ${total}`,
+    label: resolve(msg("{checked} of {total}", { checked, total })),
     nothingEligible: list !== null && total > 0 && checked === 0,
   };
 };
@@ -157,10 +160,11 @@ export const setCrewMemberProviderLevelsChecked = (
 export const crewMemberLevelsSummary = (
   list: CrewMemberReasoning,
   providers: ReadonlyArray<ServerProvider>,
+  resolve: MessageResolver = m,
 ) => {
   const { checked, total } = crewMemberLevelCounts(list, providers);
   return {
-    label: `${checked} of ${total}`,
+    label: resolve(msg("{checked} of {total}", { checked, total })),
     nothingEligible: list !== null && total > 0 && checked === 0,
   };
 };
@@ -170,13 +174,25 @@ export const crewMemberProviderSummary = (
   provider: ServerProvider,
   models: CrewMemberModels,
   reasoning: CrewMemberReasoning,
+  resolve: MessageResolver = m,
 ): string => {
   const modelCounts = crewMemberModelCounts(models, [provider]);
   const levelCounts = crewMemberLevelCounts(reasoning, [provider]);
-  const modelsText = `${modelCounts.checked} of ${modelCounts.total} models`;
   return levelCounts.total === 0
-    ? modelsText
-    : `${modelsText} · ${levelCounts.checked} of ${levelCounts.total} levels`;
+    ? resolve(
+        msg("{checkedModels} of {totalModels} models", {
+          checkedModels: modelCounts.checked,
+          totalModels: modelCounts.total,
+        }),
+      )
+    : resolve(
+        msg("{checkedModels} of {totalModels} models · {checkedLevels} of {totalLevels} levels", {
+          checkedModels: modelCounts.checked,
+          totalModels: modelCounts.total,
+          checkedLevels: levelCounts.checked,
+          totalLevels: levelCounts.total,
+        }),
+      );
 };
 
 /**
@@ -187,12 +203,16 @@ export const crewReasoningChoicesFor = (
   descriptor: ProviderOptionDescriptor | undefined,
   provider: Pick<ServerProvider, "instanceId"> | undefined,
   allowed: CrewMemberReasoning | undefined,
+  resolve: MessageResolver = m,
 ): ReadonlyArray<{ readonly id: string; readonly label: string }> => {
   if (descriptor === undefined) return [];
   if (descriptor.type === "boolean")
     return [
-      { id: "true", label: "On" },
-      { id: "false", label: "Off" },
+      { id: "true", label: resolve(msg("On", { $context: "reasoning option value, turned on" })) },
+      {
+        id: "false",
+        label: resolve(msg("Off", { $context: "reasoning option value, turned off" })),
+      },
     ];
   const isLevel =
     agentPersonaReasoningDescriptor({ capabilities: { optionDescriptors: [descriptor] } }) !==

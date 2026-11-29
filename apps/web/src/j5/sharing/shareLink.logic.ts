@@ -1,5 +1,6 @@
 import type { AdvertisedEndpoint } from "@t3tools/contracts";
 import { markedAsShareLink, type SharingLinkLifetime } from "@t3tools/contracts/j5";
+import { msg } from "gt-react";
 
 import {
   isQrShareableEndpoint,
@@ -7,16 +8,17 @@ import {
 } from "../../components/settings/ConnectionsSettings.logic";
 import { isLoopbackHostname } from "../../environments/primary/target";
 import { resolveDesktopPairingUrl } from "../../components/settings/pairingUrls";
+import { m, type MessageResolver } from "../../i18n/messages";
 
 /** How long a link stays usable, as the Share dialog offers it (AC31). */
 export const LINK_LIFETIMES: ReadonlyArray<{
   readonly id: SharingLinkLifetime;
   readonly label: string;
 }> = [
-  { id: "1h", label: "1 hour" },
-  { id: "24h", label: "24 hours" },
-  { id: "7d", label: "7 days" },
-  { id: "30d", label: "30 days" },
+  { id: "1h", label: msg("1 hour", { $context: "how long a share link stays usable" }) },
+  { id: "24h", label: msg("24 hours", { $context: "how long a share link stays usable" }) },
+  { id: "7d", label: msg("7 days", { $context: "how long a share link stays usable" }) },
+  { id: "30d", label: msg("30 days", { $context: "how long a share link stays usable" }) },
 ];
 export type LinkLifetime = SharingLinkLifetime;
 export const DEFAULT_LINK_LIFETIME: LinkLifetime = "7d";
@@ -45,16 +47,19 @@ const hostnameOf = (baseUrl: string) => {
   }
 };
 
-const reachabilityHint = (reachability: AdvertisedEndpoint["reachability"]) => {
+const reachabilityHint = (
+  reachability: AdvertisedEndpoint["reachability"],
+  resolve: MessageResolver,
+) => {
   switch (reachability) {
     case "lan":
-      return "Devices on the same network";
+      return resolve(msg("Devices on the same network"));
     case "private-network":
-      return "Devices on your private network";
+      return resolve(msg("Devices on your private network"));
     case "public":
-      return "Reachable from anywhere";
+      return resolve(msg("Reachable from anywhere"));
     case "loopback":
-      return "Clients on this machine";
+      return resolve(msg("Clients on this machine"));
   }
 };
 
@@ -75,6 +80,7 @@ const endpointPreferenceKey = (endpoint: AdvertisedEndpoint) => {
 /** The routes the desktop app advertises for its own server, as upstream's share panel lists them. */
 export function linkRoutesFromEndpoints(
   endpoints: ReadonlyArray<AdvertisedEndpoint>,
+  resolve: MessageResolver = m,
 ): ReadonlyArray<LinkRoute> {
   return endpoints
     .filter((endpoint) => endpoint.status !== "unavailable")
@@ -83,14 +89,14 @@ export function linkRoutesFromEndpoints(
       preferenceKey: endpointPreferenceKey(endpoint),
       qrShareable: isQrShareableEndpoint(endpoint),
       label: endpoint.label,
-      detail: reachabilityHint(endpoint.reachability),
+      detail: reachabilityHint(endpoint.reachability, resolve),
       loopback: endpoint.reachability === "loopback",
       urlFor: (token) => markedAsShareLink(resolveDesktopPairingUrl(endpoint.httpBaseUrl, token)),
     }));
 }
 
 /** The one route a client knows when nothing advertises others: the address it reached the server at. */
-export function linkRouteFromBaseUrl(baseUrl: string): LinkRoute {
+export function linkRouteFromBaseUrl(baseUrl: string, resolve: MessageResolver = m): LinkRoute {
   const hostname = hostnameOf(baseUrl);
   const loopback = isLoopbackHostname(hostname);
   return {
@@ -98,7 +104,9 @@ export function linkRouteFromBaseUrl(baseUrl: string): LinkRoute {
     preferenceKey: `base:${baseUrl}`,
     qrShareable: !loopback,
     label: hostname === "" ? baseUrl : hostname,
-    detail: loopback ? "Clients on this machine" : "The address this client uses",
+    detail: loopback
+      ? resolve(msg("Clients on this machine"))
+      : resolve(msg("The address this client uses")),
     loopback,
     urlFor: (token) => markedAsShareLink(resolveDesktopPairingUrl(baseUrl, token)),
   };
@@ -108,17 +116,25 @@ export function linkRouteFromBaseUrl(baseUrl: string): LinkRoute {
 export const onlyThisMachineCanReach = (routes: ReadonlyArray<LinkRoute>) =>
   routes.length > 0 && routes.every((route) => route.loopback);
 
-const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
-
 /** "7 days", "23 hours", "40 minutes": how long until a link stops working, in whole units. */
-export function lifetimeLeft(expiresAtMs: number, nowMs: number): string | null {
+export function lifetimeLeft(
+  expiresAtMs: number,
+  nowMs: number,
+  resolve: MessageResolver = m,
+): string | null {
   // Rounded up, so a link made for an hour reads "1 hour" and not "59 minutes" a moment later.
   const minutes = Math.ceil((expiresAtMs - nowMs) / 60_000);
   if (minutes < 1) return null;
-  if (minutes < 60) return `${minutes} ${plural(minutes, "minute", "minutes")}`;
+  if (minutes < 60) {
+    return resolve(
+      msg("{minutes, plural, one {{minutes} minute} other {{minutes} minutes}}", { minutes }),
+    );
+  }
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} ${plural(hours, "hour", "hours")}`;
+  if (hours < 24) {
+    return resolve(msg("{hours, plural, one {{hours} hour} other {{hours} hours}}", { hours }));
+  }
   // A link made for seven days reads "7 days" for the first hour of its life, not "6 days".
   const days = Math.round(hours / 24);
-  return `${days} ${plural(days, "day", "days")}`;
+  return resolve(msg("{days, plural, one {{days} day} other {{days} days}}", { days }));
 }

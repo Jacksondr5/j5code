@@ -4,6 +4,7 @@ import {
   isPersonName,
   type LinkDescription,
 } from "@t3tools/contracts/j5";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 import { type ComponentProps, useEffect, useState } from "react";
 
@@ -21,12 +22,12 @@ import {
   stripPairingTokenFromUrl,
   submitServerAuthCredential,
 } from "../../environments/primary";
+import { m } from "../../i18n/messages";
 import { describeLink } from "./describeLink";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import {
   ALREADY_YOURS,
   asYourselfWords,
-  invitationFor,
   joinPageState,
   joinRefusal,
   joinView,
@@ -53,7 +54,7 @@ const serverMessage = (body: unknown) =>
     : null;
 
 const messageOf = (error: unknown) =>
-  error instanceof Error && error.message.trim() !== "" ? error.message : "Pairing failed.";
+  error instanceof Error && error.message.trim() !== "" ? error.message : m(msg("Pairing failed."));
 
 /**
  * The pairing page for a link that may be J5's (People and access AC42, design §4). It asks the
@@ -120,34 +121,101 @@ function LinkSurface({
 }
 
 function DeadLink() {
+  const gt = useGT();
   return (
     <StandalonePage>
       <StandalonePageHeader
-        title="This link does not work"
-        description="It may have been used, expired or revoked. Ask whoever sent it for a new one."
+        title={gt("This link does not work")}
+        description={gt(
+          "It may have been used, expired or revoked. Ask whoever sent it for a new one.",
+        )}
       />
     </StandalonePage>
   );
 }
 
+/** "You have been invited to <thread> in <project> as a [Collaborator]." */
 function InvitationLine({ description }: { readonly description: LinkDescription }) {
-  const words = invitationFor(description);
+  const server = description.serverName;
+  if (description.kind === "device") {
+    return description.personName === null ? (
+      <T>
+        This link pairs this device as someone on <Var>{server}</Var>.
+      </T>
+    ) : (
+      <T>
+        This link pairs this device as <Var>{description.personName}</Var> on <Var>{server}</Var>.
+      </T>
+    );
+  }
+  // Only a device link has no level.
+  if (description.level === null) return null;
+  const { opens } = description;
+  const title =
+    opens.kind === "server" ? null : (
+      <strong className="font-semibold text-foreground">
+        {opens.kind === "project" ? opens.projectTitle : opens.threadTitle}
+      </strong>
+    );
+  const project = opens.kind === "thread" ? opens.projectTitle : null;
+  // The level is a tag inside the sentence; each level is its own sentence so its words agree.
+  const tag = "inline-flex rounded-md bg-accent px-1.5 text-xs text-foreground";
+  const sentence =
+    title === null ? (
+      description.level === "viewer" ? (
+        <T>
+          You have been invited to <Var>{server}</Var> as a <span className={tag}>Viewer</span>.
+        </T>
+      ) : description.level === "collaborator" ? (
+        <T>
+          You have been invited to <Var>{server}</Var> as a{" "}
+          <span className={tag}>Collaborator</span>.
+        </T>
+      ) : (
+        <T>
+          You have been invited to <Var>{server}</Var> as an <span className={tag}>Owner</span>.
+        </T>
+      )
+    ) : project === null ? (
+      description.level === "viewer" ? (
+        <T>
+          You have been invited to <Var>{title}</Var> as a <span className={tag}>Viewer</span>.
+        </T>
+      ) : description.level === "collaborator" ? (
+        <T>
+          You have been invited to <Var>{title}</Var> as a <span className={tag}>Collaborator</span>
+          .
+        </T>
+      ) : (
+        <T>
+          You have been invited to <Var>{title}</Var> as an <span className={tag}>Owner</span>.
+        </T>
+      )
+    ) : description.level === "viewer" ? (
+      <T>
+        You have been invited to <Var>{title}</Var> in <Var>{project}</Var> as a{" "}
+        <span className={tag}>Viewer</span>.
+      </T>
+    ) : description.level === "collaborator" ? (
+      <T>
+        You have been invited to <Var>{title}</Var> in <Var>{project}</Var> as a{" "}
+        <span className={tag}>Collaborator</span>.
+      </T>
+    ) : (
+      <T>
+        You have been invited to <Var>{title}</Var> in <Var>{project}</Var> as an{" "}
+        <span className={tag}>Owner</span>.
+      </T>
+    );
   return (
     <>
-      {words.before}
-      {words.title === null ? null : (
-        <strong className="font-semibold text-foreground">{words.title}</strong>
-      )}
-      {words.level === null ? null : (
+      {sentence}
+      {description.level === "viewer" ? (
         <>
-          {words.after}{" "}
-          <span className="inline-flex rounded-md bg-accent px-1.5 text-xs text-foreground">
-            {words.level}
-          </span>
-          .
+          {" "}
+          <T>You can read it and watch the agent work; you cannot send it anything.</T>
         </>
-      )}
-      {words.viewerNote === null ? null : <> {words.viewerNote}</>}
+      ) : null}
     </>
   );
 }
@@ -161,9 +229,11 @@ function JoinSurface({
   readonly description: LinkDescription;
   readonly onAuthenticated: () => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   // A join refused for want of a name asks for one, whatever the description said.
   const [askName, setAskName] = useState(false);
-  const described = joinView(description);
+  const described = joinView(description, messages);
   const view: typeof described = askName
     ? { kind: "name", prefill: "", placeholder: null }
     : described;
@@ -171,7 +241,7 @@ function JoinSurface({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dead, setDead] = useState(false);
-  const title = `Join ${description.serverName}`;
+  const title = gt("Join {server}", { server: description.serverName });
 
   const attemptJoin = async (typed: string) => {
     const response = await post(
@@ -192,8 +262,8 @@ function JoinSurface({
         refusal === "invalid_request" && said !== null
           ? said
           : refusal === null
-            ? (said ?? "The server could not let you in. Try again.")
-            : refusalWords(refusal, description),
+            ? (said ?? m(msg("The server could not let you in. Try again.")))
+            : refusalWords(refusal, description, m),
       );
       return;
     }
@@ -204,7 +274,7 @@ function JoinSurface({
       return;
     }
     if (result.kind !== "pair" || typeof result.credential !== "string") {
-      setError("The server could not let you in. Try again.");
+      setError(m(msg("The server could not let you in. Try again.")));
       return;
     }
     stripPairingTokenFromUrl();
@@ -224,7 +294,7 @@ function JoinSurface({
   const join = async () => {
     const typed = name.trim();
     if (view.kind === "name" && !isPersonName(typed)) {
-      setError(NAME_NOT_USABLE);
+      setError(m(NAME_NOT_USABLE));
       return;
     }
     setBusy(true);
@@ -239,7 +309,11 @@ function JoinSurface({
       <StandalonePage>
         <StandalonePageHeader
           title={title}
-          description={view.kind === "already-yours" ? ALREADY_YOURS : someoneElsesWords(view.name)}
+          description={
+            view.kind === "already-yours"
+              ? messages(ALREADY_YOURS)
+              : someoneElsesWords(view.name, messages)
+          }
         />
       </StandalonePage>
     );
@@ -251,7 +325,7 @@ function JoinSurface({
         title={title}
         description={
           view.kind === "as-yourself" ? (
-            asYourselfWords(description, view.name)
+            asYourselfWords(description, view.name, messages)
           ) : (
             <InvitationLine description={description} />
           )
@@ -267,7 +341,7 @@ function JoinSurface({
         {view.kind === "name" ? (
           <div className="space-y-2">
             <label className="text-sm font-medium" htmlFor="join-name">
-              Your name
+              <T>Your name</T>
             </label>
             <Input
               id="join-name"
@@ -295,7 +369,11 @@ function JoinSurface({
           size="sm"
           type="submit"
         >
-          {busy ? "Joining…" : view.kind === "as-yourself" ? "Continue" : "Join"}
+          {busy
+            ? gt("Joining…")
+            : view.kind === "as-yourself"
+              ? gt("Continue")
+              : gt("Join", { $context: "verb, button that joins the server with this link" })}
           {busy ? null : <ArrowRightIcon className="size-3.5" />}
         </Button>
       </form>

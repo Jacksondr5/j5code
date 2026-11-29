@@ -7,7 +7,9 @@ import {
   type PeeringReach,
   type PeeringServer,
 } from "@t3tools/client-runtime/j5/peering";
+import { msg } from "gt-react";
 
+import { m, type MessageResolver } from "../../i18n/messages";
 import type { EnvironmentPresentation } from "../../state/environments";
 import { listPeerAddresses, probePeer } from "./peeringClient";
 
@@ -75,6 +77,7 @@ const reach = async (
     candidates,
     probes,
     addressesError: offered.error,
+    resolve: m,
   });
 };
 
@@ -111,7 +114,15 @@ export async function runPeeringCheck(
  * direction that was tried and failed counts as unreachable; one the check
  * could not test is said to be untested.
  */
-export const noRouteMessage = (check: PeeringCheck) =>
+export const noRouteMessage = (check: PeeringCheck, resolve: MessageResolver = m) =>
   check.localToRemote.kind === "failed" && check.remoteToLocal.kind === "failed"
-    ? "Neither server could reach the other at the addresses it tried. Set up differently to enter an address the check could not find."
-    : "The check couldn't test every direction, so it can't recommend a setup. Set up differently to enter the address each server reaches the other at.";
+    ? resolve(
+        msg(
+          "Neither server could reach the other at the addresses it tried. Set up differently to enter an address the check could not find.",
+        ),
+      )
+    : resolve(
+        msg(
+          "The check couldn't test every direction, so it can't recommend a setup. Set up differently to enter the address each server reaches the other at.",
+        ),
+      );

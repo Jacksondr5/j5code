@@ -1,3 +1,6 @@
+import { msg } from "gt-react";
+import { m } from "~/i18n/messages";
+
 export interface CompletionSound {
   readonly name: string;
   readonly bytes: ArrayBuffer;
@@ -14,7 +17,15 @@ function openDatabase() {
     request.addEventListener("success", () => resolve(request.result));
     request.addEventListener("error", () => reject(request.error));
     request.addEventListener("blocked", () =>
-      reject(new Error("Sound storage is blocked. Close other J5 Code tabs and try again.")),
+      reject(
+        new Error(
+          m(
+            msg("Sound storage is blocked. Close other {product} tabs and try again.", {
+              product: "J5 Code",
+            }),
+          ),
+        ),
+      ),
     );
   }).catch((error: unknown) => {
     database = undefined;
@@ -48,7 +59,7 @@ export const completionSoundStorage = {
       typeof entry.duration !== "number"
     )
       throw new Error(
-        "Saved completion sound is invalid. Restore the default or choose another MP3.",
+        m(msg("Saved completion sound is invalid. Restore the default or choose another MP3.")),
       );
     return { bytes: entry.bytes, name: entry.name, duration: entry.duration };
   },

@@ -9,7 +9,9 @@ import {
 import type { AuthMcpClientAccess, EnvironmentId, PeerLinkSummary } from "@t3tools/contracts";
 import { PeerOrigin } from "@t3tools/contracts/j5";
 import * as Schema from "effect/Schema";
+import { msg } from "gt-react";
 
+import { m, type MessageResolver } from "../../i18n/messages";
 import type { PeeringCheck } from "../peering/peeringCheck";
 import type { PeerRecord } from "../peering/peeringClient";
 import type { StepReport } from "../peering/peeringParts";
@@ -68,24 +70,27 @@ export interface LinkCandidate {
   readonly remoteLevel: AuthMcpClientAccess | null;
 }
 
-export function linkCandidateOf(input: {
-  readonly local: LinkSetupServer;
-  readonly other: {
-    readonly environmentId: EnvironmentId;
-    readonly label: string;
-    readonly connected: boolean;
-    /** This client can manage access there. */
-    readonly managed: boolean;
-    readonly server: LinkSetupServer | null;
-  };
-  /** The pair the two already make, as the managed servers record it. */
-  readonly pair: LinkPair | null;
-  /**
-   * One of the two whose peers or links this client could not read. What the pair already is
-   * cannot be told then, so nothing is set up over it.
-   */
-  readonly unread?: string | null;
-}): LinkCandidate {
+export function linkCandidateOf(
+  input: {
+    readonly local: LinkSetupServer;
+    readonly other: {
+      readonly environmentId: EnvironmentId;
+      readonly label: string;
+      readonly connected: boolean;
+      /** This client can manage access there. */
+      readonly managed: boolean;
+      readonly server: LinkSetupServer | null;
+    };
+    /** The pair the two already make, as the managed servers record it. */
+    readonly pair: LinkPair | null;
+    /**
+     * One of the two whose peers or links this client could not read. What the pair already is
+     * cannot be told then, so nothing is set up over it.
+     */
+    readonly unread?: string | null;
+  },
+  resolve: MessageResolver = m,
+): LinkCandidate {
   const { local, other, pair } = input;
   const sideOf = (environmentId: EnvironmentId) =>
     pair?.sides.find((side) => side.environmentId === environmentId) ?? null;
@@ -105,20 +110,29 @@ export function linkCandidateOf(input: {
     support?.kind === "tools-only" ? (mine?.link ?? theirs?.link ?? null) !== null : messaging;
   const blocked =
     !other.connected || support === null
-      ? "Not connected"
+      ? resolve(msg("Not connected", { $context: "a server this app is not connected to now" }))
       : !other.managed
-        ? "This app can't manage access there"
+        ? resolve(msg("This app can't manage access there"))
         : support.kind === "too-old"
-          ? `Update J5 on ${support.server.label} first`
+          ? resolve(
+              msg("Update {product} on {server} first", {
+                product: "J5",
+                server: support.server.label,
+              }),
+            )
           : // A server that does not run J5 has no peers to read, so only a full pair needs them.
             support.kind === "full" && (input.unread ?? null) !== null
-            ? `Couldn't read ${input.unread}'s links`
+            ? resolve(msg("Couldn't read {server}''s links", { server: input.unread }))
             : null;
   return {
     environmentId: other.environmentId,
     label: other.label,
     blocked,
-    unavailable: blocked ?? (linked ? "Already linked" : null),
+    unavailable:
+      blocked ??
+      (linked
+        ? resolve(msg("Already linked", { $context: "a server already linked with this one" }))
+        : null),
     messaging,
     server: other.server,
     support: support?.kind === "tools-only" ? "tools-only" : "full",
@@ -223,17 +237,24 @@ export function pairLevelsOf(input: {
 type Named = { readonly label: string };
 
 /** A way of travelling in a line, and the reason to pick it. */
-export const routeWording = (connections: Connections, local: Named, remote: Named) => {
+export const routeWording = (
+  connections: Connections,
+  local: Named,
+  remote: Named,
+  resolve: MessageResolver = m,
+) => {
   const polls = (poller: Named, storer: Named) => ({
-    line: `${poller.label} polls ${storer.label} for messages`,
-    title: `${poller.label} polls ${storer.label}`,
-    when: `${poller.label} isn't always on, or can't be reached`,
+    line: resolve(
+      msg("{poller} polls {storer} for messages", { poller: poller.label, storer: storer.label }),
+    ),
+    title: resolve(msg("{poller} polls {storer}", { poller: poller.label, storer: storer.label })),
+    when: resolve(msg("{poller} isn't always on, or can't be reached", { poller: poller.label })),
   });
   return connections === "both"
     ? {
-        line: "Messages are sent directly both ways",
-        title: "Sent directly both ways",
-        when: "both always on and reachable",
+        line: resolve(msg("Messages are sent directly both ways")),
+        title: resolve(msg("Sent directly both ways")),
+        when: resolve(msg("both always on and reachable")),
       }
     : connections === "local-only"
       ? polls(local, remote)
@@ -262,17 +283,20 @@ export interface PairRoute {
   readonly problem: boolean;
 }
 
-export function pairRouteOf(input: {
-  readonly local: PeeringServer;
-  readonly remote: PeeringServer;
-  /** Null while the check runs. */
-  readonly check: PeeringCheck | null;
-  readonly edits: PairEdits;
-  /** Change is open for this pair, so its address fields say what is missing. */
-  readonly changing?: boolean;
-  /** The tools this linking makes each way; a direction that is Off or keeps its link makes none. */
-  readonly levels?: { readonly localLevel: ToolsLevel; readonly remoteLevel: ToolsLevel };
-}): PairRoute {
+export function pairRouteOf(
+  input: {
+    readonly local: PeeringServer;
+    readonly remote: PeeringServer;
+    /** Null while the check runs. */
+    readonly check: PeeringCheck | null;
+    readonly edits: PairEdits;
+    /** Change is open for this pair, so its address fields say what is missing. */
+    readonly changing?: boolean;
+    /** The tools this linking makes each way; a direction that is Off or keeps its link makes none. */
+    readonly levels?: { readonly localLevel: ToolsLevel; readonly remoteLevel: ToolsLevel };
+  },
+  resolve: MessageResolver = m,
+): PairRoute {
   const { check, edits, local, remote } = input;
   if (check === null) {
     return {
@@ -280,7 +304,7 @@ export function pairRouteOf(input: {
       choice: null,
       fields: [],
       ready: false,
-      line: "Checking…",
+      line: resolve(msg("Checking…", { $context: "checking how two servers reach each other" })),
       problem: false,
     };
   }
@@ -295,8 +319,12 @@ export function pairRouteOf(input: {
       ready: false,
       line:
         check.localToRemote.kind === "failed" && check.remoteToLocal.kind === "failed"
-          ? "Neither server could reach the other. Use Change to enter an address."
-          : "The check couldn't find how these servers reach each other. Use Change to enter an address.",
+          ? resolve(msg("Neither server could reach the other. Use Change to enter an address."))
+          : resolve(
+              msg(
+                "The check couldn't find how these servers reach each other. Use Change to enter an address.",
+              ),
+            ),
       problem: true,
     };
   }
@@ -316,11 +344,20 @@ export function pairRouteOf(input: {
     const { level, agents } = toolsOver[field];
     const error =
       value.trim() === ""
-        ? "The check couldn't find this address. Enter it to link."
+        ? resolve(msg("The check couldn't find this address. Enter it to link."))
         : !isPeerOrigin(value)
-          ? "Enter an address such as https://host:3773, with no path or trailing slash."
+          ? resolve(
+              msg("Enter an address such as {example}, with no path or trailing slash.", {
+                example: "https://host:3773",
+              }),
+            )
           : level !== "off" && !linkTakesOrigin(value)
-            ? `Plain http works for messages, not for tools. Enter an https address or a Tailscale name (ending .ts.net), or set ${agents.label}'s agents to Off.`
+            ? resolve(
+                msg(
+                  "Plain http works for messages, not for tools. Enter an https address or a Tailscale name (ending {suffix}), or set {server}''s agents to Off.",
+                  { suffix: ".ts.net", server: agents.label },
+                ),
+              )
             : null;
     return asks.includes(field) || edits[field] !== undefined || error !== null
       ? [{ field, error }]
@@ -328,7 +365,7 @@ export function pairRouteOf(input: {
   });
   const toolsRefused = peeringChoiceReady(choice) && fields.some((field) => field.error !== null);
   const ready = peeringChoiceReady(choice) && !toolsRefused;
-  const { line } = routeWording(connections, local, remote);
+  const { line } = routeWording(connections, local, remote, resolve);
   return {
     options,
     choice,
@@ -338,7 +375,9 @@ export function pairRouteOf(input: {
     line:
       ready || input.changing === true
         ? line
-        : `${line} · ${toolsRefused ? "tools need another address" : "needs an address"}`,
+        : toolsRefused
+          ? resolve(msg("{line} · tools need another address", { line }))
+          : resolve(msg("{line} · needs an address", { line })),
     problem: !ready && input.changing !== true,
   };
 }
@@ -440,10 +479,31 @@ const setUpPair = async (
       // What is left of the old pair goes with the record, links first: clearing the record
       // revokes the sessions the other's links hold, and a link revokes its own with a live token.
       const clearing = [
-        [`Forget ${local.label}'s old link to ${remote.label}`, forget(local, remote)],
-        [`Forget ${remote.label}'s old link to ${local.label}`, forget(remote, local)],
         [
-          `Clear ${holder.label}'s old record of ${recorded.label}`,
+          m(
+            msg("Forget {holder}''s old link to {other}", {
+              holder: local.label,
+              other: remote.label,
+            }),
+          ),
+          forget(local, remote),
+        ],
+        [
+          m(
+            msg("Forget {holder}''s old link to {other}", {
+              holder: remote.label,
+              other: local.label,
+            }),
+          ),
+          forget(remote, local),
+        ],
+        [
+          m(
+            msg("Clear {holder}''s old record of {other}", {
+              holder: holder.label,
+              other: recorded.label,
+            }),
+          ),
           async () => {
             await ops.removePeer(holder.environmentId, recorded.environmentId);
             return null;
@@ -470,7 +530,12 @@ const setUpPair = async (
     try {
       await ops.enableLinkedEnvironments(server.environmentId);
     } catch (cause) {
-      settingError ??= `Linked environments could not be turned on for ${server.label}: ${errorText(cause)}`;
+      settingError ??= m(
+        msg("Linked environments could not be turned on for {server}: {error}", {
+          server: server.label,
+          error: errorText(cause),
+        }),
+      );
     }
   }
   return { ok: true, settingError, notes };
@@ -493,7 +558,10 @@ const toolsUrlsOf = async (
     const [first, ...rest] =
       holder === plan.local ? plan.messaging.remoteUrls : plan.messaging.localUrls;
     return first === undefined
-      ? { urls: null, error: `This app knows no address for ${other.label}.` }
+      ? {
+          urls: null,
+          error: m(msg("This app knows no address for {server}.", { server: other.label })),
+        }
       : { urls: [first, ...rest] };
   }
   const record = await ops.peerRecord(holder.environmentId, other.environmentId);
@@ -503,8 +571,18 @@ const toolsUrlsOf = async (
     urls: null,
     error:
       record?.linkMode === "store"
-        ? `${other.label} has not connected to ${holder.label} yet, so ${holder.label} can't reach it.`
-        : `${holder.label} has no address for ${other.label}.`,
+        ? m(
+            msg("{other} has not connected to {holder} yet, so {holder} can't reach it.", {
+              other: other.label,
+              holder: holder.label,
+            }),
+          )
+        : m(
+            msg("{holder} has no address for {other}.", {
+              holder: holder.label,
+              other: other.label,
+            }),
+          ),
   };
 };
 
@@ -582,27 +660,44 @@ export const turnOnFor = (input: {
     : [input.local, input.remote].filter((server) => !server.linkedEnvironmentsEnabled);
 
 /** What linking a pair came to, in the words its result line uses. */
-export function pairResultOf(result: PairLinkResult): {
+export function pairResultOf(
+  result: PairLinkResult,
+  resolve: MessageResolver = m,
+): {
   readonly headline: string;
   readonly problems: ReadonlyArray<string>;
 } {
-  if (result.messaging === "failed") return { headline: "Not linked.", problems: [] };
+  if (result.messaging === "failed") return { headline: resolve(msg("Not linked.")), problems: [] };
   const made =
     (result.kept ?? 0) + result.directions.filter((direction) => direction.error === null).length;
-  const tools = made === 2 ? "tools both ways" : made === 1 ? "tools one way" : null;
   return {
     headline:
       result.messaging === "none"
-        ? tools === null
-          ? "Not linked."
-          : `Linked for ${tools}.`
-        : `Linked for messages${tools === null ? "" : ` and ${tools}`}.`,
+        ? made === 2
+          ? resolve(msg("Linked for tools both ways."))
+          : made === 1
+            ? resolve(msg("Linked for tools one way."))
+            : resolve(msg("Not linked."))
+        : made === 2
+          ? resolve(msg("Linked for messages and tools both ways."))
+          : made === 1
+            ? resolve(msg("Linked for messages and tools one way."))
+            : resolve(msg("Linked for messages.")),
     problems: [
       ...result.directions.flatMap((direction) =>
         direction.error === null
           ? []
           : [
-              `${direction.holder.label}'s agents can't use tools on ${direction.other.label} yet: ${direction.error} That direction is Off; choose a level on the pair's row to try again.`,
+              resolve(
+                msg(
+                  "{holder}''s agents can't use tools on {other} yet: {error} That direction is Off; choose a level on the pair's row to try again.",
+                  {
+                    holder: direction.holder.label,
+                    other: direction.other.label,
+                    error: direction.error,
+                  },
+                ),
+              ),
             ],
       ),
       ...(result.notes ?? []),

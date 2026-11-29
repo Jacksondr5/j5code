@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { UserPlusIcon } from "lucide-react";
 
 import { ThreadDetailsControl } from "../../components/chat/ThreadDetailsControl";
@@ -14,8 +15,6 @@ import { AccessRowLine, LinkLine } from "./ShareDialog";
 import { openSharingDialog } from "./sharingDialogs";
 import { linksQuery, sharingManage } from "./sharingManage";
 
-const count = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
-
 /**
  * The pill in a thread's header once more than one person reaches the thread: who, at a glance.
  * It opens the Share dialog for an Owner whose device manages access, and is information for
@@ -28,11 +27,13 @@ export function ThreadPeopleChip({
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }) {
+  const gt = useGT();
   const scope = { kind: "thread" as const, threadId };
   const { rows } = useAccessRows(environmentId, scope);
   const canManage = useAtomValue(sharingManage.createLink.permissionAtom(environmentId));
   if (rows === null || rows.length < 2) return null;
-  const label = count(rows.length);
+  const count = rows.length;
+  const label = gt("{count, plural, one {{count} person} other {{count} people}}", { count });
   const content = (
     <>
       <span className="flex -space-x-1.5 *:ring-2 *:ring-background">
@@ -51,13 +52,22 @@ export function ThreadPeopleChip({
     <button
       type="button"
       className={`${className} cursor-pointer outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
-      aria-label={`${label} reach this thread. Share thread`}
+      aria-label={gt(
+        "{count, plural, one {{count} person reach this thread. Share thread} other {{count} people reach this thread. Share thread}}",
+        { count },
+      )}
       onClick={() => openSharingDialog({ kind: "share", environmentId, scope })}
     >
       {content}
     </button>
   ) : (
-    <span className={className} aria-label={`${label} reach this thread`}>
+    <span
+      className={className}
+      aria-label={gt(
+        "{count, plural, one {{count} person reach this thread} other {{count} people reach this thread}}",
+        { count },
+      )}
+    >
       {content}
     </span>
   );
@@ -75,6 +85,7 @@ export function ThreadPeopleSection({
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
 }) {
+  const gt = useGT();
   const scope = { kind: "thread" as const, threadId };
   const { rows, error } = useAccessRows(environmentId, scope);
   const canManage = useAtomValue(sharingManage.createLink.permissionAtom(environmentId));
@@ -90,7 +101,7 @@ export function ThreadPeopleSection({
   return (
     <ThreadDetailsSection
       headingId="j5-thread-people-heading"
-      title="People"
+      title={gt("People", { $context: "section listing who reaches the thread" })}
       actions={
         canManage ? (
           // Upstream's details sections head with an icon action and its tooltip (Automations).
@@ -101,21 +112,23 @@ export function ThreadPeopleSection({
                   size="icon-xs"
                   variant="ghost"
                   part="icon"
-                  aria-label="Share thread"
+                  aria-label={gt("Share thread")}
                   onClick={() => openSharingDialog({ kind: "share", environmentId, scope })}
                 >
                   <UserPlusIcon className="size-3.5" />
                 </ThreadDetailsControl>
               }
             />
-            <TooltipPopup>Share thread</TooltipPopup>
+            <TooltipPopup>
+              <T>Share thread</T>
+            </TooltipPopup>
           </Tooltip>
         ) : null
       }
     >
       {rows === null ? (
         <p className="flex min-h-8 items-center px-1.5 text-xs text-muted-foreground">
-          {error ?? "Reading who reaches this thread…"}
+          {error ?? gt("Reading who reaches this thread…")}
         </p>
       ) : (
         <div className="flex flex-col">
@@ -141,7 +154,11 @@ export function ThreadPeopleSection({
               canManage={canManage}
               nowMs={nowMs}
               indent={false}
-              label={link.use === "one" ? `${link.personName ?? "One person"} · ` : null}
+              label={
+                link.use === "one" ? (
+                  <>{link.personName ?? gt("One person", { $context: "who a link is for" })} · </>
+                ) : null
+              }
             />
           ))}
         </div>

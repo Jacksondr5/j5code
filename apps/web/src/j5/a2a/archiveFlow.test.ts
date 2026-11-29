@@ -1,5 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadId } from "@t3tools/contracts";
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -11,11 +12,23 @@ import {
 } from "./archiveFlow";
 import * as client from "./archiveFlowClient";
 
-// Rows render upstream's relative clock, which reads GT's messages; static markup has no GTProvider.
-vi.mock("gt-react", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("gt-react")>()),
-  useMessages: () => (text: string) => text,
-}));
+// Static markup has no GTProvider, so the hooks resolve English the way `m` does before GT starts.
+vi.mock("gt-react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("gt-react")>();
+  const english = (text: string, values: Record<string, unknown> = {}) => {
+    const decoded = actual.decodeOptions(text);
+    return typeof decoded?.$_source === "string"
+      ? actual.gtFallback(decoded.$_source, { ...decoded, $locale: "en" })
+      : actual.gtFallback(text, { ...values, $locale: "en" });
+  };
+  return {
+    ...actual,
+    useGT: () => english,
+    useMessages: () => english,
+    T: ({ children }: { children: ReactNode }) => children,
+    Var: ({ children }: { children: ReactNode }) => children,
+  };
+});
 
 const registered = (overrides: Partial<client.PreArchiveFacts> = {}): client.ArchivePreflight => ({
   facts: {

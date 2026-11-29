@@ -13,6 +13,7 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
+import { msg, T, useGT } from "gt-react";
 import { lazy, type ReactNode, Suspense, useEffect, useEffectEvent, useState } from "react";
 
 import { ChatRightPanel } from "../../components/chat/ChatRightPanel";
@@ -34,6 +35,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../../components/ui/button";
 import { toastManager } from "../../components/ui/toast";
 import { namedClipboardTarget, writeTextToClipboard } from "../../hooks/useCopyToClipboard";
+import { m } from "../../i18n/messages";
 import { previewRuntimeTabId } from "../../browser/previewRuntimeTabId";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isElectron } from "../../env";
@@ -80,6 +82,7 @@ const NOOP = () => undefined;
  * so in the thread too. Only the Inbox's own layout (which thread, maximized) is kept here.
  */
 export function InboxWithThreadPanel({ children }: { readonly children: ReactNode }) {
+  const gt = useGT();
   const shown = useInboxThreadPanelStore((state) => state.shown);
   const ref = shown?.ref ?? null;
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -173,7 +176,7 @@ export function InboxWithThreadPanel({ children }: { readonly children: ReactNod
       rightPanelAvailable={ref !== null}
       rightPanelOpen={open}
       rightPanelShortcutLabel={shortcutLabelForCommand(keybindings, "rightPanel.toggle")}
-      rightPanelUnavailableLabel="Open a link in an ask first"
+      rightPanelUnavailableLabel={gt("Open a link in an ask first")}
       onToggleRightPanel={toggle}
     />
   );
@@ -232,6 +235,7 @@ function InboxThreadPanel(props: {
   readonly surfaceClose: ReturnType<typeof useRightPanelSurfaceClose>;
 }) {
   const { thread, activeSurface, open, keybindings } = props;
+  const gt = useGT();
   const ref = thread.ref;
   const sender = useSenderThread(ref, true);
   const project = useProject(
@@ -286,7 +290,7 @@ function InboxThreadPanel(props: {
       if (isBrowserSettingsReadError(error))
         toastManager.add({
           type: "error",
-          title: "Unable to open browser",
+          title: gt("Unable to open browser"),
           description: error.message,
         });
     });
@@ -329,11 +333,11 @@ function InboxThreadPanel(props: {
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
             <p className="max-w-sm text-sm text-muted-foreground">
               {surface.kind === "terminal"
-                ? "The terminal opens in the agent's thread."
-                : "Side chats open in the agent's thread."}
+                ? gt("The terminal opens in the agent's thread.")
+                : gt("Side chats open in the agent's thread.")}
             </p>
             <Button onClick={openThread} size="sm" type="button" variant="outline">
-              Open thread
+              <T>Open thread</T>
             </Button>
           </div>
         );
@@ -468,13 +472,14 @@ function copyFilePath(relativePath: string, workspaceRoot: string | undefined) {
   );
   void writeTextToClipboard(path, namedClipboardTarget("path")).then(
     (copied) => {
-      if (copied) toastManager.add({ type: "success", title: "Path copied", description: path });
+      if (copied)
+        toastManager.add({ type: "success", title: m(msg("Path copied")), description: path });
     },
     (error: unknown) =>
       toastManager.add({
         type: "error",
-        title: "Failed to copy path",
-        description: error instanceof Error ? error.message : "An error occurred.",
+        title: m(msg("Failed to copy path")),
+        description: error instanceof Error ? error.message : m(msg("An error occurred.")),
       }),
   );
 }

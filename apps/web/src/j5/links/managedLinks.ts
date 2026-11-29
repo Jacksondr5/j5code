@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
+import { m, type MessageResolver } from "../../i18n/messages";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import { peerLinkEnvironment } from "../../state/peerLinks";
 import { environmentPresentations } from "../../state/presentation";
@@ -95,6 +96,7 @@ export type ManagedLinks = ReturnType<typeof useManagedLinks>;
 export function linkCandidatesFor(
   links: Pick<ManagedLinks, "environments" | "servers" | "pairs" | "lists">,
   localId: EnvironmentId,
+  resolve: MessageResolver = m,
 ): { readonly local: LinkSetupServer | null; readonly candidates: ReadonlyArray<LinkCandidate> } {
   const mine = links.environments.find((environment) => environment.environmentId === localId);
   const local = mine === undefined ? null : linkSetupServerOf(mine);
@@ -109,23 +111,26 @@ export function linkCandidatesFor(
       .filter((environment) => environment.environmentId !== localId)
       .toSorted((left, right) => left.label.localeCompare(right.label))
       .map((environment) =>
-        linkCandidateOf({
-          local,
-          other: {
-            environmentId: environment.environmentId,
-            label: environment.label,
-            connected: environment.connection.phase === "connected",
-            managed: links.servers.includes(environment.environmentId),
-            server: linkSetupServerOf(environment),
+        linkCandidateOf(
+          {
+            local,
+            other: {
+              environmentId: environment.environmentId,
+              label: environment.label,
+              connected: environment.connection.phase === "connected",
+              managed: links.servers.includes(environment.environmentId),
+              server: linkSetupServerOf(environment),
+            },
+            pair:
+              links.pairs.find((pair) =>
+                [localId, environment.environmentId].every((id) =>
+                  pair.sides.some((side) => side.environmentId === id),
+                ),
+              ) ?? null,
+            unread: unreadOf([localId, environment.environmentId]),
           },
-          pair:
-            links.pairs.find((pair) =>
-              [localId, environment.environmentId].every((id) =>
-                pair.sides.some((side) => side.environmentId === id),
-              ),
-            ) ?? null,
-          unread: unreadOf([localId, environment.environmentId]),
-        }),
+          resolve,
+        ),
       ),
   };
 }

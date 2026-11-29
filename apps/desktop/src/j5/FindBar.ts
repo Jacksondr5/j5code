@@ -5,7 +5,8 @@ import * as Electron from "electron";
 import type { DesktopEnvironment } from "../app/DesktopEnvironment.ts";
 import * as IpcChannels from "../ipc/channels.ts";
 import * as DesktopIpc from "../ipc/DesktopIpc.ts";
-import { FIND_BAR_HTML } from "./findBarPage.ts";
+import { onLocaleChange } from "../i18n/messages.ts";
+import { findBarHtml, findMatchesLabel } from "./findBarPage.ts";
 import {
   FIND_BAR_COMMAND_CHANNEL,
   FIND_BAR_FOCUS_CHANNEL,
@@ -65,6 +66,16 @@ export function installFindBar(
   const contents = window.webContents;
   let view: Electron.WebContentsView | null = null;
   let loaded: Promise<void> = Promise.resolve();
+  const loadPage = (bar: Electron.WebContents) =>
+    bar
+      .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(findBarHtml())}`)
+      .catch(() => undefined);
+  // The page is built in the UI language, so a switch closes the bar and builds the page again.
+  const stopFollowingLocale = onLocaleChange(() => {
+    if (view === null || view.webContents.isDestroyed()) return;
+    controller.close();
+    loaded = loadPage(view.webContents);
+  });
   const whenLoaded = (run: (bar: Electron.WebContents) => void) => {
     const bar = view?.webContents;
     if (bar) void loaded.then(() => !bar.isDestroyed() && run(bar));
@@ -88,9 +99,7 @@ export function installFindBar(
       else if (command.type === "previous") controller.previous();
       else if (command.type === "close") controller.close();
     });
-    loaded = view.webContents
-      .loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(FIND_BAR_HTML)}`)
-      .catch(() => undefined);
+    loaded = loadPage(view.webContents);
     return view;
   };
 
@@ -125,7 +134,8 @@ export function installFindBar(
           bar.focus();
           bar.send(FIND_BAR_FOCUS_CHANNEL, query);
         }),
-      matches: (matches) => whenLoaded((bar) => bar.send(FIND_BAR_MATCHES_CHANNEL, matches)),
+      matches: (matches) =>
+        whenLoaded((bar) => bar.send(FIND_BAR_MATCHES_CHANNEL, findMatchesLabel(matches))),
       isFocused: () =>
         view !== null && !view.webContents.isDestroyed() && view.webContents.isFocused(),
     },
@@ -154,6 +164,7 @@ export function installFindBar(
       .catch(() => undefined);
   });
   window.once("closed", () => {
+    stopFollowingLocale();
     if (view !== null && !view.webContents.isDestroyed()) view.webContents.close();
   });
 }

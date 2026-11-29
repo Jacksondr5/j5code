@@ -10,7 +10,9 @@ import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runt
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Result from "effect/Result";
+import { msg } from "gt-react";
 
+import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { mintPairingCodeOn } from "../../state/peerPairingCode";
 import { peerLinkEnvironment } from "../../state/peerLinks";
@@ -66,7 +68,12 @@ export const linkOps: LinkOps = {
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       return {
         detail: result.value.removed
-          ? "That server runs T3 Code, which forgets a link without ending its session on the other server. Revoke it in the other server's Settings → Sharing & access."
+          ? m(
+              msg(
+                "That server runs {product}, which forgets a link without ending its session on the other server. Revoke it in the other server's Settings → Sharing & access.",
+                { product: "T3 Code" },
+              ),
+            )
           : null,
       };
     }
@@ -105,9 +112,10 @@ export const pairLinkOps: PairLinkOps = {
       return {
         ok: outcome.ok,
         steps: outcome.steps.map((step) => ({
-          title: peeringStepTitle(step.step, localSide, remoteSide),
+          title: peeringStepTitle(step.step, localSide, remoteSide, m),
           status: step.status,
           detail: step.detail,
+          issuesCredential: step.step === "issue-local" || step.step === "issue-remote",
         })),
       };
     }
@@ -128,9 +136,10 @@ export const pairLinkOps: PairLinkOps = {
     return {
       ok: outcome.ok,
       steps: outcome.steps.map((step) => ({
-        title: pollPeeringStepTitle(step.step, poller, storer),
+        title: pollPeeringStepTitle(step.step, poller, storer, m),
         status: step.status,
         detail: step.detail,
+        issuesCredential: step.step === "issue-store",
       })),
     };
   },

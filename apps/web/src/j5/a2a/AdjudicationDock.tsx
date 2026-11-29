@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/markdownPipeline";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
@@ -45,9 +46,20 @@ import { scopedInboxItemKey } from "@t3tools/contracts/j5";
 import { notifyHumanInboxChanged } from "./humanInboxRefresh";
 
 const urgencyBadge = {
-  blocking: { label: "Blocking", variant: "destructive" },
-  soon: { label: "Soon", variant: "warning" },
-  fyi: { label: "FYI", variant: "secondary" },
+  blocking: {
+    label: msg("Blocking", { $context: "urgency badge on an ask: the agent cannot go on" }),
+    variant: "destructive",
+  },
+  soon: {
+    label: msg("Soon", { $context: "urgency badge on an ask: an answer is wanted soon" }),
+    variant: "warning",
+  },
+  fyi: {
+    label: msg("FYI", {
+      $context: "urgency badge on an ask that needs no answer, short for 'for your information'",
+    }),
+    variant: "secondary",
+  },
 } as const;
 
 /**
@@ -61,6 +73,8 @@ export function AdjudicationDock(props: {
   readonly threadId: ThreadId | null | undefined;
 }) {
   const { environmentId, threadId } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const captain = commandsACrew(
     useCrewMembership(
       environmentId === undefined || threadId == null
@@ -121,7 +135,7 @@ export function AdjudicationDock(props: {
   const pending = sends.isPending(answerKey);
   const error = sends.errorOf(answerKey);
   const urgency = urgencyBadge[shown.urgency];
-  const openFor = formatElapsedDurationLabel(shown.openedAt);
+  const openFor = formatElapsedDurationLabel(shown.openedAt, undefined, messages);
   const threadRef = threadId == null ? undefined : scopeThreadRef(environmentId, threadId);
 
   const readiness = attachments.ready(answerKey, environmentId, intake.preparing);
@@ -173,7 +187,7 @@ export function AdjudicationDock(props: {
       } else {
         sends.setError(
           answerKey,
-          cause instanceof Error ? cause.message : "Could not deliver the answer.",
+          cause instanceof Error ? cause.message : gt("Could not deliver the answer."),
         );
       }
     }
@@ -201,10 +215,18 @@ export function AdjudicationDock(props: {
         >
           {dragActive && fileInput !== null ? <AnswerDropOverlay /> : null}
           <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
-            <span>Question for you</span>
-            {openFor ? <span>· open {openFor}</span> : null}
+            <span>
+              <T>Question for you</T>
+            </span>
+            {openFor ? (
+              <span>
+                <T context="how long the ask has been open; the value is like '5m'">
+                  · open <Var>{openFor}</Var>
+                </T>
+              </span>
+            ) : null}
             <Badge variant={urgency.variant}>
-              <span className="uppercase tracking-wide">{urgency.label}</span>
+              <span className="uppercase tracking-wide">{messages(urgency.label)}</span>
             </Badge>
           </div>
           <h3 className="text-sm font-semibold leading-snug text-foreground">{shown.intent}</h3>
@@ -218,7 +240,9 @@ export function AdjudicationDock(props: {
             )}
             {shown.followUps?.map((followUp) => (
               <div className="flex flex-col gap-1" key={followUp.messageId}>
-                <p className="text-xs font-medium text-muted-foreground">Follow-up</p>
+                <p className="text-xs font-medium text-muted-foreground">
+                  <T context="heading over an agent's follow-up message on its ask">Follow-up</T>
+                </p>
                 {questionText(followUp.message)}
               </div>
             ))}
@@ -238,11 +262,11 @@ export function AdjudicationDock(props: {
               type="button"
               variant="ghost"
             >
-              {expanded.has(shown.exchangeId) ? "Show less" : "Show full question"}
+              {expanded.has(shown.exchangeId) ? gt("Show less") : gt("Show full question")}
             </Button>
           ) : null}
           <InboxReplyEditor
-            ariaLabel={`Answer ${shown.intent}`}
+            ariaLabel={gt("Answer {intent}", { intent: shown.intent })}
             draftKey={answerKey}
             editorRef={editorRef}
             environmentId={environmentId}
@@ -251,7 +275,7 @@ export function AdjudicationDock(props: {
             onSubmit={() => {
               if (sendable && !pending) void answer();
             }}
-            placeholder="Type the answer exactly as it should be delivered"
+            placeholder={gt("Type the answer exactly as it should be delivered")}
             readOnly={!isOpen}
             value={words}
           />
@@ -291,11 +315,13 @@ export function AdjudicationDock(props: {
                 title={waitingOn ?? undefined}
                 type="button"
               >
-                {pending ? "Delivering…" : "Answer"}
+                {pending
+                  ? gt("Delivering…")
+                  : gt("Answer", { $context: "verb, button that sends the answer to an ask" })}
               </Button>
             ) : (
               <p className="text-sm text-muted-foreground" data-j5-adjudication="closed">
-                Already answered
+                <T>Already answered</T>
               </p>
             )}
           </div>
@@ -307,7 +333,9 @@ export function AdjudicationDock(props: {
               variant="outline"
             >
               <span className="shrink-0">
-                {others.length} more {others.length === 1 ? "question" : "questions"}
+                {gt("{count, plural, one {{count} more question} other {{count} more questions}}", {
+                  count: others.length,
+                })}
               </span>
               <span className="min-w-0 flex-1 truncate text-start text-muted-foreground">
                 · {nextAsk.intent}

@@ -2,7 +2,7 @@
 export const FIND_BAR_COMMAND_CHANNEL = "j5:find-bar-command";
 /** The main process to the find bar page: put the query in the field, focus it and select it. */
 export const FIND_BAR_FOCUS_CHANNEL = "j5:find-bar-focus";
-/** The main process to the find bar page: the match count, or null to clear it. */
+/** The main process to the find bar page: the match count's text, empty to clear it. */
 export const FIND_BAR_MATCHES_CHANNEL = "j5:find-bar-matches";
 
 export type FindBarCommand =

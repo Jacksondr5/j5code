@@ -1,15 +1,17 @@
 import { Link } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
 
 export function AgentSetupLinks() {
+  const gt = useGT();
   return (
-    <nav aria-label="Agent Setup sections" className="flex gap-4 px-3 text-sm sm:px-4">
+    <nav aria-label={gt("Agent Setup sections")} className="flex gap-4 px-3 text-sm sm:px-4">
       <Link
         className="text-muted-foreground hover:text-foreground"
         to="/settings/personas"
         search={(search) => search}
         hash="personas"
       >
-        Personas
+        <T>Personas</T>
       </Link>
       <Link
         className="text-muted-foreground hover:text-foreground"
@@ -17,7 +19,7 @@ export function AgentSetupLinks() {
         search={(search) => search}
         hash="crews"
       >
-        Crews
+        <T>Crews</T>
       </Link>
       <Link
         className="text-muted-foreground hover:text-foreground"
@@ -25,7 +27,7 @@ export function AgentSetupLinks() {
         search={(search) => search}
         hash="playbooks"
       >
-        Playbooks
+        <T>Playbooks</T>
       </Link>
     </nav>
   );

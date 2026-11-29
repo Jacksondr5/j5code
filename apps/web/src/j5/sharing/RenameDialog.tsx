@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { isPersonName } from "@t3tools/contracts/j5";
+import { T, useGT } from "gt-react";
 import { useState } from "react";
 
 import { Button } from "../../components/ui/button";
@@ -14,6 +15,7 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
+import { m } from "../../i18n/messages";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { refreshSharing, refusalMessage, sharingManage } from "./sharingManage";
@@ -36,6 +38,7 @@ export function RenameDialog({
   };
   readonly onClose: () => void;
 }) {
+  const gt = useGT();
   const canRenameAnyone = useAtomValue(sharingManage.renamePerson.permissionAtom(environmentId));
   const canRenameSelf = useAtomValue(sharingManage.renameSelf.permissionAtom(environmentId));
   const renamePerson = useAtomCommand(sharingManage.renamePerson, { reportFailure: false });
@@ -48,7 +51,7 @@ export function RenameDialog({
   const save = async () => {
     const displayName = name.trim();
     if (!isPersonName(displayName)) {
-      setError(NAME_NOT_USABLE);
+      setError(m(NAME_NOT_USABLE));
       return;
     }
     setBusy(true);
@@ -82,17 +85,25 @@ export function RenameDialog({
         >
           <DialogHeader>
             <DialogTitle>
-              {person.you ? "Change your name" : `Rename ${person.name ?? "this person"}`}
+              {person.you
+                ? gt("Change your name")
+                : person.name === null
+                  ? gt("Rename this person")
+                  : gt("Rename {name}", { name: person.name })}
             </DialogTitle>
             <DialogDescription>
               {person.you
-                ? "What people and agents on this server call you. Your earlier messages keep the name you had."
-                : "What people and agents on this server call them. Their earlier messages keep the name they had."}
+                ? gt(
+                    "What people and agents on this server call you. Your earlier messages keep the name you had.",
+                  )
+                : gt(
+                    "What people and agents on this server call them. Their earlier messages keep the name they had.",
+                  )}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <Input
-              aria-label="Name"
+              aria-label={gt("Name", { $context: "a person's name" })}
               autoFocus
               value={name}
               onChange={(event) => setName(event.target.value)}
@@ -103,13 +114,13 @@ export function RenameDialog({
           </DialogPanel>
           <DialogFooter variant="bare">
             <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-              Cancel
+              <T>Cancel</T>
             </Button>
             <Button
               type="submit"
               disabled={busy || !canRename || name.trim() === "" || name.trim() === person.name}
             >
-              {busy ? "Renaming…" : "Rename"}
+              {busy ? gt("Renaming…") : gt("Rename", { $context: "verb, saves the new name" })}
             </Button>
           </DialogFooter>
         </form>

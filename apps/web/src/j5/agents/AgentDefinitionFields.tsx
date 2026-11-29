@@ -12,6 +12,7 @@ import {
   agentPersonaEntryDriver,
 } from "@t3tools/client-runtime/j5/agent-personas";
 import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 
 import { Button } from "../../components/ui/button";
@@ -53,11 +54,14 @@ export function AgentRoutePolicyFields(props: {
   onChange: (next: AgentRoutePolicyValue) => void;
 }) {
   const { value, disabled } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId));
-  const choices = agentPersonaModelChoices(providers ?? [], [
-    ...(props.retainRoute ?? []),
-    ...value.modelRoute,
-  ]);
+  const choices = agentPersonaModelChoices(
+    providers ?? [],
+    [...(props.retainRoute ?? []), ...value.modelRoute],
+    messages,
+  );
   const modelGroups = agentPersonaModelGroups(choices);
   const catalog = useEnvironmentQuery(
     agentPersonaEnvironment.catalog({ environmentId: props.environmentId, input: {} }),
@@ -68,11 +72,17 @@ export function AgentRoutePolicyFields(props: {
     value.modelRoute,
     value.access,
     providers ?? [],
+    messages,
   );
+  const accessLabel = AGENT_PERSONA_POLICY_OPTIONS.find(
+    (item) => item.value === value.access,
+  )?.label;
   return (
     <>
       <div className="grid gap-1.5 text-sm">
-        <span>Access level</span>
+        <span>
+          <T>Access level</T>
+        </span>
         <Select
           value={value.access}
           disabled={disabled}
@@ -81,15 +91,15 @@ export function AgentRoutePolicyFields(props: {
             if (policy) props.onChange({ ...value, access: policy.value });
           }}
         >
-          <SelectTrigger aria-label="Access level">
+          <SelectTrigger aria-label={gt("Access level")}>
             <SelectValue>
-              {AGENT_PERSONA_POLICY_OPTIONS.find((item) => item.value === value.access)?.label}
+              {accessLabel === undefined ? undefined : messages(accessLabel)}
             </SelectValue>
           </SelectTrigger>
           <SelectPopup>
             {AGENT_PERSONA_POLICY_OPTIONS.map((option) => (
               <SelectItem key={option.value} value={option.value}>
-                {option.label}
+                {messages(option.label)}
               </SelectItem>
             ))}
           </SelectPopup>
@@ -99,7 +109,11 @@ export function AgentRoutePolicyFields(props: {
         )}
       </div>
       {value.modelRoute.map((target, index) => {
-        const label = `Model ${index + 1}`;
+        const number = index + 1;
+        const label = gt("Model {number}", {
+          number,
+          $context: "a persona's numbered model entry",
+        });
         const effort = agentPersonaEntryReasoning(target);
         const driver = agentPersonaEntryDriver(target, providers ?? []);
         const unsupported = drivers && driver && !drivers.includes(driver);
@@ -127,25 +141,25 @@ export function AgentRoutePolicyFields(props: {
                   type="button"
                   variant="ghost"
                   disabled={disabled || index === 0}
-                  aria-label={`Move ${label} up`}
+                  aria-label={gt("Move Model {number} up", { number })}
                   onClick={() => moveEntry(-1)}
                 >
-                  Up
+                  <T context="button, moves a model entry up the list">Up</T>
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
                   disabled={disabled || index === value.modelRoute.length - 1}
-                  aria-label={`Move ${label} down`}
+                  aria-label={gt("Move Model {number} down", { number })}
                   onClick={() => moveEntry(1)}
                 >
-                  Down
+                  <T context="button, moves a model entry down the list">Down</T>
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
                   disabled={disabled || value.modelRoute.length === 1}
-                  aria-label={`Remove ${label}`}
+                  aria-label={gt("Remove Model {number}", { number })}
                   onClick={() =>
                     props.onChange({
                       ...value,
@@ -153,13 +167,15 @@ export function AgentRoutePolicyFields(props: {
                     })
                   }
                 >
-                  Remove
+                  <T context="verb, removes a model entry">Remove</T>
                 </Button>
               </div>
             </div>
             {unsupported ? (
               <span className="text-xs text-muted-foreground">
-                This provider cannot enforce {value.access}.
+                <T>
+                  This provider cannot enforce <Var>{value.access}</Var>.
+                </T>
               </span>
             ) : null}
             <div className="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-2">
@@ -176,7 +192,9 @@ export function AgentRoutePolicyFields(props: {
                 </MenuTrigger>
                 <MenuPopup align="start">
                   {modelGroups.length === 0 ? (
-                    <MenuItem disabled>No signed-in providers available</MenuItem>
+                    <MenuItem disabled>
+                      <T>No signed-in providers available</T>
+                    </MenuItem>
                   ) : null}
                   {modelGroups.map((harness) => (
                     <MenuSub key={harness.driver}>
@@ -227,8 +245,13 @@ export function AgentRoutePolicyFields(props: {
                     );
                 }}
               >
-                <SelectTrigger className="min-w-0 w-full" aria-label={`${label} reasoning`}>
-                  <SelectValue>{effort ?? "Default"}</SelectValue>
+                <SelectTrigger
+                  className="min-w-0 w-full"
+                  aria-label={gt("Model {number} reasoning", { number })}
+                >
+                  <SelectValue>
+                    {effort ?? gt("Default", { $context: "reasoning effort, the model's default" })}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
                   {selected?.efforts.map((effort) => (
@@ -252,16 +275,18 @@ export function AgentRoutePolicyFields(props: {
             props.onChange({ ...value, modelRoute: [...value.modelRoute, choice.target] });
         }}
       >
-        Add model
+        <T>Add model</T>
       </Button>
       <p className="text-xs text-muted-foreground">
-        Model availability and access level support are checked for each launch.
+        <T>Model availability and access level support are checked for each launch.</T>
       </p>
       <label className="flex items-start justify-between gap-3 text-sm">
         <span className="grid gap-0.5">
-          <span>Independent reviewer</span>
+          <span>
+            <T>Independent reviewer</T>
+          </span>
           <span className="text-xs text-muted-foreground">
-            Prefers a model that didn't write the work it reviews. Never blocks a launch.
+            <T>Prefers a model that didn't write the work it reviews. Never blocks a launch.</T>
           </span>
         </span>
         <Switch

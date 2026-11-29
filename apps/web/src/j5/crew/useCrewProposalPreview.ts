@@ -1,6 +1,8 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { CrewProposalPreviewResponse, CrewProposalSeat } from "@t3tools/contracts/j5";
+import { msg, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useState } from "react";
+import { m } from "~/i18n/messages";
 
 import {
   crewPreviewIsComplete,
@@ -27,6 +29,7 @@ export function useCrewProposalPreview(
   busy: boolean,
   enabled = true,
 ) {
+  const gt = useGT();
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<PreviewState | null>(null);
   const proposalKey = JSON.stringify([environmentId, proposalId]);
@@ -62,7 +65,9 @@ export function useCrewProposalPreview(
             : previous?.proposalKey === proposalKey
               ? previous.workspaceOptions
               : undefined,
-          error: complete ? null : "Runtime preview is incomplete. Refresh it before approving.",
+          error: complete
+            ? null
+            : m(msg("Runtime preview is incomplete. Refresh it before approving.")),
         }));
       },
       (cause: unknown) => {
@@ -75,7 +80,8 @@ export function useCrewProposalPreview(
           data: null,
           workspaceOptions:
             previous?.proposalKey === proposalKey ? previous.workspaceOptions : undefined,
-          error: cause instanceof Error ? cause.message : "Could not load the runtime preview.",
+          error:
+            cause instanceof Error ? cause.message : m(msg("Could not load the runtime preview.")),
         }));
       },
     );
@@ -97,7 +103,7 @@ export function useCrewProposalPreview(
     error: !enabled
       ? null
       : environmentId === null
-        ? "Connect to the crew's environment to preview its runtime."
+        ? gt("Connect to the crew's environment to preview its runtime.")
         : (active?.error ?? null),
     loading:
       environmentId !== null &&

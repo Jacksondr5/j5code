@@ -1,4 +1,5 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { XIcon } from "lucide-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -8,6 +9,7 @@ import type {
   CrewWorkspaceOptions,
 } from "@t3tools/contracts/j5";
 import { useEffect, useEffectEvent, useState, type RefObject } from "react";
+import { m } from "~/i18n/messages";
 
 import { Button } from "../../components/ui/button";
 import {
@@ -44,6 +46,8 @@ export function CrewProposalMemberDialog(props: {
   onClose: () => void;
   onSave: (value: CrewSeatDraft) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const [value, setValue] = useState(props.row.value);
   const [personaInstructions, setPersonaInstructions] = useState<string | null>(null);
   const [seed, setSeed] = useState<Parameters<typeof crewMemberInstructions>[2]>(null);
@@ -65,7 +69,9 @@ export function CrewProposalMemberDialog(props: {
         if (!current) return;
         if (result._tag === "Failure") {
           const cause = squashAtomCommandFailure(result);
-          setPersonaError(cause instanceof Error ? cause.message : "Could not load persona.");
+          setPersonaError(
+            cause instanceof Error ? cause.message : m(msg("Could not load persona.")),
+          );
           return;
         }
         const instructions = result.value.definition.instructions;
@@ -78,7 +84,9 @@ export function CrewProposalMemberDialog(props: {
       },
       (cause: unknown) => {
         if (current)
-          setPersonaError(cause instanceof Error ? cause.message : "Could not load persona.");
+          setPersonaError(
+            cause instanceof Error ? cause.message : m(msg("Could not load persona.")),
+          );
       },
     );
     return () => {
@@ -91,10 +99,10 @@ export function CrewProposalMemberDialog(props: {
     ...rest,
     ...crewMemberInstructions(value.instructions, personaInstructions, seed),
   };
-  const roster = crewProposalRoster([
-    ...props.rows.filter((row) => row.id !== props.row.id),
-    { ...props.row, value: saved },
-  ]);
+  const roster = crewProposalRoster(
+    [...props.rows.filter((row) => row.id !== props.row.id), { ...props.row, value: saved }],
+    messages,
+  );
   const error = roster.errors.get(props.row.id);
   // Runtime defaults can be repaired independently of invalid names, instructions, or workspaces.
   // Only the card's complete roster preview can authorize approval.
@@ -129,15 +137,20 @@ export function CrewProposalMemberDialog(props: {
         <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
           <div>
             <DialogPrimitive.Title className="text-base font-medium">
-              {props.row.original === null ? "Add member" : "Edit member"}
+              {props.row.original === null ? <T>Add member</T> : <T>Edit member</T>}
             </DialogPrimitive.Title>
             <DialogPrimitive.Description className="mt-1 text-xs text-muted-foreground">
-              {props.row.original === null
-                ? "Define a new member for the proposed Crew."
-                : "Update this member in the proposed Crew."}
+              {props.row.original === null ? (
+                <T>Define a new member for the proposed Crew.</T>
+              ) : (
+                <T>Update this member in the proposed Crew.</T>
+              )}
             </DialogPrimitive.Description>
           </div>
-          <DialogClose aria-label="Close" render={<Button size="icon-xs" variant="ghost" />}>
+          <DialogClose
+            aria-label={gt("Close", { $context: "verb, closes the crew member dialog" })}
+            render={<Button size="icon-xs" variant="ghost" />}
+          >
             <XIcon />
           </DialogClose>
         </div>
@@ -176,12 +189,12 @@ export function CrewProposalMemberDialog(props: {
               disabled={props.disabled}
               onClick={() => setValue((draft) => ({ ...draft, instructions: personaInstructions }))}
             >
-              Reset to persona text
+              <T>Reset to persona text</T>
             </Button>
           ) : null}
           {loadingPersona && !personaError ? (
             <p className="mt-3 text-xs text-muted-foreground" role="status">
-              Loading persona instructions…
+              <T>Loading persona instructions…</T>
             </p>
           ) : null}
           {personaError ? (
@@ -196,7 +209,7 @@ export function CrewProposalMemberDialog(props: {
                   setPersonaError(null);
                 }}
               >
-                Retry persona
+                <T>Retry persona</T>
               </Button>
             </div>
           ) : null}
@@ -213,10 +226,10 @@ export function CrewProposalMemberDialog(props: {
         </DialogPanel>
         <DialogFooter>
           <p className="mr-auto text-xs text-muted-foreground">
-            Changes apply to the proposal. Nobody starts yet.
+            <T>Changes apply to the proposal. Nobody starts yet.</T>
           </p>
           <Button size="lg" variant="outline" onClick={props.onClose}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           <button
             type="button"
@@ -224,7 +237,7 @@ export function CrewProposalMemberDialog(props: {
             disabled={blocked || error !== undefined || runtime === undefined}
             onClick={() => props.onSave(saved)}
           >
-            {props.row.original === null ? "Add member" : "Save changes"}
+            {props.row.original === null ? <T>Add member</T> : <T>Save changes</T>}
           </button>
         </DialogFooter>
       </DialogPopup>

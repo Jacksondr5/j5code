@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/j5/agent-personas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { Button } from "../../components/ui/button";
@@ -28,9 +29,9 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { AgentRoutePolicyFields } from "./AgentDefinitionFields";
 import { agentPersonaEnvironment } from "./agentPersonaAtoms";
 
-const INSTRUCTIONS_PLACEHOLDER = `# Who this persona is
-
-Describe its identity, what it looks for, and how it works.`;
+const INSTRUCTIONS_PLACEHOLDER = msg(
+  "# Who this persona is\n\nDescribe its identity, what it looks for, and how it works.",
+);
 
 /** Author a personal persona; it is stored as an imported definition of this environment. */
 export function AgentCreateDialog(props: {
@@ -40,6 +41,8 @@ export function AgentCreateDialog(props: {
   onClose: () => void;
   onCreated: (displayName: string) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId));
   const catalog = useEnvironmentQuery(
     agentPersonaEnvironment.catalog({ environmentId: props.environmentId, input: {} }),
@@ -75,7 +78,7 @@ export function AgentCreateDialog(props: {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const modelRoute = draft.modelRoute ?? defaultRoute;
-  const idError = agentPersonaIdError(draft.id);
+  const idError = agentPersonaIdError(draft.id, messages);
   const create = useAtomCommand(agentPersonaEnvironment.createAgentPersona, {
     reportFailure: false,
   });
@@ -126,15 +129,19 @@ export function AgentCreateDialog(props: {
           }}
         >
           <DialogHeader>
-            <DialogTitle>{props.initial ? "Duplicate persona" : "Create persona"}</DialogTitle>
+            <DialogTitle>
+              {props.initial ? gt("Duplicate persona") : gt("Create persona")}
+            </DialogTitle>
             <DialogDescription>
-              A personal persona for this environment. It joins the library like an import, so you
-              can edit, switch off, or remove it later.
+              <T>
+                A personal persona for this environment. It joins the library like an import, so you
+                can edit, switch off, or remove it later.
+              </T>
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <label className="grid gap-1.5 text-sm">
-              Name
+              <T context="a persona's display name">Name</T>
               <Input
                 value={draft.displayName}
                 required
@@ -149,7 +156,7 @@ export function AgentCreateDialog(props: {
               />
             </label>
             <label className="grid gap-1.5 text-sm">
-              ID
+              <T context="a persona's identifier">ID</T>
               <Input
                 value={draft.id}
                 required
@@ -162,39 +169,44 @@ export function AgentCreateDialog(props: {
               <span className="text-xs text-muted-foreground">
                 {draft.id !== "" && idError !== null
                   ? idError
-                  : "Stable identifier used in @persona: mentions. Lowercase letters, digits, hyphens."}
+                  : gt(
+                      "Stable identifier used in {mention} mentions. Lowercase letters, digits, hyphens.",
+                      { mention: "@persona:" },
+                    )}
               </span>
             </label>
             <label className="grid gap-1.5 text-sm">
-              Description
+              <T context="a persona's description">Description</T>
               <Textarea
                 value={draft.description}
                 required
                 disabled={saving}
-                placeholder="One sentence on what this persona is for."
+                placeholder={gt("One sentence on what this persona is for.")}
                 onChange={(event) => setDraft({ ...draft, description: event.target.value })}
               />
             </label>
             <label className="grid gap-1.5 text-sm">
-              Instructions
+              <T context="a persona's instructions">Instructions</T>
               <div className="font-mono">
                 <Textarea
                   value={draft.instructions}
                   required
                   disabled={saving}
                   className="min-h-40"
-                  placeholder={INSTRUCTIONS_PLACEHOLDER}
+                  placeholder={messages(INSTRUCTIONS_PLACEHOLDER)}
                   onChange={(event) => setDraft({ ...draft, instructions: event.target.value })}
                 />
               </div>
               <span className="text-xs text-muted-foreground">
-                Markdown. Instructions describe behavior; the access level below is what is
-                enforced.
+                <T>
+                  Markdown. Instructions describe behavior; the access level below is what is
+                  enforced.
+                </T>
               </span>
             </label>
             {modelRoute === null ? (
               <p className="text-sm text-muted-foreground">
-                Sign in to Codex or Claude on this environment to choose the agent's models.
+                <T>Sign in to Codex or Claude on this environment to choose the agent's models.</T>
               </p>
             ) : (
               <AgentRoutePolicyFields
@@ -222,10 +234,10 @@ export function AgentCreateDialog(props: {
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={props.onClose}>
-              Cancel
+              <T>Cancel</T>
             </Button>
             <Button type="submit" disabled={!ready}>
-              {saving ? "Creating…" : "Create persona"}
+              {saving ? gt("Creating…") : gt("Create persona")}
             </Button>
           </DialogFooter>
         </form>

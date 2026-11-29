@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/j5/playbooks";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { CommandId, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { useRef, useState } from "react";
 import { Button } from "../../components/ui/button";
 import {
@@ -36,6 +37,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { environmentThreadShells, threadEnvironment } from "../../state/threads";
 import { waitForAtomValue } from "../../state/waitForAtomValue";
+import { m } from "../../i18n/messages";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { agentPersonaEnvironment } from "../agents/agentPersonaAtoms";
 import { openPlaybookDraft } from "./openPlaybookDraft";
@@ -65,6 +67,7 @@ export function PlaybookConversationDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const gt = useGT();
   const openThread = useNewThreadHandler();
   const providersByEnvironment = useEnvironmentProviders();
   const readCatalog = useAtomQueryRunner(agentPersonaEnvironment.catalog, {
@@ -92,14 +95,15 @@ export function PlaybookConversationDialog({
         ) {
           toastManager.add({
             type: "info",
-            title: "Draft preserved",
-            description: "Finish or clear your existing draft, then choose the playbook again.",
+            title: gt("Draft preserved"),
+            description: gt("Finish or clear your existing draft, then choose the playbook again."),
           });
         }
       } else {
         if (launch.current?.key !== workspace.key) {
           const modelSelection = await ensurePlaybookAuthor({
             providers: providersByEnvironment.get(environmentId) ?? [],
+            resolve: m,
             readCatalog: async () => {
               const result = await readCatalog({ environmentId, input: {} });
               if (result._tag === "Failure") throw squashAtomCommandFailure(result);
@@ -142,7 +146,7 @@ export function PlaybookConversationDialog({
           timeoutMs: 5_000,
         });
         if (!visible)
-          throw new Error("The authoring thread hasn't synced yet. Try again to reopen it.");
+          throw new Error(gt("The authoring thread hasn't synced yet. Try again to reopen it."));
         await navigate({
           to: "/$environmentId/$threadId",
           params: buildThreadRouteParams(threadRef),
@@ -155,7 +159,7 @@ export function PlaybookConversationDialog({
       await openConversation();
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not open the conversation.");
+      setError(cause instanceof Error ? cause.message : gt("Could not open the conversation."));
     }
     setBusy(false);
   }
@@ -168,11 +172,13 @@ export function PlaybookConversationDialog({
     >
       <DialogPopup>
         <DialogHeader>
-          <DialogTitle>{name === null ? "Create playbook" : "Prepare chat"}</DialogTitle>
+          <DialogTitle>{name === null ? gt("Create playbook") : gt("Prepare chat")}</DialogTitle>
           <DialogDescription>
             {name === null
-              ? "Choose a project for the conversation. New playbooks are saved to the environment library."
-              : "Choose the project to run the playbook in."}
+              ? gt(
+                  "Choose a project for the conversation. New playbooks are saved to the environment library.",
+                )
+              : gt("Choose the project to run the playbook in.")}
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
@@ -185,7 +191,7 @@ export function PlaybookConversationDialog({
                 if (value) setSelected(value);
               }}
             >
-              <SelectTrigger aria-label="Conversation project">
+              <SelectTrigger aria-label={gt("Conversation project")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectPopup>
@@ -198,7 +204,7 @@ export function PlaybookConversationDialog({
             </Select>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Add a project to open a conversation. You can import playbooks without one.
+              <T>Add a project to open a conversation. You can import playbooks without one.</T>
             </p>
           )}
           {error ? (
@@ -209,10 +215,10 @@ export function PlaybookConversationDialog({
         </DialogPanel>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           <Button disabled={busy || !workspace} onClick={() => void submit()}>
-            {name === null ? "Open Playbook Author" : "Prepare chat"}
+            {name === null ? gt("Open Playbook Author") : gt("Prepare chat")}
           </Button>
         </DialogFooter>
       </DialogPopup>

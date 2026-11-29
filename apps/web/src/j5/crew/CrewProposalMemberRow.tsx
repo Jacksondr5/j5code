@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { CrewProposalSeatRuntime, CrewSeatWorkspace } from "@t3tools/contracts/j5";
+import { T, useGT, useMessages } from "gt-react";
 import { PencilIcon, Trash2Icon } from "lucide-react";
 import { type ReactNode } from "react";
 
@@ -10,6 +11,7 @@ import { Button } from "../../components/ui/button";
 import { serverEnvironment } from "../../state/server";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { CUSTOM_AGENT, crewProposalRowChange, type CrewProposalRow } from "./crewProposalDraft";
+import { seatAccessLabel } from "./crewSeatRuntime";
 import {
   crewSeatStopsForApprovals,
   describeCrewSeatWorkspace,
@@ -18,7 +20,8 @@ import {
 /** Where the member works; a new worktree's line carries the commit it starts from, in full on hover. */
 function MemberWorkspace(props: { workspace: CrewSeatWorkspace }) {
   const { workspace } = props;
-  const line = describeCrewSeatWorkspace(workspace);
+  const messages = useMessages();
+  const line = describeCrewSeatWorkspace(workspace, messages);
   const className = "mt-1 break-words text-xs text-muted-foreground";
   if (workspace.type !== "worktree" || workspace.baseCommit === undefined)
     return <p className={className}>{line}</p>;
@@ -78,6 +81,8 @@ export function CrewProposalMemberRow(props: {
   readonly onRemove: () => void;
 }) {
   const { row, runtime } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const change = crewProposalRowChange(row);
   const seat = {
     agentId: row.value.agentId === CUSTOM_AGENT ? null : row.value.agentId,
@@ -95,27 +100,37 @@ export function CrewProposalMemberRow(props: {
           <h3 className="break-words text-sm font-medium">
             {row.value.seat
               ? row.value.seat[0]!.toUpperCase() + row.value.seat.slice(1)
-              : "New member"}
+              : gt("New member")}
           </h3>
           <span className="text-xs text-muted-foreground">
             {runtime
-              ? [runtime.model.replace(/^Claude\s+/u, ""), runtime.reasoning, runtime.access].join(
-                  " · ",
-                )
+              ? [
+                  runtime.model.replace(/^Claude\s+/u, ""),
+                  runtime.reasoning,
+                  seatAccessLabel(runtime, messages),
+                ].join(" · ")
               : props.runtimeLoading
-                ? "Resolving runtime…"
-                : "Runtime unavailable"}
+                ? gt("Resolving runtime…")
+                : gt("Runtime unavailable")}
           </span>
-          {change ? <span className="text-xs text-muted-foreground">{change}</span> : null}
+          {change ? (
+            <span className="text-xs text-muted-foreground">
+              {change === "Added"
+                ? gt("Added", { $context: "status of a crew member row added on the card" })
+                : gt("Edited", { $context: "status of a crew member row edited on the card" })}
+            </span>
+          ) : null}
         </div>
         <p className="mt-0.5 line-clamp-2 break-words text-xs text-muted-foreground">
-          {row.original?.reason ?? "Added by the user"}
+          {row.original?.reason ?? gt("Added by the user")}
         </p>
         {runtime?.workspace && runtime.workspace.type !== "shared" ? (
           <MemberWorkspace workspace={runtime.workspace} />
         ) : null}
         {crewSeatStopsForApprovals(seat, runtime) ? (
-          <p className="mt-1 text-xs text-warning">Asks for approvals</p>
+          <p className="mt-1 text-xs text-warning">
+            <T>Asks for approvals</T>
+          </p>
         ) : null}
         {props.children}
         {props.error ? (
@@ -126,7 +141,7 @@ export function CrewProposalMemberRow(props: {
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <Button
-          aria-label={`Edit seat ${row.value.seat}`}
+          aria-label={gt("Edit seat {seat}", { seat: row.value.seat })}
           type="button"
           size="icon-xs"
           variant="ghost"
@@ -136,7 +151,7 @@ export function CrewProposalMemberRow(props: {
           <PencilIcon className="size-3.5" />
         </Button>
         <Button
-          aria-label={`Remove seat ${row.value.seat}`}
+          aria-label={gt("Remove seat {seat}", { seat: row.value.seat })}
           type="button"
           size="icon-xs"
           variant="ghost"

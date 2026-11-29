@@ -1,4 +1,5 @@
 import { splitRecordText } from "@t3tools/client-runtime/j5/inbox";
+import { useGT } from "gt-react";
 
 /**
  * Text J5 itself recorded, such as a blocked persona's escalation, shown beside an agent's
@@ -7,15 +8,15 @@ import { splitRecordText } from "@t3tools/client-runtime/j5/inbox";
  * such as a persona draft's definition, keeps each line's indent, and a long line wraps under it.
  */
 export function J5RecordPanel(props: { readonly text: string; readonly label?: string }) {
+  const gt = useGT();
+  const label = props.label ?? gt("Recorded by {product}", { product: "J5" });
   return (
     <section
-      aria-label={props.label ?? "Recorded by J5"}
+      aria-label={label}
       className="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm"
       data-j5-record=""
     >
-      <h3 className="text-xs font-medium text-muted-foreground">
-        {props.label ?? "Recorded by J5"}
-      </h3>
+      <h3 className="text-xs font-medium text-muted-foreground">{label}</h3>
       {splitRecordText(props.text).map((part, index) =>
         part.kind === "block" ? (
           <div

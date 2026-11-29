@@ -7,12 +7,15 @@ import {
   CircleXIcon,
   TriangleAlertIcon,
 } from "lucide-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
+import { m } from "../../i18n/messages";
 import { formatElapsedDurationLabel } from "../../timestampFormat";
+import { isJustNow } from "../elapsed";
 import { useLogicalProjects } from "../logicalProjects";
 import {
   decidedWorktreeCleanupSourcesAtom,
@@ -49,6 +52,7 @@ import {
  * the others that are decided go to the Answered shelf.
  */
 export function useWorktreeCleanupInbox() {
+  const gt = useGT();
   const openSources = useAtomValue(openWorktreeCleanupSourcesAtom);
   const decidedSources = useAtomValue(decidedWorktreeCleanupSourcesAtom);
   const open = mergeWorktreeCleanupSources(openSources);
@@ -76,7 +80,7 @@ export function useWorktreeCleanupInbox() {
       setPinned((current) => new Map(current).set(key, { ...item, ...decidedItem }));
       notifyHumanInboxChanged(item.environmentId);
     } catch (cause) {
-      const failure = answerFailure(cause);
+      const failure = answerFailure(cause, m);
       setErrors((current) => ({ ...current, [key]: failure.message }));
       if (failure.alreadyAnswered) setPinned((current) => new Map(current).set(key, null));
     }
@@ -85,7 +89,7 @@ export function useWorktreeCleanupInbox() {
     } catch {
       setErrors((current) => ({
         ...current,
-        [key]: current[key] ?? "The inbox could not be refreshed. The list may be stale.",
+        [key]: current[key] ?? gt("The inbox could not be refreshed. The list may be stale."),
       }));
     }
     setPendingKey(null);
@@ -101,7 +105,9 @@ export function useWorktreeCleanupInbox() {
   };
 }
 
-const unavailable = "This environment is unavailable, or only an Owner of this server can answer.";
+const unavailable = msg(
+  "This environment is unavailable, or only an Owner of this server can answer.",
+);
 
 function ItemHeader({
   item,
@@ -110,15 +116,21 @@ function ItemHeader({
   readonly item: ScopedWorktreeCleanup;
   readonly showEnvironment: boolean;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const projectOf = useLogicalProjects();
   const needsAttention = cleanupNeedsAttention(item.entries);
   const since = item.status === "open" ? item.filedAt : item.decidedAt;
-  const age = since === null ? "" : formatElapsedDurationLabel(since);
+  const age = since === null ? "" : formatElapsedDurationLabel(since, undefined, messages);
   return (
     <summary className="flex cursor-pointer list-none items-start gap-3 px-1 py-4 outline-hidden marker:hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4 [&::-webkit-details-marker]:hidden">
       {item.status === "open" ? (
         <Badge className="mt-0.5" variant="secondary">
-          <span className="uppercase tracking-wide">FYI</span>
+          <span className="uppercase tracking-wide">
+            <T context="badge on an Inbox item that needs no answer, short for 'for your information'">
+              FYI
+            </T>
+          </span>
         </Badge>
       ) : needsAttention ? (
         <TriangleAlertIcon aria-hidden className="mt-1 size-4 shrink-0 text-warning" />
@@ -136,8 +148,13 @@ function ItemHeader({
             <>
               <span aria-hidden>·</span>
               <span className="truncate">
-                {showEnvironment ? item.environmentLabel : ""}
-                {item.connected ? "" : showEnvironment ? " (offline)" : "offline"}
+                {showEnvironment
+                  ? item.connected
+                    ? item.environmentLabel
+                    : gt("{environment} (offline)", { environment: item.environmentLabel })
+                  : item.connected
+                    ? ""
+                    : gt("offline", { $context: "the item's environment is not connected" })}
               </span>
             </>
           ) : null}
@@ -145,13 +162,21 @@ function ItemHeader({
             <>
               <span aria-hidden>·</span>
               <span className="tabular-nums">
-                {item.status === "open" ? `open ${age}` : answeredAgeLabel(age)}
+                {item.status === "open"
+                  ? gt("open {age}", {
+                      age,
+                      $context: "how long an Inbox item has been open; age is like '5m'",
+                    })
+                  : answeredAgeLabel(
+                      { elapsed: age, justNow: since !== null && isJustNow(since) },
+                      messages,
+                    )}
               </span>
             </>
           ) : null}
         </div>
         <h2 className="mt-1 break-words text-pretty text-base font-semibold leading-snug text-foreground">
-          {cleanupTitle(item)}
+          {cleanupTitle(item, messages)}
         </h2>
       </div>
       <ChevronRightIcon
@@ -173,6 +198,7 @@ function PendingRows({
   readonly selected: ReadonlySet<string>;
   readonly onToggle: (path: string) => void;
 }) {
+  const messages = useMessages();
   const [showAll, setShowAll] = useState(false);
   const { shown, hidden } = sliceCleanupRows(orderCleanupRows(item.entries), showAll);
   return (
@@ -199,7 +225,7 @@ function PendingRows({
                       rel="noreferrer"
                       target="_blank"
                     >
-                      {pullRequestLabel(entry.pullRequestUrl)}
+                      {pullRequestLabel(entry.pullRequestUrl, messages)}
                       <ArrowUpRightIcon aria-hidden className="size-3" />
                     </a>
                   )}
@@ -209,11 +235,11 @@ function PendingRows({
                 </span>
                 <span className="mt-0.5 block text-xs text-muted-foreground">
                   <span className={entry.uncommittedFiles === 0 ? undefined : "text-foreground"}>
-                    {uncommittedFilesLabel(entry.uncommittedFiles)}
+                    {uncommittedFilesLabel(entry.uncommittedFiles, messages)}
                   </span>
                   {" · "}
                   <span className={entry.commitsAhead ? "text-foreground" : undefined}>
-                    {commitsAheadLabel(entry.commitsAhead)}
+                    {commitsAheadLabel(entry.commitsAhead, messages)}
                   </span>
                 </span>
               </span>
@@ -229,7 +255,9 @@ function PendingRows({
           type="button"
           variant="ghost-muted"
         >
-          Show {hidden} more
+          <T>
+            Show <Var>{hidden}</Var> more
+          </T>
         </Button>
       ) : null}
     </>
@@ -247,17 +275,19 @@ function OpenBody({
   readonly error: string | undefined;
   readonly onAnswer: (item: ScopedWorktreeCleanup, removePaths: ReadonlyArray<string>) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const mayAnswer = useAtomValue(
     j5Environment.answerCrewWorktreeCleanup.permissionAtom(item.environmentId),
   );
   const canAnswer = item.sourceReady && mayAnswer;
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const buttons = cleanupButtons(selected, item.entries);
+  const buttons = cleanupButtons(selected, item.entries, messages);
   const hold = !canAnswer || pending;
   return (
     <div className="border-t border-border/50 px-1 pb-5 pt-4">
       <p className="mb-2.5 text-sm text-foreground/85">
-        Removing a worktree keeps its branch and discards its uncommitted changes.
+        <T>Removing a worktree keeps its branch and discards its uncommitted changes.</T>
       </p>
       <PendingRows
         disabled={hold}
@@ -275,11 +305,11 @@ function OpenBody({
           disabled={hold}
           onClick={() => onAnswer(item, [])}
           size="sm"
-          title={canAnswer ? undefined : unavailable}
+          title={canAnswer ? undefined : messages(unavailable)}
           type="button"
           variant="outline"
         >
-          Keep all
+          <T>Keep all</T>
         </Button>
         <div className="flex gap-2">
           <Button
@@ -289,7 +319,7 @@ function OpenBody({
             type="button"
             variant="outline"
           >
-            Select all
+            <T>Select all</T>
           </Button>
           <Button
             disabled={hold || buttons.removeDisabled}
@@ -298,7 +328,7 @@ function OpenBody({
             type="button"
             variant="destructive"
           >
-            {pending ? "Removing…" : buttons.removeLabel}
+            {pending ? gt("Removing…") : buttons.removeLabel}
           </Button>
         </div>
       </div>
@@ -320,6 +350,7 @@ function ResultBody({
   readonly item: ScopedWorktreeCleanup;
   readonly error: string | undefined;
 }) {
+  const messages = useMessages();
   return (
     <div className="border-t border-border/50 px-1 pb-5 pt-4">
       {error === undefined ? null : (
@@ -327,8 +358,10 @@ function ResultBody({
           {error}
         </p>
       )}
-      <p className="mb-2.5 text-xs text-muted-foreground">{outcomeSummary(item.entries)}</p>
-      {groupCleanupOutcomes(item.entries).map((group) => (
+      <p className="mb-2.5 text-xs text-muted-foreground">
+        {outcomeSummary(item.entries, messages)}
+      </p>
+      {groupCleanupOutcomes(item.entries, messages).map((group) => (
         <div className="mb-2.5" key={group.outcome}>
           <div className="mb-0.5 flex items-center gap-1.5 text-xs font-medium">
             {groupIcon[group.outcome]}
@@ -336,7 +369,7 @@ function ResultBody({
           </div>
           <ul>
             {group.rows.map((entry) => {
-              const reason = outcomeReason(entry);
+              const reason = outcomeReason(entry, messages);
               return (
                 <li
                   className="flex min-w-0 items-start justify-between gap-3 border-t border-border/50 py-1.5 ps-5 text-sm"
@@ -382,9 +415,10 @@ export function CrewWorktreeCleanupSection({
   readonly onAnswer: (item: ScopedWorktreeCleanup, removePaths: ReadonlyArray<string>) => void;
   readonly showEnvironment: boolean;
 }) {
+  const gt = useGT();
   if (items.length === 0) return null;
   return (
-    <ol aria-label="Worktree cleanup" className="divide-y divide-border/70">
+    <ol aria-label={gt("Worktree cleanup")} className="divide-y divide-border/70">
       {items.map((item) => {
         const key = worktreeCleanupKey(item);
         return (
@@ -417,8 +451,10 @@ export function DecidedCleanupRow({
   readonly item: ScopedWorktreeCleanup;
   readonly showEnvironment: boolean;
 }) {
+  const messages = useMessages();
   const projectOf = useLogicalProjects();
-  const age = item.decidedAt === null ? "" : formatElapsedDurationLabel(item.decidedAt);
+  const age =
+    item.decidedAt === null ? "" : formatElapsedDurationLabel(item.decidedAt, undefined, messages);
   return (
     <li className="flex min-w-0 items-start gap-3 py-3">
       {cleanupNeedsAttention(item.entries) ? (
@@ -427,13 +463,20 @@ export function DecidedCleanupRow({
         <CircleCheckIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-success" />
       )}
       <div className="min-w-0 flex-1">
-        <p className="break-words text-sm font-medium text-foreground/80">{cleanupTitle(item)}</p>
+        <p className="break-words text-sm font-medium text-foreground/80">
+          {cleanupTitle(item, messages)}
+        </p>
         <p className="mt-0.5 truncate text-xs text-muted-foreground">
           J5 · {projectOf(item.environmentId, item.projectId)?.displayName ?? item.projectId}
           {showEnvironment ? ` · ${item.environmentLabel}` : ""}
-          {` · ${answeredAgeLabel(age)}`}
+          {` · ${answeredAgeLabel(
+            { elapsed: age, justNow: item.decidedAt !== null && isJustNow(item.decidedAt) },
+            messages,
+          )}`}
         </p>
-        <p className="mt-0.5 text-xs text-muted-foreground">{outcomeSummary(item.entries)}</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          {outcomeSummary(item.entries, messages)}
+        </p>
       </div>
     </li>
   );

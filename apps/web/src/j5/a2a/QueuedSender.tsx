@@ -11,6 +11,7 @@ import {
   type J5UserMessageInput,
 } from "@t3tools/client-runtime/j5/user-message";
 import type { EnvironmentId, ScheduledTaskId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { useMessages } from "gt-react";
 
 import { useQuietThreadShell } from "../../state/entities";
 import { useConnectionAccess } from "../sharing/access";
@@ -51,6 +52,7 @@ export function useJ5QueuedSenders(
   threadId: ThreadId,
   messages: ReadonlyArray<QueuedMessage | undefined>,
 ) {
+  const resolve = useMessages();
   const access = useConnectionAccess(environmentId);
   const viewerParticipantId = access?.kind === "person" ? access.personId : null;
   const identities = useParticipantIdentities(
@@ -65,6 +67,7 @@ export function useJ5QueuedSenders(
     if (message === undefined) return null;
     const presentation = resolveJ5UserMessagePresentation(classifierInput(message), {
       viewerParticipantId,
+      resolve,
     });
     const sharedAuthor = authors.get(message.id);
     const otherPerson = sharedAuthor !== undefined && !sharedAuthor.you;
@@ -85,6 +88,7 @@ export function useJ5QueuedSenders(
 
 /** The line above a queued message: its participant's name and Exchange badge or tag. */
 export function J5QueuedSenderLine({ sender }: { readonly sender: J5QueuedSender }) {
+  const resolve = useMessages();
   const j5 = sender.presentation.j5;
   const senderThreadRef = j5SenderThreadRef({
     environmentId: sender.threadRef.environmentId,
@@ -105,6 +109,7 @@ export function J5QueuedSenderLine({ sender }: { readonly sender: J5QueuedSender
           participantLabels: sender.identities.labels,
           // A linked environment's sender keeps the title it sent, as upstream's row does.
           senderThreadTitle: senderThread?.title || sender.message.linkedSender?.title,
+          resolve,
         }),
         senderThreadRef: senderThread === null ? null : senderThreadRef,
       }}

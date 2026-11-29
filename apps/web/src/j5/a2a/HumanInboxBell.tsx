@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { useMessages } from "gt-react";
 import { InboxIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { inboxBellPresentation, mergeOpenInboxCounts } from "@t3tools/client-runtime/j5/inbox";
@@ -20,6 +21,7 @@ const useCountRefresh = createVisibleRefreshHook(() => {
 });
 
 export function HumanInboxBell({ onBackdrop }: { readonly onBackdrop: boolean }) {
+  const messages = useMessages();
   const { isMobile, setOpenMobile } = useSidebar();
   // Mounts the Crew request reads and refreshes them on focus; the count reads their sources.
   useCrewRuntimeRequests();
@@ -33,7 +35,7 @@ export function HumanInboxBell({ onBackdrop }: { readonly onBackdrop: boolean })
     if (isMobile) setOpenMobile(false);
   };
 
-  const { badge, label } = inboxBellPresentation(bell);
+  const { badge, label } = inboxBellPresentation(bell, messages);
   return (
     <Link
       aria-label={label}

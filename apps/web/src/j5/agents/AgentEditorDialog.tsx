@@ -1,5 +1,6 @@
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentPersonaEditInput, EnvironmentId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { useEffect, useState } from "react";
 
 import { Button } from "../../components/ui/button";
@@ -24,6 +25,7 @@ export function AgentEditorDialog(props: {
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const gt = useGT();
   const [draft, setDraft] = useState(props.initial);
   // Instructions are not in the catalog; load them once the dialog opens.
   const [instructions, setInstructions] = useState<string | null>(null);
@@ -88,15 +90,19 @@ export function AgentEditorDialog(props: {
           }}
         >
           <DialogHeader>
-            <DialogTitle>Edit persona</DialogTitle>
+            <DialogTitle>
+              <T>Edit persona</T>
+            </DialogTitle>
             <DialogDescription>
-              Changes apply to this imported copy and future launches. The original file and
-              existing tasks stay unchanged.
+              <T>
+                Changes apply to this imported copy and future launches. The original file and
+                existing tasks stay unchanged.
+              </T>
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
             <label className="grid gap-1.5 text-sm">
-              Name
+              <T context="a persona's display name">Name</T>
               <Input
                 value={draft.displayName}
                 required
@@ -105,7 +111,7 @@ export function AgentEditorDialog(props: {
               />
             </label>
             <label className="grid gap-1.5 text-sm">
-              Description
+              <T context="a persona's description">Description</T>
               <Textarea
                 value={draft.description}
                 required
@@ -114,20 +120,22 @@ export function AgentEditorDialog(props: {
               />
             </label>
             <label className="grid gap-1.5 text-sm">
-              Instructions
+              <T context="a persona's instructions">Instructions</T>
               <div className="font-mono">
                 <Textarea
                   value={instructions ?? ""}
                   required
                   disabled={saving || instructions === null}
-                  placeholder={instructions === null ? "Loading…" : undefined}
+                  placeholder={instructions === null ? gt("Loading…") : undefined}
                   className="min-h-40"
                   onChange={(event) => setInstructions(event.target.value)}
                 />
               </div>
               <span className="text-xs text-muted-foreground">
-                Markdown. Instructions describe behavior; the access level below is what is
-                enforced.
+                <T>
+                  Markdown. Instructions describe behavior; the access level below is what is
+                  enforced.
+                </T>
               </span>
             </label>
             <AgentRoutePolicyFields
@@ -145,7 +153,7 @@ export function AgentEditorDialog(props: {
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="outline" disabled={saving} onClick={props.onClose}>
-              Cancel
+              <T>Cancel</T>
             </Button>
             <Button
               type="submit"
@@ -157,7 +165,7 @@ export function AgentEditorDialog(props: {
                 !draft.description.trim()
               }
             >
-              {saving ? "Saving…" : "Save changes"}
+              {saving ? gt("Saving…") : gt("Save changes")}
             </Button>
           </DialogFooter>
         </form>

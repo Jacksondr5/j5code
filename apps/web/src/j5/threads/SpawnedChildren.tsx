@@ -7,6 +7,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import {
   useRef,
@@ -92,6 +93,7 @@ function SpawnedChildrenRows(
     readonly spawned: ReadonlyArray<SpawnedChild>;
   },
 ) {
+  const messages = useMessages();
   const children = props.spawned;
   const threads = useThreadShells();
   const expandedSet = useSyncExternalStore(subscribeExpansion, getExpansion, getExpansion);
@@ -112,7 +114,7 @@ function SpawnedChildrenRows(
       params: buildThreadRouteParams(scopeThreadRef(child.environmentId, child.id)),
     });
   };
-  const groups = groupSpawnedChildren(rows);
+  const groups = groupSpawnedChildren(rows, messages);
   const providerEntries = new Map(
     deriveProviderInstanceEntries(
       serverConfigs.get(props.thread.environmentId)?.providers ?? [],
@@ -163,6 +165,8 @@ function SpawnedChildGroupRows(
   },
 ) {
   const { group, isOpen } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const canOperate = useAtomValue(j5Environment.stopCrew.permissionAtom(props.environmentId));
   const stoppable = canOperate ? stoppableCrew(group) : null;
   const [stopping, setStopping] = useState(false);
@@ -188,7 +192,7 @@ function SpawnedChildGroupRows(
           <span className="truncate">{group.summary}</span>
           {group.needsAttention && !isOpen ? (
             <span
-              aria-label="An agent needs a human"
+              aria-label={gt("An agent needs a human")}
               className="ms-auto size-1.5 shrink-0 rounded-full bg-warning"
             />
           ) : null}
@@ -197,7 +201,7 @@ function SpawnedChildGroupRows(
           // The person's Stop for this Crew alone: interrupts its running seats, retires nothing.
           <button
             type="button"
-            aria-label={`Stop crew ${stoppable.crewName}`}
+            aria-label={gt("Stop crew {crewName}", { crewName: stoppable.crewName })}
             disabled={stopping}
             className="shrink-0 rounded border border-border/60 px-1.5 py-px text-3xs leading-4 text-muted-foreground outline-hidden hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50"
             onClick={(event) => {
@@ -208,7 +212,7 @@ function SpawnedChildGroupRows(
                   // The server names the Crew by its id, which agents need; the person knows it by name.
                   toastManager.add({
                     type: "error",
-                    title: `Could not stop crew ${stoppable.crewName}`,
+                    title: gt("Could not stop crew {crewName}", { crewName: stoppable.crewName }),
                     description: (error instanceof Error
                       ? error.message
                       : String(error)
@@ -218,7 +222,7 @@ function SpawnedChildGroupRows(
                 .finally(() => setStopping(false));
             }}
           >
-            Stop
+            <T context="verb, button that stops a Crew's running seats in the sidebar">Stop</T>
           </button>
         ) : null}
       </div>
@@ -232,8 +236,13 @@ function SpawnedChildGroupRows(
                   key={child.threadId}
                   className="flex min-w-0 flex-col gap-0.5 px-1.5 py-1 text-xs"
                 >
-                  <span className="truncate text-foreground">{child.seat?.seat ?? "Seat"}</span>
-                  <span className="text-2xs text-muted-foreground">Unknown</span>
+                  <span className="truncate text-foreground">
+                    {child.seat?.seat ??
+                      gt("Seat", { $context: "noun, a Crew seat with no name, in the sidebar" })}
+                  </span>
+                  <span className="text-2xs text-muted-foreground">
+                    <T context="status of a Crew seat the client has no facts for">Unknown</T>
+                  </span>
                 </li>
               );
             const status = resolveThreadStatusPill({ thread });
@@ -270,15 +279,22 @@ function SpawnedChildGroupRows(
                 <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
                   {/* A replaced member's last run says nothing about it now; being replaced does. */}
                   {child.replaced !== undefined ? (
-                    <span>Replaced by {child.replaced.replacedBy}</span>
+                    <span>
+                      <T>
+                        Replaced by <Var>{child.replaced.replacedBy}</Var>
+                      </T>
+                    </span>
                   ) : status === null ? (
                     <span>
                       {child.seat === null
-                        ? "Idle"
-                        : seatQuietLabel({
-                            notStarted: child.seat.notStarted,
-                            runtime: thread.runtime,
-                          })}
+                        ? gt("Idle", { $context: "status of a Peer Agent that is not running" })
+                        : seatQuietLabel(
+                            {
+                              notStarted: child.seat.notStarted,
+                              runtime: thread.runtime,
+                            },
+                            messages,
+                          )}
                     </span>
                   ) : (
                     <>
@@ -341,6 +357,7 @@ function SpawnedChildRenameInput(props: {
   readonly onCommit: (title: string) => void;
   readonly onCancel: () => void;
 }) {
+  const gt = useGT();
   const [draft, setDraft] = useState(props.title);
   // Enter and Escape unmount the input; its blur must not commit a second time.
   const settledRef = useRef(false);
@@ -361,7 +378,7 @@ function SpawnedChildRenameInput(props: {
     <input
       autoFocus
       value={draft}
-      aria-label="Thread title"
+      aria-label={gt("Thread title")}
       onChange={(event) => setDraft(event.target.value)}
       onFocus={(event) => event.currentTarget.select()}
       onKeyDown={handleKeyDown}

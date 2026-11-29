@@ -1,5 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { isPersonName } from "@t3tools/contracts/j5";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -15,6 +16,7 @@ import {
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
 import { Radio, RadioGroup } from "../../components/ui/radio-group";
+import { m } from "../../i18n/messages";
 import { useEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -43,7 +45,9 @@ export function NameDialog({
   readonly environmentId: EnvironmentId;
   readonly kind: "claim" | "first-owner";
 }) {
-  const serverName = useEnvironment(environmentId)?.label ?? "this server";
+  const gt = useGT();
+  const messages = useMessages();
+  const serverName = useEnvironment(environmentId)?.label ?? null;
   const claimable = useEnvironmentQuery(
     kind === "claim" ? sharingManage.claimablePeople({ environmentId, input: {} }) : null,
   );
@@ -61,7 +65,7 @@ export function NameDialog({
   const save = async () => {
     const typed = name.trim();
     if (naming && !isPersonName(typed)) {
-      setError(NAME_NOT_USABLE);
+      setError(m(NAME_NOT_USABLE));
       return;
     }
     setBusy(true);
@@ -80,7 +84,9 @@ export function NameDialog({
     if (result._tag === "Failure") {
       setError(
         nameIsInUse(squashAtomCommandFailure(result))
-          ? `Someone on ${serverName} already has that name.`
+          ? serverName === null
+            ? m(msg("Someone on this server already has that name."))
+            : m(msg("Someone on {server} already has that name.", { server: serverName }))
           : refusalMessage(result),
       );
       return;
@@ -101,10 +107,18 @@ export function NameDialog({
           }}
         >
           <DialogHeader>
-            <DialogTitle>What should people and agents on {serverName} call you?</DialogTitle>
+            <DialogTitle>
+              {serverName === null ? (
+                <T>What should people and agents on this server call you?</T>
+              ) : (
+                <T>
+                  What should people and agents on <Var>{serverName}</Var> call you?
+                </T>
+              )}
+            </DialogTitle>
             {kind === "claim" ? (
               <DialogDescription>
-                This device is paired but the server does not know who it belongs to.
+                <T>This device is paired but the server does not know who it belongs to.</T>
               </DialogDescription>
             ) : null}
           </DialogHeader>
@@ -131,7 +145,7 @@ export function NameDialog({
                         <span className="min-w-0 truncate">{person.name}</span>
                         {level === null ? null : (
                           <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                            {levelLabel(level)}
+                            {levelLabel(level, messages)}
                           </span>
                         )}
                       </label>
@@ -140,8 +154,8 @@ export function NameDialog({
                   <label className="flex items-center gap-2.5 px-3 py-2">
                     <Radio value={SOMEONE_NEW} />
                     <Input
-                      aria-label="Someone new"
-                      placeholder="Someone new"
+                      aria-label={gt("Someone new")}
+                      placeholder={gt("Someone new")}
                       value={name}
                       disabled={busy}
                       maxLength={80}
@@ -157,8 +171,8 @@ export function NameDialog({
               </div>
             ) : (
               <Input
-                aria-label="Your name"
-                placeholder="Your name"
+                aria-label={gt("Your name")}
+                placeholder={gt("Your name")}
                 autoFocus
                 value={name}
                 disabled={busy}
@@ -171,14 +185,16 @@ export function NameDialog({
             )}
             {claimable.error === null ? null : (
               <p className="text-xs text-muted-foreground">
-                The people on this server could not be listed: {claimable.error}
+                <T>
+                  The people on this server could not be listed: <Var>{claimable.error}</Var>
+                </T>
               </p>
             )}
             {error === null ? null : <p className="text-xs text-destructive">{error}</p>}
           </DialogPanel>
           <DialogFooter variant="bare">
             <Button type="submit" disabled={busy || (naming && name.trim() === "")}>
-              {busy ? "Saving…" : "Continue"}
+              {busy ? gt("Saving…") : gt("Continue")}
               {busy ? null : <ArrowRightIcon className="size-3.5" />}
             </Button>
           </DialogFooter>

@@ -4,6 +4,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomValue } from "@effect/atom-react";
 import { presentAgentPersonaCatalog } from "@t3tools/client-runtime/j5/agent-personas";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon, UsersIcon } from "lucide-react";
 import { useId, useRef, useState } from "react";
 
@@ -37,7 +38,9 @@ function CaptainLabel(props: { environmentId: EnvironmentId; participantId: stri
   return (
     <Tooltip>
       <TooltipTrigger render={<span />}>
-        Captain: {labels.get(props.participantId) ?? props.participantId}
+        <T>
+          Captain: <Var>{labels.get(props.participantId) ?? props.participantId}</Var>
+        </T>
       </TooltipTrigger>
       <TooltipPopup>{props.participantId}</TooltipPopup>
     </Tooltip>
@@ -61,6 +64,8 @@ export function CrewProposalCard(props: {
   readonly onOpenCaptain?: (() => void) | undefined;
 }) {
   const { proposal } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const permitted = useAtomValue(
     j5Environment.resolveCrewProposal.permissionAtom(props.environmentId),
   );
@@ -111,10 +116,10 @@ export function CrewProposalCard(props: {
   const agents =
     catalog.data == null
       ? []
-      : presentAgentPersonaCatalog(catalog.data, providers ?? []).filter(
+      : presentAgentPersonaCatalog(catalog.data, providers ?? [], messages).filter(
           (agent) => agent.availability === "available",
         );
-  const roster = crewProposalRoster(rows);
+  const roster = crewProposalRoster(rows, messages);
   const { seats, errors } = roster;
   const preview = useCrewProposalPreview(
     props.environmentId,
@@ -144,7 +149,9 @@ export function CrewProposalCard(props: {
       {props.disclosure ? (
         <ComposerBanner.Row
           render={<button type="button" />}
-          aria-label={props.disclosure.expanded ? "Collapse Crew proposal" : "Expand Crew proposal"}
+          aria-label={
+            props.disclosure.expanded ? gt("Collapse Crew proposal") : gt("Expand Crew proposal")
+          }
           aria-expanded={props.disclosure.expanded}
           aria-controls={props.disclosure.contentId}
           onClick={props.disclosure.onToggle}
@@ -153,10 +160,14 @@ export function CrewProposalCard(props: {
           <ComposerBanner.Icon>
             <UsersIcon />
           </ComposerBanner.Icon>
-          <ComposerBanner.Content>Crew proposal</ComposerBanner.Content>
+          <ComposerBanner.Content>
+            <T>Crew proposal</T>
+          </ComposerBanner.Content>
           <ComposerBanner.Actions>
             <ComposerBanner.Count>
-              {rows.length} {rows.length === 1 ? "member" : "members"}
+              {gt("{count, plural, one {{count} member} other {{count} members}}", {
+                count: rows.length,
+              })}
             </ComposerBanner.Count>
             <ComposerBanner.ToggleIcon expanded={props.disclosure.expanded} />
           </ComposerBanner.Actions>
@@ -176,7 +187,7 @@ export function CrewProposalCard(props: {
           </div>
           {props.onOpenCaptain ? (
             <Button size="sm" variant="ghost" onClick={props.onOpenCaptain}>
-              Open Captain
+              <T>Open Captain</T>
             </Button>
           ) : null}
         </div>
@@ -184,7 +195,7 @@ export function CrewProposalCard(props: {
       <div
         id={props.disclosure?.contentId}
         role={props.disclosure ? "region" : undefined}
-        aria-label={props.disclosure ? "Crew proposal roster" : undefined}
+        aria-label={props.disclosure ? gt("Crew proposal roster") : undefined}
         hidden={props.disclosure?.expanded === false}
         className={props.disclosure ? "px-3 pb-3 pt-1" : undefined}
       >
@@ -208,13 +219,18 @@ export function CrewProposalCard(props: {
               aria-controls={briefId}
               onClick={() => setFullBrief((full) => !full)}
             >
-              {fullBrief ? "View less" : "View more"}
+              {fullBrief ? <T>View less</T> : <T>View more</T>}
             </Button>
           </div>
           {playbook === null ? null : (
             <div className="mt-2 text-xs text-muted-foreground">
               <p>
-                Follows playbook: <span className="text-foreground">{playbook.title}</span>
+                <T>
+                  Follows playbook:{" "}
+                  <span className="text-foreground">
+                    <Var>{playbook.title}</Var>
+                  </span>
+                </T>
               </p>
               {playbook.issue === null ? null : (
                 <p className="text-destructive" role="alert">
@@ -250,7 +266,9 @@ export function CrewProposalCard(props: {
                 >
                   {seat.steps?.length ? (
                     <p className="mt-1 break-words text-xs text-muted-foreground">
-                      Steps: {titles(seat.steps)}
+                      <T>
+                        Steps: <Var>{titles(seat.steps)}</Var>
+                      </T>
                     </p>
                   ) : null}
                   {(runtime !== undefined
@@ -260,7 +278,12 @@ export function CrewProposalCard(props: {
                       : []
                   ).map((swap) => (
                     <p key={swap.stepId} className="mt-1 break-words text-xs text-warning">
-                      {stepTitle(playbook, swap.stepId)} {describePersonaSwap(swap, seat.seat)}
+                      {describePersonaSwap(
+                        swap,
+                        seat.seat,
+                        messages,
+                        stepTitle(playbook, swap.stepId),
+                      )}
                     </p>
                   ))}
                 </CrewProposalMemberRow>
@@ -271,11 +294,17 @@ export function CrewProposalCard(props: {
             <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
               {removedSeatSteps(proposal.requestedSeats, seats).map(({ seat, steps }) => (
                 <p key={seat} role="status">
-                  Removing {seat} leaves {titles(steps)} unowned.
+                  <T>
+                    Removing <Var>{seat}</Var> leaves <Var>{titles(steps)}</Var> unowned.
+                  </T>
                 </p>
               ))}
               {unowned.length ? (
-                <p className="break-words">Unowned steps, done by the Captain: {titles(unowned)}</p>
+                <p className="break-words">
+                  <T>
+                    Unowned steps, done by the Captain: <Var>{titles(unowned)}</Var>
+                  </T>
+                </p>
               ) : null}
             </div>
           )}
@@ -291,7 +320,7 @@ export function CrewProposalCard(props: {
                 variant="outline"
                 onClick={preview.refresh}
               >
-                Refresh runtime
+                <T>Refresh runtime</T>
               </Button>
             </div>
           ) : null}
@@ -299,7 +328,7 @@ export function CrewProposalCard(props: {
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <Button
             ref={addButton}
-            aria-label="Add crew member"
+            aria-label={gt("Add crew member")}
             disabled={props.busy || !canResolve}
             size="sm"
             type="button"
@@ -311,7 +340,7 @@ export function CrewProposalCard(props: {
             }}
           >
             <PlusIcon className="size-4" />
-            Add member
+            <T>Add member</T>
           </Button>
           <div className="flex items-center gap-2">
             <Button
@@ -321,7 +350,7 @@ export function CrewProposalCard(props: {
               variant="outline"
               onClick={() => props.onResolve("decline", seats)}
             >
-              Decline
+              <T>Decline</T>
             </Button>
             <button
               disabled={!canApprove}
@@ -334,11 +363,13 @@ export function CrewProposalCard(props: {
                 props.onResolve("approve", seats, approvalToken);
               }}
             >
-              {props.busy
-                ? "Working…"
-                : proposal.kind === "roster"
-                  ? "Approve Crew"
-                  : "Approve member"}
+              {props.busy ? (
+                <T>Working…</T>
+              ) : proposal.kind === "roster" ? (
+                <T>Approve Crew</T>
+              ) : (
+                <T>Approve member</T>
+              )}
             </button>
           </div>
         </div>

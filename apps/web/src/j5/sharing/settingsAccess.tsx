@@ -1,6 +1,7 @@
 import { ownerOnlySettingsNotice } from "@t3tools/client-runtime/j5/sharing";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useLocation } from "@tanstack/react-router";
+import { useMessages } from "gt-react";
 import { type ReactNode } from "react";
 
 import {
@@ -80,10 +81,13 @@ function OwnerOnlySettingsNotice() {
   });
   const linkedServer = useEnvironment(linked);
   const primary = useEnvironment(usePrimaryEnvironmentId());
-  const notice = ownerOnlySettingsNotice({
-    serverName: linkedServer?.label ?? primary?.label ?? null,
-    writesSomewhere: useWritesSomewhere(),
-  });
+  const notice = ownerOnlySettingsNotice(
+    {
+      serverName: linkedServer?.label ?? primary?.label ?? null,
+      writesSomewhere: useWritesSomewhere(),
+    },
+    useMessages(),
+  );
   return (
     <div
       className="topbar-scroll-fade scrollbar-gutter-both flex-1 overflow-y-auto"

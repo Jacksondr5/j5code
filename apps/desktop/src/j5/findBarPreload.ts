@@ -5,7 +5,6 @@ import {
   FIND_BAR_FOCUS_CHANNEL,
   FIND_BAR_MATCHES_CHANNEL,
   type FindBarCommand,
-  type FindMatches,
 } from "./findBarProtocol.ts";
 
 const send = (command: FindBarCommand) => ipcRenderer.send(FIND_BAR_COMMAND_CHANNEL, command);
@@ -36,12 +35,7 @@ window.addEventListener("DOMContentLoaded", () => {
     input.focus();
     input.select();
   });
-  ipcRenderer.on(FIND_BAR_MATCHES_CHANNEL, (_event, matches: FindMatches | null) => {
-    count.textContent =
-      matches === null
-        ? ""
-        : matches.total === 0
-          ? "No results"
-          : `${matches.active} of ${matches.total}`;
+  ipcRenderer.on(FIND_BAR_MATCHES_CHANNEL, (_event, label: string) => {
+    count.textContent = label;
   });
 });
