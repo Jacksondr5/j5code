@@ -468,6 +468,30 @@ it.effect(
         })
         .pipe(Effect.flip);
       assert.equal(allowAfter._tag, "A2AExchangeAlreadyAnsweredError");
+      // Nor does an Allow that reuses a typed answer's request id: a typed reply grants nothing.
+      const typedId = yield* file("exchange:typed", "access-above-caller");
+      yield* actions.answerHumanExchange({
+        personId: owner,
+        exchangeId: "exchange:typed",
+        message: "No.",
+        clientRequestId: "typed-1",
+      });
+      const allowAfterTyped = yield* actions
+        .allowPersonaOnce({
+          personId: owner,
+          exchangeId: "exchange:typed",
+          clientRequestId: "typed-1",
+        })
+        .pipe(Effect.flip);
+      assert.equal(allowAfterTyped._tag, "A2AExchangeAlreadyAnsweredError");
+      const typedRetry = yield* escalations
+        .grantedWaiver({
+          escalationId: typedId,
+          callerParticipantId: "agent:j5:a2a:thread:asker",
+          personaId: "reviewer",
+        })
+        .pipe(Effect.flip);
+      assert.include(typedRetry.message, "has not been allowed");
     }).pipe(Effect.provide(serviceWith(seen)));
   },
 );
