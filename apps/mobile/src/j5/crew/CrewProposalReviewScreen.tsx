@@ -35,6 +35,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useCanOperateThread } from "../sharing/guestAccess";
 import { j5Environment } from "../state";
 import { resolveCrewProposal } from "./crewProposalsClient";
+import { seatAccessLabel } from "./seatAccess";
 import { useServerConnection } from "./serverConnection";
 import { useCrewProposalPreview } from "./useCrewProposalPreview";
 
@@ -104,9 +105,11 @@ function SeatRow(props: {
       {/* The settings the approval binds: the server's resolved runtime for this exact seat. */}
       <Text className="text-sm text-foreground">
         {runtime
-          ? [runtime.model.replace(/^Claude\s+/u, ""), runtime.reasoning, runtime.access].join(
-              " · ",
-            )
+          ? [
+              runtime.model.replace(/^Claude\s+/u, ""),
+              runtime.reasoning,
+              seatAccessLabel(runtime, resolve),
+            ].join(" · ")
           : props.runtimeLoading
             ? gt("Resolving runtime…", { $context: "loading a Crew seat's model and settings" })
             : gt("Runtime unavailable", { $context: "a Crew seat's model and settings" })}
