@@ -27,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 
+import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import { AgentPersonaEscalations } from "../agents/agentPersonaEscalation.ts";
@@ -192,6 +193,8 @@ export interface CrewHostSeatLaunchInput {
     readonly name: string;
     /** The Captain's access, already within the link's level towards this machine. */
     readonly access: AgentAccess;
+    /** The link's own level towards this machine, which no seat runs above, a person's pick included. */
+    readonly linkLevel: RuntimeMode;
   };
   readonly pick: CrewSeatPick;
   readonly crew: {
@@ -1828,7 +1831,7 @@ export const layer = Layer.effect(
             threadId: captain.thread.id,
             title: captain.thread.title,
           },
-          // Nothing runs there above the link or the thread it is asked from.
+          // An agent's pick runs there within these; a person's pick within the link's own level.
           limits: {
             runtimeMode: input.pick === "person" ? captain.thread.runtimeMode : access.runtimeMode,
             interactionMode: captain.thread.interactionMode,
@@ -1908,6 +1911,19 @@ export const layer = Layer.effect(
           agentId: input.seat.agentId ?? "custom seat",
           detail: `Thread ${input.threadId} already exists here and is not this seat.`,
         });
+      // Another Crew's seat, or one another server's Captain holds, is refused before anything
+      // resolves or escalates.
+      if (
+        recordedBefore !== null &&
+        (recordedBefore.crewInstanceId !== input.crew.instanceId ||
+          recordedBefore.seatName !== input.seat.name ||
+          recordedBefore.captainEnvironmentId !== input.captainServer.environmentId)
+      )
+        return yield* new CrewLaunchSeatUnavailableError({
+          seatName: input.seat.name,
+          agentId: input.seat.agentId ?? "custom seat",
+          detail: `Thread ${input.threadId} is already recorded here as another Crew's seat.`,
+        });
       const [resolved] = yield* resolveSeatsFrom(
         {
           projectId: input.project.id,
@@ -1924,6 +1940,14 @@ export const layer = Layer.effect(
         [input.seat],
         input.pick,
       );
+      // An agent's pick is already held to the Captain's access; a person's pick on a card runs as
+      // configured, but never above the link's own level towards this machine (Crews AC37).
+      if (runtimeModeRank(resolved!.runtimeMode) > runtimeModeRank(input.captainServer.linkLevel))
+        return yield* new CrewLaunchSeatUnavailableError({
+          seatName: input.seat.name,
+          agentId: input.seat.agentId ?? "custom seat",
+          detail: `It would run with ${resolved!.runtimeMode}, broader than the link from the Captain's machine allows here (${input.captainServer.linkLevel}). Set the seat's access within that level, or link the machines again with broader access.`,
+        });
       const stableInput = {
         providerSessionId: `crew-seat:${input.captainServer.environmentId}`,
         requestKey: input.threadId,

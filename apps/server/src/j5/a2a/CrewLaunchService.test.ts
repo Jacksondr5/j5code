@@ -3667,6 +3667,7 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
           environmentId: EnvironmentId.make("environment:work"),
           name: "Work VM",
           access: { runtimeMode: "full-access" as const },
+          linkLevel: "full-access" as const,
         },
         pick: "agent" as const,
         crew: { instanceId: "crew:far", displayName: "Release", brief: "Ship the iOS build." },
@@ -3731,6 +3732,28 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
         ),
         1,
       );
+
+      // The same id sent for another Crew's seat is refused before anything resolves.
+      const otherCrew = yield* launcher
+        .launchHostSeat({ ...input, crew: { ...input.crew, instanceId: "crew:other" } })
+        .pipe(Effect.flip);
+      assert.include(otherCrew.message, "already recorded here as another Crew's seat");
+
+      // A person's pick runs as configured, but never above the link's own level: a custom seat
+      // with no access set would get Full access, and the link here is below it.
+      const custom = ThreadId.make("thread:j5:a2a:custom-seat");
+      const overLink = yield* launcher
+        .launchHostSeat({
+          ...input,
+          captainServer: { ...input.captainServer, linkLevel: "auto-accept-edits" },
+          pick: "person",
+          seat: { ...input.seat, name: "custom", agentId: null },
+          definition: undefined,
+          threadId: custom,
+        })
+        .pipe(Effect.flip);
+      assert.include(overLink.message, "broader than the link from the Captain's machine allows");
+      assert.isNull(yield* crews.readHostSeat(custom));
 
       // An id a thread here already holds, that isn't a seat, is refused before anything is made.
       const taken = ThreadId.make("thread:j5:a2a:taken");
