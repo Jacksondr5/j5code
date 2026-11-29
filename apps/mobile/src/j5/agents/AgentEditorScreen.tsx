@@ -122,7 +122,7 @@ export function AgentEditorScreen() {
         environmentId={props.environmentId}
         value={draft}
         retainRoute={props.initial.modelRoute}
-        disabled={saving}
+        busy={saving}
         onChange={(next) => setDraft({ ...draft, ...next })}
       />
       {error ? (

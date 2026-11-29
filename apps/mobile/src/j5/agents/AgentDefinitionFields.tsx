@@ -34,10 +34,11 @@ export function AgentRoutePolicyFields(props: {
   environmentId: EnvironmentId;
   value: AgentRoutePolicyValue;
   retainRoute?: ReadonlyArray<AgentPersonaModelEntry>;
-  disabled: boolean;
+  /** A save is in flight: the fields ignore taps but keep their look, as upstream's forms do. */
+  busy: boolean;
   onChange: (next: AgentRoutePolicyValue) => void;
 }) {
-  const { value, disabled } = props;
+  const { value, busy } = props;
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId));
   const choices = agentPersonaModelChoices(providers ?? [], [
     ...(props.retainRoute ?? []),
@@ -56,7 +57,7 @@ export function AgentRoutePolicyFields(props: {
   );
   const nextChoice = nextAgentPersonaModelChoice(choices, value.modelRoute, drivers);
   return (
-    <>
+    <View className="gap-4" pointerEvents={busy ? "none" : "auto"}>
       <SettingsSection title="Access" footer={policyNote ?? undefined}>
         <FormSelectRow
           label="Access level"
@@ -64,7 +65,6 @@ export function AgentRoutePolicyFields(props: {
             AGENT_PERSONA_POLICY_OPTIONS.find((item) => item.value === value.access)?.label ??
             value.access
           }
-          disabled={disabled}
           actions={AGENT_PERSONA_POLICY_OPTIONS.map((policy) => ({
             id: policy.value,
             title: policy.label,
@@ -92,7 +92,7 @@ export function AgentRoutePolicyFields(props: {
         const moveEntry = (offset: number) => {
           const next = [...value.modelRoute];
           const destination = index + offset;
-          if (disabled || destination < 0 || destination >= next.length) return;
+          if (busy || destination < 0 || destination >= next.length) return;
           [next[index], next[destination]] = [next[destination]!, next[index]!];
           props.onChange({ ...value, modelRoute: next });
         };
@@ -107,7 +107,6 @@ export function AgentRoutePolicyFields(props: {
                   label={label}
                   first={index === 0}
                   last={index === value.modelRoute.length - 1}
-                  disabled={disabled}
                   onMove={moveEntry}
                   onRemove={() =>
                     props.onChange({
@@ -122,7 +121,6 @@ export function AgentRoutePolicyFields(props: {
             <FormSelectRow
               label="Model"
               value={selected?.label ?? "Choose a model"}
-              disabled={disabled}
               actions={modelGroups.map((harness) => ({
                 id: harness.driver,
                 title: harness.label,
@@ -138,7 +136,7 @@ export function AgentRoutePolicyFields(props: {
               onSelect={(id) => {
                 if (id === agentPersonaModelChoiceId(target)) return;
                 const choice = choices.find((candidate) => candidate.id === id);
-                if (!disabled && choice?.available)
+                if (!busy && choice?.available)
                   updateTarget(
                     typeof effort === "string" && choice.efforts.includes(effort)
                       ? withAgentPersonaReasoning(choice.target, effort, choice.reasoningOptionId)
@@ -150,7 +148,7 @@ export function AgentRoutePolicyFields(props: {
               label="Reasoning"
               value={typeof effort === "string" ? effort : "Default"}
               borderTop
-              disabled={disabled || !selected?.efforts.length}
+              disabled={!selected?.efforts.length}
               actions={(selected?.efforts ?? []).map((option) => ({
                 id: option,
                 title: option,
@@ -168,7 +166,7 @@ export function AgentRoutePolicyFields(props: {
         <ListActionRow
           icon="plus"
           label="Add model"
-          disabled={disabled || !nextChoice}
+          disabled={!nextChoice}
           onPress={() => {
             if (nextChoice)
               props.onChange({ ...value, modelRoute: [...value.modelRoute, nextChoice.target] });
@@ -180,11 +178,10 @@ export function AgentRoutePolicyFields(props: {
           label="Independent reviewer"
           subtitle="Prefers a model that didn't write the work it reviews. Never blocks a launch."
           value={value.independentReviewer === true}
-          disabled={disabled}
           onValueChange={(independentReviewer) => props.onChange({ ...value, independentReviewer })}
         />
       </SettingsSection>
-    </>
+    </View>
   );
 }
 
@@ -193,7 +190,6 @@ function ModelEntryButtons(props: {
   readonly label: string;
   readonly first: boolean;
   readonly last: boolean;
-  readonly disabled: boolean;
   readonly onMove: (offset: number) => void;
   readonly onRemove: () => void;
 }) {
@@ -202,20 +198,19 @@ function ModelEntryButtons(props: {
       <IconButton
         icon="arrow.up"
         accessibilityLabel={`Move ${props.label} up`}
-        disabled={props.disabled || props.first}
+        disabled={props.first}
         onPress={() => props.onMove(-1)}
       />
       <IconButton
         icon="arrow.down"
         accessibilityLabel={`Move ${props.label} down`}
-        disabled={props.disabled || props.last}
+        disabled={props.last}
         onPress={() => props.onMove(1)}
       />
       <IconButton
         icon="trash"
         accessibilityLabel={`Remove ${props.label}`}
         tintColorClassName="accent-danger-foreground"
-        disabled={props.disabled}
         onPress={props.onRemove}
       />
     </View>

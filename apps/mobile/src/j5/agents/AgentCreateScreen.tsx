@@ -186,7 +186,7 @@ export function AgentCreateScreen() {
             modelRoute,
             independentReviewer: draft.independentReviewer,
           }}
-          disabled={saving}
+          busy={saving}
           onChange={(next) =>
             setDraft({ ...draft, ...next, independentReviewer: next.independentReviewer === true })
           }
