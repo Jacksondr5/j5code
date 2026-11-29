@@ -109,6 +109,9 @@ const launch = Effect.fn("j5.a2a.crewSeat.launch")(function* (raw: unknown) {
   // any seat, a person's pick included, within the link's own level towards this machine.
   const narrowed = clientModeCeiling(server.client).runtimeMode;
   const sent = request.caller_access.runtime_mode;
+  // Before the seat exists: a route alone is harmless, and a failure to write one then makes
+  // nothing, so the Captain's server is right to read it as a refusal.
+  yield* recordRoutes(request.routes);
   const { outcome, agentDisplayName } = yield* (yield* CrewLaunchService)
     .launchHostSeat({
       captainServer: {
@@ -162,7 +165,6 @@ const launch = Effect.fn("j5.a2a.crewSeat.launch")(function* (raw: unknown) {
           }),
       ),
     );
-  if (outcome.kind !== "not_created") yield* recordRoutes(request.routes);
   return {
     kind: outcome.kind,
     ...(outcome.kind === "created" ? {} : { detail: outcome.detail }),
