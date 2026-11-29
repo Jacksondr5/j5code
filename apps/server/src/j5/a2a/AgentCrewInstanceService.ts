@@ -27,6 +27,23 @@ export interface AgentCrewMember {
   readonly host?: CrewSeatHost | undefined;
   /** The name the seat launched under, here or on its host; absent for one from before that was recorded. */
   readonly agentDisplayName?: string | undefined;
+  /** What its Captain's server last read of a seat on another machine; absent until first read. */
+  readonly hostFollow?: CrewSeatHostFollow | undefined;
+}
+
+/**
+ * A seat on another machine as its host last showed it. `shellJson` is the seat thread's shell
+ * there, encoded, and reads "as of" `readAt` once the host stops answering. A gone seat's link or
+ * thread ended there; it is no longer followed.
+ */
+export interface CrewSeatHostFollow {
+  readonly shellJson: string | null;
+  readonly notStarted: boolean;
+  readonly readAt: string | null;
+  readonly goneAt: string | null;
+  readonly goneReason: string | null;
+  /** The failed run there its Captain was last told of, so it is told once. */
+  readonly toldRunId: string | null;
 }
 
 export interface CrewSeatHost {
@@ -296,6 +313,24 @@ export interface AgentCrewInstanceServiceShape {
     threadId: ThreadId,
     roster: ReadonlyArray<CrewRosterEntry>,
   ) => Effect.Effect<void, SqlError>;
+  /** Keeps what a seat's host showed of it, read at `readAt`. */
+  readonly recordHostRead: (
+    crewInstanceId: string,
+    seatName: string,
+    read: { readonly shellJson: string; readonly notStarted: boolean; readonly readAt: string },
+  ) => Effect.Effect<void, SqlError>;
+  /** A seat whose link or thread ended there; its row stays on the roster, marked gone. */
+  readonly markHostGone: (
+    crewInstanceId: string,
+    seatName: string,
+    gone: { readonly goneAt: string; readonly reason: string },
+  ) => Effect.Effect<void, SqlError>;
+  /** The failed run there its Captain was told of. */
+  readonly markHostRunTold: (
+    crewInstanceId: string,
+    seatName: string,
+    runId: string,
+  ) => Effect.Effect<void, SqlError>;
   /** Which live Crew a participant sits in, if any; a retired Crew's seat is a plain agent again. */
   readonly findMembership: (
     participantId: ParticipantId,
@@ -386,6 +421,12 @@ interface MemberRow {
   readonly agent_display_name: string | null;
   readonly host_environment_id: string | null;
   readonly host_project_id: string | null;
+  readonly host_shell_json: string | null;
+  readonly host_not_started: number | null;
+  readonly host_read_at: string | null;
+  readonly host_gone_at: string | null;
+  readonly host_gone_reason: string | null;
+  readonly host_told_run_id: string | null;
 }
 
 const StepIds = Schema.fromJsonString(Schema.Array(Schema.String));
@@ -439,6 +480,18 @@ const memberFromRow = (row: MemberRow): AgentCrewMember => ({
           environmentId: EnvironmentId.make(row.host_environment_id),
           projectId: ProjectId.make(row.host_project_id),
         },
+        ...(row.host_read_at === null && row.host_gone_at === null
+          ? {}
+          : {
+              hostFollow: {
+                shellJson: row.host_shell_json,
+                notStarted: row.host_not_started === 1,
+                readAt: row.host_read_at,
+                goneAt: row.host_gone_at,
+                goneReason: row.host_gone_reason,
+                toldRunId: row.host_told_run_id,
+              },
+            }),
       }),
 });
 
@@ -766,6 +819,44 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         },
       );
 
+      const recordHostRead = Effect.fn("j5.a2a.agentCrewInstances.recordHostRead")(function* (
+        crewInstanceId: string,
+        seatName: string,
+        read: { readonly shellJson: string; readonly notStarted: boolean; readonly readAt: string },
+      ) {
+        yield* sql`
+          UPDATE j5_agent_crew_member
+          SET host_shell_json = ${read.shellJson}, host_not_started = ${read.notStarted ? 1 : 0},
+            host_read_at = ${read.readAt}
+          WHERE crew_instance_id = ${crewInstanceId} AND seat_name = ${seatName}
+            AND host_environment_id IS NOT NULL
+        `;
+      });
+
+      const markHostGone = Effect.fn("j5.a2a.agentCrewInstances.markHostGone")(function* (
+        crewInstanceId: string,
+        seatName: string,
+        gone: { readonly goneAt: string; readonly reason: string },
+      ) {
+        yield* sql`
+          UPDATE j5_agent_crew_member
+          SET host_gone_at = ${gone.goneAt}, host_gone_reason = ${gone.reason}
+          WHERE crew_instance_id = ${crewInstanceId} AND seat_name = ${seatName}
+            AND host_environment_id IS NOT NULL AND host_gone_at IS NULL
+        `;
+      });
+
+      const markHostRunTold = Effect.fn("j5.a2a.agentCrewInstances.markHostRunTold")(function* (
+        crewInstanceId: string,
+        seatName: string,
+        runId: string,
+      ) {
+        yield* sql`
+          UPDATE j5_agent_crew_member SET host_told_run_id = ${runId}
+          WHERE crew_instance_id = ${crewInstanceId} AND seat_name = ${seatName}
+        `;
+      });
+
       const listForCaptain = Effect.fn("j5.a2a.agentCrewInstances.listForCaptain")(
         function* (input: {
           readonly projectId: LedgerProjectId;
@@ -889,6 +980,9 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         recordHostSeat,
         readHostSeat,
         updateHostSeatRoster,
+        recordHostRead,
+        markHostGone,
+        markHostRunTold,
         findMembership,
         removeMembers,
         replaceMember,
@@ -923,6 +1017,17 @@ export const layerNotifying = Layer.effect(
           .addMembers(id, members, options)
           .pipe(Effect.tap((outcome) => (outcome.status === "added" ? changed : Effect.void)));
       }),
+      // What a seat's host shows is part of its Crew's state, so clients re-read it.
+      recordHostRead: Effect.fn("AgentCrewInstanceService.recordHostRead")(
+        function (id, seatName, read) {
+          return store.recordHostRead(id, seatName, read).pipe(Effect.tap(() => changed));
+        },
+      ),
+      markHostGone: Effect.fn("AgentCrewInstanceService.markHostGone")(
+        function (id, seatName, gone) {
+          return store.markHostGone(id, seatName, gone).pipe(Effect.tap(() => changed));
+        },
+      ),
       removeMembers: Effect.fn("AgentCrewInstanceService.removeMembers")(function (id, seatNames) {
         return store
           .removeMembers(id, seatNames)

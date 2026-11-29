@@ -1,8 +1,11 @@
 import {
   EnvironmentId,
   ModelSelection,
+  OrchestrationV2ProviderFailure,
+  OrchestrationV2ThreadShell,
   ProjectId,
   ProviderInteractionMode,
+  RunId,
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
@@ -12,7 +15,13 @@ import * as Schema from "effect/Schema";
 
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
-import { type AgentCrewInstance, CrewRosterEntry } from "./AgentCrewInstanceService.ts";
+import {
+  type AgentCrewInstance,
+  type AgentCrewMember,
+  CrewRosterEntry,
+  crewRosterOf,
+  type CrewSeatHost,
+} from "./AgentCrewInstanceService.ts";
 import { LedgerProjectId, ParticipantId } from "./contracts.ts";
 import { PeerRegistryService } from "./PeerRegistryService.ts";
 import { SpawnWorkspaceChoice } from "./spawnWorkspace.ts";
@@ -23,7 +32,7 @@ import { SpawnWorkspaceChoice } from "./spawnWorkspace.ts";
  * the tool list stays small, and is decoded per action.
  */
 export const CREW_SEAT_TOOL = "j5_crew_seat";
-export const CrewSeatAction = Schema.Literals(["launch", "roster"]);
+export const CrewSeatAction = Schema.Literals(["launch", "roster", "watch"]);
 export type CrewSeatAction = typeof CrewSeatAction.Type;
 
 /**
@@ -130,6 +139,36 @@ export const crewSeatRoutes = (input: {
 export type CrewSeatRosterRequest = typeof CrewSeatRosterRequest.Type;
 
 export const CrewSeatRosterResult = Schema.Struct({ updated: Schema.Boolean });
+
+/** The longest one `watch` waits before answering unchanged. */
+export const CREW_SEAT_WATCH_MAX_MS = 10 * 60 * 1_000;
+
+/**
+ * Waits until the seat's thread there moves past `after` (or answers now with none), then
+ * answers with what a seat here shows: its thread's shell, whether it waits for its first
+ * assignment, and a failed last run's facts for its Captain's notice.
+ */
+export const CrewSeatWatchRequest = Schema.Struct({
+  thread_id: ThreadId,
+  crew_instance_id: Schema.String,
+  after: Schema.NullOr(Schema.Number),
+  timeout_ms: Schema.Number,
+});
+export type CrewSeatWatchRequest = typeof CrewSeatWatchRequest.Type;
+
+export const CrewSeatWatchResult = Schema.Struct({
+  sequence: Schema.Number,
+  shell: OrchestrationV2ThreadShell,
+  not_started: Schema.Boolean,
+  failed_run: Schema.NullOr(
+    Schema.Struct({
+      run_id: RunId,
+      failure: Schema.NullOr(OrchestrationV2ProviderFailure),
+      reply: Schema.NullOr(Schema.String),
+    }),
+  ),
+});
+export type CrewSeatWatchResult = typeof CrewSeatWatchResult.Type;
 
 export class CrewSeatPeerError extends Schema.TaggedError<CrewSeatPeerError>()(
   "CrewSeatPeerError",
@@ -253,3 +292,40 @@ const REFUSAL_CODES = new Set(["capability_denied", "invalid_request", "thread_n
 const decodeJ5Failure = Schema.decodeOption(
   Schema.fromJsonString(Schema.Struct({ code: Schema.String, message: Schema.String })),
 );
+
+/**
+ * Tells one seat on another machine its Crew's current roster and the routes to its crewmates,
+ * which it reads at its next delivery there. The Captain's thread names the call.
+ */
+export const sendSeatRoster = (input: {
+  readonly instance: AgentCrewInstance;
+  readonly member: AgentCrewMember & { readonly host: CrewSeatHost };
+  readonly here: EnvironmentId;
+  readonly captain: {
+    readonly threadId: ThreadId;
+    readonly title: string;
+    readonly limits: PeerMcpClient.PeerCallLimits;
+  };
+}) =>
+  callCrewSeat({
+    environmentId: input.member.host.environmentId,
+    action: "roster",
+    request: {
+      thread_id: input.member.threadId,
+      crew_instance_id: input.instance.id,
+      roster: crewRosterOf(input.instance),
+      routes: crewSeatRoutes({
+        instance: input.instance,
+        here: input.here,
+        hostEnvironmentId: input.member.host.environmentId,
+        seatParticipantId: input.member.participantId,
+      }),
+    } satisfies CrewSeatRosterRequest,
+    sender: {
+      environmentId: input.here,
+      threadId: input.captain.threadId,
+      title: input.captain.title,
+    },
+    limits: input.captain.limits,
+    success: CrewSeatRosterResult,
+  });
