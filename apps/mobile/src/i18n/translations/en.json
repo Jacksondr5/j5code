@@ -5648,6 +5648,7 @@
   "761db1b54ff8d414": "Blocked",
   "57f2191a2c358273": "Select a smaller folder of persona definitions.",
   "e05d7b4a39e97168": "{count, plural, other {Select at most {count} persona definitions at a time.}}",
+  "eb9fff9e7e945cf7": "The environment didn't reconnect in time. Try again.",
   "3edc70aa4ec41d27": "BLOCKING",
   "7bdd874f7c03ae48": "SOON",
   "ea530145a0e1a87f": "FYI",
@@ -5818,6 +5819,8 @@
   "fbdaa3933ef00c1e": "Crew member request",
   "0ef2e1d1bbea3a9d": "{count, plural, one {{count} member} other {{count} members}}",
   "7fc4171e00f9c0b5": "Repository write",
+  "201e467515ccb286": "The runtime preview is incomplete. Refresh it before approving.",
+  "d17260e0abd12b14": "Couldn't load the runtime preview.",
   "b844bf7c9d8e14db": "Answer {intent}",
   "47a4e57dcd1633d2": "Type the answer exactly as it should be delivered",
   "57f3816b4aaf8476": "Answer",
@@ -5941,14 +5944,20 @@
   "ced26f5436b90c21": "No environment connected.",
   "cc75fe55201ca766": "Available in every project.",
   "ad1cf25666aedc6d": "Add / manage",
-  "5ffbbd55d797c4bf": [
+  "04048ce398c6cb6a": [
     "Includes ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "'s .j5/playbooks folder. Those override a library playbook with the same name in that project."
+    "'s ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " folder. Those override a library playbook with the same name in that project."
   ],
   "5576a0c2f78c2d03": "Loading playbooks…",
   "8e457276d3d0c0b2": "No playbooks yet",
@@ -5988,6 +5997,14 @@
     }
   ],
   "9feed9b899bf7bcf": "The agent was given a note with the next message",
+  "fd85a59f065e7a57": "answered",
+  "1e35c81035d1bd75": "answered by you",
+  "0c0705514d5dea3d": "answered by someone",
+  "3e4ca9aab88b91c8": "answered by {name}",
+  "970de8d3c704dceb": "· answered",
+  "d5d0a7c488379270": "· answered by you",
+  "3ee1ecb736ec10da": "· answered by someone",
+  "f4dc6fabfb6ee9ca": "· answered by {name}",
   "b0490233db232776": "Nothing to start a thread in",
   "2b005d0dea7cace8": "You can write only in the threads shared with you. To start one, ask an Owner to share a project with you.",
   "86798f07ba2d7f4d": "Search issues",

@@ -5633,6 +5633,7 @@
   "761db1b54ff8d414": "已阻止",
   "57f2191a2c358273": "选择包含较少智能体模板定义的文件夹。",
   "e05d7b4a39e97168": "{count, plural, other {每次最多选择 {count} 个智能体模板定义。}}",
+  "eb9fff9e7e945cf7": "The environment didn't reconnect in time. Try again.",
   "3edc70aa4ec41d27": "受阻",
   "7bdd874f7c03ae48": "尽快",
   "ea530145a0e1a87f": "供参考",
@@ -5803,6 +5804,8 @@
   "fbdaa3933ef00c1e": "小组成员请求",
   "0ef2e1d1bbea3a9d": "{count, plural, other {{count} 名成员}}",
   "7fc4171e00f9c0b5": "仓库写入",
+  "201e467515ccb286": "The runtime preview is incomplete. Refresh it before approving.",
+  "d17260e0abd12b14": "Couldn't load the runtime preview.",
   "b844bf7c9d8e14db": "回复 {intent}",
   "47a4e57dcd1633d2": "按应送达的原样输入回复",
   "57f3816b4aaf8476": "回复",
@@ -5926,14 +5929,20 @@
   "ced26f5436b90c21": "没有已连接的环境。",
   "cc75fe55201ca766": "在所有项目中可用。",
   "ad1cf25666aedc6d": "添加 / 管理",
-  "5ffbbd55d797c4bf": [
+  "04048ce398c6cb6a": [
     "包含 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " 的 .j5/playbooks 文件夹。该文件夹中的任务流程在该项目内优先于库中的同名任务流程。"
+    " 的 ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " 文件夹。该文件夹中的任务流程在该项目内优先于库中的同名任务流程。"
   ],
   "5576a0c2f78c2d03": "正在加载任务流程…",
   "8e457276d3d0c0b2": "还没有任务流程",
@@ -5973,6 +5982,14 @@
     }
   ],
   "9feed9b899bf7bcf": "已随下一条消息向智能体附上说明",
+  "fd85a59f065e7a57": "answered",
+  "1e35c81035d1bd75": "answered by you",
+  "0c0705514d5dea3d": "answered by someone",
+  "3e4ca9aab88b91c8": "answered by {name}",
+  "970de8d3c704dceb": "· answered",
+  "d5d0a7c488379270": "· answered by you",
+  "3ee1ecb736ec10da": "· answered by someone",
+  "f4dc6fabfb6ee9ca": "· answered by {name}",
   "b0490233db232776": "没有可启动会话的位置",
   "2b005d0dea7cace8": "你只能在与你共享的会话中写入。要启动会话，请让所有者与你共享项目。",
   "86798f07ba2d7f4d": "搜索 issue",
