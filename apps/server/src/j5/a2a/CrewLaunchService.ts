@@ -1831,7 +1831,7 @@ export const layer = Layer.effect(
             threadId: captain.thread.id,
             title: captain.thread.title,
           },
-          // An agent's pick runs there within these; a person's pick within the link's own level.
+          // An agent's pick runs there within these; a person's, which they approved, within the link's level.
           limits: {
             runtimeMode: input.pick === "person" ? captain.thread.runtimeMode : access.runtimeMode,
             interactionMode: captain.thread.interactionMode,
@@ -1940,8 +1940,8 @@ export const layer = Layer.effect(
         [input.seat],
         input.pick,
       );
-      // An agent's pick is already held to the Captain's access; a person's pick on a card runs as
-      // configured, but never above the link's own level towards this machine (Crews AC37).
+      // An agent's pick is already held to the Captain's access. A person's pick runs as configured, as
+      // the person approved each seat's access on the card, but never above the link's own level (AC37).
       if (runtimeModeRank(resolved!.runtimeMode) > runtimeModeRank(input.captainServer.linkLevel))
         return yield* new CrewLaunchSeatUnavailableError({
           seatName: input.seat.name,
