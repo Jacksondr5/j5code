@@ -3780,6 +3780,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
     const mac = EnvironmentId.make("environment:mac");
     const calls: Array<Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0]> = [];
     const answer = {
+      linked: true,
       next: Effect.succeed({ kind: "created", agent_display_name: "Builder" }) as Effect.Effect<
         unknown,
         OrchestratorMcpFailure
@@ -3794,7 +3795,10 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       }),
       Layer.mock(PeerLinks.PeerLinks)({
         enabled: Effect.succeed(true),
-        get: () => Effect.succeedSome({ label: "Mac", access: "full-access" } as never),
+        get: () =>
+          answer.linked
+            ? Effect.succeedSome({ label: "Mac", access: "full-access" } as never)
+            : Effect.succeedNone,
       }),
       Layer.mock(PeerRegistryService)({
         get: () => Effect.succeed({ environmentId: mac, label: "Mac" } as never),
@@ -3903,6 +3907,12 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       assert.isUndefined(
         (yield* crews.read(instance.id))!.members.find((member) => member.seatName === "second"),
       );
+
+      // Linked for messages only from here: refused before any call, naming what the link lacks.
+      answer.linked = false;
+      const messagesOnly = yield* add("add-messages-only", "messages").pipe(Effect.flip);
+      assert.include(messagesOnly.message, '"Mac" is linked for messages only from this machine');
+      answer.linked = true;
 
       // Unanswered: the seat may exist there, so it stays for its follower to settle.
       answer.next = Effect.fail(

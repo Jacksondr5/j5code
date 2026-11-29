@@ -170,10 +170,17 @@ export const crewSeatLink = Effect.fn("j5.a2a.crewSeatLink")(function* (
   const link = yield* links
     .get(environmentId)
     .pipe(Effect.mapError(unreadable(`The link to ${environmentId}`)));
+  const peers = yield* PeerRegistryService;
+  const peered = yield* peers
+    .get(environmentId)
+    .pipe(Effect.mapError(unreadable(`Peering with ${environmentId}`)));
   if (Option.isNone(link))
     return yield* refuse(
-      "invalid_request",
-      `No linked machine has environment id ${environmentId}. Call t3_environment_links and retry with one of its environment ids.`,
+      peered === null ? "invalid_request" : "capability_denied",
+      // A pair linked for messages only has no actions in this direction: say what it lacks.
+      peered === null
+        ? `No linked machine has environment id ${environmentId}. Call t3_environment_links and retry with one of its environment ids.`
+        : `"${peered.label}" is linked for messages only from this machine, and a Crew seat there needs Full access, so it can use J5's tools there. Set this direction to Full access on the pair's row, or seat the member on this machine.`,
     );
   const { label, access } = link.value;
   if (access !== "full-access")
@@ -181,10 +188,6 @@ export const crewSeatLink = Effect.fn("j5.a2a.crewSeatLink")(function* (
       "capability_denied",
       `"${label}" was linked with ${access} access, and a Crew seat there needs Full access, so it can use J5's tools there. Link it again with Full access, or seat the member on this machine.`,
     );
-  const peers = yield* PeerRegistryService;
-  const peered = yield* peers
-    .get(environmentId)
-    .pipe(Effect.mapError(unreadable(`Peering with "${label}"`)));
   if (peered === null)
     return yield* refuse(
       "capability_denied",
