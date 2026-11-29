@@ -612,7 +612,7 @@ migrations after upstream migrations.
 
 Current pin: `59651c1761f6c63e9b6056839067066968e6a406`, upstream's stable release tag `v0.1.11` on `main` (released 2026-11-19, frozen 2026-11-22). The previous pin was `322f6544dfad0a3c8a0c8cbecf2c7f7874b14268`, upstream's stable release tag `v0.1.7`.
 
-Released pin: `322f6544dfad0a3c8a0c8cbecf2c7f7874b14268`, from `main` (in J5 Code 0.0.53, frozen 2026-11-07).
+Released pin: `59651c1761f6c63e9b6056839067066968e6a406`, from `main` (in J5 Code 0.0.54, frozen 2026-11-22).
 
 The released pin is the one the latest stable release is built on, and it is what j5.codes shows. It changes in the pull request that brings a stable release's version bump into `j5/main`, never in the advance itself.
 
