@@ -105,8 +105,9 @@ const launch = Effect.fn("j5.a2a.crewSeat.launch")(function* (raw: unknown) {
       "invalid_request",
       `This machine has no project ${request.project_id}. Call t3_project_list with this machine's environmentId and retry with one of its project ids.`,
     );
-  // The narrower of the Captain's access and the link's level towards this machine.
-  const linkLevel = clientModeCeiling(server.client).runtimeMode;
+  // An agent's pick runs within the narrower of the Captain's access and the modes its server sent;
+  // any seat, a person's pick included, within the link's own level towards this machine.
+  const narrowed = clientModeCeiling(server.client).runtimeMode;
   const sent = request.caller_access.runtime_mode;
   const { outcome, agentDisplayName } = yield* (yield* CrewLaunchService)
     .launchHostSeat({
@@ -114,9 +115,10 @@ const launch = Effect.fn("j5.a2a.crewSeat.launch")(function* (raw: unknown) {
         environmentId: server.environmentId,
         name: server.name,
         access: {
-          runtimeMode: runtimeModeRank(sent) < runtimeModeRank(linkLevel) ? sent : linkLevel,
+          runtimeMode: runtimeModeRank(sent) < runtimeModeRank(narrowed) ? sent : narrowed,
           sandbox: request.caller_access.sandbox,
         },
+        linkLevel: clientModeCeiling({ ...server.client, narrowedTo: undefined }).runtimeMode,
       },
       pick: request.pick_source,
       crew: {
