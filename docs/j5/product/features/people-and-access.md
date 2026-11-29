@@ -26,10 +26,10 @@ These principles govern every decision about people and access, and are cited by
 
 **Inviting is easy, and access changes in place.**
 
-- **Rule:** bringing someone in takes one link and no setup, and making several links is as easy as making one. What a person reaches grows, shrinks and changes without a new link or pairing again.
-- **Stands on:** sharing is how most people will first meet the product; access to a server evolves over time.
-- **Jurisdiction:** links, joining, and changes to what a person reaches.
-- **Cases:** one kind of link; coverage is live; a level changes without the person pairing by hand.
+- **Rule:** once a server has joined a J5 Connect, bringing someone in takes one invitation, and making several is as easy as making one. Nobody is sent a code for each device: a person signs in. What a person reaches grows, shrinks and changes without a new invitation or pairing again.
+- **Stands on:** sharing is how most people will first meet the product, and it starts once the server has joined a J5 Connect, a step an Owner takes once; access to a server evolves over time.
+- **Jurisdiction:** invitations, joining, and changes to what a person reaches.
+- **Cases:** one kind of invitation; coverage is live; a level changes without the person pairing by hand; a person's next device signs in.
 
 **For now**, while this feature is new, two more principles break ties. They are expected to go as it matures.
 
@@ -38,7 +38,7 @@ These principles govern every decision about people and access, and are cited by
 - **Rule:** a conflict between these is settled in that order. Simplicity includes maintainability and testability.
 - **Stands on:** beliefs 3 and 5; [simple tools at the frontier](../principles.md#simple-tools-at-the-frontier) and [repair beats edge-case machinery](../principles.md#repair-beats-edge-case-machinery).
 - **Jurisdiction:** any trade-off in this area.
-- **Cases:** artifacts are seen at project scope rather than recorded per thread; a mis-paired device is ended and paired again rather than moved.
+- **Cases:** artifacts are seen at project scope rather than recorded per thread; a mis-paired device is ended and paired again rather than moved. One exception is decided: for several people, knowing who someone is comes before ease, so sharing needs a J5 Connect and links for people are retired, because a link proves nothing about who opens it and outlives the job of whoever holds it (Jackson, 2026-11-28; [J5 Connect](j5-connect.md)).
 
 **Turn it off or open it up.**
 
@@ -63,9 +63,9 @@ Each level maps onto upstream's permissions in one place, so when upstream resha
 
 A **person** has a name, a level at one or more scopes, and devices. Every device paired with the server belongs to exactly one person. A person's id is stable and does not depend on how they signed in.
 
-For now, J5 has no authoritative identity. A person is whoever their link was for: the server takes their word, and nothing proves that the person holding a link is the one it was made for. The person id stays apart from sign-in so that a sign-in can be attached later without changing who anyone is.
+Who a person is comes from one of two places. On a server with one person, it is the first owner's own pairing. Everyone else is known by an **account**: who the server's [J5 Connect](j5-connect.md) says they are, known by that J5 Connect and the id it gives them, never by a name or an email. Each person has at most one account, and each account belongs to at most one person. Signing in never makes a person: an Owner invites someone, or lets in an account that is waiting as a new person. For now, while servers move their people onto J5 Connect, someone already on the server adds a sign-in to themselves from a device they already use; no Owner matches an account to them ([J5 Connect](j5-connect.md)). Removing a person's sign-in, or adding one, changes how they sign in, never who they are, which is why the person id stays apart from the account.
 
-The **first owner** is the person the server's own machine belongs to. The desktop app on that machine, and the link a server prints when it starts, pair a device as the first owner.
+The **first owner** is the person the server's own machine belongs to. The desktop app on that machine, the link a server prints when it starts, and any link made on that machine with no person, pair a device as the first owner. That pairing is how every server starts, with or without a J5 Connect, and how an Owner gets back in when sign-in can't help. The first owner gains an account when they join the server to a J5 Connect by signing in there. A device paired without a sign-in, from the server's machine or from an Owner's Connections settings, is not tied to one, so leaving a J5 Connect doesn't end it; removing its person or ending it does. A suspension of its person refuses it with every other device of theirs, except a device the first owner paired on the server's own machine, which is never suspended, so the machine is always a way back in ([J5 Connect](j5-connect.md)).
 
 ### Scopes and levels
 
@@ -97,13 +97,21 @@ A Viewer never sees files, terminals, settings, providers or connections, at any
 
 Settings configures a server, so it belongs to that server's Owners. Settings and the People page list only the servers where the person is an Owner, with a picker to choose among them, so an Owner of several servers manages them all from one client. For now, someone who is an Owner of no connected server sees only the pages about their own device, Voice too if they can write somewhere, and, on the People page, their own row, from which they leave, and who reaches each project they reach; and Settings is not divided page by page between the levels: each of upstream's pages would need its own work to be right for every level and scope, so a page is for Owners unless it is one of the few about the device itself.
 
-### Links
+### Invitations and own devices
 
-A **link** brings a person in. It carries a scope, a level, a lifetime, and whether one person or many may use it; a link for one person names who it is for, so every link in force says whose it is. A link for many is for Viewers only: a link that is forwarded lets in people nobody invited, so writing takes an Owner raising that person. An Owner can copy any link again until it expires or is used up, so a long-lived link for many is sent to more people without making another. Whoever opens it confirms or types their name and is in. A link for one person is the way to add a person's further device. An Owner whose device holds upstream's Manage access shares from one Share dialog. A thread is shared from the thread itself; a project or the whole server is shared from the People page, which is the one place for both, so no project page carries a sharing section of its own. There, an Owner also widens someone already on the server to a project or the whole server from that person's own row, at the highest level they hold. Nobody else shares, and no agent does.
+**Sharing needs a J5 Connect.** A server shares with another person only while it is joined to a [J5 Connect](j5-connect.md), and says to join one wherever it would share. A server that has never joined one has its first owner and their own devices; one that has left keeps its people and lets no one new in.
+
+An **invitation** brings a person in. It carries a scope, a level, a lifetime, and whether one person or many may use it; an invitation for one person names who it is for, so every invitation in force says whose it is. The person opens it and signs in at the server's J5 Connect, and is in. An invitation for many is for Viewers only: an invitation that is forwarded lets in people nobody invited, so writing takes an Owner raising that person. An Owner can copy any invitation again until it expires or is used up, so a long-lived invitation for many is sent to more people without making another. Someone who signs in with no invitation waits until an Owner lets them in ([J5 Connect](j5-connect.md), the waiting room).
+
+An Owner whose device holds upstream's Manage access shares from one Share dialog. A thread is shared from the thread itself; a project or the whole server is shared from the People page, which is the one place for both, so no project page carries a sharing section of its own. There, an Owner also widens someone already on the server to a project or the whole server from that person's own row, at the highest level they hold. Nobody else shares with a person, and no agent does. A guest, who is not a person, is given a thread the same way, by an Owner, and anyone who can write to the thread sends or dismisses what the guest proposes ([J5 Connect](j5-connect.md)).
+
+**A person's own devices.** On a server joined to a J5 Connect, a person's further device signs in. On a server with no J5 Connect, the only person is the first owner, who pairs their further devices with upstream's pairing link from Connections, which records each device as theirs.
+
+**Links for people are retired.** Nothing an Owner hands to someone else pairs a device without a sign-in. What stays is the first owner's own pairing, an Owner's Connections link for their own device, and the links agents and servers use, which are not people's ([cross-device](../cross-device.md), [divergence D33](../upstream.md)).
 
 ### Names
 
-A person's name is how people and agents know them, and how a person is found when a device is paired for them. A name belongs to one person on a server. A person changes their own name, and an Owner changes anyone's. A server's first owner gives their name on their first device, before the server is used.
+A person's name is how people and agents know them, and how a person is found when a device is paired for them. A name belongs to one person on a server. A person changes their own name, and an Owner changes anyone's. A server's first owner gives their name on their first device, before the server is used. A person who comes in by signing in is named by the Owner who lets them in, starting from the account's name; through an invitation for one person, by the name it carries; and through an invitation for many, from the account, choosing their own when that name is taken or the account gives none.
 
 ### Leaving and removal
 
@@ -112,7 +120,7 @@ A person leaves a scope they hold from their own client. An Owner removes a pers
 ### What it is not
 
 - **Not containment.** Anything that can write reaches the whole machine through its agents and terminals.
-- **Not identity.** Nothing proves a person is who their link names.
+- **Not identity without a J5 Connect.** Only an account a J5 Connect vouches for says who someone is, and only once an Owner has let it in. A server that has never joined one has no one but its first owner to know.
 - **Not isolation.** Every person's agents run with the server's one set of provider and git credentials.
 
 ### Later
@@ -120,7 +128,6 @@ A person leaves a scope they hold from their own client. An Owner removes a pers
 Set aside on purpose, each tracked where it is linked. An item leaves this list when the definition takes it in.
 
 - Settings worked through page by page for Collaborators and Viewers, and with it archiving and deleting for those who are not Owners ([#630](https://github.com/Jacksondr5/j5code/issues/630)).
-- An authoritative identity: a sign-in, such as a company's, that proves who a person is ([#632](https://github.com/Jacksondr5/j5code/issues/632)).
 - Sharing, leaving and renaming from the mobile app ([#609](https://github.com/Jacksondr5/j5code/issues/609)).
 - A Viewer watching a thread's preview tabs ([#540](https://github.com/Jacksondr5/j5code/issues/540)).
 - Leaving one thread inside a project or server one holds as a whole, and the rest of the set-aside list ([#542](https://github.com/Jacksondr5/j5code/issues/542)).
@@ -131,10 +138,10 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 1. Every paired device belongs to exactly one person, and every person's id is stable across restarts and independent of how the device signed in.
 2. The desktop app on the server's own machine, and the link the server prints when it starts, pair a device as the first owner.
-3. A pairing link made from a device in upstream's Connections settings pairs a device for the person that device belongs to.
-4. `j5 pair` refuses to make a link without `--person`; `j5 auth pairing create` without it makes a link for a device the server then asks about, as AC5 says. A name that matches a person makes the link for them, at their levels; a name that matches no one creates that person, and then `--level` is required, with `--project` or `--thread` for a scope narrower than the server. Upstream's `--scope` keeps its meaning: it narrows the device's permissions, within the person's level. The command says which it did.
-5. A device whose person the server does not know is asked who it belongs to before it can use the server, with every person already on the server offered, with their levels, alongside a new name. Choosing a person makes the device theirs; a new name creates a person at server scope, an Owner if the device holds Manage access, a Collaborator if it holds Operate tasks, and a Viewer otherwise. The device then takes a new session as that person by itself and reconnects once, as after a change of level (AC17).
-6. A server's first owner is asked the same question on their first device to connect, before that device can use the server.
+3. A pairing link made in upstream's Connections settings, which only Owners are shown, pairs a device for the person whose device made it. On a joined server, a person's further device signs in ([J5 Connect](j5-connect.md) AC24).
+4. On the server's own machine, an Owner runs `j5 pair --person` with their own name to make a link for one more device of their own: the name only selects which Owner's credential the link is, and must be an Owner's. `j5 pair` without `--person` refuses and lists the Owners. Neither creates a person or makes a link for anyone below Owner, and a device paired this way is not tied to a sign-in, so leaving a J5 Connect doesn't end it; a suspension of that Owner refuses it, and removing the Owner or ending the device ends it. `j5 auth pairing create` without `--person` makes a link that pairs a device as the first owner, as AC5 says. Upstream's `--scope` keeps its meaning: it narrows the device's permissions, within the person's level. The command says what it did.
+5. A device paired from a link made with no person, such as one from a bare `j5 auth pairing create`, is the first owner's: it is not asked whose it is, and nothing on it can choose another person. Making such a link takes the server's own machine, which is the first owner's trust.
+6. A server's first owner gives their name on their first device to connect, before that device can use the server.
 7. Devices paired before this definition held belong to the first owner.
 
 ### Scopes and levels
@@ -163,7 +170,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 23. The server's scope adds every project, the Fleet page, Personas and the skills installed for the server's providers.
 24. A Viewer is shown no files, file contents, terminals, settings, providers or connections at any scope.
 25. A person whose scope is narrower than the server is listed only the projects and threads their scope covers, and the server refuses their request for any other, whatever client sent it.
-26. Anyone who reaches a thread or a project sees the names and levels of everyone who reaches it; only an Owner sees a person's devices, their links and what they reach elsewhere.
+26. Anyone who reaches a thread or a project sees the names and levels of everyone who reaches it; only an Owner sees a person's devices, their invitations and what they reach elsewhere.
 
 ### Settings and the first screen
 
@@ -172,21 +179,21 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 29. A Settings page is shown to someone who is not an Owner only if it is one of those listed; any other page, including one upstream adds later, is shown to Owners only.
 30. The Welcome page is offered only to an Owner of the server the client opened first, decided by that server's answer, from the first screen and from Settings. Someone whose scope covers nothing, because they left or lost the last thing they reached, sees "Nothing is shared with you".
 
-### Links
+### Invitations
 
-31. One kind of link brings a person in. It carries a scope, a level, a lifetime of an hour, a day, seven days or thirty days (seven unless the Owner says otherwise), whether one person or many may use it, and, for one person, the name of the person it is for.
-32. A link for one person pairs one device as that person; a link for many gives each person who opens it a name of their own choosing and makes them a person of their own. A device already paired as one person that opens a link named for another is refused, and the link stays usable.
-33. Someone already paired on the device that opens a link for many joins as themselves, keeping any higher level they already hold.
-34. Only an Owner whose device holds upstream's Manage access shares: a thread from its menu, its header and its details panel, and a project or the server from the People page, each opening the same Share dialog; elsewhere the control follows upstream's convention for a permission the device lacks. No agent can share.
-35. Giving a person already on the server more access produces no link; raising anyone to Collaborator or Owner shows the statement of AC37 before it applies. A person's row on the People page offers an Owner the whole server and each project the person does not already reach at their highest level, at that level; a narrower level the new one covers stays until an Owner removes it.
+31. One kind of invitation brings a person in. It carries a scope, a level, a lifetime of an hour, a day, seven days or thirty days (seven unless the Owner says otherwise), whether one person or many may use it, and, for one person, the name of the person it is for.
+32. An invitation is used by signing in at the server's J5 Connect, as [J5 Connect](j5-connect.md) AC21 to AC23 say.
+33. Someone already on the server who signs in with an invitation for many joins as themselves, keeping any higher level they already hold.
+34. Only an Owner whose device holds upstream's Manage access shares with a person, and only on a server joined to a J5 Connect: a thread from its menu, its header and its details panel, and a project or the server from the People page, each opening the same Share dialog; elsewhere the control follows upstream's convention for a permission the device lacks. On a server joined to none, each of those places says to join a J5 Connect instead. No agent can share.
+35. Giving a person already on the server more access produces no invitation; raising anyone to Collaborator or Owner shows the statement of AC37 before it applies. A person's row on the People page offers an Owner the whole server and each project the person does not already reach at their highest level, at that level; a narrower level the new one covers stays until an Owner removes it.
 36. The Share dialog shows everyone who already reaches the thing being shared, with their levels, and lets an Owner change or remove a level held on that thing; someone who reaches it through a wider scope is shown with that scope, and their level is changed only there.
-37. Before a link for a person at Collaborator or Owner is made, the Share dialog states that the person can have an agent do anything it can do. The dialog always states that sharing a thread shares its whole history, and that sharing a project shares every thread in it.
-38. A link uses a route by which the server is already reachable; making one opens no new route.
-39. An Owner can revoke a link before it expires; revoking it or its expiring stops new people joining and removes no one who already joined.
-40. A link for many people carries the Viewer level; Collaborator and Owner are offered only on a link for one person.
-41. The Share dialog and the People page list the links in force, an unused link for one person under that person, and an Owner can copy any of them again or revoke it until it expires, is revoked or, for a link for one person, is used.
-42. The page a link opens names the server, what the link opens and the level, lets the person confirm or type their name, refuses a name someone on the server already has, and shows one state for any link that does not work, whatever the reason.
-43. A link for one person opened on a device already paired as that person is refused, and the link stays usable for the device it was made for.
+37. Before an invitation for a person at Collaborator or Owner is made, the Share dialog states that the person can have an agent do anything it can do. The dialog always states that sharing a thread shares its whole history, and that sharing a project shares every thread in it.
+38. An invitation uses an address at which the server is already reachable; making one opens no new route.
+39. An Owner can revoke an invitation before it expires; revoking it or its expiring stops new people joining and removes no one who already joined.
+40. An invitation for many people carries the Viewer level; Collaborator and Owner are offered only on an invitation for one person.
+41. The Share dialog and the People page list the invitations in force, an unused invitation for one person under that person, and an Owner can copy any of them again or revoke it until it expires, is revoked or, for an invitation for one person, is used.
+42. Retired: the page an invitation opens is [J5 Connect](j5-connect.md) AC23.
+43. Retired: a person's further devices sign in ([J5 Connect](j5-connect.md) AC24).
 
 ### Names
 
@@ -197,20 +204,21 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 ### Leaving and removal
 
-48. A person can leave a scope they hold, from their own client: a thread from its menu, a project or the server from their own row on the People page. What it covered goes from their view, and coming back takes a new link or level from an Owner.
+48. A person can leave a scope they hold, from their own client: a thread from its menu, a project or the server from their own row on the People page. What it covered goes from their view, and coming back takes a new invitation or level from an Owner.
 49. An Owner can remove a person's level at a scope, or the person altogether; removing a person ends every device paired as them, including connections already open.
-50. A device paired with the wrong link is repaired by ending it, from the People page or upstream's Connections settings, and pairing it again with the right one.
+50. A device paired as the wrong person is repaired by ending it, from the People page or upstream's Connections settings, and signing in or pairing it again as the right one.
 51. The first owner cannot be removed or lowered: the People page and the Share dialog offer no level control or removal on them, and a request to do either is refused.
 
 ## Scenarios
 
-- **A backup Owner.** The user runs L2 Support Rotation's server and makes a link at server scope, level Owner, for the colleague who covers when they are away. The colleague's laptop pairs as them; they see every project and thread, configure the server, and make links for the next shift. (AC8, AC15, AC16, AC31, AC32, AC34)
+- **A backup Owner.** The user runs L2 Support Rotation's server, joined to the company's J5 Connect, and makes an invitation at server scope, level Owner, for the colleague who covers when they are away. The colleague opens it and signs in with their work account; they see every project and thread, configure the server, and invite the next shift. (AC8, AC15, AC16, AC31, AC32, AC34)
 - **Showing one thread.** The user shares a thread in Billing Migration with a contractor, as a Viewer. The contractor reads the thread and the two builders beneath it, sees its diffs, and finds the composer read-only. They are offered no files or terminal, and a request their altered client sends for another thread is refused. (AC9, AC13, AC21, AC24)
-- **More, in place.** A week later the user makes the contractor a Collaborator on that thread. No link is made. The contractor's client reconnects once with its new permissions; their composer opens, and they can steer and stop the agent. (AC12, AC14, AC17, AC35)
+- **More, in place.** A week later the user makes the contractor a Collaborator on that thread. No invitation is made. The contractor's client reconnects once with its new permissions; their composer opens, and they can steer and stop the agent. (AC12, AC14, AC17, AC35)
 - **The project, as it grows.** A teammate is a Collaborator on Website Redesign. Each new thread anyone starts there appears in their sidebar, and they can open the project's artifacts. (AC10, AC22)
-- **A link for the room.** The user makes a seven-day link to a thread, at Viewer, for many people, and posts it in a meeting. Each person who opens it types a name and reads the thread. The next week the user copies the same link from the Share dialog for two more people. (AC31, AC32, AC39, AC40, AC41)
-- **A teammate's phone from the terminal.** An Owner runs `j5 pair --person Priya`. Priya is already a Collaborator, so the link is hers; her phone pairs and shows what she reaches. Run as `j5 pair` alone, the command refuses and lists the people. (AC4)
-- **A device nobody planned.** A device paired through a route J5 does not know is asked who it belongs to on L2 Support before anything else. The person picks their own name from the list and carries on. (AC5)
+- **An invitation for the room.** The user makes a thirty-day invitation to a thread, at Viewer, for many people, and posts it in a meeting. Each person who opens it signs in and reads the thread. The next week the user copies the same invitation from the Share dialog for two more people. (AC31, AC32, AC39, AC40, AC41)
+- **A teammate's phone.** A Collaborator on Website Redesign gets a new phone. The server is joined to the company's J5 Connect, so they sign in on the phone with their work account, and it shows what they reach; no Owner is involved. (AC3)
+- **Back in from the machine.** The user's only signed-in laptop is wiped while the company J5 Connect is down. On the server's own machine they run `j5 pair --person` with their own name and pair the new laptop as themselves. Run for a Collaborator's name, the command refuses. (AC4)
+- **A device nobody planned.** The desktop app connects to L2 Support's server over SSH, through a route J5 does not know, and pairs through a link the server's machine made with no person. The device is the first owner's, the user's, and opens the server without being asked whose it is. (AC5)
 - **A typo.** A Viewer's name was typed as "Prya". She changes it herself, and the agent of a thread she writes to is told. Her earlier messages keep the old name. (AC46, AC47)
 - **A step down.** The backup Owner moves teams and the user makes them a Collaborator. Their laptop, open on the Fleet page, reconnects at once and no longer offers settings. (AC16, AC17)
 - **Leaving and removal.** A Collaborator finishes with Website Redesign and leaves it. Later the user removes a contractor altogether; the contractor's phone, open on a thread, loses it at once, and their messages stay under their name. (AC48, AC49)
@@ -234,3 +242,5 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-11-22 — at the advance onto T3 Code v0.1.11: a device whose session is bound to a key it holds, as upstream's renewing sessions now are, is paired again by hand after a change of level for now, and its own renewal is Later; General, with Language, is shown to everyone and Voice to Collaborators too, its key and models staying an Owner's; the setup wizard is upstream's Welcome page. The levels paragraph, the Settings paragraph, AC17, AC28 and AC30 reworded (Jackson, 2026-11-22; [divergence D33](../upstream.md)). AC5: such a device that paired from a link made for no one is paired again after it answers whose it is (Captain's call on a review finding, 2026-11-22).
 - 2026-11-23 — for now a thread's scope follows where Peer Agents are placed today, so deleting a thread takes the Peer Agents placed beneath it out of the scopes above it, until [#1204](https://github.com/Jacksondr5/j5code/issues/1204) settles the hierarchy (AC9; Jackson, [#1171](https://github.com/Jacksondr5/j5code/issues/1171)).
 - 2026-11-23 — a device whose session is bound to a key it holds takes its new session by itself after a change of level or after it answers whose it is, as every other device does, and leaves Later (AC5, AC17; [#1190](https://github.com/Jacksondr5/j5code/issues/1190)). A device never holds more than its level gives, and when the server starts, one that only lacks a newly added permission keeps its session and gains it with its next new session, so a permission upstream adds reconnects no one (AC16; Jackson, 2026-11-23). The levels paragraph reworded.
+- 2026-11-28 — identity through [J5 Connect](j5-connect.md) (Jackson, 2026-11-26 to 2026-11-28): who a person is comes from the first owner's own pairing on a server that has never shared, and from an account a J5 Connect vouches for otherwise; signing in never makes a person, and pairing without a sign-in adds or claims no one but an Owner's own device. A server shares with another person only while it is joined to a J5 Connect, and knowing who someone is comes before ease for several people. Links for people are retired, keeping the first owner's own pairing and own-device pairing, which anyone may do. The first owner gains an account by joining; people who come in by signing in are named by the Owner, the invitation or the account. For Jackson's approval on the PR, as the Eng Lead's calls: an invitation, used by signing in, replaces the link for a person, and a device paired from a link made with no person is the first owner's, with nothing to choose. "Inviting is easy" and "UX, then simplicity…" reworded; People and devices, the first owner, Invitations and own devices (formerly Links), Names and What it is not rewritten; AC3 to AC6, AC26, AC28, AC31 to AC35, AC37 to AC41, AC48 and AC50 reworded; AC42 and AC43 retired, their behaviour now [J5 Connect](j5-connect.md) AC23 to AC25; the authoritative identity leaves Later. Retiring links for people settles [#1263](https://github.com/Jacksondr5/j5code/issues/1263) and takes in [#632](https://github.com/Jacksondr5/j5code/issues/632) ([record](../../worklog/2026-11-26-j5-connect-design-sessions.md)).
+- 2026-11-29 — Jackson's review ([record](../../worklog/2026-11-26-j5-connect-design-sessions.md)): own-device pairing is dropped. A person's further device signs in on a joined server, and on a server with no J5 Connect the first owner pairs theirs with upstream's Connections link, which stays an Owner's; AC3 rewritten, AC43 reworded, the own-device sentence of AC28 removed. Matching an account to someone already on the server is for now, with one path: they add a sign-in to themselves from a device they already use, with no Owner route ([J5 Connect](j5-connect.md) AC50). A suspension refuses even a device paired without a sign-in (AC4). People and devices, the first owner and A person's own devices (formerly Own-device pairing) reworded.

@@ -29,9 +29,11 @@ This use case is the standing test from the fleet vision: **"does this work for 
 
 A chapter of the monitoring story that brings enough differentiating requirements to stand on its own: a level-2 support team shares its agents, so when one person goes off shift the next picks them up immediately — **no context transfer**. It also puts **two humans in front of the same agent**: today developers relay agent output to each other over Slack/Teams; putting both people in the same conversation removes the relay entirely.
 
-What it demands beyond monitoring: everything in [Shared server](features/shared-server.md) — the multi-person invariant, person-scoped surfaces, and asks to one person or to everyone who can answer. It is the reason multi-person constraints bind _today_ even though the capability ships later.
+What it demands beyond monitoring: everything in [Shared server](features/shared-server.md) — the multi-person invariant, person-scoped surfaces, and asks to one person or to everyone who can answer. It is the reason multi-person constraints bind _today_ even though the capability ships later. A team like this signs in with its company's accounts through the company's own [J5 Connect](features/j5-connect.md), and someone who leaves the company is suspended, with no access, without anyone remembering to act, while the server's Owners are asked whether to remove them.
 
 ## History
 
 - 2026-08-23 — written as the library behind the use-cases lens.
 - 2026-09-10 — vocabulary aligned with the glossary (Crews, the Fleet page, person); content unchanged.
+- 2026-11-28 — L2 support signs in through its company's J5 Connect, and offboarding follows the company's accounts (Jackson, 2026-11-28; [record](../worklog/2026-11-26-j5-connect-design-sessions.md)).
+- 2026-11-29 — someone who leaves L2 support's company is suspended, and the Owners are asked whether to remove them (Jackson's review of J5 Connect, 2026-11-29; [#1305](https://github.com/Jacksondr5/j5code/issues/1305)).
