@@ -5,7 +5,7 @@ import {
 } from "@t3tools/client-runtime/j5/artifacts";
 import type { ArtifactContent, ArtifactEntry, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { msg, T, useGT, useMessages } from "gt-react-native";
+import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -69,16 +69,24 @@ function useBack(params: { readonly environmentId: string; readonly threadId: st
   };
 }
 
-const sizeLabel = (bytes: number, resolve: MessageResolver) =>
-  bytes < 1024
+const sizeLabel = (bytes: number, locale: string, resolve: MessageResolver) => {
+  // One decimal, no grouping, as toFixed(1) gave English; the separator follows the UI language.
+  const decimal = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  });
+  return bytes < 1024
     ? resolve(msg("{size} B", { size: String(bytes) }))
     : bytes < 1024 * 1024
-      ? resolve(msg("{size} KB", { size: (bytes / 1024).toFixed(1) }))
-      : resolve(msg("{size} MB", { size: (bytes / (1024 * 1024)).toFixed(1) }));
+      ? resolve(msg("{size} KB", { size: decimal.format(bytes / 1024) }))
+      : resolve(msg("{size} MB", { size: decimal.format(bytes / (1024 * 1024)) }));
+};
 
 export function ThreadArtifactsScreen(props: ThreadArtifactsParams) {
   const gt = useGT();
   const messages = useMessages();
+  const locale = useLocale();
   const navigation = useNavigation();
   const { environmentId, threadId } = props.route.params;
   const project = useArtifactProject(props.route.params);
@@ -127,7 +135,7 @@ export function ThreadArtifactsScreen(props: ThreadArtifactsParams) {
                   icon="doc.text"
                   label={entry.path}
                   detail={[
-                    sizeLabel(entry.byteLength, messages),
+                    sizeLabel(entry.byteLength, locale, messages),
                     entry.modifiedAt === null
                       ? null
                       : relativeTime(entry.modifiedAt, undefined, messages),
