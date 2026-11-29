@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, type OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as DateTime from "effect/DateTime";
@@ -40,17 +40,29 @@ const layer = Layer.mergeAll(
   Layer.mock(LinkSessionService)({
     holderOf: (sessionId) => Effect.succeed(holders.get(sessionId) ?? null),
   }),
-  // The seat's thread here: three events in, its last run completed.
+  // The seat's thread here, in its folder and searched for here. Each event it waits on moves it
+  // to the next status.
   Layer.mock(ThreadManagementService)({
-    getThreadEventSequence: () => Effect.succeed(3),
-    getThreadShell: () => Effect.succeed(agentThreadShell(seatThread, "completed")),
+    getThreadEventSequence: () => Effect.succeed(waits.count),
+    getThreadShell: () =>
+      Effect.succeed({
+        ...agentThreadShell(seatThread, waits.statuses[waits.count] ?? "running"),
+        worktreePath: "/Users/someone/app",
+        opens: { openedAt: 1, score: 1, picks: [{ query: "signing", at: 1 }] },
+      }),
+    getThreadRecords: () => Effect.succeed({ runs: [] } as never),
     streamStoredEventsFrom: () => {
       waits.count += 1;
       return Stream.make({} as never);
     },
   }),
 );
-const waits = { count: 0 };
+const waits = {
+  count: 0,
+  statuses: ["completed", "completed", "running"] as const satisfies ReadonlyArray<
+    OrchestrationV2ThreadShell["status"]
+  >,
+};
 const decodeOverTheLink = Schema.decodeEffect(
   Schema.fromJsonString(Schema.toCodecJson(CrewSeatWatchResult)),
 );
@@ -151,19 +163,31 @@ it.effect("a watch answers the seat's shell in a form its Captain's server decod
       roster: [],
       createdAt: "2026-11-28T12:00:00.000Z",
     });
-    const watch = (after: number | null) =>
+    const watch = (seen: string | null) =>
       crewSeatActions
-        .watch({ thread_id: seatThread, crew_instance_id: "crew:far", after, timeout_ms: 1_000 })
+        .watch({
+          thread_id: seatThread,
+          crew_instance_id: "crew:far",
+          seen,
+          runs_after: null,
+          timeout_ms: 1_000,
+        })
         .pipe(Effect.provideService(McpInvocationContext, linked("work-session")));
     // Over the link the answer is JSON text, decoded there by the result's own codec.
-    const decoded = yield* decodeOverTheLink(JSON.stringify(yield* watch(null)));
-    assert.equal(decoded.sequence, 3);
+    const text = JSON.stringify(yield* watch(null));
+    const decoded = yield* decodeOverTheLink(text);
     assert.equal(decoded.shell.status, "completed");
     assert.isTrue(DateTime.isDateTime(decoded.shell.createdAt));
-    assert.isNull(decoded.failed_run);
-    assert.equal(waits.count, 0, "with no `after`, it answers at once");
-    // Caught up: it waits for the thread to move before answering.
-    yield* watch(3);
-    assert.equal(waits.count, 1);
+    assert.deepStrictEqual(decoded.failed_runs, []);
+    assert.equal(waits.count, 0, "with nothing seen, it answers at once");
+    // Neither the seat's folder nor what was searched for here leaves this machine.
+    assert.isNull(decoded.shell.worktreePath);
+    assert.notInclude(text, "/Users/someone");
+    assert.notInclude(text, "signing");
+    // Caught up: an event that changes nothing shown waits on; it answers once the seat runs.
+    const moved = yield* decodeOverTheLink(JSON.stringify(yield* watch(decoded.state_key)));
+    assert.equal(waits.count, 2);
+    assert.equal(moved.shell.status, "running");
+    assert.notEqual(moved.state_key, decoded.state_key);
   }).pipe(Effect.provide(layer)),
 );

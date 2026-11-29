@@ -44,6 +44,8 @@ export interface CrewSeatHostFollow {
   readonly goneReason: string | null;
   /** The failed run there its Captain was last told of, so it is told once. */
   readonly toldRunId: string | null;
+  /** The newest run there accounted for; null before the first. */
+  readonly runOrdinal: number | null;
 }
 
 export interface CrewSeatHost {
@@ -325,11 +327,14 @@ export interface AgentCrewInstanceServiceShape {
     seatName: string,
     gone: { readonly goneAt: string; readonly reason: string },
   ) => Effect.Effect<void, SqlError>;
-  /** The failed run there its Captain was told of. */
-  readonly markHostRunTold: (
+  /**
+   * How far through the seat's runs there its Captain has been told: every failed run up to
+   * `ordinal`, the last of them `toldRunId` when there was one.
+   */
+  readonly markHostRunsSeen: (
     crewInstanceId: string,
     seatName: string,
-    runId: string,
+    seen: { readonly ordinal: number; readonly toldRunId: string | null },
   ) => Effect.Effect<void, SqlError>;
   /** Which live Crew a participant sits in, if any; a retired Crew's seat is a plain agent again. */
   readonly findMembership: (
@@ -427,6 +432,7 @@ interface MemberRow {
   readonly host_gone_at: string | null;
   readonly host_gone_reason: string | null;
   readonly host_told_run_id: string | null;
+  readonly host_run_ordinal: number | null;
 }
 
 const StepIds = Schema.fromJsonString(Schema.Array(Schema.String));
@@ -490,6 +496,7 @@ const memberFromRow = (row: MemberRow): AgentCrewMember => ({
                 goneAt: row.host_gone_at,
                 goneReason: row.host_gone_reason,
                 toldRunId: row.host_told_run_id,
+                runOrdinal: row.host_run_ordinal,
               },
             }),
       }),
@@ -846,14 +853,17 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         `;
       });
 
-      const markHostRunTold = Effect.fn("j5.a2a.agentCrewInstances.markHostRunTold")(function* (
+      const markHostRunsSeen = Effect.fn("j5.a2a.agentCrewInstances.markHostRunsSeen")(function* (
         crewInstanceId: string,
         seatName: string,
-        runId: string,
+        seen: { readonly ordinal: number; readonly toldRunId: string | null },
       ) {
         yield* sql`
-          UPDATE j5_agent_crew_member SET host_told_run_id = ${runId}
+          UPDATE j5_agent_crew_member
+          SET host_run_ordinal = ${seen.ordinal},
+            host_told_run_id = COALESCE(${seen.toldRunId}, host_told_run_id)
           WHERE crew_instance_id = ${crewInstanceId} AND seat_name = ${seatName}
+            AND host_environment_id IS NOT NULL
         `;
       });
 
@@ -982,7 +992,7 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         updateHostSeatRoster,
         recordHostRead,
         markHostGone,
-        markHostRunTold,
+        markHostRunsSeen,
         findMembership,
         removeMembers,
         replaceMember,

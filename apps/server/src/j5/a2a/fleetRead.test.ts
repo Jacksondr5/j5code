@@ -381,6 +381,7 @@ it("carries a seat on another machine as its host last showed it, and a seat hel
               goneAt: null,
               goneReason: null,
               toldRunId: null,
+              runOrdinal: null,
             },
           },
         ],

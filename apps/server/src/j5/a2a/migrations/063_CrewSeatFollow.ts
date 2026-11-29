@@ -12,4 +12,6 @@ export default Effect.gen(function* () {
   yield* sql`ALTER TABLE j5_agent_crew_member ADD COLUMN host_gone_at TEXT`;
   yield* sql`ALTER TABLE j5_agent_crew_member ADD COLUMN host_gone_reason TEXT`;
   yield* sql`ALTER TABLE j5_agent_crew_member ADD COLUMN host_told_run_id TEXT`;
+  // The newest run there its Captain has been told about or found nothing to tell of.
+  yield* sql`ALTER TABLE j5_agent_crew_member ADD COLUMN host_run_ordinal INTEGER`;
 });

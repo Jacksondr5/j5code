@@ -19,6 +19,7 @@ import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { AgentCrewInstanceService, layer as crewLayer } from "./AgentCrewInstanceService.ts";
 import { CrewSeatFinishNotifier, type SeatRunFacts } from "./CrewSeatFinishNotifier.ts";
 import { CrewSeatFollower, layer as followerLayer } from "./CrewSeatFollower.ts";
+import { CREW_SEAT_WATCH_MAX_MS } from "./CrewSeatPeer.ts";
 import { A2ALedger, layer as ledgerLayer } from "./LedgerService.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
 import { ReadChanges } from "./ReadChanges.ts";
@@ -39,7 +40,10 @@ it.effect(
     Effect.gen(function* () {
       const calls: Array<{ readonly action: string; readonly request: unknown }> = [];
       const told: Array<SeatRunFacts> = [];
-      const answer = { next: Effect.void as Effect.Effect<unknown, OrchestratorMcpFailure> };
+      const answer = {
+        next: Effect.void as Effect.Effect<unknown, OrchestratorMcpFailure>,
+        roster: Effect.succeed({ updated: true }) as Effect.Effect<unknown, OrchestratorMcpFailure>,
+      };
       const database = NodeSqliteClient.layer({ filename: ":memory:" });
       const layer = followerLayer.pipe(
         Layer.provideMerge(crewLayer.pipe(Layer.provide(database))),
@@ -54,9 +58,7 @@ it.effect(
                   readonly request: unknown;
                 };
                 calls.push({ action, request });
-                return (
-                  action === "watch" ? answer.next : Effect.succeed({ updated: true })
-                ) as never;
+                return (action === "watch" ? answer.next : answer.roster) as never;
               },
             }),
             Layer.mock(ServerEnvironment.ServerEnvironment)({
@@ -107,21 +109,40 @@ it.effect(
           );
         // Before any read, as after a launch the host never answered, nothing is known of it.
         assert.isUndefined((yield* member()).member.hostFollow);
+        const fresh = { seen: null, rosterOwed: true };
+        const notFound = Effect.fail(
+          new OrchestratorMcpFailure({ code: "thread_not_found", message: "Seat thread gone." }),
+        );
+
+        // Never shown yet, the seat may still be on its way there: absent is retried, not gone.
+        answer.next = notFound;
+        const unseen = yield* member();
+        const early = yield* Effect.flip(
+          follower.followOnce(unseen.instance, unseen.member, fresh),
+        );
+        assert.equal(early.code, "thread_not_found");
+        assert.isUndefined((yield* member()).member.hostFollow);
 
         // A failed run there: kept, told once, and the roster sent on the first look.
         answer.next = Effect.succeed({
-          sequence: 7,
+          state_key: "failed:run:1",
           shell: shell("failed"),
           not_started: false,
-          failed_run: {
-            run_id: RunId.make("run:1"),
-            failure: null,
-            reply: "The iOS build failed: no signing identity.",
-          },
+          latest_run_ordinal: 1,
+          failed_runs: [
+            {
+              run_id: RunId.make("run:1"),
+              ordinal: 1,
+              failure: null,
+              reply: "The iOS build failed: no signing identity.",
+            },
+          ],
         });
+        calls.length = 0;
         const first = yield* member();
-        assert.deepStrictEqual(yield* follower.followOnce(first.instance, first.member, null), {
-          sequence: 7,
+        assert.deepStrictEqual(yield* follower.followOnce(first.instance, first.member, fresh), {
+          seen: "failed:run:1",
+          rosterOwed: false,
         });
         const kept = (yield* member()).member.hostFollow!;
         assert.include(kept.shellJson!, '"status":"failed"');
@@ -133,16 +154,40 @@ it.effect(
         );
         assert.lengthOf(told, 1);
         assert.equal(told[0]?.reply, "The iOS build failed: no signing identity.");
-        const again = yield* member();
-        yield* follower.followOnce(again.instance, again.member, 7);
-        assert.lengthOf(told, 1, "a run already told is not told again");
 
-        // The seat is gone there: its row stays, marked gone, and following stops.
-        answer.next = Effect.fail(
-          new OrchestratorMcpFailure({ code: "thread_not_found", message: "Seat thread gone." }),
+        // The next look asks past what it saw, and a run already told is not told again.
+        calls.length = 0;
+        const again = yield* member();
+        const cursor = { seen: "failed:run:1", rosterOwed: false };
+        yield* follower.followOnce(again.instance, again.member, cursor);
+        assert.deepStrictEqual(calls, [
+          {
+            action: "watch",
+            request: {
+              thread_id: seatThread,
+              crew_instance_id: crew.id,
+              seen: "failed:run:1",
+              runs_after: 1,
+              timeout_ms: CREW_SEAT_WATCH_MAX_MS,
+            },
+          },
+        ]);
+        assert.lengthOf(told, 1);
+
+        // A roster that didn't land stays owed for the next look.
+        answer.roster = Effect.fail(
+          new OrchestratorMcpFailure({ code: "orchestration_error", message: "Asleep." }),
         );
+        const owed = yield* member();
+        assert.deepStrictEqual(
+          yield* follower.followOnce(owed.instance, owed.member, { ...cursor, rosterOwed: true }),
+          { seen: "failed:run:1", rosterOwed: true },
+        );
+
+        // The seat is gone there once it was shown: its row stays, marked gone, following stops.
+        answer.next = notFound;
         const last = yield* member();
-        assert.equal(yield* follower.followOnce(last.instance, last.member, 7), "gone");
+        assert.equal(yield* follower.followOnce(last.instance, last.member, cursor), "gone");
         const gone = (yield* member()).member.hostFollow!;
         assert.isNotNull(gone.goneAt);
         assert.include(gone.goneReason!, "Seat thread gone.");

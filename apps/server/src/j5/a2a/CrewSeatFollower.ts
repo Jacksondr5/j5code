@@ -25,7 +25,7 @@ import {
   callCrewSeat,
   CREW_SEAT_WATCH_MAX_MS,
   CrewSeatWatchResult,
-  type CrewSeatPeerError,
+  CrewSeatPeerError,
   sendSeatRoster,
 } from "./CrewSeatPeer.ts";
 import { ReadChanges } from "./ReadChanges.ts";
@@ -60,6 +60,12 @@ const encodeShell = Schema.encodeSync(
 
 type HostedMember = AgentCrewMember & { readonly host: CrewSeatHost };
 
+/** Where a follow stands: the seat state last shown, and whether its roster is owed. */
+interface FollowCursor {
+  readonly seen: string | null;
+  readonly rosterOwed: boolean;
+}
+
 /**
  * Follows every Crew seat on another machine for its Captain here, as upstream's remote-delegate
  * follower does for a task, but never finishing with a run, since a seat lasts. It keeps what the
@@ -73,9 +79,9 @@ export class CrewSeatFollower extends Context.Service<
     readonly followOnce: (
       instance: AgentCrewInstance,
       member: HostedMember,
-      after: number | null,
+      cursor: FollowCursor,
     ) => Effect.Effect<
-      { readonly sequence: number } | "gone",
+      { readonly seen: string; readonly rosterOwed: boolean } | "gone",
       CrewSeatPeerError,
       PeerMcpClient.PeerMcpClient | ServerEnvironment.ServerEnvironment
     >;
@@ -104,36 +110,50 @@ const make = Effect.gen(function* () {
     } as const;
   });
 
+  /** A step here that failed: retried like an unanswered host, never a stop to following. */
+  const local = (what: string) => (cause: unknown) =>
+    new CrewSeatPeerError({
+      code: "orchestration_error",
+      detail: `${what} failed here: ${cause instanceof Error ? cause.message : String(cause)}`,
+      refused: false,
+    });
+
   const followOnce: CrewSeatFollower["Service"]["followOnce"] = Effect.fn(
     "j5.a2a.crewSeatFollower.followOnce",
-  )(function* (instance, member, after) {
+  )(function* (instance, member, cursor) {
     const environment = yield* ServerEnvironment.ServerEnvironment;
     const here = yield* environment.getEnvironmentId;
-    const captain = yield* captainOf(instance).pipe(Effect.orDie);
+    const captain = yield* captainOf(instance).pipe(Effect.mapError(local("Reading the Captain")));
+    // Never read yet, the seat may still be on its way there (its launch not yet landed, or its
+    // answer lost), so its absence is not final until the host has shown it once.
+    const shown = member.hostFollow?.readAt != null;
     const watched = yield* callCrewSeat({
       environmentId: member.host.environmentId,
       action: "watch",
       request: {
         thread_id: member.threadId,
         crew_instance_id: instance.id,
-        after,
+        seen: cursor.seen,
+        runs_after: member.hostFollow?.runOrdinal ?? null,
         timeout_ms: CREW_SEAT_WATCH_MAX_MS,
       },
       sender: { environmentId: here, threadId: captain.threadId, title: captain.title },
       limits: captain.limits,
       success: Schema.toCodecJson(CrewSeatWatchResult),
     }).pipe(
-      Effect.catchIf(isFinal, (error) =>
-        DateTime.now.pipe(
-          Effect.flatMap((now) =>
-            crews.markHostGone(instance.id, member.seatName, {
-              goneAt: DateTime.formatIso(now),
-              reason: error.detail,
-            }),
+      Effect.catchIf(
+        (error) => isFinal(error) && (shown || error.code !== "thread_not_found"),
+        (error) =>
+          DateTime.now.pipe(
+            Effect.flatMap((now) =>
+              crews.markHostGone(instance.id, member.seatName, {
+                goneAt: DateTime.formatIso(now),
+                reason: error.detail,
+              }),
+            ),
+            Effect.mapError(local("Marking the seat gone")),
+            Effect.as("gone" as const),
           ),
-          Effect.orDie,
-          Effect.as("gone" as const),
-        ),
       ),
     );
     if (watched === "gone") return "gone";
@@ -143,24 +163,40 @@ const make = Effect.gen(function* () {
         notStarted: watched.not_started,
         readAt: DateTime.formatIso(yield* DateTime.now),
       })
-      .pipe(Effect.orDie);
-    // The host's copy of the roster may be behind after a sleep or a restart here.
-    if (after === null)
-      yield* sendSeatRoster({ instance, member, here, captain }).pipe(Effect.ignore);
-    const failed = watched.failed_run;
-    if (failed !== null && failed.run_id !== member.hostFollow?.toldRunId) {
-      yield* notifier
-        .reportFailedRun(instance, member.seatName, {
-          threadId: member.threadId,
-          runId: failed.run_id,
-          runStatus: "failed",
-          failure: failed.failure,
-          reply: failed.reply,
-        })
-        .pipe(Effect.orDie);
-      yield* crews.markHostRunTold(instance.id, member.seatName, failed.run_id).pipe(Effect.orDie);
+      .pipe(Effect.mapError(local("Keeping what the host showed")));
+    // Owed from each (re)start until a send lands: the host's copy may be behind.
+    const rosterOwed = cursor.rosterOwed
+      ? yield* sendSeatRoster({ instance, member, here, captain }).pipe(
+          Effect.as(false),
+          Effect.orElseSucceed(() => true),
+        )
+      : false;
+    // Each failed run in order, and the cursor moved only after its notice, so none is skipped.
+    let toldRunId: string | null = null;
+    for (const failed of watched.failed_runs) {
+      if (failed.run_id !== member.hostFollow?.toldRunId)
+        yield* notifier
+          .reportFailedRun(instance, member.seatName, {
+            threadId: member.threadId,
+            runId: failed.run_id,
+            runStatus: "failed",
+            failure: failed.failure,
+            reply: failed.reply,
+          })
+          .pipe(Effect.mapError(local("Telling the Captain")));
+      toldRunId = failed.run_id;
+      yield* crews
+        .markHostRunsSeen(instance.id, member.seatName, { ordinal: failed.ordinal, toldRunId })
+        .pipe(Effect.mapError(local("Recording the run told")));
     }
-    return { sequence: watched.sequence };
+    if (watched.latest_run_ordinal !== null)
+      yield* crews
+        .markHostRunsSeen(instance.id, member.seatName, {
+          ordinal: watched.latest_run_ordinal,
+          toldRunId,
+        })
+        .pipe(Effect.mapError(local("Recording the runs seen")));
+    return { seen: watched.state_key, rosterOwed };
   });
 
   const following = new Set<string>();
@@ -168,9 +204,11 @@ const make = Effect.gen(function* () {
   /** Follows one seat until it is gone, leaves the roster, or its Crew retires. */
   const follow = (instanceId: string, seatName: string, threadId: string) =>
     Effect.suspend(() => {
-      let after: number | null = null;
+      let cursor: FollowCursor = { seen: null, rosterOwed: true };
       const step = Effect.gen(function* () {
-        const instance = yield* crews.read(instanceId).pipe(Effect.orDie);
+        const instance = yield* crews
+          .read(instanceId)
+          .pipe(Effect.mapError(local("Reading the Crew")));
         const member = instance?.members.find(
           (candidate) => candidate.seatName === seatName && candidate.threadId === threadId,
         );
@@ -181,16 +219,16 @@ const make = Effect.gen(function* () {
           member.hostFollow?.goneAt != null
         )
           return true;
-        const result = yield* followOnce(instance, { ...member, host: member.host }, after);
+        const result = yield* followOnce(instance, { ...member, host: member.host }, cursor);
         if (result === "gone") return true;
-        after = result.sequence;
+        cursor = { seen: result.seen, rosterOwed: result.rosterOwed };
         return false;
       });
       return step.pipe(
         // A failed look starts again from a fresh read, re-sending the roster.
         Effect.tapError(() =>
           Effect.sync(() => {
-            after = null;
+            cursor = { seen: null, rosterOwed: true };
           }),
         ),
         Effect.retry(retry),

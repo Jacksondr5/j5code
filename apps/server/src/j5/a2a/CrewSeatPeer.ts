@@ -144,25 +144,36 @@ export const CrewSeatRosterResult = Schema.Struct({ updated: Schema.Boolean });
 export const CREW_SEAT_WATCH_MAX_MS = 10 * 60 * 1_000;
 
 /**
- * Waits until the seat's thread there moves past `after` (or answers now with none), then
- * answers with what a seat here shows: its thread's shell, whether it waits for its first
- * assignment, and a failed last run's facts for its Captain's notice.
+ * Waits until what the seat's Captain shows of it differs from `seen` (or answers now with none),
+ * then answers with that: its thread's shell, whether it waits for its first assignment, and
+ * each failed run's facts for its Captain's notice. A running turn's every event wakes nothing.
  */
 export const CrewSeatWatchRequest = Schema.Struct({
   thread_id: ThreadId,
   crew_instance_id: Schema.String,
-  after: Schema.NullOr(Schema.Number),
+  /** The `state_key` of the last answer; null at first. */
+  seen: Schema.NullOr(Schema.String),
+  /** The newest run its Captain was told about or found nothing to tell of; null at first. */
+  runs_after: Schema.NullOr(Schema.Number),
   timeout_ms: Schema.Number,
 });
 export type CrewSeatWatchRequest = typeof CrewSeatWatchRequest.Type;
 
 export const CrewSeatWatchResult = Schema.Struct({
-  sequence: Schema.Number,
+  /** What the Captain shows of the seat, compared, so an unchanged seat waits. */
+  state_key: Schema.String,
   shell: OrchestrationV2ThreadShell,
   not_started: Schema.Boolean,
-  failed_run: Schema.NullOr(
+  /** The newest run there; null before its first. */
+  latest_run_ordinal: Schema.NullOr(Schema.Number),
+  /**
+   * Every run that failed after `runs_after`, oldest first; with no `runs_after`, only a failed
+   * latest run, so a Captain is never told a seat's history again.
+   */
+  failed_runs: Schema.Array(
     Schema.Struct({
       run_id: RunId,
+      ordinal: Schema.Number,
       failure: Schema.NullOr(OrchestrationV2ProviderFailure),
       reply: Schema.NullOr(Schema.String),
     }),
