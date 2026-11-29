@@ -546,6 +546,8 @@
   "e49c6b0e09f0b86c": "Vollzugriff (ohne Sandbox)",
   "6b4d9ffa5fb4d997": "{provider} · {model} (nicht vom Anbieter gemeldet)",
   "936ae1730d350fe6": "Deaktiviere die Agenten, die du nicht ersetzen möchtest.",
+  "1db10e0c4c753e7f": "Remove {name}?",
+  "3efd6c601a16e8d4": "It's deleted from this environment and has to be imported again to come back.",
   "7b2c47eaf38800d2": "Gib eine ID ein.",
   "1361ee73f2bdd944": "Beginne mit einem Kleinbuchstaben und verwende nur Kleinbuchstaben, Ziffern und einzelne Bindestriche.",
   "d5313761373ae349": "{items} und {last}",

@@ -344,11 +344,11 @@ function MemberAgentLibrarySettings() {
     const { personaId } = persona;
     // A folder persona comes back with Restore; anything else is deleted, so ask first.
     if (persona.imported) {
-      const question = agentPersonaRemovalQuestion(persona.displayName);
+      const question = agentPersonaRemovalQuestion(persona.displayName, m);
       const confirmed = await (requestConfirmDialog(
         `${question.title}\n${question.message}`,
         { variant: "destructive" },
-        { confirmLabel: "Remove" },
+        { confirmLabel: m(msg("Remove", { $context: "verb, deletes a persona" })) },
       ) ?? Promise.resolve(false));
       if (!confirmed) return;
     }

@@ -542,10 +542,15 @@ export const AGENT_PERSONA_IMPORT_CONFIRMATION_MESSAGE = msg(
 );
 
 /** Removing a personal or imported persona deletes it, so both clients ask first. */
-export function agentPersonaRemovalQuestion(displayName: string) {
+export function agentPersonaRemovalQuestion(
+  displayName: string,
+  resolve: MFunctionType = mFallback,
+) {
   return {
-    title: `Remove ${displayName}?`,
-    message: "It's deleted from this environment and has to be imported again to come back.",
+    title: resolve(msg("Remove {name}?", { name: displayName })),
+    message: resolve(
+      msg("It's deleted from this environment and has to be imported again to come back."),
+    ),
   } as const;
 }
 
