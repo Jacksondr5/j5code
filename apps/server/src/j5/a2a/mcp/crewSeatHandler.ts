@@ -13,7 +13,7 @@ import {
   personaBlockedThereNextStep,
   receivedPersonaDefinition,
 } from "../../agents/agentPersonaPick.ts";
-import { AgentCrewInstanceService } from "../AgentCrewInstanceService.ts";
+import { AgentCrewInstanceService, type CrewRosterEntry } from "../AgentCrewInstanceService.ts";
 import { CrewLaunchService } from "../CrewLaunchService.ts";
 import {
   CrewSeatLaunchRequest,
@@ -111,7 +111,10 @@ const launch = Effect.fn("j5.a2a.crewSeat.launch")(function* (raw: unknown) {
   const sent = request.caller_access.runtime_mode;
   // Before the seat exists: a route alone is harmless, and a failure to write one then makes
   // nothing, so the Captain's server is right to read it as a refusal.
-  yield* recordRoutes(request.routes);
+  yield* recordRoutes(request.routes, {
+    roster: request.roster,
+    captain: request.captain.participant_id,
+  });
   const { outcome, agentDisplayName } = yield* (yield* CrewLaunchService)
     .launchHostSeat({
       captainServer: {
@@ -175,11 +178,15 @@ const launch = Effect.fn("j5.a2a.crewSeat.launch")(function* (raw: unknown) {
 /** So a seat here messages its crewmates, on its Captain's server or a third machine, at once. */
 const recordRoutes = Effect.fn("j5.a2a.crewSeat.recordRoutes")(function* (
   routes: ReadonlyArray<CrewSeatRoute>,
+  crew: { readonly roster: ReadonlyArray<CrewRosterEntry>; readonly captain: string },
 ) {
   const sql = yield* SqlClient.SqlClient;
   const recordedAt = DateTime.formatIso(yield* DateTime.now);
+  // Only the seat's own crewmates and Captain: a route read here decides whose messages an
+  // inbound peer may carry, so a seat's request never moves an agent outside its Crew.
+  const crewmates = new Set([crew.captain, ...crew.roster.map((entry) => entry.participantId)]);
   yield* Effect.forEach(
-    routes,
+    routes.filter((route) => crewmates.has(route.participant_id)),
     (route) =>
       recordPeerRoute(sql, {
         participantId: route.participant_id,
@@ -231,7 +238,10 @@ const roster = Effect.fn("j5.a2a.crewSeat.roster")(function* (raw: unknown) {
         (error) => new CrewSeatRefusal({ code: "orchestration_error", message: error.message }),
       ),
     );
-  yield* recordRoutes(request.routes);
+  yield* recordRoutes(request.routes, {
+    roster: request.roster,
+    captain: seat.captainParticipantId,
+  });
   return { updated: true };
 });
 

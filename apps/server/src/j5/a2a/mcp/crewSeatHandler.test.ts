@@ -20,6 +20,9 @@ import { crewSeatActions } from "./crewSeatHandler.ts";
 const database = NodeSqliteClient.layer({ filename: ":memory:" });
 const seatThread = ThreadId.make("thread:hosted");
 const work = EnvironmentId.make("environment:work");
+const builder = participantIdForThread(ThreadId.make("thread:builder"));
+const outsider = participantIdForThread(ThreadId.make("thread:outsider"));
+const farProject = LedgerProjectId.make("ledger:far");
 // Each link's session, by the server it claimed to be held by; one never said.
 const holders = new Map<string, string>([
   ["work-session", work],
@@ -94,23 +97,22 @@ it.effect("a seat here answers only to the server its Captain's link session nam
       .roster({
         thread_id: seatThread,
         crew_instance_id: "crew:far",
-        roster: [{ seat: "sitter", participantId: "p", agentDisplayName: "custom", reason: null }],
+        roster: [
+          { seat: "sitter", participantId: "p", agentDisplayName: "custom", reason: null },
+          { seat: "builder", participantId: builder, agentDisplayName: "Builder", reason: null },
+        ],
         routes: [
-          {
-            participant_id: participantIdForThread(ThreadId.make("thread:builder")),
-            environment_id: work,
-            project_id: LedgerProjectId.make("ledger:far"),
-          },
+          { participant_id: builder, environment_id: work, project_id: farProject },
+          // Not on the roster: its route here is not this seat's to move.
+          { participant_id: outsider, environment_id: work, project_id: farProject },
         ],
       })
       .pipe(Effect.provideService(McpInvocationContext, linked("work-session")));
     assert.deepStrictEqual(updated, { updated: true });
-    assert.lengthOf((yield* (yield* AgentCrewInstanceService).readHostSeat(seatThread))!.roster, 1);
-    // Its crewmate on the Captain's server is reachable from here at once.
-    const route = yield* findPeerRoute(
-      yield* SqlClient.SqlClient,
-      participantIdForThread(ThreadId.make("thread:builder")),
-    );
-    assert.equal(route?.environmentId, work);
+    assert.lengthOf((yield* (yield* AgentCrewInstanceService).readHostSeat(seatThread))!.roster, 2);
+    // Its crewmate on the Captain's server is reachable from here at once; nobody else moves.
+    const sql = yield* SqlClient.SqlClient;
+    assert.equal((yield* findPeerRoute(sql, builder))?.environmentId, work);
+    assert.isNull(yield* findPeerRoute(sql, outsider));
   }).pipe(Effect.provide(layer)),
 );
