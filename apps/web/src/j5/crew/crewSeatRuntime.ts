@@ -13,8 +13,10 @@ import type {
   CrewWorkspaceOptions,
 } from "@t3tools/contracts/j5";
 import { buildProviderOptionSelectionsFromDescriptors } from "@t3tools/shared/model";
-import { msg } from "gt-react";
+import { mFallback, msg } from "gt-react";
 
+import { runtimeModeConfig } from "../../components/chat/runtimeModeConfig";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { CUSTOM_AGENT } from "./crewProposalDraft";
 
 export interface CrewSeatDraft {
@@ -194,3 +196,19 @@ export const applyCrewSeatDraft = (
   ...(seat.steps === undefined ? {} : { steps: seat.steps }),
   ...(seat.reviews === undefined ? {} : { reviews: seat.reviews }),
 });
+
+/**
+ * The seat's access in the UI language. The server writes it in English: upstream's runtime-mode
+ * label, or a persona's "Read only"; any other word it sends is shown as sent.
+ */
+export function seatAccessLabel(
+  runtime: Pick<CrewProposalSeatRuntime, "access" | "runtimeMode">,
+  resolve: MessageResolver = m,
+): string {
+  const known = [
+    runtimeModeConfig[runtime.runtimeMode].label,
+    // The key the persona library's read-only access label already has.
+    msg("Read only"),
+  ].find((label) => mFallback(label) === runtime.access);
+  return known === undefined ? runtime.access : resolve(known);
+}

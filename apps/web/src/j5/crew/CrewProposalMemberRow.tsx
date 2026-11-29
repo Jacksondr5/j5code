@@ -11,6 +11,7 @@ import { Button } from "../../components/ui/button";
 import { serverEnvironment } from "../../state/server";
 import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { CUSTOM_AGENT, crewProposalRowChange, type CrewProposalRow } from "./crewProposalDraft";
+import { seatAccessLabel } from "./crewSeatRuntime";
 import {
   crewSeatStopsForApprovals,
   describeCrewSeatWorkspace,
@@ -81,6 +82,7 @@ export function CrewProposalMemberRow(props: {
 }) {
   const { row, runtime } = props;
   const gt = useGT();
+  const messages = useMessages();
   const change = crewProposalRowChange(row);
   const seat = {
     agentId: row.value.agentId === CUSTOM_AGENT ? null : row.value.agentId,
@@ -102,9 +104,11 @@ export function CrewProposalMemberRow(props: {
           </h3>
           <span className="text-xs text-muted-foreground">
             {runtime
-              ? [runtime.model.replace(/^Claude\s+/u, ""), runtime.reasoning, runtime.access].join(
-                  " · ",
-                )
+              ? [
+                  runtime.model.replace(/^Claude\s+/u, ""),
+                  runtime.reasoning,
+                  seatAccessLabel(runtime, messages),
+                ].join(" · ")
               : props.runtimeLoading
                 ? gt("Resolving runtime…")
                 : gt("Runtime unavailable")}

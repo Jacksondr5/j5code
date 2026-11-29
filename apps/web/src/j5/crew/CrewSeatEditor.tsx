@@ -36,6 +36,7 @@ import {
   resolvedCrewSeatDraft,
   setCrewReasoning,
   type CrewSeatDraft,
+  seatAccessLabel,
 } from "./crewSeatRuntime";
 import { crewReasoningChoicesFor, withEligibleCrewReasoning } from "./crewMemberModels.logic";
 
@@ -479,9 +480,11 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
           >
             <SelectValue>
               {value.agentId !== CUSTOM_AGENT && props.value.runtimeMode === undefined
-                ? (props.runtime?.access ?? gt("Persona default"))
+                ? props.runtime
+                  ? seatAccessLabel(props.runtime, messages)
+                  : gt("Persona default")
                 : ((mode ? messages(mode.label) : undefined) ??
-                  props.runtime?.access ??
+                  (props.runtime ? seatAccessLabel(props.runtime, messages) : undefined) ??
                   gt("Choose access"))}
             </SelectValue>
           </SelectTrigger>
