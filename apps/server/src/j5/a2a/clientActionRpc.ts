@@ -211,7 +211,13 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
             .answerHumanExchange({ ...input, personId }, (reply) =>
               conversation.recordReply(personId, reply),
             )
-            .pipe(Effect.catch(failAsJ5ActionError({ failed: "Human inbox operation failed." }))),
+            .pipe(
+              Effect.catch(
+                failAsJ5ActionError({
+                  failed: "Human inbox operation failed.",
+                }),
+              ),
+            ),
         ),
       ),
     // Anyone may still reply in text, which allows nothing.
