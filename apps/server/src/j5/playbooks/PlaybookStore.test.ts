@@ -1439,6 +1439,7 @@ it.effect("groups limited picks for one run and keeps reviewer preference and st
         ["unavailable", "unavailable"],
       ],
     );
+    assert.equal(run.personaRequestStatus, "pending");
     const requestId = run.personaRequestId!;
     const [ask] = yield* sql<{ message_text: string }>`SELECT message_text FROM j5_a2a_delivery
       WHERE exchange_id = ${requestId} AND exchange_role = 'ask'`;
@@ -1473,6 +1474,7 @@ it.effect("groups limited picks for one run and keeps reviewer preference and st
     const stepRequest = (yield* store.current(owner)).checkpoint!;
     assert.notEqual(requestId, stepRequest.requestId);
     yield* answer(requestId, "Approve");
+    assert.equal((yield* store.current(owner)).personaRequestStatus, "approved");
     assert.equal((yield* requireCheckpoint).code, "approval_pending");
     assert.equal((yield* store.current(owner)).checkpoint?.requestId, stepRequest.requestId);
     assert.equal((yield* Effect.flip(pick(otherOwner))).code, "models_exhausted");
