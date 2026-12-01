@@ -1098,12 +1098,14 @@ function JoinedRow({
     <div className={`${ITEM_ROW_CLASSNAME} flex items-center gap-3`}>
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{gt("People sign in with {host}", { host })}</p>
-        <p className="truncate text-xs text-muted-foreground">
-          {gt(
-            "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
-            { count: signingIn.length },
-          )}
-        </p>
+        {people === null ? null : (
+          <p className="truncate text-xs text-muted-foreground">
+            {gt(
+              "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
+              { count: signingIn.length },
+            )}
+          </p>
+        )}
       </div>
       <Button
         size="xs"
