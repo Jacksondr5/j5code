@@ -4,6 +4,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { playbookStepLabel } from "@t3tools/client-runtime/j5/playbooks";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 import { useCallback, useState } from "react";
 import { Modal, Pressable, ScrollView, Share, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -33,6 +34,7 @@ export function PlaybookLibrarySettingsSection({
   /** Agent Setup says the server isn't connected; the section holds its errors and writes. */
   offline: boolean;
 }) {
+  const gt = useGT();
   const { connectedEnvironments } = useRemoteConnectionStatus();
   // Playbooks are managed on the servers the person owns (People and access AC27).
   const owned = useOwnedEnvironmentIds();
@@ -50,7 +52,7 @@ export function PlaybookLibrarySettingsSection({
       }))}
     />
   ) : (
-    <InfoRow text="No environment connected." />
+    <InfoRow text={gt("No environment connected.")} />
   );
 }
 
@@ -65,6 +67,7 @@ function PlaybookLibrary({
   environments: ReadonlyArray<{ environmentId: EnvironmentId; label: string }>;
   offline: boolean;
 }) {
+  const gt = useGT();
   const [projectId, setProjectId] = useState<ProjectId | null>(null);
   // As upstream's pickers: an archived project is not offered, but the chosen one stays listed.
   const projects = useAtomValue(environmentProjects.projectsAtom).filter(
@@ -107,7 +110,7 @@ function PlaybookLibrary({
     setBusy(false);
     if (result._tag === "Failure") {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : "Playbook action failed.");
+      setError(cause instanceof Error ? cause.message : gt("Playbook action failed."));
       return;
     }
     query.refresh();
@@ -118,23 +121,29 @@ function PlaybookLibrary({
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
   }
   const libraryActions: MenuAction[] = [
-    { id: "create", title: "Create playbook", attributes: { disabled: busy || !canOperate } },
-    { id: "import", title: "Import YAML", attributes: { disabled: busy || !canOperate } },
+    { id: "create", title: gt("Create playbook"), attributes: { disabled: busy || !canOperate } },
+    { id: "import", title: gt("Import YAML"), attributes: { disabled: busy || !canOperate } },
     {
       id: "folder",
-      title: "Add source folder",
+      title: gt("Add source folder"),
       attributes: { disabled: busy || !canOperate || !sources.data },
     },
-    { id: "refresh", title: "Refresh", attributes: { disabled: busy } },
+    {
+      id: "refresh",
+      title: gt("Refresh", { $context: "verb, menu item that reloads the playbook list" }),
+      attributes: { disabled: busy },
+    },
   ];
   return (
     <>
       {projects.length > 0 ? (
         <FormSelectRow
-          label="Project"
-          value={project?.title ?? "Library only"}
+          label={gt("Project", {
+            $context: "field label for the project whose playbooks are listed",
+          })}
+          value={project?.title ?? gt("Library only")}
           actions={[
-            { id: "", title: "Library only", state: project ? "off" : "on" },
+            { id: "", title: gt("Library only"), state: project ? "off" : "on" },
             ...projects.map((entry) => ({
               id: entry.id,
               title: entry.title,
@@ -144,20 +153,28 @@ function PlaybookLibrary({
           onSelect={(id) => setProjectId(id ? (id as ProjectId) : null)}
         />
       ) : (
-        <InfoRow text="Available in every project." />
+        <InfoRow text={gt("Available in every project.")} />
       )}
       {project ? (
         <InfoRow
           borderTop
-          text={`Includes ${project.title}'s .j5/playbooks folder. Those override a library playbook with the same name in that project.`}
+          text={gt(
+            "Includes {project}'s {folder} folder. Those override a library playbook with the same name in that project.",
+            { project: project.title, folder: ".j5/playbooks" },
+          )}
         />
       ) : null}
       {error || (!offline && (sources.error || query.error)) ? (
         <InfoRow borderTop tone="danger" text={error ?? sources.error ?? query.error ?? ""} />
       ) : null}
-      {query.isPending && !query.data ? <InfoRow borderTop text="Loading playbooks…" /> : null}
+      {query.isPending && !query.data ? (
+        <InfoRow borderTop text={gt("Loading playbooks…")} />
+      ) : null}
       {query.data?.playbooks.length === 0 ? (
-        <InfoRow borderTop text="No playbooks yet. Create one with your agent, or import YAML." />
+        <InfoRow
+          borderTop
+          text={gt("No playbooks yet. Create one with your agent, or import YAML.")}
+        />
       ) : null}
       {query.data?.playbooks.map((playbook) => {
         const source = playbook.source ?? { kind: "environment" };
@@ -172,13 +189,26 @@ function PlaybookLibrary({
               </Text>
               <Text className="text-sm text-foreground-muted">{playbook.description}</Text>
               <Text className="text-xs text-foreground-muted">
-                {playbook.stepCount} {playbook.stepCount === 1 ? "step" : "steps"}
-                {source.kind === "folder" ? ` · From source folder on ${label}` : ""}
-                {source.kind === "workspace"
-                  ? ` · From ${project?.title ?? "project"} on ${label}`
+                {gt("{count, plural, one {{count} step} other {{count} steps}}", {
+                  count: playbook.stepCount,
+                })}
+                {source.kind === "folder"
+                  ? ` · ${gt("From source folder on {environment}", { environment: label })}`
                   : ""}
-                {source.kind === "environment" ? ` · Library on ${label}` : ""}
-                {playbook.overridesLibrary ? " · Overrides library copy" : ""}
+                {source.kind === "workspace"
+                  ? ` · ${
+                      project
+                        ? gt("From {project} on {environment}", {
+                            project: project.title,
+                            environment: label,
+                          })
+                        : gt("From project on {environment}", { environment: label })
+                    }`
+                  : ""}
+                {source.kind === "environment"
+                  ? ` · ${gt("Library on {environment}", { environment: label })}`
+                  : ""}
+                {playbook.overridesLibrary ? ` · ${gt("Overrides library copy")}` : ""}
               </Text>
               {playbook.issue ? (
                 <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
@@ -196,23 +226,29 @@ function PlaybookLibrary({
               ))}
             </View>
             <OverflowMenu
-              accessibilityLabel={`More actions for ${playbook.title}`}
+              accessibilityLabel={gt("More actions for {title}", { title: playbook.title })}
               actions={[
                 {
                   id: "chat",
-                  title: "Prepare chat",
+                  title: gt("Prepare chat"),
                   attributes: { disabled: busy || offline || !!playbook.issue },
                 },
-                { id: "steps", title: "View steps", attributes: { disabled: !!playbook.issue } },
+                {
+                  id: "steps",
+                  title: gt("View steps"),
+                  attributes: { disabled: !!playbook.issue },
+                },
                 {
                   id: "export",
-                  title: "Export YAML",
+                  title: gt("Export YAML"),
                   attributes: { disabled: busy || offline || !!playbook.issue },
                 },
                 {
                   id: "rename",
                   title:
-                    source.kind === "folder" ? "Rename unavailable: edit source folder" : "Rename",
+                    source.kind === "folder"
+                      ? gt("Rename unavailable: edit source folder")
+                      : gt("Rename", { $context: "verb, menu item that renames a playbook" }),
                   attributes: {
                     disabled: busy || !canOperate || source.kind === "folder" || !!playbook.issue,
                   },
@@ -226,14 +262,16 @@ function PlaybookLibrary({
                     id: `copy:${entry.environmentId}`,
                     title:
                       entry.environmentId === environmentId
-                        ? "Copy to library"
-                        : `Copy to ${entry.label}`,
+                        ? gt("Copy to library")
+                        : gt("Copy to {environment}", { environment: entry.label }),
                     attributes: { disabled: busy || offline || !!playbook.issue },
                   })),
                 {
                   id: "delete",
                   title:
-                    source.kind === "folder" ? "Delete unavailable: edit source folder" : "Delete",
+                    source.kind === "folder"
+                      ? gt("Delete unavailable: edit source folder")
+                      : gt("Delete", { $context: "verb, menu item that deletes a playbook" }),
                   attributes: {
                     destructive: true,
                     disabled: busy || !canOperate || source.kind === "folder",
@@ -278,12 +316,26 @@ function PlaybookLibrary({
                   });
                 else if (action === "delete")
                   Dialog.confirm({
-                    title: "Delete playbook?",
+                    title: gt("Delete playbook?"),
                     message:
-                      source.kind === "workspace"
-                        ? `${playbook.title} is removed from ${project?.title ?? "the project"}'s .j5/playbooks folder.`
-                        : `${playbook.title} is removed from ${label}'s library.`,
-                    confirmText: "Delete",
+                      source.kind !== "workspace"
+                        ? gt("{title} is removed from {environment}'s library.", {
+                            title: playbook.title,
+                            environment: label,
+                          })
+                        : project
+                          ? gt("{title} is removed from {project}'s {folder} folder.", {
+                              title: playbook.title,
+                              project: project.title,
+                              folder: ".j5/playbooks",
+                            })
+                          : gt("{title} is removed from the project's {folder} folder.", {
+                              title: playbook.title,
+                              folder: ".j5/playbooks",
+                            }),
+                    confirmText: gt("Delete", {
+                      $context: "verb, button that confirms deleting a playbook",
+                    }),
                     destructive: true,
                     onConfirm: () =>
                       void act(async () => {
@@ -313,7 +365,7 @@ function PlaybookLibrary({
                 numberOfLines={1}
                 ellipsizeMode="middle"
               >
-                {entry.source.kind === "folder" ? entry.path : "Environment library"}
+                {entry.source.kind === "folder" ? entry.path : gt("Environment library")}
               </Text>
               {entry.issue ? (
                 <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
@@ -323,11 +375,11 @@ function PlaybookLibrary({
             </View>
             {entry.source.kind === "folder" ? (
               <OverflowMenu
-                accessibilityLabel={`Actions for ${entry.path}`}
+                accessibilityLabel={gt("Actions for {path}", { path: entry.path })}
                 actions={[
                   {
                     id: "remove",
-                    title: "Remove source",
+                    title: gt("Remove source"),
                     attributes: { destructive: true, disabled: !canOperate || busy },
                   },
                 ]}
@@ -367,10 +419,10 @@ function PlaybookLibrary({
       >
         <RowPressable
           accessibilityRole="button"
-          accessibilityLabel="Add or manage playbooks"
+          accessibilityLabel={gt("Add or manage playbooks")}
           className="border-t border-border-subtle bg-grouped-card"
         >
-          <ListRowLayout icon="plus" label="Add / manage" />
+          <ListRowLayout icon="plus" label={gt("Add / manage")} />
         </RowPressable>
       </Menu>
       {detail ? (

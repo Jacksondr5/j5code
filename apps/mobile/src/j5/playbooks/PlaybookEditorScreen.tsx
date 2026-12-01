@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { T, useGT } from "gt-react-native";
 import { useState } from "react";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -14,13 +15,21 @@ import {
 } from "../agents/SettingsFormScreen";
 import { j5Environment } from "../state";
 
-const TITLES = { import: "Import playbook", copy: "Copy playbook", rename: "Rename playbook" };
-const ACTIONS = { import: "Import", copy: "Copy", rename: "Save" };
-
 /** Import a playbook from YAML, copy one under a new name, or rename one. */
 export function PlaybookEditorScreen() {
+  const gt = useGT();
   const props = useSettingsFormParams<"SettingsPlaybookEditor">();
   const { mode } = props;
+  const title = {
+    import: gt("Import playbook"),
+    copy: gt("Copy playbook"),
+    rename: gt("Rename playbook"),
+  }[mode.kind];
+  const action = {
+    import: gt("Import", { $context: "verb, button that imports the playbook YAML" }),
+    copy: gt("Copy", { $context: "verb, button that copies the playbook" }),
+    rename: gt("Save", { $context: "verb, button that saves the renamed playbook" }),
+  }[mode.kind];
   const scope = props.projectId === undefined ? {} : { projectId: props.projectId };
   const initialText = mode.kind === "rename" ? mode.title : mode.kind === "copy" ? mode.name : "";
   const [text, setText] = useState(initialText);
@@ -66,23 +75,31 @@ export function PlaybookEditorScreen() {
     })();
     setSaving(false);
     if (failure !== null) {
-      setError(failure instanceof Error ? failure.message : "Playbook action failed.");
+      setError(failure instanceof Error ? failure.message : gt("Playbook action failed."));
       exit.saveFailed();
       return;
     }
     exit.leaveAfterSave();
   }
   return (
-    <SettingsFormScreen title={TITLES[mode.kind]} guardBack={exit.guardBack}>
+    <SettingsFormScreen title={title} guardBack={exit.guardBack}>
       {mode.kind === "rename" ? null : (
         <Text className="px-2 text-sm text-foreground-muted">
-          Available in every project on the environment.
+          <T>Available in every project on the environment.</T>
         </Text>
       )}
       <SettingsSection>
         <FormTextRow
-          label={mode.kind === "rename" ? "Title" : "Name"}
-          placeholder={mode.kind === "rename" ? "Title" : "release-review"}
+          label={
+            mode.kind === "rename"
+              ? gt("Title", { $context: "field label for a playbook's title" })
+              : gt("Name", { $context: "noun, field label for a playbook's name" })
+          }
+          placeholder={
+            mode.kind === "rename"
+              ? gt("Title", { $context: "placeholder for a playbook's title" })
+              : "release-review"
+          }
           autoCapitalize="none"
           value={text}
           disabled={saving}
@@ -96,7 +113,7 @@ export function PlaybookEditorScreen() {
             tall
             autoCapitalize="none"
             autoCorrect={false}
-            placeholder="Paste YAML"
+            placeholder={gt("Paste YAML")}
             value={yaml}
             disabled={saving}
             onChangeText={setYaml}
@@ -109,7 +126,7 @@ export function PlaybookEditorScreen() {
         </Text>
       ) : null}
       <Button
-        label={ACTIONS[mode.kind]}
+        label={action}
         tone="primary"
         fullWidth
         loading={saving}

@@ -279,8 +279,11 @@ function OwnerAgentLibrarySettingsScreen() {
         type: "success",
         title:
           result.importedIds.length === 0
-            ? "Nothing imported. You kept your existing personas."
-            : `Imported ${result.importedIds.length} ${result.importedIds.length === 1 ? "persona" : "personas"}.`,
+            ? gt("Nothing imported. You kept your existing personas.")
+            : gt(
+                "{count, plural, one {Imported {count} persona.} other {Imported {count} personas.}}",
+                { count: result.importedIds.length },
+              ),
       });
       catalog.refresh();
     });
@@ -581,13 +584,16 @@ function OwnerAgentLibrarySettingsScreen() {
         >
           {offline ? (
             <InfoRow
-              text={`${environmentLabel} isn't connected. Personas and Playbooks load when it's back.`}
+              text={gt(
+                "{environment} isn't connected. Personas and Playbooks load when it's back.",
+                { environment: environmentLabel },
+              )}
             />
           ) : null}
           {effectiveEnvironmentId === null ? (
             <InfoRow text={gt("No connected environments")} />
           ) : !settled ? (
-            <InfoRow text="Loading…" />
+            <InfoRow text={gt("Loading…")} />
           ) : catalog.error && !offline ? (
             <InfoRow tone="danger" text={catalog.error} />
           ) : catalog.data === null ? null : personas.length === 0 ? (

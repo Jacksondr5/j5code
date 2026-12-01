@@ -197,8 +197,16 @@ export function PlaybookSteps(props: {
                 <Chip
                   key={entry.runId}
                   size="small"
-                  label={index === 0 ? "Latest" : runChipTime(entry.createdAt)}
-                  accessibilityLabel={`${entry.title}, ${entry.status}, ${new Date(entry.createdAt).toLocaleString()}`}
+                  label={
+                    index === 0
+                      ? gt("Latest", { $context: "chip for a Playbook's most recent run" })
+                      : runChipTime(entry.createdAt)
+                  }
+                  accessibilityLabel={gt("{title}, {status}, {time}", {
+                    title: entry.title,
+                    status: entry.status,
+                    time: new Date(entry.createdAt).toLocaleString(),
+                  })}
                   selected={entry.runId === run.runId}
                   onPress={() =>
                     card.setView({
