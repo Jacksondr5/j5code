@@ -21,33 +21,32 @@ import { appScheme, signInThroughBrowser } from "../connection/signInThroughBrow
 type Suspended = NonNullable<SuspensionAnswer["suspended"]> & { readonly httpBaseUrl: string };
 
 /**
- * Whether a saved, enabled server's connection is failing, of any kind: a refused socket reads as
- * transport, a refused ticket as authentication. A boolean, so a retry's progress or an unrelated
- * catalog edit doesn't ask again.
+ * A saved, enabled server's latest failed connection attempt, of any kind: a refused socket reads
+ * as transport, a refused ticket as authentication. `null` while it isn't failing. The supervisor
+ * carries one failure through the next attempt's progress, so this changes once per failed
+ * attempt, not on progress or an unrelated catalog edit.
  */
-const failingAtom = Atom.family((environmentId: EnvironmentId) =>
+const failureAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
     const state = AsyncResult.getOrElse(
       get(environmentCatalog.stateAtom(environmentId)),
       () => null,
     );
     const entry = get(environmentCatalog.catalogValueAtom).entries.get(environmentId);
-    return (
-      state !== null &&
-      state.phase !== "connected" &&
-      state.lastFailure !== null &&
-      entry?.enabled === true
-    );
+    return state === null || state.phase === "connected" || entry?.enabled !== true
+      ? null
+      : state.lastFailure;
   }),
 );
 
 /**
  * Whether a saved server refuses this device because its person is suspended (J5 Connect AC31),
- * asked once each time its connection starts failing. Any failure to ask is no answer.
+ * asked once per failed attempt, so an outage that hid the answer doesn't hide it for good. Any
+ * failure to ask is no answer.
  */
 const suspensionOf = Atom.family((environmentId: EnvironmentId) =>
   connectionAtomRuntime.atom((get) => {
-    if (!get(failingAtom(environmentId))) return Effect.succeed(null);
+    if (get(failureAtom(environmentId)) === null) return Effect.succeed(null);
     const entry = appAtomRegistry
       .get(environmentCatalog.catalogValueAtom)
       .entries.get(environmentId);
