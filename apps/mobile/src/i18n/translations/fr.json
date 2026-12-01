@@ -5556,6 +5556,14 @@
     },
     ". Ouvrez un dossier pour le parcourir, puis choisissez-le."
   ],
+  "b6f300b3f5e30598": [
+    "Couldn't load the library's folders: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "4a32ee949c62df2b": "Aucun sous-dossier.",
   "2fcf1c8f3bd498eb": "Persona {persona}, {route}",
   "e38f4ce6da203f0b": "Persona {persona}, {route}. {switchNote}",

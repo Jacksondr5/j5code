@@ -5539,6 +5539,14 @@
     },
     " のフォルダーです。フォルダーを開いて中を確認し、選んでください。"
   ],
+  "b6f300b3f5e30598": [
+    "Couldn't load the library's folders: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "4a32ee949c62df2b": "サブフォルダーがありません。",
   "2fcf1c8f3bd498eb": "ペルソナ {persona}、{route}",
   "e38f4ce6da203f0b": "ペルソナ {persona}、{route}。{switchNote}",

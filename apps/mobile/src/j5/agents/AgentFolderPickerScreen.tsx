@@ -47,6 +47,7 @@ export function AgentFolderPickerScreen() {
       environmentId={props.environmentId}
       environmentLabel={props.environmentLabel}
       ready={librarySources.data !== null}
+      loadError={librarySources.error}
       onChoose={async (path) => {
         const folders = (librarySources.data?.folders ?? []).map(
           ({ configuredPath }) => configuredPath,
@@ -75,6 +76,7 @@ export function PlaybookFolderPickerScreen() {
       environmentId={props.environmentId}
       environmentLabel={props.environmentLabel}
       ready={sources.data !== null}
+      loadError={sources.error}
       onChoose={async (path) => {
         const folders = (sources.data?.folders ?? []).flatMap((entry) =>
           entry.source.kind === "folder" ? [entry.source.path] : [],
@@ -96,6 +98,8 @@ function FolderPickerPage(props: {
   readonly environmentLabel: string | null;
   /** The folders already configured have loaded; a save replaces the whole list. */
   readonly ready: boolean;
+  /** Why the configured folders didn't load. */
+  readonly loadError: string | null;
   /** Rejects with the reason the folder wasn't added. */
   readonly onChoose: (path: string) => Promise<void>;
 }) {
@@ -160,6 +164,13 @@ function FolderPickerPage(props: {
           onChangeText={setPathInput}
         />
       </SettingsSection>
+      {!props.ready && props.loadError ? (
+        <Text accessibilityRole="alert" className="px-2 text-sm text-danger-foreground">
+          <T>
+            Couldn't load the library's folders: <Var>{props.loadError}</Var>
+          </T>
+        </Text>
+      ) : null}
       {error ? (
         <Text accessibilityRole="alert" className="px-2 text-sm text-danger-foreground">
           {error}

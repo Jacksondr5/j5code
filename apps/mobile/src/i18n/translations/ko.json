@@ -5543,6 +5543,14 @@
     },
     "의 폴더입니다. 폴더를 열어 내부를 탐색한 뒤 폴더를 선택하세요."
   ],
+  "b6f300b3f5e30598": [
+    "Couldn't load the library's folders: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "4a32ee949c62df2b": "하위 폴더가 없습니다.",
   "2fcf1c8f3bd498eb": "페르소나 {persona}, {route}",
   "e38f4ce6da203f0b": "페르소나 {persona}, {route}. {switchNote}",
