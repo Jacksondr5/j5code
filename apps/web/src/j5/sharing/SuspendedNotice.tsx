@@ -26,6 +26,8 @@ async function readSuspension(): Promise<Suspended | null | "unknown"> {
   try {
     const response = await fetch(resolvePrimaryEnvironmentHttpUrl(J5_IDENTITY_SUSPENSION_PATH), {
       credentials: "include",
+      // A server that doesn't answer leaves the pairing page as it was.
+      signal: AbortSignal.timeout(5_000),
     });
     if (response.status === 401) return null;
     if (!response.ok) return "unknown";

@@ -343,7 +343,8 @@ it.layer(accessLayer)("Access", (it) => {
         UPDATE j5_a2a_mcp_client_approver SET expires_at = ${now}
         WHERE session_id = ${stayingClient}
       `;
-      yield* approve(null);
+      // An approval with an approver runs the purge of forgotten rows.
+      yield* approve(yield* owner("Owner who approves later"));
       yield* access.removePerson(staying.personId);
       assert.isFalse(yield* isLive(stayingClient));
     }),

@@ -68,8 +68,10 @@ const authLayer = Layer.effect(
         sessions.value.legacyCookieName,
       );
       if (credential === undefined) return false;
+      // Upstream just accepted this credential, so a failed second read is a fault, and the device
+      // is told it is signed out rather than let in.
       const session = yield* Effect.option(sessions.value.verify(credential.token));
-      if (Option.isNone(session)) return false;
+      if (Option.isNone(session)) return true;
       const suspension = yield* sessionSuspension(sql, session.value).pipe(
         Effect.mapError(unreadable),
       );

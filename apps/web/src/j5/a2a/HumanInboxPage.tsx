@@ -930,6 +930,7 @@ export function HumanInboxPage() {
               shownItems.length === 0 &&
               cleanups.inPlace.length === 0 &&
               suspensions.items.length === 0 &&
+              !suspensions.incomplete &&
               runtimeRequests.length === 0 &&
               nativeQuestions.length === 0 ? (
                 <div className="flex min-h-56 flex-col items-center justify-center px-6 py-12 text-center">

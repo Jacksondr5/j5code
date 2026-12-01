@@ -53,7 +53,10 @@ function SuspensionItem({ item }: { readonly item: ScopedSuspension }) {
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState(false);
   const several = item.people.length > 1;
-  const picked = item.people.filter((person) => !unticked.has(person.personId));
+  // One person left has no box to tick, so they are picked whatever was unticked before.
+  const picked = several
+    ? item.people.filter((person) => !unticked.has(person.personId))
+    : item.people;
   const canRemove = item.sourceReady && item.connected && mayRemove;
 
   const remove = async () => {
@@ -96,13 +99,15 @@ function SuspensionItem({ item }: { readonly item: ScopedSuspension }) {
     <li className="border-b border-border/70 last:border-b-0">
       <details className="group/details" open>
         <summary className="flex cursor-pointer list-none items-start gap-3 px-1 py-4 outline-hidden marker:hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4 [&::-webkit-details-marker]:hidden">
-          <Badge className="mt-0.5" variant="secondary">
-            <span className="uppercase tracking-wide">
-              <T context="badge on an Inbox item that needs no answer, short for 'for your information'">
-                FYI
-              </T>
-            </span>
-          </Badge>
+          <span className="mt-0.5 flex shrink-0">
+            <Badge variant="secondary">
+              <span className="uppercase tracking-wide">
+                <T context="badge on an Inbox item that needs no answer, short for 'for your information'">
+                  FYI
+                </T>
+              </span>
+            </Badge>
+          </span>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
               <span className="font-medium text-foreground/80">J5</span>
@@ -135,19 +140,20 @@ function SuspensionItem({ item }: { readonly item: ScopedSuspension }) {
                 return (
                   <li key={person.personId}>
                     <label className="flex min-w-0 cursor-pointer items-start gap-3 px-3 py-2.5">
-                      <Checkbox
-                        aria-label={name}
-                        checked={!unticked.has(person.personId)}
-                        className="mt-0.5"
-                        disabled={!canRemove || pending}
-                        onCheckedChange={() =>
-                          setUnticked((current) => {
-                            const next = new Set(current);
-                            if (!next.delete(person.personId)) next.add(person.personId);
-                            return next;
-                          })
-                        }
-                      />
+                      <span className="mt-0.5 flex shrink-0">
+                        <Checkbox
+                          aria-label={name}
+                          checked={!unticked.has(person.personId)}
+                          disabled={!canRemove || pending}
+                          onCheckedChange={() =>
+                            setUnticked((current) => {
+                              const next = new Set(current);
+                              if (!next.delete(person.personId)) next.add(person.personId);
+                              return next;
+                            })
+                          }
+                        />
+                      </span>
                       <span className="min-w-0 flex-1">
                         <span className="block break-words text-sm font-medium">{name}</span>
                         <span className="block break-all text-xs text-muted-foreground">
