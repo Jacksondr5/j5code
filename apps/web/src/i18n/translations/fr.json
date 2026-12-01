@@ -1586,6 +1586,9 @@
   "522713f306fbe418": "dans {duration}",
   "391f43ef06ab0614": "↻ {duration}",
   "c47ebef856c52c5f": "réinitialisation dans {duration}",
+  "2bc71e1582451a03": "Installez le plugin entier séparément. Ses Skills peuvent dépendre de hooks, de serveurs MCP ou du comportement du fournisseur.",
+  "8e999691cd761a73": "Les Skills intégrés et ceux gérés par l’administrateur ne peuvent pas être associés.",
+  "ec7b5889735accbe": "La source n’est pas classée. Seuls les Skills autonomes des catégories « Personnel », « Projet » et « Catalogue » peuvent être associés.",
   "aeac6844ac2cde59": "Texte brut",
   "d1d2b3130458bf2e": "Assembleur",
   "06ca993fa4236249": "Demandez ce que vous voulez. @ fichiers, $ skills, / commandes",
@@ -12578,15 +12581,9 @@
   "d120715f7012c6a8": "Monter",
   "ab2f080ffa88fe7d": "Descendre",
   "25d809949821fc3f": "Supprimer",
-  "f685d910e13fcf95": [
-    "Ce fournisseur ne peut pas imposer ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "."
-  ],
+  "d8ae75a799717df9": "Ce fournisseur ne peut pas imposer « Lecture seule ».",
+  "54adcf8bf9b79972": "Ce fournisseur ne peut pas imposer « Écriture dans l’espace de travail ».",
+  "53069ebaeb80d971": "Ce fournisseur ne peut pas imposer « Accès complet ».",
   "1552b9376ae0d36b": "Aucun fournisseur connecté disponible",
   "d76f635ed9a84ba4": "Ajouter un modèle",
   "aef4061cb5d4369f": "La disponibilité des modèles et la prise en charge du niveau d’accès sont vérifiées à chaque lancement.",

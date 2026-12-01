@@ -1068,6 +1068,22 @@ describe("agent usage, origin, and library folders", () => {
       routes: [],
     });
     expect(idle.line).toBe("1 task · 0 runs");
+    const halfway = {
+      personaId: "critic",
+      threads: 1,
+      runs: 0,
+      completedRuns: 0,
+      failedRuns: 0,
+      averageRunDurationMs: null,
+      lastLaunchedAt: null,
+      inputTokens: 1_150,
+      outputTokens: 1_450_000,
+      routes: [],
+    };
+    expect(presentAgentPersonaUsage(halfway).line).toBe("1 task · 0 runs · 1.1k in / 1.4M out");
+    expect(presentAgentPersonaUsage(halfway, undefined, "de").line).toBe(
+      "1 task · 0 runs · 1,1k in / 1,4M out",
+    );
     expect(formatAgentPersonaDuration(3_720_000)).toBe("1h 2m");
     expect(agentPersonaUsageById(null).size).toBe(0);
   });

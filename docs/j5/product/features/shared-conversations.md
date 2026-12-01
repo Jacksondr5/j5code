@@ -19,6 +19,8 @@ A **shared conversation** is a thread that more than one person can write to: on
 
 **Prompts belong to everyone who can write.** An agent raises three kinds of prompt in its thread: a question, a command waiting for approval, and a Crew roster waiting for approval. Anyone who can write to the thread answers one, the first answer settles it, and it then shows who answered. An answer to a question carries its author's name to the agent, and a Crew's Captain is told who decided its roster. Who approved a command is shown to the people on the thread and not told to the agent: an approval carries no words to put a name on. A Viewer sees each prompt with nothing to press.
 
+**A guest proposes; a person sends.** A guest, following one thread through a guest link ([J5 Connect](j5-connect.md)), is not a person: they hold no level, cannot be asked, and do not make a thread shared. What a guest writes reaches the agent only when someone who can write to the thread sends it, and then it reaches the agent as if that person had typed it, since the server puts on a message only the name of a person it holds. Anyone who can write sends or dismisses a guest's message, as anyone answers a prompt.
+
 **An agent asks one person, or everyone here.** In a shared conversation an agent can ask, through the [inbox](inbox.md), any one person who can write to its thread, or, while more than one person can write to it, **everyone here**: everyone who can write to its thread at the time the ask is read. Where only one person can write to the thread, there is no everyone here, and the agent asks that person. An ask shows in the thread for everyone on it, and so does its reply. The first reply closes it for everyone. A Crew's later requests, a seat's approval and a request for a further seat, reach everyone who can write to that thread the same way ([Crews](crews.md)).
 
 **Anyone who can write runs the thread.** A Collaborator, like an Owner, sends, queues and steers messages, interrupts and stops work, and changes or withdraws any queued message. When a person can no longer write to a thread, the messages they still have queued there are withdrawn.
@@ -96,6 +98,10 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 22. Opening a thread, from Cmd+K or elsewhere, changes the record that ranks threads in Cmd+K only for an Owner or a Collaborator at server scope. That record is not shown to anyone else, and does not order their results.
 23. A Cmd+K match in a person's message reads "You" only in the reader's own message, and otherwise names the person who wrote it as the conversation names them (AC16).
 
+### Guests
+
+24. A message a guest proposes reaches the agent only when someone who can write to the thread sends it, as if the sending writer had typed it, under the rules of AC1, AC2 and AC5; a dismissed one never reaches it. A guest alone does not make a thread a shared conversation.
+
 ## Scenarios
 
 - **Two people, one agent.** The user gives a teammate Collaborator on a thread in Billing Migration. The teammate's first message reaches the agent with a note naming the user (owner) and the teammate (collaborator), saying the earlier messages were the user's, and then `[Message from Priya (collaborator)]`. On the user's screen the message is a card with Priya's name; on hers it is an ordinary message. (AC1, AC3, AC7, AC16, AC6)
@@ -130,3 +136,5 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-10-31 — AC23: a Cmd+K match in another person's message names them instead of reading "You" ([#809](https://github.com/Jacksondr5/j5code/issues/809)).
 - 2026-10-31 — AC16, AC23: a message from while the first Owner was the only person who could write, an Inbox reply included, is the first Owner's in the timeline and in Cmd+K alike ([#817](https://github.com/Jacksondr5/j5code/issues/817), [#818](https://github.com/Jacksondr5/j5code/issues/818)).
 - 2026-10-31 — AC16: an approval's feedback and a question's answer sent on as a message are the answering person's ([#822](https://github.com/Jacksondr5/j5code/issues/822)). The usage-limit "Continue where you left off." the server sends at a reset names no one, even when a person turned the resume on (Captain's call: it would tie J5 to upstream's internal message key).
+- 2026-11-28 — guests come back through [J5 Connect](j5-connect.md): a guest is not a person, and what they propose reaches the agent only when someone who can write sends it, as if they had typed it. AC24 added (Jackson, 2026-11-28; that a sent guest message is the sender's was approved by Jackson on the PR, 2026-11-29/30; [record](../../worklog/2026-11-26-j5-connect-design-sessions.md)).
+- 2026-11-30 — a sent guest message being the sender's is approved (Jackson, 2026-11-29/30).
