@@ -92,7 +92,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 ### Waiting room
 
 15. An account that is no one's, signing in with no invitation, makes no person. The device is told it is waiting for an owner of the server it names, and the request reaches every Owner's Inbox and the People page ([Inbox](inbox.md) AC26).
-16. On web and desktop, an Owner lets a waiting account in as a new person at a scope and level, named as the Owner chooses with the account's name filled in, or declines it. Each decision acts only on a request still waiting, and the first one settles it for every Owner.
+16. On web, desktop and the mobile app, an Owner lets a waiting account in as a new person at a scope and level, named as the Owner chooses with the account's name filled in, or declines it. Each decision acts only on a request still waiting, and the first one settles it for every Owner.
 17. Retired 2026-11-29: no account is matched to someone already on the server by an Owner; a person adds a sign-in to themselves (AC50).
 18. A waiting device opens the server by itself once an Owner lets it in.
 19. A declined account is told it was declined and cannot ask again for seven days; a request no Owner answers in seven days runs out, is told so apart from a decline, and can ask again at once.
