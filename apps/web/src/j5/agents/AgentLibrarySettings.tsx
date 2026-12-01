@@ -38,7 +38,7 @@ import type {
   AgentPersonaImportConflictError,
   EnvironmentId,
 } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { useOpenInPreferredEditor } from "../../editorPreferences";
@@ -114,6 +114,7 @@ export function AgentLibrarySettings() {
 function MemberAgentLibrarySettings() {
   const gt = useGT();
   const messages = useMessages();
+  const locale = useLocale();
   const { environments: connected, isReady } = useEnvironments();
   const ownedEnvironmentIds = useOwnedEnvironmentIds();
   const environments = connected.filter((environment) =>
@@ -499,7 +500,9 @@ function MemberAgentLibrarySettings() {
           personas.map((persona) => {
             const usageEntry = usageById.get(persona.personaId);
             const usageSummary =
-              usageEntry === undefined ? null : presentAgentPersonaUsage(usageEntry, messages);
+              usageEntry === undefined
+                ? null
+                : presentAgentPersonaUsage(usageEntry, messages, locale);
             return (
               <SettingsRow
                 key={persona.personaId}
