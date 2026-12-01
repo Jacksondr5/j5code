@@ -1,0 +1,85 @@
+import {
+  createEnvironmentRpcCommand,
+  createEnvironmentRpcQueryAtomFamily,
+} from "@t3tools/client-runtime/state/runtime";
+import type { EnvironmentId } from "@t3tools/contracts";
+import {
+  type AccessRequest,
+  J5_IDENTITY_WS_METHODS,
+  J5_PEOPLE_WS_METHODS,
+} from "@t3tools/contracts/j5";
+import { AsyncResult, Atom } from "effect/reactivity";
+
+import { environmentCatalog } from "../../connection/catalog";
+import { connectionAtomRuntime } from "../../connection/runtime";
+import { appAtomRegistry } from "../../state/atom-registry";
+import { j5Environment } from "../state";
+import { ownedEnvironmentIdsAtom } from "./guestAccess";
+
+/**
+ * What an Owner decides from the phone's Inbox about J5 Connect (admin design, "Surfaces →
+ * Mobile"): who is waiting to be let in, and removing someone suspended. Joining, leaving,
+ * inviting and sign-ins stay on web and desktop, which have the People page.
+ */
+export const connectAccess = {
+  identity: createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
+    label: "mobile-j5-identity:get",
+    tag: J5_IDENTITY_WS_METHODS.getIdentity,
+    staleTimeMs: 0,
+    // A sign-in, a request or a decision moves the same revision as a change of people.
+    refreshTrigger: j5Environment.rereadOn("sharing"),
+  }),
+  grant: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: `mobile-j5:${J5_IDENTITY_WS_METHODS.grant}`,
+    tag: J5_IDENTITY_WS_METHODS.grant,
+  }),
+  decline: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: `mobile-j5:${J5_IDENTITY_WS_METHODS.decline}`,
+    tag: J5_IDENTITY_WS_METHODS.decline,
+  }),
+  removePerson: createEnvironmentRpcCommand(connectionAtomRuntime, {
+    label: `mobile-j5:${J5_PEOPLE_WS_METHODS.removePerson}`,
+    tag: J5_PEOPLE_WS_METHODS.removePerson,
+  }),
+};
+
+const identityQuery = (environmentId: EnvironmentId) =>
+  connectAccess.identity({ environmentId, input: {} });
+
+export interface ScopedAccessRequests {
+  readonly environmentId: EnvironmentId;
+  readonly environmentLabel: string;
+  /** The J5 Connect's issuer; `null` once the server has left it. */
+  readonly issuer: string | null;
+  readonly requests: ReadonlyArray<AccessRequest>;
+}
+
+/**
+ * The servers this person owns with accounts waiting to be let in (J5 Connect AC15, Inbox AC26).
+ * Only an owned server is asked; one that has not answered counts as having none.
+ */
+export const ownedAccessRequestsAtom = Atom.make((get) => {
+  const waiting: Array<ScopedAccessRequests> = [];
+  const entries = get(environmentCatalog.catalogValueAtom).entries;
+  for (const environmentId of get(ownedEnvironmentIdsAtom)) {
+    const identity = AsyncResult.getOrElse(get(identityQuery(environmentId)), () => null);
+    if (identity !== null && identity.requests.length > 0) {
+      waiting.push({
+        environmentId,
+        // Named by its label, never "this server" (admin design, Words).
+        environmentLabel: entries.get(environmentId)?.target.label ?? "…",
+        issuer: identity.connect?.issuer ?? null,
+        requests: identity.requests,
+      });
+    }
+  }
+  return waiting;
+}).pipe(Atom.withLabel("mobile-j5:identity:owned-access-requests"));
+
+/** Reads the waiting requests again: one server's, or every owned server's. */
+export function refreshOwnedIdentities(environmentId?: EnvironmentId) {
+  const owned = appAtomRegistry.get(ownedEnvironmentIdsAtom);
+  for (const id of environmentId === undefined ? owned : [environmentId]) {
+    appAtomRegistry.refresh(identityQuery(id));
+  }
+}

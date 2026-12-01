@@ -41,7 +41,15 @@ import { j5Sharing } from "../sharing/guestAccess";
 import { SenderMarkdown } from "../artifacts/WorkspaceMarkdown";
 import { J5Card, J5CardEyebrow, J5LinkCard } from "../components/J5Card";
 import { j5Environment } from "../state";
+import { AgentLibraryToast } from "../agents/AgentLibraryToast";
+import { refreshOwnedIdentities } from "../sharing/connectAccess";
 import { AnswerArea } from "./AnswerArea";
+import {
+  AccessRequestsSection,
+  type ConnectAccessNotice,
+  SuspensionsSection,
+  useConnectAccessInbox,
+} from "./InboxConnectAccess";
 import { type ClosedItem, useInboxAnswers } from "./inboxAnswers";
 import { AgentQuestionsSection, SeatApprovalsSection } from "./InboxCrewRequests";
 import {
@@ -61,6 +69,8 @@ import {
   readInboxSources,
   refreshCrewRequestSources,
   refreshInboxSources,
+  suspendedPeopleQueryAtom,
+  suspendedPeopleSourcesAtom,
   worktreeCleanupQueryAtom,
   worktreeCleanupSourcesAtom,
 } from "./inboxSources";
@@ -111,8 +121,15 @@ function refreshAll() {
   refreshInboxSources(answeredInboxSourcesAtom, answeredInboxQueryAtom);
   refreshInboxSources(worktreeCleanupSourcesAtom, worktreeCleanupQueryAtom);
   refreshInboxSources(decidedWorktreeCleanupSourcesAtom, decidedWorktreeCleanupQueryAtom);
+  refreshInboxSources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom);
+  refreshOwnedIdentities();
   refreshCrewRequestSources();
 }
+
+const readAll = () => {
+  refreshOwnedIdentities();
+  return readInboxSources();
+};
 
 /**
  * The person's Inbox: what agents on every connected server have asked them, most urgent first
@@ -133,6 +150,8 @@ export function InboxScreen() {
   const cleanupSources = useAtomValue(worktreeCleanupSourcesAtom);
   const decidedCleanupSources = useAtomValue(decidedWorktreeCleanupSourcesAtom);
   const cleanups = useWorktreeCleanupInbox();
+  const connect = useConnectAccessInbox();
+  const [notice, setNotice] = useState<ConnectAccessNotice | null>(null);
   const showEnvironment = spansMultipleEnvironments([
     ...items,
     ...answered,
@@ -163,7 +182,7 @@ export function InboxScreen() {
   // The spinner is for a refresh the person asked for: an answer's re-read updates the list quietly.
   const [refreshing, setRefreshing] = useState(false);
   const [pullToRefresh] = useState(() =>
-    createPullRefresh({ read: readInboxSources, onChange: setRefreshing }),
+    createPullRefresh({ read: readAll, onChange: setRefreshing }),
   );
   // A connected server whose read is still on its way gets no notice: it would show and leave
   // again within a frame or two as the Inbox opens.
@@ -191,12 +210,16 @@ export function InboxScreen() {
           icon={offline ? "wifi.slash" : "exclamationmark.triangle"}
         />
       ))}
+      {/* Wanted soon, so before the agents' questions, as on web. */}
+      <AccessRequestsSection waiting={connect.waiting} onNotice={setNotice} />
       <SeatApprovalsSection requests={seatApprovals} />
       <AgentQuestionsSection questions={agentQuestions} showEnvironment={showEnvironment} />
       {answers.shownItems.length === 0 ? (
         seatApprovals.length > 0 ||
         agentQuestions.length > 0 ||
-        cleanups.inPlace.length > 0 ? null : loading ? (
+        cleanups.inPlace.length > 0 ||
+        connect.waiting.length > 0 ||
+        connect.suspensions.length > 0 ? null : loading ? (
           <Text className="text-foreground-muted">
             <T>Loading your inbox…</T>
           </Text>
@@ -229,6 +252,7 @@ export function InboxScreen() {
           })}
         </View>
       )}
+      <SuspensionsSection items={connect.suspensions} onNotice={setNotice} />
       <WorktreeCleanupsSection
         items={cleanups.inPlace}
         pendingKey={cleanups.pendingKey}
@@ -268,14 +292,23 @@ export function InboxScreen() {
       {content}
     </KeyboardAwareScrollView>
   );
+  const toast =
+    notice === null ? null : (
+      <AgentLibraryToast notification={notice} onDismiss={() => setNotice(null)} />
+    );
   // Android draws every page's bar in the screen; upstream's route presets hide the native one.
   return Platform.OS === "android" ? (
     <View className="flex-1 bg-sheet">
       <AppBar title={title} onBack={() => navigation.goBack()} />
       {list}
+      {toast}
     </View>
   ) : (
-    list
+    // Always wrapped, so a toast arriving doesn't remount the list and lose its scroll.
+    <View className="flex-1">
+      {list}
+      {toast}
+    </View>
   );
 }
 

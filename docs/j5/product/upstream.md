@@ -502,7 +502,8 @@ Each advance checks for new upstream reads of `T3CODE_HOME` or `.t3` paths and n
   - case 73: the thread header, the details panel, and a narrow scope's client;
   - case 78: a person's commands and thread launches, held to their level and scope;
   - case 79: the CLI's `auth connect`, which joins and leaves a J5 Connect;
-  - case 80: the timeline of a shared conversation.
+  - case 80: the timeline of a shared conversation;
+  - case 135: the mobile app's Add environment screen, which signs in through J5 Connect.
 
   Sign-in on web, desktop and mobile adds a seam beside each pairing form, recorded with the change that builds it.
 
@@ -539,7 +540,7 @@ Each advance checks for new upstream reads of `T3CODE_HOME` or `.t3` paths and n
 - **Jackson, 2026-11-26/27/28** ([J5 Connect design sessions](../worklog/2026-11-26-j5-connect-design-sessions.md)): identity through J5 Connect, a sign-in that lasts while it is confirmed and checks that wait for the J5 Connect to answer, devices paired from a signed-in one ending with it, and links for people retired ([#632](https://github.com/Jacksondr5/j5code/issues/632), [#1263](https://github.com/Jacksondr5/j5code/issues/1263)). Invitations used by signing in, and pairing without a sign-in claiming only an Owner, were the Eng Lead's calls, approved by Jackson on the PR, 2026-11-29/30.
 - **Jackson, 2026-11-29**, reviewing the J5 Connect definition: own-device pairing dropped, a lapse suspending the person rather than ending their sessions ([#1305](https://github.com/Jacksondr5/j5code/issues/1305)), and matching an account to someone already on a server only for now, by the person adding a sign-in to themselves.
 
-Recorded in `FORK.md` cases 69 to 73, 78 to 80.
+Recorded in `FORK.md` cases 69 to 73, 78 to 80, and 135.
 
 #### D36. `j5 pair` names the person a device is for
 

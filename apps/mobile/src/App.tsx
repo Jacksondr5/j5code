@@ -27,6 +27,7 @@ import { J5_BRANDING } from "../../../scripts/lib/j5-branding.ts";
 import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import { NameQuestionHost } from "./j5/sharing/NameQuestion";
+import { SuspendedNoticeHost } from "./j5/sharing/SuspendedNotice";
 import * as Dialog from "./components/ui/Dialog";
 import { ArchiveWarningHost } from "./j5/archive/ArchiveWarningSheet";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
@@ -326,6 +327,8 @@ function AppContent() {
                 <ArchiveWarningHost />
                 <ThreadArrangementHost />
                 <NameQuestionHost />
+                {/* J5: a suspended person is told why (FORK.md case 134). */}
+                <SuspendedNoticeHost />
                 <ProjectChipIconRasterizer />
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>

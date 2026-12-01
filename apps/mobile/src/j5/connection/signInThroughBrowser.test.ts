@@ -1,0 +1,69 @@
+import { describe, expect, it, vi } from "vite-plus/test";
+
+const browser = vi.hoisted(() => ({
+  openAuthSessionAsync: vi.fn(),
+}));
+vi.mock("expo-web-browser", () => browser);
+vi.mock("expo-constants", () => ({ default: { expoConfig: { scheme: "j5code-dev" } } }));
+
+import { m as resolve } from "../../i18n/messages";
+import { appScheme, signInThroughBrowser } from "./signInThroughBrowser";
+
+const BASE = "https://j5.example.test";
+const JOINED = {
+  serverLabel: "Test",
+  signIn: { host: "connect.example.test", issuer: "https://connect.example.test" },
+};
+
+function setup(description: unknown, session?: { type: string; url?: string }) {
+  browser.openAuthSessionAsync.mockReset();
+  if (session !== undefined) browser.openAuthSessionAsync.mockResolvedValue(session);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      description === null
+        ? new Response(null, { status: 502 })
+        : new Response(JSON.stringify(description), { status: 200 }),
+    ),
+  );
+}
+
+describe("signing in to add a server from the app (J5 Connect AC10)", () => {
+  it("starts at the server's sign-in with this build's scheme, and takes only its own pairing link back", async () => {
+    expect(appScheme()).toBe("j5code-dev");
+    const pairingUrl = "https://j5.example.test/pair#token=PAIRCODE";
+    setup(JOINED, {
+      type: "success",
+      url: `j5code-dev://pair?pairingUrl=${encodeURIComponent(pairingUrl)}`,
+    });
+    expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({ pairingUrl });
+    expect(browser.openAuthSessionAsync).toHaveBeenCalledWith(
+      "https://j5.example.test/api/j5/identity/sign-in?app=j5code-dev",
+      "j5code-dev://pair",
+    );
+
+    setup(JOINED, { type: "success", url: "j5code-dev://elsewhere?pairingUrl=x" });
+    expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
+      note: "The sign-in came back without a way to add this server. Try again.",
+    });
+  });
+
+  it("opens no browser for a server that isn't joined or doesn't answer", async () => {
+    setup({ serverLabel: "Test", signIn: null });
+    expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
+      note: "j5.example.test isn't joined to a J5 Connect. Pair it with a code.",
+    });
+    setup(null);
+    expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
+      note: "Couldn't reach j5.example.test.",
+    });
+    expect(browser.openAuthSessionAsync).not.toHaveBeenCalled();
+  });
+
+  it("says to sign in again from the app when the browser is closed while waiting", async () => {
+    setup(JOINED, { type: "dismiss" });
+    expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
+      note: "If you were asked to wait for an owner of Test, sign in again from the app once one of them lets you in.",
+    });
+  });
+});

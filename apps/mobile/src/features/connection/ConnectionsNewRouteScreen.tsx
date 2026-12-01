@@ -162,7 +162,7 @@ function PairingForm({
     }
   };
 
-  // J5: a sign-in through J5 Connect hands its own pairing URL here (FORK.md case 132).
+  // J5: a sign-in through J5 Connect hands its own pairing URL here (FORK.md case 134).
   const handleSubmit = async (pairingUrl = buildPairingUrl(hostInput, codeInput)) => {
     setOwnAttempt(true);
     setSubmitError(null);
