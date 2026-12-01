@@ -94,25 +94,19 @@ A later release retires links for people. After it, an Owner can't make a link f
 Before you upgrade to that release:
 
 1. [Keep a way back in](#keep-a-way-back-in).
-2. Have everyone who still uses the server sign in on every device they need to keep using, and check the People page shows an account for each of them.
+2. Have everyone who still uses the server add a sign-in, and check the People page shows an account for each of them. Their link-paired devices keep working either way, but only once they have an account does offboarding reach those devices.
 3. Revoke any link not used yet, and invite those people instead.
 4. Find any script that pairs someone else's device with `j5 pair --person` or `j5 auth pairing create --person`, and invite those people instead.
 
 Devices paired without anyone else's link are settled: one paired from the server's machine, or from an Owner's own Connections link, keeps working through the upgrade, a move to another J5 Connect, a rollback and leaving. Nothing that ends sign-ins ends it, so [your way back in](#keep-a-way-back-in) holds throughout; the first owner's devices from the server's machine hold even through a suspension.
 
-What is not decided is a device another person paired from a link an Owner made for them, still paired only by that link. It is one of these, and once it's decided, People and access states it as a criterion and this section keeps only that one:
+A device another person paired from a link an Owner made for them keeps working through the upgrade too ([People and access](../product/features/people-and-access.md) AC52). Once its person adds a sign-in, it falls under that account's offboarding: a suspension refuses it, and removing the person ends it. A move to another J5 Connect, a rollback or leaving doesn't end it, since the server keeps its people.
 
-- **It keeps working until its person has an account,** and then falls under that account's offboarding. Until then, a move, a rollback or leaving doesn't touch it; once its person has an account, it ends whenever that account's sign-in does, a move, a rollback or leaving included.
-- **It keeps working while it's used,** and ends after 30 days unused. A move, a rollback or leaving doesn't touch it.
-- **It ends at the upgrade.** Nothing later touches it, since it's gone.
-
-Whether leaving a J5 Connect ends such a device whatever the option is part of the same decision.
-
-Whichever it is, a person whose device stops working gets back in by opening the server at its own address on that device and signing in, which needs an account at the J5 Connect's identity provider. Someone with none, such as a contractor without a company account, stays out once their link-paired device ends, under whichever option ends it: an Owner removes them, and they come back once they have an account, by an invitation or the waiting room. An Owner who has lost every device gets back in [from the server's machine](#keep-a-way-back-in).
+Someone with no account at the J5 Connect's identity provider, such as a contractor without a company account, keeps their link-paired devices but can't add a sign-in or a new device, and offboarding never reaches those devices: remove them when they leave. An Owner who has lost every device gets back in [from the server's machine](#keep-a-way-back-in).
 
 ### Moving to another J5 Connect
 
-For example, from the public J5 Connect to your company's. A server trusts one J5 Connect, and a different J5 Connect is a different issuer, so the server can't carry accounts across. Joining the new one clears every account from the old: devices that signed in through it, and devices paired from those, are signed out, each told why; waiting requests are dropped; unused invitations end; guest links are revoked. Everyone keeps their name and levels, and adds a sign-in from the new one to themselves. Until moving people between J5 Connects exists ([#1307](https://github.com/Jacksondr5/j5code/issues/1307)), that needs a device each person still has that wasn't signed out. Devices paired without a sign-in are untouched: your own always, and another person's link-paired device until links for people retire, after which [the open decision](#when-links-for-people-retire) says what a move or a rollback does to it.
+For example, from the public J5 Connect to your company's. A server trusts one J5 Connect, and a different J5 Connect is a different issuer, so the server can't carry accounts across. Joining the new one clears every account from the old: devices that signed in through it, and devices paired from those, are signed out, each told why; waiting requests are dropped; unused invitations end; guest links are revoked. Everyone keeps their name and levels, and adds a sign-in from the new one to themselves. Until moving people between J5 Connects exists ([#1307](https://github.com/Jacksondr5/j5code/issues/1307)), that needs a device each person still has that wasn't signed out. Devices paired without a sign-in are untouched: your own, and another person's link-paired device, before links for people retire and after ([People and access](../product/features/people-and-access.md) AC52).
 
 1. [Keep a way back in](#keep-a-way-back-in). Your own devices that signed in are signed out too.
 2. **Register the server at the new J5 Connect** by hand, as in [Join a J5 Connect from the command line](#join-a-j5-connect-from-the-command-line), steps 3 and 4. Leave the old J5 Connect's client registered until the new one works.
@@ -136,6 +130,10 @@ Leaving from Settings first warns you, naming who will be signed out. It then si
 Devices paired without a sign-in:
 
 - **Your own, paired from the server's machine or from your own Connections link,** keep working. Leaving doesn't touch your way back in.
-- **Other people's, paired from a link an Owner made for them,** keep working before links for people retire, and an Owner can send each person a link to get back in. After, what happens to them is the open decision [above](#when-links-for-people-retire). People get back in once the server joins a J5 Connect again: the same one, by joining again, or another.
+- **Other people's, paired from a link an Owner made for them,** keep working too, before links for people retire and after, since the server keeps its people ([People and access](../product/features/people-and-access.md) AC52). Before links retire, an Owner can also send someone signed out a link to get back in; after, people whose devices were signed out get back in once the server joins a J5 Connect again: the same one, by joining again, or another.
 
 When someone's access must end, remove them from the People page, or end a single device there or in upstream's Connections settings. Then ask the J5 Connect's operator to remove the server's client.
+
+## History
+
+- 2026-11-30 — link-paired devices keep working when links for people retire, fall under their person's offboarding once they add a sign-in, and aren't ended by a move or leaving; the open options are gone (Jackson, 2026-11-29/30).
