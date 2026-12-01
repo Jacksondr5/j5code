@@ -17,7 +17,7 @@ import type { CompletionSound } from "./completionSoundStorage";
 
 export function CompletionSoundSettings() {
   const gt = useGT();
-  // One decimal and no grouping, as toFixed(1) gave English; the separator follows the UI language.
+  // toFixed rounds as English always did; Intl only swaps the decimal separator.
   const secondsFormat = new Intl.NumberFormat(useLocale(), {
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
@@ -83,7 +83,8 @@ export function CompletionSoundSettings() {
           <span className="block">
             {sound ? (
               <T>
-                <Var>{sound.name}</Var> (<Var>{secondsFormat.format(sound.duration)}</Var> seconds)
+                <Var>{sound.name}</Var> (
+                <Var>{secondsFormat.format(Number(sound.duration.toFixed(1)))}</Var> seconds)
               </T>
             ) : (
               <T>Bundled default</T>

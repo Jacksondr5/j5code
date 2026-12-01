@@ -753,12 +753,12 @@ export const AGENT_PERSONA_OVERRIDE_NOTE = msg(
 );
 
 const compactCount = (value: number, locale: string): string => {
-  // At most one decimal, a whole number without one, and no grouping, as English had it.
+  // toFixed rounds as English always did; Intl only swaps the decimal separator.
   const scaled = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false });
   return value >= 1_000_000
-    ? `${scaled.format(value / 1_000_000)}M`
+    ? `${scaled.format(Number((value / 1_000_000).toFixed(1)))}M`
     : value >= 1_000
-      ? `${scaled.format(value / 1_000)}k`
+      ? `${scaled.format(Number((value / 1_000).toFixed(1)))}k`
       : String(value);
 };
 
