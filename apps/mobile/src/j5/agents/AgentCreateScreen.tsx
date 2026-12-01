@@ -9,14 +9,16 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import type { AgentPersonaAccess, AgentPersonaModelEntry } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
 
-import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
+import { AppText as Text } from "../../components/ui/AppText";
+import { Button } from "../../components/ui/Button";
+import { SettingsSection } from "../../features/settings/components/SettingsSection";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { AgentRoutePolicyFields } from "./AgentDefinitionFields";
 import { agentPersonaEnvironment } from "./agentPersonaAtoms";
+import { FormTextRow } from "./PersonaFormRows";
 import {
   SettingsFormScreen,
   useSettingsFormExit,
@@ -48,6 +50,7 @@ export function AgentCreateScreen() {
     providers ?? [],
     agentPersonaPolicyDrivers(catalog.data, "read-only"),
   );
+  const modelsLoading = providers == null || (catalog.data === null && catalog.isPending);
   const [startingDraft] = useState<PersonaDraft>(
     props.initial
       ? { ...props.initial, idEdited: true }
@@ -106,29 +109,37 @@ export function AgentCreateScreen() {
     if (result._tag === "Failure") {
       const cause = squashAtomCommandFailure(result);
       setError(cause instanceof Error ? cause.message : String(cause));
+      exit.saveFailed();
       return;
     }
     catalog.refresh();
     exit.leaveAfterSave();
   }
   return (
-    <SettingsFormScreen title={props.initial ? gt("Duplicate persona") : gt("Create persona")}>
-      <Text className="text-sm text-foreground-muted">
+    <SettingsFormScreen
+      title={props.initial ? gt("Duplicate persona") : gt("Create persona")}
+      guardBack={exit.guardBack}
+    >
+      <Text className="px-2 text-sm text-foreground-muted">
         <T>
           A personal persona for this environment. It joins the library like an import, so you can
           edit, switch off, or remove it later.
         </T>
       </Text>
-      <View className="gap-2">
-        <Text>
-          <T context="noun, field label for the persona's display name">Name</T>
-        </Text>
-        <TextInput
-          accessibilityLabel={gt("Name", {
-            $context: "noun, field label for the persona's display name",
-          })}
+      <SettingsSection
+        footer={
+          draft.id !== "" && idError !== null
+            ? idError
+            : gt(
+                "Stable identifier used in {mention} mentions. Lowercase letters, digits, hyphens.",
+                { mention: "@persona:" },
+              )
+        }
+      >
+        <FormTextRow
+          label={gt("Name", { $context: "noun, field label for the persona's display name" })}
           value={draft.displayName}
-          editable={!saving}
+          disabled={saving}
           onChangeText={(displayName) =>
             setDraft({
               ...draft,
@@ -137,77 +148,52 @@ export function AgentCreateScreen() {
             })
           }
         />
-      </View>
-      <View className="gap-2">
-        <Text>
-          <T context="field label for the persona's stable identifier">ID</T>
-        </Text>
-        <TextInput
-          accessibilityLabel={gt("ID", {
-            $context: "field label for the persona's stable identifier",
-          })}
+        <FormTextRow
+          label={gt("ID", { $context: "field label for the persona's stable identifier" })}
+          borderTop
           autoCapitalize="none"
           autoCorrect={false}
           value={draft.id}
-          editable={!saving}
+          disabled={saving}
           onChangeText={(id) => setDraft({ ...draft, id: id.trim(), idEdited: true })}
         />
-        <Text className="text-xs text-foreground-muted">
-          {draft.id !== "" && idError !== null
-            ? idError
-            : gt(
-                "Stable identifier used in {mention} mentions. Lowercase letters, digits, hyphens.",
-                {
-                  mention: "@persona:",
-                },
-              )}
-        </Text>
-      </View>
-      <View className="gap-2">
-        <Text>
-          <T>Description</T>
-        </Text>
-        <TextInput
-          accessibilityLabel={gt("Description")}
+      </SettingsSection>
+      <SettingsSection
+        footer={gt(
+          "Markdown. Instructions describe behavior; the access level below is what is enforced.",
+        )}
+      >
+        <FormTextRow
+          label={gt("Description")}
           multiline
           placeholder={gt("One sentence on what this persona is for.")}
           value={draft.description}
-          editable={!saving}
+          disabled={saving}
           onChangeText={(description) => setDraft({ ...draft, description })}
         />
-      </View>
-      <View className="gap-2">
-        <Text>
-          <T>Instructions</T>
-        </Text>
-        <TextInput
-          accessibilityLabel={gt("Instructions")}
+        <FormTextRow
+          label={gt("Instructions")}
+          borderTop
           multiline
+          tall
           autoCapitalize="sentences"
           autoCorrect={false}
-          style={{ minHeight: 160 }}
           placeholder={gt("# Who this persona is", {
             $context: "placeholder, a Markdown heading that starts a persona's instructions",
           })}
           value={draft.instructions}
-          editable={!saving}
+          disabled={saving}
           onChangeText={(instructions) => setDraft({ ...draft, instructions })}
         />
-        <Text className="text-xs text-foreground-muted">
-          <T>
-            Markdown. Instructions describe behavior; the access level below is what is enforced.
-          </T>
-        </Text>
-      </View>
+      </SettingsSection>
       {modelRoute === null ? (
-        <Text className="text-sm text-foreground-muted">
-          {gt(
-            "Sign in to {codex} or {claude} on this environment to choose the persona's models.",
-            {
-              codex: "Codex",
-              claude: "Claude",
-            },
-          )}
+        <Text className="px-2 text-sm text-foreground-muted">
+          {modelsLoading
+            ? gt("Loading models…")
+            : gt(
+                "Sign in to {codex} or {claude} on this environment to choose the persona's models.",
+                { codex: "Codex", claude: "Claude" },
+              )}
         </Text>
       ) : (
         <AgentRoutePolicyFields
@@ -217,28 +203,25 @@ export function AgentCreateScreen() {
             modelRoute,
             independentReviewer: draft.independentReviewer,
           }}
-          disabled={saving}
+          busy={saving}
           onChange={(next) =>
             setDraft({ ...draft, ...next, independentReviewer: next.independentReviewer === true })
           }
         />
       )}
       {error ? (
-        <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
+        <Text accessibilityRole="alert" className="px-2 text-sm text-danger-foreground">
           {error}
         </Text>
       ) : null}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !ready }}
+      <Button
+        label={gt("Create persona")}
+        tone="primary"
+        fullWidth
+        loading={saving}
         disabled={!ready}
-        className="items-center rounded-xl bg-primary px-4 py-3 disabled:opacity-40"
         onPress={() => void submit()}
-      >
-        <Text className="font-t3-semibold text-primary-foreground">
-          {saving ? gt("Creating…") : gt("Create persona")}
-        </Text>
-      </Pressable>
+      />
     </SettingsFormScreen>
   );
 }

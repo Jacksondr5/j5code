@@ -541,6 +541,19 @@ export const AGENT_PERSONA_IMPORT_CONFIRMATION_MESSAGE = msg(
   "Turn off agents you don’t want to replace.",
 );
 
+/** Removing a personal or imported persona deletes it, so both clients ask first. */
+export function agentPersonaRemovalQuestion(
+  displayName: string,
+  resolve: MFunctionType = mFallback,
+) {
+  return {
+    title: resolve(msg("Remove {name}?", { name: displayName })),
+    message: resolve(
+      msg("It's deleted from this environment and has to be imported again to come back."),
+    ),
+  } as const;
+}
+
 const AGENT_PERSONA_ID_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** Suggest a stable ID from a display name: lowercase, hyphenated, starting with a letter. */
