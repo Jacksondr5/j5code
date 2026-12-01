@@ -216,6 +216,22 @@ function SignInCard({
           : status.kind;
   const email = status !== null && "email" in status ? status.email : null;
 
+  // Handed to the app: the tab left behind says so, with a way back if the browser didn't follow.
+  if (status?.kind === "let-in" && status.appLink !== null) {
+    return (
+      <Page
+        server={server}
+        title={gt("You're in")}
+        actions={
+          <Button size="sm" render={<a href={status.appLink} />}>
+            {gt("Open J5 Code", { $context: "button, opens the J5 Code app" })}
+          </Button>
+        }
+      >
+        {gt("Go back to the J5 Code app. You can close this tab.")}
+      </Page>
+    );
+  }
   if (shown === "waiting") {
     return (
       <Page
@@ -433,17 +449,30 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
                   : gt("Joining didn't finish"),
             // People says why a join was refused, under the field.
             quiet: result.joined === "refused",
+            // The toast is a sentence; the heading isn't.
+            toast:
+              result.joined === "joined" && host !== null
+                ? gt("People can now sign in to {server} with {host}.", { server, host })
+                : null,
           }
         : null;
   if (told !== null) {
     return paired ? (
-      <OnToPeople ok={told.ok} title={told.title} quiet={"quiet" in told && told.quiet} />
+      <OnToPeople
+        ok={told.ok}
+        title={("toast" in told ? told.toast : null) ?? told.title}
+        quiet={"quiet" in told && told.quiet}
+      />
     ) : (
       <StandalonePage>
         <StandalonePageHeader
           {...(server === "" ? {} : { context: server })}
           title={told.title}
-          description={gt("You can close this tab.")}
+          description={
+            result.joined === "refused"
+              ? gt("Settings › People, where you started, says why. You can close this tab.")
+              : gt("You can close this tab.")
+          }
         />
       </StandalonePage>
     );

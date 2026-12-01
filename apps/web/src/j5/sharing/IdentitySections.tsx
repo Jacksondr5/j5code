@@ -1,15 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import type {
-  AccessRequest,
-  PeopleEntry,
-  PersonLevel,
-  PersonScope,
-  PersonSignIn,
+import {
+  type AccessRequest,
+  type PeopleEntry,
+  type PersonLevel,
+  type PersonScope,
+  type PersonSignIn,
+  SharingPersonName,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, LogInIcon } from "lucide-react";
 import { useState } from "react";
@@ -82,7 +84,9 @@ const emailName = (email: string | null) => {
 };
 
 /** The name a request is shown and let in by: the account's, else its email's local part. */
-const requestName = (request: AccessRequest) => request.name ?? emailName(request.email);
+const requestName = (request: AccessRequest) =>
+  (request.name?.trim() || null) ?? emailName(request.email);
+const isPersonNameHere = Schema.is(SharingPersonName);
 
 /**
  * Where a sign-in started from this client comes back to: the address it reached the server at
@@ -122,9 +126,17 @@ async function machineAllows(issuer: string, notAllowed: string): Promise<boolea
  * the People page updates itself when the server hears back. On the web it is this tab when the
  * server serves this page, and a new one for another server, whose own page the sign-in ends on.
  */
-async function openSignIn(url: string, words: { readonly failed: string }, newTab: boolean) {
+/** On the web, a tab for another server's sign-in, taken while the click counts, so no browser blocks it. */
+function reserveTab(servesPage: boolean): Window | null {
+  if (inDesktopApp() || servesPage) return null;
+  const tab = window.open("", "_blank");
+  if (tab !== null) tab.opener = null;
+  return tab;
+}
+
+async function openSignIn(url: string, words: { readonly failed: string }, tab: Window | null) {
   if (!inDesktopApp()) {
-    if (newTab) window.open(url, "_blank", "noopener");
+    if (tab !== null) tab.location.href = url;
     else window.location.assign(url);
     return;
   }
@@ -157,8 +169,11 @@ function RequestDecision({
     (project) => project.environmentId === environmentId && project.isScratch !== true,
   );
   const known = requestName(request);
-  // The account's name, until the server refuses it: then a field, with it filled in.
-  const [typedName, setTypedName] = useState<string | null>(null);
+  // The account's name, unless it can't be a name here or the server refuses it: then a field,
+  // with it filled in.
+  const [typedName, setTypedName] = useState<string | null>(() =>
+    known !== null && isPersonNameHere(known) ? null : (known ?? ""),
+  );
   const [where, setWhere] = useState<string>("server");
   const [level, setLevel] = useState<PersonLevel>("viewer");
   const [busy, setBusy] = useState(false);
@@ -233,7 +248,7 @@ function RequestDecision({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {known === null || typedName !== null ? (
+        {typedName !== null ? (
           <div className="flex w-44">
             <Input
               size="sm"
@@ -552,8 +567,11 @@ export function PersonSignInBlock({
       },
     );
     if (confirmed !== true) return;
-    await change(m(msg("Could not remove {name}'s sign-in", { name })), () =>
-      removeSignIn({ environmentId, input: { personId: person.personId } }),
+    await change(
+      person.you
+        ? m(msg("Could not remove your sign-in"))
+        : m(msg("Could not remove {name}'s sign-in", { name })),
+      () => removeSignIn({ environmentId, input: { personId: person.personId } }),
     );
   };
 
@@ -700,11 +718,13 @@ function AddSignIn({
   const add = async () => {
     if (returnAddress === null) return;
     const notAllowed = gt("Your organization doesn't allow signing in through {host}.", { host });
+    const tab = reserveTab(servesPage);
     if (!(await machineAllows(issuer, notAllowed))) return;
     setBusy(true);
     const result = await start({ environmentId, input: { returnAddress } });
     setBusy(false);
     if (result._tag === "Failure") {
+      tab?.close();
       toastManager.add({
         type: "error",
         title: gt("Could not start adding a sign-in"),
@@ -715,7 +735,7 @@ function AddSignIn({
     await openSignIn(
       result.value.authorizationUrl,
       { failed: gt("Could not open the browser to sign in") },
-      !servesPage,
+      tab,
     );
   };
 
@@ -842,12 +862,14 @@ function JoinRow({
     const issuer = locked?.issuer ?? issuerOf(typed);
     const named = locked?.host ?? typed;
     const notAllowed = gt("Your organization doesn't allow joining {address}.", { address: named });
+    const tab = reserveTab(servesPage);
     if (!(await machineAllows(issuer, notAllowed))) return;
     setBusy(true);
     setFailure(null);
     const result = await startJoin({ environmentId, input: { issuer, returnAddress } });
     setBusy(false);
     if (result._tag === "Failure") {
+      tab?.close();
       const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
       if (code === "J5ConnectUnreachableError" || code === "OidcError") {
         setFailure(gt("Couldn't reach a J5 Connect at {address}.", { address: named }));
@@ -865,7 +887,7 @@ function JoinRow({
     await openSignIn(
       result.value.authorizationUrl,
       { failed: gt("Could not open the browser to sign in") },
-      !servesPage,
+      tab,
     );
   };
 
@@ -1018,11 +1040,15 @@ function JoinedRow({
             </p>
             {/* The device that leaves stays, as a plain owner device (AC7). */}
             {thisDeviceSignedIn ? (
-              <p className="rounded-lg border border-border bg-muted/60 px-2.5 py-2 text-foreground">
-                {gt(
-                  "This device stays connected, so you can join again or send links from here. Your other signed-in devices are signed out.",
-                )}
-              </p>
+              <Alert variant="info">
+                <AlertDescription>
+                  <p>
+                    {gt(
+                      "This device stays connected, so you can join again or send links from here. Your other signed-in devices are signed out.",
+                    )}
+                  </p>
+                </AlertDescription>
+              </Alert>
             ) : null}
           </div>
         ),

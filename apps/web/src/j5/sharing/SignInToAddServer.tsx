@@ -83,7 +83,7 @@ export function SignInToAddServer({
         {gt("Sign in instead", { $context: "button, adds a server by signing in" })}
       </Button>
       <span className="text-2xs text-muted-foreground">
-        {gt("Joined to a J5 Connect? Sign in from your browser.")}
+        {gt("Server joined to a J5 Connect? Sign in from your browser.")}
       </span>
     </div>
   );
