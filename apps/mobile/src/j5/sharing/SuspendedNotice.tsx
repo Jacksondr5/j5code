@@ -27,7 +27,10 @@ type Suspended = NonNullable<SuspensionAnswer["suspended"]> & { readonly httpBas
  */
 const suspensionOf = Atom.family((environmentId: EnvironmentId) =>
   connectionAtomRuntime.atom((get) => {
-    const state = AsyncResult.getOrElse(get(environmentCatalog.stateAtom(environmentId)), () => null);
+    const state = AsyncResult.getOrElse(
+      get(environmentCatalog.stateAtom(environmentId)),
+      () => null,
+    );
     const entry = get(environmentCatalog.catalogValueAtom).entries.get(environmentId);
     if (state === null || state.phase === "connected" || state.lastFailure === null) {
       return Effect.succeed(null);

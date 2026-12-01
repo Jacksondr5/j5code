@@ -153,8 +153,7 @@ const appLinking = {
   ],
   config: { initialRouteName: "Home" },
   // J5: a J5 Connect sign-in's return belongs to its browser session (FORK.md case 134).
-  filter: (url: string) =>
-    shouldHandleAppLink(url, hasCloudPublicConfig()) && !isSignInReturn(url),
+  filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()) && !isSignInReturn(url),
   getInitialURL: async () => (await Linking.getInitialURL()) ?? (await launchWorkspaceURL()),
   getActionFromState: (
     state: Parameters<typeof getActionFromState>[0],

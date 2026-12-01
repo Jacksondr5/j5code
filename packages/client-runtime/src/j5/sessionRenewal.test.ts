@@ -96,28 +96,30 @@ it.effect("leaves the token as it is when the server will not renew it", () =>
   }),
 );
 
-it.effect("asks a saved server with its stored token whether the person is suspended (J5 Connect AC31)", () =>
-  Effect.gen(function* () {
-    const suspended = {
-      server: "Team server",
-      host: "connect.example.test",
-      email: "ada@example.test",
-      lastConfirmedAt: "2026-11-27T00:00:00.000Z",
-    };
-    const { asked, layer } = harness({ status: 200, body: { suspended } });
-    const answer = yield* readSavedSuspension(ENTRY).pipe(Effect.provide(layer));
-    assert.strictEqual(answer?.email, "ada@example.test");
-    assert.strictEqual(answer?.httpBaseUrl, "https://team.example/");
-    assert.deepStrictEqual(asked, [
-      {
-        url: `https://team.example${J5_IDENTITY_SUSPENSION_PATH}`,
-        authorization: "Bearer old-token",
-      },
-    ]);
+it.effect(
+  "asks a saved server with its stored token whether the person is suspended (J5 Connect AC31)",
+  () =>
+    Effect.gen(function* () {
+      const suspended = {
+        server: "Team server",
+        host: "connect.example.test",
+        email: "ada@example.test",
+        lastConfirmedAt: "2026-11-27T00:00:00.000Z",
+      };
+      const { asked, layer } = harness({ status: 200, body: { suspended } });
+      const answer = yield* readSavedSuspension(ENTRY).pipe(Effect.provide(layer));
+      assert.strictEqual(answer?.email, "ada@example.test");
+      assert.strictEqual(answer?.httpBaseUrl, "https://team.example/");
+      assert.deepStrictEqual(asked, [
+        {
+          url: `https://team.example${J5_IDENTITY_SUSPENSION_PATH}`,
+          authorization: "Bearer old-token",
+        },
+      ]);
 
-    const notSuspended = harness({ status: 200, body: { suspended: null } });
-    assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(notSuspended.layer)));
-    const unpaired = harness({ status: 401, body: {} });
-    assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(unpaired.layer)));
-  }),
+      const notSuspended = harness({ status: 200, body: { suspended: null } });
+      assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(notSuspended.layer)));
+      const unpaired = harness({ status: 401, body: {} });
+      assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(unpaired.layer)));
+    }),
 );

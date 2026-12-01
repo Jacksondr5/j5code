@@ -47,7 +47,8 @@ const returnsTo = (url: string, returnUrl: string) =>
 const pairsAt = (pairingUrl: string, base: string) => {
   try {
     return (
-      new URL(resolveRemotePairingTarget({ pairingUrl }).httpBaseUrl).origin === new URL(base).origin
+      new URL(resolveRemotePairingTarget({ pairingUrl }).httpBaseUrl).origin ===
+      new URL(base).origin
     );
   } catch {
     return false;
