@@ -35,8 +35,8 @@ const nightly = (overrides: Record<string, RunJob>) =>
   [
     job("Resolve the nightly version", "success", "ubuntu-24.04"),
     job("Release / resolve", "success", "ubuntu-24.04"),
-    job(CLI_MAC, "success", "macos-15"),
-    job(DMG, "success", "macos-15"),
+    job(CLI_MAC, "success", "macos-15-intel"),
+    job(DMG, "success", "macos-15-intel"),
     job("Release / CLI archive linux-x64", "success", "ubuntu-24.04"),
     job(WINDOWS, "success", "windows-2025"),
     job("Release / release", "skipped", "ubuntu-24.04"),
@@ -54,14 +54,14 @@ describe("decideCapacityRetry", () => {
     {
       run: "both macOS jobs not picked up",
       jobs: nightly({
-        [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15", [NOT_ACQUIRED]),
-        [DMG]: job(DMG, "cancelled", "macos-15", [NOT_ACQUIRED]),
+        [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15-intel", [NOT_ACQUIRED]),
+        [DMG]: job(DMG, "cancelled", "macos-15-intel", [NOT_ACQUIRED]),
       }),
       rerun: true,
     },
     {
       run: "the CLI archive not picked up, the DMG built",
-      jobs: nightly({ [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15", [NOT_ACQUIRED]) }),
+      jobs: nightly({ [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15-intel", [NOT_ACQUIRED]) }),
       rerun: true,
     },
     {
@@ -72,8 +72,8 @@ describe("decideCapacityRetry", () => {
     {
       run: "both macOS jobs failed in their own steps",
       jobs: nightly({
-        [CLI_MAC]: job(CLI_MAC, "failure", "macos-15", [EXIT_1]),
-        [DMG]: job(DMG, "failure", "macos-15", [EXIT_1]),
+        [CLI_MAC]: job(CLI_MAC, "failure", "macos-15-intel", [EXIT_1]),
+        [DMG]: job(DMG, "failure", "macos-15-intel", [EXIT_1]),
         [WINDOWS]: job(WINDOWS, "failure", "windows-2025", [EXIT_1]),
       }),
       rerun: false,
@@ -81,20 +81,20 @@ describe("decideCapacityRetry", () => {
     {
       run: "a macOS job not picked up beside a failed Windows job",
       jobs: nightly({
-        [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15", [NOT_ACQUIRED]),
+        [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15-intel", [NOT_ACQUIRED]),
         [WINDOWS]: job(WINDOWS, "failure", "windows-2025", [EXIT_1]),
       }),
       rerun: false,
     },
     {
       run: "a macOS job cancelled without the capacity annotation",
-      jobs: nightly({ [DMG]: job(DMG, "cancelled", "macos-15") }),
+      jobs: nightly({ [DMG]: job(DMG, "cancelled", "macos-15-intel") }),
       rerun: false,
     },
     {
       run: "a capacity annotation with other error text",
       jobs: nightly({
-        [DMG]: job(DMG, "cancelled", "macos-15", [`${NOT_ACQUIRED}. ${EXIT_1}`]),
+        [DMG]: job(DMG, "cancelled", "macos-15-intel", [`${NOT_ACQUIRED}. ${EXIT_1}`]),
       }),
       rerun: false,
     },
@@ -116,8 +116,8 @@ describe("decideCapacityRetry", () => {
 
   it("re-runs a stable promotion that keeps losing macOS jobs until the attempt cap", () => {
     const lost = {
-      [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15", [NOT_ACQUIRED]),
-      [DMG]: job(DMG, "cancelled", "macos-15", [NOT_ACQUIRED]),
+      [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15-intel", [NOT_ACQUIRED]),
+      [DMG]: job(DMG, "cancelled", "macos-15-intel", [NOT_ACQUIRED]),
     };
     const decisions = [1, 2, 3, 4, 5].map((attempt) => decideCapacityRetry(stable(attempt, lost)));
     expect(decisions.map((decision) => decision.rerun)).toEqual([true, true, true, true, false]);
@@ -127,7 +127,7 @@ describe("decideCapacityRetry", () => {
   it("never re-runs a version bump that failed on its own", () => {
     const decision = decideCapacityRetry(
       stable(2, {
-        [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15", [NOT_ACQUIRED]),
+        [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15-intel", [NOT_ACQUIRED]),
         [BUMP]: job(BUMP, "failure", "ubuntu-24.04", [EXIT_1, "j5/release-9.9.9 already exists."]),
       }),
     );
@@ -148,8 +148,8 @@ describe("isEventCurrent", () => {
 
 describe("runRetryLoop", () => {
   const lost = {
-    [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15", [NOT_ACQUIRED]),
-    [DMG]: job(DMG, "cancelled", "macos-15", [NOT_ACQUIRED]),
+    [CLI_MAC]: job(CLI_MAC, "cancelled", "macos-15-intel", [NOT_ACQUIRED]),
+    [DMG]: job(DMG, "cancelled", "macos-15-intel", [NOT_ACQUIRED]),
   };
   const succeeded = (attempt: number): RunAttempt => ({
     completed: true,

@@ -37,7 +37,10 @@ concurrency:
 jobs:
   build:
     name: Signed and notarized Apple Silicon DMG
-    runs-on: macos-15
+    # Cross-built on Intel: GitHub's hosted arm64 pool often never picks the job
+    # up (#1246). The Intel host cannot run the arm64 app, so the build skips the
+    # prepared server compile cache (scripts/prepare-server-compile-cache.cjs).
+    runs-on: macos-15-intel
     timeout-minutes: 60
     env:
       T3CODE_DESKTOP_UPDATE_REPOSITORY: Jacksondr5/j5code
@@ -126,6 +129,7 @@ jobs:
           hdiutil attach "${dmgs[0]}" -mountpoint "$mount_dir" -nobrowse -readonly
           trap 'hdiutil detach "$mount_dir"; rmdir "$mount_dir"' EXIT
           app_path="$mount_dir/$app_name.app"
+          bash scripts/j5/check-macos-arm64.sh "$app_path" "$app_path/Contents/MacOS/$app_name"
           test "$(plutil -extract CFBundleDisplayName raw "$app_path/Contents/Info.plist")" = "$app_name"
           test "$(plutil -extract CFBundleIdentifier raw "$app_path/Contents/Info.plist")" = "codes.jackson.j5code"
           codesign --verify --deep --strict --verbose=2 "$app_path"

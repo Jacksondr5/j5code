@@ -1,5 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off - a CI step run as a standalone Node script.
-// Decides whether a failed release run lost only macOS jobs that GitHub's hosted arm64 pool never
+// Decides whether a failed release run lost only macOS jobs that GitHub's hosted macOS pools never
 // picked up (#1246), and if so re-runs its failed jobs, waits for that attempt, and decides again.
 // Any other failure, or the attempt cap, stops it.
 //

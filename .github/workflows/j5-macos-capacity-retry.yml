@@ -1,8 +1,9 @@
 name: J5 macOS Capacity Retry
 
-# GitHub's hosted macOS arm64 pool is short (#1246): release jobs on `macos-15`
-# can wait about 15 minutes and be cancelled with "The job was not acquired by
-# Runner of type hosted even after multiple attempts". When a release run failed
+# GitHub's hosted macOS pools run short (#1246): release jobs on a hosted macOS
+# label (now `macos-15-intel`) can wait about 15 minutes and be cancelled with
+# "The job was not acquired by Runner of type hosted even after multiple
+# attempts". When a release run failed
 # only that way, re-run its failed jobs, wait for that attempt, and decide again,
 # up to the attempt cap in scripts/j5/macos-capacity-retry.ts. Any other failure
 # is left for a person. The whole loop stays in one job: GitHub doesn't document

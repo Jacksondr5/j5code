@@ -339,11 +339,13 @@ jobs:
           node-version: 26.13.1
 
       # The executable bundles the server again, so it needs the same channel.
+      # `exe_target` cross-builds; without it the executable is for the host.
       - name: Build CLI single-executable
         env:
           VP_NODE_VERSION: 26.13.1
           T3CODE_TELEMETRY_CHANNEL: ${{ needs.resolve.outputs.channel }}
-        run: pnpm exec node apps/server/scripts/cli.ts build-exe --verbose
+          EXE_TARGET: ${{ matrix.exe_target }}
+        run: pnpm exec node apps/server/scripts/cli.ts build-exe --verbose ${EXE_TARGET:+--target "$EXE_TARGET"}
 
       # The executable embeds this Node, and CI tests on the one in .nvmrc. They
       # differ in `node:sqlite`: the first nightly could not take its
@@ -447,12 +449,15 @@ jobs:
           set -euo pipefail
           scratch="$(mktemp -d "$RUNNER_TEMP/j5-cli.XXXXXX")"
           tar -xzf "release-cli/t3-$RELEASE_VERSION-darwin-arm64.tar.gz" -C "$scratch" --strip-components=1
+          bash scripts/j5/check-macos-arm64.sh "$scratch" "$scratch/j5"
           codesign --verify --strict --verbose=2 "$scratch/j5"
           details="$(codesign -dv --verbose=4 "$scratch/j5" 2>&1)"
           grep -Fx "TeamIdentifier=$APPLE_TEAM_ID" <<<"$details"
           grep -E '^CodeDirectory .*flags=0x[0-9a-f]*\(runtime\)' <<<"$details"
 
+      # The Intel macOS runner cannot run the arm64 executable.
       - name: Smoke-test CLI archive
+        if: matrix.platform != 'mac'
         run: pnpm exec node scripts/smoke-cli-archive.ts --archive "release-cli/t3-$RELEASE_VERSION-${{ matrix.key }}.tar.gz" --expect-version "$RELEASE_VERSION"
 
       # The migrations this release's server knows, which a track switch checks
@@ -500,8 +505,11 @@ jobs:
           - platform: mac
             arch: arm64
             key: darwin-arm64
+            exe_target: darwin-arm64
     name: CLI archive ${{ matrix.key }}
-    runs-on: macos-15
+    # Cross-built on Intel: GitHub's hosted arm64 pool often never picks the job
+    # up (#1246).
+    runs-on: macos-15-intel
     timeout-minutes: 45
     env:
       RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
