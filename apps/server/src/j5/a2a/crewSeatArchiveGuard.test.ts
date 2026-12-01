@@ -12,6 +12,8 @@ import { ParticipantId, LedgerProjectId } from "./contracts.ts";
 const seatThread = ThreadId.make("thread:seat");
 const retiredSeatThread = ThreadId.make("thread:retired-seat");
 const plainThread = ThreadId.make("thread:plain");
+// A seat here whose Crew and Captain are on another machine.
+const hostedSeatThread = ThreadId.make("thread:hosted-seat");
 const instance = (id: string, archivedAt: string | null): AgentCrewInstance => ({
   id,
   projectId: LedgerProjectId.make("project:guard"),
@@ -58,9 +60,11 @@ it.effect(
           Effect.succeed(
             participantId === participantIdForThread(seatThread)
               ? { crewInstanceId: "crew:live", seatName: "critic" }
-              : participantId === participantIdForThread(retiredSeatThread)
-                ? { crewInstanceId: "crew:old", seatName: "critic" }
-                : null,
+              : participantId === participantIdForThread(hostedSeatThread)
+                ? { crewInstanceId: "crew:far", seatName: "sitter" }
+                : participantId === participantIdForThread(retiredSeatThread)
+                  ? { crewInstanceId: "crew:old", seatName: "critic" }
+                  : null,
           ),
         read: (id) =>
           Effect.succeed(
@@ -83,6 +87,8 @@ it.effect(
       // A retired Crew's seat is a plain agent again; other commands are not the guard's business.
       yield* guard(command("thread.archive", retiredSeatThread));
       yield* guard(command("thread.archive", plainThread));
+      // The host's person archives a seat there: no Crew is here to retire instead.
+      yield* guard(command("thread.archive", hostedSeatThread));
       yield* guard(command("thread.pin", seatThread));
     }),
 );
