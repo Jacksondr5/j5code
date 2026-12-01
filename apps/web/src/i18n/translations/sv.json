@@ -498,14 +498,6 @@
   "0108edbdb5f27c83": "Den här webbläsaren kan inte avkoda enhetens ström (WebCodecs är inte tillgängligt).",
   "eabffa063b9244f8": "Din DNS eller brandvägg kanske blockerar T3 Connect. Prova ett annat nätverk, till exempel ett annat wifi eller mobildata.",
   "c039a54c8238eafe": "Den kan vara överbelastad, i viloläge eller utanför nätverket.",
-  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
-  "c144991c2fdcda10": "Someone",
-  "9fac96ba99a95fbb": "Signed in through {host}.",
-  "26e9119d6a28d596": "Signed in through {host} as {email}.",
-  "2efd957af7142080": "All of {server}",
-  "774f448dbb3d1ab2": "{name} is in.",
-  "a20bb0a94103cf3a": "Declined the request.",
-  "19ecdf0fd200f470": "Declined {account}.",
   "ce6657e73f962df3": "Personor delas inte med dig på den här servern.",
   "9c5a2e144cefdf2f": "Endast läsning",
   "74ab631e02a6afcd": "Skrivåtkomst till arbetsytan",
@@ -840,12 +832,6 @@
   "21ed6ab21f6537ba": "Läsare",
   "c112ff5ff7882e55": "Medarbetare",
   "72a8ea5d1c9cd96a": "Ägare",
-  "f14d9ae83ab88517": "Ta bort den här personen? All åtkomst tas bort, alla enheter som parkopplats för personen loggas ut direkt och oanvända länkar slutar fungera. Personens meddelanden står kvar under samma namn.",
-  "45f0f7bae3d5081e": "Ta bort {name}? All åtkomst tas bort, alla enheter som parkopplats för personen loggas ut direkt och oanvända länkar slutar fungera. Personens meddelanden står kvar under samma namn.",
-  "b7e81194919132f0": "Du bjuder in personen att prata med och styra en AI-agent på din enhet.",
-  "7304bc75cfc98ac1": "Du bjuder in {who} att prata med och styra en AI-agent på din enhet.",
-  "a392b0f99de4903c": "Se till att du litar på personen. Personen kan be agenten att göra allt som agenten kan göra.",
-  "c36618da856756aa": "Se till att du litar på personen. {who} kan be agenten att göra allt som agenten kan göra.",
   "b2f6cf8f5e2fcb08": "Använd ett namn på en rad med högst 80 tecken, utan osynliga tecken, hak- eller vinkelparenteser och utan åtkomstnivå inom parentes, till exempel (Ägare).",
   "eff78ad001908a9a": "Det namnet används redan på den här servern. Välj ett annat.",
   "368f872651daaddd": "Bara en Ägare kan ändra detta",
@@ -3480,10 +3466,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "på datorn som öppnade den här sidan"
-      ]
+      "c": [" ", "på datorn som öppnade den här sidan"]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3495,10 +3478,7 @@
     {
       "t": "span",
       "i": 2,
-      "c": [
-        " ",
-        "· den som kör den får den här åtkomsten"
-      ]
+      "c": [" ", "· den som kör den får den här åtkomsten"]
     }
   ],
   "c54cc9c75db9dc58": "Godkänn bara en inloggning som du själv precis har startat.",
@@ -14027,15 +14007,23 @@
   "013fcf8b2dc77930": "Could not remove your sign-in",
   "e7766f6c80f2b373": "Could not remove {name}'s sign-in",
   "9b9e9a65ac589798": "Could not leave {host}",
+  "774f448dbb3d1ab2": "{name} is in.",
+  "a20bb0a94103cf3a": "Declined the request.",
+  "19ecdf0fd200f470": "Declined {account}.",
   "e1d5a037a1790821": "Could not decline the request",
   "c1af2f222af56ef1": "Name",
   "0fc8872fbee6a5d2": "Their name",
   "374bf4b4e0b684bf": "Level",
   "43c61f78f1286d0d": "Where",
+  "2efd957af7142080": "All of {server}",
   "57f37c7503c97acd": "A project",
   "077081bd6ca480f8": "signed in {age}",
   "6b915758181efc22": "Waiting to be let in",
   "3fe7517cecb1ae0b": "An account with no name",
+  "c144991c2fdcda10": "Someone",
+  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
+  "9fac96ba99a95fbb": "Signed in through {host}.",
+  "26e9119d6a28d596": "Signed in through {host} as {email}.",
   "b6b7d603f0b1c44d": "Remove your sign-in?",
   "3beb73ee0d5289ee": "Remove {name}'s sign-in?",
   "ad86f7012d2e194b": "Remove sign-in",
@@ -14549,6 +14537,10 @@
   "3dc8eaebbe25b3b2": "{level} · via dess projekt",
   "03ee2ac00461e00d": "{level} · via {place}",
   "e3e2911f2eee3601": "{level} · via tråden ovan",
+  "b7e81194919132f0": "Du bjuder in personen att prata med och styra en AI-agent på din enhet.",
+  "7304bc75cfc98ac1": "Du bjuder in {who} att prata med och styra en AI-agent på din enhet.",
+  "a392b0f99de4903c": "Se till att du litar på personen. Personen kan be agenten att göra allt som agenten kan göra.",
+  "c36618da856756aa": "Se till att du litar på personen. {who} kan be agenten att göra allt som agenten kan göra.",
   "ca92efb4c6ed6567": "När en tråd delas följer agentens hela historik med, inklusive alla agenter den har startat.",
   "28befbba7ad364ee": "När ett projekt delas följer alla dess trådar och Artefakter med, inklusive alla agenter trådarna har startat.",
   "88ffbf3cf34543f6": "När servern delas följer alla dess projekt och trådar med, inklusive alla agenter de har startat.",
@@ -14561,6 +14553,8 @@
   "f39cecb625866bb3": "inga enheter",
   "77c66518d89ce961": "{devices, plural, one {{devices} enhet} other {{devices} enheter}}",
   "38b3ad40ae025ba4": "{threads, plural, one {{threads} tråd} other {{threads} trådar}}",
+  "f14d9ae83ab88517": "Ta bort den här personen? All åtkomst tas bort, alla enheter som parkopplats för personen loggas ut direkt och oanvända länkar slutar fungera. Personens meddelanden står kvar under samma namn.",
+  "45f0f7bae3d5081e": "Ta bort {name}? All åtkomst tas bort, alla enheter som parkopplats för personen loggas ut direkt och oanvända länkar slutar fungera. Personens meddelanden står kvar under samma namn.",
   "0a4324453b68077b": "{level, select, viewer {Gör till Läsare} collaborator {Gör till Medarbetare} other {Gör till Ägare}}",
   "f437397ee2f2b6c9": "{level, select, viewer {Gör till Läsare i projektet} collaborator {Gör till Medarbetare i projektet} other {Gör till Ägare i projektet}}",
   "fa366cc3ba6a07c8": "{level, select, viewer {Gör till Läsare på hela servern…} collaborator {Gör till Medarbetare på hela servern…} other {Gör till Ägare på hela servern…}}",
