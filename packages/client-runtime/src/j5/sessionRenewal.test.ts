@@ -125,8 +125,7 @@ const suspensionHarness = (
     Layer.succeed(
       ConnectionCredentialStore.ConnectionCredentialStore,
       ConnectionCredentialStore.make({
-        get: (id) =>
-          Effect.succeed(Option.some(new BearerConnectionCredential({ token: `token-${id}` }))),
+        get: (id) => Effect.succeedSome(new BearerConnectionCredential({ token: `token-${id}` })),
         put: () => Effect.void,
         remove: () => Effect.void,
       }),
