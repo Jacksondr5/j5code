@@ -15,9 +15,9 @@ import { SharingPersonName } from "./sharing.ts";
 export const J5_IDENTITY_WS_METHODS = {
   /** The J5 Connect joined, which door the server offers, and the requests waiting. An Owner's. */
   getIdentity: "j5.identity.get",
-  /** The return addresses to register for this server before joining. */
-  returnUrls: "j5.identity.returnUrls",
-  join: "j5.identity.join",
+  /** Starts joining a J5 Connect by signing in there: where the browser goes. */
+  startJoin: "j5.identity.startJoin",
+  /** Leaves the J5 Connect; the asking device stays, with no sign-in. */
   leave: "j5.identity.leave",
   /** Lets in an account that is no one yet, as a new person at a scope and level. */
   grant: "j5.identity.grant",
@@ -110,6 +110,13 @@ export type J5AppLinkScheme = (typeof J5_APP_LINK_SCHEMES)[number];
 export const isJ5AppLinkScheme = (value: string | null | undefined): value is J5AppLinkScheme =>
   (J5_APP_LINK_SCHEMES as ReadonlyArray<string | null | undefined>).includes(value);
 
+/** Where a join by signing in ends, on `/pair` as `j5-join=<outcome>`. */
+export const JoinOutcome = Schema.Literals(["joined", "refused", "failed"]);
+export type JoinOutcome = typeof JoinOutcome.Type;
+export const J5_JOIN_OUTCOME_PARAM = "j5-join";
+/** `j5 auth connect join` without a client: starts joining by signing in, through a running server. */
+export const J5_IDENTITY_CLI_START_JOIN_PATH = "/api/j5/identity/cli/start-join";
+
 export const IdentityDescription = Schema.Struct({
   /**
    * The J5 Connect's host, to name it on the button, and its issuer, which a managed client
@@ -135,6 +142,19 @@ const HttpUrl = Schema.String.check(
   ),
 );
 
+export const StartJoinRequest = Schema.Struct({
+  issuer: HttpUrl,
+  /**
+   * The address this client reached the server at, which the browser comes back to; `null` over
+   * a route with none, such as SSH or a relay, which the server refuses (J5 Connect AC6).
+   */
+  returnAddress: Schema.NullOr(HttpUrl),
+  /** Other addresses of this server to register, beyond those it finds itself. */
+  addresses: Schema.optionalKey(Schema.Array(HttpUrl)),
+});
+export type StartJoinRequest = typeof StartJoinRequest.Type;
+
+/** What the CLI's `j5 auth connect join` sends: by signing in, or by hand with a client. */
 export const JoinConnectRequest = Schema.Struct({
   issuer: HttpUrl,
   clientId: TrimmedNonEmptyString,
@@ -184,6 +204,15 @@ export const IdentityState = Schema.Struct({
   connect: Schema.NullOr(JoinedConnect),
   door: IdentityDoor,
   requests: Schema.Array(AccessRequest),
+  /**
+   * The last join a J5 Connect refused, until the next join starts: its host, and the account
+   * it named (its verified email, else its name).
+   */
+  joinRefused: Schema.NullOr(
+    Schema.Struct({ host: Schema.String, account: Schema.NullOr(Schema.String) }),
+  ),
+  /** Whether the asking device got in by signing in, or was paired from one that did. */
+  thisDeviceSignedIn: Schema.Boolean,
 });
 export type IdentityState = typeof IdentityState.Type;
 
@@ -231,14 +260,9 @@ export const J5IdentityRpcGroup = RpcGroup.make(
     success: IdentityState,
     error: IdentityError,
   }),
-  Rpc.make(J5_IDENTITY_WS_METHODS.returnUrls, {
-    payload: ReturnUrlsRequest,
-    success: ReturnUrls,
-    error: IdentityError,
-  }),
-  Rpc.make(J5_IDENTITY_WS_METHODS.join, {
-    payload: JoinConnectRequest,
-    success: JoinedConnect,
+  Rpc.make(J5_IDENTITY_WS_METHODS.startJoin, {
+    payload: StartJoinRequest,
+    success: Schema.Struct({ authorizationUrl: Schema.String }),
     error: IdentityError,
   }),
   Rpc.make(J5_IDENTITY_WS_METHODS.leave, {

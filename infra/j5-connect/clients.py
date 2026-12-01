@@ -3,6 +3,8 @@
 import argparse
 import fcntl
 import json
+import os
+import re
 import secrets
 import subprocess
 import sys
@@ -11,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 DEX_GRPC_ADDRESS = "127.0.0.1:5558"
+REGISTRAR_ID = "j5-connect-registrar"
 EXAMPLE_SECRET = "replace-with-a-random-secret"
 
 
@@ -93,9 +96,39 @@ def client_write_lock():
         yield
 
 
+def allow_list_path():
+    return Path(os.environ["XDG_DATA_HOME"]) / "j5-connect" / "allow-list.json"
+
+
+def change_allow_list(action, email):
+    """Adds or removes one email; a registration reads the file afresh, so it applies at once."""
+    path = allow_list_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with client_write_lock():
+        entries = json.loads(path.read_text()) if path.exists() else []
+        key = email.strip().lower()
+        if action == "add":
+            if not re.fullmatch(r"[^@\s]+@[^@\s]+", key):
+                raise ValueError("Give the account's email")
+            if key in entries:
+                return
+            entries = sorted([*entries, key])
+        else:
+            if key not in entries:
+                raise ValueError("That email is not on the allow-list")
+            entries = [entry for entry in entries if entry != key]
+        partial = path.with_suffix(".tmp")
+        partial.write_text(json.dumps(entries, indent=2) + "\n")
+        partial.replace(path)
+
+
 def main():
     parser = argparse.ArgumentParser(prog="j5-connect")
-    groups = parser.add_subparsers(required=True)
+    groups = parser.add_subparsers(dest="group", required=True)
+    allow = groups.add_parser("allow").add_subparsers(dest="action", required=True)
+    for action in ("add", "remove"):
+        allow.add_parser(action).add_argument("email")
+    allow.add_parser("list")
     commands = groups.add_parser("clients").add_subparsers(dest="action", required=True)
     add = commands.add_parser("add")
     add.add_argument("--name", required=True)
@@ -112,11 +145,20 @@ def main():
     args = parser.parse_args()
 
     try:
+        if args.group == "allow":
+            if args.action == "list":
+                path = allow_list_path()
+                print(json.dumps(json.loads(path.read_text()) if path.exists() else [], indent=2))
+            else:
+                change_allow_list(args.action, args.email)
+            return
         if args.action == "list":
             clients = rpc("ListClients", {}).get("clients", [])
             print(json.dumps([
                 {"id": client["id"], "redirectURIs": client.get("redirectUris", [])}
                 for client in sorted(clients, key=lambda item: item["id"])
+                # The image's own client for self-registration, which no operator manages.
+                if client["id"] != REGISTRAR_ID
             ], indent=2))
             return
         if not args.id.strip():

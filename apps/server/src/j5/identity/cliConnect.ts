@@ -6,6 +6,7 @@ import {
   J5_IDENTITY_CLI_JOIN_PATH,
   J5_IDENTITY_CLI_LEAVE_PATH,
   J5_IDENTITY_CLI_RETURN_URLS_PATH,
+  J5_IDENTITY_CLI_START_JOIN_PATH,
   type JoinConnectRequest,
   JoinedConnectJson,
   ReturnUrls,
@@ -235,28 +236,85 @@ const redirectUrisCommand = Command.make("redirect-uris", {
   ),
 );
 
+/**
+ * Starts joining by signing in, through the running server, which the browser comes back to at
+ * the address this machine reaches it at. With no server running, nothing could take it back.
+ */
+const joinBySigningIn = Effect.fn("j5.identity.cli.joinBySigningIn")(function* (flags: {
+  readonly baseDir: Option.Option<string>;
+  readonly devUrl: Option.Option<URL>;
+  readonly issuer: string;
+  readonly addresses: ReadonlyArray<string>;
+}) {
+  const authorizationUrl = yield* change({
+    flags,
+    viaServer: (origin) =>
+      throughServer({
+        origin,
+        path: J5_IDENTITY_CLI_START_JOIN_PATH,
+        body: { issuer: flags.issuer, returnAddress: origin, addresses: flags.addresses },
+      }).pipe(
+        Effect.flatMap((body) => {
+          const url = field(body, "authorizationUrl");
+          return typeof url === "string"
+            ? Effect.succeed(url)
+            : Effect.fail(
+                new ConnectCommandError({ reason: "The server's answer was unreadable." }),
+              );
+        }),
+      ),
+    locally: Effect.fail(
+      new ConnectCommandError({
+        reason: "Start the server first: joining by signing in comes back to it.",
+      }),
+    ),
+  });
+  yield* Console.log(
+    [
+      "Open this address in a browser on this machine and sign in, as this server's owner, to join:",
+      `  ${authorizationUrl}`,
+      "It expires in ten minutes.",
+      "",
+    ].join("\n"),
+  );
+});
+
 const joinCommand = Command.make("join", {
   ...authLocationFlags,
   issuer: Argument.String("issuer-url").pipe(
     Argument.withDescription("The J5 Connect's issuer URL, such as https://connect.example.com."),
   ),
   clientId: Flag.String("client-id").pipe(
-    Flag.withDescription("The client id the J5 Connect's operator registered for this server."),
+    Flag.withDescription(
+      "Only to join by hand: the client id the J5 Connect's operator registered for this server.",
+    ),
+    Flag.optional,
   ),
   clientSecretFile: Flag.String("client-secret-file").pipe(
-    Flag.withDescription("A file holding the client's secret, or `-` to read it from stdin."),
+    Flag.withDescription(
+      "Only to join by hand: a file holding the client's secret, or `-` to read it from stdin.",
+    ),
+    Flag.optional,
   ),
   addresses: addressesFlag,
 }).pipe(
   Command.withDescription(
-    "Trust a J5 Connect to sign people in. Prints the redirect URIs to register if any are missing.",
+    "Trust a J5 Connect to sign people in. Prints an address to sign in at, on this machine, which registers this server; with --client-id and --client-secret-file, joins with a client its operator registered by hand.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
-      const secret = yield* readSecret(flags.clientSecretFile);
+      if (Option.isNone(flags.clientId) && Option.isNone(flags.clientSecretFile)) {
+        return yield* joinBySigningIn(flags);
+      }
+      if (Option.isNone(flags.clientId) || Option.isNone(flags.clientSecretFile)) {
+        return yield* new ConnectCommandError({
+          reason: "Joining by hand takes both --client-id and --client-secret-file.",
+        });
+      }
+      const secret = yield* readSecret(flags.clientSecretFile.value);
       const request: JoinConnectRequest = {
         issuer: flags.issuer,
-        clientId: flags.clientId,
+        clientId: flags.clientId.value,
         clientSecret: secret,
         addresses: flags.addresses,
       };
@@ -312,7 +370,7 @@ const leaveCommand = Command.make("leave", { ...authLocationFlags }).pipe(
           throughServer({ origin, path: J5_IDENTITY_CLI_LEAVE_PATH, body: {} }).pipe(Effect.asVoid),
         locally: Effect.gen(function* () {
           const identity = yield* Identity.Identity;
-          yield* identity.leave;
+          yield* identity.leave(null);
         }).pipe(
           Effect.mapError((cause) => new ConnectCommandError({ reason: cause.message, cause })),
         ),

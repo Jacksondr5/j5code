@@ -4,14 +4,18 @@ import {
   J5_IDENTITY_CLI_JOIN_PATH,
   J5_IDENTITY_CLI_LEAVE_PATH,
   J5_IDENTITY_CLI_RETURN_URLS_PATH,
+  J5_IDENTITY_CLI_START_JOIN_PATH,
   J5_IDENTITY_DESCRIBE_PATH,
   J5_IDENTITY_SIGN_IN_PATH,
   J5_SIGN_IN_APP_PARAM,
   isJ5AppLinkScheme,
+  J5_JOIN_OUTCOME_PARAM,
   J5_SIGN_IN_OUTCOME_PARAM,
   JoinConnectRequest,
   JoinedConnectJson,
+  type JoinOutcome,
   ReturnUrlsRequest,
+  StartJoinRequest,
   type SignInOutcome,
   type AddSignInOutcome,
   J5_ADD_SIGN_IN_NAME_PARAM,
@@ -40,16 +44,25 @@ import {
   respondableTags,
 } from "../a2a/httpSupport.ts";
 import { CLI_SESSION_SUBJECT } from "../sharing/cliPairing.ts";
+import { PersonAccess } from "../sharing/PersonAccess.ts";
 import { Identity } from "./Identity.ts";
 
 const NO_STORE = { "cache-control": "no-store", "referrer-policy": "no-referrer" } as const;
 const decodeJoin = Schema.decodeUnknownEffect(JoinConnectRequest);
 const decodeReturnUrls = Schema.decodeUnknownEffect(ReturnUrlsRequest);
+const decodeStartJoin = Schema.decodeUnknownEffect(StartJoinRequest);
 const encodeJoined = Schema.encodeSync(JoinedConnectJson);
 const decodeRequestQuery = Schema.decodeUnknownEffect(SignInRequestQuery);
 const encodeRequestStatus = Schema.encodeSync(SignInRequestStatusJson);
 
 const redirect = (location: string) => HttpServerResponse.redirect(location, { headers: NO_STORE });
+
+/** The query parameter J5 Connect's registration endpoint sends the browser back with. */
+const REGISTRATION_PARAM = "j5-registration";
+
+/** Where a join ends: the pairing page says how, to a browser that may not be paired. */
+const toJoined = (outcome: JoinOutcome) =>
+  redirect(`/pair?${new URLSearchParams({ [J5_JOIN_OUTCOME_PARAM]: outcome })}`);
 
 /**
  * Back to the pairing page, which exchanges a credential as it does a link's. An outcome for a
@@ -96,6 +109,8 @@ const toOutcome = (outcome: Effect.Success<ReturnType<Identity["Service"]["compl
       return toAddSignIn("taken", outcome.personName);
     case "add-failed":
       return toAddSignIn("failed");
+    case "joined":
+      return toJoined("joined");
   }
 };
 
@@ -108,8 +123,10 @@ const toOutcome = (outcome: Effect.Success<ReturnType<Identity["Service"]["compl
 export const identityHttpRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
     const wired = yield* Effect.serviceOption(Identity);
-    if (Option.isNone(wired)) return Layer.empty;
+    const peopleWired = yield* Effect.serviceOption(PersonAccess);
+    if (Option.isNone(wired) || Option.isNone(peopleWired)) return Layer.empty;
     const identity = wired.value;
+    const people = peopleWired.value;
 
     const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
     // The name upstream's public descriptor already gives anyone who can reach the server.
@@ -186,12 +203,34 @@ export const identityHttpRouteLayer = Layer.unwrap(
         const url = requestUrl(request);
         const state = Option.isSome(url) ? url.value.searchParams.get("state") : null;
         const code = Option.isSome(url) ? url.value.searchParams.get("code") : null;
+        const registrationId = Option.isSome(url)
+          ? url.value.searchParams.get(REGISTRATION_PARAM)
+          : null;
+        if (Option.isSome(url) && state !== null && registrationId !== null) {
+          // Back from registering at J5 Connect: on to sign the owner in with the new client.
+          return yield* identity
+            .completeJoin({ registrationId, state, origin: url.value.origin })
+            .pipe(
+              Effect.map((step) =>
+                step.kind === "sign-in"
+                  ? HttpServerResponse.redirect(step.url, { headers: NO_STORE })
+                  : toJoined(step.kind),
+              ),
+              Effect.catch((cause) =>
+                Effect.logWarning("J5 Connect join could not finish", { cause }).pipe(
+                  Effect.as(toJoined("failed")),
+                ),
+              ),
+            );
+        }
         // A failure goes back to what the sign-in was for: adding a sign-in, or an app's retry.
         const started = state === null ? null : yield* identity.signInStarted(state);
         const failed =
           started?.purpose === "attach"
             ? toAddSignIn("failed")
-            : toPairing("failed", started?.appScheme ?? null);
+            : started?.purpose === "join"
+              ? toJoined("failed")
+              : toPairing("failed", started?.appScheme ?? null);
         if (Option.isNone(url) || state === null || code === null) {
           // J5 Connect sends `error` back when the person cancelled or was refused there.
           return failed;
@@ -253,6 +292,46 @@ export const identityHttpRouteLayer = Layer.unwrap(
       ),
     );
 
+    const cliStartJoinRoute = HttpRouter.add(
+      "POST",
+      J5_IDENTITY_CLI_START_JOIN_PATH,
+      Effect.gen(function* () {
+        yield* annotateEnvironmentRequest("j5.identity.cliStartJoin");
+        if (!(yield* cliSession)) {
+          return jsonError(403, "cli_session_required", "Only the j5 CLI joins here.");
+        }
+        const body = yield* readJsonBody;
+        if (Result.isFailure(body)) return requestFailure("The request body must be JSON.");
+        const decoded = yield* Effect.result(decodeStartJoin(body.success));
+        if (Result.isFailure(decoded)) return requestFailure("The join flags are malformed.");
+        // The server's own machine is its first owner's, so their account becomes the sign-in.
+        const firstOwner = yield* people.firstOwner;
+        return yield* identity
+          .startJoin({
+            issuer: decoded.success.issuer,
+            returnAddress: decoded.success.returnAddress,
+            addresses: decoded.success.addresses ?? [],
+            personId: firstOwner.personId,
+            sessionId: null,
+          })
+          .pipe(
+            Effect.map((authorizationUrl) => HttpServerResponse.jsonUnsafe({ authorizationUrl })),
+            Effect.catchTags({
+              OidcError: cliRefusal,
+              JoinNeedsAddressError: cliRefusal,
+              J5ConnectUnreachableError: cliRefusal,
+            }),
+          );
+      }).pipe(
+        Effect.catchTags(respondableTags),
+        Effect.catch((cause) =>
+          Effect.logError("J5 Connect join failed to start", { cause }).pipe(
+            Effect.as(jsonError(500, "join_failed", "Joining J5 Connect failed.")),
+          ),
+        ),
+      ),
+    );
+
     const cliLeaveRoute = HttpRouter.add(
       "POST",
       J5_IDENTITY_CLI_LEAVE_PATH,
@@ -261,10 +340,12 @@ export const identityHttpRouteLayer = Layer.unwrap(
         if (!(yield* cliSession)) {
           return jsonError(403, "cli_session_required", "Only the j5 CLI leaves here.");
         }
-        return yield* identity.leave.pipe(
-          Effect.as(HttpServerResponse.jsonUnsafe({})),
-          Effect.catchTags({ SignInSessionsLiveError: cliRefusal }),
-        );
+        return yield* identity
+          .leave(null)
+          .pipe(
+            Effect.as(HttpServerResponse.jsonUnsafe({})),
+            Effect.catchTags({ SignInSessionsLiveError: cliRefusal }),
+          );
       }).pipe(
         Effect.catchTags(respondableTags),
         Effect.catch((cause) =>
@@ -298,6 +379,7 @@ export const identityHttpRouteLayer = Layer.unwrap(
       signInRoute,
       callbackRoute,
       cliJoinRoute,
+      cliStartJoinRoute,
       cliLeaveRoute,
       cliReturnUrlsRoute,
     );

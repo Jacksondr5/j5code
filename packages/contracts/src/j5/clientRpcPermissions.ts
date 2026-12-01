@@ -89,7 +89,7 @@ export const J5_CLIENT_GUARDED_RPC_SCOPES = {
   [J5_PEOPLE_WS_METHODS.revokeLink]: AuthAccessWriteScope,
 
   // Trusting a J5 Connect and deciding who an account is are an Owner's.
-  [J5_IDENTITY_WS_METHODS.join]: AuthAccessWriteScope,
+  [J5_IDENTITY_WS_METHODS.startJoin]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.leave]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.grant]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.decline]: AuthAccessWriteScope,

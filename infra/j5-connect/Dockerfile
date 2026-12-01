@@ -18,7 +18,7 @@ RUN apk add --no-cache python3 \
     && chown -R dex:dex /data /config
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 WORKDIR /opt/j5-connect
-COPY Caddyfile dex.json connect.py ./
+COPY Caddyfile dex.json connect.py register.py ./
 COPY --chmod=755 clients.py ./
 RUN mv /opt/dex-api.proto . && ln -s /opt/j5-connect/clients.py /usr/local/bin/j5-connect
 COPY connectors/ ./connectors/

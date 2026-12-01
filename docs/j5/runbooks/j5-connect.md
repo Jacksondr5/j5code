@@ -29,13 +29,13 @@ Then fill in these values:
 - `J5_CONNECT_UPSTREAM_CLIENT_ID` and `J5_CONNECT_UPSTREAM_CLIENT_SECRET` are J5 Connect's own credentials at that provider. Register the issuer followed by `/callback` as that application's redirect URI.
 - For `oidc` only, `J5_CONNECT_UPSTREAM_ISSUER` is the provider's issuer, exactly as its discovery document gives it, and must be HTTPS. `J5_CONNECT_OIDC_SCOPES` defaults to `profile email offline_access`; J5 Connect adds `openid`. `J5_CONNECT_OIDC_GET_USER_INFO` is `true` (the default) or `false`; leave it `true` so J5 Connect reads the person's details from the provider's UserInfo endpoint when a refresh brings no ID token.
 
-Start it. It starts with no J5 servers registered; you add each one as it joins ([Register a J5 server](#register-a-j5-server)):
+Start it. It starts with no J5 servers registered; each one registers itself when its Owner joins, under the rule you choose in [Self-registration](#self-registration):
 
 ```bash
 docker compose up -d --build
 ```
 
-Keep the two named volumes across upgrades, and keep your `.env` and Caddy's data where you can recover them. Losing Postgres signs everyone out of every server that trusts this J5 Connect, and each server's client has to be registered again.
+Keep the two named volumes across upgrades, and keep your `.env` and Caddy's data where you can recover them. Losing Postgres signs everyone out of every server that trusts this J5 Connect, and each server's Owner has to join again.
 
 ### Back up Postgres
 
@@ -100,11 +100,12 @@ On a host the internet can't reach, give Caddy your own certificate. Copy the bu
 
 {$J5_CONNECT_HOST} {
 	tls /certs/cert.pem /certs/key.pem
+	reverse_proxy /j5/registrations* 127.0.0.1:5559
 	reverse_proxy 127.0.0.1:5556
 }
 ```
 
-Use `tls internal` instead for Caddy's own authority. The file can use only `{$J5_CONNECT_HOST}` and its own certificate paths; Caddy is given no other settings. Mount it over `/opt/j5-connect/Caddyfile` with a read-only volume in your Compose file, and mount your certificate files the same way.
+Use `tls internal` instead for Caddy's own authority. Keep both `reverse_proxy` lines: the first is self-registration's. The file can use only `{$J5_CONNECT_HOST}` and its own certificate paths; Caddy is given no other settings. Mount it over `/opt/j5-connect/Caddyfile` with a read-only volume in your Compose file, and mount your certificate files the same way.
 
 Every J5 server that joins must trust that authority: start the server with `NODE_EXTRA_CA_CERTS` set to its certificate. So must a `j5 auth connect` command run while no server is running on that home, since it checks the J5 Connect itself, and every browser and phone people sign in from.
 
@@ -114,11 +115,31 @@ A J5 server trusts one J5 Connect, and the J5 Connect needs a client for each se
 
 ### Self-registration
 
-Self-registration is not in the image yet; until it is, register each server by hand, below. When it ships, a server's Owner joins by signing in at the J5 Connect, and the server registers itself with every address people reach it at. The J5 Connect decides which accounts may add servers: on a company's, employees or an admin group you name; on the public one, the allow-list. Setting that rule will be a step on this page.
+A server's Owner joins by signing in at the J5 Connect, from Settings → People on the server, or with `j5 auth connect join https://connect.example.com` on the server's own machine, which prints an address to open in a browser there. The server registers itself with every address people reach it at, and the Owner's account becomes their sign-in. You register nothing by hand.
+
+Choose who may add servers with `J5_CONNECT_REGISTER` in `.env`, then run `docker compose up -d`:
+
+- `allow-list`, the default: only accounts whose verified email is on the allow-list. It starts empty, so no one can add a server until you add them.
+- `everyone`: every account your identity provider signs in. Use it on a company J5 Connect whose provider signs in only employees.
+- `group:<name>`: only accounts whose `groups` claim includes that group, such as an admin group. It needs `J5_CONNECT_PROVIDER=oidc` and a provider that sends groups in its ID token; for providers that send them only when asked, add `groups` to `J5_CONNECT_OIDC_SCOPES`.
+
+Manage the allow-list while J5 Connect keeps running, from `infra/j5-connect/`. A change applies to the next sign-in:
+
+```bash
+docker compose exec connect j5-connect allow add owner@example.com
+docker compose exec connect j5-connect allow remove owner@example.com
+docker compose exec connect j5-connect allow list
+```
+
+The list lives in the `caddy-data` volume, so keep that volume across upgrades. Removing an account stops it adding servers; the servers it already added keep their clients.
+
+Whoever signs in to approve a join becomes the joining Owner's sign-in on that server. So if an allowed admin approves a join for an Owner who isn't on the list, the Owner removes that sign-in from their row on the People page afterwards and adds their own.
+
+An account the rule refuses is told so on its server, which stays as it was. Each server it adds gets a client named after the server, with an id starting `j5-`, which `clients list` shows. The registrar's own client, `j5-connect-registrar`, lives only in the image's configuration and isn't listed.
 
 ### By hand
 
-Registering by hand is an operator's tool, for bootstrapping a J5 Connect before self-registration runs and for recovering a server whose registration broke. Self-registration is the way the product joins a server. For a first install:
+Registering by hand is an operator's tool, for recovering a server whose registration broke. Self-registration is the way the product joins a server. For a first install:
 
 1. On the J5 server, as an Owner, print the redirect URIs it needs:
 
@@ -180,7 +201,7 @@ A `--secret-file` path is inside the container. To read a file on the host, pass
 
 J5 runs the public J5 Connect at `connect.j5.codes`. It is this same image and Compose file on one VPS, never a machine that runs a J5 server, and its Postgres is backed up as [above](#back-up-postgres). The gateway comes later, on its own domain ([#1281](https://github.com/Jacksondr5/j5code/issues/1281)).
 
-Sign-up is limited to an allow-list for now ([#1267](https://github.com/Jacksondr5/j5code/issues/1267)), because a public gateway open to anyone is a free tunnel for strangers. Only an account on the allow-list can add a server. The allow-list arrives with self-registration, and this section gains the commands to add and remove an account then. Until it does, servers are registered by hand, above.
+Sign-up is limited to an allow-list for now ([#1267](https://github.com/Jacksondr5/j5code/issues/1267)), because a public gateway open to anyone is a free tunnel for strangers. It runs with `J5_CONNECT_REGISTER=allow-list`, so only an account on the allow-list can add a server; add and remove accounts with the `j5-connect allow` commands under [Self-registration](#self-registration).
 
 ## How long access lasts
 
