@@ -235,8 +235,6 @@ export class Identity extends Context.Service<
     readonly describe: Effect.Effect<Pick<IdentityDescription, "signIn">, IdentityStorageError>;
     /** The J5 Connect joined, the accounts bound and the requests waiting, for Owners. */
     readonly state: Effect.Effect<IdentityState, IdentityStorageError>;
-    /** How many accounts wait to be let in, for the Inbox's count; reads nothing else. */
-    readonly waitingRequestCount: Effect.Effect<number, IdentityStorageError>;
     /**
      * The return addresses a J5 Connect's operator registers for this server before it joins:
      * one per address it finds itself, and per one of `addresses`.
@@ -1051,16 +1049,6 @@ const make = Effect.gen(function* () {
         requests,
       };
     }).pipe(Effect.withSpan("j5.identity.state")),
-
-    // The same standing as `requestStanding`'s "waiting": unbound, asked within a week, undecided.
-    waitingRequestCount: Effect.gen(function* () {
-      const since = yield* ago(REQUEST_LIFETIME);
-      const [row] = yield* sql<{ readonly n: number }>`
-        SELECT COUNT(*) AS n FROM j5_identity_account
-        WHERE person_id IS NULL AND declined_at IS NULL AND requested_at > ${since}
-      `.pipe(Effect.mapError(storage("count the accounts waiting")));
-      return row?.n ?? 0;
-    }).pipe(Effect.withSpan("j5.identity.waitingRequestCount")),
 
     returnUrls,
 
