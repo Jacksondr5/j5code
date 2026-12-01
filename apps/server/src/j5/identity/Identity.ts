@@ -97,6 +97,16 @@ export class JoinNeedsAddressError extends Schema.TaggedError<JoinNeedsAddressEr
   }
 }
 
+/** The person who started a join is no longer an Owner of the whole server. */
+export class JoinerNotOwnerError extends Schema.TaggedError<JoinerNotOwnerError>()(
+  "JoinerNotOwnerError",
+  {},
+) {
+  override get message(): string {
+    return "Only an Owner of this server can finish joining a J5 Connect.";
+  }
+}
+
 /** No J5 Connect that registers servers answered at the address given. */
 export class J5ConnectUnreachableError extends Schema.TaggedError<J5ConnectUnreachableError>()(
   "J5ConnectUnreachableError",
@@ -324,6 +334,8 @@ export class Identity extends Context.Service<
     }) => Effect.Effect<
       JoinStep,
       | IdentityNotJoinedError
+      | JoinerNotOwnerError
+      | IdentityStorageError
       | AddressNotRegisteredError
       | SignInExpiredError
       | Registration.RegistrationError
@@ -1296,7 +1308,11 @@ const make = Effect.gen(function* () {
     }),
 
     completeJoin: Effect.fn("j5.identity.completeJoin")(function* (input) {
-      // Taken once, and only back at the address it started from.
+      // Only back at the address it started from.
+      const which = sql`
+        state = ${input.state} AND registration_id = ${input.registrationId}
+        AND expires_at > ${yield* nowIso} AND return_url = ${callbackUrl(input.origin)}
+      `;
       const [pending] = yield* sql<{
         readonly issuer: string;
         readonly claim_token: string;
@@ -1305,12 +1321,20 @@ const make = Effect.gen(function* () {
         readonly person_id: string | null;
         readonly session_id: AuthSessionId | null;
       }>`
-        DELETE FROM j5_identity_join
-        WHERE state = ${input.state} AND registration_id = ${input.registrationId}
-          AND expires_at > ${yield* nowIso} AND return_url = ${callbackUrl(input.origin)}
-        RETURNING issuer, claim_token, return_url, return_urls_json, person_id, session_id
-      `.pipe(Effect.mapError(storage("finish joining J5 Connect")));
+        SELECT issuer, claim_token, return_url, return_urls_json, person_id, session_id
+        FROM j5_identity_join WHERE ${which}
+      `.pipe(Effect.mapError(storage("read a join on its way back")));
       if (pending === undefined) return yield* new SignInExpiredError({});
+      // Joining is an Owner's (AC1): one lowered while signing in at J5 Connect can't finish it.
+      if (pending.person_id !== null) {
+        const levels = yield* people
+          .listLevels(ParticipantId.make(pending.person_id))
+          .pipe(Effect.mapError(storage("read the joining Owner's level")));
+        if (!levels.some((held) => held.level === "owner" && held.scope.kind === "server")) {
+          return yield* new JoinerNotOwnerError({});
+        }
+      }
+      // J5 Connect hands a registration over once, so a replay claims nothing.
       const claimed = yield* withHttp(
         Registration.claim({
           issuer: pending.issuer,
@@ -1318,6 +1342,11 @@ const make = Effect.gen(function* () {
           claimToken: pending.claim_token,
         }),
       );
+      // Taken only now, so a leave while the claim was out leaves this join nothing to finish.
+      const taken = yield* sql`DELETE FROM j5_identity_join WHERE ${which} RETURNING state`.pipe(
+        Effect.mapError(storage("finish joining J5 Connect")),
+      );
+      if (taken.length === 0) return yield* new SignInExpiredError({});
       if ("error" in claimed) {
         yield* sql`
           INSERT INTO j5_identity_join_refusal (singleton, host, account, refused_at)
@@ -1433,10 +1462,14 @@ const make = Effect.gen(function* () {
       const outcome = yield* committed(
         "record a sign-in",
         Effect.gen(function* () {
-          // A leave, or a switch to another J5 Connect, while J5 Connect answered: this
-          // sign-in no longer counts.
+          // A leave, or a switch to another J5 Connect or client, while J5 Connect answered:
+          // this sign-in no longer counts.
           const current = yield* readConnect;
-          if (current === null || current.issuer !== identity.issuer) {
+          if (
+            current === null ||
+            current.issuer !== identity.issuer ||
+            current.client_id !== connect.client_id
+          ) {
             return yield* new IdentityNotJoinedError({});
           }
           const at = yield* nowIso;
@@ -1461,11 +1494,16 @@ const make = Effect.gen(function* () {
           if (pending.purpose === "join" && pending.person_id !== null) {
             // The owner who joined signs in as this account from now on (AC3), when it is the
             // account the J5 Connect let add the server. The device they joined from is already
-            // theirs, so nothing is paired; an account that can't be theirs stays as it is.
-            if (identity.subject === pending.join_subject) {
-              yield* attach({ account, standing, personId: pending.person_id, refreshToken });
-            }
-            return { kind: "joined" as const };
+            // theirs, so nothing is paired. An account another person has, or a second one for
+            // the owner, is told as adding a sign-in would tell it (AC20).
+            if (identity.subject !== pending.join_subject) return { kind: "joined" as const };
+            const attached = yield* attach({
+              account,
+              standing,
+              personId: pending.person_id,
+              refreshToken,
+            });
+            return attached.kind === "added" ? { kind: "joined" as const } : attached;
           }
           if (standing.kind === "bound") {
             yield* sql`

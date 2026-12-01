@@ -77,6 +77,8 @@ export interface FakeConnectShape {
   takesAnyCode: boolean;
   /** The next code exchange waits at this gate. */
   codeGate: Gate | null;
+  /** The next registration claim waits at this gate. */
+  claimGate: Gate | null;
   /** Overrides on the next ID token's claims, to make one that must not be trusted. */
   nextClaims: Record<string, unknown> | null;
   /** Signs `subject` in at an authorization URL the server made; returns the code sent back. */
@@ -139,6 +141,7 @@ const make = Effect.promise(async () => {
     refreshStatus: null,
     takesAnyCode: false,
     codeGate: null,
+    claimGate: null,
     nextClaims: null,
     signIn: (authorizationUrl, subject) => {
       const url = new URL(authorizationUrl);
@@ -360,6 +363,12 @@ const make = Effect.promise(async () => {
       fake.codeGate = null;
       yield* Deferred.succeed(gate.entered, undefined);
       yield* Deferred.await(gate.release);
+    }
+    const claimGate = fake.claimGate;
+    if (claimGate !== null && new URL(request.url).pathname.endsWith("/claim")) {
+      fake.claimGate = null;
+      yield* Deferred.succeed(claimGate.entered, undefined);
+      yield* Deferred.await(claimGate.release);
     }
     const response = yield* Effect.promise(() =>
       route(request.method, new URL(request.url), request.headers, body),
