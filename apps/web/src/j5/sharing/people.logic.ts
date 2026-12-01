@@ -9,18 +9,20 @@ import type {
   ScopeReach,
 } from "@t3tools/contracts/j5";
 import { LEVEL_PERMISSIONS, levelReaches } from "@t3tools/contracts/j5";
-import { levelLabel } from "@t3tools/client-runtime/j5/sharing";
+import {
+  levelLabel,
+  levelsAt,
+  raisesToWriting,
+  removePersonWarning,
+  writingWarning,
+} from "@t3tools/client-runtime/j5/sharing";
 import { AUTH_SCOPE_OPTIONS } from "@t3tools/shared/authScopeOptions";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import { lifetimeLeft } from "./shareLink.logic";
 
-export { levelLabel };
-
-/** The levels offered at a scope: Owner only at server scope (AC8). */
-export const levelsAt = (scope: PersonScope): ReadonlyArray<PersonLevel> =>
-  scope.kind === "server" ? ["viewer", "collaborator", "owner"] : ["viewer", "collaborator"];
+export { levelLabel, levelsAt, raisesToWriting, removePersonWarning, writingWarning };
 
 export const sameScope = (left: PersonScope, right: PersonScope) =>
   left.kind === "server"
@@ -123,38 +125,6 @@ export function widerLabel(reach: ScopeReach, resolve: MessageResolver = m): str
     case "thread":
       return level;
   }
-}
-
-/**
- * Whether changing someone to `to` gives them writing they did not have, which shows the
- * statement of AC37 before it applies (AC35).
- */
-export const raisesToWriting = (from: PersonLevel | null, to: PersonLevel) =>
-  levelReaches(to, "collaborator") && !levelReaches(from, to);
-
-/** The statement before someone is given writing (AC37). */
-export function writingWarning(name: string | null, resolve: MessageResolver = m) {
-  const who = name === null || name.trim() === "" ? null : name.trim();
-  return {
-    lead:
-      who === null
-        ? resolve(msg("You are inviting them to talk to and control an AI agent on your device."))
-        : resolve(
-            msg("You are inviting {who} to talk to and control an AI agent on your device.", {
-              who,
-            }),
-          ),
-    rest:
-      who === null
-        ? resolve(
-            msg("Make sure you trust them. Anything the agent can do, they can ask it to do."),
-          )
-        : resolve(
-            msg("Make sure you trust them. Anything the agent can do, {who} can ask it to do.", {
-              who,
-            }),
-          ),
-  };
 }
 
 /** What sharing a thing gives away, said every time (AC37). */
@@ -313,22 +283,6 @@ export function deviceCeiling(
     const title = AUTH_SCOPE_OPTIONS.find((option) => option.scope === scope)?.title;
     return title === undefined ? scope : resolve(title);
   });
-}
-
-/** What an Owner is told before a person is removed altogether (AC49). */
-export function removePersonWarning(name: string | null, resolve: MessageResolver = m): string {
-  return name === null
-    ? resolve(
-        msg(
-          "Remove this person? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
-        ),
-      )
-    : resolve(
-        msg(
-          "Remove {name}? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
-          { name },
-        ),
-      );
 }
 
 /** What an Owner is told before one level is removed. */

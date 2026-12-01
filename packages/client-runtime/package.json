@@ -615,6 +615,10 @@
       "types": "./src/j5/crewWorktreeCleanup.ts",
       "default": "./src/j5/crewWorktreeCleanup.ts"
     },
+    "./j5/access-requests": {
+      "types": "./src/j5/accessRequests.ts",
+      "default": "./src/j5/accessRequests.ts"
+    },
     "./j5/suspension": {
       "types": "./src/j5/suspension.ts",
       "default": "./src/j5/suspension.ts"

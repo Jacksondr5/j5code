@@ -1,4 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  accessRequestSignedInThrough,
+  accessRequestTitle,
+  allOfServerLabel,
+  connectHost,
+  declinedToast,
+  isPersonNameHere,
+  letInToast,
+  requestName,
+} from "@t3tools/client-runtime/j5/access-requests";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
@@ -7,11 +17,9 @@ import {
   type PersonLevel,
   type PersonScope,
   type PersonSignIn,
-  SharingPersonName,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, LogInIcon } from "lucide-react";
 import { useState } from "react";
@@ -75,19 +83,6 @@ function useServerLabel(environmentId: EnvironmentId): string {
   // Named by its label, never "this server"; the label is there once the server is listed.
   return useEnvironment(environmentId)?.label ?? "…";
 }
-
-/** The J5 Connect's host, from the address it was joined at. */
-export const connectHost = (issuer: string) => new URL(issuer).host;
-
-const emailName = (email: string | null) => {
-  const local = email?.split("@")[0]?.trim() ?? "";
-  return local === "" ? null : local;
-};
-
-/** The name a request is shown and let in by: the account's, else its email's local part. */
-const requestName = (request: AccessRequest) =>
-  (request.name?.trim() || null) ?? emailName(request.email);
-const isPersonNameHere = Schema.is(SharingPersonName);
 
 /**
  * Where a sign-in started from this client comes back to: the address it reached the server at
@@ -196,7 +191,7 @@ function RequestDecision({
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
     if (result._tag === "Success") {
-      toastManager.add({ type: "success", title: gt("{name} is in.", { name }) });
+      toastManager.add({ type: "success", title: letInToast(name, messages) });
       return;
     }
     const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
@@ -217,11 +212,7 @@ function RequestDecision({
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
     if (result._tag === "Success") {
-      toastManager.add({
-        type: "success",
-        title:
-          account === null ? gt("Declined the request.") : gt("Declined {account}.", { account }),
-      });
+      toastManager.add({ type: "success", title: declinedToast(account, messages) });
       return;
     }
     toastManager.add({
@@ -296,14 +287,14 @@ function RequestDecision({
               >
                 <SelectValue>
                   {where === "server"
-                    ? gt("All of {server}", { server })
+                    ? allOfServerLabel(server, messages)
                     : (projects.find((project) => project.id === where)?.title ??
                       gt("A project", { $context: "a project with no title" }))}
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup alignItemWithTrigger={false}>
                 <SelectItem hideIndicator value="server">
-                  {gt("All of {server}", { server })}
+                  {allOfServerLabel(server, messages)}
                 </SelectItem>
                 {projects.map((project) => (
                   <SelectItem hideIndicator key={project.id} value={project.id}>
@@ -435,13 +426,11 @@ function InboxAccessRequest({
   readonly request: AccessRequest;
   readonly nowMs: number;
 }) {
-  const gt = useGT();
+  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const identity = useEnvironmentQuery(identityQuery(environmentId));
   const connect = identity.data?.connect ?? null;
   const host = connect === null ? null : connectHost(connect.issuer);
-  const name =
-    requestName(request) ?? gt("Someone", { $context: "a waiting account with no name" });
   const age = formatRelativeTimeLabel(DateTime.formatIso(request.requestedAt), nowMs);
   return (
     <li className="border-b border-border/70 last:border-b-0">
@@ -461,7 +450,7 @@ function InboxAccessRequest({
               <span className="tabular-nums">{age}</span>
             </div>
             <h2 className="mt-1 break-words text-pretty text-base font-semibold leading-snug text-foreground">
-              {gt("{name} is waiting to be let in to {server}", { name, server })}
+              {accessRequestTitle({ name: requestName(request), server }, messages)}
             </h2>
           </div>
           <ChevronRightIcon
@@ -472,9 +461,7 @@ function InboxAccessRequest({
         <div className="flex flex-col gap-3 px-1 pb-4">
           {host === null ? null : (
             <p className="text-sm text-muted-foreground">
-              {request.email === null
-                ? gt("Signed in through {host}.", { host })
-                : gt("Signed in through {host} as {email}.", { host, email: request.email })}
+              {accessRequestSignedInThrough({ host, email: request.email }, messages)}
             </p>
           )}
           <RequestDecision environmentId={environmentId} server={server} request={request} />
