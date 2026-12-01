@@ -122,7 +122,7 @@ export const suspensionBody = (
       ),
       resolve(
         msg(
-          "{name} is suspended and can't reach {server}. If the account is confirmed again, {name} gets access back and this goes away.",
+          "{name} is suspended and can't reach {server}. You don't have to decide now. If the account is confirmed again, {name} gets access back and this goes away.",
           { name, server: item.environmentLabel },
         ),
       ),
@@ -131,7 +131,7 @@ export const suspensionBody = (
   return [
     resolve(
       msg(
-        "They are suspended and can't reach {server}. Anyone whose account is confirmed again gets access back.",
+        "These people are suspended and can't reach {server}. You don't have to decide now. Anyone whose account is confirmed again gets access back.",
         { server: item.environmentLabel },
       ),
     ),
@@ -208,11 +208,7 @@ export const suspendedNotice = (
   return {
     title: resolve(msg("{server} couldn't confirm your account", { server })),
     why,
-    next: resolve(
-      msg("Sign in again to confirm it. If that doesn't work, talk to an owner of {server}.", {
-        server,
-      }),
-    ),
+    next: resolve(msg("Sign in again to confirm it. If that doesn't work, talk to an owner.")),
     signInAgain: resolve(msg("Sign in again")),
   };
 };

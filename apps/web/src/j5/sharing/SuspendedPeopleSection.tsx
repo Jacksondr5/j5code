@@ -40,9 +40,8 @@ export function useSuspensionInbox() {
   };
 }
 
-const unavailable = msg(
-  "This environment is unavailable, or only an Owner of this server can remove people.",
-);
+const unavailable = (server: string) =>
+  msg("{server} can't be reached, or only its owners can remove people.", { server });
 
 function SuspensionItem({ item }: { readonly item: ScopedSuspension }) {
   const gt = useGT();
@@ -171,7 +170,7 @@ function SuspensionItem({ item }: { readonly item: ScopedSuspension }) {
               disabled={!canRemove || pending || picked.length === 0}
               onClick={() => void remove()}
               size="sm"
-              title={canRemove ? undefined : messages(unavailable)}
+              title={canRemove ? undefined : messages(unavailable(item.environmentLabel))}
               type="button"
               variant="destructive"
             >
