@@ -74,8 +74,6 @@ export const makeClientReadRpcHandlers = Effect.fn("j5.makeClientReadRpcHandlers
   const changes = yield* ReadChanges;
   const people = yield* PersonAccess;
   const shared = yield* SharedThreads;
-  // Sign-in through J5 Connect is composed with the access gate; a server without it has none.
-  const identity = yield* Effect.serviceOption(Identity);
   // The inbox is the connection's own person's, whatever the client asks.
   const personOf = connectionPersonId(session).pipe(Effect.provideService(PersonAccess, people));
   // A Crew's requests are listed to whoever can write to its Captain's thread (Crews AC23).
