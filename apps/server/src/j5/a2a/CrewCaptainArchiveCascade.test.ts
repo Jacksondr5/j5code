@@ -916,6 +916,7 @@ it.effect(
         ReadonlyArray<{ readonly action: string; readonly request: unknown }>
       >([]);
       const answers = yield* Ref.make(true);
+      const cleared = yield* Ref.make<ReadonlyArray<string>>([]);
       const far = (archivedAt: string | null): AgentCrewInstance => ({
         ...crew("crew:far", archivedAt),
         members: [
@@ -934,7 +935,28 @@ it.effect(
             noWorktrees,
             Layer.mock(AgentCrewInstanceService)({
               listInvolving: () => Effect.succeed([far(null)]),
-              listRetiredWithCaptain: () => Effect.succeed([far("2026-09-15T11:00:00.000Z")]),
+              // It retired while its host slept, so its archive there is still owed.
+              listRetiredWithCaptain: () => {
+                const retired = far("2026-09-15T11:00:00.000Z");
+                return Effect.succeed([
+                  {
+                    ...retired,
+                    members: retired.members.map((member) => ({
+                      ...member,
+                      hostOwed: {
+                        archive: {
+                          requestKey: "archive:far",
+                          archivedAt: "2026-09-15T11:00:00.000Z",
+                          interruptCommandId: "interrupt:builder",
+                          archiveCommandId: "archive:builder",
+                        },
+                      },
+                    })),
+                  },
+                ]);
+              },
+              clearHostOwed: (_id, seatName, kind) =>
+                Ref.update(cleared, (items) => [...items, `${seatName}:${kind}`]),
               serialize: (_id, effect) => effect,
               restoreWithCaptain: () => Effect.succeed(true),
             }),
@@ -981,6 +1003,7 @@ it.effect(
           (yield* Ref.get(sent)).map(({ action }) => action),
           ["restore"],
         );
+        assert.deepStrictEqual(yield* Ref.get(cleared), ["builder:archive"]);
       }).pipe(Effect.provide(layer));
     }),
 );

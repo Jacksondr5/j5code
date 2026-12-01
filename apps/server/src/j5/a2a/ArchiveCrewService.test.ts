@@ -824,12 +824,15 @@ it.effect(
         // Unanswered: the Crew still retires, and the seat's archive is owed.
         yield* Ref.set(crewArchivedAt, null);
         yield* Ref.set(hostAnswers, {});
+        yield* Ref.set(hostCalls, []);
         const owing = yield* service.archive({ ...byPerson, clientRequestKey: "archive-2" });
         assert.equal(
           owing.members.find((member) => member.seatName === "sitter")?.result,
           "archive_owed",
         );
         assert.deepStrictEqual(yield* Ref.get(owed), ["sitter"]);
+        // Its facts went unanswered, so it is owed without a second wait under the Crew's lock.
+        assert.deepStrictEqual(yield* Ref.get(hostCalls), ["facts"]);
       }).pipe(Effect.provide(layer));
     }),
 );

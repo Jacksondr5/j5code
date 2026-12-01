@@ -384,19 +384,38 @@ export const layer = Layer.effect(
       const settled = member.hostFollow?.goneAt != null || member.hostOwed?.archive !== undefined;
       const none = { openExchanges: [], runningTurn: null };
       if (settled)
-        return { alreadyArchived: true, neverCreated: false, facts: none, delegating: false };
+        return {
+          alreadyArchived: true,
+          neverCreated: false,
+          facts: none,
+          delegating: false,
+          answered: true,
+        };
       const read = yield* onHost(instance, member, "facts", {}, CrewSeatFactsResult).pipe(
         Effect.result,
       );
       if (Result.isFailure(read))
         return read.failure.refused && read.failure.code === "thread_not_found"
-          ? { alreadyArchived: false, neverCreated: true, facts: none, delegating: false }
-          : { alreadyArchived: false, neverCreated: false, facts: none, delegating: false };
+          ? {
+              alreadyArchived: false,
+              neverCreated: true,
+              facts: none,
+              delegating: false,
+              answered: true,
+            }
+          : {
+              alreadyArchived: false,
+              neverCreated: false,
+              facts: none,
+              delegating: false,
+              answered: false,
+            };
       return {
         alreadyArchived: read.success.already_archived,
         neverCreated: read.success.never_created,
         facts: read.success.facts,
         delegating: read.success.delegating,
+        answered: true,
       };
     });
 
@@ -408,6 +427,8 @@ export const layer = Layer.effect(
       instance: AgentCrewInstance,
       member: HostedMember,
       input: ArchiveCrewInput,
+      /** Its facts went unanswered just now, so the archive is owed without asking again. */
+      unanswered: boolean,
     ) {
       if (member.hostOwed?.archive !== undefined) return "archive_owed" as const;
       if (member.hostFollow?.goneAt != null) return "already_archived" as const;
@@ -418,6 +439,10 @@ export const layer = Layer.effect(
         interruptCommandId: ids.interruptCommandId,
         archiveCommandId: ids.archiveCommandId,
       };
+      const owe = crews
+        .oweHost(instance.id, member.seatName, { archive: owed })
+        .pipe(Effect.as("archive_owed" as const));
+      if (unanswered) return yield* owe;
       const archived = yield* onHost(
         instance,
         member,
@@ -434,8 +459,7 @@ export const layer = Layer.effect(
       if (Result.isSuccess(archived)) return archived.success.result;
       if (archived.failure.refused && archived.failure.code === "thread_not_found")
         return "never_created" as const;
-      yield* crews.oweHost(instance.id, member.seatName, { archive: owed }).pipe(Effect.orDie);
-      return "archive_owed" as const;
+      return yield* owe;
     });
 
     const issueToken = Effect.fn("j5.a2a.archiveCrew.issueToken")(function* (
@@ -482,11 +506,14 @@ export const layer = Layer.effect(
     ) {
       const members: Array<ArchiveCrewMemberFacts> = [];
       const delegatingElsewhere: Array<string> = [];
+      // Seats elsewhere whose host gave no facts: asked again to archive, it would only wait again.
+      const unansweredElsewhere = new Set<string>();
       // A member the Captain replaced retires with the Crew its worktree was made for.
       for (const member of crewArchiveThreads(instance)) {
         const hosted = hostedMember(instance, member.threadId);
         if (hosted !== undefined) {
-          const { delegating, ...remote } = yield* hostFacts(instance, hosted);
+          const { delegating, answered, ...remote } = yield* hostFacts(instance, hosted);
+          if (!answered) unansweredElsewhere.add(member.seatName);
           if (delegating) delegatingElsewhere.push(member.seatName);
           members.push({
             seatName: member.seatName,
@@ -522,7 +549,11 @@ export const layer = Layer.effect(
           facts: state?.facts ?? { openExchanges: [], runningTurn: null },
         });
       }
-      return { facts: { members } satisfies ArchiveCrewConsequenceFacts, delegatingElsewhere };
+      return {
+        facts: { members } satisfies ArchiveCrewConsequenceFacts,
+        delegatingElsewhere,
+        unansweredElsewhere,
+      };
     });
 
     // The roster is read, confirmed, and retired as one unit step, so an approved launch or
@@ -558,7 +589,7 @@ export const layer = Layer.effect(
         // Archiving a Crew ends its playbook run. Idempotent, and also on the already-archived
         // retry, so a crash between the cancel and the retired stamp is repaired.
         const cancelPlaybookRun = playbooks.cancelForCrew(instance.id).pipe(Effect.orDie);
-        const { facts, delegatingElsewhere } = yield* readFacts(instance);
+        const { facts, delegatingElsewhere, unansweredElsewhere } = yield* readFacts(instance);
         if (
           instance.archivedAt !== null &&
           facts.members.every((member) => member.alreadyArchived || member.neverCreated)
@@ -637,7 +668,24 @@ export const layer = Layer.effect(
             results.push({
               seatName: member.seatName,
               participantId: member.participantId,
-              result: yield* archiveOnHost(instance, hosted, input),
+              result: yield* archiveOnHost(
+                instance,
+                hosted,
+                input,
+                unansweredElsewhere.has(member.seatName),
+              ).pipe(
+                Effect.mapError(
+                  (cause) =>
+                    new ArchiveCrewPartialFailureError({
+                      crewInstanceId: instance.id,
+                      archivedSeats: results
+                        .filter(({ result }) => result !== "never_created")
+                        .map(({ seatName }) => seatName),
+                      failedSeat: member.seatName,
+                      cause,
+                    }),
+                ),
+              ),
             });
             continue;
           }

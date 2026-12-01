@@ -229,6 +229,9 @@ export const layer = Layer.effect(
               (candidate) => candidate.threadId === member.threadId,
             );
             if (seat?.host !== undefined) {
+              // The Crew is back, so an archive still owed to the seat is no longer its to land.
+              if (seat.hostOwed?.archive !== undefined)
+                yield* crews.clearHostOwed(instance.id, seat.seatName, "archive");
               yield* onHost(instance, { ...seat, host: seat.host }, "restore", {
                 command_id: commandId,
               });
