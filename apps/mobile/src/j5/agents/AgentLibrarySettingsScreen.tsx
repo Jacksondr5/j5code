@@ -417,8 +417,10 @@ function OwnerAgentLibrarySettingsScreen() {
                       return;
                     }
                     Dialog.confirm({
-                      ...agentPersonaRemovalQuestion(viewedPersona.displayName),
-                      confirmText: "Remove",
+                      ...agentPersonaRemovalQuestion(viewedPersona.displayName, m),
+                      confirmText: gt("Remove", {
+                        $context: "verb, removes the persona from the library",
+                      }),
                       destructive: true,
                       onConfirm: () => void removePersona(id),
                     });

@@ -3,6 +3,7 @@ import type {
   AgentPersonaImportConflict,
   AgentPersonaImportConflictError,
 } from "@t3tools/contracts";
+import { useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,11 +20,13 @@ export function AgentImportConflictSheet(props: {
   error: AgentPersonaImportConflictError;
   onConfirm: (selected: ReadonlyArray<AgentPersonaImportConflict> | null) => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const insets = useSafeAreaInsets();
   const [selected, setSelected] = useState(props.error.conflicts);
   const count = selected.length;
   return (
-    <Sheet title="Replace existing personas?" onClose={() => props.onConfirm(null)}>
+    <Sheet title={gt("Replace existing personas?")} onClose={() => props.onConfirm(null)}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-4 px-5 pt-3"
@@ -32,7 +35,7 @@ export function AgentImportConflictSheet(props: {
         <View className="gap-1 px-2">
           <Text className="text-sm text-foreground">{props.error.message}</Text>
           <Text className="text-sm text-foreground-muted">
-            {AGENT_PERSONA_IMPORT_CONFIRMATION_MESSAGE}
+            {resolve(AGENT_PERSONA_IMPORT_CONFIRMATION_MESSAGE)}
           </Text>
         </View>
         <SettingsSection>
@@ -60,8 +63,11 @@ export function AgentImportConflictSheet(props: {
         <Button
           label={
             count === 0
-              ? "Import without replacing"
-              : `Replace ${count} ${count === 1 ? "persona" : "personas"}`
+              ? gt("Import without replacing")
+              : gt(
+                  "{count, plural, one {Replace {count} persona} other {Replace {count} personas}}",
+                  { count },
+                )
           }
           tone={count === 0 ? "secondary" : "danger"}
           fullWidth
