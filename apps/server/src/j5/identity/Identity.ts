@@ -1217,6 +1217,7 @@ const make = Effect.gen(function* () {
           const ended = switched ? yield* Effect.result(endSignIn({ every: true })) : null;
           // Only once the join holds, so a join refused at the last step leaves the old secret.
           yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
+          yield* peopleChanged;
           if (ended?._tag === "Failure") return yield* ended.failure;
         }),
       )
@@ -1224,7 +1225,6 @@ const make = Effect.gen(function* () {
         // A browser that goes away mid-switch must not leave the new client with the old secret.
         Effect.uninterruptible,
       );
-    yield* peopleChanged;
     return toConnect(row);
   });
 
