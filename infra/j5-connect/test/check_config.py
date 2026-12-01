@@ -192,9 +192,33 @@ class RegistrationTest(unittest.TestCase):
             (["https:///api/j5/identity/callback"], "https:///api/j5/identity/callback"),
             ([SERVER], LOOPBACK),
             ([f"https://j5-{index}.example.test/api/j5/identity/callback" for index in range(17)], SERVER),
+            # What a URL parser drops or tolerates must not reach Dex or a redirect's headers.
+            *(([uri], uri) for uri in (
+                "https://a.example\r\nX-Injected:1234/api/j5/identity/callback",
+                "https://[v1.\r\nSet-Cookie: sid=abc\r\nX: ]/api/j5/identity/callback",
+                "\r\n\r\nhttps://j5.example.test/api/j5/identity/callback",
+                "https://j5.exa\tmple.test/api/j5/identity/callback",
+                "https://j5 .example.test/api/j5/identity/callback",
+                "https://evil.example\\.good.example/api/j5/identity/callback",
+                "HTTPS://j5.example.test/api/j5/identity/callback",
+                "https://j5.example.test:3773/api/j5/identity/callback/",
+                "https://" + "a." * 300 + "test/api/j5/identity/callback",
+            )),
         ):
             with self.subTest(uris=uris), self.assertRaises(ValueError):
                 validate_request(dict(good, redirectUris=uris, returnUrl=return_url))
+        validate_request(dict(good, redirectUris=["http://[::1]:3773/api/j5/identity/callback"],
+                              returnUrl="http://[::1]:3773/api/j5/identity/callback"))
+        for state in ("", "a\r\nb", "é", "a" * 201):
+            with self.subTest(state=state), self.assertRaises(ValueError):
+                validate_request(dict(good, state=state))
+
+    def test_a_callback_with_a_state_that_is_not_url_safe_settles_nothing(self):
+        registrations = self.registrations(policy="everyone")
+        self.start(registrations)
+        for state in ("é", "a\r\nb", ""):
+            with self.subTest(state=state):
+                self.assertIsNone(registrations.finish({"state": [state], "code": ["fixture-code"]}))
 
     def test_policy(self):
         verified = {"sub": "s", "email": "Ada@Example.test", "email_verified": True, "groups": ["j5-admins"]}

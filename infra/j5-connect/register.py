@@ -11,6 +11,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import secrets
 import threading
 import time
@@ -28,9 +29,14 @@ REGISTRAR_ID = clients.REGISTRAR_ID
 CALLBACK_PATH = "/j5/registrations/callback"
 SERVER_CALLBACK_PATH = "/api/j5/identity/callback"
 LIFETIME = 600
-MAX_PENDING = 256
-MAX_BODY = 64 * 1024
+MAX_PENDING = 4096
+MAX_BODY = 16 * 1024
 MAX_REDIRECT_URIS = 16
+SERVER_CALLBACK = re.compile(
+    r"https?://([A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63})*|\[[0-9A-Fa-f:.]{2,45}\])(:[0-9]{1,5})?"
+    + re.escape(SERVER_CALLBACK_PATH)
+)
+STATE = re.compile(r"[A-Za-z0-9_-]{1,200}")
 
 
 def validate_request(body):
@@ -38,10 +44,10 @@ def validate_request(body):
     if not isinstance(body, dict):
         raise ValueError("The request must be a JSON object")
     name, uris, return_url, state = (body.get(key) for key in ("name", "redirectUris", "returnUrl", "state"))
-    if not isinstance(name, str) or not name.strip() or len(name) > 200:
-        raise ValueError("name must be a nonempty string")
-    if not isinstance(state, str) or not state or len(state) > 200:
-        raise ValueError("state must be a nonempty string")
+    if not isinstance(name, str) or not name.strip() or len(name) > 200 or not name.isprintable():
+        raise ValueError("name must be a nonempty printable string")
+    if not isinstance(state, str) or not STATE.fullmatch(state):
+        raise ValueError("state must be 1 to 200 URL-safe characters")
     if not isinstance(uris, list) or not 0 < len(uris) <= MAX_REDIRECT_URIS:
         raise ValueError(f"redirectUris must list 1 to {MAX_REDIRECT_URIS} URIs")
     for uri in uris:
@@ -53,22 +59,11 @@ def validate_request(body):
 
 
 def is_server_callback(uri):
-    try:
-        parts = urlsplit(uri)
-        parts.port
-    except ValueError:
-        return False
-    return (
-        parts.scheme in ("http", "https")
-        and bool(parts.hostname)
-        and parts.username is None
-        and parts.password is None
-        and parts.path == SERVER_CALLBACK_PATH
-        and not parts.query
-        and not parts.fragment
-        and "#" not in uri
-        and "?" not in uri
-    )
+    """
+    The raw string itself, not what a parser makes of it: it is registered at Dex and sent back
+    as a redirect, so a character a parser drops, such as CR or LF, must not pass.
+    """
+    return len(uri) <= 512 and SERVER_CALLBACK.fullmatch(uri) is not None
 
 
 def allow_list_path(env):
@@ -222,11 +217,13 @@ class Registrations:
     def finish(self, query):
         """Settles the registration the browser came back with; where to send it next, or None."""
         oauth_state = (query.get("state") or [None])[0]
+        if oauth_state is None or not STATE.fullmatch(oauth_state):
+            return None
         with self.lock:
             self.tidy()
             found = next(
                 ((key, item) for key, item in self.pending.items()
-                 if oauth_state and item["result"] is None and hmac.compare_digest(item["oauth_state"], oauth_state)),
+                 if item["result"] is None and hmac.compare_digest(item["oauth_state"], oauth_state)),
                 None,
             )
             if found is None:
@@ -274,6 +271,8 @@ def handler_for(registrations):
     class Handler(BaseHTTPRequestHandler):
         server_version = "j5-connect"
         sys_version = ""
+        # A client that stalls mid-request holds its thread no longer than this.
+        timeout = 30
 
         def log_message(self, *_args):
             pass
@@ -296,9 +295,12 @@ def handler_for(registrations):
 
         def read_json(self):
             length = int(self.headers.get("Content-Length") or 0)
-            if length > MAX_BODY:
+            if not 0 <= length <= MAX_BODY:
                 raise ValueError("The request is too large")
-            return json.loads(self.rfile.read(length) or b"null")
+            try:
+                return json.loads(self.rfile.read(length) or b"null")
+            except RecursionError:
+                raise ValueError("The request is nested too deeply") from None
 
         def do_POST(self):
             path = urlsplit(self.path).path
