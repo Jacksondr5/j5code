@@ -138,6 +138,8 @@ export class CrewSeatPeerError extends Schema.TaggedError<CrewSeatPeerError>()(
     detail: Schema.String,
     /** The other machine answered with a refusal, so it made nothing; false when the outcome is unknown. */
     refused: Schema.Boolean,
+    /** What the Captain does instead, when this machine refused before asking. */
+    next: Schema.optional(Schema.String),
   },
 ) {
   override get message(): string {
@@ -153,19 +155,21 @@ export class CrewSeatPeerError extends Schema.TaggedError<CrewSeatPeerError>()(
 export const crewSeatLink = Effect.fn("j5.a2a.crewSeatLink")(function* (
   environmentId: EnvironmentId,
 ) {
-  const refuse = (code: string, detail: string) =>
-    Effect.fail(new CrewSeatPeerError({ code, detail, refused: true }));
+  const refuse = (code: string, detail: string, next: string) =>
+    Effect.fail(new CrewSeatPeerError({ code, detail, refused: true, next }));
   const unreadable = (what: string) => (error: { readonly message: string }) =>
     new CrewSeatPeerError({
       code: "orchestration_error",
       detail: `${what} cannot be read now: ${error.message}`,
       refused: true,
+      next: "Retry j5_request_crew_member.",
     });
   const links = yield* PeerLinks.PeerLinks;
   if (!(yield* links.enabled))
     return yield* refuse(
       "capability_denied",
-      "Linked environments are turned off here. Turn them on in Settings → Labs.",
+      "Linked environments are turned off here.",
+      "Turn them on in Settings → Labs.",
     );
   const link = yield* links
     .get(environmentId)
@@ -175,23 +179,30 @@ export const crewSeatLink = Effect.fn("j5.a2a.crewSeatLink")(function* (
     .get(environmentId)
     .pipe(Effect.mapError(unreadable(`Peering with ${environmentId}`)));
   if (Option.isNone(link))
-    return yield* refuse(
-      peered === null ? "invalid_request" : "capability_denied",
-      // A pair linked for messages only has no actions in this direction: say what it lacks.
-      peered === null
-        ? `No linked machine has environment id ${environmentId}. Call t3_environment_links and retry with one of its environment ids.`
-        : `"${peered.label}" is linked for messages only from this machine, and a Crew seat there needs Full access, so it can use J5's tools there. Set this direction to Full access on the pair's row, or seat the member on this machine.`,
-    );
+    // A pair linked for messages only has no actions in this direction: say what it lacks.
+    return yield* peered === null
+      ? refuse(
+          "invalid_request",
+          `No linked machine has environment id ${environmentId}.`,
+          "Call t3_environment_links and retry with one of its environment ids.",
+        )
+      : refuse(
+          "capability_denied",
+          `"${peered.label}" is linked for messages only from this machine, and a Crew seat there needs Full access, so it can use J5's tools there.`,
+          "Set this direction to Full access on the pair's row, or seat the member on this machine.",
+        );
   const { label, access } = link.value;
   if (access !== "full-access")
     return yield* refuse(
       "capability_denied",
-      `"${label}" was linked with ${access} access, and a Crew seat there needs Full access, so it can use J5's tools there. Link it again with Full access, or seat the member on this machine.`,
+      `"${label}" was linked with ${access} access, and a Crew seat there needs Full access, so it can use J5's tools there.`,
+      "Link it again with Full access, or seat the member on this machine.",
     );
   if (peered === null)
     return yield* refuse(
       "capability_denied",
-      `This server is not peered with "${label}", so a seat there could not message its Crew. Peer the two machines, then retry.`,
+      `This server is not peered with "${label}", so a seat there could not message its Crew.`,
+      "Peer the two machines, then retry.",
     );
   const there = yield* peers
     .capabilities(environmentId)
@@ -199,7 +210,8 @@ export const crewSeatLink = Effect.fn("j5.a2a.crewSeatLink")(function* (
   if (there.crewSeat !== true)
     return yield* refuse(
       "capability_denied",
-      `"${label}" runs an older J5 that can't hold a Crew seat for another machine. Update J5 there, or seat the member on this machine. If it was just updated, try again once the two machines have reconnected.`,
+      `"${label}" runs an older J5 that can't hold a Crew seat for another machine.`,
+      "Update J5 there, or seat the member on this machine. If it was just updated, try again once the two machines have reconnected.",
     );
   return label;
 });
