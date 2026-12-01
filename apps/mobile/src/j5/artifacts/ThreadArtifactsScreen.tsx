@@ -5,6 +5,7 @@ import {
 } from "@t3tools/client-runtime/j5/artifacts";
 import type { ArtifactContent, ArtifactEntry, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,6 +20,7 @@ import { RefreshControl } from "../../components/ui/RefreshControl";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { fileRoutePathSegments } from "../../features/files/filePath";
+import type { MessageResolver } from "../../i18n/messages";
 import { ThreadMarkdownImageView } from "../../features/threads/ThreadMarkdownImage";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { relativeTime } from "../../lib/time";
@@ -67,14 +69,24 @@ function useBack(params: { readonly environmentId: string; readonly threadId: st
   };
 }
 
-const sizeLabel = (bytes: number) =>
-  bytes < 1024
-    ? `${bytes} B`
+const sizeLabel = (bytes: number, locale: string, resolve: MessageResolver) => {
+  // One decimal, no grouping, as toFixed(1) gave English; the separator follows the UI language.
+  const decimal = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  });
+  return bytes < 1024
+    ? resolve(msg("{size} B", { size: String(bytes) }))
     : bytes < 1024 * 1024
-      ? `${(bytes / 1024).toFixed(1)} KB`
-      : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+      ? resolve(msg("{size} KB", { size: decimal.format(bytes / 1024) }))
+      : resolve(msg("{size} MB", { size: decimal.format(bytes / (1024 * 1024)) }));
+};
 
 export function ThreadArtifactsScreen(props: ThreadArtifactsParams) {
+  const gt = useGT();
+  const messages = useMessages();
+  const locale = useLocale();
   const navigation = useNavigation();
   const { environmentId, threadId } = props.route.params;
   const project = useArtifactProject(props.route.params);
@@ -85,7 +97,7 @@ export function ThreadArtifactsScreen(props: ThreadArtifactsParams) {
   );
   return (
     <View className="flex-1 bg-sheet">
-      <AppBar title="Artifacts" subtitle={project.title} onBack={back} hideBottomBorder />
+      <AppBar title={gt("Artifacts")} subtitle={project.title} onBack={back} hideBottomBorder />
       <ScreenContent>
         <ScreenScrollView
           contentInsetAdjustmentBehavior="automatic"
@@ -94,26 +106,39 @@ export function ThreadArtifactsScreen(props: ThreadArtifactsParams) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
         >
           {project.projectId === null ? (
-            <EmptyState title="Artifacts unavailable" detail="This thread has no project." />
+            <EmptyState
+              title={gt("Artifacts unavailable")}
+              detail={gt("This thread has no project.")}
+            />
           ) : load.status === "loading" ? (
-            <AppText className="text-foreground-muted">Loading artifacts…</AppText>
+            <AppText className="text-foreground-muted">
+              <T>Loading artifacts…</T>
+            </AppText>
           ) : load.status === "error" ? (
-            <EmptyState title="Couldn't read artifacts" detail={load.message} />
+            <EmptyState title={gt("Couldn't read artifacts")} detail={load.message} />
           ) : load.value.length === 0 ? (
             <EmptyState
-              title="No artifacts yet"
-              detail="Plans, specs and handoffs that agents write in this project appear here."
+              title={gt("No artifacts yet")}
+              detail={gt(
+                "Plans, specs and handoffs that agents write in this project appear here.",
+              )}
             />
           ) : (
-            <ListSection title="This project">
+            <ListSection
+              title={gt("This project", {
+                $context: "section heading for the current project's artifacts",
+              })}
+            >
               {load.value.map((entry) => (
                 <ListRow
                   key={entry.path}
                   icon="doc.text"
                   label={entry.path}
                   detail={[
-                    sizeLabel(entry.byteLength),
-                    entry.modifiedAt === null ? null : relativeTime(entry.modifiedAt),
+                    sizeLabel(entry.byteLength, locale, messages),
+                    entry.modifiedAt === null
+                      ? null
+                      : relativeTime(entry.modifiedAt, undefined, messages),
                   ]
                     .filter((part) => part !== null)
                     .join(" · ")}
@@ -137,6 +162,7 @@ export function ThreadArtifactsScreen(props: ThreadArtifactsParams) {
 }
 
 function ArtifactBody(props: { readonly content: ArtifactContent; readonly frameHeight: number }) {
+  const gt = useGT();
   const { content } = props;
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
   const kind = artifactPreviewKind(content);
@@ -177,8 +203,8 @@ function ArtifactBody(props: { readonly content: ArtifactContent; readonly frame
   if (kind === "binary") {
     return (
       <EmptyState
-        title="No preview"
-        detail="This artifact isn't text or an image. Open it on web or desktop."
+        title={gt("No preview")}
+        detail={gt("This artifact isn't text or an image. Open it on web or desktop.")}
       />
     );
   }
@@ -198,6 +224,7 @@ function ArtifactBody(props: { readonly content: ArtifactContent; readonly frame
 }
 
 export function ThreadArtifactScreen(props: ThreadArtifactParams) {
+  const gt = useGT();
   const navigation = useNavigation();
   const { environmentId, threadId } = props.route.params;
   const routePath = props.route.params.path;
@@ -230,19 +257,22 @@ export function ThreadArtifactScreen(props: ThreadArtifactParams) {
   return (
     <View className="flex-1 bg-sheet">
       <AppBar
-        title={path?.split("/").at(-1) ?? "Artifact"}
+        title={
+          path?.split("/").at(-1) ??
+          gt("Artifact", { $context: "noun, screen title for one artifact" })
+        }
         subtitle={path === null ? undefined : directory}
         onBack={back}
         hideBottomBorder
         menus={[
           {
-            title: "Artifact actions",
+            title: gt("Artifact actions"),
             icon: "ellipsis",
             separateBackground: false,
             items: [
               {
                 id: "all-artifacts",
-                title: "All artifacts",
+                title: gt("All artifacts"),
                 icon: "list.bullet",
                 onPress: () => navigation.navigate("ThreadArtifacts", { environmentId, threadId }),
               },
@@ -251,7 +281,7 @@ export function ThreadArtifactScreen(props: ThreadArtifactParams) {
                 : [
                     {
                       id: "copy-path",
-                      title: "Copy path",
+                      title: gt("Copy path"),
                       icon: "doc.on.doc",
                       onPress: () => copyTextWithHaptic(fullPath),
                     },
@@ -269,18 +299,26 @@ export function ThreadArtifactScreen(props: ThreadArtifactParams) {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
         >
           {path === null ? (
-            <EmptyState title="Couldn't open this artifact" detail="This link names no artifact." />
+            <EmptyState
+              title={gt("Couldn't open this artifact")}
+              detail={gt("This link names no artifact.")}
+            />
           ) : project.projectId === null ? (
-            <EmptyState title="Artifact unavailable" detail="This thread has no project." />
+            <EmptyState
+              title={gt("Artifact unavailable")}
+              detail={gt("This thread has no project.")}
+            />
           ) : load.status === "loading" ? (
-            <AppText className="text-foreground-muted">Opening artifact…</AppText>
+            <AppText className="text-foreground-muted">
+              <T>Opening artifact…</T>
+            </AppText>
           ) : load.status === "error" ? (
-            <EmptyState title="Couldn't open this artifact" detail={load.message} />
+            <EmptyState title={gt("Couldn't open this artifact")} detail={load.message} />
           ) : load.value.content.length === 0 ? (
             <EmptyState
               variant="plain"
-              title="This artifact is empty"
-              detail="It has no content."
+              title={gt("This artifact is empty")}
+              detail={gt("It has no content.")}
             />
           ) : artifactPreviewKind(load.value) === "markdown" && workspaceRoot !== null ? (
             <WorkspaceMarkdown

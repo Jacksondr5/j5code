@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { T, useGT } from "gt-react-native";
 import { useEffect, useState } from "react";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -17,6 +18,7 @@ import {
 } from "./SettingsFormScreen";
 
 export function AgentEditorScreen() {
+  const gt = useGT();
   const props = useSettingsFormParams<"SettingsPersonaEdit">();
   const [draft, setDraft] = useState(props.initial);
   // Instructions are not in the catalog; load them once the page opens.
@@ -84,35 +86,41 @@ export function AgentEditorScreen() {
     exit.leaveAfterSave();
   }
   return (
-    <SettingsFormScreen title="Edit persona" guardBack={exit.guardBack}>
+    <SettingsFormScreen title={gt("Edit persona")} guardBack={exit.guardBack}>
       <Text className="px-2 text-sm text-foreground-muted">
-        Changes apply to this imported copy and future launches. The original file and existing
-        tasks stay unchanged.
+        <T>
+          Changes apply to this imported copy and future launches. The original file and existing
+          tasks stay unchanged.
+        </T>
       </Text>
       <SettingsSection>
         <FormTextRow
-          label="Name"
+          label={gt("Name", { $context: "noun, field label for the persona's display name" })}
           value={draft.displayName}
           disabled={saving}
           onChangeText={(displayName) => setDraft({ ...draft, displayName })}
         />
       </SettingsSection>
-      <SettingsSection footer="Markdown. Instructions describe behavior; the access level below is what is enforced.">
+      <SettingsSection
+        footer={gt(
+          "Markdown. Instructions describe behavior; the access level below is what is enforced.",
+        )}
+      >
         <FormTextRow
-          label="Description"
+          label={gt("Description")}
           multiline
           value={draft.description}
           disabled={saving}
           onChangeText={(description) => setDraft({ ...draft, description })}
         />
         <FormTextRow
-          label="Instructions"
+          label={gt("Instructions")}
           borderTop
           multiline
           tall
           autoCapitalize="sentences"
           autoCorrect={false}
-          placeholder={instructions === null ? "Loading…" : undefined}
+          placeholder={instructions === null ? gt("Loading…") : undefined}
           value={instructions ?? ""}
           disabled={saving || instructions === null}
           onChangeText={setInstructions}
@@ -131,7 +139,7 @@ export function AgentEditorScreen() {
         </Text>
       ) : null}
       <Button
-        label="Save changes"
+        label={gt("Save changes")}
         tone="primary"
         fullWidth
         loading={saving}

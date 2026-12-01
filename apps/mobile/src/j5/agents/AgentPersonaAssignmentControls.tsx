@@ -9,6 +9,7 @@ import type {
   OrchestrationV2AgentPersonaAssignment,
   ThreadId,
 } from "@t3tools/contracts";
+import { useGT, useMessages } from "gt-react-native";
 
 import { View } from "react-native";
 
@@ -34,7 +35,10 @@ export function AgentPersonaAssignmentControls(props: {
   /** A started thread's model can be switched: opens the thread's settings, as upstream's model control does. */
   readonly onPressModel?: () => void;
 }) {
-  const presentation = presentAgentPersonaAssignment(props.assignment);
+  const gt = useGT();
+  const resolve = useMessages();
+  const presentation = presentAgentPersonaAssignment(props.assignment, resolve);
+  const label = { persona: presentation.personaLabel, route: presentation.routeLabel };
   const handoffs = useEnvironmentQuery(
     props.environmentId === undefined || props.threadId === undefined
       ? null
@@ -42,7 +46,7 @@ export function AgentPersonaAssignmentControls(props: {
         agentPersonaEnvironment.handoffs({ environmentId: props.environmentId, input: {} }),
   );
   const handoff = handoffs.data?.handoffs.find((entry) => entry.threadId === props.threadId);
-  const handoffPresentation = handoff === undefined ? null : presentAgentHandoff(handoff);
+  const handoffPresentation = handoff === undefined ? null : presentAgentHandoff(handoff, resolve);
   const catalog = useEnvironmentQuery(
     props.environmentId === undefined
       ? null
@@ -56,10 +60,17 @@ export function AgentPersonaAssignmentControls(props: {
     <View className="min-w-0 shrink flex-row items-center">
       <View className="min-w-0 shrink">
         <ComposerInlineControl
-          accessibilityLabel={`Persona: ${presentation.personaLabel}, ${presentation.routeLabel}${presentation.switchNote === null ? "" : `. ${presentation.switchNote}`}`}
+          accessibilityLabel={
+            presentation.switchNote === null
+              ? gt("Persona: {persona}, {route}", label)
+              : gt("Persona: {persona}, {route}. {switchNote}", {
+                  ...label,
+                  switchNote: presentation.switchNote,
+                })
+          }
           {...(props.onPressModel === undefined
             ? {}
-            : { accessibilityHint: "Switch this worker's model" })}
+            : { accessibilityHint: gt("Switch this worker's model") })}
           icon="person.crop.circle"
           label={presentation.personaLabel}
           maxWidth={200}
@@ -70,8 +81,8 @@ export function AgentPersonaAssignmentControls(props: {
       </View>
       {draftKey !== undefined ? (
         <ComposerInlineControl
-          accessibilityLabel="Remove persona"
-          accessibilityHint="Start as a regular task instead"
+          accessibilityLabel={gt("Remove persona")}
+          accessibilityHint={gt("Start as a regular task instead")}
           icon="xmark"
           label=""
           maxWidth={44}
@@ -81,7 +92,9 @@ export function AgentPersonaAssignmentControls(props: {
       ) : null}
       {!compact && handoffPresentation ? (
         <ComposerInlineControl
-          accessibilityLabel={`Handoff artifact: ${handoffPresentation.label}`}
+          accessibilityLabel={gt("Handoff artifact: {status}", {
+            status: handoffPresentation.label,
+          })}
           accessibilityHint={handoffPresentation.detail}
           icon={handoffPresentation.tone === "success" ? "doc.text" : "exclamationmark.triangle"}
           label={handoffPresentation.label}
@@ -92,10 +105,12 @@ export function AgentPersonaAssignmentControls(props: {
       ) : null}
       {!compact && drift === "changed" ? (
         <ComposerInlineControl
-          accessibilityLabel="Persona definition changed since launch"
-          accessibilityHint={AGENT_PERSONA_DRIFT_MESSAGE}
+          accessibilityLabel={gt("Persona definition changed since launch")}
+          accessibilityHint={resolve(AGENT_PERSONA_DRIFT_MESSAGE)}
           icon="exclamationmark.triangle"
-          label="Changed"
+          label={gt("Changed", {
+            $context: "persona definition changed since the thread launched",
+          })}
           maxWidth={120}
           showChevron={false}
           static
