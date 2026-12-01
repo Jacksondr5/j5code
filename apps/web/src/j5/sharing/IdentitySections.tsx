@@ -265,45 +265,51 @@ function RequestDecision({
             />
           </div>
         ) : null}
-        <Select value={level} onValueChange={(next) => setLevel(next as PersonLevel)}>
-          <SelectTrigger size="xs" aria-label={gt("Level", { $context: "a person's level" })}>
-            <SelectValue>{levelLabel(level, messages)}</SelectValue>
-          </SelectTrigger>
-          <SelectPopup alignItemWithTrigger={false}>
-            {levels.map((entry) => (
-              <SelectItem hideIndicator key={entry} value={entry}>
-                {levelLabel(entry, messages)}
+        {/* Level and Where sit side by side at their own width, and wrap together when narrow. */}
+        <span className="flex shrink-0 items-center gap-2">
+          <Select value={level} onValueChange={(next) => setLevel(next as PersonLevel)}>
+            <SelectTrigger size="xs" aria-label={gt("Level", { $context: "a person's level" })}>
+              <SelectValue>{levelLabel(level, messages)}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup alignItemWithTrigger={false}>
+              {levels.map((entry) => (
+                <SelectItem hideIndicator key={entry} value={entry}>
+                  {levelLabel(entry, messages)}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+          <Select
+            value={where}
+            onValueChange={(next) => {
+              setWhere(next ?? "server");
+              // Owner is offered only for the whole server.
+              if (next !== "server" && level === "owner") setLevel("collaborator");
+            }}
+          >
+            <SelectTrigger
+              size="xs"
+              aria-label={gt("Where", { $context: "where a level is held" })}
+            >
+              <SelectValue>
+                {where === "server"
+                  ? gt("All of {server}", { server })
+                  : (projects.find((project) => project.id === where)?.title ??
+                    gt("A project", { $context: "a project with no title" }))}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectPopup alignItemWithTrigger={false}>
+              <SelectItem hideIndicator value="server">
+                {gt("All of {server}", { server })}
               </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
-        <Select
-          value={where}
-          onValueChange={(next) => {
-            setWhere(next ?? "server");
-            // Owner is offered only for the whole server.
-            if (next !== "server" && level === "owner") setLevel("collaborator");
-          }}
-        >
-          <SelectTrigger size="xs" aria-label={gt("Where", { $context: "where a level is held" })}>
-            <SelectValue>
-              {where === "server"
-                ? gt("All of {server}", { server })
-                : (projects.find((project) => project.id === where)?.title ??
-                  gt("A project", { $context: "a project with no title" }))}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectPopup alignItemWithTrigger={false}>
-            <SelectItem hideIndicator value="server">
-              {gt("All of {server}", { server })}
-            </SelectItem>
-            {projects.map((project) => (
-              <SelectItem hideIndicator key={project.id} value={project.id}>
-                {project.title}
-              </SelectItem>
-            ))}
-          </SelectPopup>
-        </Select>
+              {projects.map((project) => (
+                <SelectItem hideIndicator key={project.id} value={project.id}>
+                  {project.title}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        </span>
         <span className="flex-1" />
         {warns ? null : buttons}
       </div>
