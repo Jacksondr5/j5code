@@ -25,6 +25,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as HttpClient from "effect/http/HttpClient";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -563,6 +564,9 @@ const make = Effect.gen(function* () {
   const config = yield* ServerConfig.ServerConfig;
   const directEndpoints = yield* Effect.serviceOption(DirectEndpoints.DirectEndpoints);
   const environment = yield* Effect.serviceOption(ServerEnvironment);
+  // A join or leave changes the client row and the secret store apart; one at a time keeps them
+  // naming the same client.
+  const changingClient = yield* Semaphore.make(1);
   const readChanges = yield* ReadChanges.ReadChanges;
   // A request waits in its Owners' Inbox as well as on the People page.
   const peopleChanged = readChanges.notify("sharing", "inbox");
@@ -728,7 +732,7 @@ const make = Effect.gen(function* () {
     yield* endSignIn({ every: true });
     yield* secrets.remove(CLIENT_SECRET_NAME);
     yield* peopleChanged;
-  });
+  }, changingClient.withPermits(1));
 
   const waitingRequests = Effect.fn("j5.identity.waitingRequests")(function* () {
     const now = yield* nowIso;
@@ -1180,18 +1184,20 @@ const make = Effect.gen(function* () {
     };
     // One transaction swaps the client and forgets the old one's accounts, so a sign-in that
     // commits around it is either forgotten with them or finds the new client and is refused.
-    const switched = yield* committed(
-      "join J5 Connect",
+    yield* changingClient.withPermits(1)(
       Effect.gen(function* () {
-        yield* input.settle;
-        const current = yield* readConnect;
-        // Changing the J5 Connect is leaving the old one: whoever runs it no longer vouches
-        // here. So is a new client at the same one: its refresh tokens were the old client's.
-        const leaving =
-          current !== null &&
-          (current.issuer !== input.issuer || current.client_id !== input.clientId);
-        if (leaving) yield* forgetAccounts(input.keep);
-        yield* sql`
+        const switched = yield* committed(
+          "join J5 Connect",
+          Effect.gen(function* () {
+            yield* input.settle;
+            const current = yield* readConnect;
+            // Changing the J5 Connect is leaving the old one: whoever runs it no longer vouches
+            // here. So is a new client at the same one: its refresh tokens were the old client's.
+            const leaving =
+              current !== null &&
+              (current.issuer !== input.issuer || current.client_id !== input.clientId);
+            if (leaving) yield* forgetAccounts(input.keep);
+            yield* sql`
           INSERT INTO j5_identity_connect (singleton, issuer, client_id, return_urls_json, joined_at)
           VALUES (1, ${row.issuer}, ${row.client_id}, ${row.return_urls_json}, ${row.joined_at})
           ON CONFLICT (singleton) DO UPDATE SET
@@ -1201,14 +1207,16 @@ const make = Effect.gen(function* () {
             joined_at = excluded.joined_at,
             unanswered_passes = 0
         `;
-        yield* sql`DELETE FROM j5_identity_join_refusal`;
-        return leaving;
+            yield* sql`DELETE FROM j5_identity_join_refusal`;
+            return leaving;
+          }),
+        );
+        // The old client's devices end first, so a secret that can't be stored strands none.
+        if (switched) yield* endSignIn({ every: true });
+        // Only once the join holds, so a join refused at the last step leaves the old secret.
+        yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
       }),
     );
-    // The old client's devices end first, so a secret that can't be stored strands none of them.
-    if (switched) yield* endSignIn({ every: true });
-    // Only once the join holds, so a join refused at the last step leaves the old secret.
-    yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
     yield* peopleChanged;
     return toConnect(row);
   });

@@ -440,6 +440,38 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
   }).pipe(Effect.provide(makeLayer())),
 );
 
+it.effect("a leave waits for a client switch to finish, so the secret matches the server", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    const revokeGate = yield* RevokeGate;
+    yield* joined;
+    yield* grantAda;
+    yield* pairedBrowser("ada");
+
+    // A switch to another client, held while it ends the old client's devices.
+    const gate = yield* FakeConnect.makeGate;
+    yield* Ref.set(revokeGate, gate);
+    const switching = yield* Effect.forkChild(
+      identity.join({
+        issuer: FakeConnect.ISSUER,
+        clientId: FakeConnect.OTHER_CLIENT_ID,
+        clientSecret: FakeConnect.CLIENT_SECRET,
+        addresses: [SECOND_ADDRESS],
+      }),
+    );
+    yield* Deferred.await(gate.entered);
+    const leaving = yield* Effect.forkChild(identity.leave(null));
+    yield* Deferred.succeed(gate.release, undefined);
+    yield* Fiber.join(switching);
+    yield* Fiber.join(leaving);
+
+    // The leave ran after the switch, so no secret is left behind for a server that left.
+    assert.isNull((yield* identity.describe).signIn);
+    assert.isTrue(Option.isNone(yield* secrets.get("j5-connect-client-secret")));
+  }).pipe(Effect.provide(makeLayer())),
+);
+
 it.effect("a join approved by an account that is already someone else's says so", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
