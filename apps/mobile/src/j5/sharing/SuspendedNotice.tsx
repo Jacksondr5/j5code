@@ -71,16 +71,26 @@ const suspensionOf = Atom.family((environmentId: EnvironmentId) =>
     return readSavedSuspension(entry).pipe(
       // TEMP(1277 live diagnosis): remove before the PR.
       Effect.tap((answer) =>
-        Effect.sync(() => console.warn("[TEMP 1277] suspension answer", environmentId, answer)),
+        Effect.sync(() =>
+          // @effect-diagnostics-next-line globalConsoleInEffect:off - TEMP live diagnosis
+          console.warn("[TEMP 1277] suspension answer", environmentId, answer),
+        ),
+      ),
+      Effect.tapCause((cause) =>
+        Effect.sync(() =>
+          // @effect-diagnostics-next-line globalConsoleInEffect:off - TEMP live diagnosis
+          console.warn("[TEMP 1277] suspension attempt failed", environmentId, String(cause)),
+        ),
       ),
       Effect.retry({
         schedule: Schedule.spaced("1 minute"),
         while: (error) => error._tag === "SuspensionUnanswered",
       }),
       Effect.tapCause((cause) =>
-        Effect.sync(() =>
-          console.warn("J5 could not ask whether this person is suspended", environmentId, cause),
-        ),
+        Effect.logWarning("J5 could not ask whether this person is suspended", {
+          environmentId,
+          cause,
+        }),
       ),
       Effect.orElseSucceed((): Suspended | null => null),
     );
