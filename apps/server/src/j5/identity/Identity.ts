@@ -1217,7 +1217,7 @@ const make = Effect.gen(function* () {
           const ended = switched ? yield* Effect.result(endSignIn({ every: true })) : null;
           // Only once the join holds, so a join refused at the last step leaves the old secret.
           yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
-          if (ended?._tag === "Failure") return yield* Effect.fail(ended.failure);
+          if (ended?._tag === "Failure") return yield* ended.failure;
         }),
       )
       .pipe(
