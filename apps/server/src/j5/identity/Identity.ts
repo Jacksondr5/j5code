@@ -715,14 +715,6 @@ const make = Effect.gen(function* () {
     yield* sql`DELETE FROM j5_identity_sign_in`;
   });
 
-  /** Forgets every account and sign-in, then ends what came from them, but `keep`'s session. */
-  const clearAccounts = Effect.fn("j5.identity.clearAccounts")(function* (
-    keep: AuthSessionId | null,
-  ) {
-    yield* committed("forget the accounts", forgetAccounts(keep));
-    yield* endSignIn({ every: true });
-  });
-
   const leave = Effect.fn("j5.identity.leave")(function* (keep: AuthSessionId | null) {
     yield* committed(
       "leave J5 Connect",
@@ -1144,14 +1136,16 @@ const make = Effect.gen(function* () {
   /**
    * Trusts a J5 Connect's client, after checking its secret and that it sends browsers back to
    * each of `toRegister`. Joining another J5 Connect, or a new client at this one, leaves the
-   * old one first, keeping `keep`'s session; joining the same client again keeps its bindings.
+   * old one, keeping `keep`'s session; joining the same client again keeps its bindings.
+   * `settle` runs in the join's own transaction, so what it checks still holds when it commits.
    */
-  const joinClient = Effect.fn("j5.identity.joinClient")(function* (input: {
+  const joinClient = Effect.fn("j5.identity.joinClient")(function* <E>(input: {
     readonly issuer: string;
     readonly clientId: string;
     readonly clientSecret: string;
     readonly toRegister: ReadonlyArray<string>;
     readonly keep: AuthSessionId | null;
+    readonly settle: Effect.Effect<void, E>;
   }) {
     const { toRegister } = input;
     const discovery = yield* withHttp(Oidc.discover(input.issuer));
@@ -1178,25 +1172,25 @@ const make = Effect.gen(function* () {
         missing,
       });
     }
-    // Changing the J5 Connect is leaving the old one: whoever runs it no longer vouches here.
-    const current = yield* readConnect;
-    // So is a new client at the same one: its refresh tokens were the old client's.
-    if (
-      current !== null &&
-      (current.issuer !== input.issuer || current.client_id !== input.clientId)
-    ) {
-      yield* clearAccounts(input.keep);
-    }
-    yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
     const row: ConnectRow = {
       issuer: input.issuer,
       client_id: input.clientId,
       return_urls_json: encodeUrls(toRegister),
       joined_at: yield* nowIso,
     };
-    yield* committed(
+    // One transaction swaps the client and forgets the old one's accounts, so a sign-in that
+    // commits around it is either forgotten with them or finds the new client and is refused.
+    const switched = yield* committed(
       "join J5 Connect",
       Effect.gen(function* () {
+        yield* input.settle;
+        const current = yield* readConnect;
+        // Changing the J5 Connect is leaving the old one: whoever runs it no longer vouches
+        // here. So is a new client at the same one: its refresh tokens were the old client's.
+        const leaving =
+          current !== null &&
+          (current.issuer !== input.issuer || current.client_id !== input.clientId);
+        if (leaving) yield* forgetAccounts(input.keep);
         yield* sql`
           INSERT INTO j5_identity_connect (singleton, issuer, client_id, return_urls_json, joined_at)
           VALUES (1, ${row.issuer}, ${row.client_id}, ${row.return_urls_json}, ${row.joined_at})
@@ -1208,8 +1202,12 @@ const make = Effect.gen(function* () {
             unanswered_passes = 0
         `;
         yield* sql`DELETE FROM j5_identity_join_refusal`;
+        return leaving;
       }),
     );
+    // Only once the join holds, so a join refused at the last step leaves the old secret.
+    yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
+    if (switched) yield* endSignIn({ every: true });
     yield* peopleChanged;
     return toConnect(row);
   });
@@ -1254,6 +1252,7 @@ const make = Effect.gen(function* () {
         ...input,
         toRegister: yield* returnUrls(input.addresses),
         keep: null,
+        settle: Effect.void,
       });
     }),
 
@@ -1325,15 +1324,6 @@ const make = Effect.gen(function* () {
         FROM j5_identity_join WHERE ${which}
       `.pipe(Effect.mapError(storage("read a join on its way back")));
       if (pending === undefined) return yield* new SignInExpiredError({});
-      // Joining is an Owner's (AC1): one lowered while signing in at J5 Connect can't finish it.
-      if (pending.person_id !== null) {
-        const levels = yield* people
-          .listLevels(ParticipantId.make(pending.person_id))
-          .pipe(Effect.mapError(storage("read the joining Owner's level")));
-        if (!levels.some((held) => held.level === "owner" && held.scope.kind === "server")) {
-          return yield* new JoinerNotOwnerError({});
-        }
-      }
       // J5 Connect hands a registration over once, so a replay claims nothing.
       const claimed = yield* withHttp(
         Registration.claim({
@@ -1342,12 +1332,21 @@ const make = Effect.gen(function* () {
           claimToken: pending.claim_token,
         }),
       );
-      // Taken only now, so a leave while the claim was out leaves this join nothing to finish.
-      const taken = yield* sql`DELETE FROM j5_identity_join WHERE ${which} RETURNING state`.pipe(
-        Effect.mapError(storage("finish joining J5 Connect")),
-      );
-      if (taken.length === 0) return yield* new SignInExpiredError({});
+      // The join is taken, and its Owner checked, in the transaction that joins: a leave, or a
+      // lowered Owner (AC1), before then leaves it nothing to finish.
+      const settle = Effect.gen(function* () {
+        const taken = yield* sql`DELETE FROM j5_identity_join WHERE ${which} RETURNING state`;
+        if (taken.length === 0) return yield* new SignInExpiredError({});
+        if (pending.person_id === null) return;
+        const levels = yield* people
+          .listLevels(ParticipantId.make(pending.person_id))
+          .pipe(Effect.mapError(storage("read the joining Owner's level")));
+        if (!levels.some((held) => held.level === "owner" && held.scope.kind === "server")) {
+          return yield* new JoinerNotOwnerError({});
+        }
+      });
       if ("error" in claimed) {
+        yield* committed("record a join refused", settle);
         yield* sql`
           INSERT INTO j5_identity_join_refusal (singleton, host, account, refused_at)
           VALUES (1, ${new URL(pending.issuer).host}, ${claimed.account}, ${yield* nowIso})
@@ -1363,6 +1362,7 @@ const make = Effect.gen(function* () {
         clientSecret: claimed.clientSecret,
         toRegister: Option.getOrElse(decodeUrls(pending.return_urls_json), () => []),
         keep: pending.session_id,
+        settle,
       });
       if (pending.person_id === null) return { kind: "joined" as const };
       const url = yield* beginSignIn({

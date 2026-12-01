@@ -358,6 +358,7 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     const connect = yield* FakeConnect.FakeConnect;
+    const access = yield* Access;
     yield* addUser("grace", "Grace");
     const start = (returnAddress: string | null, issuer = FakeConnect.ISSUER) =>
       identity.startJoin({ issuer, returnAddress, addresses: [], personId: null, sessionId: null });
@@ -399,20 +400,19 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
     );
     assert.isNull((yield* identity.describe).signIn);
 
-    // So does a leave while its claim is still out at J5 Connect.
-    const claiming = yield* registeredAs(yield* start(SECOND_ADDRESS), "grace");
-    const gate = yield* FakeConnect.makeGate;
-    connect.claimGate = gate;
-    const finishing = yield* Effect.forkChild(identity.completeJoin(claiming));
-    yield* Deferred.await(gate.entered);
+    // So does a leave while the join is still checking its new client at J5 Connect.
+    const checking = yield* registeredAs(yield* start(SECOND_ADDRESS), "grace");
+    const probe = yield* FakeConnect.makeGate;
+    connect.codeGate = probe;
+    const finishing = yield* Effect.forkChild(identity.completeJoin(checking));
+    yield* Deferred.await(probe.entered);
     yield* identity.leave(null);
-    yield* Deferred.succeed(gate.release, undefined);
-    const exit = yield* Fiber.await(finishing);
-    assert.isTrue(Exit.isFailure(exit));
+    yield* Deferred.succeed(probe.release, undefined);
+    assert.isTrue(Exit.isFailure(yield* Fiber.await(finishing)));
     assert.isNull((yield* identity.describe).signIn);
 
-    // AC1: someone no longer an Owner when the browser comes back can't finish the join.
-    const lowered = yield* person("Lowered", [{ scope: { kind: "server" }, level: "viewer" }]);
+    // AC1: an Owner lowered before the join commits, even mid-way, can't finish it.
+    const lowered = yield* person("Lowered", [{ scope: { kind: "server" }, level: "owner" }]);
     const theirs = yield* registeredAs(
       yield* identity.startJoin({
         issuer: FakeConnect.ISSUER,
@@ -423,10 +423,19 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
       }),
       "grace",
     );
-    assert.strictEqual(
-      (yield* Effect.flip(identity.completeJoin(theirs)))._tag,
-      "JoinerNotOwnerError",
-    );
+    const claim = yield* FakeConnect.makeGate;
+    connect.claimGate = claim;
+    const lowering = yield* Effect.forkChild(identity.completeJoin(theirs));
+    yield* Deferred.await(claim.entered);
+    yield* access.setLevel({
+      personId: lowered.personId,
+      scope: { kind: "server" },
+      level: "viewer",
+    });
+    yield* Deferred.succeed(claim.release, undefined);
+    const refused = yield* Fiber.await(lowering);
+    assert.isTrue(Exit.isFailure(refused));
+    assert.include(String(Exit.isFailure(refused) ? refused.cause : ""), "JoinerNotOwnerError");
     assert.isNull((yield* identity.describe).signIn);
   }).pipe(Effect.provide(makeLayer())),
 );
