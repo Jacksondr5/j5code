@@ -43,6 +43,10 @@ it.effect(
       const answer = {
         next: Effect.void as Effect.Effect<unknown, OrchestratorMcpFailure>,
         roster: Effect.succeed({ updated: true }) as Effect.Effect<unknown, OrchestratorMcpFailure>,
+        act: Effect.succeed({ result: "archived" }) as Effect.Effect<
+          unknown,
+          OrchestratorMcpFailure
+        >,
       };
       const database = NodeSqliteClient.layer({ filename: ":memory:" });
       const layer = followerLayer.pipe(
@@ -58,7 +62,13 @@ it.effect(
                   readonly request: unknown;
                 };
                 calls.push({ action, request });
-                return (action === "watch" ? answer.next : answer.roster) as never;
+                return (
+                  action === "watch"
+                    ? answer.next
+                    : action === "roster"
+                      ? answer.roster
+                      : answer.act
+                ) as never;
               },
             }),
             Layer.mock(ServerEnvironment.ServerEnvironment)({
@@ -184,6 +194,35 @@ it.effect(
           { seen: "failed:run:1", rosterOwed: true },
         );
 
+        // A stop and an archive its host didn't answer: sent until each lands, the archive
+        // stopping the seat first.
+        yield* crews.oweHost(crew.id, "sitter", {
+          stop: { commandId: "stop:sitter", byAgent: false },
+        });
+        yield* crews.oweHost(crew.id, "sitter", {
+          archive: {
+            requestKey: "archive:far",
+            archivedAt: "2026-11-29T13:00:00.000Z",
+            interruptCommandId: "interrupt:sitter",
+            archiveCommandId: "archive:sitter",
+          },
+        });
+        answer.act = Effect.fail(
+          new OrchestratorMcpFailure({ code: "peer_unreachable", message: "Asleep." }),
+        );
+        const owing = yield* member();
+        yield* Effect.flip(follower.payOwed(owing.instance, owing.member));
+        assert.isDefined((yield* member()).member.hostOwed?.stop);
+        answer.act = Effect.succeed({ result: "archived" });
+        calls.length = 0;
+        const woken = yield* member();
+        yield* follower.payOwed(woken.instance, woken.member);
+        assert.isUndefined((yield* member()).member.hostOwed);
+        assert.deepStrictEqual(
+          calls.map(({ action }) => action),
+          ["stop", "archive"],
+        );
+        assert.isTrue((calls[1]!.request as { readonly stop_first: boolean }).stop_first);
         // The seat is gone there once it was shown: its row stays, marked gone, following stops.
         answer.next = notFound;
         const last = yield* member();

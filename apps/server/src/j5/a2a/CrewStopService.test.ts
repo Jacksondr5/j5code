@@ -1,6 +1,8 @@
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
+  EnvironmentId,
+  OrchestratorMcpFailure,
   ProjectId,
   ThreadId,
   type OrchestrationV2ThreadProjection,
@@ -19,7 +21,9 @@ import {
   ProjectionStoreReadError,
   ProjectionStoreThreadNotFoundError,
 } from "../../orchestration-v2/ProjectionStore.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import {
   AgentCrewInstanceService,
@@ -356,4 +360,117 @@ it.effect("a seat the store cannot read, or a home with no thread, fails the sto
       assert.lengthOf(yield* Ref.get(interrupts), 0, ghost);
     }
   }).pipe(Effect.scoped),
+);
+
+it.effect("stops a seat on another machine there, and owes the stop while it doesn't answer", () =>
+  Effect.gen(function* () {
+    const sitterThread = ThreadId.make("thread:sitter");
+    const calls: Array<{ readonly action: string; readonly request: unknown }> = [];
+    const answer = { next: Effect.void as Effect.Effect<unknown, OrchestratorMcpFailure> };
+    const database = NodeSqliteClient.layer({ filename: ":memory:" });
+    const layer = crewStopLayer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          Layer.mock(ThreadManagementService)({ getThreadShell: () => Effect.succeed(null) }),
+          Layer.mock(A2AArchiveFacts)({}),
+          Layer.mock(PeerMcpClient.PeerMcpClient)({
+            call: (input) => {
+              const { action, request } = input.arguments as {
+                readonly action: string;
+                readonly request: unknown;
+              };
+              calls.push({ action, request });
+              return answer.next as never;
+            },
+          }),
+          Layer.mock(ServerEnvironment.ServerEnvironment)({
+            getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
+          }),
+        ),
+      ),
+      Layer.provideMerge(crewInstanceLayer.pipe(Layer.provide(database))),
+      Layer.provideMerge(ledgerLayer.pipe(Layer.provide(database))),
+      Layer.provideMerge(database),
+    );
+    yield* Effect.gen(function* () {
+      yield* runJ5A2AMigrations();
+      yield* (yield* A2ALedger).ensureProject({
+        projectId,
+        createdAt: DateTime.formatIso(createdAt),
+      });
+      const crews = yield* AgentCrewInstanceService;
+      yield* crews.record({
+        id: "crew:far",
+        projectId,
+        captainParticipantId: participantIdForThread(captainThread),
+        captainThreadId: captainThread,
+        displayName: "Far Crew",
+        brief: "Build on the Mac.",
+        createdAt: DateTime.formatIso(createdAt),
+        members: [
+          {
+            seatName: "sitter",
+            agentId: null,
+            participantId: participantIdForThread(sitterThread),
+            threadId: sitterThread,
+            reason: null,
+            host: {
+              environmentId: EnvironmentId.make("environment:mac"),
+              projectId: ProjectId.make("project:mac-app"),
+            },
+          },
+        ],
+      });
+      const stop = (callerParticipantId: ReturnType<typeof participantIdForThread> | null) =>
+        CrewStopService.pipe(
+          Effect.flatMap((service) =>
+            service.stop({
+              callerParticipantId,
+              projectId: null,
+              crewInstanceId: "crew:far",
+              commandIds: (seatName) => ({
+                interruptCommandId: CommandId.make(`stop:${seatName}`),
+              }),
+            }),
+          ),
+        );
+
+      // Answered there: the host ran the same stop, for the Captain.
+      answer.next = Effect.succeed({ result: "interrupt_requested" });
+      const answered = yield* stop(participantIdForThread(captainThread));
+      assert.equal(answered.members[0]?.result, "interrupt_requested");
+      assert.deepStrictEqual(calls, [
+        {
+          action: "stop",
+          request: {
+            thread_id: sitterThread,
+            crew_instance_id: "crew:far",
+            command_id: "stop:sitter",
+            by_agent: true,
+          },
+        },
+      ]);
+
+      // Unanswered: owed, and kept for the follower to send.
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "peer_unreachable",
+          message: "The linked environment stopped answering.",
+        }),
+      );
+      assert.equal((yield* stop(null)).members[0]?.result, "stop_owed");
+      assert.deepStrictEqual((yield* crews.read("crew:far"))!.members[0]?.hostOwed, {
+        stop: { commandId: "stop:sitter", byAgent: false },
+      });
+
+      // Not there, never shown: nothing was ever made to stop.
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: JSON.stringify({ code: "thread_not_found", message: "No seat of crew here." }),
+        }),
+      );
+      assert.equal((yield* stop(null)).members[0]?.result, "never_created");
+    }).pipe(Effect.provide(layer));
+  }),
 );

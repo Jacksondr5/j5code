@@ -22,7 +22,11 @@ import {
 } from "./AgentCrewInstanceService.ts";
 import { CrewSeatFinishNotifier } from "./CrewSeatFinishNotifier.ts";
 import {
+  actOnSeatHost,
   callCrewSeat,
+  captainOf,
+  CrewSeatArchiveResult,
+  CrewSeatStopResult,
   CREW_SEAT_WATCH_MAX_MS,
   CrewSeatWatchResult,
   CrewSeatPeerError,
@@ -82,9 +86,13 @@ export class CrewSeatFollower extends Context.Service<
       cursor: FollowCursor,
     ) => Effect.Effect<
       { readonly seen: string; readonly rosterOwed: boolean } | "gone",
-      CrewSeatPeerError,
-      PeerMcpClient.PeerMcpClient | ServerEnvironment.ServerEnvironment
+      CrewSeatPeerError
     >;
+    /** Sends what the seat is owed, settling each act that lands. For tests. */
+    readonly payOwed: (
+      instance: AgentCrewInstance,
+      member: HostedMember,
+    ) => Effect.Effect<void, CrewSeatPeerError>;
   }
 >()("t3/j5/a2a/CrewSeatFollower") {}
 
@@ -95,21 +103,6 @@ const make = Effect.gen(function* () {
   const changes = yield* ReadChanges;
   const retry = yield* CrewSeatFollowRetrySchedule;
 
-  /** Who the call is made for: the Captain's thread, at its own modes. */
-  const captainOf = Effect.fn("j5.a2a.crewSeatFollower.captainOf")(function* (
-    instance: AgentCrewInstance,
-  ) {
-    const shell = yield* threads.getThreadShell(instance.captainThreadId);
-    return {
-      threadId: instance.captainThreadId,
-      title: shell?.title ?? instance.displayName,
-      limits: {
-        runtimeMode: shell?.runtimeMode ?? "approval-required",
-        interactionMode: shell?.interactionMode ?? "default",
-      },
-    } as const;
-  });
-
   /** A step here that failed: retried like an unanswered host, never a stop to following. */
   const local = (what: string) => (cause: unknown) =>
     new CrewSeatPeerError({
@@ -118,12 +111,68 @@ const make = Effect.gen(function* () {
       refused: false,
     });
 
-  const followOnce: CrewSeatFollower["Service"]["followOnce"] = Effect.fn(
-    "j5.a2a.crewSeatFollower.followOnce",
-  )(function* (instance, member, cursor) {
+  /**
+   * Sends each stop or archive the seat is owed (Crews AC19, AC21). One that landed, or whose seat
+   * is no longer there to land on, is settled; any other answer fails the step, so following backs
+   * off and sends it again. An owed archive stops the seat's delegated tasks first.
+   */
+  const payOwed = Effect.fn("j5.a2a.crewSeatFollower.payOwed")(function* (
+    instance: AgentCrewInstance,
+    member: HostedMember,
+  ) {
+    const owed = member.hostOwed;
+    if (owed === undefined) return;
+    const settle = (kind: "stop" | "archive") =>
+      crews
+        .clearHostOwed(instance.id, member.seatName, kind)
+        .pipe(Effect.mapError(local("Settling an owed act")));
+    const gone = member.hostFollow?.goneAt != null;
+    const send = <S extends Schema.Decoder<unknown>>(
+      kind: "stop" | "archive",
+      request: object,
+      success: S,
+    ) =>
+      gone
+        ? settle(kind)
+        : actOnSeatHost({ instance, member, action: kind, request, success }).pipe(
+            Effect.provideService(ThreadManagementService, threads),
+            Effect.asVoid,
+            Effect.catchIf(
+              (error) => error.refused && error.code === "thread_not_found",
+              () => Effect.void,
+            ),
+            Effect.andThen(settle(kind)),
+          );
+    if (owed.stop !== undefined)
+      yield* send(
+        "stop",
+        { command_id: owed.stop.commandId, by_agent: owed.stop.byAgent },
+        CrewSeatStopResult,
+      );
+    if (owed.archive !== undefined)
+      yield* send(
+        "archive",
+        {
+          request_key: owed.archive.requestKey,
+          archived_at: owed.archive.archivedAt,
+          interrupt_command_id: owed.archive.interruptCommandId,
+          archive_command_id: owed.archive.archiveCommandId,
+          stop_first: true,
+        },
+        CrewSeatArchiveResult,
+      );
+  });
+
+  const followOnce = Effect.fn("j5.a2a.crewSeatFollower.followOnce")(function* (
+    instance: AgentCrewInstance,
+    member: HostedMember,
+    cursor: FollowCursor,
+  ) {
     const environment = yield* ServerEnvironment.ServerEnvironment;
     const here = yield* environment.getEnvironmentId;
-    const captain = yield* captainOf(instance).pipe(Effect.mapError(local("Reading the Captain")));
+    const captain = yield* captainOf(instance).pipe(
+      Effect.provideService(ThreadManagementService, threads),
+    );
     // Never read yet, the seat may still be on its way there (its launch not yet landed, or its
     // answer lost), so its absence is not final until the host has shown it once.
     const shown = member.hostFollow?.readAt != null;
@@ -212,14 +261,12 @@ const make = Effect.gen(function* () {
         const member = instance?.members.find(
           (candidate) => candidate.seatName === seatName && candidate.threadId === threadId,
         );
-        if (
-          instance === null ||
-          instance.archivedAt !== null ||
-          member?.host === undefined ||
-          member.hostFollow?.goneAt != null
-        )
-          return true;
-        const result = yield* followOnce(instance, { ...member, host: member.host }, cursor);
+        if (instance === null || member?.host === undefined) return true;
+        const hosted = { ...member, host: member.host };
+        // What the seat is owed goes first, so a retired Crew's seat is archived there too.
+        yield* payOwed(instance, hosted);
+        if (instance.archivedAt !== null || member.hostFollow?.goneAt != null) return true;
+        const result = yield* followOnce(instance, hosted, cursor);
         if (result === "gone") return true;
         cursor = { seen: result.seen, rosterOwed: result.rosterOwed };
         return false;
@@ -238,13 +285,13 @@ const make = Effect.gen(function* () {
       );
     });
 
-  return { followOnce, follow, following, changes };
+  return { followOnce, payOwed, follow, following, changes };
 });
 
 export const layer = Layer.effect(
   CrewSeatFollower,
   Effect.gen(function* () {
-    const { followOnce, follow, following, changes } = yield* make;
+    const { followOnce, payOwed, follow, following, changes } = yield* make;
     const crews = yield* AgentCrewInstanceService;
     // Followers live as long as this service, so shutting down stops them.
     const followers = yield* Scope.Scope;
@@ -257,13 +304,15 @@ export const layer = Layer.effect(
           Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
           Effect.provideService(ServerEnvironment.ServerEnvironment, environment.value),
         );
-      // Every live seat elsewhere not yet followed; a new one appears with a `crew` change.
+      // Every seat elsewhere not yet followed that is live or owed an act; a new one, or a new
+      // debt, appears with a `crew` change.
       const scan = Effect.gen(function* () {
-        for (const instance of yield* crews.listLive())
+        for (const instance of yield* crews.listFollowed())
           for (const member of instance.members)
             if (
               member.host !== undefined &&
-              member.hostFollow?.goneAt == null &&
+              ((instance.archivedAt === null && member.hostFollow?.goneAt == null) ||
+                member.hostOwed !== undefined) &&
               !following.has(member.threadId)
             ) {
               following.add(member.threadId);
@@ -280,6 +329,33 @@ export const layer = Layer.effect(
         ),
       );
     }
-    return CrewSeatFollower.of({ followOnce });
+    // The test doors reach linked machines as following does; without them, unanswered.
+    const reach = <A>(
+      effect: Effect.Effect<
+        A,
+        CrewSeatPeerError,
+        PeerMcpClient.PeerMcpClient | ServerEnvironment.ServerEnvironment
+      >,
+    ) =>
+      Option.isSome(peerClient) && Option.isSome(environment)
+        ? effect.pipe(
+            Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
+            Effect.provideService(ServerEnvironment.ServerEnvironment, environment.value),
+          )
+        : Effect.fail(
+            new CrewSeatPeerError({
+              code: "peer_unreachable",
+              detail: "This server can't reach linked machines.",
+              refused: false,
+            }),
+          );
+    return CrewSeatFollower.of({
+      followOnce: Effect.fn("CrewSeatFollower.followOnce")(function* (instance, member, cursor) {
+        return yield* reach(followOnce(instance, member, cursor));
+      }),
+      payOwed: Effect.fn("CrewSeatFollower.payOwed")(function* (instance, member) {
+        return yield* reach(payOwed(instance, member));
+      }),
+    });
   }),
 );
