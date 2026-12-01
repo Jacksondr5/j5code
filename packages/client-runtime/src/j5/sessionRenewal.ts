@@ -4,7 +4,6 @@ import {
   SessionRenewal,
   SuspensionAnswerJson,
 } from "@t3tools/contracts/j5";
-import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
@@ -15,9 +14,11 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import { BearerConnectionCredential, type ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { ConnectionCredentialStore } from "../connection/credentialStore.ts";
+import type { BearerConnectionTarget, PreparedHttpAuthorization } from "../connection/model.ts";
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { credentialConnectionId, routeHttpBaseUrl, usableRoutes } from "../connection/routes.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
+import { executeJ5Request } from "./http.ts";
 
 /**
  * Renews a saved bearer token's session that J5 ended for a change of its person's level (People
@@ -74,32 +75,51 @@ const SUSPENSION_TIMEOUT = "10 seconds";
 const DESCRIPTOR_TIMEOUT_MS = 5_000;
 
 /**
- * One bearer route's answer, with the token stored for it; `null` when it can't answer. The token
- * leaves only once the address answers as this environment, as a connection checks first: a
- * saved LAN address can belong to another machine on another network.
+ * One direct route's answer, with the credential stored for it, a bearer token or a key-bound
+ * (DPoP) one as a paired phone holds; `null` when it can't answer. The credential leaves only
+ * once the address answers as this environment, as a connection checks first: a saved LAN address
+ * can belong to another machine on another network.
  */
-const suspensionAt = Effect.fn("j5.sessionRenewal.suspensionAt")(function* (bearer: {
-  readonly environmentId: EnvironmentId;
+const suspensionAt = Effect.fn("j5.sessionRenewal.suspensionAt")(function* (input: {
+  readonly target: BearerConnectionTarget;
   readonly connectionId: string;
   readonly httpBaseUrl: string;
 }) {
   const descriptor = yield* fetchRemoteEnvironmentDescriptor({
-    httpBaseUrl: bearer.httpBaseUrl,
+    httpBaseUrl: input.httpBaseUrl,
     timeoutMs: DESCRIPTOR_TIMEOUT_MS,
   });
-  if (descriptor.environmentId !== bearer.environmentId) return null;
+  if (descriptor.environmentId !== input.target.environmentId) return null;
   const credentials = yield* ConnectionCredentialStore;
-  const stored = Option.getOrNull(yield* credentials.get(bearer.connectionId));
-  if (stored?._tag !== "BearerConnectionCredential") return null;
-  const client = yield* HttpClient.HttpClient;
-  const response = yield* client.execute(
-    HttpClientRequest.get(new URL(J5_IDENTITY_SUSPENSION_PATH, bearer.httpBaseUrl).toString()).pipe(
-      HttpClientRequest.bearerToken(stored.token),
-    ),
+  const stored = Option.getOrNull(yield* credentials.get(input.connectionId));
+  const httpAuthorization: PreparedHttpAuthorization | null =
+    stored?._tag === "BearerConnectionCredential"
+      ? { _tag: "Bearer", token: stored.token }
+      : stored?._tag === "DpopConnectionCredential"
+        ? {
+            _tag: "Dpop",
+            accessToken: stored.accessToken,
+            expiresAtEpochMs: stored.expiresAtEpochMs,
+            directConnection: { connectionId: input.connectionId, httpBaseUrl: input.httpBaseUrl },
+          }
+        : null;
+  if (httpAuthorization === null) return null;
+  // The connection's own HTTP path signs a DPoP request and renews its token as the socket does.
+  const response = yield* executeJ5Request(
+    {
+      environmentId: input.target.environmentId,
+      label: input.target.label,
+      httpBaseUrl: input.httpBaseUrl,
+      socketUrl: input.httpBaseUrl,
+      httpAuthorization,
+      target: input.target,
+      descriptor,
+    },
+    HttpClientRequest.get(J5_IDENTITY_SUSPENSION_PATH),
+    DESCRIPTOR_TIMEOUT_MS,
   );
-  if (response.status !== 200) return null;
   const answer = yield* decodeSuspension(response);
-  return { suspended: answer.suspended, httpBaseUrl: bearer.httpBaseUrl };
+  return { suspended: answer.suspended, httpBaseUrl: input.httpBaseUrl };
 });
 
 /**
@@ -114,8 +134,10 @@ export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspens
   for (const route of usableRoutes(entry)) {
     const bearer = bearerOf(route);
     if (bearer === null || bearer.httpBaseUrl === null) continue;
+    if (route.target._tag !== "BearerConnectionTarget") continue;
+    if (route.target.environmentId !== entry.target.environmentId) continue;
     const answer = yield* suspensionAt({
-      environmentId: entry.target.environmentId,
+      target: route.target,
       connectionId: bearer.connectionId,
       httpBaseUrl: bearer.httpBaseUrl,
     }).pipe(
