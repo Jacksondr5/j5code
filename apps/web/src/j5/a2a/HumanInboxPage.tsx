@@ -7,6 +7,7 @@ import {
 } from "@t3tools/contracts";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import { MessageCopyButton } from "../../components/chat/MessageCopyButton";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useEnvironmentProviders } from "../../state/environments";
 import { formatChatTimestampTooltip } from "../../timestampFormat";
@@ -88,6 +89,8 @@ import {
   useNativeQuestionInbox,
 } from "../crew/crewRuntimeRequestsClient";
 import { NativeQuestionInboxSection } from "./NativeQuestionInboxSection";
+import { InboxAccessRequests } from "../sharing/IdentitySections";
+import { ownedAccessRequestsAtom, refreshOwnedIdentities } from "../sharing/identityManage";
 import {
   CrewWorktreeCleanupSection,
   DecidedCleanupRow,
@@ -675,6 +678,7 @@ async function refreshHumanInboxes(environmentId?: EnvironmentId, force = false)
     refreshWorktreeCleanups(environmentId),
     refreshJ5Sources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom, options),
   ]);
+  refreshOwnedIdentities(environmentId);
   const failed = results.flat().find((result) => result._tag === "Failure");
   if (failed?._tag === "Failure") throw Cause.squash(failed.cause);
 }
@@ -759,6 +763,8 @@ export function HumanInboxPage() {
   const runtimeSources = useAtomValue(crewRuntimeRequestSourcesAtom);
   const nativeQuestions = useNativeQuestionInbox();
   const cleanups = useWorktreeCleanupInbox();
+  const accessRequests = useAtomValue(ownedAccessRequestsAtom);
+  const nowMinute = useNowMinute();
   const suspensions = useSuspensionInbox();
   const previousOpenItems = useRef(new Map<EnvironmentId, ReadonlySet<string>>());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an answered item leaving the open list rereads the answered list; it reacts to data arriving, not to a handler here.
@@ -889,6 +895,10 @@ export function HumanInboxPage() {
                             complete,
                             agentRequests: runtimeRequests.length + nativeQuestions.length,
                             worktreeCleanups: cleanups.openCount,
+                            waitingToBeLetIn: accessRequests.reduce(
+                              (sum, entry) => sum + entry.requests.length,
+                              0,
+                            ),
                             suspendedPeople: suspensions.people,
                           },
                           messages,
@@ -929,6 +939,7 @@ export function HumanInboxPage() {
               !loading &&
               shownItems.length === 0 &&
               cleanups.inPlace.length === 0 &&
+              accessRequests.length === 0 &&
               suspensions.items.length === 0 &&
               !suspensions.incomplete &&
               runtimeRequests.length === 0 &&
@@ -965,6 +976,7 @@ export function HumanInboxPage() {
                 </ol>
               )}
 
+              <InboxAccessRequests waiting={accessRequests} nowMs={Date.parse(nowMinute)} />
               <SuspendedPeopleSection items={suspensions.items} />
 
               <CrewWorktreeCleanupSection

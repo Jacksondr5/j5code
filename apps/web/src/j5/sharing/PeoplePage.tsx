@@ -88,6 +88,15 @@ import {
   widenTargets,
 } from "./people.logic";
 import { IconAction } from "./IconAction";
+import {
+  AddSignIn,
+  connectHost,
+  PersonSignInBlock,
+  SignInSection,
+  signInSummaryLabel,
+  WaitingSection,
+} from "./IdentitySections";
+import { identityQuery, ownSignInQuery } from "./identityManage";
 import { AccessRowLine, LinkLine, WritingWarning } from "./ShareDialog";
 import { useAccessRows } from "./scopeAccess";
 import { openSharingDialog } from "./sharingDialogs";
@@ -253,9 +262,15 @@ function OwnedServerPeople({
   const everyone = (people.data?.people ?? []).toSorted(byStanding);
   const shown = filterPeople(everyone, query, messages);
   const inForce = (links.data?.links ?? []).filter((link) => linkInForce(link, nowMs));
+  // One door for each server state (admin design): links until it joins a J5 Connect, then
+  // invitations, and each person's sign-in.
+  const identity = useEnvironmentQuery(identityQuery(environmentId));
+  const connect = identity.data?.connect ?? null;
+  const host = connect === null ? null : connectHost(connect.issuer);
 
   return (
     <SettingsPageContainer width="wide">
+      <WaitingSection environmentId={environmentId} nowMs={nowMs} />
       <SettingsSection
         title={gt("People", { $context: "title of the People settings page" })}
         titleAction={
@@ -337,20 +352,30 @@ function OwnedServerPeople({
               person={person}
               canManage={canManage}
               nowMs={nowMs}
+              connect={connect}
             />
           ))
         )}
       </SettingsSection>
 
       <SettingsSection
-        title={gt("Links", { $context: "section listing share links" })}
+        title={
+          host === null
+            ? gt("Links", { $context: "section listing share links" })
+            : gt("Invitations", { $context: "section listing invitations not used yet" })
+        }
         titleAction={
           links.data === null ? null : (
             <span className="text-xs text-muted-foreground">
-              {gt("{count} in force", {
-                $context: "how many share links still work",
-                count: inForce.length,
-              })}
+              {host === null
+                ? gt("{count} in force", {
+                    $context: "how many share links still work",
+                    count: inForce.length,
+                  })
+                : gt("{count} waiting to be used", {
+                    $context: "how many invitations are not used yet",
+                    count: inForce.length,
+                  })}
             </span>
           )
         }
@@ -359,7 +384,11 @@ function OwnedServerPeople({
           <p className={ROW_NOTE_CLASSNAME}>{links.error ?? gt("Reading links…")}</p>
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            <T>No links in force. Share the server, a project or a thread to make one.</T>
+            {host === null ? (
+              <T>No links in force. Share the server, a project or a thread to make one.</T>
+            ) : (
+              <T>No invitations waiting to be used.</T>
+            )}
           </p>
         ) : (
           <div className="py-1">
@@ -371,12 +400,16 @@ function OwnedServerPeople({
                 canManage={canManage}
                 nowMs={nowMs}
                 indent={false}
-                label={<LinkOpens environmentId={environmentId} link={link} />}
+                label={
+                  <LinkOpens environmentId={environmentId} link={link} marked={host !== null} />
+                }
               />
             ))}
           </div>
         )}
       </SettingsSection>
+
+      <SignInSection environmentId={environmentId} people={everyone} />
     </SettingsPageContainer>
   );
 }
@@ -393,9 +426,12 @@ const byStanding = (left: PeopleEntry, right: PeopleEntry) =>
 function LinkOpens({
   environmentId,
   link,
+  marked,
 }: {
   readonly environmentId: EnvironmentId;
   readonly link: PeopleLink;
+  /** Under Invitations, a link made before the server joined says it is one. */
+  readonly marked: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -403,6 +439,13 @@ function LinkOpens({
   const title = place === null ? null : heldPlaceLabel(place, messages);
   return (
     <>
+      {marked ? (
+        <>
+          <Badge variant="outline" size="sm">
+            <T context="badge, marks an old link listed among invitations">link</T>
+          </Badge>{" "}
+        </>
+      ) : null}
       {link.use === "one" ? (
         <>{link.personName ?? gt("One person", { $context: "who a link is for" })} · </>
       ) : null}
@@ -437,10 +480,13 @@ function Summary({
   environmentId,
   levels,
   devices,
+  signIn = null,
 }: {
   readonly environmentId: EnvironmentId;
   readonly levels: ReadonlyArray<HeldPersonLevel>;
   readonly devices: number | null;
+  /** On a server joined to a J5 Connect, who they sign in as (admin design, section 4). */
+  readonly signIn?: string | null;
 }) {
   const messages = useMessages();
   const parts = summaryParts(levels);
@@ -457,6 +503,7 @@ function Summary({
         <SummaryItem key={index} environmentId={environmentId} part={part} first={index === 0} />
       ))}
       {devices === null ? null : <span>· {devicesLabel(devices, messages)}</span>}
+      {signIn === null ? null : <span>· {signIn}</span>}
     </p>
   );
 }
@@ -502,15 +549,20 @@ function PersonRow({
   person,
   canManage,
   nowMs,
+  connect,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly canManage: boolean;
   readonly nowMs: number;
+  /** The J5 Connect the server joined; `null` for none, when rows say nothing about sign-in. */
+  readonly connect: { readonly issuer: string } | null;
 }) {
+  const host = connect === null ? null : connectHost(connect.issuer);
   const gt = useGT();
   const messages = useMessages();
   const [expanded, setExpanded] = useState(false);
+  const suspended = person.signIn?.suspendedAt != null;
   const change = changeRunner(environmentId);
   const removePerson = useAtomCommand(sharingManage.removePerson, { reportFailure: false });
   const setLevel = useAtomCommand(sharingManage.setLevel, { reportFailure: false });
@@ -572,10 +624,17 @@ function PersonRow({
         >
           {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
         </Button>
-        <PersonAvatar name={person.name} size="md" />
+        <span className={suspended ? "opacity-50" : undefined}>
+          <PersonAvatar name={person.name} size="md" />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <h3 className="truncate text-sm font-medium text-foreground">{name}</h3>
+            {suspended ? (
+              <Badge variant="destructive" size="sm">
+                <T context="badge, a person whose account couldn't be confirmed">suspended</T>
+              </Badge>
+            ) : null}
             {person.you ? (
               <Badge variant="outline" size="sm">
                 <T context="badge, marks the signed-in person">you</T>
@@ -591,6 +650,7 @@ function PersonRow({
             environmentId={environmentId}
             levels={person.levels}
             devices={person.devices.length}
+            signIn={host === null ? null : signInSummaryLabel(person.signIn, messages)}
           />
         </div>
         <Menu>
@@ -680,6 +740,17 @@ function PersonRow({
               ))}
             </div>
           ) : null}
+          {host === null || connect === null ? null : (
+            <PersonSignInBlock
+              environmentId={environmentId}
+              person={person}
+              host={host}
+              issuer={connect.issuer}
+              nowMs={nowMs}
+              canManage={canManage}
+              onRemovePerson={person.firstOwner ? null : () => void remove()}
+            />
+          )}
           <div>
             <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
               <T>Devices</T>
@@ -871,6 +942,11 @@ function DeviceLine({
         dotClassName={device.connected ? "bg-success" : "bg-muted-foreground/30"}
       />
       <span className="min-w-0 truncate text-foreground">{deviceLabel(device, messages)}</span>
+      {device.signedIn ? (
+        <Badge variant="outline" size="sm">
+          <T context="badge, a device that got in by signing in through J5 Connect">signed in</T>
+        </Badge>
+      ) : null}
       {ceiling === null ? null : (
         <Tooltip>
           <TooltipTrigger
@@ -924,6 +1000,10 @@ function OwnRow({
   readonly firstOwner: boolean;
 }) {
   const gt = useGT();
+  const messages = useMessages();
+  // On a server joined to a J5 Connect, who they sign in as, and Add sign-in (J5 Connect AC50).
+  const own = useEnvironmentQuery(ownSignInQuery(environmentId)).data ?? null;
+  const host = own?.connect?.host ?? null;
   return (
     <div className={ITEM_ROW_CLASSNAME}>
       <div className="flex items-center gap-2.5">
@@ -937,7 +1017,18 @@ function OwnRow({
               <T context="badge, marks the signed-in person">you</T>
             </Badge>
           </div>
-          <Summary environmentId={environmentId} levels={levels} devices={null} />
+          <Summary
+            environmentId={environmentId}
+            levels={levels}
+            devices={null}
+            signIn={
+              host === null || own === null
+                ? null
+                : own.account === null
+                  ? signInSummaryLabel(null, messages)
+                  : signInSummaryLabel(own.account, messages)
+            }
+          />
         </div>
         <IconAction
           label={gt("Rename yourself")}
@@ -962,6 +1053,15 @@ function OwnRow({
               held={held}
             />
           ))}
+        </div>
+      ) : null}
+      {own?.connect != null && own.account === null ? (
+        <div className="mt-3 ml-9.5">
+          <AddSignIn
+            environmentId={environmentId}
+            host={own.connect.host}
+            issuer={own.connect.issuer}
+          />
         </div>
       ) : null}
     </div>

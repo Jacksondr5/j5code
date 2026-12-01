@@ -247,5 +247,14 @@ describe("inboxSummary", () => {
     expect(
       inboxSummary({ questions: 0, complete: true, agentRequests: 1, worktreeCleanups: 2 }),
     ).toBe("0 questions open · 1 agent request · 2 worktree cleanups");
+    expect(
+      inboxSummary({
+        questions: 1,
+        complete: true,
+        agentRequests: 0,
+        worktreeCleanups: 0,
+        waitingToBeLetIn: 1,
+      }),
+    ).toBe("1 question open · 1 person waiting to be let in");
   });
 });

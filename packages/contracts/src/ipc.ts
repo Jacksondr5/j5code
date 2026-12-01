@@ -1193,6 +1193,8 @@ export interface DesktopBridge {
   setFindBar: (
     area: { x: number; y: number; width: number; height: number } | null,
   ) => Promise<void>;
+  /** Whether this machine's policy lets the app sign in through the J5 Connect at `issuer`. */
+  j5ConnectAllowed: (issuer: string) => Promise<boolean>;
   onMenuAction: (listener: (action: string) => void) => () => void;
   onSnapShotEvent: (listener: (event: DesktopSnapShotEvent) => void) => () => void;
   onQuitShortcut: (listener: (event: QuitShortcutHintEvent) => void) => () => void;

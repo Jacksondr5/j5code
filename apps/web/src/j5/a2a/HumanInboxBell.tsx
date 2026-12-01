@@ -14,6 +14,7 @@ import {
   inboxCountSourcesAtom,
   refreshJ5Sources,
 } from "../state";
+import { ownedAccessRequestsAtom } from "../sharing/identityManage";
 import { useSuspensionInbox } from "../sharing/SuspendedPeopleSection";
 import { createVisibleRefreshHook } from "../useVisibleRefresh";
 
@@ -30,12 +31,17 @@ export function HumanInboxBell({ onBackdrop }: { readonly onBackdrop: boolean })
     mergeOpenInboxCounts(useAtomValue(inboxCountSourcesAtom)),
     useAtomValue(crewRuntimeRequestSourcesAtom),
   );
-  // One item for each server with anyone suspended, counted here so the mobile app doesn't
-  // (Inbox AC29), and read again when people change.
+  // Counted here so the mobile app doesn't (Inbox AC27, AC29), and read again when people change:
+  // each account waiting to be let in to a server this person owns, and one item for each server
+  // with anyone suspended.
+  const waiting = useAtomValue(ownedAccessRequestsAtom).reduce(
+    (sum, entry) => sum + entry.requests.length,
+    0,
+  );
   const suspensions = useSuspensionInbox();
-  const suspended = suspensions.items.length;
+  const added = waiting + suspensions.items.length;
   const bell = {
-    count: suspended === 0 ? asks.count : (asks.count ?? 0) + suspended,
+    count: added === 0 ? asks.count : (asks.count ?? 0) + added,
     incomplete: asks.incomplete || suspensions.incomplete,
   };
   useCountRefresh();

@@ -1,0 +1,444 @@
+import { useNavigate } from "@tanstack/react-router";
+import {
+  J5_IDENTITY_DESCRIBE_PATH,
+  J5_IDENTITY_REQUEST_PATH,
+  type J5AppLinkScheme,
+  type SignInOutcome,
+  type SignInRequestStatus,
+} from "@t3tools/contracts/j5";
+import * as DateTime from "effect/DateTime";
+import { useGT } from "gt-react";
+import { LogInIcon } from "lucide-react";
+import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
+
+import {
+  PairingPendingSurface,
+  PairingRouteSurface,
+} from "../../components/auth/PairingRouteSurface";
+import { Button } from "../../components/ui/button";
+import { StandalonePage, StandalonePageHeader } from "../../components/ui/standalone-page";
+import { toastManager } from "../../components/ui/toast";
+import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
+import { DESCRIBE_TIMEOUT_MS } from "./joinPage.logic";
+import {
+  addSignInResultOf,
+  joinResultOf,
+  appSignInRetryOf,
+  requestStatusOf,
+  requestTicketOf,
+  signInAppOf,
+  signInDescription,
+  signInOutcomeOf,
+  signInUrl,
+} from "./signIn.logic";
+
+interface Description {
+  readonly host: string | null;
+  readonly serverLabel: string;
+}
+
+async function describeSignIn(): Promise<Description | null> {
+  try {
+    const response = await fetch(resolvePrimaryEnvironmentHttpUrl(J5_IDENTITY_DESCRIBE_PATH), {
+      signal: AbortSignal.timeout(DESCRIBE_TIMEOUT_MS),
+      credentials: "include",
+    });
+    return response.ok ? signInDescription(await response.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The server's label and J5 Connect host; `undefined` until the server answers. */
+function useDescription() {
+  const [description, setDescription] = useState<Description | null | undefined>(undefined);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server once whether it offers sign-in.
+  useEffect(() => {
+    let cancelled = false;
+    void describeSignIn().then((answer) => {
+      if (!cancelled) setDescription(answer);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return description;
+}
+
+/**
+ * Where the request this page holds a ticket for stands, read again each time the server lets go
+ * of a waiting read, until an Owner decides (J5 Connect AC18). `null` until the first answer, and
+ * if the server can't be reached; the page then says what it said last.
+ */
+function useRequestStatus(ticket: string | null): SignInRequestStatus | null {
+  const [status, setStatus] = useState<SignInRequestStatus | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds a read open on the server, which answers when an Owner decides.
+  useEffect(() => {
+    if (ticket === null) return;
+    const stop = new AbortController();
+    void (async () => {
+      let wait = false;
+      while (!stop.signal.aborted) {
+        let answer: SignInRequestStatus | null = null;
+        try {
+          const response = await fetch(resolvePrimaryEnvironmentHttpUrl(J5_IDENTITY_REQUEST_PATH), {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ ticket, wait }),
+            signal: stop.signal,
+          });
+          answer = response.ok ? requestStatusOf(await response.json()) : null;
+        } catch {
+          answer = null;
+        }
+        if (answer === null || stop.signal.aborted) return;
+        setStatus(answer);
+        if (answer.kind !== "waiting") return;
+        wait = true;
+      }
+    })();
+    return () => stop.abort();
+  }, [ticket]);
+  return status;
+}
+
+const dayOf = (at: DateTime.Utc) =>
+  new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" }).format(
+    DateTime.toDateUtc(at),
+  );
+
+/** A quiet way to the token form, never a second main button. */
+function TokenLink({ onClick }: { readonly onClick: () => void }) {
+  const gt = useGT();
+  return (
+    <Button size="sm" variant="link" onClick={onClick}>
+      {gt("Use a pairing token")}
+    </Button>
+  );
+}
+
+function SignInButton({
+  host,
+  app,
+  label,
+}: {
+  readonly host: string;
+  readonly app: J5AppLinkScheme | null;
+  readonly label: "first" | "again" | "ask-again";
+}) {
+  const gt = useGT();
+  return (
+    <Button size="sm" render={<a href={signInUrl(resolvePrimaryEnvironmentHttpUrl("/"), app)} />}>
+      <LogInIcon />
+      {label === "first"
+        ? gt("Sign in with {host}", { host })
+        : label === "again"
+          ? gt("Sign in again", { $context: "button, starts a sign-in again" })
+          : gt("Ask again", { $context: "button, asks the server's owners again" })}
+    </Button>
+  );
+}
+
+function Page({
+  server,
+  title,
+  children,
+  actions,
+}: {
+  readonly server: string;
+  readonly title: string;
+  readonly children: ReactNode;
+  readonly actions?: ReactNode;
+}) {
+  return (
+    <StandalonePage>
+      <StandalonePageHeader context={server} title={title} description={children} />
+      {actions === undefined ? null : (
+        <div className="mt-6 flex flex-wrap items-center gap-2">{actions}</div>
+      )}
+    </StandalonePage>
+  );
+}
+
+/**
+ * The pairing page's sign-in (admin design, section 8): before signing in, and after one that
+ * didn't pair, whether the request waits, was declined or ran out, or the sign-in failed. A
+ * sign-in an app started goes back to the app; the token form is only ever a quiet link.
+ */
+function SignInCard({
+  description,
+  onToken,
+}: {
+  readonly description: Description & { readonly host: string };
+  readonly onToken: (() => void) | null;
+}) {
+  const gt = useGT();
+  const [page] = useState(() => {
+    const href = window.location.href;
+    return {
+      outcome: signInOutcomeOf(href),
+      ticket: requestTicketOf(href),
+      app: signInAppOf(href),
+    };
+  });
+  const status = useRequestStatus(page.outcome === "failed" ? null : page.ticket);
+  const { host, serverLabel: server } = description;
+  const { app } = page;
+  const token = onToken === null ? null : <TokenLink onClick={onToken} />;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an Owner let this account in: the page opens the server, or goes back to the app (AC18).
+  useEffect(() => {
+    if (status?.kind !== "let-in") return;
+    window.location.replace(
+      status.appLink ?? `/pair#token=${encodeURIComponent(status.credential)}`,
+    );
+  }, [status]);
+
+  const shown: SignInOutcome | "before" =
+    status === null
+      ? page.ticket === null && page.outcome !== "failed"
+        ? "before"
+        : (page.outcome ?? "before")
+      : status.kind === "ended"
+        ? "before"
+        : status.kind === "let-in"
+          ? "waiting"
+          : status.kind;
+  const email = status !== null && "email" in status ? status.email : null;
+
+  if (shown === "waiting") {
+    return (
+      <Page
+        server={server}
+        title={gt("Waiting for an owner of {server} to let you in", { server })}
+        {...(app === null && token !== null ? { actions: token } : {})}
+      >
+        <span className="flex flex-col gap-2">
+          <span>
+            {email === null
+              ? gt("{server}'s owners have been asked.", { server })
+              : gt("You're signed in as {email}. {server}'s owners have been asked.", {
+                  email,
+                  server,
+                })}
+          </span>
+          <span>
+            {app === null
+              ? gt(
+                  "This page opens {server} as soon as one of them lets you in. If you close it, sign in again later.",
+                  { server },
+                )
+              : gt(
+                  "This page sends you back to the J5 Code app as soon as one of them lets you in. If you close it, sign in again from the app.",
+                )}
+          </span>
+          {app === null ? (
+            <span>
+              {gt(
+                "Already on {server}? Add a sign-in from a device you already use, in Settings › People.",
+                { server },
+              )}
+            </span>
+          ) : null}
+        </span>
+      </Page>
+    );
+  }
+  if (shown === "declined") {
+    const askAgainAt = status?.kind === "declined" ? status.askAgainAt : null;
+    return (
+      <Page
+        server={server}
+        title={gt("An owner of {server} declined your request", { server })}
+        {...(token === null ? {} : { actions: token })}
+      >
+        <span className="flex flex-col gap-2">
+          <span>
+            {email === null
+              ? gt("If that's a mistake, talk to an owner. They can send you an invitation.")
+              : gt(
+                  "You asked to join as {email}. If that's a mistake, talk to an owner. They can send you an invitation.",
+                  { email },
+                )}
+          </span>
+          {askAgainAt === null ? null : (
+            <span>
+              {gt("This account can ask again after {date}.", { date: dayOf(askAgainAt) })}
+            </span>
+          )}
+        </span>
+      </Page>
+    );
+  }
+  if (shown === "ran-out") {
+    const requestedAt = status?.kind === "ran-out" ? status.requestedAt : null;
+    return (
+      <Page
+        server={server}
+        title={gt("Nobody answered your request to join {server}", { server })}
+        actions={
+          <>
+            <SignInButton host={host} app={app} label="ask-again" />
+            {token}
+          </>
+        }
+      >
+        {email === null || requestedAt === null
+          ? gt("A request ends after 7 days. Ask again, and tell an owner you're waiting.")
+          : gt(
+              "You asked as {email} on {date}, and a request ends after 7 days. Ask again, and tell an owner you're waiting.",
+              { email, date: dayOf(requestedAt) },
+            )}
+      </Page>
+    );
+  }
+  if (shown === "failed") {
+    return (
+      <Page
+        server={server}
+        title={gt("Sign-in didn't finish")}
+        actions={
+          <>
+            <SignInButton host={host} app={app} label="again" />
+            {token}
+          </>
+        }
+      >
+        {gt("Something went wrong between {server} and {host}. Try again.", { server, host })}
+      </Page>
+    );
+  }
+  return (
+    <Page
+      server={server}
+      title={gt("Sign in to {server}", { server })}
+      actions={
+        <>
+          <SignInButton host={host} app={app} label="first" />
+          {token}
+        </>
+      }
+    >
+      {gt(
+        "Sign in with your account at {host}. If {server} doesn't know you yet, its owners are asked to let you in.",
+        { host, server },
+      )}
+    </Page>
+  );
+}
+
+/**
+ * The pairing page with no link in it, on a server joined to a J5 Connect: sign in, or pair with a
+ * token as before. A server joined to none gets upstream's page alone.
+ */
+export function SignInPairing(props: ComponentProps<typeof PairingRouteSurface>) {
+  const gt = useGT();
+  const description = useDescription();
+  const [withToken, setWithToken] = useState(false);
+
+  if (description === undefined) return <PairingPendingSurface />;
+  if (description === null || description.host === null) return <PairingRouteSurface {...props} />;
+  const host = description.host;
+  if (withToken) {
+    // Upstream's card scrolls in its own space, with the way back to sign-in below it.
+    return (
+      <div className="flex h-full flex-col bg-background">
+        <div className="min-h-0 flex-1">
+          <PairingRouteSurface {...props} />
+        </div>
+        <div className="flex justify-center px-4 pb-6">
+          <Button size="sm" variant="link" onClick={() => setWithToken(false)}>
+            {gt("Sign in with {host} instead", { host })}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  return <SignInCard description={{ ...description, host }} onToken={() => setWithToken(true)} />;
+}
+
+/**
+ * Whether `/pair` carries a sign-in's result to show even to a browser paired here: an app's
+ * sign-in that came back without pairing, adding a sign-in to yourself, or joining.
+ */
+export const isSignInResult = (href: string) =>
+  appSignInRetryOf(href) !== null ||
+  addSignInResultOf(href) !== null ||
+  joinResultOf(href) !== null;
+
+/**
+ * A sign-in's result. Adding a sign-in or joining goes on to People in a browser paired here, and
+ * in the system browser the desktop app opened, says how it went and to close the tab, while the
+ * app's People page updates itself. An app's sign-in that didn't pair shows its page, whose next
+ * try goes back to the app.
+ */
+export function SignInResult({ paired }: { readonly paired: boolean }) {
+  const gt = useGT();
+  const description = useDescription();
+  const [result] = useState(() => {
+    const href = window.location.href;
+    return { added: addSignInResultOf(href), joined: joinResultOf(href) };
+  });
+  if (description === undefined) return <PairingPendingSurface />;
+  const server = description?.serverLabel ?? "";
+  const host = description?.host ?? null;
+  const told =
+    result.added !== null
+      ? {
+          ok: result.added.outcome === "added",
+          title:
+            result.added.outcome === "added"
+              ? gt("Sign-in added")
+              : result.added.outcome === "taken"
+                ? result.added.personName === null
+                  ? gt("That account is already someone else's sign-in.")
+                  : gt("That account is already {name}'s sign-in.", {
+                      name: result.added.personName,
+                    })
+                : gt("Sign-in didn't finish"),
+        }
+      : result.joined !== null
+        ? {
+            ok: result.joined === "joined",
+            title:
+              result.joined === "joined"
+                ? host === null
+                  ? gt("Joined", { $context: "a server joined a J5 Connect" })
+                  : gt("People can now sign in to {server} with {host}.", { server, host })
+                : result.joined === "refused"
+                  ? gt("Joining didn't work")
+                  : gt("Joining didn't finish"),
+            // People says why a join was refused, under the field.
+            quiet: result.joined === "refused",
+          }
+        : null;
+  if (told !== null) {
+    return paired ? (
+      <OnToPeople ok={told.ok} title={told.title} quiet={"quiet" in told && told.quiet} />
+    ) : (
+      <StandalonePage>
+        <StandalonePageHeader title={told.title} description={gt("You can close this tab.")} />
+      </StandalonePage>
+    );
+  }
+  if (description === null || host === null) return <PairingPendingSurface />;
+  return <SignInCard description={{ ...description, host }} onToken={null} />;
+}
+
+function OnToPeople({
+  ok,
+  title,
+  quiet,
+}: {
+  readonly ok: boolean;
+  readonly title: string;
+  readonly quiet: boolean;
+}) {
+  const navigate = useNavigate();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the sign-in came back to this paired browser; it goes on to People once, saying how it went.
+  useEffect(() => {
+    if (!quiet) toastManager.add({ type: ok ? "success" : "error", title });
+    void navigate({ to: "/settings/people", replace: true });
+  }, [navigate, ok, quiet, title]);
+  return <PairingPendingSurface />;
+}
