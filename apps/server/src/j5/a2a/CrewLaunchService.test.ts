@@ -3903,7 +3903,12 @@ it.effect("a seat added on another machine is reserved here and made there", () 
         }),
       );
       const refused = yield* add("add-refused", "second").pipe(Effect.flip);
-      assert.include(refused.message, 'On "Mac": Not on the list there.');
+      assert.include(refused.message, 'is unavailable: On "Mac": Not on the list there. Nothing');
+      // Its own next step, not the one for choosing another persona.
+      assert.equal(
+        refused._tag === "CrewLaunchSeatUnavailableError" ? refused.nextStep : undefined,
+        'Retry j5_request_crew_member once that is resolved on "Mac", or seat the member on this machine.',
+      );
       assert.isUndefined(
         (yield* crews.read(instance.id))!.members.find((member) => member.seatName === "second"),
       );
@@ -3912,6 +3917,10 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       answer.linked = false;
       const messagesOnly = yield* add("add-messages-only", "messages").pipe(Effect.flip);
       assert.include(messagesOnly.message, '"Mac" is linked for messages only from this machine');
+      assert.equal(
+        messagesOnly._tag === "CrewLaunchSeatUnavailableError" ? messagesOnly.nextStep : undefined,
+        "Set this direction to Full access on the pair's row, or seat the member on this machine.",
+      );
       answer.linked = true;
 
       // Unanswered: the seat may exist there, so it stays for its follower to settle.

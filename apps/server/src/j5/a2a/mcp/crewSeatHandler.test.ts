@@ -15,7 +15,8 @@ import { LinkSessionService } from "../LinkSessionService.ts";
 import { runJ5A2AMigrations } from "../Migrations.ts";
 import { LedgerProjectId } from "../contracts.ts";
 import { findPeerRoute } from "../peerCounterparty.ts";
-import { crewSeatActions } from "./crewSeatHandler.ts";
+import { CrewLaunchSeatUnavailableError } from "../CrewLaunchService.ts";
+import { crewSeatActions, launchRefusal } from "./crewSeatHandler.ts";
 
 const database = NodeSqliteClient.layer({ filename: ":memory:" });
 const seatThread = ThreadId.make("thread:hosted");
@@ -116,3 +117,28 @@ it.effect("a seat here answers only to the server its Captain's link session nam
     assert.isNull(yield* findPeerRoute(sql, outsider));
   }).pipe(Effect.provide(layer)),
 );
+
+it("tells the Captain's server only why a seat here was refused, once", () => {
+  const detail =
+    "It would run with full-access, broader than the link from the Captain's machine allows here (approval-required).";
+  const refused = new CrewLaunchSeatUnavailableError({
+    seatName: "sitter",
+    agentId: "builder",
+    detail,
+  });
+  assert.deepStrictEqual(
+    { code: launchRefusal(refused).code, message: launchRefusal(refused).message },
+    { code: "CrewLaunchSeatUnavailableError", message: detail },
+  );
+  // A persona blocked here is unblocked here.
+  const blocked = new CrewLaunchSeatUnavailableError({
+    seatName: "sitter",
+    agentId: "builder",
+    detail: "Persona builder is turned off.",
+    blockCode: "persona_disabled",
+  });
+  assert.equal(
+    launchRefusal(blocked).message,
+    "Persona builder is turned off. It is blocked on that machine: have it unblocked there, or run the work on your own machine.",
+  );
+});
