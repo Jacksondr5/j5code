@@ -149,7 +149,7 @@ export const layerJ5WsRpc = (
           session,
         })),
         ...makePeopleRpcHandlers({ people: yield* People, links: yield* Links, session }),
-        ...makeIdentityRpcHandlers(yield* Identity),
+        ...makeIdentityRpcHandlers(yield* Identity, session),
         ...makeSharedConversationRpcHandlers({
           conversation: yield* SharedConversation,
           people: yield* PersonAccess,
