@@ -90,7 +90,11 @@ import {
 } from "../crew/crewRuntimeRequestsClient";
 import { NativeQuestionInboxSection } from "./NativeQuestionInboxSection";
 import { InboxAccessRequests } from "../sharing/IdentitySections";
-import { ownedAccessRequestsAtom, refreshOwnedIdentities } from "../sharing/identityManage";
+import {
+  ownedAccessRequestsAtom,
+  ownedAccessRequestsIncompleteAtom,
+  refreshOwnedIdentities,
+} from "../sharing/identityManage";
 import {
   CrewWorktreeCleanupSection,
   DecidedCleanupRow,
@@ -764,6 +768,7 @@ export function HumanInboxPage() {
   const nativeQuestions = useNativeQuestionInbox();
   const cleanups = useWorktreeCleanupInbox();
   const accessRequests = useAtomValue(ownedAccessRequestsAtom);
+  const accessRequestsIncomplete = useAtomValue(ownedAccessRequestsIncompleteAtom);
   const nowMinute = useNowMinute();
   const suspensions = useSuspensionInbox();
   const previousOpenItems = useRef(new Map<EnvironmentId, ReadonlySet<string>>());
@@ -942,6 +947,7 @@ export function HumanInboxPage() {
               shownItems.length === 0 &&
               cleanups.inPlace.length === 0 &&
               accessRequests.length === 0 &&
+              !accessRequestsIncomplete &&
               suspensions.items.length === 0 &&
               !suspensions.incomplete &&
               runtimeRequests.length === 0 &&

@@ -77,3 +77,13 @@ export const ownedAccessRequestsAtom = Atom.make((get) => {
   }
   return waiting;
 }).pipe(Atom.withLabel("j5:identity:owned-access-requests"));
+
+/**
+ * Whether an owned server's requests aren't known yet, while its first read is in flight: the bell
+ * and the Inbox then don't claim nothing is waiting. A read refused for good counts as none.
+ */
+export const ownedAccessRequestsIncompleteAtom = Atom.make((get) =>
+  [...get(ownedEnvironmentIdsAtom)].some((environmentId) =>
+    AsyncResult.isInitial(get(identityQuery(environmentId))),
+  ),
+).pipe(Atom.withLabel("j5:identity:owned-access-requests-incomplete"));

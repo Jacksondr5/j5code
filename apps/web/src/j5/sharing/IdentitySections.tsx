@@ -725,7 +725,7 @@ function AddSignIn({
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
-    if (returnAddress === null) return;
+    if (returnAddress === null || busy) return;
     const notAllowed = gt("Your organization doesn't allow signing in through {host}.", { host });
     const tab = reserveTab(servesPage);
     // A blocked tab must not turn into leaving this page.
@@ -736,8 +736,12 @@ function AddSignIn({
       });
       return;
     }
-    if (!(await machineAllows(issuer, notAllowed))) return;
+    // Held from here, so a second click or Enter can't start another while this one runs.
     setBusy(true);
+    if (!(await machineAllows(issuer, notAllowed))) {
+      setBusy(false);
+      return;
+    }
     const result = await start({ environmentId, input: { returnAddress } });
     setBusy(false);
     if (result._tag === "Failure") {
@@ -780,7 +784,8 @@ export function SignInSection({
   people,
 }: {
   readonly environmentId: EnvironmentId;
-  readonly people: ReadonlyArray<PeopleEntry>;
+  /** `null` until People is read, so Leave never names an empty list it hasn't read. */
+  readonly people: ReadonlyArray<PeopleEntry> | null;
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
@@ -874,7 +879,7 @@ function JoinRow({
 
   const join = async () => {
     const typed = address.trim();
-    if (returnAddress === null || (locked === null && typed === "")) return;
+    if (returnAddress === null || busy || !canJoin || (locked === null && typed === "")) return;
     // Under a locked policy, the issuer exactly as the policy names it.
     const issuer = locked?.issuer ?? issuerOf(typed);
     const named = locked?.host ?? typed;
@@ -888,8 +893,12 @@ function JoinRow({
       });
       return;
     }
-    if (!(await machineAllows(issuer, notAllowed))) return;
+    // Held from here, so a second click or Enter can't start another while this one runs.
     setBusy(true);
+    if (!(await machineAllows(issuer, notAllowed))) {
+      setBusy(false);
+      return;
+    }
     setFailure(null);
     const result = await startJoin({ environmentId, input: { issuer, returnAddress } });
     setBusy(false);
@@ -1003,7 +1012,7 @@ function JoinedRow({
 }: {
   readonly environmentId: EnvironmentId;
   readonly host: string;
-  readonly people: ReadonlyArray<PeopleEntry>;
+  readonly people: ReadonlyArray<PeopleEntry> | null;
   readonly waiting: number;
   readonly thisDeviceSignedIn: boolean;
 }) {
@@ -1012,7 +1021,7 @@ function JoinedRow({
   const change = changeRunner(environmentId);
   const leave = useAtomCommand(identityManage.leave, { reportFailure: false });
   const canLeave = useAtomValue(identityManage.leave.permissionAtom(environmentId));
-  const signingIn = people.filter((person) => person.signIn !== null);
+  const signingIn = (people ?? []).filter((person) => person.signIn !== null);
 
   const leaveConnect = async () => {
     const confirmed = await requestConfirmDialog(
@@ -1099,7 +1108,7 @@ function JoinedRow({
       <Button
         size="xs"
         variant="destructive-outline"
-        disabled={!canLeave}
+        disabled={!canLeave || people === null}
         onClick={() => void leaveConnect()}
       >
         <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>

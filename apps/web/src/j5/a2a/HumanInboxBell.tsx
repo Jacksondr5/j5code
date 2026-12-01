@@ -14,7 +14,10 @@ import {
   inboxCountSourcesAtom,
   refreshJ5Sources,
 } from "../state";
-import { ownedAccessRequestsAtom } from "../sharing/identityManage";
+import {
+  ownedAccessRequestsAtom,
+  ownedAccessRequestsIncompleteAtom,
+} from "../sharing/identityManage";
 import { useSuspensionInbox } from "../sharing/SuspendedPeopleSection";
 import { createVisibleRefreshHook } from "../useVisibleRefresh";
 
@@ -39,10 +42,11 @@ export function HumanInboxBell({ onBackdrop }: { readonly onBackdrop: boolean })
     0,
   );
   const suspensions = useSuspensionInbox();
+  const requestsIncomplete = useAtomValue(ownedAccessRequestsIncompleteAtom);
   const added = waiting + suspensions.items.length;
   const bell = {
     count: added === 0 ? asks.count : (asks.count ?? 0) + added,
-    incomplete: asks.incomplete || suspensions.incomplete,
+    incomplete: asks.incomplete || suspensions.incomplete || requestsIncomplete,
   };
   useCountRefresh();
 

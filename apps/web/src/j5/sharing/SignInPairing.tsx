@@ -477,7 +477,23 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
       </StandalonePage>
     );
   }
-  if (description === null || host === null) return <PairingPendingSurface />;
+  if (description === null || host === null) {
+    // The server didn't answer, or no longer offers sign-in: say so, with a way to ask again that
+    // keeps this address, the app's return included.
+    return (
+      <StandalonePage>
+        <StandalonePageHeader
+          title={gt("Couldn't reach the server")}
+          description={gt("Try again in a moment.")}
+        />
+        <div className="mt-6">
+          <Button size="sm" onClick={() => window.location.reload()}>
+            {gt("Try again", { $context: "button, reloads the page" })}
+          </Button>
+        </div>
+      </StandalonePage>
+    );
+  }
   return <SignInCard description={{ ...description, host }} onToken={null} />;
 }
 
