@@ -86,18 +86,25 @@ export const ownedAccessRequestsAtom = Atom.make((get) => {
   return { waiting, incomplete };
 }).pipe(Atom.withLabel("mobile-j5:identity:owned-access-requests"));
 
-/** Reads the waiting requests again: one server's, or every owned server's. */
+/** The owned servers that are switched on; a switched-off server is not asked. */
+const askableOwnedIds = (): ReadonlyArray<EnvironmentId> => {
+  const entries = appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries;
+  return [...appAtomRegistry.get(ownedEnvironmentIdsAtom)].filter(
+    (id) => entries.get(id)?.enabled === true,
+  );
+};
+
+/** Reads the waiting requests again: one server's, or every owned, switched-on server's. */
 export function refreshOwnedIdentities(environmentId?: EnvironmentId) {
-  const owned = appAtomRegistry.get(ownedEnvironmentIdsAtom);
-  for (const id of environmentId === undefined ? owned : [environmentId]) {
+  for (const id of environmentId === undefined ? askableOwnedIds() : [environmentId]) {
     appAtomRegistry.refresh(identityQuery(id));
   }
 }
 
-/** Reads every owned server's waiting requests again, and settles when all have answered. */
+/** Reads every owned, switched-on server's waiting requests again, and settles when all answer. */
 export const readOwnedIdentities = () =>
   Promise.all(
-    [...appAtomRegistry.get(ownedEnvironmentIdsAtom)].map((id) =>
+    askableOwnedIds().map((id) =>
       executeAtomQuery(appAtomRegistry, identityQuery(id), {
         refresh: true,
         reportFailure: false,

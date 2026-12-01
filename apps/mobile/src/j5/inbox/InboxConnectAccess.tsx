@@ -129,11 +129,12 @@ function CardHead(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ expanded: props.expanded }}
-      accessibilityLabel={gt("{urgency}. {intent}", {
+      // The labels name the server, so two servers' cards read apart before they are opened.
+      accessibilityLabel={`${gt("{urgency}. {intent}", {
         urgency: props.eyebrow,
         intent: props.title,
         $context: "urgency is Blocking, Soon or FYI; intent is the ask in a few words",
-      })}
+      })}. ${props.meta}`}
       onPress={props.onToggle}
       className="gap-1"
     >
@@ -397,11 +398,11 @@ function SuspensionCard(props: {
   const removePerson = useAtomCommand(connectAccess.removePerson, { reportFailure: false });
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState(false);
-  const several = item.people.length > 1;
-  // With one person left there is no list to tick, so Remove always means them.
-  const picked = several
-    ? item.people.filter((person) => !unticked.has(person.personId))
-    : item.people;
+  // The tick list stays while anyone on it is unticked, so a person left over from a longer list
+  // keeps the Owner's choice; a lone person never unticked has no list, and Remove means them.
+  const several =
+    item.people.length > 1 || item.people.some((person) => unticked.has(person.personId));
+  const picked = item.people.filter((person) => !unticked.has(person.personId));
   const canRemove = item.sourceReady && item.connected && mayRemove;
 
   const removePicked = async (environmentId: EnvironmentId) => {
