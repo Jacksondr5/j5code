@@ -502,9 +502,9 @@ function SuspensionCard(props: {
           ) : null}
           {canRemove ? null : (
             <Text className="text-xs text-foreground-muted">
-              {gt(
-                "This environment is unavailable, or only an Owner of this server can remove people.",
-              )}
+              {gt("{server} can't be reached, or only its owners can remove people.", {
+                server: item.environmentLabel,
+              })}
             </Text>
           )}
           <View className="flex-row justify-end">

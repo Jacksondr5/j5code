@@ -68,12 +68,18 @@ export async function signInThroughBrowser(
   const typed = new URL(base).host;
   const described = await describeServer(base);
   if (described === null) {
-    return { note: resolve(msg("Couldn't reach {host}.", { host: typed })) };
+    return {
+      note: resolve(
+        msg("Couldn't reach {host}. Check the address and try again.", { host: typed }),
+      ),
+    };
   }
   if (described.issuer === null) {
     return {
       note: resolve(
-        msg("{host} isn't joined to a J5 Connect. Pair it with a code.", { host: typed }),
+        msg("{host} hasn't joined a J5 Connect. Add it with a pairing code instead.", {
+          host: typed,
+        }),
       ),
     };
   }
@@ -86,7 +92,7 @@ export async function signInThroughBrowser(
       return {
         note: resolve(
           msg(
-            "If you were asked to wait for an owner of {server}, sign in again from the app once one of them lets you in.",
+            "You're not signed in yet. If you're waiting for an owner of {server} to let you in, sign in again here once they have.",
             { server: described.serverLabel },
           ),
         ),
@@ -95,7 +101,11 @@ export async function signInThroughBrowser(
     const pairingUrl = returnsTo(result.url, returnUrl) ? readPairingAppLink(result.url) : null;
     return pairingUrl === null || !pairsAt(pairingUrl, base)
       ? {
-          note: resolve(msg("The sign-in came back without a way to add this server. Try again.")),
+          note: resolve(
+            msg("The sign-in came back without a way to add {server}. Try again.", {
+              server: described.serverLabel,
+            }),
+          ),
         }
       : { pairingUrl };
   } catch {

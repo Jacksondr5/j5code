@@ -42,7 +42,7 @@ describe("signing in to add a server from the app (J5 Connect AC10)", () => {
       "j5code-dev://pair",
     );
 
-    const refused = { note: "The sign-in came back without a way to add this server. Try again." };
+    const refused = { note: "The sign-in came back without a way to add Test. Try again." };
     for (const url of [
       "j5code-dev://elsewhere?pairingUrl=x",
       // Another build's scheme, and a pairing link for a server other than the one signed in at.
@@ -57,11 +57,11 @@ describe("signing in to add a server from the app (J5 Connect AC10)", () => {
   it("opens no browser for a server that isn't joined or doesn't answer", async () => {
     setup({ serverLabel: "Test", signIn: null });
     expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
-      note: "j5.example.test isn't joined to a J5 Connect. Pair it with a code.",
+      note: "j5.example.test hasn't joined a J5 Connect. Add it with a pairing code instead.",
     });
     setup(null);
     expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
-      note: "Couldn't reach j5.example.test.",
+      note: "Couldn't reach j5.example.test. Check the address and try again.",
     });
     expect(browser.openAuthSessionAsync).not.toHaveBeenCalled();
   });
@@ -69,7 +69,7 @@ describe("signing in to add a server from the app (J5 Connect AC10)", () => {
   it("says to sign in again from the app when the browser is closed while waiting", async () => {
     setup(JOINED, { type: "dismiss" });
     expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
-      note: "If you were asked to wait for an owner of Test, sign in again from the app once one of them lets you in.",
+      note: "You're not signed in yet. If you're waiting for an owner of Test to let you in, sign in again here once they have.",
     });
   });
 });

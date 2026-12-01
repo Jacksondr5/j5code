@@ -51,7 +51,8 @@ export function SignInToAddServer(props: {
         accessibilityLiveRegion="polite"
         className="px-4 text-sm leading-normal text-foreground-muted"
       >
-        {note ?? gt("Server joined to a J5 Connect? Sign in from your browser.")}
+        {note ??
+          gt("If the server has joined a J5 Connect, you can sign in from your browser instead.")}
       </Text>
     </View>
   );
