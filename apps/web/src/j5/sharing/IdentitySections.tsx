@@ -45,7 +45,7 @@ import { PersonAvatar } from "./PersonAvatar";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
 import { refreshSharing, refusalMessage } from "./sharingManage";
-import { desktopAppScheme, joinAddresses } from "./signIn.logic";
+import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
 const LEVELS: ReadonlyArray<PersonLevel> = ["viewer", "collaborator", "owner"];

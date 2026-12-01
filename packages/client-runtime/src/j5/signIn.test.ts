@@ -12,7 +12,7 @@ import {
   signInDescription,
   signInOutcomeOf,
   signInUrl,
-} from "./signIn.logic";
+} from "./signIn.ts";
 
 describe("sign-in on the pairing page", () => {
   it("names the server, and the J5 Connect only when the server offers sign-in", () => {

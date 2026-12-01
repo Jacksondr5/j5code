@@ -7,7 +7,12 @@ import { ensureLocalApi } from "../../localApi";
 import { J5_IDENTITY_DESCRIBE_PATH } from "@t3tools/contracts/j5";
 
 import { DESCRIBE_TIMEOUT_MS } from "./joinPage.logic";
-import { desktopAppScheme, serverBaseFromHost, signInDescription, signInUrl } from "./signIn.logic";
+import {
+  desktopAppScheme,
+  serverBaseFromHost,
+  signInDescription,
+  signInUrl,
+} from "@t3tools/client-runtime/j5/sign-in";
 
 /** What the server typed in says about its J5 Connect; `null` when it doesn't answer. */
 async function describeServer(base: string) {

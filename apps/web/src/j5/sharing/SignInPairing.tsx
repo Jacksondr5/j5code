@@ -31,7 +31,7 @@ import {
   signInDescription,
   signInOutcomeOf,
   signInUrl,
-} from "./signIn.logic";
+} from "@t3tools/client-runtime/j5/sign-in";
 
 interface Description {
   readonly host: string | null;
