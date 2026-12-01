@@ -7,7 +7,7 @@ vi.mock("expo-web-browser", () => browser);
 vi.mock("expo-constants", () => ({ default: { expoConfig: { scheme: "j5code-dev" } } }));
 
 import { m as resolve } from "../../i18n/messages";
-import { appScheme, signInThroughBrowser } from "./signInThroughBrowser";
+import { appScheme, isSignInReturn, signInThroughBrowser } from "./signInThroughBrowser";
 
 const BASE = "https://j5.example.test";
 const JOINED = {
@@ -72,4 +72,12 @@ describe("signing in to add a server from the app (J5 Connect AC10)", () => {
       note: "If you were asked to wait for an owner of Test, sign in again from the app once one of them lets you in.",
     });
   });
+});
+
+it("keeps a sign-in's return from the navigator, and nothing else", () => {
+  expect(isSignInReturn("j5code-dev://pair?pairingUrl=https%3A%2F%2Fj5.example.test%2Fpair")).toBe(
+    true,
+  );
+  expect(isSignInReturn("j5code-dev://threads/env-1/thread-1")).toBe(false);
+  expect(isSignInReturn("j5code-dev://connections/new")).toBe(false);
 });

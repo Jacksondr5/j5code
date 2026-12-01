@@ -28,7 +28,7 @@ import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import { NameQuestionHost } from "./j5/sharing/NameQuestion";
 import { SuspendedNoticeHost } from "./j5/sharing/SuspendedNotice";
-import { isAwaitedSignInReturn } from "./j5/connection/signInThroughBrowser";
+import { isSignInReturn } from "./j5/connection/signInThroughBrowser";
 import * as Dialog from "./components/ui/Dialog";
 import { ArchiveWarningHost } from "./j5/archive/ArchiveWarningSheet";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
@@ -154,7 +154,7 @@ const appLinking = {
   config: { initialRouteName: "Home" },
   // J5: a J5 Connect sign-in's return belongs to its browser session (FORK.md case 134).
   filter: (url: string) =>
-    shouldHandleAppLink(url, hasCloudPublicConfig()) && !isAwaitedSignInReturn(url),
+    shouldHandleAppLink(url, hasCloudPublicConfig()) && !isSignInReturn(url),
   getInitialURL: async () => (await Linking.getInitialURL()) ?? (await launchWorkspaceURL()),
   getActionFromState: (
     state: Parameters<typeof getActionFromState>[0],

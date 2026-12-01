@@ -33,15 +33,12 @@ async function describeServer(base: string) {
 
 export type SignInResult = { readonly pairingUrl: string } | { readonly note: string };
 
-/** The return a sign-in in progress waits for, `<scheme>://pair`; `null` when none is open. */
-let awaitedReturn: string | null = null;
-
 /**
- * Whether a link is the return of a sign-in this app has open. On Android it also reaches the
- * app's navigator, which would open Not Found over the screen that started the sign-in.
+ * Whether a link is a sign-in's return, `<scheme>://pair?pairingUrl=…`, which belongs to the
+ * browser session. On Android it also reaches the navigator, which has no `pair` screen and would
+ * open Not Found, keeping the one-time credential in its state.
  */
-export const isAwaitedSignInReturn = (url: string) =>
-  awaitedReturn !== null && returnsTo(url, awaitedReturn);
+export const isSignInReturn = (url: string) => readPairingAppLink(url) !== null;
 
 const returnsTo = (url: string, returnUrl: string) =>
   url.split(/[?#]/)[0]?.replace(/\/+$/, "") === returnUrl;
@@ -80,9 +77,6 @@ export async function signInThroughBrowser(
     };
   }
   const returnUrl = `${scheme}://pair`;
-  // Kept after the session ends: Android delivers the return to the navigator and the session in
-  // the same event, and the navigator sends any `pair` link to Not Found anyway.
-  awaitedReturn = returnUrl;
   try {
     const result = await WebBrowser.openAuthSessionAsync(signInUrl(base, scheme), returnUrl);
     if (result.type !== "success") {
