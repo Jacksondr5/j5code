@@ -32,7 +32,7 @@ const layer = gateEnvironmentAuth(
     Layer.provideMerge(peopleLayer),
     Layer.provideMerge(ServerSecretStore.layer),
     Layer.provide(ServerEnvironment.layerIdentity),
-    Layer.provide(ManagedPolicy.layerTest()),
+    Layer.provideMerge(ManagedPolicy.layerTest()),
     Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "j5-link-session-" })),
   ),
 ).pipe(

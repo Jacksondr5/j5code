@@ -5,6 +5,7 @@ import {
   AuthAccessWriteScope,
   AuthOrchestrationReadScope,
   type AuthSessionId,
+  type ManagedPolicyDocument,
 } from "@t3tools/contracts";
 import { LEVEL_PERMISSIONS } from "@t3tools/contracts/j5";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
@@ -68,8 +69,9 @@ const gatedRevokes = Layer.effect(
 
 // Sign-in as the server composes it, over upstream's real auth and a J5 Connect in-process. The
 // hourly loop is left out, so each test runs `confirmAll` itself at the hour it means.
-const makeLayer = () =>
+const makeLayer = (policy?: ManagedPolicyDocument) =>
   Identity.layer.pipe(
+    Layer.provideMerge(ManagedPolicy.layerTest(policy)),
     Layer.provideMerge(gatedRevokes),
     Layer.provideMerge(AccessGate.layerGatedEnvironmentAuth),
     Layer.provideMerge(
@@ -1288,6 +1290,8 @@ it.effect(
         requests: [],
         joinRefused: null,
         thisDeviceSignedIn: false,
+        policy: { kind: "owner-chooses" },
+        leftByPolicy: null,
       });
       assert.strictEqual(yield* countSignIns, 0);
       assert.isNull((yield* identity.describe).signIn);
@@ -1300,11 +1304,176 @@ it.effect(
     }).pipe(Effect.provide(makeLayer())),
 );
 
+const COMPANY_ISSUER = "https://connect.company.test";
+const policyWith = (j5Connect: string): ManagedPolicyDocument => ({
+  schemaVersion: 1,
+  organization: "Example Corp",
+  limits: { j5Connect },
+});
+
+it.effect("a managed policy decides which J5 Connect the server may join (AC46 to AC48)", () =>
+  Effect.gen(function* () {
+    const cases = [
+      {
+        policy: policyWith(COMPANY_ISSUER),
+        kind: "locked",
+        refusal: `Example Corp's policy allows only the J5 Connect at ${COMPANY_ISSUER}, not ${FakeConnect.ISSUER}.`,
+      },
+      {
+        policy: policyWith("disabled"),
+        kind: "disabled",
+        refusal: "Example Corp's policy turned off J5 Connect.",
+      },
+      { policy: policyWith(FakeConnect.ISSUER), kind: "locked", refusal: null },
+      { policy: undefined, kind: "owner-chooses", refusal: null },
+    ] as const;
+    for (const { policy, kind, refusal } of cases) {
+      yield* Effect.gen(function* () {
+        const identity = yield* Identity.Identity;
+        assert.strictEqual((yield* identity.state(null)).policy.kind, kind);
+        if (refusal === null) {
+          yield* joined;
+          return;
+        }
+        // Joining by hand, and by signing in before the browser leaves for the J5 Connect.
+        const refusals = [
+          yield* Effect.flip(
+            identity.join({
+              issuer: FakeConnect.ISSUER,
+              clientId: FakeConnect.CLIENT_ID,
+              clientSecret: FakeConnect.CLIENT_SECRET,
+              addresses: [],
+            }),
+          ),
+          yield* Effect.flip(
+            identity.startJoin({
+              issuer: FakeConnect.ISSUER,
+              returnAddress: SECOND_ADDRESS,
+              addresses: [],
+              personId: null,
+              sessionId: null,
+            }),
+          ),
+        ];
+        for (const refused of refusals) {
+          assert.strictEqual(refused._tag, "J5ConnectPolicyRefusedError");
+          assert.strictEqual(refused.message, refusal);
+        }
+        assert.isNull((yield* identity.state(null)).connect);
+      }).pipe(Effect.provide(makeLayer(policy)));
+    }
+  }),
+);
+
+/** The server starting again over the same database, under `policy`, as it composes sign-in. */
+const startUnder = (policy?: ManagedPolicyDocument) =>
+  Layer.build(
+    Identity.confirmationLayer.pipe(
+      Layer.provideMerge(Layer.fresh(Identity.layer)),
+      Layer.provide(ManagedPolicy.layerTest(policy)),
+    ),
+  ).pipe(Effect.map((context) => Context.get(context, Identity.Identity)));
+
+it.effect("the next start or join ends what a leave that stopped part way left", () =>
+  Effect.gen(function* () {
+    for (const recovery of ["start", "join"] as const) {
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const secrets = yield* ServerSecretStore.ServerSecretStore;
+        yield* joined;
+        yield* grantAda;
+        const { sessionId } = yield* pairedBrowser("ada");
+        // A leave commits before it ends sessions and drops the secret; here it stopped right after.
+        yield* sql`DELETE FROM j5_identity_connect`;
+        assert.isTrue(yield* isLive(sessionId));
+        if (recovery === "start") {
+          yield* startUnder();
+          assert.isTrue(Option.isNone(yield* secrets.get("j5-connect-client-secret")));
+        } else {
+          const identity = yield* Identity.Identity;
+          yield* identity.join({
+            issuer: FakeConnect.ISSUER,
+            clientId: FakeConnect.CLIENT_ID,
+            clientSecret: FakeConnect.CLIENT_SECRET,
+            addresses: [SECOND_ADDRESS],
+          });
+        }
+        assert.isFalse(yield* isLive(sessionId), recovery);
+      }).pipe(Effect.scoped, Effect.provide(makeLayer()));
+    }
+  }),
+);
+
+it.effect("a join on its way back across a restart under a new policy claims nothing", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const owner = yield* person("Owner", [{ scope: { kind: "server" }, level: "owner" }]);
+    yield* addUser("ada", "Ada");
+    const back = yield* registeredAs(
+      yield* identity.startJoin({
+        issuer: FakeConnect.ISSUER,
+        returnAddress: SECOND_ADDRESS,
+        addresses: [],
+        personId: owner.personId,
+        sessionId: null,
+      }),
+      "ada",
+    );
+    const disabled = yield* startUnder(policyWith("disabled"));
+    const refused = yield* Effect.flip(disabled.completeJoin(back));
+    assert.strictEqual(refused._tag, "J5ConnectPolicyRefusedError");
+    // Refused before the claim: the registration is still there to claim once allowed again.
+    const step = yield* (yield* startUnder()).completeJoin(back);
+    assert.strictEqual(step.kind, "sign-in");
+  }).pipe(Effect.scoped, Effect.provide(makeLayer())),
+);
+
+it.effect("a server started under a policy that disallows its J5 Connect leaves it (AC49)", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* joined;
+    yield* grantAda;
+    const { sessionId } = yield* pairedBrowser("ada");
+    yield* addUser("grace", "Grace");
+    yield* signIn("grace");
+
+    // The server restarts under a policy that names the company's J5 Connect.
+    const restarted = yield* startUnder(policyWith(COMPANY_ISSUER));
+    assert.isFalse(yield* isLive(sessionId));
+    const state = yield* restarted.state(null);
+    assert.deepStrictEqual(
+      { ...state, leftByPolicy: state.leftByPolicy?.host },
+      {
+        connect: null,
+        door: "links",
+        requests: [],
+        joinRefused: null,
+        thisDeviceSignedIn: false,
+        policy: { kind: "locked", issuer: COMPANY_ISSUER, host: "connect.company.test" },
+        leftByPolicy: "connect.example.test",
+      },
+    );
+    assert.strictEqual(yield* countSignIns, 0);
+
+    // Once the policy allows it again, there is no reason left to show; the next join clears it.
+    const unmanaged = yield* startUnder();
+    assert.isNull((yield* unmanaged.state(null)).leftByPolicy);
+    yield* unmanaged.join({
+      issuer: FakeConnect.ISSUER,
+      clientId: FakeConnect.CLIENT_ID,
+      clientSecret: FakeConnect.CLIENT_SECRET,
+      addresses: [SECOND_ADDRESS],
+    });
+    assert.deepStrictEqual(yield* sql`SELECT * FROM j5_identity_policy_leave`, []);
+  }).pipe(Effect.scoped, Effect.provide(makeLayer())),
+);
+
 it.effect("the confirmation runs once at start and then each hour", () =>
   Effect.gen(function* () {
     const runs = yield* Queue.unbounded<number>();
     let count = 0;
     const counting = Layer.mock(Identity.Identity)({
+      leaveAtStartup: Effect.void,
       confirmAll: Effect.suspend(() => Queue.offer(runs, ++count)).pipe(Effect.asVoid),
     });
     yield* Effect.gen(function* () {

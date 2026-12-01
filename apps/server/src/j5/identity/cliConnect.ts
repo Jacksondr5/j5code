@@ -27,6 +27,7 @@ import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import { authLocationFlags, resolveCliAuthConfig } from "../../cli/config.ts";
 import * as ServerConfig from "../../config.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import { acquireServerOwnership } from "../../serverOwnership.ts";
 import {
@@ -178,6 +179,7 @@ const change = Effect.fn("j5.identity.cli.change")(function* <A>(input: {
             Identity.layer.pipe(
               Layer.provideMerge(cliEnvironmentAuth(ownedHomeAuth)),
               Layer.provideMerge(ServerSecretStore.layer),
+              Layer.provideMerge(ManagedPolicy.layer),
               Layer.provideMerge(FetchHttpClient.layer),
               Layer.provideMerge(ServerConfig.layer(config)),
             ),
