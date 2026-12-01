@@ -40,26 +40,17 @@ A server where anyone other than you came in by a link is not single player, eve
 
 ### Join a J5 Connect from the command line
 
-Today a server can join a J5 Connect from its own machine. A first join signs nobody out: people's link-paired devices keep working. Joining in place of another J5 Connect is a move, which does sign people out ([Moving to another J5 Connect](#moving-to-another-j5-connect)). Letting people in needs the admin and sign-in release, so until then someone who signs in waits, and their request runs out after seven days. Joining now gets the registration done early.
+Today a server can join a J5 Connect from its own machine. A first join signs nobody out: people's link-paired devices keep working. Joining in place of another J5 Connect is a move, which does sign people out ([Moving to another J5 Connect](#moving-to-another-j5-connect)). Letting people in needs the admin and sign-in release, so until then someone who signs in waits, and their request runs out after seven days.
 
 1. [Keep a way back in](#keep-a-way-back-in).
 2. **Choose the J5 Connect.** Today that is your company's, or one you run. **Needs**, for the public one at `connect.j5.codes`: the public J5 Connect running. **Needs**, for a managed policy that names one J5 Connect or turns J5 Connect off: the release that adds the policy's J5 Connect key.
-3. **Print the return addresses** on the server's machine, adding `--address` for each address people reach the server at that it can't find itself:
+3. **Join by signing in**, on the server's machine with the server running, adding `--address` for each address people reach the server at that it can't find itself:
 
    ```bash
-   j5 auth connect redirect-uris --base-dir <home> --address https://j5.example.com
+   j5 auth connect join https://connect.example.com --base-dir <home> --address https://j5.example.com
    ```
 
-4. **Register the server.** Send every line it printed to the J5 Connect's operator, who adds a client with one `--redirect-uri` per line and gives you a client id and secret ([Register a J5 server](j5-connect.md#register-a-j5-server)). Keep the secret in a file only you can read.
-5. **Join**, repeating every `--address` from step 3:
-
-   ```bash
-   j5 auth connect join https://connect.example.com --base-dir <home> \
-     --client-id billing-server --client-secret-file ./connect-client-secret \
-     --address https://j5.example.com
-   ```
-
-   It checks the secret and every return address first, and changes nothing if one is missing. With the server running, the running server makes the change.
+   It prints an address. Open it in a browser on the server's machine and sign in at the J5 Connect with your own account. When the J5 Connect lets that account add servers, the server registers itself with all its addresses and joins, and that account becomes your sign-in. When it doesn't, nothing changes: ask its operator to let your account add servers ([Self-registration](j5-connect.md#self-registration)).
 
 To undo it, run `j5 auth connect leave --base-dir <home>` ([Leaving a J5 Connect](#leaving-a-j5-connect)).
 
@@ -71,7 +62,7 @@ People who came in by a link keep their name, their levels and their devices. Jo
 
 1. [Keep a way back in](#keep-a-way-back-in).
 2. **Check that everyone can sign in at the J5 Connect.** On a company J5 Connect, everyone needs a company account. Someone who has none, such as a contractor, can't sign in, and a server trusts one J5 Connect, so they can't use another beside it. Your company adds them to its identity provider; otherwise what happens to them when links retire depends on [that release](#when-links-for-people-retire).
-3. **Join**, from the command line as [above](#join-a-j5-connect-from-the-command-line), or from Settings on web or desktop. **Needs**, to join by signing in at the J5 Connect: self-registration. When you join by signing in, that account is already yours; otherwise add your own sign-in as in step 4.
+3. **Join**, from the command line as [above](#join-a-j5-connect-from-the-command-line), or from Settings on web or desktop. The account you join with is already yours.
 4. **Tell people.** Each of them opens the server at its own address on a device they already use and signs in there. That adds the account to them at once, with nothing for an Owner to do ([J5 Connect](../product/features/j5-connect.md) AC50). Sign-in isn't offered over an SSH route.
 5. **Have each person sign in on every device they'll keep using.** A device that signed in carries their account; a device still paired only by link doesn't, and its fate when links retire is open (below).
 6. **Check the People page.** Each person shows the account they sign in as, and anyone who hasn't signed in yet shows no sign-in. Follow up with those people.
@@ -109,17 +100,17 @@ Someone with no account at the J5 Connect's identity provider, such as a contrac
 For example, from the public J5 Connect to your company's. A server trusts one J5 Connect, and a different J5 Connect is a different issuer, so the server can't carry accounts across. Joining the new one clears every account from the old: devices that signed in through it, and devices paired from those, are signed out, each told why; waiting requests are dropped; unused invitations end; guest links are revoked. Everyone keeps their name and levels, and adds a sign-in from the new one to themselves. Until moving people between J5 Connects exists ([#1307](https://github.com/Jacksondr5/j5code/issues/1307)), that needs a device each person still has that wasn't signed out. Devices paired without a sign-in are untouched: your own, and another person's link-paired device, before links for people retire and after ([People and access](../product/features/people-and-access.md) AC52).
 
 1. [Keep a way back in](#keep-a-way-back-in). Your own devices that signed in are signed out too.
-2. **Register the server at the new J5 Connect** by hand, as in [Join a J5 Connect from the command line](#join-a-j5-connect-from-the-command-line), steps 3 and 4. Leave the old J5 Connect's client registered until the new one works.
+2. **Make sure the new J5 Connect lets your account add servers.** Ask its operator if you're not sure ([Self-registration](j5-connect.md#self-registration)).
 3. **Tell people** when it happens, and that they sign in again with their new account.
-4. **Join the new J5 Connect** with step 5 of the same section. Joining it leaves the old one; there is no step to leave first.
+4. **Join the new J5 Connect** by signing in, as in [Join a J5 Connect from the command line](#join-a-j5-connect-from-the-command-line), step 3, or from Settings on web or desktop. Joining it leaves the old one; there is no step to leave first.
 5. **Everyone adds their new sign-in.** Each person signs in with their new account from a device they still have that was paired without a sign-in, which adds the account to them, as in the previous section's step 4. Someone whose only devices signed in through the old J5 Connect has none left: remove them and invite them again.
 6. **Check the People page**: everyone shows their new account.
 7. **Redo what used the old J5 Connect's address.** If the server's gateway was on, its address changes: give hosted agents and webhooks the new one, and turn the gateway on again if the new J5 Connect offers one. Share threads with guests again. Phone notifications are unaffected. **Needs:** the gateway release.
 8. **Ask the old J5 Connect's operator to remove the server's client.**
 
-To roll back before step 8, join the old J5 Connect again with its client id and secret. That clears the new accounts the same way, and everyone adds their old account again as in step 5.
+To roll back before step 8, join the old J5 Connect again by signing in there. That clears the new accounts the same way, and everyone adds their old account again as in step 5.
 
-Changing the identity provider behind the same J5 Connect keeps its issuer but gives everyone a new account; follow the order in [Choose an identity provider](j5-connect.md#choose-an-identity-provider). Registering the server with a new client id at the same J5 Connect also clears every account, as a move does; rotating the secret doesn't.
+Changing the identity provider behind the same J5 Connect keeps its issuer but gives everyone a new account; follow the order in [Choose an identity provider](j5-connect.md#choose-an-identity-provider). Joining the same J5 Connect again by signing in registers a new client, which also clears every account, as a move does; rotating the secret doesn't.
 
 ### Leaving a J5 Connect
 
