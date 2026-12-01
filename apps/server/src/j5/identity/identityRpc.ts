@@ -7,15 +7,14 @@ import {
   type AccountIdRequest,
   type GrantAccountRequest,
   J5_IDENTITY_WS_METHODS,
-  type JoinConnectRequest,
   type RemoveSignInRequest,
-  type ReturnUrlsRequest,
   type StartAddSignInRequest,
+  type StartJoinRequest,
 } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 
 import { failAsJ5ActionError } from "../rpcActionError.ts";
-import type { SessionIdentity } from "../sharing/PersonAccess.ts";
+import { type PersonAccess, reachPersonId, type SessionIdentity } from "../sharing/PersonAccess.ts";
 import type { Identity } from "./Identity.ts";
 
 /**
@@ -26,8 +25,7 @@ import type { Identity } from "./Identity.ts";
  */
 export const IDENTITY_RPC_SCOPES = {
   [J5_IDENTITY_WS_METHODS.getIdentity]: AuthAccessReadScope,
-  [J5_IDENTITY_WS_METHODS.returnUrls]: AuthAccessReadScope,
-  [J5_IDENTITY_WS_METHODS.join]: AuthAccessWriteScope,
+  [J5_IDENTITY_WS_METHODS.startJoin]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.leave]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.grant]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.decline]: AuthAccessWriteScope,
@@ -39,8 +37,8 @@ export const IDENTITY_RPC_SCOPES = {
 const refused = failAsJ5ActionError({
   refusals: [
     "OidcError",
-    "ClientSecretRefusedError",
-    "ReturnUrlsNotRegisteredError",
+    "JoinNeedsAddressError",
+    "J5ConnectUnreachableError",
     "AccountNotFoundError",
     "PersonAlreadyBoundError",
     "PersonNotBoundError",
@@ -57,37 +55,46 @@ const refused = failAsJ5ActionError({
   failed: "Sign-in could not be read or changed.",
 });
 
-export const makeIdentityRpcHandlers = (
-  identity: Identity["Service"],
-  session: SessionIdentity,
-) => ({
-  [J5_IDENTITY_WS_METHODS.getIdentity]: () => identity.state.pipe(Effect.catch(refused)),
-  [J5_IDENTITY_WS_METHODS.returnUrls]: (input: ReturnUrlsRequest) =>
-    identity.returnUrls(input.addresses ?? []).pipe(Effect.map((returnUrls) => ({ returnUrls }))),
-  [J5_IDENTITY_WS_METHODS.join]: (input: JoinConnectRequest) =>
-    identity
-      .join({
-        issuer: input.issuer,
-        clientId: input.clientId,
-        clientSecret: input.clientSecret,
-        addresses: input.addresses ?? [],
-      })
-      .pipe(Effect.catch(refused)),
-  [J5_IDENTITY_WS_METHODS.leave]: () => identity.leave.pipe(Effect.as({}), Effect.catch(refused)),
-  [J5_IDENTITY_WS_METHODS.grant]: (input: GrantAccountRequest) =>
-    identity.grant(input).pipe(
-      Effect.map((personId) => ({ personId })),
-      Effect.catch(refused),
-    ),
-  [J5_IDENTITY_WS_METHODS.decline]: (input: AccountIdRequest) =>
-    identity.decline(input.accountId).pipe(Effect.as({}), Effect.catch(refused)),
-  [J5_IDENTITY_WS_METHODS.removeSignIn]: (input: RemoveSignInRequest) =>
-    identity.removeSignIn(input.personId).pipe(Effect.as({}), Effect.catch(refused)),
-  [J5_IDENTITY_WS_METHODS.getOwnSignIn]: () =>
-    identity.ownSignIn(session).pipe(Effect.catch(refused)),
-  [J5_IDENTITY_WS_METHODS.startAddSignIn]: (input: StartAddSignInRequest) =>
-    identity.startAddSignIn({ session, returnAddress: input.returnAddress }).pipe(
-      Effect.map((authorizationUrl) => ({ authorizationUrl })),
-      Effect.catch(refused),
-    ),
-});
+export const makeIdentityRpcHandlers = (input: {
+  readonly identity: Identity["Service"];
+  readonly people: PersonAccess["Service"];
+  readonly session: SessionIdentity;
+}) => {
+  const { identity, people, session } = input;
+  return {
+    [J5_IDENTITY_WS_METHODS.getIdentity]: () =>
+      identity.state(session.sessionId).pipe(Effect.catch(refused)),
+    [J5_IDENTITY_WS_METHODS.startJoin]: Effect.fn("j5.identity.rpc.startJoin")(function* (
+      request: StartJoinRequest,
+    ) {
+      // The Owner joining, whose account becomes their sign-in.
+      const personId = reachPersonId(yield* people.sessionReach(session));
+      const authorizationUrl = yield* identity.startJoin({
+        issuer: request.issuer,
+        returnAddress: request.returnAddress,
+        addresses: request.addresses ?? [],
+        personId,
+        sessionId: session.sessionId,
+      });
+      return { authorizationUrl };
+    }, Effect.catch(refused)),
+    [J5_IDENTITY_WS_METHODS.leave]: () =>
+      identity.leave(session.sessionId).pipe(Effect.as({}), Effect.catch(refused)),
+    [J5_IDENTITY_WS_METHODS.grant]: (request: GrantAccountRequest) =>
+      identity.grant(request).pipe(
+        Effect.map((personId) => ({ personId })),
+        Effect.catch(refused),
+      ),
+    [J5_IDENTITY_WS_METHODS.decline]: (request: AccountIdRequest) =>
+      identity.decline(request.accountId).pipe(Effect.as({}), Effect.catch(refused)),
+    [J5_IDENTITY_WS_METHODS.removeSignIn]: (request: RemoveSignInRequest) =>
+      identity.removeSignIn(request.personId).pipe(Effect.as({}), Effect.catch(refused)),
+    [J5_IDENTITY_WS_METHODS.getOwnSignIn]: () =>
+      identity.ownSignIn(session).pipe(Effect.catch(refused)),
+    [J5_IDENTITY_WS_METHODS.startAddSignIn]: (request: StartAddSignInRequest) =>
+      identity.startAddSignIn({ session, returnAddress: request.returnAddress }).pipe(
+        Effect.map((authorizationUrl) => ({ authorizationUrl })),
+        Effect.catch(refused),
+      ),
+  };
+};

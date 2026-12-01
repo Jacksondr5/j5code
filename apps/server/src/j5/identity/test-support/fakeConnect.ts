@@ -81,6 +81,13 @@ export interface FakeConnectShape {
   nextClaims: Record<string, unknown> | null;
   /** Signs `subject` in at an authorization URL the server made; returns the code sent back. */
   readonly signIn: (authorizationUrl: string, subject: string) => string;
+  /** Self-registration's policy refuses every account, as an allow-list without it would. */
+  refusesRegistration: boolean;
+  /**
+   * Signs `subject` in at a registration's authorize URL, as its J5 Connect's registrar does, and
+   * registers `OTHER_CLIENT_ID` at its redirect URIs unless refused; returns where the browser goes back.
+   */
+  readonly register: (authorizeUrl: string, subject: string) => string;
 }
 
 export class FakeConnect extends Context.Service<FakeConnect, FakeConnectShape>()(
@@ -104,6 +111,16 @@ const make = Effect.promise(async () => {
   const publicJwk = await NodeCrypto.webcrypto.subtle.exportKey("jwk", keys.publicKey);
   const codes = new Map<string, Code>();
   const refreshTokens = new Map<string, string>();
+  const registrations = new Map<
+    string,
+    {
+      readonly claimToken: string;
+      readonly redirectUris: ReadonlyArray<string>;
+      readonly returnUrl: string;
+      readonly state: string;
+      result: Record<string, unknown> | null;
+    }
+  >();
   const random = () => NodeCrypto.randomBytes(16).toString("base64url");
   const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
@@ -126,7 +143,10 @@ const make = Effect.promise(async () => {
     signIn: (authorizationUrl, subject) => {
       const url = new URL(authorizationUrl);
       const returnUrl = url.searchParams.get("redirect_uri") ?? "";
-      if (url.searchParams.get("client_id") !== CLIENT_ID || !fake.returnUrls.has(returnUrl)) {
+      if (
+        !CLIENT_IDS.has(url.searchParams.get("client_id") ?? "") ||
+        !fake.returnUrls.has(returnUrl)
+      ) {
         throw new Error("the fake J5 Connect would not send the browser back there");
       }
       const code = random();
@@ -138,14 +158,33 @@ const make = Effect.promise(async () => {
       });
       return code;
     },
+    refusesRegistration: false,
+    register: (authorizeUrl, subject) => {
+      const id = new URL(authorizeUrl).searchParams.get("registration") ?? "";
+      const registration = registrations.get(id);
+      if (registration === undefined || registration.result !== null) {
+        throw new Error("the fake J5 Connect has no such registration waiting");
+      }
+      const user = fake.users.get(subject)!;
+      if (fake.refusesRegistration) {
+        registration.result = { error: "not_allowed", account: user.email };
+      } else {
+        for (const uri of registration.redirectUris) fake.returnUrls.add(uri);
+        registration.result = { clientId: OTHER_CLIENT_ID, clientSecret: CLIENT_SECRET, subject };
+      }
+      const back = new URL(registration.returnUrl);
+      back.searchParams.set("j5-registration", id);
+      back.searchParams.set("state", registration.state);
+      return back.toString();
+    },
   };
 
-  const idToken = async (subject: string, nonce: string | undefined) => {
+  const idToken = async (subject: string, nonce: string | undefined, audience: string) => {
     const user = fake.users.get(subject)!;
     const claims = {
       iss: ISSUER,
       sub: subject,
-      aud: CLIENT_ID,
+      aud: audience,
       exp: 9_999_999_999,
       iat: 0,
       email: user.email,
@@ -165,6 +204,7 @@ const make = Effect.promise(async () => {
   };
 
   const tokens = async (
+    audience: string,
     subject: string,
     nonce: string | undefined,
     withIdToken = true,
@@ -175,7 +215,7 @@ const make = Effect.promise(async () => {
     return json({
       access_token: random(),
       token_type: "bearer",
-      ...(withIdToken ? { id_token: await idToken(subject, nonce) } : {}),
+      ...(withIdToken ? { id_token: await idToken(subject, nonce, audience) } : {}),
       ...(withRefreshToken ? { refresh_token: refreshToken } : {}),
     });
   };
@@ -207,7 +247,7 @@ const make = Effect.promise(async () => {
       if (code.returnUrl !== body.get("redirect_uri") || challenge !== code.challenge) {
         return json({ error: "invalid_grant" }, 400);
       }
-      return tokens(code.subject, code.nonce, true, !fake.withoutOfflineAccess);
+      return tokens(basic[0]!, code.subject, code.nonce, true, !fake.withoutOfflineAccess);
     }
     if (body.get("grant_type") === "refresh_token") {
       const presented = body.get("refresh_token") ?? "";
@@ -224,7 +264,7 @@ const make = Effect.promise(async () => {
       if (subject === undefined || fake.users.get(subject)?.active !== true) {
         return json({ error: "invalid_request" }, 500);
       }
-      return tokens(subject, undefined, !fake.refreshWithoutIdToken);
+      return tokens(basic[0]!, subject, undefined, !fake.refreshWithoutIdToken);
     }
     return json({ error: "unsupported_grant_type" }, 400);
   };
@@ -273,6 +313,33 @@ const make = Effect.promise(async () => {
     }
     if (method === "POST" && url.pathname === "/token") {
       return token(headers, new URLSearchParams(body));
+    }
+    if (method === "POST" && url.pathname === "/j5/registrations") {
+      const request = JSON.parse(body) as {
+        readonly redirectUris: ReadonlyArray<string>;
+        readonly returnUrl: string;
+        readonly state: string;
+      };
+      if (!request.redirectUris.includes(request.returnUrl)) {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const id = random();
+      const claimToken = random();
+      registrations.set(id, { ...request, claimToken, result: null });
+      return json({ id, claimToken, authorizeUrl: `${ISSUER}/auth?registration=${id}` }, 201);
+    }
+    const claim = /^\/j5\/registrations\/([^/]+)\/claim$/.exec(url.pathname);
+    if (method === "POST" && claim !== null) {
+      const registration = registrations.get(claim[1]!);
+      if (
+        registration === undefined ||
+        headers.authorization !== `Bearer ${registration.claimToken}`
+      ) {
+        return json({ error: "not_found" }, 404);
+      }
+      if (registration.result === null) return json({ error: "pending" }, 409);
+      registrations.delete(claim[1]!);
+      return json(registration.result);
     }
     return new Response("not found", { status: 404 });
   };

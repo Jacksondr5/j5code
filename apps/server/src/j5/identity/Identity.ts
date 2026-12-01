@@ -35,6 +35,7 @@ import * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as DirectEndpoints from "../../environment/DirectEndpoints.ts";
+import { ServerEnvironment } from "../../environment/ServerEnvironment.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import * as ReadChanges from "../a2a/ReadChanges.ts";
 import { Access } from "../sharing/Access.ts";
@@ -43,6 +44,7 @@ import { PairingIntents } from "../sharing/PairingIntents.ts";
 import { checkedPersonName } from "../sharing/personNames.ts";
 import { PersonAccess, type SessionIdentity } from "../sharing/PersonAccess.ts";
 import * as Oidc from "./Oidc.ts";
+import * as Registration from "./Registration.ts";
 
 /**
  * Sign-in through the one J5 Connect a server trusts. A good sign-in mints a J5 link's pairing
@@ -82,6 +84,26 @@ export class ReturnUrlsNotRegisteredError extends Schema.TaggedError<ReturnUrlsN
       `J5 Connect would not send a browser back to ${String(this.missing.length)} of this server's addresses. Have its operator register these redirect URIs for client ${this.clientId}, then join again:`,
       ...this.toRegister.map((url) => `  ${url}`),
     ].join("\n");
+  }
+}
+
+/** A join asked for over a route with no address to come back to, such as SSH (AC6). */
+export class JoinNeedsAddressError extends Schema.TaggedError<JoinNeedsAddressError>()(
+  "JoinNeedsAddressError",
+  {},
+) {
+  override get message(): string {
+    return "Open this server at its own address to join a J5 Connect.";
+  }
+}
+
+/** No J5 Connect that registers servers answered at the address given. */
+export class J5ConnectUnreachableError extends Schema.TaggedError<J5ConnectUnreachableError>()(
+  "J5ConnectUnreachableError",
+  { issuer: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {
+  override get message(): string {
+    return `Couldn't reach a J5 Connect at ${this.issuer}.`;
   }
 }
 
@@ -189,7 +211,18 @@ export type SignInOutcome =
    * failed (the person left, or has another account already).
    */
   | { readonly kind: "added" | "add-failed" }
-  | { readonly kind: "taken"; readonly personName: string | null };
+  | { readonly kind: "taken"; readonly personName: string | null }
+  /** The joining owner signed in with the server's new client (J5 Connect AC3). */
+  | { readonly kind: "joined" };
+
+/**
+ * Where a join goes once its registration is claimed: on to sign the joining owner in with the
+ * new client, joined with no one to sign in, or refused by the J5 Connect's policy.
+ */
+export type JoinStep =
+  | { readonly kind: "sign-in"; readonly url: string }
+  | { readonly kind: "joined" }
+  | { readonly kind: "refused" };
 
 export class AppSchemeRefusedError extends Schema.TaggedError<AppSchemeRefusedError>()(
   "AppSchemeRefusedError",
@@ -233,8 +266,13 @@ export class Identity extends Context.Service<
   {
     /** Whether this server offers sign-in, for the pairing page. */
     readonly describe: Effect.Effect<Pick<IdentityDescription, "signIn">, IdentityStorageError>;
-    /** The J5 Connect joined, the accounts bound and the requests waiting, for Owners. */
-    readonly state: Effect.Effect<IdentityState, IdentityStorageError>;
+    /**
+     * The J5 Connect joined, the door and the requests waiting, for Owners, and whether the
+     * asking device's session came from sign-in.
+     */
+    readonly state: (
+      sessionId: AuthSessionId | null,
+    ) => Effect.Effect<IdentityState, IdentityStorageError>;
     /**
      * The return addresses a J5 Connect's operator registers for this server before it joins:
      * one per address it finds itself, and per one of `addresses`.
@@ -258,8 +296,50 @@ export class Identity extends Context.Service<
       | ChangeFailure
       | ServerSecretStore.SecretStoreError
     >;
-    /** Clears every binding and request, and ends every session that came from sign-in. */
-    readonly leave: Effect.Effect<void, ChangeFailure | ServerSecretStore.SecretStoreError>;
+    /**
+     * Starts joining a J5 Connect by its owner signing in there (J5 Connect AC2): registers this
+     * server, with every address of it, to come back to `returnAddress`, the address the
+     * owner's browser is at. Where the browser goes next. `personId` is the joining owner, whose
+     * account becomes their sign-in (AC3).
+     */
+    readonly startJoin: (input: {
+      readonly issuer: string;
+      readonly returnAddress: string | null;
+      readonly addresses: ReadonlyArray<string>;
+      readonly personId: string | null;
+      /** The asking device, which stays connected if the join leaves another J5 Connect. */
+      readonly sessionId: AuthSessionId | null;
+    }) => Effect.Effect<
+      string,
+      JoinNeedsAddressError | J5ConnectUnreachableError | Oidc.OidcError | IdentityStorageError
+    >;
+    /**
+     * Finishes a join the J5 Connect sent back to `origin`: claims the registration, and when the
+     * account was allowed, joins and signs the joining owner in with the new client.
+     */
+    readonly completeJoin: (input: {
+      readonly registrationId: string;
+      readonly state: string;
+      readonly origin: string;
+    }) => Effect.Effect<
+      JoinStep,
+      | IdentityNotJoinedError
+      | AddressNotRegisteredError
+      | SignInExpiredError
+      | Registration.RegistrationError
+      | Oidc.OidcError
+      | ClientSecretRefusedError
+      | ReturnUrlsNotRegisteredError
+      | ChangeFailure
+      | ServerSecretStore.SecretStoreError
+    >;
+    /**
+     * Clears every binding and request, and ends every session that came from sign-in, except
+     * `keep`'s: the device an Owner left from stays, no longer tied to a sign-in (AC7).
+     */
+    readonly leave: (
+      keep: AuthSessionId | null,
+    ) => Effect.Effect<void, ChangeFailure | ServerSecretStore.SecretStoreError>;
     /**
      * Where a browser at `origin` goes to sign in. With `appScheme`, the desktop or mobile app
      * started it in the system browser, and a sign-in that pairs goes back to that app.
@@ -470,6 +550,7 @@ const make = Effect.gen(function* () {
   const httpClient = yield* HttpClient.HttpClient;
   const config = yield* ServerConfig.ServerConfig;
   const directEndpoints = yield* Effect.serviceOption(DirectEndpoints.DirectEndpoints);
+  const environment = yield* Effect.serviceOption(ServerEnvironment);
   const readChanges = yield* ReadChanges.ReadChanges;
   // A request waits in its Owners' Inbox as well as on the People page.
   const peopleChanged = readChanges.notify("sharing", "inbox");
@@ -606,31 +687,44 @@ const make = Effect.gen(function* () {
     }
   });
 
-  /** Forgets every account and sign-in, then ends what came from them. */
-  const clearAccounts = Effect.fn("j5.identity.clearAccounts")(function* () {
-    yield* committed(
-      "forget the accounts",
-      Effect.gen(function* () {
-        yield* sql`DELETE FROM j5_identity_account`;
-        yield* sql`DELETE FROM j5_identity_sign_in`;
-      }),
-    );
+  /**
+   * Forgets every account and sign-in, inside the caller's transaction. `keep`'s session, the
+   * device an Owner left or switched from, stays as a plain device tied to no sign-in (AC7).
+   */
+  const forgetAccounts = Effect.fn("j5.identity.forgetAccounts")(function* (
+    keep: AuthSessionId | null,
+  ) {
+    if (keep !== null) {
+      yield* sql`
+        UPDATE j5_a2a_person_session SET sign_in_account_id = NULL WHERE session_id = ${keep}
+      `;
+    }
+    yield* sql`DELETE FROM j5_identity_account`;
+    yield* sql`DELETE FROM j5_identity_sign_in`;
+  });
+
+  /** Forgets every account and sign-in, then ends what came from them, but `keep`'s session. */
+  const clearAccounts = Effect.fn("j5.identity.clearAccounts")(function* (
+    keep: AuthSessionId | null,
+  ) {
+    yield* committed("forget the accounts", forgetAccounts(keep));
     yield* endSignIn({ every: true });
   });
 
-  const leave: Identity["Service"]["leave"] = Effect.gen(function* () {
+  const leave = Effect.fn("j5.identity.leave")(function* (keep: AuthSessionId | null) {
     yield* committed(
       "leave J5 Connect",
       Effect.gen(function* () {
-        yield* sql`DELETE FROM j5_identity_account`;
-        yield* sql`DELETE FROM j5_identity_sign_in`;
+        yield* forgetAccounts(keep);
         yield* sql`DELETE FROM j5_identity_connect`;
+        // A join still on its way back would otherwise join again after this leave.
+        yield* sql`DELETE FROM j5_identity_join`;
       }),
     );
     yield* endSignIn({ every: true });
     yield* secrets.remove(CLIENT_SECRET_NAME);
     yield* peopleChanged;
-  }).pipe(Effect.withSpan("j5.identity.leave"));
+  });
 
   const waitingRequests = Effect.fn("j5.identity.waitingRequests")(function* () {
     const now = yield* nowIso;
@@ -838,12 +932,16 @@ const make = Effect.gen(function* () {
     if (answeredNow) yield* peopleChanged;
   }).pipe(Effect.withSpan("j5.identity.confirmAll"));
 
-  /** Records a sign-in on its way to the J5 Connect, and says where to send the browser. */
+  /**
+   * Records a sign-in on its way to the J5 Connect, and says where to send the browser. A join's
+   * names the account the J5 Connect let add the server, the only one it binds.
+   */
   const beginSignIn = Effect.fn("j5.identity.beginSignIn")(function* (input: {
     readonly origin: string;
     readonly appScheme: J5AppLinkScheme | null;
-    readonly purpose: "pair" | "attach";
+    readonly purpose: "pair" | "attach" | "join";
     readonly personId: string | null;
+    readonly joinSubject?: string;
   }) {
     const connect = yield* requireConnect;
     const returnUrl = callbackUrl(input.origin);
@@ -858,10 +956,11 @@ const make = Effect.gen(function* () {
     );
     yield* sql`
       INSERT INTO j5_identity_sign_in (
-        state, nonce, code_verifier, return_url, app_scheme, purpose, person_id, expires_at
+        state, nonce, code_verifier, return_url, app_scheme, purpose, person_id, join_subject,
+        expires_at
       ) VALUES (
         ${signIn.state}, ${signIn.nonce}, ${signIn.codeVerifier}, ${returnUrl}, ${input.appScheme},
-        ${input.purpose}, ${input.personId}, ${expiresAt}
+        ${input.purpose}, ${input.personId}, ${input.joinSubject ?? null}, ${expiresAt}
       )
     `.pipe(Effect.mapError(storage("start a sign-in")));
     return Oidc.authorizationUrl({
@@ -1030,6 +1129,79 @@ const make = Effect.gen(function* () {
     }
   });
 
+  /**
+   * Trusts a J5 Connect's client, after checking its secret and that it sends browsers back to
+   * each of `toRegister`. Joining another J5 Connect, or a new client at this one, leaves the
+   * old one first, keeping `keep`'s session; joining the same client again keeps its bindings.
+   */
+  const joinClient = Effect.fn("j5.identity.joinClient")(function* (input: {
+    readonly issuer: string;
+    readonly clientId: string;
+    readonly clientSecret: string;
+    readonly toRegister: ReadonlyArray<string>;
+    readonly keep: AuthSessionId | null;
+  }) {
+    const { toRegister } = input;
+    const discovery = yield* withHttp(Oidc.discover(input.issuer));
+    const accepted = yield* withHttp(
+      Oidc.secretAccepted({
+        discovery,
+        clientId: input.clientId,
+        clientSecret: input.clientSecret,
+        returnUrl: toRegister[0]!,
+      }),
+    );
+    if (!accepted) return yield* new ClientSecretRefusedError({ clientId: input.clientId });
+    const missing: Array<string> = [];
+    for (const returnUrl of toRegister) {
+      const registered = yield* withHttp(
+        Oidc.returnUrlRegistered({ discovery, clientId: input.clientId, returnUrl }),
+      );
+      if (!registered) missing.push(returnUrl);
+    }
+    if (missing.length > 0) {
+      return yield* new ReturnUrlsNotRegisteredError({
+        clientId: input.clientId,
+        toRegister,
+        missing,
+      });
+    }
+    // Changing the J5 Connect is leaving the old one: whoever runs it no longer vouches here.
+    const current = yield* readConnect;
+    // So is a new client at the same one: its refresh tokens were the old client's.
+    if (
+      current !== null &&
+      (current.issuer !== input.issuer || current.client_id !== input.clientId)
+    ) {
+      yield* clearAccounts(input.keep);
+    }
+    yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
+    const row: ConnectRow = {
+      issuer: input.issuer,
+      client_id: input.clientId,
+      return_urls_json: encodeUrls(toRegister),
+      joined_at: yield* nowIso,
+    };
+    yield* committed(
+      "join J5 Connect",
+      Effect.gen(function* () {
+        yield* sql`
+          INSERT INTO j5_identity_connect (singleton, issuer, client_id, return_urls_json, joined_at)
+          VALUES (1, ${row.issuer}, ${row.client_id}, ${row.return_urls_json}, ${row.joined_at})
+          ON CONFLICT (singleton) DO UPDATE SET
+            issuer = excluded.issuer,
+            client_id = excluded.client_id,
+            return_urls_json = excluded.return_urls_json,
+            joined_at = excluded.joined_at,
+            unanswered_passes = 0
+        `;
+        yield* sql`DELETE FROM j5_identity_join_refusal`;
+      }),
+    );
+    yield* peopleChanged;
+    return toConnect(row);
+  });
+
   return Identity.of({
     describe: readConnect.pipe(
       Effect.map((row) => ({
@@ -1038,75 +1210,140 @@ const make = Effect.gen(function* () {
       Effect.withSpan("j5.identity.describe"),
     ),
 
-    state: Effect.gen(function* () {
+    state: Effect.fn("j5.identity.state")(function* (sessionId) {
       const connect = yield* readConnect;
       const requests = yield* waitingRequests().pipe(
         Effect.mapError(storage("read the requests waiting")),
       );
+      const [refusal] = yield* sql<{ readonly host: string; readonly account: string | null }>`
+        SELECT host, account FROM j5_identity_join_refusal
+      `.pipe(Effect.mapError(storage("read the last join refused")));
+      const signedIn =
+        sessionId === null
+          ? []
+          : yield* sql`
+              SELECT 1 AS signed_in FROM j5_a2a_person_session
+              WHERE session_id = ${sessionId} AND sign_in_account_id IS NOT NULL
+            `.pipe(Effect.mapError(storage("read how this device got in")));
       return {
         connect: connect === null ? null : toConnect(connect),
         door: connect === null ? ("links" as const) : ("invitations" as const),
         requests,
+        joinRefused:
+          refusal === undefined ? null : { host: refusal.host, account: refusal.account },
+        thisDeviceSignedIn: signedIn.length > 0,
       };
-    }).pipe(Effect.withSpan("j5.identity.state")),
+    }),
 
     returnUrls,
 
     join: Effect.fn("j5.identity.join")(function* (input) {
-      const discovery = yield* withHttp(Oidc.discover(input.issuer));
-      const toRegister = yield* returnUrls(input.addresses);
-      const accepted = yield* withHttp(
-        Oidc.secretAccepted({
-          discovery,
-          clientId: input.clientId,
-          clientSecret: input.clientSecret,
-          returnUrl: toRegister[0]!,
+      return yield* joinClient({
+        ...input,
+        toRegister: yield* returnUrls(input.addresses),
+        keep: null,
+      });
+    }),
+
+    startJoin: Effect.fn("j5.identity.startJoin")(function* (input) {
+      if (input.returnAddress === null) return yield* new JoinNeedsAddressError({});
+      const unreachable = (cause: unknown) =>
+        new J5ConnectUnreachableError({ issuer: input.issuer, cause });
+      yield* withHttp(Oidc.discover(input.issuer)).pipe(
+        Effect.mapError((error): Oidc.OidcError | J5ConnectUnreachableError =>
+          // A J5 Connect that isn't HTTPS answered, and is refused as such (AC5).
+          error.status === "issuer is not https" || error.status === "endpoint is not https"
+            ? error
+            : unreachable(error),
+        ),
+      );
+      const returnUrl = callbackUrl(new URL(input.returnAddress).origin);
+      const toRegister = yield* returnUrls([input.returnAddress, ...input.addresses]);
+      const state = Oidc.newSignIn().state;
+      const name = Option.isSome(environment)
+        ? (yield* environment.value.getDescriptor).label
+        : "J5 server";
+      const started = yield* withHttp(
+        Registration.start({
+          issuer: input.issuer,
+          name,
+          redirectUris: toRegister,
+          returnUrl,
+          state,
+        }),
+      ).pipe(Effect.mapError(unreachable));
+      const now = yield* DateTime.now;
+      const expiresAt = DateTime.add(now, { milliseconds: Duration.toMillis(SIGN_IN_LIFETIME) });
+      yield* committed(
+        "start joining J5 Connect",
+        Effect.gen(function* () {
+          yield* sql`DELETE FROM j5_identity_join_refusal`;
+          yield* sql`DELETE FROM j5_identity_join WHERE expires_at <= ${DateTime.formatIso(now)}`;
+          yield* sql`
+            INSERT INTO j5_identity_join (
+              state, issuer, registration_id, claim_token, return_url, return_urls_json, person_id,
+              session_id, expires_at
+            ) VALUES (
+              ${state}, ${input.issuer}, ${started.id}, ${started.claimToken}, ${returnUrl},
+              ${encodeUrls(toRegister)}, ${input.personId}, ${input.sessionId},
+              ${DateTime.formatIso(expiresAt)}
+            )
+          `;
         }),
       );
-      if (!accepted) return yield* new ClientSecretRefusedError({ clientId: input.clientId });
-      const missing: Array<string> = [];
-      for (const returnUrl of toRegister) {
-        const registered = yield* withHttp(
-          Oidc.returnUrlRegistered({ discovery, clientId: input.clientId, returnUrl }),
-        );
-        if (!registered) missing.push(returnUrl);
-      }
-      if (missing.length > 0) {
-        return yield* new ReturnUrlsNotRegisteredError({
-          clientId: input.clientId,
-          toRegister,
-          missing,
-        });
-      }
-      // Changing the J5 Connect is leaving the old one: whoever runs it no longer vouches here.
-      const current = yield* readConnect;
-      // So is a new client at the same one: its refresh tokens were the old client's.
-      if (
-        current !== null &&
-        (current.issuer !== input.issuer || current.client_id !== input.clientId)
-      ) {
-        yield* clearAccounts();
-      }
-      yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
-      const joinedAt = yield* nowIso;
-      const row: ConnectRow = {
-        issuer: input.issuer,
-        client_id: input.clientId,
-        return_urls_json: encodeUrls(toRegister),
-        joined_at: joinedAt,
-      };
-      yield* sql`
-        INSERT INTO j5_identity_connect (singleton, issuer, client_id, return_urls_json, joined_at)
-        VALUES (1, ${row.issuer}, ${row.client_id}, ${row.return_urls_json}, ${row.joined_at})
-        ON CONFLICT (singleton) DO UPDATE SET
-          issuer = excluded.issuer,
-          client_id = excluded.client_id,
-          return_urls_json = excluded.return_urls_json,
-          joined_at = excluded.joined_at,
-          unanswered_passes = 0
-      `.pipe(Effect.mapError(storage("join J5 Connect")));
       yield* peopleChanged;
-      return toConnect(row);
+      return started.authorizeUrl;
+    }),
+
+    completeJoin: Effect.fn("j5.identity.completeJoin")(function* (input) {
+      // Taken once, and only back at the address it started from.
+      const [pending] = yield* sql<{
+        readonly issuer: string;
+        readonly claim_token: string;
+        readonly return_url: string;
+        readonly return_urls_json: string;
+        readonly person_id: string | null;
+        readonly session_id: AuthSessionId | null;
+      }>`
+        DELETE FROM j5_identity_join
+        WHERE state = ${input.state} AND registration_id = ${input.registrationId}
+          AND expires_at > ${yield* nowIso} AND return_url = ${callbackUrl(input.origin)}
+        RETURNING issuer, claim_token, return_url, return_urls_json, person_id, session_id
+      `.pipe(Effect.mapError(storage("finish joining J5 Connect")));
+      if (pending === undefined) return yield* new SignInExpiredError({});
+      const claimed = yield* withHttp(
+        Registration.claim({
+          issuer: pending.issuer,
+          id: input.registrationId,
+          claimToken: pending.claim_token,
+        }),
+      );
+      if ("error" in claimed) {
+        yield* sql`
+          INSERT INTO j5_identity_join_refusal (singleton, host, account, refused_at)
+          VALUES (1, ${new URL(pending.issuer).host}, ${claimed.account}, ${yield* nowIso})
+          ON CONFLICT (singleton) DO UPDATE SET
+            host = excluded.host, account = excluded.account, refused_at = excluded.refused_at
+        `.pipe(Effect.mapError(storage("record a join refused")));
+        yield* peopleChanged;
+        return { kind: "refused" as const };
+      }
+      yield* joinClient({
+        issuer: pending.issuer,
+        clientId: claimed.clientId,
+        clientSecret: claimed.clientSecret,
+        toRegister: Option.getOrElse(decodeUrls(pending.return_urls_json), () => []),
+        keep: pending.session_id,
+      });
+      if (pending.person_id === null) return { kind: "joined" as const };
+      const url = yield* beginSignIn({
+        origin: input.origin,
+        appScheme: null,
+        purpose: "join",
+        personId: pending.person_id,
+        joinSubject: claimed.subject,
+      });
+      return { kind: "sign-in" as const, url };
     }),
 
     leave,
@@ -1169,10 +1406,11 @@ const make = Effect.gen(function* () {
         readonly app_scheme: string | null;
         readonly purpose: string;
         readonly person_id: string | null;
+        readonly join_subject: string | null;
       }>`
         DELETE FROM j5_identity_sign_in
         WHERE state = ${input.state} AND expires_at > ${now} AND return_url = ${arrivedAt}
-        RETURNING nonce, code_verifier, app_scheme, purpose, person_id
+        RETURNING nonce, code_verifier, app_scheme, purpose, person_id, join_subject
       `.pipe(Effect.mapError(storage("finish a sign-in")));
       const pending = taken[0];
       if (pending === undefined) return yield* new SignInExpiredError({});
@@ -1219,6 +1457,15 @@ const make = Effect.gen(function* () {
           const standing = requestStanding(account, at);
           if (pending.purpose === "attach" && pending.person_id !== null) {
             return yield* attach({ account, standing, personId: pending.person_id, refreshToken });
+          }
+          if (pending.purpose === "join" && pending.person_id !== null) {
+            // The owner who joined signs in as this account from now on (AC3), when it is the
+            // account the J5 Connect let add the server. The device they joined from is already
+            // theirs, so nothing is paired; an account that can't be theirs stays as it is.
+            if (identity.subject === pending.join_subject) {
+              yield* attach({ account, standing, personId: pending.person_id, refreshToken });
+            }
+            return { kind: "joined" as const };
           }
           if (standing.kind === "bound") {
             yield* sql`
