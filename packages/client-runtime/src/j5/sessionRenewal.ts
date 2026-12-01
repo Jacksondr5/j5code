@@ -15,7 +15,7 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { BearerConnectionCredential, type ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { ConnectionCredentialStore } from "../connection/credentialStore.ts";
 import { EnvironmentRegistry } from "../connection/registry.ts";
-import { credentialConnectionId, routeHttpBaseUrl } from "../connection/routes.ts";
+import { credentialConnectionId, routeHttpBaseUrl, usableRoutes } from "../connection/routes.ts";
 
 /**
  * Renews a saved bearer token's session that J5 ended for a change of its person's level (People
@@ -31,7 +31,7 @@ const decodeSuspension = HttpClientResponse.schemaBodyJson(SuspensionAnswerJson)
  * The bearer connection a saved entry stores its token under, and where it is reached. A T3
  * Connect route proves itself with DPoP, whose sessions are never renewed.
  */
-const bearerOf = (entry: ConnectionCatalogEntry) =>
+const bearerOf = (entry: Pick<ConnectionCatalogEntry, "target" | "profile">) =>
   entry.target._tag === "BearerConnectionTarget" &&
   Option.getOrNull(entry.profile)?._tag === "BearerConnectionProfile" &&
   (Option.getOrNull(entry.profile) as { readonly authorization?: string }).authorization ===
@@ -68,16 +68,13 @@ export const renewSavedSession = Effect.fn("j5.sessionRenewal.renewSavedSession"
   return true;
 });
 
-/**
- * Whether a saved server refuses its stored token because the person is suspended (J5 Connect
- * AC31), asked with that token as the renewal is: a refused connection has no prepared one to ask
- * with. `null` for a person not suspended, or a route that has no bearer token to ask with.
- */
-export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspension")(function* (
-  entry: ConnectionCatalogEntry,
-) {
-  const bearer = bearerOf(entry);
-  if (bearer === null || bearer.httpBaseUrl === null) return null;
+const SUSPENSION_TIMEOUT = "10 seconds";
+
+/** One bearer route's answer, with the token stored for it; `null` when it can't answer. */
+const suspensionAt = Effect.fn("j5.sessionRenewal.suspensionAt")(function* (bearer: {
+  readonly connectionId: string;
+  readonly httpBaseUrl: string;
+}) {
   const credentials = yield* ConnectionCredentialStore;
   const stored = Option.getOrNull(yield* credentials.get(bearer.connectionId));
   if (stored?._tag !== "BearerConnectionCredential") return null;
@@ -89,9 +86,34 @@ export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspens
   );
   if (response.status !== 200) return null;
   const answer = yield* decodeSuspension(response);
-  return answer.suspended === null
-    ? null
-    : { ...answer.suspended, httpBaseUrl: bearer.httpBaseUrl };
+  return { suspended: answer.suspended, httpBaseUrl: bearer.httpBaseUrl };
+});
+
+/**
+ * Whether a saved server refuses its stored token because the person is suspended (J5 Connect
+ * AC31), asked with that token as the renewal is: a refused connection has no prepared one to ask
+ * with. Each usable bearer route is asked in turn, and the first to answer decides. `null` for a
+ * person not suspended, or a server no route can ask.
+ */
+export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspension")(function* (
+  entry: ConnectionCatalogEntry,
+) {
+  for (const route of usableRoutes(entry)) {
+    const bearer = bearerOf(route);
+    if (bearer === null || bearer.httpBaseUrl === null) continue;
+    const answer = yield* suspensionAt({
+      connectionId: bearer.connectionId,
+      httpBaseUrl: bearer.httpBaseUrl,
+    }).pipe(
+      Effect.timeout(SUSPENSION_TIMEOUT),
+      Effect.orElseSucceed(() => null),
+    );
+    if (answer === null) continue;
+    return answer.suspended === null
+      ? null
+      : { ...answer.suspended, httpBaseUrl: answer.httpBaseUrl };
+  }
+  return null;
 });
 
 /**

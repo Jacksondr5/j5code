@@ -21,21 +21,37 @@ import { appScheme, signInThroughBrowser } from "../connection/signInThroughBrow
 type Suspended = NonNullable<SuspensionAnswer["suspended"]> & { readonly httpBaseUrl: string };
 
 /**
- * Whether a saved server refuses this device because its person is suspended (J5 Connect AC31).
- * Asked only while its connection is failing, of any kind: a refused socket reads as transport,
- * a refused ticket as authentication. Any failure to ask is no answer.
+ * Whether a saved, enabled server's connection is failing, of any kind: a refused socket reads as
+ * transport, a refused ticket as authentication. A boolean, so a retry's progress or an unrelated
+ * catalog edit doesn't ask again.
  */
-const suspensionOf = Atom.family((environmentId: EnvironmentId) =>
-  connectionAtomRuntime.atom((get) => {
+const failingAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make((get) => {
     const state = AsyncResult.getOrElse(
       get(environmentCatalog.stateAtom(environmentId)),
       () => null,
     );
     const entry = get(environmentCatalog.catalogValueAtom).entries.get(environmentId);
-    if (state === null || state.phase === "connected" || state.lastFailure === null) {
-      return Effect.succeed(null);
-    }
-    if (entry === undefined || !entry.enabled) return Effect.succeed(null);
+    return (
+      state !== null &&
+      state.phase !== "connected" &&
+      state.lastFailure !== null &&
+      entry?.enabled === true
+    );
+  }),
+);
+
+/**
+ * Whether a saved server refuses this device because its person is suspended (J5 Connect AC31),
+ * asked once each time its connection starts failing. Any failure to ask is no answer.
+ */
+const suspensionOf = Atom.family((environmentId: EnvironmentId) =>
+  connectionAtomRuntime.atom((get) => {
+    if (!get(failingAtom(environmentId))) return Effect.succeed(null);
+    const entry = appAtomRegistry
+      .get(environmentCatalog.catalogValueAtom)
+      .entries.get(environmentId);
+    if (entry === undefined) return Effect.succeed(null);
     return readSavedSuspension(entry).pipe(Effect.orElseSucceed((): Suspended | null => null));
   }),
 );

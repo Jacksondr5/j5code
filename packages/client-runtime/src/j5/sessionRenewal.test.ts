@@ -123,3 +123,69 @@ it.effect(
       assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(unpaired.layer)));
     }),
 );
+
+it.effect("asks a saved server's other routes when the first can't answer", () =>
+  Effect.gen(function* () {
+    const tailnet = {
+      target: new BearerConnectionTarget({
+        environmentId: ENVIRONMENT,
+        label: "Team server",
+        connectionId: "connection:tailnet",
+      }),
+      profile: Option.some(
+        new BearerConnectionProfile({
+          connectionId: "connection:tailnet",
+          environmentId: ENVIRONMENT,
+          label: "Team server",
+          httpBaseUrl: "https://tailnet.example/",
+          wsBaseUrl: "wss://tailnet.example/",
+        }),
+      ),
+    };
+    const asked: Array<string> = [];
+    const layer = Layer.mergeAll(
+      Layer.succeed(
+        ConnectionCredentialStore.ConnectionCredentialStore,
+        ConnectionCredentialStore.make({
+          get: (id) =>
+            Effect.succeed(Option.some(new BearerConnectionCredential({ token: `token-${id}` }))),
+          put: () => Effect.void,
+          remove: () => Effect.void,
+        }),
+      ),
+      Layer.succeed(
+        HttpClient.HttpClient,
+        HttpClient.make((request) =>
+          Effect.sync(() => {
+            asked.push(`${request.url} ${request.headers.authorization}`);
+            const reached = request.url.startsWith("https://tailnet.example");
+            return HttpClientResponse.fromWeb(
+              request,
+              reached
+                ? new Response(
+                    JSON.stringify({
+                      suspended: {
+                        server: "Team server",
+                        host: null,
+                        email: null,
+                        lastConfirmedAt: null,
+                      },
+                    }),
+                    { status: 200 },
+                  )
+                : new Response(null, { status: 502 }),
+            );
+          }),
+        ),
+      ),
+    );
+    const answer = yield* readSavedSuspension({ ...ENTRY, alternateRoutes: [tailnet] }).pipe(
+      Effect.provide(layer),
+    );
+    assert.strictEqual(answer?.httpBaseUrl, "https://tailnet.example/");
+    assert.deepStrictEqual(asked, [
+      `https://team.example${J5_IDENTITY_SUSPENSION_PATH} Bearer token-connection:team`,
+      `https://tailnet.example${J5_IDENTITY_SUSPENSION_PATH} Bearer token-connection:tailnet`,
+    ]);
+  }),
+);

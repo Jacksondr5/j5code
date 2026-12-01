@@ -80,7 +80,7 @@ const refusal = (
  * to be let in, and one item for each server with anyone suspended.
  */
 export function useConnectAccessInbox() {
-  const waiting = useAtomValue(ownedAccessRequestsAtom);
+  const { waiting, incomplete: waitingIncomplete } = useAtomValue(ownedAccessRequestsAtom);
   const sources = useAtomValue(suspendedPeopleSourcesAtom);
   const suspensions = mergeSuspensionSources(sources);
   return {
@@ -88,7 +88,10 @@ export function useConnectAccessInbox() {
     waitingCount: waiting.reduce((sum, entry) => sum + entry.requests.length, 0),
     suspensions,
     // As on web: unknown only while a server is still being read.
-    incomplete: !sources.isReady || sources.sources.some((source) => source.status === "loading"),
+    incomplete:
+      waitingIncomplete ||
+      !sources.isReady ||
+      sources.sources.some((source) => source.status === "loading"),
   };
 }
 

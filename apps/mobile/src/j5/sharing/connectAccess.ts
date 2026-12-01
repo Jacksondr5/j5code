@@ -58,14 +58,19 @@ export interface ScopedAccessRequests {
 
 /**
  * The servers this person owns with accounts waiting to be let in (J5 Connect AC15, Inbox AC26).
- * Only an owned server is asked; one that has not answered counts as having none.
+ * Only an owned, enabled server is asked; one that has not answered counts as having none, and
+ * `incomplete` says a connected one is still being asked.
  */
 export const ownedAccessRequestsAtom = Atom.make((get) => {
   const waiting: Array<ScopedAccessRequests> = [];
+  let incomplete = false;
   const entries = get(environmentCatalog.catalogValueAtom).entries;
   const connected = get(connectedEnvironmentIdsAtom);
   for (const environmentId of get(ownedEnvironmentIdsAtom)) {
-    const identity = AsyncResult.getOrElse(get(identityQuery(environmentId)), () => null);
+    if (entries.get(environmentId)?.enabled !== true) continue;
+    const result = get(identityQuery(environmentId));
+    if (result._tag === "Initial" && connected.includes(environmentId)) incomplete = true;
+    const identity = AsyncResult.getOrElse(result, () => null);
     if (identity !== null && identity.requests.length > 0) {
       waiting.push({
         environmentId,
@@ -77,7 +82,7 @@ export const ownedAccessRequestsAtom = Atom.make((get) => {
       });
     }
   }
-  return waiting;
+  return { waiting, incomplete };
 }).pipe(Atom.withLabel("mobile-j5:identity:owned-access-requests"));
 
 /** Reads the waiting requests again: one server's, or every owned server's. */
