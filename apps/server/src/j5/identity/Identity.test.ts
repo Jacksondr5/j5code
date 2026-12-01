@@ -507,13 +507,15 @@ it.effect("a join binds only the account J5 Connect let add the server, and keep
     assert.isFalse(yield* isLive(other));
     assert.isTrue(yield* isLive(asker));
 
-    // Another account signing in on the way back is joined but becomes no one's sign-in.
+    // Another account signing in on the way back becomes no one's sign-in, and the joining
+    // Owner is told no sign-in was added (AC3).
     const outcome = yield* identity.completeSignIn({
       state: new URL(step.url).searchParams.get("state")!,
       code: connect.signIn(step.url, "grace"),
       origin: SECOND_ADDRESS,
     });
-    assert.deepStrictEqual(outcome, { kind: "joined" });
+    assert.deepStrictEqual(outcome, { kind: "add-failed" });
+    assert.strictEqual((yield* identity.describe).signIn?.host, "connect.example.test");
     assert.isNull(yield* signInPersonOf("grace"));
     assert.strictEqual(yield* countSignIns, 0);
   }).pipe(Effect.provide(makeLayer())),

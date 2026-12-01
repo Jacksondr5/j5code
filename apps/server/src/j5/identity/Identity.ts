@@ -1205,9 +1205,10 @@ const make = Effect.gen(function* () {
         return leaving;
       }),
     );
+    // The old client's devices end first, so a secret that can't be stored strands none of them.
+    if (switched) yield* endSignIn({ every: true });
     // Only once the join holds, so a join refused at the last step leaves the old secret.
     yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
-    if (switched) yield* endSignIn({ every: true });
     yield* peopleChanged;
     return toConnect(row);
   });
@@ -1492,11 +1493,10 @@ const make = Effect.gen(function* () {
             return yield* attach({ account, standing, personId: pending.person_id, refreshToken });
           }
           if (pending.purpose === "join" && pending.person_id !== null) {
-            // The owner who joined signs in as this account from now on (AC3), when it is the
-            // account the J5 Connect let add the server. The device they joined from is already
-            // theirs, so nothing is paired. An account another person has, or a second one for
-            // the owner, is told as adding a sign-in would tell it (AC20).
-            if (identity.subject !== pending.join_subject) return { kind: "joined" as const };
+            // The joining owner signs in as the account J5 Connect approved from now on (AC3);
+            // their device is already theirs, so nothing is paired. Another account, one that is
+            // someone else's, or a second one for them is told as adding a sign-in tells it (AC20).
+            if (identity.subject !== pending.join_subject) return { kind: "add-failed" as const };
             const attached = yield* attach({
               account,
               standing,

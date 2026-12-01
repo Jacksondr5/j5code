@@ -140,6 +140,12 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
 
       yield* count("j5_identity_connect", sql`DELETE FROM j5_identity_connect RETURNING issuer`);
       yield* count("j5_identity_sign_in", sql`DELETE FROM j5_identity_sign_in RETURNING state`);
+      // A join on its way back holds the token that claims its client at J5 Connect.
+      yield* count("j5_identity_join", sql`DELETE FROM j5_identity_join RETURNING state`);
+      yield* count(
+        "j5_identity_join_refusal",
+        sql`DELETE FROM j5_identity_join_refusal RETURNING host`,
+      );
       const signInAccounts = yield* count(
         "j5_identity_account",
         sql`DELETE FROM j5_identity_account RETURNING account_id`,
