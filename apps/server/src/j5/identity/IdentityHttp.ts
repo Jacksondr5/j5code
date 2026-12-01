@@ -276,6 +276,7 @@ export const identityHttpRouteLayer = Layer.unwrap(
           .pipe(
             Effect.map((joined) => HttpServerResponse.jsonUnsafe(encodeJoined(joined))),
             Effect.catchTags({
+              J5ConnectPolicyRefusedError: cliRefusal,
               OidcError: cliRefusal,
               ClientSecretRefusedError: cliRefusal,
               ReturnUrlsNotRegisteredError: cliRefusal,
@@ -317,6 +318,7 @@ export const identityHttpRouteLayer = Layer.unwrap(
           .pipe(
             Effect.map((authorizationUrl) => HttpServerResponse.jsonUnsafe({ authorizationUrl })),
             Effect.catchTags({
+              J5ConnectPolicyRefusedError: cliRefusal,
               OidcError: cliRefusal,
               JoinNeedsAddressError: cliRefusal,
               J5ConnectUnreachableError: cliRefusal,

@@ -4,6 +4,7 @@ import { Rpc, RpcGroup } from "effect/rpc";
 import { EnvironmentAuthorizationError } from "../auth.ts";
 import { TrimmedNonEmptyString } from "../baseSchemas.ts";
 import { J5ActionError } from "./actionError.ts";
+import { HttpUrl, J5ConnectPolicy } from "./j5ConnectPolicy.ts";
 import { PersonLevel, PersonScope } from "./levels.ts";
 import { SharingPersonName } from "./sharing.ts";
 
@@ -128,20 +129,6 @@ export const IdentityDescription = Schema.Struct({
 });
 export type IdentityDescription = typeof IdentityDescription.Type;
 
-const HttpUrl = Schema.String.check(
-  Schema.makeFilter(
-    (value) => {
-      try {
-        const url = new URL(value);
-        return url.protocol === "https:" || url.protocol === "http:";
-      } catch {
-        return false;
-      }
-    },
-    { expected: "an http:// or https:// URL" },
-  ),
-);
-
 export const StartJoinRequest = Schema.Struct({
   issuer: HttpUrl,
   /**
@@ -213,6 +200,9 @@ export const IdentityState = Schema.Struct({
   ),
   /** Whether the asking device got in by signing in, or was paired from one that did. */
   thisDeviceSignedIn: Schema.Boolean,
+  policy: J5ConnectPolicy,
+  /** The J5 Connect this server left at startup because the policy no longer allows it (AC49). */
+  leftByPolicy: Schema.NullOr(Schema.Struct({ host: Schema.String, leftAt: Schema.DateTimeUtc })),
 });
 export type IdentityState = typeof IdentityState.Type;
 

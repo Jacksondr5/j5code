@@ -5,10 +5,12 @@ import * as NodeOS from "node:os";
 import type { AuthSessionId } from "@t3tools/contracts";
 import {
   type AccessRequest,
+  allowsJ5Connect,
   type IdentityDescription,
   type IdentityState,
   J5_IDENTITY_CALLBACK_PATH,
   type J5AppLinkScheme,
+  j5ConnectPolicyOf,
   type JoinedConnect,
   type OwnSignIn,
   isJ5AppLinkScheme,
@@ -37,6 +39,7 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as DirectEndpoints from "../../environment/DirectEndpoints.ts";
 import { ServerEnvironment } from "../../environment/ServerEnvironment.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import * as ReadChanges from "../a2a/ReadChanges.ts";
 import { Access } from "../sharing/Access.ts";
@@ -59,6 +62,19 @@ export class IdentityNotJoinedError extends Schema.TaggedError<IdentityNotJoined
 ) {
   override get message(): string {
     return "This server trusts no J5 Connect. An Owner joins one with `j5 auth connect join` or in Settings.";
+  }
+}
+
+/** The managed policy allows no J5 Connect, or another one than this (register D52). */
+export class J5ConnectPolicyRefusedError extends Schema.TaggedError<J5ConnectPolicyRefusedError>()(
+  "J5ConnectPolicyRefusedError",
+  { organization: Schema.String, issuer: Schema.String, allowed: Schema.NullOr(Schema.String) },
+) {
+  override get message(): string {
+    // The full issuers, since they must match exactly: a trailing slash is a different issuer.
+    return this.allowed === null
+      ? `${this.organization}'s policy turned off J5 Connect.`
+      : `${this.organization}'s policy allows only the J5 Connect at ${this.allowed}, not ${this.issuer}.`;
   }
 }
 
@@ -301,6 +317,7 @@ export class Identity extends Context.Service<
       readonly addresses: ReadonlyArray<string>;
     }) => Effect.Effect<
       JoinedConnect,
+      | J5ConnectPolicyRefusedError
       | Oidc.OidcError
       | ClientSecretRefusedError
       | ReturnUrlsNotRegisteredError
@@ -322,7 +339,11 @@ export class Identity extends Context.Service<
       readonly sessionId: AuthSessionId | null;
     }) => Effect.Effect<
       string,
-      JoinNeedsAddressError | J5ConnectUnreachableError | Oidc.OidcError | IdentityStorageError
+      | J5ConnectPolicyRefusedError
+      | JoinNeedsAddressError
+      | J5ConnectUnreachableError
+      | Oidc.OidcError
+      | IdentityStorageError
     >;
     /**
      * Finishes a join the J5 Connect sent back to `origin`: claims the registration, and when the
@@ -340,6 +361,7 @@ export class Identity extends Context.Service<
       | AddressNotRegisteredError
       | SignInExpiredError
       | Registration.RegistrationError
+      | J5ConnectPolicyRefusedError
       | Oidc.OidcError
       | ClientSecretRefusedError
       | ReturnUrlsNotRegisteredError
@@ -353,6 +375,15 @@ export class Identity extends Context.Service<
     readonly leave: (
       keep: AuthSessionId | null,
     ) => Effect.Effect<void, ChangeFailure | ServerSecretStore.SecretStoreError>;
+    /**
+     * Leaves the J5 Connect this server is joined to when the managed policy no longer allows it,
+     * keeping no session, and records which one so Settings can say why (AC49). On a server joined
+     * to none it ends what a leave that stopped part way left. Run at startup.
+     */
+    readonly leaveAtStartup: Effect.Effect<
+      void,
+      ChangeFailure | ServerSecretStore.SecretStoreError
+    >;
     /**
      * Where a browser at `origin` goes to sign in. With `appScheme`, the desktop or mobile app
      * started it in the system browser, and a sign-in that pairs goes back to that app.
@@ -567,6 +598,20 @@ const make = Effect.gen(function* () {
   // A join or leave changes the client row and the secret store apart; one at a time keeps them
   // naming the same client.
   const changingClient = yield* Semaphore.make(1);
+  const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
+  const policyAllows = (issuer: string) => allowsJ5Connect(managedPolicy.document, issuer);
+  /** Refuses a J5 Connect the managed policy doesn't allow, before anything reaches it. */
+  const requireAllowed = (issuer: string) => {
+    if (policyAllows(issuer)) return Effect.void;
+    const policy = j5ConnectPolicyOf(managedPolicy.document);
+    return Effect.fail(
+      new J5ConnectPolicyRefusedError({
+        organization: managedPolicy.document?.organization ?? "",
+        issuer,
+        allowed: policy.kind === "locked" ? policy.issuer : null,
+      }),
+    );
+  };
   const readChanges = yield* ReadChanges.ReadChanges;
   // A request waits in its Owners' Inbox as well as on the People page.
   const peopleChanged = readChanges.notify("sharing", "inbox");
@@ -733,6 +778,40 @@ const make = Effect.gen(function* () {
     yield* secrets.remove(CLIENT_SECRET_NAME);
     yield* peopleChanged;
   }, changingClient.withPermits(1));
+
+  const leaveAtStartup: Identity["Service"]["leaveAtStartup"] = Effect.gen(function* () {
+    const connect = yield* readConnect;
+    // A leave deletes the join first; one that stopped after that left sessions and the secret.
+    if (connect === null) {
+      yield* endSignIn({ every: true });
+      return yield* secrets.remove(CLIENT_SECRET_NAME);
+    }
+    if (policyAllows(connect.issuer)) return;
+    yield* Effect.logWarning("Leaving J5 Connect: the managed policy does not allow it", {
+      issuer: connect.issuer,
+      organization: managedPolicy.document?.organization,
+    });
+    const leftAt = yield* nowIso;
+    yield* sql`
+      INSERT INTO j5_identity_policy_leave (singleton, issuer, left_at)
+      VALUES (1, ${connect.issuer}, ${leftAt})
+      ON CONFLICT (singleton) DO UPDATE SET issuer = excluded.issuer, left_at = excluded.left_at
+    `.pipe(Effect.mapError(storage("record leaving J5 Connect under policy")));
+    yield* leave(null);
+  }).pipe(Effect.withSpan("j5.identity.leaveAtStartup"));
+
+  /** The J5 Connect a policy made this server leave, while the policy still doesn't allow it. */
+  const readLeftByPolicy = sql<{ readonly issuer: string; readonly left_at: string }>`
+    SELECT issuer, left_at FROM j5_identity_policy_leave
+  `.pipe(
+    Effect.map((rows) => {
+      const row = rows[0];
+      return row === undefined || policyAllows(row.issuer)
+        ? null
+        : { host: new URL(row.issuer).host, leftAt: DateTime.makeUnsafe(row.left_at) };
+    }),
+    Effect.mapError(storage("read why this server left J5 Connect")),
+  );
 
   const waitingRequests = Effect.fn("j5.identity.waitingRequests")(function* () {
     const now = yield* nowIso;
@@ -1152,6 +1231,7 @@ const make = Effect.gen(function* () {
     readonly settle: Effect.Effect<void, E>;
   }) {
     const { toRegister } = input;
+    yield* requireAllowed(input.issuer);
     const discovery = yield* withHttp(Oidc.discover(input.issuer));
     const accepted = yield* withHttp(
       Oidc.secretAccepted({
@@ -1194,9 +1274,11 @@ const make = Effect.gen(function* () {
               const current = yield* readConnect;
               // Changing the J5 Connect is leaving the old one: whoever runs it no longer vouches
               // here. So is a new client at the same one: its refresh tokens were the old client's.
+              // Joining from none also ends anything a leave that stopped part way left.
               const leaving =
-                current !== null &&
-                (current.issuer !== input.issuer || current.client_id !== input.clientId);
+                current === null ||
+                current.issuer !== input.issuer ||
+                current.client_id !== input.clientId;
               if (leaving) yield* forgetAccounts(input.keep);
               yield* sql`
           INSERT INTO j5_identity_connect (singleton, issuer, client_id, return_urls_json, joined_at)
@@ -1209,6 +1291,7 @@ const make = Effect.gen(function* () {
             unanswered_passes = 0
         `;
               yield* sql`DELETE FROM j5_identity_join_refusal`;
+              yield* sql`DELETE FROM j5_identity_policy_leave`;
               return leaving;
             }),
           );
@@ -1258,6 +1341,8 @@ const make = Effect.gen(function* () {
         joinRefused:
           refusal === undefined ? null : { host: refusal.host, account: refusal.account },
         thisDeviceSignedIn: signedIn.length > 0,
+        policy: j5ConnectPolicyOf(managedPolicy.document),
+        leftByPolicy: yield* readLeftByPolicy,
       };
     }),
 
@@ -1273,6 +1358,7 @@ const make = Effect.gen(function* () {
     }),
 
     startJoin: Effect.fn("j5.identity.startJoin")(function* (input) {
+      yield* requireAllowed(input.issuer);
       if (input.returnAddress === null) return yield* new JoinNeedsAddressError({});
       const unreachable = (cause: unknown) =>
         new J5ConnectUnreachableError({ issuer: input.issuer, cause });
@@ -1340,6 +1426,8 @@ const make = Effect.gen(function* () {
         FROM j5_identity_join WHERE ${which}
       `.pipe(Effect.mapError(storage("read a join on its way back")));
       if (pending === undefined) return yield* new SignInExpiredError({});
+      // A restart under a new policy can come between the start and this return.
+      yield* requireAllowed(pending.issuer);
       // J5 Connect hands a registration over once, so a replay claims nothing.
       const claimed = yield* withHttp(
         Registration.claim({
@@ -1392,6 +1480,8 @@ const make = Effect.gen(function* () {
     }),
 
     leave,
+
+    leaveAtStartup,
 
     startSignIn: Effect.fn("j5.identity.startSignIn")(function* ({ origin, appScheme }) {
       if (appScheme !== null && !isJ5AppLinkScheme(appScheme)) {
@@ -1673,10 +1763,14 @@ const make = Effect.gen(function* () {
 // (see `a2a/runtimeLayer.ts`).
 export const layer = Layer.effect(Identity, make).pipe(Layer.provide(ReadChanges.layer));
 
-/** The hourly confirmation, started with the server and stopped with it. */
+/**
+ * The hourly confirmation, started with the server and stopped with it. A J5 Connect the policy
+ * no longer allows is left first, so no refresh token goes to it; a failed leave stops startup.
+ */
 export const confirmationLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const identity = yield* Identity;
+    yield* identity.leaveAtStartup;
     yield* identity.confirmAll.pipe(
       Effect.catchCause((cause) => Effect.logWarning("J5 Connect confirmation failed", { cause })),
       Effect.repeat(Schedule.spaced(CONFIRMATION_INTERVAL)),

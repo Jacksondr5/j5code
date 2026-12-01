@@ -36,6 +36,7 @@ export const IDENTITY_RPC_SCOPES = {
 
 const refused = failAsJ5ActionError({
   refusals: [
+    "J5ConnectPolicyRefusedError",
     "OidcError",
     "JoinNeedsAddressError",
     "J5ConnectUnreachableError",
