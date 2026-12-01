@@ -30,7 +30,8 @@ Other environment variables keep T3 Code's names, such as `T3CODE_HOST`, `T3CODE
 ## Languages
 
 Every J5 Code screen follows your language setting, as T3 Code's guides describe, including the
-screens only J5 Code has, such as the Fleet page and the Inbox.
+screens only J5 Code has, such as the Fleet page and the Inbox. Text a server or an agent writes,
+such as an error's details or an agent's message, stays in the language it was written in.
 
 ## Features that need T3 Connect
 
