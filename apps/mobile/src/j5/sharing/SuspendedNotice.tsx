@@ -112,7 +112,7 @@ function SuspendedNoticeSheet(props: {
     resolve,
   );
   const scheme = appScheme();
-  // The address this device was paired at, which the server registered for sign-in.
+  // The saved address that answered as this server; sign-in starts and must return there.
   const base = suspended.httpBaseUrl;
 
   const notNow = () =>
