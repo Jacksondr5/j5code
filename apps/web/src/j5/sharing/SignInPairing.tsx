@@ -154,11 +154,14 @@ function Page({
   title,
   children,
   actions,
+  note,
 }: {
   readonly server: string;
   readonly title: string;
   readonly children: ReactNode;
   readonly actions?: ReactNode;
+  /** A quieter aside, below the actions. */
+  readonly note?: ReactNode;
 }) {
   return (
     <StandalonePage>
@@ -166,6 +169,7 @@ function Page({
       {actions === undefined ? null : (
         <div className="mt-6 flex flex-wrap items-center gap-2">{actions}</div>
       )}
+      {note === undefined ? null : <p className="mt-6 text-xs text-muted-foreground">{note}</p>}
     </StandalonePage>
   );
 }
@@ -236,7 +240,11 @@ function SignInCard({
     return (
       <Page
         server={server}
-        title={gt("Waiting for an owner of {server} to let you in", { server })}
+        title={gt("Waiting to be let in to {server}", { server })}
+        note={gt(
+          "Already use {server} on another device? Add a sign-in from that device instead, in Settings › People, so you aren't added a second time.",
+          { server },
+        )}
         {...(lost
           ? {
               actions: (
@@ -253,31 +261,24 @@ function SignInCard({
         <span className="flex flex-col gap-2">
           <span>
             {email === null
-              ? gt("{server}'s owners have been asked.", { server })
-              : gt("You're signed in as {email}. {server}'s owners have been asked.", {
+              ? gt("The owners have been told you're waiting.")
+              : gt("You're signed in as {email}, and the owners have been told you're waiting.", {
                   email,
-                  server,
                 })}
           </span>
           <span>
             {lost
-              ? gt("This page lost touch with {server}. Sign in again to see if you're in.", {
-                  server,
-                })
+              ? gt(
+                  "This page lost touch with {server}, so it can't tell when you're let in. Sign in again to check.",
+                  { server },
+                )
               : app === null
                 ? gt(
-                    "This page opens {server} as soon as one of them lets you in. If you close it, sign in again later.",
-                    { server },
+                    "Keep this page open and you'll go straight in as soon as an owner lets you in. If you close it, sign in again later.",
                   )
                 : gt(
-                    "This page sends you back to the J5 Code app as soon as one of them lets you in. If you close it, sign in again from the app.",
+                    "Keep this page open and you'll go straight back to the J5 Code app as soon as an owner lets you in. If you close it, sign in again from the app.",
                   )}
-          </span>
-          <span>
-            {gt(
-              "Already on {server}? Add a sign-in from a device you already use, in Settings › People.",
-              { server },
-            )}
           </span>
         </span>
       </Page>
@@ -294,15 +295,19 @@ function SignInCard({
         <span className="flex flex-col gap-2">
           <span>
             {email === null
-              ? gt("If that's a mistake, talk to an owner. They can send you an invitation.")
+              ? gt(
+                  "If you think that's a mistake, talk to an owner. They can still add you themselves.",
+                )
               : gt(
-                  "You asked to join as {email}. If that's a mistake, talk to an owner. They can send you an invitation.",
+                  "You asked to join as {email}. If you think that's a mistake, talk to an owner. They can still add you themselves.",
                   { email },
                 )}
           </span>
           {askAgainAt === null ? null : (
             <span>
-              {gt("This account can ask again after {date}.", { date: dayOf(askAgainAt) })}
+              {gt("You can ask again with this account after {date}.", {
+                date: dayOf(askAgainAt),
+              })}
             </span>
           )}
         </span>
@@ -323,9 +328,11 @@ function SignInCard({
         }
       >
         {email === null || requestedAt === null
-          ? gt("A request ends after 7 days. Ask again, and tell an owner you're waiting.")
+          ? gt(
+              "A request ends after 7 days if nobody answers. Ask again, and let an owner know you're waiting.",
+            )
           : gt(
-              "You asked as {email} on {date}, and a request ends after 7 days. Ask again, and tell an owner you're waiting.",
+              "You asked as {email} on {date}, and a request ends after 7 days if nobody answers. Ask again, and let an owner know you're waiting.",
               { email, date: dayOf(requestedAt) },
             )}
       </Page>
@@ -359,8 +366,8 @@ function SignInCard({
       }
     >
       {gt(
-        "Sign in with your account at {host}. If {server} doesn't know you yet, its owners are asked to let you in.",
-        { host, server },
+        "Sign in with your account at {host}. If that account is new here, the owners are asked to let you in.",
+        { host },
       )}
     </Page>
   );
@@ -477,9 +484,21 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
       </StandalonePage>
     );
   }
+  if (description !== null && host === null) {
+    // It answered, but has left its J5 Connect since the sign-in started.
+    return (
+      <StandalonePage>
+        <StandalonePageHeader
+          {...(server === "" ? {} : { context: server })}
+          title={gt("Sign-in isn't available here anymore")}
+          description={gt("Ask an owner for a pairing link instead.")}
+        />
+      </StandalonePage>
+    );
+  }
   if (description === null || host === null) {
-    // The server didn't answer, or no longer offers sign-in: say so, with a way to ask again that
-    // keeps this address, the app's return included.
+    // The server didn't answer: say so, with a way to ask again that keeps this address, the
+    // app's return included.
     return (
       <StandalonePage>
         <StandalonePageHeader

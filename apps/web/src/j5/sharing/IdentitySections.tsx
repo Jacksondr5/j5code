@@ -497,11 +497,10 @@ export function signInSummaryLabel(
       }),
     );
   }
-  return resolve(
-    msg("signs in as {account}", {
-      account: signIn.email ?? signIn.name ?? resolve(msg("an account with no name")),
-    }),
-  );
+  const account = signIn.email ?? signIn.name;
+  return account === null
+    ? resolve(msg("signs in with an account that has no name"))
+    : resolve(msg("signs in as {account}", { account }));
 }
 
 const dayOf = (at: DateTime.Utc) =>
@@ -544,7 +543,7 @@ export function PersonSignInBlock({
   const suspended = signIn?.suspendedAt != null;
 
   const remove = async () => {
-    const account = signIn?.email ?? signIn?.name ?? gt("this account");
+    const account = signIn?.email ?? signIn?.name ?? null;
     const confirmed = await requestConfirmDialog(
       person.you ? gt("Remove your sign-in?") : gt("Remove {name}'s sign-in?", { name }),
       { variant: "destructive" },
@@ -552,7 +551,11 @@ export function PersonSignInBlock({
         confirmLabel: gt("Remove sign-in", { $context: "verb, confirms removing a sign-in" }),
         content: (
           <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-            <p>{gt("Devices that signed in as {account} are signed out.", { account })}</p>
+            <p>
+              {account === null
+                ? gt("This signs out every device that signed in with that account.")
+                : gt("This signs out every device that signed in as {account}.", { account })}
+            </p>
             <p>
               {person.you
                 ? gt(
@@ -564,7 +567,11 @@ export function PersonSignInBlock({
                     { name, server },
                   )}
             </p>
-            <p>{gt("If that account signs in again, it waits to be let in.")}</p>
+            <p>
+              {gt(
+                "If that account signs in again, it will be waiting to be let in, like any new account.",
+              )}
+            </p>
             {person.you && thisDeviceSignedIn ? (
               <Alert variant="warning">
                 <AlertDescription>
@@ -572,7 +579,7 @@ export function PersonSignInBlock({
                     <strong className="font-semibold">
                       {gt("This device signed in with it, so you'll be signed out too.")}
                     </strong>{" "}
-                    {gt("You can sign in again and wait for an owner.")}
+                    {gt("To come back, sign in again and wait for an owner to let you in.")}
                   </p>
                 </AlertDescription>
               </Alert>
@@ -770,8 +777,12 @@ function AddSignIn({
     <div className="flex min-h-7 flex-wrap items-center gap-2 text-xs">
       <span className="min-w-0 flex-1 text-muted-foreground">
         {returnAddress === null
-          ? gt("Open {server} at its own address to add a sign-in.", { server })
-          : gt("Sign in with {host} on your other devices, with no link needed.", { host })}
+          ? gt("To add a sign-in, open {server} at its own address, not over SSH or a relay.", {
+              server,
+            })
+          : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
+              host,
+            })}
       </span>
       <Button size="xs" disabled={returnAddress === null || busy} onClick={() => void add()}>
         <LogInIcon className="size-3" />
@@ -912,7 +923,11 @@ function JoinRow({
       tab?.close();
       const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
       if (code === "J5ConnectUnreachableError" || code === "OidcError") {
-        setFailure(gt("Couldn't reach a J5 Connect at {address}.", { address: named }));
+        setFailure(
+          gt("Couldn't reach a J5 Connect at {address}. Check the address and try again.", {
+            address: named,
+          }),
+        );
       } else if (code === "J5ConnectPolicyRefusedError") {
         setFailure(refusalMessage(result as Parameters<typeof refusalMessage>[0]));
       } else {
@@ -933,7 +948,7 @@ function JoinRow({
 
   const problem =
     returnAddress === null
-      ? gt("Open {server} at its own address to join.", { server })
+      ? gt("To join, open {server} at its own address, not over SSH or a relay.", { server })
       : failure !== null
         ? failure
         : refused === null
@@ -959,12 +974,10 @@ function JoinRow({
                 locked.host
               )}
             </p>
-            <p className="truncate text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               {locked === null
-                ? gt("The public one, or the address of your company's.")
-                : gt(
-                    "Your organization only lets you connect to its J5 Connect. Sign in to it to join.",
-                  )}
+                ? gt("Use the public one, or enter your company's address.")
+                : gt("Your organization only allows this J5 Connect. Sign in there to join.")}
             </p>
           </div>
           {locked === null ? (
@@ -1042,7 +1055,9 @@ function JoinedRow({
             {signingIn.length === 0 ? null : (
               <>
                 <p>
-                  {gt("These people sign in through it. Their signed-in devices are signed out.")}
+                  {gt(
+                    "These people sign in through it. Leaving signs out every device they signed in on.",
+                  )}
                 </p>
                 <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
                   {signingIn.map((person) => (
@@ -1067,14 +1082,14 @@ function JoinedRow({
             {waiting === 0 ? null : (
               <p>
                 {gt(
-                  "{count, plural, one {{count} person waiting to be let in is dropped.} other {{count} people waiting to be let in are dropped.}}",
+                  "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
                   { count: waiting },
                 )}
               </p>
             )}
             <p>
               {gt(
-                "Everyone stays on {server} with the same levels. Send them a link to get back in.",
+                "Nobody is removed. Everyone keeps their levels on {server}, and a link from you gets them back in.",
                 {
                   server,
                 },

@@ -49,13 +49,18 @@ export function SignInToAddServer({
     const described = await describeServer(base);
     const typed = new URL(base).host;
     if (described === null) {
-      toastManager.add({ type: "error", title: gt("Couldn't reach {host}.", { host: typed }) });
+      toastManager.add({
+        type: "error",
+        title: gt("Couldn't reach {host}. Check the address and try again.", { host: typed }),
+      });
       return;
     }
     if (described.issuer === null) {
       toastManager.add({
         type: "error",
-        title: gt("{host} isn't joined to a J5 Connect. Pair it with a code.", { host: typed }),
+        title: gt("{host} hasn't joined a J5 Connect. Add it with a pairing code instead.", {
+          host: typed,
+        }),
       });
       return;
     }
@@ -88,7 +93,7 @@ export function SignInToAddServer({
         {gt("Sign in instead", { $context: "button, adds a server by signing in" })}
       </Button>
       <span className="text-2xs text-muted-foreground">
-        {gt("Server joined to a J5 Connect? Sign in from your browser.")}
+        {gt("If the server has joined a J5 Connect, you can sign in from your browser instead.")}
       </span>
     </div>
   );
