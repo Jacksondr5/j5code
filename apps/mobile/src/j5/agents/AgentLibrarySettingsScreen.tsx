@@ -29,7 +29,7 @@ import {
   type EnvironmentId,
   type ServerProvider,
 } from "@t3tools/contracts";
-import { T, useGT, useMessages } from "gt-react-native";
+import { T, useGT, useLocale, useMessages } from "gt-react-native";
 import { Platform, Pressable, Share, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAtomValue } from "@effect/atom-react";
@@ -74,6 +74,7 @@ export function AgentLibrarySettingsScreen() {
 function OwnerAgentLibrarySettingsScreen() {
   const gt = useGT();
   const m = useMessages();
+  const locale = useLocale();
   const insets = useSafeAreaInsets();
   const { connectedEnvironments: connected } = useRemoteConnectionStatus();
   const ownedEnvironmentIds = useOwnedEnvironmentIds();
@@ -681,7 +682,7 @@ function OwnerAgentLibrarySettingsScreen() {
           persona={viewedPersona}
           usageLine={(() => {
             const entry = usageById.get(viewedPersona.personaId);
-            return entry === undefined ? null : presentAgentPersonaUsage(entry, m).line;
+            return entry === undefined ? null : presentAgentPersonaUsage(entry, m, locale).line;
           })()}
           actions={sheetActions}
           onClose={() => setViewing(null)}

@@ -1586,6 +1586,9 @@
   "522713f306fbe418": "em {duration}",
   "391f43ef06ab0614": "↻ {duration}",
   "c47ebef856c52c5f": "renova em {duration}",
+  "2bc71e1582451a03": "Instale o plugin inteiro separadamente. As Skills dele podem depender de hooks, servidores MCP ou do comportamento do provedor.",
+  "8e999691cd761a73": "As Skills integradas e as gerenciadas pelo administrador não podem ser vinculadas.",
+  "ec7b5889735accbe": "A origem não está classificada. Só é possível vincular Skills autônomas das categorias “Pessoal”, “Projeto” e “Catálogo”.",
   "aeac6844ac2cde59": "Texto simples",
   "d1d2b3130458bf2e": "Assembly",
   "06ca993fa4236249": "Pergunte qualquer coisa. @ arquivos, $ skills, / comandos",
@@ -12577,15 +12580,9 @@
   "d120715f7012c6a8": "Para cima",
   "ab2f080ffa88fe7d": "Para baixo",
   "25d809949821fc3f": "Remover",
-  "f685d910e13fcf95": [
-    "Este provedor não pode impor ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "."
-  ],
+  "d8ae75a799717df9": "Este provedor não consegue impor “Somente leitura”.",
+  "54adcf8bf9b79972": "Este provedor não consegue impor “Escrita no workspace”.",
+  "53069ebaeb80d971": "Este provedor não consegue impor “Acesso total”.",
   "1552b9376ae0d36b": "Nenhum provedor com sessão iniciada disponível",
   "d76f635ed9a84ba4": "Adicionar modelo",
   "aef4061cb5d4369f": "A disponibilidade do modelo e o suporte ao nível de acesso são verificados a cada inicialização.",

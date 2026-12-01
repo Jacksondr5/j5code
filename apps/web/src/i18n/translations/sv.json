@@ -1586,6 +1586,9 @@
   "522713f306fbe418": "om {duration}",
   "391f43ef06ab0614": "↻ {duration}",
   "c47ebef856c52c5f": "återställs om {duration}",
+  "2bc71e1582451a03": "Installera hela pluginet separat. Dess färdigheter kan bero på hooks, MCP-servrar eller leverantörens beteende.",
+  "8e999691cd761a73": "Inbyggda och administratörshanterade färdigheter kan inte länkas.",
+  "ec7b5889735accbe": "Källan är oklassificerad. Endast fristående färdigheter i kategorierna ”Personlig”, ”Projekt” och ”Katalog” kan länkas.",
   "aeac6844ac2cde59": "Oformaterad text",
   "d1d2b3130458bf2e": "Assembly",
   "06ca993fa4236249": "Fråga vad som helst. @ filer, $ färdigheter, / kommandon",
@@ -12586,15 +12589,9 @@
   "d120715f7012c6a8": "Upp",
   "ab2f080ffa88fe7d": "Ned",
   "25d809949821fc3f": "Ta bort",
-  "f685d910e13fcf95": [
-    "Den här leverantören kan inte verkställa ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    "."
-  ],
+  "d8ae75a799717df9": "Den här leverantören kan inte upprätthålla åtkomstläget ”Endast läsning”.",
+  "54adcf8bf9b79972": "Den här leverantören kan inte upprätthålla åtkomstläget ”Skrivåtkomst till arbetsytan”.",
+  "53069ebaeb80d971": "Den här leverantören kan inte upprätthålla åtkomstläget ”Full åtkomst”.",
   "1552b9376ae0d36b": "Inga inloggade leverantörer är tillgängliga",
   "d76f635ed9a84ba4": "Lägg till modell",
   "aef4061cb5d4369f": "Modellens tillgänglighet och stöd för åtkomstnivån kontrolleras vid varje start.",

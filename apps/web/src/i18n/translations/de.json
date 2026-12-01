@@ -1586,6 +1586,9 @@
   "522713f306fbe418": "in {duration}",
   "391f43ef06ab0614": "↻ {duration}",
   "c47ebef856c52c5f": "wird in {duration} zurückgesetzt",
+  "2bc71e1582451a03": "Installiere das gesamte Plugin separat. Seine Skills können von Hooks, MCP-Servern oder dem Verhalten des Anbieters abhängen.",
+  "8e999691cd761a73": "Integrierte und von Administratoren verwaltete Skills lassen sich nicht verknüpfen.",
+  "ec7b5889735accbe": "Die Quelle ist nicht klassifiziert. Nur eigenständige Skills der Kategorien „Persönlich“, „Projekt“ und „Katalog“ lassen sich verknüpfen.",
   "aeac6844ac2cde59": "Nur Text",
   "d1d2b3130458bf2e": "Assembly",
   "06ca993fa4236249": "Frag einfach. @ Dateien, $ Skills, / Befehle",
@@ -12580,15 +12583,9 @@
   "d120715f7012c6a8": "Nach oben",
   "ab2f080ffa88fe7d": "Nach unten",
   "25d809949821fc3f": "Entfernen",
-  "f685d910e13fcf95": [
-    "Dieser Anbieter kann ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " nicht durchsetzen."
-  ],
+  "d8ae75a799717df9": "Dieser Anbieter kann „Nur lesen“ nicht erzwingen.",
+  "54adcf8bf9b79972": "Dieser Anbieter kann „Im Arbeitsbereich schreiben“ nicht erzwingen.",
+  "53069ebaeb80d971": "Dieser Anbieter kann „Vollzugriff“ nicht erzwingen.",
   "1552b9376ae0d36b": "Keine angemeldeten Anbieter verfügbar",
   "d76f635ed9a84ba4": "Modell hinzufügen",
   "aef4061cb5d4369f": "Bei jedem Start werden die Modellverfügbarkeit und die Unterstützung der Zugriffsstufe geprüft.",
