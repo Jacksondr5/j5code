@@ -24,7 +24,7 @@ type Suspended = NonNullable<SuspensionAnswer["suspended"]> & { readonly httpBas
 
 /**
  * Whether a saved server refuses this device because its person is suspended (J5 Connect AC31),
- * asked once for each failed attempt, keyed `<environmentId>#<generation>:<attempt>`. A server
+ * asked once for each failed attempt, keyed `<environmentId>#<failure id>`. A server
  * that doesn't answer is asked again each minute: a refused ticket leaves the connection waiting
  * with no new attempt.
  */
@@ -52,6 +52,21 @@ const suspensionCheck = Atom.family((key: string) =>
     }),
   ),
 );
+
+/**
+ * One id per failed attempt. The supervisor carries one failure object through the next attempt's
+ * progress, whose generation and attempt numbers move, so the object itself names the attempt.
+ */
+const failureIds = new WeakMap<object, number>();
+let nextFailureId = 0;
+const failureId = (failure: object) => {
+  let id = failureIds.get(failure);
+  if (id === undefined) {
+    id = nextFailureId++;
+    failureIds.set(failure, id);
+  }
+  return id;
+};
 
 const NOT_ASKED = Atom.make(AsyncResult.success<Suspended | null>(null)).pipe(
   Atom.withLabel("mobile-j5:suspension-not-asked"),
@@ -88,8 +103,8 @@ function SuspensionWatch(props: { readonly environmentId: EnvironmentId }) {
     useAtomValue(environmentCatalog.stateAtom(environmentId)),
     () => AVAILABLE_CONNECTION_STATE,
   );
-  const failing = state.phase !== "connected" && state.lastFailure !== null;
-  const key = failing ? `${environmentId}#${state.generation}:${state.attempt}` : null;
+  const failure = state.phase === "connected" ? null : state.lastFailure;
+  const key = failure === null ? null : `${environmentId}#${failureId(failure)}`;
   const suspended = AsyncResult.getOrElse(
     useAtomValue(key === null ? NOT_ASKED : suspensionCheck(key)),
     () => null,
