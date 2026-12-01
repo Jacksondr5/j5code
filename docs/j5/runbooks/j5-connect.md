@@ -133,6 +133,8 @@ docker compose exec connect j5-connect allow list
 
 The list lives in the `caddy-data` volume, so keep that volume across upgrades. Removing an account stops it adding servers; the servers it already added keep their clients.
 
+Whoever signs in to approve a join becomes the joining Owner's sign-in on that server. So if an allowed admin approves a join for an Owner who isn't on the list, the Owner removes that sign-in from their row on the People page afterwards and adds their own.
+
 An account the rule refuses is told so on its server, which stays as it was. Each server it adds gets a client named after the server, with an id starting `j5-`, which `clients list` shows. The registrar's own client, `j5-connect-registrar`, lives only in the image's configuration and isn't listed.
 
 ### By hand
