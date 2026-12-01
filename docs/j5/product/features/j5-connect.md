@@ -84,7 +84,10 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 12. A sign-in by an account that is a person's pairs the device as that person, at their level, as any pairing of theirs would.
 13. A device paired from a device that signed in inherits that sign-in: whatever ends the sign-in ends it too.
 14. A client can be signed in to several J5 Connects at once, one for each server it reaches through them.
-15. For now, a person already on the server who has no account adds one to themselves: they sign in at the server's J5 Connect from a device they already use, and that account is theirs from then on, with no Owner involved and no waiting. An account that is already someone's is refused, as is a second account for someone who has one (AC20). No one else can give a person already on the server an account.
+
+#### Adding a sign-in to yourself
+
+50. For now, a person already on the server who has no account adds one to themselves: they sign in at the server's J5 Connect from a device they already use, and that account is theirs from then on, with no Owner involved and no waiting. An account that is already someone's is refused, as is a second account for someone who has one (AC20). No one else can give a person already on the server an account.
 
 ### Waiting room
 
@@ -114,9 +117,15 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 29. A refused refresh on its own suspends no one: an account refused in one check keeps its person's access until it has gone 24 hours unconfirmed (AC27).
 30. The People page shows each person's account and when it was last confirmed, a suspended person as suspended, and a person with no account as having no sign-in.
 31. A suspended person has no access: every request from any device of theirs, those paired without a sign-in included, such as a device paired from a link before links for people retired ([People and access](people-and-access.md) AC52), and from every MCP client they approved, is refused, open connections included, and each device is told the person is suspended. Their sessions, devices and MCP approvals stay. The one exception is AC56.
-32. While anyone on a server is suspended, every Owner of the server has one Inbox item for it, listing each suspended person with "<person>'s account couldn't be confirmed. Remove them?" ([Inbox](inbox.md) AC28). Remove there is the removal of [People and access](people-and-access.md) AC49. A person leaves the list when they are removed or their suspension lifts, and the item goes when the list is empty; there is no way to keep someone suspended.
-33. A suspension lifts by itself at the first check that confirms the account: the person's devices and the MCP clients they approved work again, with no one signing in again or approving anything again. Removing a suspended person's sign-in (AC20) also lifts it, leaving a person with no account.
-34. A device the first owner paired on the server's own machine, with the desktop app, the link the server prints when it starts or a link made there with no person, is never suspended, so the server's machine is always a way back in, even with every Owner suspended.
+
+#### Suspension
+
+51. While anyone on a server is suspended, every Owner of the server has one Inbox item for it, listing each suspended person with "<person>'s account couldn't be confirmed. Remove them?" ([Inbox](inbox.md) AC28). Remove there is the removal of [People and access](people-and-access.md) AC49. A person leaves the list when they are removed or their suspension lifts, and the item goes when the list is empty; there is no way to keep someone suspended.
+52. A suspension lifts by itself at the first check that confirms the account: the person's devices and the MCP clients they approved work again, with no one signing in again or approving anything again. Removing a suspended person's sign-in (AC20) also lifts it, leaving a person with no account.
+
+#### The server's own machine
+
+56. A device the first owner paired on the server's own machine, with the desktop app, the link the server prints when it starts or a link made there with no person, is never suspended, so the server's machine is always a way back in, even with every Owner suspended.
 
 ### Guests
 
@@ -174,3 +183,4 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-11-29 — gateway addresses go on a domain of their own, apart from the one people sign in at, so a page served through a gateway can't get the sign-in domain flagged (AC35; hosting discussion on [#1281](https://github.com/Jacksondr5/j5code/issues/1281)).
 - 2026-11-29 — Jackson's review of the definition ([record](../../worklog/2026-11-26-j5-connect-design-sessions.md)). Own-device pairing is dropped, superseding decision D3 of 2026-11-28: a person's further device signs in, and on a server with no J5 Connect the first owner pairs theirs from Connections; AC24 reworded, AC25 retired. Registering a server by hand is an operator's tool, not the product's, so self-registration is the one way to join; AC4 retired. Leaving warns first, naming who will be signed out, and the Owner's device that left stays connected with no sign-in, while a leave forced by policy at startup signs out everyone (AC7, AC49). Matching an account to someone already on the server is for now, while servers move their people, and has one path, a person adding a sign-in to themselves; AC16 reworded, AC17 retired, AC50 added. A lapse suspends the person, with no access until the account is confirmed again, in place of ending their sign-in sessions ([#1305](https://github.com/Jacksondr5/j5code/issues/1305)); AC27, AC29 to AC31 rewritten, AC51 and AC52 added; one Inbox item per server lists everyone suspended there, removing a suspended person's sign-in lifts the suspension, and devices the first owner paired on the server's machine are never suspended (AC56), as the admin design has them. Usage data for J5 Connect ([#1306](https://github.com/Jacksondr5/j5code/issues/1306)); AC53 to AC55 added. Moving people between J5 Connects and retiring the self-added sign-in are Later.
 - 2026-11-30 — invitations used by signing in and joining by self-registration are decided, with the rest of the Eng Lead's calls listed on 2026-11-28; AC31 names a device paired from a link before links retired, which a suspension refuses ([People and access](people-and-access.md) AC52) (Jackson, 2026-11-29/30).
+- 2026-11-30 — criteria numbers fixed: four criteria added on 2026-11-29 had been renumbered by the formatter into their lists, duplicating AC15 and AC32–AC34. They now carry the numbers the rest of the definitions cite: AC50 (adding a sign-in to yourself), AC51 and AC52 (the suspension Inbox item, and lifting), and AC56 (the server's own machine). No criterion's text changed.
