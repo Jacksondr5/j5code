@@ -4,6 +4,7 @@ import {
   SessionRenewal,
   SuspensionAnswerJson,
 } from "@t3tools/contracts/j5";
+import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
@@ -16,6 +17,7 @@ import { BearerConnectionCredential, type ConnectionCatalogEntry } from "../conn
 import { ConnectionCredentialStore } from "../connection/credentialStore.ts";
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { credentialConnectionId, routeHttpBaseUrl, usableRoutes } from "../connection/routes.ts";
+import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
 
 /**
  * Renews a saved bearer token's session that J5 ended for a change of its person's level (People
@@ -69,12 +71,23 @@ export const renewSavedSession = Effect.fn("j5.sessionRenewal.renewSavedSession"
 });
 
 const SUSPENSION_TIMEOUT = "10 seconds";
+const DESCRIPTOR_TIMEOUT_MS = 5_000;
 
-/** One bearer route's answer, with the token stored for it; `null` when it can't answer. */
+/**
+ * One bearer route's answer, with the token stored for it; `null` when it can't answer. The token
+ * leaves only once the address answers as this environment, as a connection checks first: a
+ * saved LAN address can belong to another machine on another network.
+ */
 const suspensionAt = Effect.fn("j5.sessionRenewal.suspensionAt")(function* (bearer: {
+  readonly environmentId: EnvironmentId;
   readonly connectionId: string;
   readonly httpBaseUrl: string;
 }) {
+  const descriptor = yield* fetchRemoteEnvironmentDescriptor({
+    httpBaseUrl: bearer.httpBaseUrl,
+    timeoutMs: DESCRIPTOR_TIMEOUT_MS,
+  });
+  if (descriptor.environmentId !== bearer.environmentId) return null;
   const credentials = yield* ConnectionCredentialStore;
   const stored = Option.getOrNull(yield* credentials.get(bearer.connectionId));
   if (stored?._tag !== "BearerConnectionCredential") return null;
@@ -102,6 +115,7 @@ export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspens
     const bearer = bearerOf(route);
     if (bearer === null || bearer.httpBaseUrl === null) continue;
     const answer = yield* suspensionAt({
+      environmentId: entry.target.environmentId,
       connectionId: bearer.connectionId,
       httpBaseUrl: bearer.httpBaseUrl,
     }).pipe(
