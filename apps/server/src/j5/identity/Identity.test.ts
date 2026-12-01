@@ -146,11 +146,13 @@ const addSignInAs = Effect.fn("test.addSignInAs")(function* (
     session,
     returnAddress: `${origin}/settings/people`,
   });
-  return yield* identity.completeSignIn({
-    origin,
-    state: new URL(url).searchParams.get("state")!,
-    code: connect.signIn(url, subject),
+  const state = new URL(url).searchParams.get("state")!;
+  // Known for what it is, so a failure on the way back still lands on adding a sign-in.
+  assert.deepStrictEqual(yield* identity.signInStarted(state), {
+    purpose: "attach",
+    appScheme: null,
   });
+  return yield* identity.completeSignIn({ origin, state, code: connect.signIn(url, subject) });
 });
 
 const addUser = Effect.fn("test.addUser")(function* (subject: string, name: string) {
@@ -436,8 +438,7 @@ it.effect("a waiting page opens the server once let in, and is told a decline ap
       kind: "ended",
     });
 
-    // AC19: a decline says when the account can ask again; a page left past the week, that the
-    // request ran out.
+    // AC19: a decline says when the account can ask again, until it can.
     const hopper = yield* ticketOf("hopper");
     const heldHopper = yield* identity
       .requestStatus({ ticket: hopper, wait: true })
@@ -447,10 +448,25 @@ it.effect("a waiting page opens the server once let in, and is told a decline ap
     const declined = yield* Fiber.join(heldHopper);
     if (declined.kind !== "declined") return assert.fail(declined.kind);
     assert.strictEqual(declined.email, "hopper@example.test");
+
+    // A page left waiting past the week is told the request ran out, and that is told once: the
+    // next sign-in asks afresh.
+    yield* addUser("lin", "Lin");
+    const lin = yield* ticketOf("lin");
     yield* TestClock.adjust("8 days");
     assert.strictEqual(
-      (yield* identity.requestStatus({ ticket: hopper, wait: false })).kind,
+      (yield* identity.requestStatus({ ticket: lin, wait: false })).kind,
       "ran-out",
+    );
+    assert.strictEqual(
+      (yield* identity.requestStatus({ ticket: lin, wait: false })).kind,
+      "ran-out",
+    );
+    assert.strictEqual((yield* signIn("lin")).kind, "waiting");
+    // Hopper's week is over too: nothing more to tell on that page.
+    assert.strictEqual(
+      (yield* identity.requestStatus({ ticket: hopper, wait: false })).kind,
+      "ended",
     );
   }).pipe(Effect.provide(makeLayer())),
 );

@@ -186,16 +186,20 @@ export const identityHttpRouteLayer = Layer.unwrap(
         const url = requestUrl(request);
         const state = Option.isSome(url) ? url.value.searchParams.get("state") : null;
         const code = Option.isSome(url) ? url.value.searchParams.get("code") : null;
+        // A failure goes back to what the sign-in was for: adding a sign-in, or an app's retry.
+        const started = state === null ? null : yield* identity.signInStarted(state);
+        const failed =
+          started?.purpose === "attach"
+            ? toAddSignIn("failed")
+            : toPairing("failed", started?.appScheme ?? null);
         if (Option.isNone(url) || state === null || code === null) {
           // J5 Connect sends `error` back when the person cancelled or was refused there.
-          return toPairing("failed");
+          return failed;
         }
         return yield* identity.completeSignIn({ state, code, origin: url.value.origin }).pipe(
           Effect.map(toOutcome),
           Effect.catch((cause) =>
-            Effect.logWarning("J5 sign-in could not finish", { cause }).pipe(
-              Effect.as(toPairing("failed")),
-            ),
+            Effect.logWarning("J5 sign-in could not finish", { cause }).pipe(Effect.as(failed)),
           ),
         );
       }),

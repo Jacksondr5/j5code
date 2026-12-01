@@ -277,6 +277,14 @@ export class Identity extends Context.Service<
       | Oidc.OidcError
       | IdentityStorageError
     >;
+    /**
+     * What a sign-in still on its way back was for, so a failure goes back where it started;
+     * `null` for one this server doesn't know.
+     */
+    readonly signInStarted: (state: string) => Effect.Effect<{
+      readonly purpose: string;
+      readonly appScheme: J5AppLinkScheme | null;
+    } | null>;
     /** Finishes a sign-in the J5 Connect sent back to `origin`, the address it started at. */
     readonly completeSignIn: (input: {
       readonly state: string;
@@ -828,6 +836,8 @@ const make = Effect.gen(function* () {
     // closed.
     const silentForADay = (counted?.unanswered_passes ?? 0) >= PASSES_IN_A_LAPSE;
     if (answeredNow || silentForADay) yield* sweep();
+    // People show when each account was last confirmed (AC26).
+    if (answeredNow) yield* peopleChanged;
   }).pipe(Effect.withSpan("j5.identity.confirmAll"));
 
   /** Records a sign-in on its way to the J5 Connect, and says where to send the browser. */
@@ -967,6 +977,8 @@ const make = Effect.gen(function* () {
     if (standing.kind === "bound") return { kind: "let-in" };
     if (standing.kind === "declined") return standing;
     if (standing.kind === "waiting") return { kind: "waiting" };
+    // A decline whose week is over is no longer anything to tell; the account may ask again.
+    if (found.account.declined_at !== null) return { kind: "ended" };
     if (addIso(found.requested_at, REQUEST_LIFETIME) <= now) {
       return { kind: "ran-out", requestedAt: found.requested_at };
     }
@@ -995,6 +1007,13 @@ const make = Effect.gen(function* () {
           askAgainAt: DateTime.makeUnsafe(standing.askAgainAt),
         };
       case "ran-out":
+        // Told here, so the next sign-in asks afresh, as one told at sign-in would.
+        yield* sql`
+          UPDATE j5_identity_account
+          SET requested_at = NULL, refresh_token = NULL, last_confirmed_at = NULL
+          WHERE account_id = ${found.account.account_id} AND person_id IS NULL
+            AND requested_at = ${found.requested_at}
+        `;
         return {
           kind: "ran-out" as const,
           email,
@@ -1127,6 +1146,22 @@ const make = Effect.gen(function* () {
       });
     }),
 
+    signInStarted: Effect.fn("j5.identity.signInStarted")(function* (state) {
+      const rows = yield* sql<{ readonly purpose: string; readonly app_scheme: string | null }>`
+        SELECT purpose, app_scheme FROM j5_identity_sign_in WHERE state = ${state}
+      `.pipe(
+        // Only for choosing where a failure goes; one that can't be read goes to the default.
+        Effect.orElseSucceed(() => []),
+      );
+      const row = rows[0];
+      return row === undefined
+        ? null
+        : {
+            purpose: row.purpose,
+            appScheme: isJ5AppLinkScheme(row.app_scheme) ? row.app_scheme : null,
+          };
+    }),
+
     completeSignIn: Effect.fn("j5.identity.completeSignIn")(function* (input) {
       const now = yield* nowIso;
       const arrivedAt = callbackUrl(input.origin);
@@ -1243,7 +1278,14 @@ const make = Effect.gen(function* () {
           return { kind: "waiting" as const, appScheme, ticket };
         }),
       );
-      if (outcome.kind === "waiting" || outcome.kind === "added") yield* peopleChanged;
+      // Each moves what People or the Inbox shows: a request, an account, or when it was confirmed.
+      if (
+        outcome.kind !== "declined" &&
+        outcome.kind !== "taken" &&
+        outcome.kind !== "add-failed"
+      ) {
+        yield* peopleChanged;
+      }
       return outcome;
     }),
 
