@@ -76,22 +76,29 @@ These entries are the distinctions the whole team must share; the glossary owns 
 
 ## Humans and attention
 
-| Term                        | Gloss                                                                                                 | Owner                                                                |
-| --------------------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| person id                   | The durable local identity of one person; nothing may assume there is exactly one person              | [features/people-and-access.md](features/people-and-access.md)       |
-| person                      | Someone on a server, with a name, a level at one or more scopes, and devices                          | [features/people-and-access.md](features/people-and-access.md)       |
-| first owner                 | The person the server's own machine belongs to                                                        | [features/people-and-access.md](features/people-and-access.md)       |
-| scope                       | Where a person's access applies: the server, a project, or a thread and the agents beneath it         | [features/people-and-access.md](features/people-and-access.md)       |
-| Viewer, Collaborator, Owner | The three levels a person can hold at a scope; Owner at server scope only                             | [features/people-and-access.md](features/people-and-access.md)       |
-| home scope                  | The smallest scope a surface can be cut down to, and so the narrowest that shows it                   | [features/people-and-access.md](features/people-and-access.md)       |
-| link                        | What brings a person, or a person's further device, in: a scope, a level, a lifetime, one use or many | [features/people-and-access.md](features/people-and-access.md)       |
-| shared conversation         | A thread more than one person can write to                                                            | [features/shared-conversations.md](features/shared-conversations.md) |
-| inbox                       | The person's queue of open asks addressed to them                                                     | [features/inbox.md](features/inbox.md)                               |
-| **Fleet page**              | The page that shows every agent with its measured status                                              | [features/fleet-page.md](features/fleet-page.md)                     |
-| **Memo**                    | A small self-addressed note an agent keeps through the platform, visible to the person                | [features/memos.md](features/memos.md)                               |
-| backlog pane                | The person's view of all agents' Memos                                                                | [features/memos.md](features/memos.md)                               |
-| "Expects reply", "Replied"  | The two words reader-facing cards use for an open and a closed Exchange, on every surface             | [features/thread-a2a-rendering.md](features/thread-a2a-rendering.md) |
-| observability dashboard     | Retired name: what it described is the Fleet page                                                     | [features/fleet-page.md](features/fleet-page.md)                     |
+| Term                        | Gloss                                                                                              | Owner                                                                |
+| --------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| person id                   | The durable local identity of one person; nothing may assume there is exactly one person           | [features/people-and-access.md](features/people-and-access.md)       |
+| person                      | Someone on a server, with a name, a level at one or more scopes, and devices                       | [features/people-and-access.md](features/people-and-access.md)       |
+| first owner                 | The person the server's own machine belongs to                                                     | [features/people-and-access.md](features/people-and-access.md)       |
+| scope                       | Where a person's access applies: the server, a project, or a thread and the agents beneath it      | [features/people-and-access.md](features/people-and-access.md)       |
+| Viewer, Collaborator, Owner | The three levels a person can hold at a scope; Owner at server scope only                          | [features/people-and-access.md](features/people-and-access.md)       |
+| home scope                  | The smallest scope a surface can be cut down to, and so the narrowest that shows it                | [features/people-and-access.md](features/people-and-access.md)       |
+| **J5 Connect**              | The service a server joins so people sign in to it, which can also give a server a gateway address | [features/j5-connect.md](features/j5-connect.md)                     |
+| account                     | Who a J5 Connect says someone is                                                                   | [features/people-and-access.md](features/people-and-access.md)       |
+| invitation                  | What brings another person in                                                                      | [features/people-and-access.md](features/people-and-access.md)       |
+| waiting room                | Where an account that signed in with no invitation waits for an Owner to let it in                 | [features/j5-connect.md](features/j5-connect.md)                     |
+| suspended                   | A person whose account their server's J5 Connect couldn't confirm                                  | [features/j5-connect.md](features/j5-connect.md)                     |
+| guest                       | Someone with no account who follows one thread through a guest link; not a person                  | [features/j5-connect.md](features/j5-connect.md)                     |
+| guest link                  | Upstream's link that lets a guest follow one thread in a browser                                   | [features/j5-connect.md](features/j5-connect.md)                     |
+| gateway                     | The address a J5 Connect gives a server whose Owner turns it on                                    | [features/j5-connect.md](features/j5-connect.md)                     |
+| shared conversation         | A thread more than one person can write to                                                         | [features/shared-conversations.md](features/shared-conversations.md) |
+| inbox                       | The person's queue of open asks addressed to them                                                  | [features/inbox.md](features/inbox.md)                               |
+| **Fleet page**              | The page that shows every agent with its measured status                                           | [features/fleet-page.md](features/fleet-page.md)                     |
+| **Memo**                    | A small self-addressed note an agent keeps through the platform, visible to the person             | [features/memos.md](features/memos.md)                               |
+| backlog pane                | The person's view of all agents' Memos                                                             | [features/memos.md](features/memos.md)                               |
+| "Expects reply", "Replied"  | The two words reader-facing cards use for an open and a closed Exchange, on every surface          | [features/thread-a2a-rendering.md](features/thread-a2a-rendering.md) |
+| observability dashboard     | Retired name: what it described is the Fleet page                                                  | [features/fleet-page.md](features/fleet-page.md)                     |
 
 ## Lifecycle
 
@@ -104,12 +111,12 @@ These entries are the distinctions the whole team must share; the glossary owns 
 
 ## Retired names
 
-| Name                             | Now                                                                                                                                                                                                                                        |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| member, guest                    | Not a concept. A person holds a level at a scope; records before 2026-10-17 use "member" for a person at server scope and "guest" for anyone else                                                                                          |
-| grant; View, Collaborate         | Not a concept. A person holds a level (Viewer, Collaborator, Owner) at a scope; records before 2026-10-17 say a grant at View or Collaborate                                                                                               |
-| share link, join link, open link | One concept: a link, for one person or for many                                                                                                                                                                                            |
-| epic, Squadron                   | Not a concept. A thread's home is its project, with upstream's meaning. Records before 2026-10-05 use "Squadron" ("epic" before 2026-08-17) for a J5 grouping that referenced a project                                                    |
-| team                             | Not a concept. Crew is the group that works as a unit; there is no other grouping                                                                                                                                                          |
-| thread (as the reply obligation) | Exchange. "Thread" means only upstream's conversation                                                                                                                                                                                      |
-| delegate_task                    | On the J5 agent surface: it starts a delegate, on another provider, as a saved persona, with a checkout of its own, in the background, or on a linked machine; it never creates a Peer Agent, and an Exchange carries any later obligation |
+| Name                                                  | Now                                                                                                                                                                                                                                        |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| member, guest (as a scope)                            | Not a concept. A person holds a level at a scope; records before 2026-10-17 use "member" for a person at server scope and "guest" for any other person. A guest today is someone with no account, above                                    |
+| grant; View, Collaborate                              | Not a concept. A person holds a level (Viewer, Collaborator, Owner) at a scope; records before 2026-10-17 say a grant at View or Collaborate                                                                                               |
+| share link, join link, open link, link (for a person) | An invitation, for one person or for many. Records before 2026-11-28 use "link" for what brought a person or their further device in; a person's further device now signs in                                                               |
+| epic, Squadron                                        | Not a concept. A thread's home is its project, with upstream's meaning. Records before 2026-10-05 use "Squadron" ("epic" before 2026-08-17) for a J5 grouping that referenced a project                                                    |
+| team                                                  | Not a concept. Crew is the group that works as a unit; there is no other grouping                                                                                                                                                          |
+| thread (as the reply obligation)                      | Exchange. "Thread" means only upstream's conversation                                                                                                                                                                                      |
+| delegate_task                                         | On the J5 agent surface: it starts a delegate, on another provider, as a saved persona, with a checkout of its own, in the background, or on a linked machine; it never creates a Peer Agent, and an Exchange carries any later obligation |

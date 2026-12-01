@@ -3,4 +3,4 @@ The test script exercises live client changes, secret rotation, and upstream acc
 The test starts Connect with an empty client list, then uses the CLI to register
 a fixture client and to verify that refusing the current secret leaves it working.
 
-The operator guide will land at `docs/j5/user/j5-connect.md` in a follow-up PR.
+The operator guide is the [J5 Connect runbook](../../docs/j5/runbooks/j5-connect.md).
