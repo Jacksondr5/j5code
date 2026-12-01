@@ -39,17 +39,28 @@ export function SignInToAddServer({
   const base = serverBaseFromHost(host);
   const open = async () => {
     if (base === null) return;
-    // A managed machine signs in only through the J5 Connect its policy names (AC46, AC47).
-    const connect = await describeServer(base);
-    if (
-      connect?.issuer != null &&
-      window.desktopBridge !== undefined &&
-      !(await window.desktopBridge.j5ConnectAllowed(connect.issuer))
-    ) {
+    // A managed machine signs in only through the J5 Connect its policy names (AC46, AC47), so
+    // nothing opens until the server has named it and the machine has allowed it.
+    const described = await describeServer(base);
+    const typed = new URL(base).host;
+    if (described === null) {
+      toastManager.add({ type: "error", title: gt("Couldn't reach {host}.", { host: typed }) });
+      return;
+    }
+    if (described.issuer === null) {
+      toastManager.add({
+        type: "error",
+        title: gt("{host} isn't joined to a J5 Connect. Pair it with a code.", { host: typed }),
+      });
+      return;
+    }
+    const allowed =
+      (await window.desktopBridge?.j5ConnectAllowed(described.issuer).catch(() => false)) ?? false;
+    if (!allowed) {
       toastManager.add({
         type: "error",
         title: gt("Your organization doesn't allow signing in through {host}.", {
-          host: connect.host ?? connect.issuer,
+          host: described.host ?? described.issuer,
         }),
       });
       return;
@@ -72,9 +83,7 @@ export function SignInToAddServer({
         {gt("Sign in instead", { $context: "button, adds a server by signing in" })}
       </Button>
       <span className="text-2xs text-muted-foreground">
-        {gt(
-          "If this server is joined to a J5 Connect, sign in there in your browser instead of pasting a code.",
-        )}
+        {gt("Joined to a J5 Connect? Sign in from your browser.")}
       </span>
     </div>
   );

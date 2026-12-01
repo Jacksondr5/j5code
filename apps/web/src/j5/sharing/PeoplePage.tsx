@@ -89,8 +89,8 @@ import {
 } from "./people.logic";
 import { IconAction } from "./IconAction";
 import {
-  AddSignIn,
   connectHost,
+  OwnSignInBlock,
   PersonSignInBlock,
   SignInSection,
   signInSummaryLabel,
@@ -262,11 +262,8 @@ function OwnedServerPeople({
   const everyone = (people.data?.people ?? []).toSorted(byStanding);
   const shown = filterPeople(everyone, query, messages);
   const inForce = (links.data?.links ?? []).filter((link) => linkInForce(link, nowMs));
-  // One door for each server state (admin design): links until it joins a J5 Connect, then
-  // invitations, and each person's sign-in.
-  const identity = useEnvironmentQuery(identityQuery(environmentId));
-  const connect = identity.data?.connect ?? null;
-  const host = connect === null ? null : connectHost(connect.issuer);
+  // On a server joined to a J5 Connect, each person's row says who they sign in as.
+  const connect = useEnvironmentQuery(identityQuery(environmentId)).data?.connect ?? null;
 
   return (
     <SettingsPageContainer width="wide">
@@ -359,23 +356,14 @@ function OwnedServerPeople({
       </SettingsSection>
 
       <SettingsSection
-        title={
-          host === null
-            ? gt("Links", { $context: "section listing share links" })
-            : gt("Invitations", { $context: "section listing invitations not used yet" })
-        }
+        title={gt("Links", { $context: "section listing share links" })}
         titleAction={
           links.data === null ? null : (
             <span className="text-xs text-muted-foreground">
-              {host === null
-                ? gt("{count} in force", {
-                    $context: "how many share links still work",
-                    count: inForce.length,
-                  })
-                : gt("{count} waiting to be used", {
-                    $context: "how many invitations are not used yet",
-                    count: inForce.length,
-                  })}
+              {gt("{count} in force", {
+                $context: "how many share links still work",
+                count: inForce.length,
+              })}
             </span>
           )
         }
@@ -384,11 +372,7 @@ function OwnedServerPeople({
           <p className={ROW_NOTE_CLASSNAME}>{links.error ?? gt("Reading links…")}</p>
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            {host === null ? (
-              <T>No links in force. Share the server, a project or a thread to make one.</T>
-            ) : (
-              <T>No invitations waiting to be used.</T>
-            )}
+            <T>No links in force. Share the server, a project or a thread to make one.</T>
           </p>
         ) : (
           <div className="py-1">
@@ -400,9 +384,7 @@ function OwnedServerPeople({
                 canManage={canManage}
                 nowMs={nowMs}
                 indent={false}
-                label={
-                  <LinkOpens environmentId={environmentId} link={link} marked={host !== null} />
-                }
+                label={<LinkOpens environmentId={environmentId} link={link} />}
               />
             ))}
           </div>
@@ -426,12 +408,9 @@ const byStanding = (left: PeopleEntry, right: PeopleEntry) =>
 function LinkOpens({
   environmentId,
   link,
-  marked,
 }: {
   readonly environmentId: EnvironmentId;
   readonly link: PeopleLink;
-  /** Under Invitations, a link made before the server joined says it is one. */
-  readonly marked: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -439,13 +418,6 @@ function LinkOpens({
   const title = place === null ? null : heldPlaceLabel(place, messages);
   return (
     <>
-      {marked ? (
-        <>
-          <Badge variant="outline" size="sm">
-            <T context="badge, marks an old link listed among invitations">link</T>
-          </Badge>{" "}
-        </>
-      ) : null}
       {link.use === "one" ? (
         <>{link.personName ?? gt("One person", { $context: "who a link is for" })} · </>
       ) : null}
@@ -503,7 +475,7 @@ function Summary({
         <SummaryItem key={index} environmentId={environmentId} part={part} first={index === 0} />
       ))}
       {devices === null ? null : <span>· {devicesLabel(devices, messages)}</span>}
-      {signIn === null ? null : <span>· {signIn}</span>}
+      {signIn === null ? null : <span className="min-w-0 truncate">· {signIn}</span>}
     </p>
   );
 }
@@ -1055,12 +1027,12 @@ function OwnRow({
           ))}
         </div>
       ) : null}
-      {own?.connect != null && own.account === null ? (
+      {own?.connect != null ? (
         <div className="mt-3 ml-9.5">
-          <AddSignIn
+          <OwnSignInBlock
             environmentId={environmentId}
-            host={own.connect.host}
-            issuer={own.connect.issuer}
+            connect={own.connect}
+            account={own.account}
           />
         </div>
       ) : null}

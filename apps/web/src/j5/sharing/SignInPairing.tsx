@@ -19,6 +19,7 @@ import { Button } from "../../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../../components/ui/standalone-page";
 import { toastManager } from "../../components/ui/toast";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
+import { getActiveLocale } from "../../i18n/messages";
 import { DESCRIBE_TIMEOUT_MS } from "./joinPage.logic";
 import {
   addSignInResultOf,
@@ -67,11 +68,16 @@ function useDescription() {
 
 /**
  * Where the request this page holds a ticket for stands, read again each time the server lets go
- * of a waiting read, until an Owner decides (J5 Connect AC18). `null` until the first answer, and
- * if the server can't be reached; the page then says what it said last.
+ * of a waiting read, until an Owner decides (J5 Connect AC18). `status` is `null` until the first
+ * answer. A read that fails stops, and says so with `lost`, so the page offers to sign in again
+ * rather than promise to open by itself.
  */
-function useRequestStatus(ticket: string | null): SignInRequestStatus | null {
+function useRequestStatus(ticket: string | null): {
+  readonly status: SignInRequestStatus | null;
+  readonly lost: boolean;
+} {
   const [status, setStatus] = useState<SignInRequestStatus | null>(null);
+  const [lost, setLost] = useState(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds a read open on the server, which answers when an Owner decides.
   useEffect(() => {
     if (ticket === null) return;
@@ -91,7 +97,11 @@ function useRequestStatus(ticket: string | null): SignInRequestStatus | null {
         } catch {
           answer = null;
         }
-        if (answer === null || stop.signal.aborted) return;
+        if (stop.signal.aborted) return;
+        if (answer === null) {
+          setLost(true);
+          return;
+        }
         setStatus(answer);
         if (answer.kind !== "waiting") return;
         wait = true;
@@ -99,11 +109,11 @@ function useRequestStatus(ticket: string | null): SignInRequestStatus | null {
     })();
     return () => stop.abort();
   }, [ticket]);
-  return status;
+  return { status, lost };
 }
 
 const dayOf = (at: DateTime.Utc) =>
-  new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" }).format(
+  new Intl.DateTimeFormat(getActiveLocale(), { month: "long", day: "numeric" }).format(
     DateTime.toDateUtc(at),
   );
 
@@ -181,7 +191,7 @@ function SignInCard({
       app: signInAppOf(href),
     };
   });
-  const status = useRequestStatus(page.outcome === "failed" ? null : page.ticket);
+  const { status, lost } = useRequestStatus(page.outcome === "failed" ? null : page.ticket);
   const { host, serverLabel: server } = description;
   const { app } = page;
   const token = onToken === null ? null : <TokenLink onClick={onToken} />;
@@ -211,7 +221,18 @@ function SignInCard({
       <Page
         server={server}
         title={gt("Waiting for an owner of {server} to let you in", { server })}
-        {...(app === null && token !== null ? { actions: token } : {})}
+        {...(lost
+          ? {
+              actions: (
+                <>
+                  <SignInButton host={host} app={app} label="again" />
+                  {app === null ? token : null}
+                </>
+              ),
+            }
+          : app === null && token !== null
+            ? { actions: token }
+            : {})}
       >
         <span className="flex flex-col gap-2">
           <span>
@@ -223,23 +244,25 @@ function SignInCard({
                 })}
           </span>
           <span>
-            {app === null
-              ? gt(
-                  "This page opens {server} as soon as one of them lets you in. If you close it, sign in again later.",
-                  { server },
-                )
-              : gt(
-                  "This page sends you back to the J5 Code app as soon as one of them lets you in. If you close it, sign in again from the app.",
-                )}
+            {lost
+              ? gt("This page lost touch with {server}. Sign in again to see if you're in.", {
+                  server,
+                })
+              : app === null
+                ? gt(
+                    "This page opens {server} as soon as one of them lets you in. If you close it, sign in again later.",
+                    { server },
+                  )
+                : gt(
+                    "This page sends you back to the J5 Code app as soon as one of them lets you in. If you close it, sign in again from the app.",
+                  )}
           </span>
-          {app === null ? (
-            <span>
-              {gt(
-                "Already on {server}? Add a sign-in from a device you already use, in Settings › People.",
-                { server },
-              )}
-            </span>
-          ) : null}
+          <span>
+            {gt(
+              "Already on {server}? Add a sign-in from a device you already use, in Settings › People.",
+              { server },
+            )}
+          </span>
         </span>
       </Page>
     );
@@ -391,8 +414,8 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
               ? gt("Sign-in added")
               : result.added.outcome === "taken"
                 ? result.added.personName === null
-                  ? gt("That account is already someone else's sign-in.")
-                  : gt("That account is already {name}'s sign-in.", {
+                  ? gt("That account is already someone else's sign-in")
+                  : gt("That account is already {name}'s sign-in", {
                       name: result.added.personName,
                     })
                 : gt("Sign-in didn't finish"),
@@ -404,7 +427,7 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
               result.joined === "joined"
                 ? host === null
                   ? gt("Joined", { $context: "a server joined a J5 Connect" })
-                  : gt("People can now sign in to {server} with {host}.", { server, host })
+                  : gt("People can now sign in to {server} with {host}", { server, host })
                 : result.joined === "refused"
                   ? gt("Joining didn't work")
                   : gt("Joining didn't finish"),
@@ -417,7 +440,11 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
       <OnToPeople ok={told.ok} title={told.title} quiet={"quiet" in told && told.quiet} />
     ) : (
       <StandalonePage>
-        <StandalonePageHeader title={told.title} description={gt("You can close this tab.")} />
+        <StandalonePageHeader
+          {...(server === "" ? {} : { context: server })}
+          title={told.title}
+          description={gt("You can close this tab.")}
+        />
       </StandalonePage>
     );
   }

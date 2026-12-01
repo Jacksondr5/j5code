@@ -16,6 +16,7 @@ import { useState } from "react";
 
 import { ITEM_ROW_CLASSNAME } from "../../components/settings/itemRows";
 import { SettingsSection } from "../../components/settings/settingsLayout";
+import { Alert, AlertDescription } from "../../components/ui/alert";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -28,7 +29,7 @@ import {
 } from "../../components/ui/select";
 import { toastManager } from "../../components/ui/toast";
 import { requestConfirmDialog } from "../../confirmDialog";
-import { m } from "../../i18n/messages";
+import { getActiveLocale, m } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { useProjects } from "../../state/entities";
 import { useEnvironment, usePrimaryEnvironmentId } from "../../state/environments";
@@ -68,8 +69,8 @@ function changeRunner(environmentId: EnvironmentId) {
 
 /** The server's label, which every screen names it by. */
 function useServerLabel(environmentId: EnvironmentId): string {
-  const gt = useGT();
-  return useEnvironment(environmentId)?.label ?? gt("this server");
+  // Named by its label, never "this server"; the label is there once the server is listed.
+  return useEnvironment(environmentId)?.label ?? "…";
 }
 
 /** The J5 Connect's host, from the address it was joined at. */
@@ -101,23 +102,30 @@ function useReturnAddress(environmentId: EnvironmentId): string | null {
   );
 }
 
+const inDesktopApp = () =>
+  desktopAppScheme(window.location.protocol) !== null && window.desktopBridge !== undefined;
+
 /**
- * Sends the person to sign in at a J5 Connect: this tab on the web, and the system browser in the
- * desktop app, whose People page updates itself when the server hears back.
+ * Whether this machine's managed policy lets the desktop app sign in through the J5 Connect at
+ * `issuer` (AC46, AC47), asked before anything starts; a browser has no machine policy to ask.
+ * A check that fails allows nothing.
  */
-async function openSignIn(
-  url: string,
-  issuer: string,
-  words: { readonly failed: string; readonly notAllowed: string },
-) {
-  const bridge = window.desktopBridge;
-  if (desktopAppScheme(window.location.protocol) === null || bridge === undefined) {
-    window.location.assign(url);
-    return;
-  }
-  // A managed machine signs in only through the J5 Connect its policy names (AC46, AC47).
-  if (!(await bridge.j5ConnectAllowed(issuer))) {
-    toastManager.add({ type: "error", title: words.notAllowed });
+async function machineAllows(issuer: string, notAllowed: string): Promise<boolean> {
+  if (!inDesktopApp()) return true;
+  const allowed = await window.desktopBridge!.j5ConnectAllowed(issuer).catch(() => false);
+  if (!allowed) toastManager.add({ type: "error", title: notAllowed });
+  return allowed;
+}
+
+/**
+ * Sends the person to sign in at a J5 Connect. In the desktop app it is the system browser, and
+ * the People page updates itself when the server hears back. On the web it is this tab when the
+ * server serves this page, and a new one for another server, whose own page the sign-in ends on.
+ */
+async function openSignIn(url: string, words: { readonly failed: string }, newTab: boolean) {
+  if (!inDesktopApp()) {
+    if (newTab) window.open(url, "_blank", "noopener");
+    else window.location.assign(url);
     return;
   }
   try {
@@ -142,7 +150,6 @@ function RequestDecision({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const change = changeRunner(environmentId);
   const grant = useAtomCommand(identityManage.grant, { reportFailure: false });
   const decline = useAtomCommand(identityManage.decline, { reportFailure: false });
   const canDecide = useAtomValue(identityManage.grant.permissionAtom(environmentId));
@@ -150,43 +157,89 @@ function RequestDecision({
     (project) => project.environmentId === environmentId && project.isScratch !== true,
   );
   const known = requestName(request);
-  const [typedName, setTypedName] = useState("");
+  // The account's name, until the server refuses it: then a field, with it filled in.
+  const [typedName, setTypedName] = useState<string | null>(null);
   const [where, setWhere] = useState<string>("server");
   const [level, setLevel] = useState<PersonLevel>("viewer");
   const [busy, setBusy] = useState(false);
-  const name = known ?? typedName.trim();
+  const name = (typedName ?? known ?? "").trim();
   const levels = where === "server" ? LEVELS : LEVELS.filter((entry) => entry !== "owner");
   const scope: PersonScope =
     where === "server" ? { kind: "server" } : { kind: "project", projectId: where as ProjectId };
-  const account = request.email ?? name;
+  const account = request.email ?? (name === "" ? null : name);
+  const warns = raisesToWriting(null, level);
 
   const letIn = async () => {
     setBusy(true);
-    const done = await change(m(msg("Could not let {name} in", { name })), () =>
-      grant({ environmentId, input: { accountId: request.accountId, name, scope, level } }),
-    );
+    const result = await grant({
+      environmentId,
+      input: { accountId: request.accountId, name, scope, level },
+    });
     setBusy(false);
-    if (done) toastManager.add({ type: "success", title: gt("{name} is in.", { name }) });
+    refreshIdentity(environmentId);
+    refreshSharing(environmentId);
+    if (result._tag === "Success") {
+      toastManager.add({ type: "success", title: gt("{name} is in.", { name }) });
+      return;
+    }
+    const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
+    // A name already someone's here, or one the server won't take, is changed here and sent again.
+    if (code === "PersonNameTakenError" || code === "PersonNameError") {
+      setTypedName(name);
+    }
+    toastManager.add({
+      type: "error",
+      title: m(msg("Could not let {name} in", { name })),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+    });
   };
   const turnDown = async () => {
     setBusy(true);
-    const done = await change(m(msg("Could not decline {account}", { account })), () =>
-      decline({ environmentId, input: { accountId: request.accountId } }),
-    );
+    const result = await decline({ environmentId, input: { accountId: request.accountId } });
     setBusy(false);
-    if (done) toastManager.add({ type: "success", title: gt("Declined {account}.", { account }) });
+    refreshIdentity(environmentId);
+    refreshSharing(environmentId);
+    if (result._tag === "Success") {
+      toastManager.add({
+        type: "success",
+        title:
+          account === null ? gt("Declined the request.") : gt("Declined {account}.", { account }),
+      });
+      return;
+    }
+    toastManager.add({
+      type: "error",
+      title: gt("Could not decline the request"),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+    });
   };
+
+  const buttons = (
+    <span className="flex shrink-0 items-center gap-2">
+      <Button
+        size="xs"
+        variant="ghost"
+        disabled={!canDecide || busy}
+        onClick={() => void turnDown()}
+      >
+        <T context="verb, refuses a request to be let in">Decline</T>
+      </Button>
+      <Button size="xs" disabled={!canDecide || busy || name === ""} onClick={() => void letIn()}>
+        <T context="verb, lets a waiting person in">Let in</T>
+      </Button>
+    </span>
+  );
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {known === null ? (
+        {known === null || typedName !== null ? (
           <div className="flex w-44">
             <Input
               size="sm"
               aria-label={gt("Name", { $context: "the name a person is let in as" })}
               placeholder={gt("Their name", { $context: "placeholder for a person's name" })}
-              value={typedName}
+              value={typedName ?? ""}
               onChange={(event) => setTypedName(event.currentTarget.value)}
             />
           </div>
@@ -231,19 +284,15 @@ function RequestDecision({
           </SelectPopup>
         </Select>
         <span className="flex-1" />
-        <Button
-          size="xs"
-          variant="ghost"
-          disabled={!canDecide || busy}
-          onClick={() => void turnDown()}
-        >
-          <T context="verb, refuses a request to be let in">Decline</T>
-        </Button>
-        <Button size="xs" disabled={!canDecide || busy || name === ""} onClick={() => void letIn()}>
-          <T context="verb, lets a waiting person in">Let in</T>
-        </Button>
+        {warns ? null : buttons}
       </div>
-      {raisesToWriting(null, level) ? <WritingWarning name={name === "" ? null : name} /> : null}
+      {/* The writing warning comes under the controls, before the button that lets them in. */}
+      {warns ? (
+        <>
+          <WritingWarning name={name === "" ? null : name} />
+          <div className="flex justify-end">{buttons}</div>
+        </>
+      ) : null}
     </div>
   );
 }
@@ -263,7 +312,7 @@ function RequestSummary({
       {request.email === null ? null : <>{request.email} · </>}
       {gt("signed in {age}", {
         age,
-        $context: "when someone waiting signed in; age is like '10 minutes ago'",
+        $context: "when someone waiting signed in; age is like '10m ago'",
       })}
     </p>
   );
@@ -426,7 +475,7 @@ export function signInSummaryLabel(
 }
 
 const dayOf = (at: DateTime.Utc) =>
-  new Intl.DateTimeFormat(undefined, { month: "long", day: "numeric" }).format(
+  new Intl.DateTimeFormat(getActiveLocale(), { month: "long", day: "numeric" }).format(
     DateTime.toDateUtc(at),
   );
 
@@ -462,11 +511,12 @@ export function PersonSignInBlock({
     useEnvironmentQuery(identityQuery(environmentId)).data?.thisDeviceSignedIn ?? false;
   const signIn = person.signIn;
   const name = person.name ?? gt("Someone without a name yet");
+  const suspended = signIn?.suspendedAt != null;
 
   const remove = async () => {
     const account = signIn?.email ?? signIn?.name ?? gt("this account");
     const confirmed = await requestConfirmDialog(
-      gt("Remove {name}'s sign-in?", { name }),
+      person.you ? gt("Remove your sign-in?") : gt("Remove {name}'s sign-in?", { name }),
       { variant: "destructive" },
       {
         confirmLabel: gt("Remove sign-in", { $context: "verb, confirms removing a sign-in" }),
@@ -474,19 +524,28 @@ export function PersonSignInBlock({
           <div className="flex flex-col gap-2 text-sm text-muted-foreground">
             <p>{gt("Devices that signed in as {account} are signed out.", { account })}</p>
             <p>
-              {gt(
-                "{name} stays on {server} with the same levels, and devices paired by link keep working.",
-                { name, server },
-              )}
+              {person.you
+                ? gt(
+                    "You stay on {server} with the same levels, and devices paired by link keep working.",
+                    { server },
+                  )
+                : gt(
+                    "{name} stays on {server} with the same levels, and devices paired by link keep working.",
+                    { name, server },
+                  )}
             </p>
             <p>{gt("If that account signs in again, it waits to be let in.")}</p>
             {person.you && thisDeviceSignedIn ? (
-              <p className="text-foreground">
-                <strong className="font-semibold">
-                  {gt("This device signed in with it, so you'll be signed out too.")}
-                </strong>{" "}
-                {gt("You can sign in again and wait for an owner.")}
-              </p>
+              <Alert variant="warning">
+                <AlertDescription>
+                  <p>
+                    <strong className="font-semibold">
+                      {gt("This device signed in with it, so you'll be signed out too.")}
+                    </strong>{" "}
+                    {gt("You can sign in again and wait for an owner.")}
+                  </p>
+                </AlertDescription>
+              </Alert>
             ) : null}
           </div>
         ),
@@ -497,6 +556,12 @@ export function PersonSignInBlock({
       removeSignIn({ environmentId, input: { personId: person.personId } }),
     );
   };
+
+  const removeSignInButton = (
+    <Button size="xs" variant="outline" disabled={!canManage} onClick={() => void remove()}>
+      <T context="verb, opens the dialog that removes a sign-in">Remove sign-in…</T>
+    </Button>
+  );
 
   return (
     <div>
@@ -533,40 +598,80 @@ export function PersonSignInBlock({
                         DateTime.formatIso(signIn.lastConfirmedAt),
                         nowMs,
                       ),
-                      $context:
-                        "when J5 Connect last confirmed an account; age is like '2 hours ago'",
+                      $context: "when J5 Connect last confirmed an account; age is like '2h ago'",
                     })}
             </span>
-            <span className="flex-1" />
-            <Button
-              size="xs"
-              variant="destructive-outline"
-              disabled={!canManage}
-              onClick={() => void remove()}
-            >
-              <T context="verb, opens the dialog that removes a sign-in">Remove sign-in…</T>
-            </Button>
-            {signIn.suspendedAt !== null && onRemovePerson !== null ? (
-              <Button
-                size="xs"
-                variant="destructive-outline"
-                disabled={!canManage}
-                onClick={onRemovePerson}
-              >
-                {gt("Remove {name}…", { name })}
-              </Button>
-            ) : null}
+            {suspended ? null : (
+              <>
+                <span className="flex-1" />
+                {removeSignInButton}
+              </>
+            )}
           </div>
-          {signIn.suspendedAt !== null ? (
-            <p className="text-xs text-muted-foreground">
-              {gt("{name} can't reach {server} until {host} confirms this account again.", {
-                name,
-                server,
-                host,
-              })}
-            </p>
+          {suspended ? (
+            <>
+              <p className="text-xs text-muted-foreground">
+                {gt("{name} can't reach {server} until {host} confirms this account again.", {
+                  name,
+                  server,
+                  host,
+                })}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {removeSignInButton}
+                {onRemovePerson === null ? null : (
+                  <Button
+                    size="xs"
+                    variant="destructive-outline"
+                    disabled={!canManage}
+                    onClick={onRemovePerson}
+                  >
+                    {gt("Remove {name}…", { name })}
+                  </Button>
+                )}
+              </div>
+            </>
           ) : null}
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The Sign-in block on the asker's own row on a server they don't own: the account they sign in
+ * as, which an owner removes, or Add sign-in.
+ */
+export function OwnSignInBlock({
+  environmentId,
+  connect,
+  account,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly connect: { readonly host: string; readonly issuer: string };
+  readonly account: { readonly email: string | null; readonly name: string | null } | null;
+}) {
+  const gt = useGT();
+  return (
+    <div>
+      <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
+        <T context="heading over a person's sign-in">Sign-in</T>
+      </h4>
+      {account === null ? (
+        <AddSignIn environmentId={environmentId} host={connect.host} issuer={connect.issuer} />
+      ) : (
+        <p className="flex min-h-7 items-center gap-2 text-xs">
+          <span className="min-w-0 truncate text-foreground">
+            {account.email ?? account.name ?? gt("An account with no name")}
+          </span>
+          <span className="shrink-0 text-muted-foreground">
+            ·{" "}
+            {gt("through {host}", {
+              host: connect.host,
+              $context: "the J5 Connect an account signs in through",
+            })}
+          </span>
+        </p>
       )}
     </div>
   );
@@ -576,7 +681,7 @@ export function PersonSignInBlock({
  * Someone already on the server adds a sign-in to themselves, from a device they already use
  * (J5 Connect AC50). No Owner takes part.
  */
-export function AddSignIn({
+function AddSignIn({
   environmentId,
   host,
   issuer,
@@ -587,12 +692,15 @@ export function AddSignIn({
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
+  const servesPage = usePrimaryEnvironmentId() === environmentId;
   const returnAddress = useReturnAddress(environmentId);
   const start = useAtomCommand(identityManage.startAddSignIn, { reportFailure: false });
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
     if (returnAddress === null) return;
+    const notAllowed = gt("Your organization doesn't allow signing in through {host}.", { host });
+    if (!(await machineAllows(issuer, notAllowed))) return;
     setBusy(true);
     const result = await start({ environmentId, input: { returnAddress } });
     setBusy(false);
@@ -604,10 +712,11 @@ export function AddSignIn({
       });
       return;
     }
-    await openSignIn(result.value.authorizationUrl, issuer, {
-      failed: gt("Could not open the browser to sign in"),
-      notAllowed: gt("Your organization doesn't allow signing in through {host}.", { host }),
-    });
+    await openSignIn(
+      result.value.authorizationUrl,
+      { failed: gt("Could not open the browser to sign in") },
+      !servesPage,
+    );
   };
 
   return (
@@ -617,12 +726,7 @@ export function AddSignIn({
           ? gt("Open {server} at its own address to add a sign-in.", { server })
           : gt("Sign in with {host} on your other devices, with no link needed.", { host })}
       </span>
-      <Button
-        size="xs"
-        variant="outline"
-        disabled={returnAddress === null || busy}
-        onClick={() => void add()}
-      >
+      <Button size="xs" disabled={returnAddress === null || busy} onClick={() => void add()}>
         <LogInIcon className="size-3" />
         <T context="verb, adds a sign-in to the person asking">Add sign-in</T>
       </Button>
@@ -723,6 +827,7 @@ function JoinRow({
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
+  const servesPage = usePrimaryEnvironmentId() === environmentId;
   const returnAddress = useReturnAddress(environmentId);
   const startJoin = useAtomCommand(identityManage.startJoin, { reportFailure: false });
   const canJoin = useAtomValue(identityManage.startJoin.permissionAtom(environmentId));
@@ -736,6 +841,8 @@ function JoinRow({
     // Under a locked policy, the issuer exactly as the policy names it.
     const issuer = locked?.issuer ?? issuerOf(typed);
     const named = locked?.host ?? typed;
+    const notAllowed = gt("Your organization doesn't allow joining {address}.", { address: named });
+    if (!(await machineAllows(issuer, notAllowed))) return;
     setBusy(true);
     setFailure(null);
     const result = await startJoin({ environmentId, input: { issuer, returnAddress } });
@@ -755,10 +862,11 @@ function JoinRow({
       }
       return;
     }
-    await openSignIn(result.value.authorizationUrl, issuer, {
-      failed: gt("Could not open the browser to sign in"),
-      notAllowed: gt("Your organization doesn't allow joining {address}.", { address: named }),
-    });
+    await openSignIn(
+      result.value.authorizationUrl,
+      { failed: gt("Could not open the browser to sign in") },
+      !servesPage,
+    );
   };
 
   const problem =
@@ -824,7 +932,10 @@ function JoinRow({
           </Button>
         </div>
         {problem === null ? null : (
-          <p role="status" className="text-xs text-destructive">
+          <p
+            role="status"
+            className={`text-xs ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
+          >
             {problem}
           </p>
         )}

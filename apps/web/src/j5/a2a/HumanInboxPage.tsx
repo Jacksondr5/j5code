@@ -926,6 +926,8 @@ export function HumanInboxPage() {
                 </ul>
               ) : null}
 
+              {/* Wanted soon, so before the agents' questions. */}
+              <InboxAccessRequests waiting={accessRequests} nowMs={Date.parse(nowMinute)} />
               <CrewRuntimeRequestsSection
                 requests={runtimeRequests}
                 onOpenThread={openCrewThread}
@@ -976,7 +978,6 @@ export function HumanInboxPage() {
                 </ol>
               )}
 
-              <InboxAccessRequests waiting={accessRequests} nowMs={Date.parse(nowMinute)} />
               <SuspendedPeopleSection items={suspensions.items} />
 
               <CrewWorktreeCleanupSection
