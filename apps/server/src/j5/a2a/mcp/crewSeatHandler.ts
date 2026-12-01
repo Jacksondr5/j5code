@@ -73,6 +73,27 @@ const refuse = (code: string, message: string) =>
   Effect.fail(new CrewSeatRefusal({ code, message }));
 
 /**
+ * Why a seat launch here failed, as the Captain's server is told it: only the reason, since that
+ * server says which seat was unavailable. A persona blocked here is lifted here, so the Captain
+ * there has no ask to make of it.
+ */
+export const launchRefusal = (error: {
+  readonly _tag: string;
+  readonly message: string;
+  readonly detail?: string;
+  readonly blockCode?: string | undefined;
+}) => {
+  const reason =
+    error._tag === "CrewLaunchSeatUnavailableError" && error.detail !== undefined
+      ? error.detail
+      : error.message;
+  return new CrewSeatRefusal({
+    code: error._tag,
+    message: error.blockCode === undefined ? reason : `${reason} ${personaBlockedThereNextStep}`,
+  });
+};
+
+/**
  * The server a link's session speaks for, by the claim it made when the link was set up, never by
  * a header a request carries. Only that server's Captains have seats here to act on.
  */
@@ -189,19 +210,7 @@ const launch = Effect.fn("j5.a2a.crewSeat.launch")(function* (raw: unknown) {
       threadId: request.thread_id,
       project: { id: project.value.id, title: project.value.title },
     })
-    .pipe(
-      Effect.mapError(
-        (error) =>
-          new CrewSeatRefusal({
-            code: error._tag,
-            // A persona blocked here is lifted here; the Captain there has no ask to make of it.
-            message:
-              "blockCode" in error && error.blockCode !== undefined
-                ? `${error.message} ${personaBlockedThereNextStep}`
-                : error.message,
-          }),
-      ),
-    );
+    .pipe(Effect.mapError(launchRefusal));
   return {
     kind: outcome.kind,
     ...(outcome.kind === "created" ? {} : { detail: outcome.detail }),

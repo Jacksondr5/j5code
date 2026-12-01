@@ -356,6 +356,8 @@ export class CrewLaunchSeatUnavailableError extends Schema.TaggedError<CrewLaunc
     detail: Schema.String,
     /** Why a persona seat was refused, the same code its other launch paths give. */
     blockCode: Schema.optional(AgentPersonaBlockCode),
+    /** What to do instead, for a refusal that isn't about the persona. */
+    nextStep: Schema.optional(Schema.String),
   },
 ) {
   override get message(): string {
@@ -1668,24 +1670,32 @@ export const layer = Layer.effect(
     ) {
       const seat = input.seats[0]!;
       const host = seat.host!;
-      const refuse = (detail: string, blockCode?: AgentPersonaBlockCode) =>
+      // Each refusal names its own next step; only a persona's own refusal (`blockCode`) keeps the
+      // persona one.
+      const refuse = (
+        detail: string,
+        next: { readonly nextStep: string } | { readonly blockCode: AgentPersonaBlockCode },
+      ) =>
         new CrewLaunchSeatUnavailableError({
           seatName: seat.name,
           agentId: seat.agentId ?? "custom seat",
           detail,
-          ...(blockCode === undefined ? {} : { blockCode }),
+          ...next,
         });
+      const retry = { nextStep: "Retry j5_request_crew_member." };
       if (input.seats.length !== 1)
-        return yield* refuse(
-          "A seat on another machine is added on its own: request the others in separate calls.",
-        );
+        return yield* refuse("A seat on another machine is added on its own.", {
+          nextStep: "Request the others in separate calls.",
+        });
       if (input.replacement !== undefined || (seat.steps?.length ?? 0) > 0)
         return yield* refuse(
-          "A seat on another machine can't take over a seat or own playbook steps yet. Request it without replaces and steps.",
+          "A seat on another machine can't take over a seat or own playbook steps yet.",
+          { nextStep: "Request it without replaces and steps." },
         );
       if (seat.allowOnce !== undefined)
         return yield* refuse(
-          "Allow this once lifts a block on this machine only; a persona blocked on another machine is unblocked there. Retry without allow_once.",
+          "Allow this once lifts a block on this machine only; a persona blocked on another machine is unblocked there.",
+          { nextStep: "Retry without allow_once." },
         );
       const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
       const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
@@ -1697,7 +1707,9 @@ export const layer = Layer.effect(
         Option.isNone(peers) ||
         Option.isNone(environment)
       )
-        return yield* refuse("This server can't reach linked machines.");
+        return yield* refuse("This server can't reach linked machines.", {
+          nextStep: "Seat the member on this machine.",
+        });
       const linked = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         effect.pipe(
           Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
@@ -1705,12 +1717,14 @@ export const layer = Layer.effect(
           Effect.provideService(PeerRegistryService, peers.value),
         );
       const label = yield* linked(crewSeatLink(host.environmentId)).pipe(
-        Effect.mapError((error) => refuse(error.detail)),
+        Effect.mapError((error) =>
+          refuse(error.detail, { nextStep: error.next ?? retry.nextStep }),
+        ),
       );
       if (seat.workspace.type === "shared")
-        return yield* refuse(
-          `workspace {"type":"shared"} is your own checkout, on this machine. Retry with a new worktree in the project on "${label}", or one of its worktrees.`,
-        );
+        return yield* refuse(`workspace {"type":"shared"} is your own checkout, on this machine.`, {
+          nextStep: `Retry with a new worktree in the project on "${label}", or one of its worktrees.`,
+        });
       const { captain } = input;
       // The persona goes from this library; one it lacks or has turned off is refused here.
       const definition =
@@ -1721,10 +1735,12 @@ export const layer = Layer.effect(
               escalateFor: captain.participantId,
             }).pipe(
               Effect.provideService(AgentPersonaEscalations, escalations),
-              Effect.mapError((error) => refuse(error.message, error.code)),
+              Effect.mapError((error) =>
+                refuse(error.message, error.code === undefined ? retry : { blockCode: error.code }),
+              ),
             );
       const access = yield* resolveCallerAccess({ thread: captain.thread }).pipe(
-        Effect.mapError((error) => refuse(error.message)),
+        Effect.mapError((error) => refuse(error.message, retry)),
       );
       // A reviewer's authors are this Crew's seats here; their models go in their place.
       const authors =
@@ -1742,7 +1758,7 @@ export const layer = Layer.effect(
                 })),
             }).pipe(
               Effect.provideService(ThreadManagementService, threadManagement),
-              Effect.mapError((error) => refuse(error.message)),
+              Effect.mapError((error) => refuse(error.message, retry)),
             )
           : { models: [] };
       const stableInput = {
@@ -1828,7 +1844,9 @@ export const layer = Layer.effect(
       if (Result.isFailure(launched) && launched.failure.refused) {
         // Refused there, so nothing was made: the row goes, as a seat refused here never had one.
         yield* crews.removeMembers(reserved.id, [seat.name]).pipe(Effect.ignore);
-        return yield* refuse(`On "${label}": ${launched.failure.detail}`);
+        return yield* refuse(`On "${label}": ${launched.failure.detail}`, {
+          nextStep: `Retry j5_request_crew_member once that is resolved on "${label}", or seat the member on this machine.`,
+        });
       }
       const outcome: CrewSeatLaunchOutcome = Result.isFailure(launched)
         ? {

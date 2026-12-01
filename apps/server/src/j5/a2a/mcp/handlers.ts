@@ -248,7 +248,8 @@ const crewProposalNextStep = (error: CrewProposalError) =>
   error._tag === "CrewProposalRequestError"
     ? error.nextStep
     : error._tag === "CrewLaunchSeatUnavailableError"
-      ? "Or choose a different persona from j5_list_personas that fits the work, then retry."
+      ? (error.nextStep ??
+        "Or choose a different persona from j5_list_personas that fits the work, then retry.")
       : error._tag === "CrewLaunchModelNotEligibleError"
         ? "Give that custom member one of the eligible models or levels above, or leave its model unset to use yours if yours is eligible, then retry."
         : error._tag === "CrewLaunchCapError"
