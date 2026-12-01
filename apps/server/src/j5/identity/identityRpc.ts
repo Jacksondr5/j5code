@@ -1,22 +1,28 @@
-import { AuthAccessReadScope, AuthAccessWriteScope } from "@t3tools/contracts";
+import {
+  AuthAccessReadScope,
+  AuthAccessWriteScope,
+  AuthOrchestrationReadScope,
+} from "@t3tools/contracts";
 import {
   type AccountIdRequest,
-  type BindAccountRequest,
   type GrantAccountRequest,
   J5_IDENTITY_WS_METHODS,
   type JoinConnectRequest,
+  type RemoveSignInRequest,
   type ReturnUrlsRequest,
-  type UnbindAccountRequest,
+  type StartAddSignInRequest,
 } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 
 import { failAsJ5ActionError } from "../rpcActionError.ts";
+import type { SessionIdentity } from "../sharing/PersonAccess.ts";
 import type { Identity } from "./Identity.ts";
 
 /**
  * Reading who signed in needs upstream's permission to see who has access; joining, leaving and
- * deciding who an account is need its Manage access, which only an Owner's devices hold. None is
- * on the access gate's list, so a narrowed connection is refused all of them.
+ * deciding who an account is need its Manage access, which only an Owner's devices hold. A person
+ * reads and adds their own sign-in with what every device holds. None is on the access gate's
+ * list, so a narrowed connection is refused all of them.
  */
 export const IDENTITY_RPC_SCOPES = {
   [J5_IDENTITY_WS_METHODS.getIdentity]: AuthAccessReadScope,
@@ -24,9 +30,10 @@ export const IDENTITY_RPC_SCOPES = {
   [J5_IDENTITY_WS_METHODS.join]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.leave]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.grant]: AuthAccessWriteScope,
-  [J5_IDENTITY_WS_METHODS.bind]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.decline]: AuthAccessWriteScope,
-  [J5_IDENTITY_WS_METHODS.unbind]: AuthAccessWriteScope,
+  [J5_IDENTITY_WS_METHODS.removeSignIn]: AuthAccessWriteScope,
+  [J5_IDENTITY_WS_METHODS.getOwnSignIn]: AuthOrchestrationReadScope,
+  [J5_IDENTITY_WS_METHODS.startAddSignIn]: AuthOrchestrationReadScope,
 } as const;
 
 const refused = failAsJ5ActionError({
@@ -37,7 +44,9 @@ const refused = failAsJ5ActionError({
     "AccountNotFoundError",
     "PersonAlreadyBoundError",
     "PersonNotBoundError",
-    "IdentityPersonNotFoundError",
+    "NoPersonError",
+    "IdentityNotJoinedError",
+    "AddressNotRegisteredError",
     "SignInSessionsLiveError",
     "PersonNameError",
     "PersonNameTakenError",
@@ -48,7 +57,10 @@ const refused = failAsJ5ActionError({
   failed: "Sign-in could not be read or changed.",
 });
 
-export const makeIdentityRpcHandlers = (identity: Identity["Service"]) => ({
+export const makeIdentityRpcHandlers = (
+  identity: Identity["Service"],
+  session: SessionIdentity,
+) => ({
   [J5_IDENTITY_WS_METHODS.getIdentity]: () => identity.state.pipe(Effect.catch(refused)),
   [J5_IDENTITY_WS_METHODS.returnUrls]: (input: ReturnUrlsRequest) =>
     identity.returnUrls(input.addresses ?? []).pipe(Effect.map((returnUrls) => ({ returnUrls }))),
@@ -67,10 +79,15 @@ export const makeIdentityRpcHandlers = (identity: Identity["Service"]) => ({
       Effect.map((personId) => ({ personId })),
       Effect.catch(refused),
     ),
-  [J5_IDENTITY_WS_METHODS.bind]: (input: BindAccountRequest) =>
-    identity.bind(input).pipe(Effect.as({}), Effect.catch(refused)),
   [J5_IDENTITY_WS_METHODS.decline]: (input: AccountIdRequest) =>
     identity.decline(input.accountId).pipe(Effect.as({}), Effect.catch(refused)),
-  [J5_IDENTITY_WS_METHODS.unbind]: (input: UnbindAccountRequest) =>
-    identity.unbind(input.personId).pipe(Effect.as({}), Effect.catch(refused)),
+  [J5_IDENTITY_WS_METHODS.removeSignIn]: (input: RemoveSignInRequest) =>
+    identity.removeSignIn(input.personId).pipe(Effect.as({}), Effect.catch(refused)),
+  [J5_IDENTITY_WS_METHODS.getOwnSignIn]: () =>
+    identity.ownSignIn(session).pipe(Effect.catch(refused)),
+  [J5_IDENTITY_WS_METHODS.startAddSignIn]: (input: StartAddSignInRequest) =>
+    identity.startAddSignIn({ session, returnAddress: input.returnAddress }).pipe(
+      Effect.map((authorizationUrl) => ({ authorizationUrl })),
+      Effect.catch(refused),
+    ),
 });

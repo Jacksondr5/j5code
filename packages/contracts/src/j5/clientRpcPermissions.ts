@@ -92,7 +92,8 @@ export const J5_CLIENT_GUARDED_RPC_SCOPES = {
   [J5_IDENTITY_WS_METHODS.join]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.leave]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.grant]: AuthAccessWriteScope,
-  [J5_IDENTITY_WS_METHODS.bind]: AuthAccessWriteScope,
   [J5_IDENTITY_WS_METHODS.decline]: AuthAccessWriteScope,
-  [J5_IDENTITY_WS_METHODS.unbind]: AuthAccessWriteScope,
+  [J5_IDENTITY_WS_METHODS.removeSignIn]: AuthAccessWriteScope,
+  // Anyone adds a sign-in to themselves, as they rename themselves (J5 Connect AC50).
+  [J5_IDENTITY_WS_METHODS.startAddSignIn]: AuthOrchestrationReadScope,
 } as const;

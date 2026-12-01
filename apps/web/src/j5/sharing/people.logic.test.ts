@@ -160,6 +160,7 @@ describe("searching the People list", () => {
       you: true,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
     {
@@ -169,6 +170,7 @@ describe("searching the People list", () => {
       you: false,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
     {
@@ -178,6 +180,7 @@ describe("searching the People list", () => {
       you: false,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
     {
@@ -187,6 +190,7 @@ describe("searching the People list", () => {
       you: false,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
   ];

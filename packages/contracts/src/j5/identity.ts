@@ -13,7 +13,7 @@ import { SharingPersonName } from "./sharing.ts";
  * person. These RPCs ride in the People group, so they need no seam in upstream's group.
  */
 export const J5_IDENTITY_WS_METHODS = {
-  /** The J5 Connect joined, its bound accounts, and the requests waiting. An Owner's request. */
+  /** The J5 Connect joined, which door the server offers, and the requests waiting. An Owner's. */
   getIdentity: "j5.identity.get",
   /** The return addresses to register for this server before joining. */
   returnUrls: "j5.identity.returnUrls",
@@ -21,10 +21,13 @@ export const J5_IDENTITY_WS_METHODS = {
   leave: "j5.identity.leave",
   /** Lets in an account that is no one yet, as a new person at a scope and level. */
   grant: "j5.identity.grant",
-  /** Says an account is someone already on the server. */
-  bind: "j5.identity.bind",
   decline: "j5.identity.decline",
-  unbind: "j5.identity.unbind",
+  /** Takes a person's account away from them; the person stays, with what they reach. */
+  removeSignIn: "j5.identity.removeSignIn",
+  /** The J5 Connect and the asking person's own account, for anyone on the server. */
+  getOwnSignIn: "j5.identity.getOwnSignIn",
+  /** Starts a sign-in that adds its account to the asking person (J5 Connect AC50). */
+  startAddSignIn: "j5.identity.startAddSignIn",
 } as const;
 
 /** Where a device starts signing in; it is sent on to the J5 Connect. Takes no sign-in. */
@@ -40,16 +43,81 @@ export const J5_IDENTITY_CLI_RETURN_URLS_PATH = "/api/j5/identity/cli/return-url
 
 /**
  * What the callback tells the pairing page in its query, as `j5-sign-in=<outcome>`: waiting for
- * an Owner, not let in (declined or expired, said alike), or the sign-in itself failed. A sign-in
- * that pairs goes to `/pair#token=…` as a link does.
+ * an Owner, declined, a request that ran out undecided, or the sign-in itself failed. All but a
+ * failure carry a request ticket in the fragment, which reads the rest. A sign-in that pairs goes
+ * to `/pair#token=…` as a link does.
  */
-export const SignInOutcome = Schema.Literals(["waiting", "not-let-in", "failed"]);
+export const SignInOutcome = Schema.Literals(["waiting", "declined", "ran-out", "failed"]);
 export type SignInOutcome = typeof SignInOutcome.Type;
 export const J5_SIGN_IN_OUTCOME_PARAM = "j5-sign-in";
+/** The fragment key, `#request=<ticket>`, kept out of the query so no log holds it. */
+export const J5_SIGN_IN_TICKET_FRAGMENT = "request";
+/** Where the pairing page reads its request with the ticket, and waits for an Owner. */
+export const J5_IDENTITY_REQUEST_PATH = "/api/j5/identity/request";
+
+export const SignInRequestQuery = Schema.Struct({
+  ticket: TrimmedNonEmptyString,
+  /** Hold the answer while the request waits, until an Owner decides or the server lets go. */
+  wait: Schema.Boolean,
+});
+export type SignInRequestQuery = typeof SignInRequestQuery.Type;
+
+/**
+ * Where a request stands, for the page that holds its ticket. `let-in` is answered once, with the
+ * device's way in: a credential the page exchanges as a link's, or the app's link. `ended` is a
+ * ticket the server no longer knows: spent, or dropped when the server left its J5 Connect.
+ */
+export const SignInRequestStatus = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("waiting"), email: Schema.NullOr(Schema.String) }),
+  Schema.Struct({
+    kind: Schema.Literal("declined"),
+    email: Schema.NullOr(Schema.String),
+    askAgainAt: Schema.DateTimeUtc,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("ran-out"),
+    email: Schema.NullOr(Schema.String),
+    requestedAt: Schema.DateTimeUtc,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("let-in"),
+    credential: Schema.String,
+    appLink: Schema.NullOr(Schema.String),
+  }),
+  Schema.Struct({ kind: Schema.Literal("ended") }),
+]);
+export type SignInRequestStatus = typeof SignInRequestStatus.Type;
+export const SignInRequestStatusJson = Schema.toCodecJson(SignInRequestStatus);
+
+/**
+ * Where adding a sign-in to yourself comes back to, as `/pair?j5-add-sign-in=<outcome>`: added,
+ * the account is already someone else's (named in `j5-add-sign-in-name`), or it failed.
+ */
+export const AddSignInOutcome = Schema.Literals(["added", "taken", "failed"]);
+export type AddSignInOutcome = typeof AddSignInOutcome.Type;
+export const J5_ADD_SIGN_IN_PARAM = "j5-add-sign-in";
+export const J5_ADD_SIGN_IN_NAME_PARAM = "j5-add-sign-in-name";
+/**
+ * On the sign-in path, the desktop or mobile app's link scheme (`j5code`, `j5code-dev`), when the
+ * app opened it in the system browser: a sign-in that pairs goes back to the app as a
+ * `<scheme>://pair?pairingUrl=…` link, as a scanned pairing link would.
+ */
+export const J5_SIGN_IN_APP_PARAM = "app";
+
+/** The J5 Code apps' link schemes, one per channel (scripts/lib/j5-branding.ts); no other. */
+const J5_APP_LINK_SCHEMES = ["j5code", "j5code-dev", "j5code-preview"] as const;
+export type J5AppLinkScheme = (typeof J5_APP_LINK_SCHEMES)[number];
+export const isJ5AppLinkScheme = (value: string | null | undefined): value is J5AppLinkScheme =>
+  (J5_APP_LINK_SCHEMES as ReadonlyArray<string | null | undefined>).includes(value);
 
 export const IdentityDescription = Schema.Struct({
-  /** The J5 Connect's host, to name it on the button; `null` when the server trusts none. */
-  signIn: Schema.NullOr(Schema.Struct({ host: Schema.String })),
+  /**
+   * The J5 Connect's host, to name it on the button, and its issuer, which a managed client
+   * checks against its own policy; `null` when the server joined none.
+   */
+  signIn: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
+  /** The server's label, which the page names it by before anyone is let in. */
+  serverLabel: Schema.String,
 });
 export type IdentityDescription = typeof IdentityDescription.Type;
 
@@ -97,36 +165,48 @@ export type JoinedConnect = typeof JoinedConnect.Type;
 /** How the `j5 auth connect join` route sends `JoinedConnect`, and the CLI reads it. */
 export const JoinedConnectJson = Schema.toCodecJson(JoinedConnect);
 
-export const BoundAccount = Schema.Struct({
-  accountId: Schema.String,
-  personId: Schema.String,
-  personName: Schema.NullOr(Schema.String),
-  email: Schema.NullOr(Schema.String),
-  name: Schema.NullOr(Schema.String),
-  /** When the J5 Connect last said the account is still active; `null` before the first time. */
-  lastConfirmedAt: Schema.NullOr(Schema.DateTimeUtc),
-});
-export type BoundAccount = typeof BoundAccount.Type;
-
 export const AccessRequest = Schema.Struct({
   accountId: Schema.String,
   email: Schema.NullOr(Schema.String),
   name: Schema.NullOr(Schema.String),
   requestedAt: Schema.DateTimeUtc,
-  /**
-   * Someone on the server with the account's name and no account, offered to the Owner as "is
-   * this them?". A suggestion only: nothing is bound until an Owner says so.
-   */
-  suggested: Schema.NullOr(Schema.Struct({ personId: Schema.String, name: Schema.String })),
 });
 export type AccessRequest = typeof AccessRequest.Type;
 
+/**
+ * The one way a server adds someone, by its state (admin design, "One door"): links while it is
+ * joined to no J5 Connect, invitations once it is.
+ */
+export const IdentityDoor = Schema.Literals(["links", "invitations"]);
+export type IdentityDoor = typeof IdentityDoor.Type;
+
 export const IdentityState = Schema.Struct({
   connect: Schema.NullOr(JoinedConnect),
-  accounts: Schema.Array(BoundAccount),
+  door: IdentityDoor,
   requests: Schema.Array(AccessRequest),
 });
 export type IdentityState = typeof IdentityState.Type;
+
+/** The account a person signs in as, as the J5 Connect named it. */
+export const SignInAccount = Schema.Struct({
+  /** Only an email the J5 Connect verified. */
+  email: Schema.NullOr(Schema.String),
+  name: Schema.NullOr(Schema.String),
+});
+export type SignInAccount = typeof SignInAccount.Type;
+
+export const OwnSignIn = Schema.Struct({
+  /** The J5 Connect the server joined, by host and issuer; `null` when it joined none. */
+  connect: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
+  account: Schema.NullOr(SignInAccount),
+});
+export type OwnSignIn = typeof OwnSignIn.Type;
+
+export const StartAddSignInRequest = Schema.Struct({
+  /** The address this client reached the server at, which the sign-in comes back to. */
+  returnAddress: HttpUrl,
+});
+export type StartAddSignInRequest = typeof StartAddSignInRequest.Type;
 
 export const AccountIdRequest = Schema.Struct({ accountId: TrimmedNonEmptyString });
 export type AccountIdRequest = typeof AccountIdRequest.Type;
@@ -139,14 +219,8 @@ export const GrantAccountRequest = Schema.Struct({
 });
 export type GrantAccountRequest = typeof GrantAccountRequest.Type;
 
-export const BindAccountRequest = Schema.Struct({
-  accountId: TrimmedNonEmptyString,
-  personId: TrimmedNonEmptyString,
-});
-export type BindAccountRequest = typeof BindAccountRequest.Type;
-
-export const UnbindAccountRequest = Schema.Struct({ personId: TrimmedNonEmptyString });
-export type UnbindAccountRequest = typeof UnbindAccountRequest.Type;
+export const RemoveSignInRequest = Schema.Struct({ personId: TrimmedNonEmptyString });
+export type RemoveSignInRequest = typeof RemoveSignInRequest.Type;
 
 const IdentityError = Schema.Union([J5ActionError, EnvironmentAuthorizationError]);
 const Done = Schema.Struct({});
@@ -177,19 +251,24 @@ export const J5IdentityRpcGroup = RpcGroup.make(
     success: Schema.Struct({ personId: Schema.String }),
     error: IdentityError,
   }),
-  Rpc.make(J5_IDENTITY_WS_METHODS.bind, {
-    payload: BindAccountRequest,
-    success: Done,
-    error: IdentityError,
-  }),
   Rpc.make(J5_IDENTITY_WS_METHODS.decline, {
     payload: AccountIdRequest,
     success: Done,
     error: IdentityError,
   }),
-  Rpc.make(J5_IDENTITY_WS_METHODS.unbind, {
-    payload: UnbindAccountRequest,
+  Rpc.make(J5_IDENTITY_WS_METHODS.removeSignIn, {
+    payload: RemoveSignInRequest,
     success: Done,
+    error: IdentityError,
+  }),
+  Rpc.make(J5_IDENTITY_WS_METHODS.getOwnSignIn, {
+    payload: Schema.Struct({}),
+    success: OwnSignIn,
+    error: IdentityError,
+  }),
+  Rpc.make(J5_IDENTITY_WS_METHODS.startAddSignIn, {
+    payload: StartAddSignInRequest,
+    success: Schema.Struct({ authorizationUrl: Schema.String }),
     error: IdentityError,
   }),
 );
