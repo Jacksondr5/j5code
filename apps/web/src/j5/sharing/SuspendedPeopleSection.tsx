@@ -3,6 +3,7 @@ import {
   confirmedDateLabel,
   mergeSuspensionSources,
   notConfirmedSinceLabel,
+  pickedSuspended,
   removeSuspendedLabel,
   removeSuspendedWarning,
   suspendedPeopleCount,
@@ -53,10 +54,7 @@ function SuspensionItem({ item }: { readonly item: ScopedSuspension }) {
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState(false);
   const several = item.people.length > 1;
-  // One person left has no box to tick, so they are picked whatever was unticked before.
-  const picked = several
-    ? item.people.filter((person) => !unticked.has(person.personId))
-    : item.people;
+  const picked = pickedSuspended(item.people, unticked);
   const canRemove = item.sourceReady && item.connected && mayRemove;
 
   const remove = async () => {

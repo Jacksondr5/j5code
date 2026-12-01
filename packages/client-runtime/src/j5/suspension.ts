@@ -43,6 +43,16 @@ export function mergeSuspensionSources(
   );
 }
 
+/**
+ * Who Remove acts on: the ticked people, or the one person left, who has no box to tick, whatever
+ * was unticked while there were more.
+ */
+export const pickedSuspended = (
+  people: ReadonlyArray<SuspendedPerson>,
+  unticked: ReadonlySet<string>,
+): ReadonlyArray<SuspendedPerson> =>
+  people.length > 1 ? people.filter((person) => !unticked.has(person.personId)) : people;
+
 /** How many people the Inbox's count line names as suspended, across servers (Inbox AC29). */
 export const suspendedPeopleCount = (items: ReadonlyArray<ScopedSuspension>) =>
   items.reduce((total, item) => total + item.people.length, 0);
