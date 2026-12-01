@@ -67,30 +67,6 @@ export const isAgentPersonaAuthorityPolicy = Schema.is(AgentPersonaAuthorityPoli
 export const AgentPersonaReportedAuthorityPolicy = Schema.String;
 export type AgentPersonaReportedAuthorityPolicy = typeof AgentPersonaReportedAuthorityPolicy.Type;
 
-/**
- * What a linked J5 machine sends with a persona it delegates here: who picked it there, the
- * caller's access, and the models of the work an independent reviewer reviews. `linkLevel` is set
- * here, from the link's own approved access, never taken from the wire.
- */
-export const OrchestrationV2DelegatedPersonaPick = Schema.Struct({
-  pickSource: Schema.Literals(["person", "agent"]),
-  callerAccess: Schema.Struct({
-    runtimeMode: RuntimeMode,
-    sandbox: Schema.optional(Schema.Literals(["readOnly", "workspaceWrite"])),
-  }),
-  authorModels: Schema.Array(Schema.String),
-  authorsPartlyUnknown: Schema.Boolean,
-  linkLevel: Schema.optional(RuntimeMode),
-});
-export type OrchestrationV2DelegatedPersonaPick = typeof OrchestrationV2DelegatedPersonaPick.Type;
-
-export const OrchestrationV2AgentPersonaRequest = Schema.Struct({
-  personaId: AgentPersonaId,
-  authorityPolicy: Schema.optional(AgentPersonaAuthorityPolicy),
-  delegated: Schema.optional(OrchestrationV2DelegatedPersonaPick),
-});
-export type OrchestrationV2AgentPersonaRequest = typeof OrchestrationV2AgentPersonaRequest.Type;
-
 /** A limit on agent-picked personas that an "Allow this once" exception can waive. */
 export const AgentPersonaPickConstraint = Schema.Literals([
   "model-not-eligible",
@@ -284,6 +260,56 @@ export type AgentPersonaModelEntry = typeof AgentPersonaModelEntry.Type;
 export const AgentPersonaModelRoute = Schema.Array(AgentPersonaModelEntry).check(
   Schema.isMinLength(1),
 );
+
+/** A persona as a library stores and snapshots it, and as a linked machine sends it. */
+export const AgentPersonaDefinition = Schema.Struct({
+  id: AgentPersonaId,
+  version: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  displayName: TrimmedNonEmptyString,
+  description: TrimmedNonEmptyString,
+  acceptedInput: Schema.optional(TrimmedNonEmptyString),
+  // Retained only for stored-definition identity; their values never affect behavior.
+  artifacts: Schema.optional(Schema.Unknown),
+  inputArtifacts: Schema.optional(Schema.Unknown),
+  outputArtifact: Schema.optional(Schema.Unknown),
+  authority: Schema.optional(
+    Schema.Struct({
+      defaultPolicy: AgentPersonaAuthorityPolicy,
+      allowedPolicies: Schema.Array(AgentPersonaAuthorityPolicy),
+    }),
+  ),
+  access: Schema.optional(AgentPersonaAccess),
+  modelRoute: Schema.NonEmptyArray(AgentPersonaModelEntry),
+  instructions: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(32768)),
+  // Absent unless set, so a definition saved before the flag keeps its digest.
+  independentReviewer: Schema.optional(Schema.Boolean),
+});
+export type AgentPersonaDefinition = typeof AgentPersonaDefinition.Type;
+
+/**
+ * What a linked J5 machine sends with a persona it delegates: its definition (opaque, so the launch
+ * tool's schema stays small; decoded where it is picked), who picked it and the caller's access.
+ * `linkLevel` is set here from the link's approved access, never taken from the wire.
+ */
+export const OrchestrationV2DelegatedPersonaPick = Schema.Struct({
+  definition: Schema.optional(Schema.Unknown),
+  pickSource: Schema.Literals(["person", "agent"]),
+  callerAccess: Schema.Struct({
+    runtimeMode: RuntimeMode,
+    sandbox: Schema.optional(Schema.Literals(["readOnly", "workspaceWrite"])),
+  }),
+  authorModels: Schema.Array(Schema.String),
+  authorsPartlyUnknown: Schema.Boolean,
+  linkLevel: Schema.optional(RuntimeMode),
+});
+export type OrchestrationV2DelegatedPersonaPick = typeof OrchestrationV2DelegatedPersonaPick.Type;
+
+export const OrchestrationV2AgentPersonaRequest = Schema.Struct({
+  personaId: AgentPersonaId,
+  authorityPolicy: Schema.optional(AgentPersonaAuthorityPolicy),
+  delegated: Schema.optional(OrchestrationV2DelegatedPersonaPick),
+});
+export type OrchestrationV2AgentPersonaRequest = typeof OrchestrationV2AgentPersonaRequest.Type;
 
 export const AgentPersonaModelEntryStatus = Schema.Struct({
   index: NonNegativeInt,

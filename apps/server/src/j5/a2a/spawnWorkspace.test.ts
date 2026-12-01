@@ -80,6 +80,8 @@ import {
   permissiveCrewMemberModels,
 } from "../test-support/crewMemberModels.ts";
 import { noDocumentTextLayer } from "../test-support/documentText.ts";
+import { importPersonas } from "../test-support/personaLibrary.ts";
+import { BUILT_IN_AGENT_PERSONAS } from "../agents/agentPersonas.ts";
 
 const checkout = (
   overrides: Partial<Extract<SpawnCheckout, { readonly readable: true }>> = {},
@@ -2666,12 +2668,22 @@ it.effect("refuses a linked machine's spawn with no agent of its own, or no way 
       ],
       // A half-removed link: this server holds no peering with the spawner's.
       [linkedScope({}), linkedArgs, false, "not peered with yours"],
-      // A persona this machine lacks is no block: there is nothing to unblock here.
+      // A persona runs from the definition its caller sends; this library plays no part.
       [
         linkedScope({}),
         { ...withoutModel(linkedArgs), persona: "nobody-here" },
         true,
-        "That machine's persona library has no nobody-here",
+        "came from another machine without its definition",
+      ],
+      [
+        linkedScope({}),
+        {
+          ...withoutModel(linkedArgs),
+          persona: "nobody-here",
+          linked_spawn: { ...linkedArgs.linked_spawn, persona_definition: reviewer },
+        },
+        true,
+        "with a definition that isn't that persona's (it is reviewer's)",
       ],
     ] as const) {
       const harness = yield* spawnHarness({
@@ -2763,6 +2775,8 @@ function withoutModel<A extends { provider?: unknown; model?: unknown; reasoning
   return rest;
 }
 
+const reviewer = { ...BUILT_IN_AGENT_PERSONAS.critic, id: "reviewer" };
+
 it.effect("holds a person's pick on another machine to the thread it is asked from", () =>
   Effect.gen(function* () {
     // Jackson, 2026-11-27: a persona never runs there above the link or the asking thread.
@@ -2773,15 +2787,41 @@ it.effect("holds a person's pick on another machine to the thread it is asked fr
       peer: { answer: Effect.succeed(remoteResult) },
     });
     yield* Effect.gen(function* () {
+      // A persona this library lacks is refused here, before anything is sent.
+      const missing = yield* harness.call({ ...withoutModel(remoteArgs), persona: "reviewer" });
+      assert.isTrue(missing.isFailure);
+      assert.include(message(missing), "[library_empty]");
+      assert.deepStrictEqual(yield* Ref.get(harness.peerCalls), []);
+
+      yield* importPersonas([reviewer]);
       const spawned = yield* harness.call({ ...withoutModel(remoteArgs), persona: "reviewer" });
       assert.isFalse(spawned.isFailure, JSON.stringify(spawned.result));
       const [sent] = yield* Ref.get(harness.peerCalls);
-      assert.deepInclude(sent?.arguments.linked_spawn, { pick_source: "person" });
+      assert.deepInclude(sent?.arguments.linked_spawn, {
+        pick_source: "person",
+        persona_definition: reviewer,
+      });
       // The other machine caps the pick by this limit, refusing a persona broader than it.
       assert.deepStrictEqual(sent?.limits, {
         runtimeMode: "approval-required",
         interactionMode: "default",
       });
     }).pipe(Effect.provide(harness.layer));
+
+    // A J5 there that spawns but would read its own library is refused before anything is sent.
+    const older = yield* spawnHarness({
+      checkout: { isRepo: false, refName: null },
+      peer: { capabilities: { spawn: true, personaDelegate: true } },
+    });
+    yield* Effect.gen(function* () {
+      yield* importPersonas([reviewer]);
+      const refused = yield* older.call({ ...withoutModel(remoteArgs), persona: "reviewer" });
+      assert.isTrue(refused.isFailure);
+      assert.include(
+        message(refused),
+        "can't start a Peer Agent with a persona from another machine",
+      );
+      assert.deepStrictEqual(yield* Ref.get(older.peerCalls), []);
+    }).pipe(Effect.provide(older.layer));
   }),
 );

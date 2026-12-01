@@ -324,6 +324,7 @@ it.effect(
         line: true,
         spawn: true,
         personaDelegate: true,
+        personaDefinition: true,
       });
       // The body is exactly what a direct send would carry, intent included.
       assert.equal(handed.deliveries[0]!.intent, "first intent");

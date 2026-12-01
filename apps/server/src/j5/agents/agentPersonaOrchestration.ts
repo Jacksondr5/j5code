@@ -2,7 +2,11 @@ import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import { clientModeCeiling, type McpClientCaller } from "../../mcp/McpInvocationContext.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
-import { personaElsewhereNextStep, pickDelegatedPersona } from "./agentPersonaPick.ts";
+import {
+  personaBlockedThereNextStep,
+  pickDelegatedPersona,
+  receivedPersonaDefinition,
+} from "./agentPersonaPick.ts";
 import { CrewMemberModels } from "./crewMemberModels.ts";
 import {
   type AgentPersonaId,
@@ -25,6 +29,7 @@ import { modelSelectionsEqual } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { validateAgentPersonaAssignment } from "./agentPersonaAssignment.ts";
@@ -246,13 +251,11 @@ export const j5DelegatedAgentPersona = (
         delegated: { ...request.delegated, linkLevel: clientModeCeiling(client).runtimeMode },
       };
 
-const blockedThere =
-  "It is blocked on that machine: have it unblocked there, or run the work on your own machine.";
-
 /**
- * A persona a linked J5 machine delegated here, resolved from this machine's library against its
- * models. An agent's pick is held to the narrower of the caller's access and the link's level, with
- * the caller's sandbox; a person's pick runs as saved here, but never above the link's level.
+ * A persona a linked J5 machine delegated here, from the definition it sent, against this
+ * machine's models. An agent's pick is held to the narrower of the caller's access and the link's
+ * level, with the caller's sandbox; a person's pick runs as saved here, but never above the link's
+ * level.
  */
 const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunch")(function* (
   personaId: AgentPersonaId,
@@ -264,6 +267,12 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
     readonly memberModels: CrewMemberModels["Service"];
   },
 ) {
+  const received = receivedPersonaDefinition(delegated.definition, personaId);
+  if (Result.isFailure(received))
+    return yield* new AgentPersonaLibraryError({
+      message: `${received.failure.state} ${received.failure.next}`,
+    });
+  const definition = received.success;
   const linkLevel = delegated.linkLevel ?? "approval-required";
   const callerMode =
     runtimeModeRank(delegated.callerAccess.runtimeMode) < runtimeModeRank(linkLevel)
@@ -271,6 +280,7 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
       : linkLevel;
   const picked = yield* pickDelegatedPersona({
     personaId,
+    definition,
     source: delegated.pickSource,
     caller: { access: { runtimeMode: callerMode, sandbox: delegated.callerAccess.sandbox } },
     projectId,
@@ -286,13 +296,10 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
     Effect.mapError(
       (error) =>
         new AgentPersonaLibraryError({
-          // Only a real block is lifted there; a persona that machine lacks is told as that.
           message:
-            error.code !== undefined
-              ? `${error.message} ${personaElsewhereNextStep(error.code, personaId, "target")}`
-              : error.constraint !== null
-                ? `${error.message} ${blockedThere}`
-                : error.message,
+            error.code !== undefined || error.constraint !== null
+              ? `${error.message} ${personaBlockedThereNextStep}`
+              : error.message,
         }),
     ),
   );

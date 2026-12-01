@@ -95,7 +95,7 @@ export class RemoteDelegation extends Context.Service<
         readonly target: NonNullable<OrchestratorMcpDelegateTaskInput["target"]> & {
           readonly environmentId: EnvironmentId;
         };
-        /** J5 (FORK.md case 132): a persona the linked J5 machine resolves from its own library. */
+        /** J5 (FORK.md case 132): a persona sent from this library, which the linked J5 machine runs. */
         readonly agentPersona?: OrchestrationV2AgentPersonaRequest;
       },
     ) => Effect.Effect<{ readonly taskId: NodeId }, OrchestratorMcpFailure>;

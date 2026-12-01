@@ -12,6 +12,11 @@ import { LedgerProjectId, ParticipantId } from "../contracts.ts";
  */
 export const J5LinkedSpawnFacts = Schema.Struct({
   spawner_project_id: LedgerProjectId,
+  /**
+   * The persona from the spawner's library, which this server runs in place of its own. Opaque
+   * here, so every agent's copy of the tool's schema stays small; decoded where it is picked.
+   */
+  persona_definition: Schema.optional(Schema.Unknown),
   pick_source: Schema.Literals(["person", "agent"]),
   caller_access: Schema.Struct({
     runtime_mode: RuntimeMode,

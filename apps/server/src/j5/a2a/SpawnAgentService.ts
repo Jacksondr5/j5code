@@ -6,6 +6,7 @@ import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
 import * as ThreadManagementService from "../../orchestration-v2/ThreadManagementService.ts";
 import * as OrchestratorMcpService from "../../mcp/OrchestratorMcpService.ts";
 import {
+  type AgentPersonaDefinition,
   type EnvironmentId,
   isAgentPersonaReasoningOptionId,
   type ModelSelection,
@@ -54,7 +55,9 @@ import {
 
 import { CrewMemberModels } from "../agents/crewMemberModels.ts";
 import {
-  personaElsewhereNextStep,
+  personaBlockedThereNextStep,
+  personaToSend,
+  receivedPersonaDefinition,
   pickAgentPersona,
   resolveCallerAccess,
   turnPickSource,
@@ -206,6 +209,8 @@ const prepareSpawnPersona = Effect.fn("j5.a2a.mcp.prepareSpawnPersona")(function
     readonly projectId: ProjectId;
     readonly reviewAuthors: ReviewAuthorsRequest;
     readonly escalateFor: string | undefined;
+    /** The definition a linked server sent from its library. */
+    readonly definition?: AgentPersonaDefinition | undefined;
     /** The spawner is on a linked server, so a block is lifted here, not there. */
     readonly blockedElsewhere?: boolean;
   },
@@ -238,7 +243,7 @@ const prepareSpawnPersona = Effect.fn("j5.a2a.mcp.prepareSpawnPersona")(function
         code: error.code,
         state,
         nextCommand: blockedElsewhere
-          ? personaElsewhereNextStep(error.code, input.persona, "environment_id")
+          ? personaBlockedThereNextStep
           : error.constraint !== null && "approvedLevel" in pick.caller
             ? "Or retry with a persona within that level, or sign in again and have the person approve a higher one."
             : `Or choose another persona from j5_list_personas that fits the work, or ask the person to pick this one themselves with @persona:${input.persona}.`,
@@ -381,6 +386,14 @@ const linkedSpawner = Effect.fn("j5.a2a.mcp.linkedSpawner")(function* (
   return { sender, facts, serverName };
 });
 
+/** The persona a linked server sent from its library; this library plays no part. */
+const linkedPersonaDefinition = (facts: J5LinkedSpawnFacts, personaId: string) => {
+  const received = receivedPersonaDefinition(facts.persona_definition, personaId);
+  return Result.isSuccess(received)
+    ? Effect.succeed(received.success)
+    : Effect.fail(stateError(received.failure.state, received.failure.next));
+};
+
 /** The narrower of the access a linked server sent for its agent and the link's level here. */
 const linkedCallerAccess = (facts: J5LinkedSpawnFacts, linkLevel: RuntimeMode): AgentAccess => ({
   runtimeMode:
@@ -467,16 +480,37 @@ const spawnOnPeer = Effect.fn("j5.a2a.spawnOnPeer")(function* (
       `This server is not peered with "${label}", so an agent started there could not message you or reply.`,
       "Peer the two machines so they can message each other, then retry.",
     );
-  // An older J5 there would take the spawner for an outside agent that can't be replied to.
-  if (
-    (yield* peers
-      .capabilities(environmentId)
-      .pipe(Effect.mapError(unreadable(`What "${label}" can do`)))).spawn !== true
-  )
+  // An older J5 there would take the spawner for an outside agent that can't be replied to, or
+  // look a persona up in its own library.
+  const there = yield* peers
+    .capabilities(environmentId)
+    .pipe(Effect.mapError(unreadable(`What "${label}" can do`)));
+  if (there.spawn !== true || (input.persona !== undefined && there.personaDefinition !== true))
     return yield* stateError(
-      `"${label}" runs an older J5 that can't start a Peer Agent for another machine.`,
+      there.spawn !== true
+        ? `"${label}" runs an older J5 that can't start a Peer Agent for another machine.`
+        : `"${label}" runs an older J5 that can't start a Peer Agent with a persona from another machine.`,
       "Update J5 there, or start the agent on your own machine without environment_id. If it was just updated, try again once the two machines have reconnected.",
     );
+  // The persona goes from this library; one it lacks or has turned off is refused here.
+  const definition =
+    input.persona === undefined
+      ? undefined
+      : yield* personaToSend({
+          personaId: input.persona,
+          escalateFor: spawner.participantId,
+        }).pipe(
+          Effect.mapError((error) => {
+            const state = `Persona ${input.persona} cannot be spawned as requested: ${error.message}`;
+            return error.code === undefined
+              ? stateError(state, "Retry j5_spawn_agent.")
+              : new J5PersonaBlockedError({
+                  code: error.code,
+                  state,
+                  nextCommand: `Or choose another persona from j5_list_personas that fits the work, or ask the person to pick this one themselves with @persona:${input.persona}.`,
+                });
+          }),
+        );
 
   const pickSource =
     input.persona === undefined
@@ -520,6 +554,7 @@ const spawnOnPeer = Effect.fn("j5.a2a.spawnOnPeer")(function* (
       client_request_id: peerSpawnRequestKey(spawner.requestNamespace, requestKey),
       linked_spawn: {
         spawner_project_id: spawner.home.ledgerProject.id,
+        ...(definition === undefined ? {} : { persona_definition: definition }),
         pick_source: pickSource,
         caller_access: {
           runtime_mode: callerAccess.runtimeMode,
@@ -849,6 +884,9 @@ const spawn = Effect.fn("j5.a2a.spawnAgent")(function* (
                 : {
                     threads: input.author_threads.map((threadId) => ({ threadId, named: true })),
                   },
+          ...(linked === undefined
+            ? {}
+            : { definition: yield* linkedPersonaDefinition(linked.facts, personaId) }),
           blockedElsewhere: linked !== undefined,
         });
   // A person's pick runs as saved, but never above the link and the asking thread's modes.

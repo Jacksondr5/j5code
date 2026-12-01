@@ -11,6 +11,7 @@ export const ownPeerCapabilities = {
   line: true,
   spawn: true,
   personaDelegate: true,
+  personaDefinition: true,
 } satisfies PeerCapabilities;
 
 /**
