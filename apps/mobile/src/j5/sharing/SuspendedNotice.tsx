@@ -37,19 +37,6 @@ const suspensionCheck = Atom.family((key: string) =>
         .entries.get(environmentId);
       if (entry === undefined || !entry.enabled) return Effect.succeed(null);
       return readSavedSuspension(entry).pipe(
-        // TEMP(1277 live diagnosis): remove before the PR.
-        Effect.tap((answer) =>
-          Effect.sync(() =>
-            // @effect-diagnostics-next-line globalConsoleInEffect:off - TEMP live diagnosis
-            console.warn("[TEMP 1277] suspension answer", key, answer),
-          ),
-        ),
-        Effect.tapCause((cause) =>
-          Effect.sync(() =>
-            // @effect-diagnostics-next-line globalConsoleInEffect:off - TEMP live diagnosis
-            console.warn("[TEMP 1277] suspension attempt failed", key, String(cause)),
-          ),
-        ),
         Effect.retry({
           schedule: Schedule.spaced("1 minute"),
           while: (error) => error._tag === "SuspensionUnanswered",
@@ -103,14 +90,6 @@ function SuspensionWatch(props: { readonly environmentId: EnvironmentId }) {
   );
   const failing = state.phase !== "connected" && state.lastFailure !== null;
   const key = failing ? `${environmentId}#${state.generation}:${state.attempt}` : null;
-  // TEMP(1277 live diagnosis): remove before the PR.
-  console.warn(
-    "[TEMP 1277] suspension watch",
-    environmentId,
-    state.phase,
-    state.lastFailure?.reason ?? null,
-    key,
-  );
   const suspended = AsyncResult.getOrElse(
     useAtomValue(key === null ? NOT_ASKED : suspensionCheck(key)),
     () => null,
