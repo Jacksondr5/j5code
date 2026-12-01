@@ -472,6 +472,41 @@ it.effect("a leave waits for a client switch to finish, so the secret matches th
   }).pipe(Effect.provide(makeLayer())),
 );
 
+it.effect("a switch interrupted while it ends the old devices still stores its secret", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    const revokeGate = yield* RevokeGate;
+    yield* joined;
+    yield* grantAda;
+    yield* pairedBrowser("ada");
+    // So the test can tell whether the switch stored the new client's secret.
+    yield* secrets.remove("j5-connect-client-secret");
+
+    const gate = yield* FakeConnect.makeGate;
+    yield* Ref.set(revokeGate, gate);
+    const switching = yield* Effect.forkChild(
+      identity.join({
+        issuer: FakeConnect.ISSUER,
+        clientId: FakeConnect.OTHER_CLIENT_ID,
+        clientSecret: FakeConnect.CLIENT_SECRET,
+        addresses: [SECOND_ADDRESS],
+      }),
+    );
+    yield* Deferred.await(gate.entered);
+    // As when the browser that came back goes away mid-switch.
+    const interrupting = yield* Effect.forkChild(Fiber.interrupt(switching));
+    yield* Deferred.succeed(gate.release, undefined);
+    yield* Fiber.join(interrupting);
+
+    assert.strictEqual(
+      (yield* identity.state(null)).connect?.clientId,
+      FakeConnect.OTHER_CLIENT_ID,
+    );
+    assert.isTrue(Option.isSome(yield* secrets.get("j5-connect-client-secret")));
+  }).pipe(Effect.provide(makeLayer())),
+);
+
 it.effect("a join approved by an account that is already someone else's says so", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;

@@ -1184,20 +1184,21 @@ const make = Effect.gen(function* () {
     };
     // One transaction swaps the client and forgets the old one's accounts, so a sign-in that
     // commits around it is either forgotten with them or finds the new client and is refused.
-    yield* changingClient.withPermits(1)(
-      Effect.gen(function* () {
-        const switched = yield* committed(
-          "join J5 Connect",
-          Effect.gen(function* () {
-            yield* input.settle;
-            const current = yield* readConnect;
-            // Changing the J5 Connect is leaving the old one: whoever runs it no longer vouches
-            // here. So is a new client at the same one: its refresh tokens were the old client's.
-            const leaving =
-              current !== null &&
-              (current.issuer !== input.issuer || current.client_id !== input.clientId);
-            if (leaving) yield* forgetAccounts(input.keep);
-            yield* sql`
+    yield* changingClient
+      .withPermits(1)(
+        Effect.gen(function* () {
+          const switched = yield* committed(
+            "join J5 Connect",
+            Effect.gen(function* () {
+              yield* input.settle;
+              const current = yield* readConnect;
+              // Changing the J5 Connect is leaving the old one: whoever runs it no longer vouches
+              // here. So is a new client at the same one: its refresh tokens were the old client's.
+              const leaving =
+                current !== null &&
+                (current.issuer !== input.issuer || current.client_id !== input.clientId);
+              if (leaving) yield* forgetAccounts(input.keep);
+              yield* sql`
           INSERT INTO j5_identity_connect (singleton, issuer, client_id, return_urls_json, joined_at)
           VALUES (1, ${row.issuer}, ${row.client_id}, ${row.return_urls_json}, ${row.joined_at})
           ON CONFLICT (singleton) DO UPDATE SET
@@ -1207,16 +1208,22 @@ const make = Effect.gen(function* () {
             joined_at = excluded.joined_at,
             unanswered_passes = 0
         `;
-            yield* sql`DELETE FROM j5_identity_join_refusal`;
-            return leaving;
-          }),
-        );
-        // The old client's devices end first, so a secret that can't be stored strands none.
-        if (switched) yield* endSignIn({ every: true });
-        // Only once the join holds, so a join refused at the last step leaves the old secret.
-        yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
-      }),
-    );
+              yield* sql`DELETE FROM j5_identity_join_refusal`;
+              return leaving;
+            }),
+          );
+          // The old client's devices end first, so a secret that can't be stored strands none; the
+          // secret is stored even when some don't end, so the row and the secret name one client.
+          const ended = switched ? yield* Effect.result(endSignIn({ every: true })) : null;
+          // Only once the join holds, so a join refused at the last step leaves the old secret.
+          yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
+          if (ended?._tag === "Failure") return yield* Effect.fail(ended.failure);
+        }),
+      )
+      .pipe(
+        // A browser that goes away mid-switch must not leave the new client with the old secret.
+        Effect.uninterruptible,
+      );
     yield* peopleChanged;
     return toConnect(row);
   });
