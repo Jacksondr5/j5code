@@ -1,6 +1,7 @@
 import {
   createEnvironmentRpcCommand,
   createEnvironmentRpcQueryAtomFamily,
+  executeAtomQuery,
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
@@ -92,3 +93,15 @@ export function refreshOwnedIdentities(environmentId?: EnvironmentId) {
     appAtomRegistry.refresh(identityQuery(id));
   }
 }
+
+/** Reads every owned server's waiting requests again, and settles when all have answered. */
+export const readOwnedIdentities = () =>
+  Promise.all(
+    [...appAtomRegistry.get(ownedEnvironmentIdsAtom)].map((id) =>
+      executeAtomQuery(appAtomRegistry, identityQuery(id), {
+        refresh: true,
+        reportFailure: false,
+        reportDefect: false,
+      }),
+    ),
+  );

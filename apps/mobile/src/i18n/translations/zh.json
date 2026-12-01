@@ -5994,7 +5994,7 @@
     }
   ],
   "9feed9b899bf7bcf": "已随下一条消息向智能体附上说明",
-  "dfc7e8d5298676ff": "Shows this again the next time the app opens. Until then, {server} stays unreachable.",
+  "d15514a35623f2ba": "Hides this until the app next opens. {server} reconnects by itself if the account is confirmed again.",
   "fd85a59f065e7a57": "已回复",
   "1e35c81035d1bd75": "由你回复",
   "0c0705514d5dea3d": "由某人回复",

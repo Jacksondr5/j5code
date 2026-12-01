@@ -189,7 +189,7 @@ function SuspendedNoticeSheet(props: {
                 fullWidth
                 disabled={busy}
                 accessibilityHint={gt(
-                  "Shows this again the next time the app opens. Until then, {server} stays unreachable.",
+                  "Hides this until the app next opens. {server} reconnects by itself if the account is confirmed again.",
                   { server: suspended.server },
                 )}
                 onPress={notNow}

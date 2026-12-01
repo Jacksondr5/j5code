@@ -42,7 +42,7 @@ import { SenderMarkdown } from "../artifacts/WorkspaceMarkdown";
 import { J5Card, J5CardEyebrow, J5LinkCard } from "../components/J5Card";
 import { j5Environment } from "../state";
 import { AgentLibraryToast } from "../agents/AgentLibraryToast";
-import { refreshOwnedIdentities } from "../sharing/connectAccess";
+import { readOwnedIdentities, refreshOwnedIdentities } from "../sharing/connectAccess";
 import { AnswerArea } from "./AnswerArea";
 import {
   AccessRequestsSection,
@@ -126,10 +126,7 @@ function refreshAll() {
   refreshCrewRequestSources();
 }
 
-const readAll = () => {
-  refreshOwnedIdentities();
-  return readInboxSources();
-};
+const readAll = () => Promise.all([readInboxSources(), readOwnedIdentities()]);
 
 /**
  * The person's Inbox: what agents on every connected server have asked them, most urgent first
@@ -178,7 +175,9 @@ export function InboxScreen() {
   // rereads it. No timer.
   useFocusEffect(useCallback(() => refreshAll(), []));
   const loading =
-    !openSources.isReady || openSources.sources.some((source) => source.status === "loading");
+    !openSources.isReady ||
+    openSources.sources.some((source) => source.status === "loading") ||
+    connect.incomplete;
   // The spinner is for a refresh the person asked for: an answer's re-read updates the list quietly.
   const [refreshing, setRefreshing] = useState(false);
   const [pullToRefresh] = useState(() =>

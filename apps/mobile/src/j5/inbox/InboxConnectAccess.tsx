@@ -406,21 +406,23 @@ function SuspensionCard(props: {
 
   const removePicked = async (environmentId: EnvironmentId) => {
     setPending(true);
+    // One notice for every refusal: the screen shows one at a time.
+    const refused: Array<string> = [];
     for (const person of picked) {
       const result = await removePerson({
         environmentId,
         input: { personId: person.personId },
       });
       if (result._tag === "Failure") {
-        props.onNotice({
-          type: "error",
-          title: gt("Could not remove {name}: {reason}", {
+        refused.push(
+          gt("Could not remove {name}: {reason}", {
             name: person.personName ?? gt("Someone without a name yet"),
             reason: refusal(result, resolve),
           }),
-        });
+        );
       }
     }
+    if (refused.length > 0) props.onNotice({ type: "error", title: refused.join("\n") });
     await readSuspensionSources(environmentId);
     j5Sharing.refreshConnectionAccess(appAtomRegistry, environmentId);
     setPending(false);
