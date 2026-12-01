@@ -194,7 +194,6 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 41. The Share dialog and the People page list the invitations in force, an unused invitation for one person under that person, and an Owner can copy any of them again or revoke it until it expires, is revoked or, for an invitation for one person, is used.
 42. Retired: the page an invitation opens is [J5 Connect](j5-connect.md) AC23.
 43. Retired: a person's further devices sign in ([J5 Connect](j5-connect.md) AC24).
-44. A device paired from a link for a person before links for people retired keeps working. Once its person adds a J5 Connect sign-in, it falls under that account's offboarding: a suspension refuses it ([J5 Connect](j5-connect.md) AC31), and removing the person ends it. Leaving a J5 Connect doesn't end it, since the server keeps its people.
 
 ### Names
 
@@ -209,6 +208,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 49. An Owner can remove a person's level at a scope, or the person altogether; removing a person ends every device paired as them, including connections already open.
 50. A device paired as the wrong person is repaired by ending it, from the People page or upstream's Connections settings, and signing in or pairing it again as the right one.
 51. The first owner cannot be removed or lowered: the People page and the Share dialog offer no level control or removal on them, and a request to do either is refused.
+52. A device paired from a link for a person before links for people retired keeps working. Once its person adds a J5 Connect sign-in, it falls under that account's offboarding: a suspension refuses it ([J5 Connect](j5-connect.md) AC31), and removing the person ends it. Leaving a J5 Connect doesn't end it, since the server keeps its people.
 
 ## Scenarios
 
