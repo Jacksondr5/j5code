@@ -4,6 +4,7 @@ import { confirmedDateLabel, suspendedNotice } from "@t3tools/client-runtime/j5/
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { SuspensionAnswer } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, useLocale, useMessages } from "gt-react-native";
@@ -47,21 +48,39 @@ const failureAtom = Atom.family((environmentId: EnvironmentId) =>
  */
 const suspensionOf = Atom.family((environmentId: EnvironmentId) =>
   connectionAtomRuntime.atom((get) => {
-    if (get(failureAtom(environmentId)) === null) return Effect.succeed(null);
+    const failure = get(failureAtom(environmentId));
     const entry = appAtomRegistry
       .get(environmentCatalog.catalogValueAtom)
       .entries.get(environmentId);
+    // TEMP(1277 live diagnosis): remove before the PR.
+    console.warn("[TEMP 1277] suspension check", {
+      environmentId,
+      failure: failure === null ? null : { tag: failure._tag, reason: failure.reason },
+      entry:
+        entry === undefined
+          ? null
+          : {
+              enabled: entry.enabled,
+              target: entry.target._tag,
+              profile: Option.getOrNull(entry.profile),
+              alternateRoutes: entry.alternateRoutes?.length ?? 0,
+            },
+    });
+    if (failure === null) return Effect.succeed(null);
     if (entry === undefined) return Effect.succeed(null);
     return readSavedSuspension(entry).pipe(
+      // TEMP(1277 live diagnosis): remove before the PR.
+      Effect.tap((answer) =>
+        Effect.sync(() => console.warn("[TEMP 1277] suspension answer", environmentId, answer)),
+      ),
       Effect.retry({
         schedule: Schedule.spaced("1 minute"),
         while: (error) => error._tag === "SuspensionUnanswered",
       }),
       Effect.tapCause((cause) =>
-        Effect.logWarning("J5 could not ask whether this person is suspended", {
-          environmentId,
-          cause,
-        }),
+        Effect.sync(() =>
+          console.warn("J5 could not ask whether this person is suspended", environmentId, cause),
+        ),
       ),
       Effect.orElseSucceed((): Suspended | null => null),
     );
