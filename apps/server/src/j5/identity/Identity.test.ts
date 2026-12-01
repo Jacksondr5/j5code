@@ -284,7 +284,7 @@ it.effect("joining checks the client's secret and every return address before it
     const done = yield* join(FakeConnect.CLIENT_SECRET);
     assert.deepStrictEqual(done.returnUrls, missing.toRegister);
     assert.deepStrictEqual(yield* identity.describe, {
-      signIn: { host: "connect.example.test" },
+      signIn: { host: "connect.example.test", issuer: FakeConnect.ISSUER },
     });
   }).pipe(Effect.provide(makeLayer())),
 );
@@ -371,7 +371,7 @@ it.effect("someone here adds a sign-in to themselves, and an account is one pers
     assert.deepStrictEqual(yield* addSignInAs(linLaptop.identity, "lin"), { kind: "added" });
     assert.strictEqual((yield* identity.state).requests.length, 0);
     assert.deepStrictEqual(yield* identity.ownSignIn(linLaptop.identity), {
-      host: "connect.example.test",
+      connect: { host: "connect.example.test", issuer: FakeConnect.ISSUER },
       account: { email: "lin@example.test", name: "Lin" },
     });
     assert.strictEqual((yield* signIn("lin")).kind, "pair");

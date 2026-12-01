@@ -1034,7 +1034,9 @@ const make = Effect.gen(function* () {
 
   return Identity.of({
     describe: readConnect.pipe(
-      Effect.map((row) => ({ signIn: row === null ? null : { host: new URL(row.issuer).host } })),
+      Effect.map((row) => ({
+        signIn: row === null ? null : { host: new URL(row.issuer).host, issuer: row.issuer },
+      })),
       Effect.withSpan("j5.identity.describe"),
     ),
 
@@ -1313,7 +1315,8 @@ const make = Effect.gen(function* () {
         SELECT email, name FROM j5_identity_account WHERE person_id = ${personId}
       `.pipe(Effect.mapError(storage("read a person's sign-in")));
       return {
-        host: connect === null ? null : new URL(connect.issuer).host,
+        connect:
+          connect === null ? null : { host: new URL(connect.issuer).host, issuer: connect.issuer },
         account: account === undefined ? null : { email: account.email, name: account.name },
       };
     }),

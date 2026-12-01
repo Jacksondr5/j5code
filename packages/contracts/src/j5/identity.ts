@@ -111,8 +111,11 @@ export const isJ5AppLinkScheme = (value: string | null | undefined): value is J5
   (J5_APP_LINK_SCHEMES as ReadonlyArray<string | null | undefined>).includes(value);
 
 export const IdentityDescription = Schema.Struct({
-  /** The J5 Connect's host, to name it on the button; `null` when the server trusts none. */
-  signIn: Schema.NullOr(Schema.Struct({ host: Schema.String })),
+  /**
+   * The J5 Connect's host, to name it on the button, and its issuer, which a managed client
+   * checks against its own policy; `null` when the server joined none.
+   */
+  signIn: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
   /** The server's label, which the page names it by before anyone is let in. */
   serverLabel: Schema.String,
 });
@@ -193,8 +196,8 @@ export const SignInAccount = Schema.Struct({
 export type SignInAccount = typeof SignInAccount.Type;
 
 export const OwnSignIn = Schema.Struct({
-  /** The host of the J5 Connect the server joined; `null` when it joined none. */
-  host: Schema.NullOr(Schema.String),
+  /** The J5 Connect the server joined, by host and issuer; `null` when it joined none. */
+  connect: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
   account: Schema.NullOr(SignInAccount),
 });
 export type OwnSignIn = typeof OwnSignIn.Type;
