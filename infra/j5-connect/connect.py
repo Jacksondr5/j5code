@@ -2,6 +2,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import signal
 import subprocess
 import tempfile
@@ -9,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from clients import DEX_GRPC_ADDRESS
+from register import CALLBACK_PATH, REGISTRAR_ID, parse_policy
 
 ROOT = Path(__file__).resolve().parent
 
@@ -75,7 +77,19 @@ def render_config(env):
         connector["config"]["getUserInfo"] = user_info == "true"
         if env.get("J5_CONNECT_OIDC_SCOPES"):
             connector["config"]["scopes"] = env["J5_CONNECT_OIDC_SCOPES"].split()
+    policy = parse_policy(env.get("J5_CONNECT_REGISTER"))
+    if policy[0] == "group":
+        if provider != "oidc":
+            raise ValueError("J5_CONNECT_REGISTER=group:<name> needs J5_CONNECT_PROVIDER=oidc")
+        # Dex passes the provider's groups claim on only when told to.
+        connector["config"]["insecureEnableGroups"] = True
     config["connectors"] = [connector]
+    config["staticClients"] = [{
+        "id": REGISTRAR_ID,
+        "name": "J5 Connect",
+        "secret": required(env, "J5_CONNECT_REGISTRAR_SECRET"),
+        "redirectURIs": [issuer + CALLBACK_PATH],
+    }]
     validate(config, provider, env)
     return config
 
@@ -103,14 +117,24 @@ def run_processes(commands):
 
 
 def main():
+    # The registrar's secret lives only as long as this start; a registration in progress is
+    # started again after a restart.
+    env = dict(os.environ, J5_CONNECT_REGISTRAR_SECRET=secrets.token_urlsafe(32))
     try:
-        config = render_config(os.environ)
+        config = render_config(env)
     except (ValueError, KeyError) as error:
         raise SystemExit(f"Invalid J5 Connect config: {error}") from None
     caddy_env = {
         "J5_CONNECT_HOST": urlsplit(config["issuer"]).hostname,
-        "XDG_DATA_HOME": os.environ["XDG_DATA_HOME"],
-        "XDG_CONFIG_HOME": os.environ["XDG_CONFIG_HOME"],
+        "XDG_DATA_HOME": env["XDG_DATA_HOME"],
+        "XDG_CONFIG_HOME": env["XDG_CONFIG_HOME"],
+    }
+    register_env = {
+        key: env[key]
+        for key in (
+            "J5_CONNECT_ISSUER", "J5_CONNECT_REGISTER", "J5_CONNECT_REGISTRAR_SECRET", "XDG_DATA_HOME", "PATH",
+        )
+        if key in env
     }
     with tempfile.NamedTemporaryFile(mode="w", suffix=".json") as dex_config:
         json.dump(config, dex_config)
@@ -119,6 +143,7 @@ def main():
             [
                 (["dex", "serve", dex_config.name], os.environ),
                 (["/usr/bin/caddy", "run", "--config", str(ROOT / "Caddyfile")], caddy_env),
+                (["python3", str(ROOT / "register.py")], register_env),
             ],
         )
 
