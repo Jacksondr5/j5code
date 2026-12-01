@@ -13,7 +13,11 @@ import { useSettingsFormNavigation } from "./SettingsFormScreen";
 import { sendWhenReconnected } from "./watchEnvironmentSessions";
 import { personaRowMarker, personaSheetActions } from "./personaSheetActions";
 import { Menu } from "../../components/ui/Menu";
-import { SymbolView } from "../../components/ui/AppSymbol";
+import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { ListRowLayout } from "../../components/ui/ListRowLayout";
+import { RowPressable } from "../../components/ui/RowPressable";
+import { useResolveClassNames } from "uniwind";
 import {
   agentPersonaFolderNudges,
   agentPersonaFolderStatusLabel,
@@ -50,6 +54,8 @@ import { SettingsScreen } from "../../features/settings/components/SettingsScree
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { PlaybookLibrarySettingsSection } from "../playbooks/PlaybookLibrarySettingsScreen";
+import { j5Environment } from "../state";
+import { InfoRow } from "./InfoRow";
 
 const noProvidersAtom = Atom.make<ReadonlyArray<ServerProvider>>([]);
 
@@ -88,6 +94,15 @@ function OwnerAgentLibrarySettingsScreen() {
   )
     ? selectedEnvironmentId
     : (connectedEnvironments[0]?.environmentId ?? null);
+  const connectionState = connectedEnvironments.find(
+    (environment) => environment.environmentId === effectiveEnvironmentId,
+  )?.connectionState;
+  // Every read of a server that isn't connected fails with its raw id, so the page says it once.
+  const offline =
+    connectionState !== undefined &&
+    connectionState !== "connected" &&
+    connectionState !== "connecting" &&
+    connectionState !== "reconnecting";
   const providers = useAtomValue(
     effectiveEnvironmentId === null
       ? noProvidersAtom
@@ -115,14 +130,36 @@ function OwnerAgentLibrarySettingsScreen() {
           input: {},
         }),
   );
+  // Read here too, the same atoms the Playbooks section uses, so the page appears once rather
+  // than section by section. A read that fails counts as settled and shows its own error.
+  const playbooks = useEnvironmentQuery(
+    effectiveEnvironmentId === null
+      ? null
+      : j5Environment.playbookLibrary({ environmentId: effectiveEnvironmentId, input: {} }),
+  );
+  const playbookSources = useEnvironmentQuery(
+    effectiveEnvironmentId === null
+      ? null
+      : j5Environment.playbookSources({ environmentId: effectiveEnvironmentId, input: {} }),
+  );
+  const settled =
+    effectiveEnvironmentId === null ||
+    offline ||
+    [catalog, librarySources, playbooks, playbookSources].every(
+      (query) => query.data !== null || query.error !== null,
+    );
   const setLibraryFolders = useAtomCommand(agentPersonaEnvironment.setLibraryFolders, {
     reportFailure: false,
   });
   const [busy, setBusy] = useState(false);
+  // The import row that was tapped shows the spinner; the rest keep their look (D17).
+  const [importingKind, setImportingKind] = useState<"folder" | "agent" | null>(null);
   // A session that may not change the library can still read and export it.
-  const canOperate = useAtomValue(
-    agentPersonaEnvironment.createAgentPersona.permissionAtom(effectiveEnvironmentId),
-  );
+  // Writes wait for an offline server, a lasting reason, so they are the only actions it disables.
+  const canOperate =
+    useAtomValue(
+      agentPersonaEnvironment.createAgentPersona.permissionAtom(effectiveEnvironmentId),
+    ) && !offline;
   const locked = busy || !canOperate;
   // Copying a persona imports it into the target, so only targets that permit the import are offered.
   const otherEnvironments = useAtomValue(
@@ -224,6 +261,7 @@ function OwnerAgentLibrarySettingsScreen() {
     if (effectiveEnvironmentId === null || busy) return;
     const environmentId = effectiveEnvironmentId;
     setBusy(true);
+    setImportingKind(kind);
     const imported = await settlePromise(async () => {
       const files = await pickAgentDefinitions(kind);
       if (files === null) return;
@@ -240,13 +278,18 @@ function OwnerAgentLibrarySettingsScreen() {
       if (result === null) return;
       setNotification({
         type: "success",
-        title: gt("{count, plural, other {Imported {count} persona(s).}}", {
-          count: result.importedIds.length,
-        }),
+        title:
+          result.importedIds.length === 0
+            ? gt("Nothing imported. You kept your existing personas.")
+            : gt(
+                "{count, plural, one {Imported {count} persona.} other {Imported {count} personas.}}",
+                { count: result.importedIds.length },
+              ),
       });
       catalog.refresh();
     });
     setBusy(false);
+    setImportingKind(null);
     if (imported._tag === "Failure") {
       setNotification(failureNotice(gt("Persona action failed"), imported));
     }
@@ -389,7 +432,7 @@ function OwnerAgentLibrarySettingsScreen() {
                     format: "YAML",
                     $context: "verb, exports the persona definition as a file",
                   }),
-                  disabled: busy,
+                  disabled: busy || offline,
                   onPress: () => void exportPersona(id),
                 },
               ];
@@ -397,7 +440,7 @@ function OwnerAgentLibrarySettingsScreen() {
               return otherEnvironments.map((environment) => ({
                 key: `copy:${environment.environmentId}`,
                 label: gt("Copy to {environment}", { environment: environment.environmentLabel }),
-                disabled: busy,
+                disabled: busy || offline,
                 onPress: () =>
                   void copyPersona(id, {
                     environmentId: environment.environmentId,
@@ -452,9 +495,9 @@ function OwnerAgentLibrarySettingsScreen() {
         {
           accessibilityLabel: gt("Create persona"),
           icon: "plus",
-          disabled: locked || effectiveEnvironmentId === null,
+          disabled: !canOperate || effectiveEnvironmentId === null,
           onPress: () => {
-            if (effectiveEnvironmentId !== null)
+            if (effectiveEnvironmentId !== null && !busy)
               navigation.navigate("SettingsPersonaNew", { environmentId: effectiveEnvironmentId });
           },
         },
@@ -477,22 +520,6 @@ function OwnerAgentLibrarySettingsScreen() {
         contentContainerClassName="gap-5 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
-        {catalog.data?.diagnostics?.length ? (
-          <SettingsSection title={gt("Library errors")}>
-            {catalog.data.diagnostics.map((diagnostic, index) => (
-              <InfoRow
-                key={`${diagnostic.path}:${diagnostic.message}`}
-                borderTop={index > 0}
-                tone="danger"
-                text={gt("Invalid persona file: {path}: {message}", {
-                  path: diagnostic.path,
-                  message: diagnostic.message,
-                })}
-              />
-            ))}
-          </SettingsSection>
-        ) : null}
-
         {connectedEnvironments.length > 1 ? (
           <SettingsSection
             title={gt("Environment", {
@@ -556,13 +583,21 @@ function OwnerAgentLibrarySettingsScreen() {
                 )
           }
         >
+          {offline ? (
+            <InfoRow
+              text={gt(
+                "{environment} isn't connected. Personas and Playbooks load when it's back.",
+                { environment: environmentLabel },
+              )}
+            />
+          ) : null}
           {effectiveEnvironmentId === null ? (
             <InfoRow text={gt("No connected environments")} />
-          ) : catalog.isPending && catalog.data == null ? (
-            <InfoRow text={gt("Loading personas")} />
-          ) : catalog.error ? (
+          ) : !settled ? (
+            <InfoRow text={gt("Loading…")} />
+          ) : catalog.error && !offline ? (
             <InfoRow tone="danger" text={catalog.error} />
-          ) : personas.length === 0 ? (
+          ) : catalog.data === null ? null : personas.length === 0 ? (
             <InfoRow text={gt("No personas in this library")} />
           ) : (
             personas.map((persona, index) => (
@@ -570,7 +605,7 @@ function OwnerAgentLibrarySettingsScreen() {
                 // Per environment too, so a pending switch value never carries across a switch.
                 key={`${effectiveEnvironmentId}:${persona.personaId}`}
                 persona={persona}
-                borderTop={index > 0}
+                borderTop={index > 0 || offline}
                 canOperate={canOperate}
                 busy={busy}
                 onToggle={(enabled) => toggleAgent(persona.personaId, enabled)}
@@ -578,27 +613,43 @@ function OwnerAgentLibrarySettingsScreen() {
               />
             ))
           )}
-          {Platform.OS === "web" || effectiveEnvironmentId === null ? null : (
+          {/* Last in the card, so diagnostics that arrive late move nothing above them. */}
+          {settled
+            ? catalog.data?.diagnostics?.map((diagnostic) => (
+                <InfoRow
+                  key={`${diagnostic.path}:${diagnostic.message}`}
+                  borderTop
+                  tone="danger"
+                  text={gt("Invalid persona file: {path}: {message}", {
+                    path: diagnostic.path,
+                    message: diagnostic.message,
+                  })}
+                />
+              ))
+            : null}
+          {Platform.OS === "web" || effectiveEnvironmentId === null || !settled ? null : (
             <>
               <View className="border-t border-border-subtle" />
-              <SettingsActionRow
+              <ImportRow
                 icon="doc.text"
                 label={gt("Import persona file")}
-                disabled={locked}
+                disabled={!canOperate}
+                importing={importingKind === "agent"}
                 onPress={() => void importSelection("agent")}
               />
               <View className="border-t border-border-subtle" />
-              <SettingsActionRow
+              <ImportRow
                 icon="folder"
                 label={gt("Import a folder of personas")}
-                disabled={locked}
+                disabled={!canOperate}
+                importing={importingKind === "folder"}
                 onPress={() => void importSelection("folder")}
               />
             </>
           )}
         </SettingsSection>
 
-        {effectiveEnvironmentId !== null ? (
+        {effectiveEnvironmentId !== null && settled ? (
           <SettingsSection
             title={gt("Persona library sources")}
             footer={
@@ -612,11 +663,9 @@ function OwnerAgentLibrarySettingsScreen() {
                   )
             }
           >
-            {librarySources.isPending && librarySources.data == null ? (
-              <InfoRow text={gt("Loading folders")} />
-            ) : librarySources.error ? (
+            {librarySources.error && !offline ? (
               <InfoRow tone="danger" text={librarySources.error} />
-            ) : folders.length === 0 ? (
+            ) : librarySources.data === null ? null : folders.length === 0 ? (
               <InfoRow
                 text={gt("No source folders. Only personal and imported personas are available.")}
               />
@@ -642,9 +691,9 @@ function OwnerAgentLibrarySettingsScreen() {
             <SettingsActionRow
               icon="plus"
               label={gt("Add folder")}
-              disabled={locked}
+              disabled={!canOperate}
               onPress={() => {
-                if (effectiveEnvironmentId !== null)
+                if (effectiveEnvironmentId !== null && !busy)
                   navigation.navigate("SettingsPersonaFolder", {
                     environmentId: effectiveEnvironmentId,
                     environmentLabel,
@@ -653,23 +702,28 @@ function OwnerAgentLibrarySettingsScreen() {
             />
           </SettingsSection>
         ) : null}
-        <SettingsSection title={gt("Playbooks")}>
-          <PlaybookLibrarySettingsSection environmentId={effectiveEnvironmentId} />
-        </SettingsSection>
-        <SettingsSection title={gt("Crews")}>
-          <InfoRow
-            text={gt(
-              "Crew settings (auto-approve, member models and reasoning) are in Agent Setup on web and desktop. The phone follows them.",
-            )}
-          />
-        </SettingsSection>
-        <SettingsSection title={gt("Skills")}>
-          <InfoRow
-            text={gt(
-              "Skills are installed and linked to providers in Settings → Skills on web and desktop. Installed skills work in chat here.",
-            )}
-          />
-        </SettingsSection>
+        {settled ? (
+          <>
+            <SettingsSection title={gt("Playbooks")}>
+              <PlaybookLibrarySettingsSection
+                environmentId={effectiveEnvironmentId}
+                offline={offline}
+              />
+            </SettingsSection>
+            <PointerNote
+              title={gt("Crews")}
+              text={gt(
+                "Crew settings (auto-approve, member models and reasoning) are in Agent Setup on web and desktop. The phone follows them.",
+              )}
+            />
+            <PointerNote
+              title={gt("Skills")}
+              text={gt(
+                "Skills are installed and linked to providers in Settings → Skills on web and desktop. Installed skills work in chat here.",
+              )}
+            />
+          </>
+        ) : null}
       </ScreenScrollView>
       {notification ? (
         <AgentLibraryToast notification={notification} onDismiss={dismissNotification} />
@@ -697,11 +751,9 @@ function failureNotice(
   result: Parameters<typeof squashAtomCommandFailure>[0],
 ): AgentLibraryNotification {
   const error = squashAtomCommandFailure(result);
-  return {
-    type: "error",
-    title,
-    description: error instanceof Error ? error.message : String(error),
-  };
+  const message = error instanceof Error ? error.message : String(error);
+  // The reason leads; a class name such as "AgentPersonaLibraryError:" says nothing to a person.
+  return { type: "error", title, description: message.replace(/^\w+Error: /, "") };
 }
 
 /**
@@ -722,19 +774,54 @@ async function shareAgentDefinition(fileName: string, yaml: string) {
   await Sharing.shareAsync(uri, { mimeType: "application/yaml", dialogTitle: fileName });
 }
 
-function InfoRow(props: {
-  readonly text: string;
-  readonly tone?: "danger";
-  readonly borderTop?: boolean;
+/**
+ * An import action row. While its import runs it shows a spinner but keeps its look, as persona
+ * switches do (D17); upstream's ListActionRow dims a loading row. `importSelection` ignores taps.
+ */
+function ImportRow(props: {
+  readonly icon: AppSymbolName;
+  readonly label: string;
+  readonly disabled: boolean;
+  readonly importing: boolean;
+  readonly onPress: () => void;
 }) {
+  const rippleStyle = useResolveClassNames("bg-subtle-strong");
   return (
-    <View className={cn("px-4 py-3", props.borderTop && "border-t border-border-subtle")}>
+    <RowPressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      accessibilityState={{ disabled: props.disabled, busy: props.importing }}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      android_ripple={{ color: rippleStyle.backgroundColor }}
+      className="bg-grouped-card"
+    >
+      <ListRowLayout
+        icon={props.icon}
+        label={props.label}
+        disabled={props.disabled}
+        accessory={
+          props.importing ? <AppActivityIndicator colorClassName="accent-icon" /> : undefined
+        }
+      />
+    </RowPressable>
+  );
+}
+
+/** A topic managed elsewhere: a section title and one muted line, with no card (AG-13). */
+function PointerNote(props: { readonly title: string; readonly text: string }) {
+  return (
+    <View className="gap-2">
       <Text
+        textRole="footnote"
         className={cn(
-          "text-base",
-          props.tone === "danger" ? "text-danger-foreground" : "text-foreground-muted",
+          "font-t3-medium text-foreground-muted",
+          Platform.OS === "android" ? "px-4" : "px-2",
         )}
       >
+        {props.title}
+      </Text>
+      <Text textRole="footnote" className="px-4 text-foreground-muted">
         {props.text}
       </Text>
     </View>
@@ -774,7 +861,9 @@ function PersonaRow(props: {
   return (
     <View
       className={cn(
-        "flex-row items-center gap-2 py-2 pl-4 pr-4",
+        // The Import rows' height (D16). The padding sits on the text, not the row, so Android's
+        // 48 dp switch fits inside min-h-14 instead of growing the row.
+        "min-h-14 flex-row items-center gap-3 px-4",
         props.borderTop && "border-t border-border-subtle",
       )}
     >
@@ -788,7 +877,7 @@ function PersonaRow(props: {
         accessibilityHint={gt("Opens its details and actions")}
         disabled={props.busy}
         onPress={props.onOpen}
-        className="min-w-0 flex-1 gap-0.5 py-1 active:opacity-70"
+        className="min-w-0 flex-1 gap-1 py-3 active:opacity-70"
       >
         <Text
           textRole="body"
