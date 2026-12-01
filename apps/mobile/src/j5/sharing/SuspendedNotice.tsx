@@ -1,15 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import { executeJ5Request } from "@t3tools/client-runtime/j5/http";
+import { readSavedSuspension } from "@t3tools/client-runtime/j5/session-renewal";
 import { confirmedDateLabel, suspendedNotice } from "@t3tools/client-runtime/j5/suspension";
 import type { EnvironmentId } from "@t3tools/contracts";
-import {
-  J5_IDENTITY_SUSPENSION_PATH,
-  type SuspensionAnswer,
-  SuspensionAnswerJson,
-} from "@t3tools/contracts/j5";
+import type { SuspensionAnswer } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import { HttpClientRequest, HttpClientResponse } from "effect/http";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -21,35 +15,26 @@ import { Button } from "../../components/ui/Button";
 import { environmentCatalog } from "../../connection/catalog";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { environmentSession } from "../../state/session";
 import { pairEnvironment } from "../../state/use-remote-environment-registry";
 import { appScheme, signInThroughBrowser } from "../connection/signInThroughBrowser";
 
-type Suspended = NonNullable<SuspensionAnswer["suspended"]>;
-
-const REQUEST_TIMEOUT_MS = 10_000;
-const readAnswer = HttpClientResponse.schemaBodyJson(SuspensionAnswerJson);
+type Suspended = NonNullable<SuspensionAnswer["suspended"]> & { readonly httpBaseUrl: string };
 
 /**
- * Whether the server refuses this device because its person is suspended (J5 Connect AC31), asked
- * with the device's own credential. Any failure to ask is no answer.
+ * Whether a saved server refuses this device because its person is suspended (J5 Connect AC31).
+ * Asked only while its connection is failing, of any kind: a refused socket reads as transport,
+ * a refused ticket as authentication. Any failure to ask is no answer.
  */
 const suspensionOf = Atom.family((environmentId: EnvironmentId) =>
-  connectionAtomRuntime.atom(
-    Effect.gen(function* () {
-      const prepared = Option.getOrNull(
-        appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
-      );
-      if (prepared === null) return null;
-      const response = yield* executeJ5Request(
-        prepared,
-        HttpClientRequest.get(J5_IDENTITY_SUSPENSION_PATH),
-        REQUEST_TIMEOUT_MS,
-      );
-      const answer: SuspensionAnswer = yield* readAnswer(response);
-      return answer.suspended;
-    }).pipe(Effect.orElseSucceed((): Suspended | null => null)),
-  ),
+  connectionAtomRuntime.atom((get) => {
+    const state = AsyncResult.getOrElse(get(environmentCatalog.stateAtom(environmentId)), () => null);
+    const entry = get(environmentCatalog.catalogValueAtom).entries.get(environmentId);
+    if (state === null || state.phase === "connected" || state.lastFailure === null) {
+      return Effect.succeed(null);
+    }
+    if (entry === undefined || !entry.enabled) return Effect.succeed(null);
+    return readSavedSuspension(entry).pipe(Effect.orElseSucceed((): Suspended | null => null));
+  }),
 );
 
 /** The servers put off with "Not now", until the app next starts. */
@@ -66,11 +51,6 @@ const suspendedServerAtom = Atom.make((get) => {
   const putOff = get(putOffAtom);
   for (const environmentId of get(environmentCatalog.catalogValueAtom).entries.keys()) {
     if (putOff.has(environmentId)) continue;
-    const state = AsyncResult.getOrElse(
-      get(environmentCatalog.stateAtom(environmentId)),
-      () => null,
-    );
-    if (state?.lastFailure?.reason !== "authentication") continue;
     const suspended = AsyncResult.getOrElse(get(suspensionOf(environmentId)), () => null);
     if (suspended !== null) return { environmentId, suspended };
   }
@@ -114,14 +94,13 @@ function SuspendedNoticeSheet(props: {
     resolve,
   );
   const scheme = appScheme();
-  const base = Option.getOrNull(
-    appAtomRegistry.get(environmentSession.preparedConnectionValueAtom(environmentId)),
-  )?.httpBaseUrl;
+  // The address this device was paired at, which the server registered for sign-in.
+  const base = suspended.httpBaseUrl;
 
   const notNow = () =>
     appAtomRegistry.update(putOffAtom, (ids) => new Set([...ids, environmentId]));
   const signInAgain = async () => {
-    if (scheme === null || base === undefined) return;
+    if (scheme === null) return;
     setBusy(true);
     setNote(null);
     const outcome = await signInThroughBrowser(base, scheme, resolve);
@@ -153,7 +132,7 @@ function SuspendedNoticeSheet(props: {
                   {note}
                 </Text>
               )}
-              {scheme === null || base === undefined ? null : (
+              {scheme === null ? null : (
                 <Button
                   label={notice.signInAgain}
                   tone="primary"

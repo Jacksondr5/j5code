@@ -1,4 +1,9 @@
-import { J5_SESSION_RENEW_PATH, SessionRenewal } from "@t3tools/contracts/j5";
+import {
+  J5_IDENTITY_SUSPENSION_PATH,
+  J5_SESSION_RENEW_PATH,
+  SessionRenewal,
+  SuspensionAnswerJson,
+} from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
@@ -20,6 +25,7 @@ import { credentialConnectionId, routeHttpBaseUrl } from "../connection/routes.t
  */
 
 const decodeRenewal = HttpClientResponse.schemaBodyJson(SessionRenewal);
+const decodeSuspension = HttpClientResponse.schemaBodyJson(SuspensionAnswerJson);
 
 /**
  * The bearer connection a saved entry stores its token under, and where it is reached. A T3
@@ -60,6 +66,32 @@ export const renewSavedSession = Effect.fn("j5.sessionRenewal.renewSavedSession"
     new BearerConnectionCredential({ token: renewal.token }),
   );
   return true;
+});
+
+/**
+ * Whether a saved server refuses its stored token because the person is suspended (J5 Connect
+ * AC31), asked with that token as the renewal is: a refused connection has no prepared one to ask
+ * with. `null` for a person not suspended, or a route that has no bearer token to ask with.
+ */
+export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspension")(function* (
+  entry: ConnectionCatalogEntry,
+) {
+  const bearer = bearerOf(entry);
+  if (bearer === null || bearer.httpBaseUrl === null) return null;
+  const credentials = yield* ConnectionCredentialStore;
+  const stored = Option.getOrNull(yield* credentials.get(bearer.connectionId));
+  if (stored?._tag !== "BearerConnectionCredential") return null;
+  const client = yield* HttpClient.HttpClient;
+  const response = yield* client.execute(
+    HttpClientRequest.get(new URL(J5_IDENTITY_SUSPENSION_PATH, bearer.httpBaseUrl).toString()).pipe(
+      HttpClientRequest.bearerToken(stored.token),
+    ),
+  );
+  if (response.status !== 200) return null;
+  const answer = yield* decodeSuspension(response);
+  return answer.suspended === null
+    ? null
+    : { ...answer.suspended, httpBaseUrl: bearer.httpBaseUrl };
 });
 
 /**

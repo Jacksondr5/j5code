@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import { EnvironmentId } from "@t3tools/contracts";
-import { J5_SESSION_RENEW_PATH } from "@t3tools/contracts/j5";
+import { J5_IDENTITY_SUSPENSION_PATH, J5_SESSION_RENEW_PATH } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -14,7 +14,7 @@ import {
 } from "../connection/catalog.ts";
 import * as ConnectionCredentialStore from "../connection/credentialStore.ts";
 import { BearerConnectionTarget } from "../connection/model.ts";
-import { renewSavedSession } from "./sessionRenewal.ts";
+import { readSavedSuspension, renewSavedSession } from "./sessionRenewal.ts";
 
 const ENVIRONMENT = EnvironmentId.make("environment:remote");
 const ENTRY: ConnectionCatalogEntry = {
@@ -93,5 +93,31 @@ it.effect("leaves the token as it is when the server will not renew it", () =>
       assert.isFalse(yield* renewSavedSession(ENTRY).pipe(Effect.provide(layer)));
       assert.strictEqual(tokenOf(stored.get("connection:team")), "old-token");
     }
+  }),
+);
+
+it.effect("asks a saved server with its stored token whether the person is suspended (J5 Connect AC31)", () =>
+  Effect.gen(function* () {
+    const suspended = {
+      server: "Team server",
+      host: "connect.example.test",
+      email: "ada@example.test",
+      lastConfirmedAt: "2026-11-27T00:00:00.000Z",
+    };
+    const { asked, layer } = harness({ status: 200, body: { suspended } });
+    const answer = yield* readSavedSuspension(ENTRY).pipe(Effect.provide(layer));
+    assert.strictEqual(answer?.email, "ada@example.test");
+    assert.strictEqual(answer?.httpBaseUrl, "https://team.example/");
+    assert.deepStrictEqual(asked, [
+      {
+        url: `https://team.example${J5_IDENTITY_SUSPENSION_PATH}`,
+        authorization: "Bearer old-token",
+      },
+    ]);
+
+    const notSuspended = harness({ status: 200, body: { suspended: null } });
+    assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(notSuspended.layer)));
+    const unpaired = harness({ status: 401, body: {} });
+    assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(unpaired.layer)));
   }),
 );

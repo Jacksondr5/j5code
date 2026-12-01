@@ -13,6 +13,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { environmentCatalog } from "../../connection/catalog";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { connectedEnvironmentIdsAtom } from "../../state/presentation";
 import { j5Environment } from "../state";
 import { ownedEnvironmentIdsAtom } from "./guestAccess";
 
@@ -49,6 +50,7 @@ const identityQuery = (environmentId: EnvironmentId) =>
 export interface ScopedAccessRequests {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
+  readonly connected: boolean;
   /** The J5 Connect's issuer; `null` once the server has left it. */
   readonly issuer: string | null;
   readonly requests: ReadonlyArray<AccessRequest>;
@@ -61,6 +63,7 @@ export interface ScopedAccessRequests {
 export const ownedAccessRequestsAtom = Atom.make((get) => {
   const waiting: Array<ScopedAccessRequests> = [];
   const entries = get(environmentCatalog.catalogValueAtom).entries;
+  const connected = get(connectedEnvironmentIdsAtom);
   for (const environmentId of get(ownedEnvironmentIdsAtom)) {
     const identity = AsyncResult.getOrElse(get(identityQuery(environmentId)), () => null);
     if (identity !== null && identity.requests.length > 0) {
@@ -68,6 +71,7 @@ export const ownedAccessRequestsAtom = Atom.make((get) => {
         environmentId,
         // Named by its label, never "this server" (admin design, Words).
         environmentLabel: entries.get(environmentId)?.target.label ?? "…",
+        connected: connected.includes(environmentId),
         issuer: identity.connect?.issuer ?? null,
         requests: identity.requests,
       });

@@ -42,10 +42,16 @@ describe("signing in to add a server from the app (J5 Connect AC10)", () => {
       "j5code-dev://pair",
     );
 
-    setup(JOINED, { type: "success", url: "j5code-dev://elsewhere?pairingUrl=x" });
-    expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
-      note: "The sign-in came back without a way to add this server. Try again.",
-    });
+    const refused = { note: "The sign-in came back without a way to add this server. Try again." };
+    for (const url of [
+      "j5code-dev://elsewhere?pairingUrl=x",
+      // Another build's scheme, and a pairing link for a server other than the one signed in at.
+      `j5code://pair?pairingUrl=${encodeURIComponent(pairingUrl)}`,
+      `j5code-dev://pair?pairingUrl=${encodeURIComponent("https://other.example.test/pair#token=PAIRCODE")}`,
+    ]) {
+      setup(JOINED, { type: "success", url });
+      expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual(refused);
+    }
   });
 
   it("opens no browser for a server that isn't joined or doesn't answer", async () => {

@@ -25,7 +25,10 @@ export function InboxBell() {
   // An Owner's J5 Connect items aren't in the server's count, as on web (Inbox AC27, AC29).
   const added = useConnectAccessCount();
   const { badge, label } = inboxBellPresentation(
-    added === 0 ? asks : { ...asks, count: (asks.count ?? 0) + added },
+    {
+      count: added.count === 0 ? asks.count : (asks.count ?? 0) + added.count,
+      incomplete: asks.incomplete || added.incomplete,
+    },
     resolve,
   );
   return (

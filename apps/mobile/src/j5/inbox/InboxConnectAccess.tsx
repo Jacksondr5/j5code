@@ -87,13 +87,15 @@ export function useConnectAccessInbox() {
     waiting,
     waitingCount: waiting.reduce((sum, entry) => sum + entry.requests.length, 0),
     suspensions,
+    // As on web: unknown only while a server is still being read.
+    incomplete: !sources.isReady || sources.sources.some((source) => source.status === "loading"),
   };
 }
 
 /** Inbox AC27, AC29: a waiting account counts once, and a server with anyone suspended once. */
-export function useConnectAccessCount(): number {
-  const { waitingCount, suspensions } = useConnectAccessInbox();
-  return waitingCount + suspensions.length;
+export function useConnectAccessCount() {
+  const { waitingCount, suspensions, incomplete } = useConnectAccessInbox();
+  return { count: waitingCount + suspensions.length, incomplete };
 }
 
 const metaLine = (
@@ -256,7 +258,7 @@ function AccessRequestCard(props: {
         meta={metaLine(
           {
             server,
-            connected: true,
+            connected: entry.connected,
             age: relativeTime(DateTime.formatIso(request.requestedAt), undefined, resolve),
           },
           resolve,
@@ -393,7 +395,10 @@ function SuspensionCard(props: {
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState(false);
   const several = item.people.length > 1;
-  const picked = item.people.filter((person) => !unticked.has(person.personId));
+  // With one person left there is no list to tick, so Remove always means them.
+  const picked = several
+    ? item.people.filter((person) => !unticked.has(person.personId))
+    : item.people;
   const canRemove = item.sourceReady && item.connected && mayRemove;
 
   const removePicked = async (environmentId: EnvironmentId) => {

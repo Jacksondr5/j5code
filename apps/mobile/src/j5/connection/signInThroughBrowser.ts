@@ -4,7 +4,7 @@ import {
   J5_IDENTITY_DESCRIBE_PATH,
   type J5AppLinkScheme,
 } from "@t3tools/contracts/j5";
-import { readPairingAppLink } from "@t3tools/shared/remote";
+import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import Constants from "expo-constants";
 import * as WebBrowser from "expo-web-browser";
 import { msg } from "gt-react-native";
@@ -33,6 +33,30 @@ async function describeServer(base: string) {
 
 export type SignInResult = { readonly pairingUrl: string } | { readonly note: string };
 
+/** The return a sign-in in progress waits for, `<scheme>://pair`; `null` when none is open. */
+let awaitedReturn: string | null = null;
+
+/**
+ * Whether a link is the return of a sign-in this app has open. On Android it also reaches the
+ * app's navigator, which would open Not Found over the screen that started the sign-in.
+ */
+export const isAwaitedSignInReturn = (url: string) =>
+  awaitedReturn !== null && returnsTo(url, awaitedReturn);
+
+const returnsTo = (url: string, returnUrl: string) =>
+  url.split(/[?#]/)[0]?.replace(/\/+$/, "") === returnUrl;
+
+/** Whether a returned pairing link pairs the server the sign-in started at, and no other. */
+const pairsAt = (pairingUrl: string, base: string) => {
+  try {
+    return (
+      new URL(resolveRemotePairingTarget({ pairingUrl }).httpBaseUrl).origin === new URL(base).origin
+    );
+  } catch {
+    return false;
+  }
+};
+
 /**
  * Signs in at the server at `base` in the system browser (J5 Connect AC10). Not in a component,
  * because the React Compiler doesn't take `try` in one. Only a return to this build's own
@@ -55,11 +79,12 @@ export async function signInThroughBrowser(
       ),
     };
   }
+  const returnUrl = `${scheme}://pair`;
+  // Kept after the session ends: Android delivers the return to the navigator and the session in
+  // the same event, and the navigator sends any `pair` link to Not Found anyway.
+  awaitedReturn = returnUrl;
   try {
-    const result = await WebBrowser.openAuthSessionAsync(
-      signInUrl(base, scheme),
-      `${scheme}://pair`,
-    );
+    const result = await WebBrowser.openAuthSessionAsync(signInUrl(base, scheme), returnUrl);
     if (result.type !== "success") {
       // Waiting, declined and ran out are the server's own pages in the browser; closing one
       // while waiting ends the wait here (admin design, section 8).
@@ -72,8 +97,8 @@ export async function signInThroughBrowser(
         ),
       };
     }
-    const pairingUrl = readPairingAppLink(result.url);
-    return pairingUrl === null
+    const pairingUrl = returnsTo(result.url, returnUrl) ? readPairingAppLink(result.url) : null;
+    return pairingUrl === null || !pairsAt(pairingUrl, base)
       ? {
           note: resolve(msg("The sign-in came back without a way to add this server. Try again.")),
         }
