@@ -498,6 +498,14 @@
   "0108edbdb5f27c83": "이 브라우저는 이 기기의 스트림을 디코딩할 수 없습니다(WebCodecs 사용 불가).",
   "eabffa063b9244f8": "DNS 또는 방화벽이 T3 Connect를 차단하고 있을 수 있습니다. 다른 Wi-Fi나 모바일 데이터 같은 다른 네트워크를 사용해 보세요.",
   "c039a54c8238eafe": "과부하 상태이거나, 절전 중이거나, 네트워크에 연결되어 있지 않을 수 있습니다.",
+  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
+  "c144991c2fdcda10": "Someone",
+  "9fac96ba99a95fbb": "Signed in through {host}.",
+  "26e9119d6a28d596": "Signed in through {host} as {email}.",
+  "2efd957af7142080": "All of {server}",
+  "774f448dbb3d1ab2": "{name} is in.",
+  "a20bb0a94103cf3a": "Declined the request.",
+  "19ecdf0fd200f470": "Declined {account}.",
   "ce6657e73f962df3": "이 서버에서는 페르소나가 나와 공유되지 않습니다.",
   "9c5a2e144cefdf2f": "읽기 전용",
   "74ab631e02a6afcd": "작업 영역 쓰기",
@@ -832,6 +840,12 @@
   "21ed6ab21f6537ba": "열람자",
   "c112ff5ff7882e55": "협업자",
   "72a8ea5d1c9cd96a": "소유자",
+  "f14d9ae83ab88517": "이 사용자를 제거하시겠습니까? 이 사용자가 액세스할 수 있는 모든 항목의 권한이 회수되며, 이 사용자로 페어링된 모든 기기가 즉시 로그아웃되고 미사용 링크는 작동을 멈춥니다. 이 사용자가 보낸 메시지는 해당 이름으로 유지됩니다.",
+  "45f0f7bae3d5081e": "{name} 님을 제거하시겠습니까? 이 사용자가 액세스할 수 있는 모든 항목의 권한이 회수되며, 이 사용자로 페어링된 모든 기기가 즉시 로그아웃되고 미사용 링크는 작동을 멈춥니다. 이 사용자가 보낸 메시지는 해당 이름으로 유지됩니다.",
+  "b7e81194919132f0": "해당 사용자를 초대하여 내 기기의 AI 에이전트와 대화하고 제어할 수 있게 합니다.",
+  "7304bc75cfc98ac1": "{who} 님을 초대하여 내 기기의 AI 에이전트와 대화하고 제어할 수 있게 합니다.",
+  "a392b0f99de4903c": "신뢰할 수 있는 사용자인지 확인하세요. 에이전트가 할 수 있는 모든 작업을 해당 사용자가 요청할 수 있습니다.",
+  "c36618da856756aa": "신뢰할 수 있는 사용자인지 확인하세요. 에이전트가 할 수 있는 모든 작업을 {who} 님이 요청할 수 있습니다.",
   "b2f6cf8f5e2fcb08": "이름은 한 줄에 최대 80자까지 사용할 수 있습니다. 보이지 않는 문자, 대괄호, 꺾쇠괄호, (소유자)처럼 괄호 안에 표시한 액세스 수준은 사용할 수 없습니다.",
   "eff78ad001908a9a": "해당 이름은 이 서버에서 이미 사용 중입니다. 다른 이름을 선택하세요.",
   "368f872651daaddd": "소유자만 변경할 수 있습니다",
@@ -3465,7 +3479,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "(이 페이지를 연 컴퓨터)"]
+      "c": [
+        " ",
+        "(이 페이지를 연 컴퓨터)"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3477,7 +3494,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· 실행하는 사람이 이 액세스 권한을 얻습니다"]
+      "c": [
+        " ",
+        "· 실행하는 사람이 이 액세스 권한을 얻습니다"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "방금 시작한 로그인만 승인하세요.",
@@ -13925,23 +13945,15 @@
   "013fcf8b2dc77930": "Could not remove your sign-in",
   "e7766f6c80f2b373": "Could not remove {name}'s sign-in",
   "9b9e9a65ac589798": "Could not leave {host}",
-  "774f448dbb3d1ab2": "{name} is in.",
-  "a20bb0a94103cf3a": "Declined the request.",
-  "19ecdf0fd200f470": "Declined {account}.",
   "e1d5a037a1790821": "Could not decline the request",
   "c1af2f222af56ef1": "Name",
   "0fc8872fbee6a5d2": "Their name",
   "374bf4b4e0b684bf": "Level",
   "43c61f78f1286d0d": "Where",
-  "2efd957af7142080": "All of {server}",
   "57f37c7503c97acd": "A project",
   "077081bd6ca480f8": "signed in {age}",
   "6b915758181efc22": "Waiting to be let in",
   "3fe7517cecb1ae0b": "An account with no name",
-  "c144991c2fdcda10": "Someone",
-  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
-  "9fac96ba99a95fbb": "Signed in through {host}.",
-  "26e9119d6a28d596": "Signed in through {host} as {email}.",
   "b6b7d603f0b1c44d": "Remove your sign-in?",
   "3beb73ee0d5289ee": "Remove {name}'s sign-in?",
   "ad86f7012d2e194b": "Remove sign-in",
@@ -14449,10 +14461,6 @@
   "3dc8eaebbe25b3b2": "{level} · 해당 프로젝트를 통해",
   "03ee2ac00461e00d": "{level} · {place}을(를) 통해",
   "e3e2911f2eee3601": "{level} · 상위 스레드를 통해",
-  "b7e81194919132f0": "해당 사용자를 초대하여 내 기기의 AI 에이전트와 대화하고 제어할 수 있게 합니다.",
-  "7304bc75cfc98ac1": "{who} 님을 초대하여 내 기기의 AI 에이전트와 대화하고 제어할 수 있게 합니다.",
-  "a392b0f99de4903c": "신뢰할 수 있는 사용자인지 확인하세요. 에이전트가 할 수 있는 모든 작업을 해당 사용자가 요청할 수 있습니다.",
-  "c36618da856756aa": "신뢰할 수 있는 사용자인지 확인하세요. 에이전트가 할 수 있는 모든 작업을 {who} 님이 요청할 수 있습니다.",
   "ca92efb4c6ed6567": "스레드를 공유하면 생성한 에이전트를 포함하여 에이전트의 전체 기록이 공유됩니다.",
   "28befbba7ad364ee": "프로젝트를 공유하면 프로젝트의 모든 스레드와 아티팩트가 공유됩니다. 여기에는 해당 스레드에서 생성한 에이전트도 포함됩니다.",
   "88ffbf3cf34543f6": "서버를 공유하면 서버의 모든 프로젝트와 스레드가 공유됩니다. 여기에는 해당 프로젝트나 스레드에서 생성한 에이전트도 포함됩니다.",
@@ -14465,8 +14473,6 @@
   "f39cecb625866bb3": "기기 없음",
   "77c66518d89ce961": "{devices, plural, other {기기 {devices}대}}",
   "38b3ad40ae025ba4": "{threads, plural, other {스레드 {threads}개}}",
-  "f14d9ae83ab88517": "이 사용자를 제거하시겠습니까? 이 사용자가 액세스할 수 있는 모든 항목의 권한이 회수되며, 이 사용자로 페어링된 모든 기기가 즉시 로그아웃되고 미사용 링크는 작동을 멈춥니다. 이 사용자가 보낸 메시지는 해당 이름으로 유지됩니다.",
-  "45f0f7bae3d5081e": "{name} 님을 제거하시겠습니까? 이 사용자가 액세스할 수 있는 모든 항목의 권한이 회수되며, 이 사용자로 페어링된 모든 기기가 즉시 로그아웃되고 미사용 링크는 작동을 멈춥니다. 이 사용자가 보낸 메시지는 해당 이름으로 유지됩니다.",
   "0a4324453b68077b": "{level, select, viewer {열람자 권한 부여} collaborator {협업자 권한 부여} other {소유자 권한 부여}}",
   "f437397ee2f2b6c9": "{level, select, viewer {프로젝트의 열람자 권한 부여} collaborator {프로젝트의 협업자 권한 부여} other {프로젝트의 소유자 권한 부여}}",
   "fa366cc3ba6a07c8": "{level, select, viewer {서버 전체의 열람자 권한 부여…} collaborator {서버 전체의 협업자 권한 부여…} other {서버 전체의 소유자 권한 부여…}}",

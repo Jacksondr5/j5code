@@ -498,6 +498,14 @@
   "0108edbdb5f27c83": "Ce navigateur ne peut pas décoder le flux de cet appareil (WebCodecs indisponible).",
   "eabffa063b9244f8": "Votre DNS ou votre pare-feu bloque peut-être T3 Connect. Essayez un autre réseau, comme un autre Wi-Fi ou les données mobiles.",
   "c039a54c8238eafe": "Il est peut-être surchargé, en veille ou hors réseau.",
+  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
+  "c144991c2fdcda10": "Someone",
+  "9fac96ba99a95fbb": "Signed in through {host}.",
+  "26e9119d6a28d596": "Signed in through {host} as {email}.",
+  "2efd957af7142080": "All of {server}",
+  "774f448dbb3d1ab2": "{name} is in.",
+  "a20bb0a94103cf3a": "Declined the request.",
+  "19ecdf0fd200f470": "Declined {account}.",
   "ce6657e73f962df3": "Sur ce serveur, les Personas ne sont pas partagées avec vous.",
   "9c5a2e144cefdf2f": "Lecture seule",
   "74ab631e02a6afcd": "Écriture dans l’espace de travail",
@@ -832,6 +840,12 @@
   "21ed6ab21f6537ba": "Lecteur",
   "c112ff5ff7882e55": "Collaborateur",
   "72a8ea5d1c9cd96a": "Propriétaire",
+  "f14d9ae83ab88517": "Retirer cette personne ? Tous ses accès sont retirés, tous les appareils appairés à son nom sont déconnectés immédiatement et ses liens inutilisés cessent de fonctionner. Ses messages restent à son nom.",
+  "45f0f7bae3d5081e": "Retirer {name} ? Tous ses accès sont retirés, tous les appareils appairés à son nom sont déconnectés immédiatement et ses liens inutilisés cessent de fonctionner. Ses messages restent à son nom.",
+  "b7e81194919132f0": "Vous invitez cette personne à communiquer avec un agent IA sur votre appareil et à le contrôler.",
+  "7304bc75cfc98ac1": "Vous invitez {who} à communiquer avec un agent IA sur votre appareil et à le contrôler.",
+  "a392b0f99de4903c": "Assurez-vous de faire confiance à cette personne. Elle peut demander à l’agent de faire tout ce dont il est capable.",
+  "c36618da856756aa": "Assurez-vous de faire confiance à cette personne. {who} peut demander à l’agent de faire tout ce dont il est capable.",
   "b2f6cf8f5e2fcb08": "Utilisez un nom sur une seule ligne, de 80 caractères maximum, sans caractères invisibles, crochets ni chevrons, et sans niveau entre parenthèses comme (propriétaire).",
   "eff78ad001908a9a": "Ce nom est déjà utilisé sur ce serveur. Choisissez-en un autre.",
   "368f872651daaddd": "Seul un Propriétaire peut modifier ce paramètre",
@@ -3466,7 +3480,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "sur l’ordinateur qui a ouvert cette page"]
+      "c": [
+        " ",
+        "sur l’ordinateur qui a ouvert cette page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3478,7 +3495,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quiconque l’exécute obtient cet accès"]
+      "c": [
+        " ",
+        "· quiconque l’exécute obtient cet accès"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "N’approuvez qu’une connexion que vous venez de lancer.",
@@ -13995,23 +14015,15 @@
   "013fcf8b2dc77930": "Could not remove your sign-in",
   "e7766f6c80f2b373": "Could not remove {name}'s sign-in",
   "9b9e9a65ac589798": "Could not leave {host}",
-  "774f448dbb3d1ab2": "{name} is in.",
-  "a20bb0a94103cf3a": "Declined the request.",
-  "19ecdf0fd200f470": "Declined {account}.",
   "e1d5a037a1790821": "Could not decline the request",
   "c1af2f222af56ef1": "Name",
   "0fc8872fbee6a5d2": "Their name",
   "374bf4b4e0b684bf": "Level",
   "43c61f78f1286d0d": "Where",
-  "2efd957af7142080": "All of {server}",
   "57f37c7503c97acd": "A project",
   "077081bd6ca480f8": "signed in {age}",
   "6b915758181efc22": "Waiting to be let in",
   "3fe7517cecb1ae0b": "An account with no name",
-  "c144991c2fdcda10": "Someone",
-  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
-  "9fac96ba99a95fbb": "Signed in through {host}.",
-  "26e9119d6a28d596": "Signed in through {host} as {email}.",
   "b6b7d603f0b1c44d": "Remove your sign-in?",
   "3beb73ee0d5289ee": "Remove {name}'s sign-in?",
   "ad86f7012d2e194b": "Remove sign-in",
@@ -14525,10 +14537,6 @@
   "3dc8eaebbe25b3b2": "{level} · via son projet",
   "03ee2ac00461e00d": "{level} · via {place}",
   "e3e2911f2eee3601": "{level} · via le fil ci-dessus",
-  "b7e81194919132f0": "Vous invitez cette personne à communiquer avec un agent IA sur votre appareil et à le contrôler.",
-  "7304bc75cfc98ac1": "Vous invitez {who} à communiquer avec un agent IA sur votre appareil et à le contrôler.",
-  "a392b0f99de4903c": "Assurez-vous de faire confiance à cette personne. Elle peut demander à l’agent de faire tout ce dont il est capable.",
-  "c36618da856756aa": "Assurez-vous de faire confiance à cette personne. {who} peut demander à l’agent de faire tout ce dont il est capable.",
   "ca92efb4c6ed6567": "Partager un fil donne accès à tout l’historique de l’agent, y compris à tous les agents qu’il a créés.",
   "28befbba7ad364ee": "Partager un projet donne accès à tous ses fils et à ses Artefacts, y compris à tous les agents créés par ces fils.",
   "88ffbf3cf34543f6": "Partager le serveur donne accès à tous ses projets et fils, y compris à tous les agents qu’ils ont créés.",
@@ -14541,8 +14549,6 @@
   "f39cecb625866bb3": "aucun appareil",
   "77c66518d89ce961": "{devices, plural, one {{devices} appareil} other {{devices} appareils}}",
   "38b3ad40ae025ba4": "{threads, plural, one {{threads} fil} other {{threads} fils}}",
-  "f14d9ae83ab88517": "Retirer cette personne ? Tous ses accès sont retirés, tous les appareils appairés à son nom sont déconnectés immédiatement et ses liens inutilisés cessent de fonctionner. Ses messages restent à son nom.",
-  "45f0f7bae3d5081e": "Retirer {name} ? Tous ses accès sont retirés, tous les appareils appairés à son nom sont déconnectés immédiatement et ses liens inutilisés cessent de fonctionner. Ses messages restent à son nom.",
   "0a4324453b68077b": "{level, select, viewer {Attribuer le rôle Lecteur} collaborator {Attribuer le rôle Collaborateur} other {Attribuer le rôle Propriétaire}}",
   "f437397ee2f2b6c9": "{level, select, viewer {Attribuer le rôle Lecteur sur le projet} collaborator {Attribuer le rôle Collaborateur sur le projet} other {Attribuer le rôle Propriétaire sur le projet}}",
   "fa366cc3ba6a07c8": "{level, select, viewer {Attribuer le rôle Lecteur sur tout le serveur…} collaborator {Attribuer le rôle Collaborateur sur tout le serveur…} other {Attribuer le rôle Propriétaire sur tout le serveur…}}",

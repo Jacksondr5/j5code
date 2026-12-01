@@ -498,6 +498,14 @@
   "0108edbdb5f27c83": "Este navegador no puede decodificar la transmisión de este dispositivo (WebCodecs no disponible).",
   "eabffa063b9244f8": "Puede que tu DNS o tu firewall estén bloqueando T3 Connect. Prueba con otra red, como otra Wi-Fi o datos móviles.",
   "c039a54c8238eafe": "Puede que esté sobrecargado, en reposo o fuera de la red.",
+  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
+  "c144991c2fdcda10": "Someone",
+  "9fac96ba99a95fbb": "Signed in through {host}.",
+  "26e9119d6a28d596": "Signed in through {host} as {email}.",
+  "2efd957af7142080": "All of {server}",
+  "774f448dbb3d1ab2": "{name} is in.",
+  "a20bb0a94103cf3a": "Declined the request.",
+  "19ecdf0fd200f470": "Declined {account}.",
   "ce6657e73f962df3": "En este servidor no se comparten contigo los Perfiles de agente.",
   "9c5a2e144cefdf2f": "Solo lectura",
   "74ab631e02a6afcd": "Escritura en el espacio de trabajo",
@@ -832,6 +840,12 @@
   "21ed6ab21f6537ba": "Lector",
   "c112ff5ff7882e55": "Colaborador",
   "72a8ea5d1c9cd96a": "Propietario",
+  "f14d9ae83ab88517": "¿Quitar a esta persona? Se le quita todo su acceso, se cierra de inmediato la sesión de cada dispositivo emparejado a su nombre y sus enlaces sin usar dejan de funcionar. Sus mensajes conservan su nombre.",
+  "45f0f7bae3d5081e": "¿Quitar a {name}? Se le quita todo su acceso, se cierra de inmediato la sesión de cada dispositivo emparejado a su nombre y sus enlaces sin usar dejan de funcionar. Sus mensajes conservan su nombre.",
+  "b7e81194919132f0": "Estás invitando a esa persona a hablar con un agente de IA en tu dispositivo y a controlarlo.",
+  "7304bc75cfc98ac1": "Estás invitando a {who} a hablar con un agente de IA en tu dispositivo y a controlarlo.",
+  "a392b0f99de4903c": "Asegúrate de confiar en esa persona. Puede pedirle al agente que haga cualquier cosa a su alcance.",
+  "c36618da856756aa": "Asegúrate de confiar en esa persona. {who} puede pedirle al agente que haga cualquier cosa a su alcance.",
   "b2f6cf8f5e2fcb08": "Usa un nombre de una sola línea y de hasta 80 caracteres, sin caracteres invisibles, sin corchetes cuadrados ni angulares y sin un nivel entre paréntesis, como (owner).",
   "eff78ad001908a9a": "Ese nombre ya se usa en este servidor. Elige otro.",
   "368f872651daaddd": "Solo un Propietario puede cambiar esto",
@@ -3466,7 +3480,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "en el ordenador que abrió esta página"]
+      "c": [
+        " ",
+        "en el ordenador que abrió esta página"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3478,7 +3495,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· quien lo ejecute obtiene este acceso"]
+      "c": [
+        " ",
+        "· quien lo ejecute obtiene este acceso"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Aprueba solo un inicio de sesión que acabes de iniciar.",
@@ -13991,23 +14011,15 @@
   "013fcf8b2dc77930": "Could not remove your sign-in",
   "e7766f6c80f2b373": "Could not remove {name}'s sign-in",
   "9b9e9a65ac589798": "Could not leave {host}",
-  "774f448dbb3d1ab2": "{name} is in.",
-  "a20bb0a94103cf3a": "Declined the request.",
-  "19ecdf0fd200f470": "Declined {account}.",
   "e1d5a037a1790821": "Could not decline the request",
   "c1af2f222af56ef1": "Name",
   "0fc8872fbee6a5d2": "Their name",
   "374bf4b4e0b684bf": "Level",
   "43c61f78f1286d0d": "Where",
-  "2efd957af7142080": "All of {server}",
   "57f37c7503c97acd": "A project",
   "077081bd6ca480f8": "signed in {age}",
   "6b915758181efc22": "Waiting to be let in",
   "3fe7517cecb1ae0b": "An account with no name",
-  "c144991c2fdcda10": "Someone",
-  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
-  "9fac96ba99a95fbb": "Signed in through {host}.",
-  "26e9119d6a28d596": "Signed in through {host} as {email}.",
   "b6b7d603f0b1c44d": "Remove your sign-in?",
   "3beb73ee0d5289ee": "Remove {name}'s sign-in?",
   "ad86f7012d2e194b": "Remove sign-in",
@@ -14521,10 +14533,6 @@
   "3dc8eaebbe25b3b2": "{level} · vía su proyecto",
   "03ee2ac00461e00d": "{level} · vía {place}",
   "e3e2911f2eee3601": "{level} · vía el hilo superior",
-  "b7e81194919132f0": "Estás invitando a esa persona a hablar con un agente de IA en tu dispositivo y a controlarlo.",
-  "7304bc75cfc98ac1": "Estás invitando a {who} a hablar con un agente de IA en tu dispositivo y a controlarlo.",
-  "a392b0f99de4903c": "Asegúrate de confiar en esa persona. Puede pedirle al agente que haga cualquier cosa a su alcance.",
-  "c36618da856756aa": "Asegúrate de confiar en esa persona. {who} puede pedirle al agente que haga cualquier cosa a su alcance.",
   "ca92efb4c6ed6567": "Compartir un hilo comparte todo el historial del agente, incluidos los agentes que haya creado.",
   "28befbba7ad364ee": "Compartir un proyecto comparte todos sus hilos y Artefactos, incluidos los agentes que hayan creado.",
   "88ffbf3cf34543f6": "Compartir el servidor comparte todos sus proyectos e hilos, incluidos los agentes que hayan creado.",
@@ -14537,8 +14545,6 @@
   "f39cecb625866bb3": "sin dispositivos",
   "77c66518d89ce961": "{devices, plural, one {{devices} dispositivo} other {{devices} dispositivos}}",
   "38b3ad40ae025ba4": "{threads, plural, one {{threads} hilo} other {{threads} hilos}}",
-  "f14d9ae83ab88517": "¿Quitar a esta persona? Se le quita todo su acceso, se cierra de inmediato la sesión de cada dispositivo emparejado a su nombre y sus enlaces sin usar dejan de funcionar. Sus mensajes conservan su nombre.",
-  "45f0f7bae3d5081e": "¿Quitar a {name}? Se le quita todo su acceso, se cierra de inmediato la sesión de cada dispositivo emparejado a su nombre y sus enlaces sin usar dejan de funcionar. Sus mensajes conservan su nombre.",
   "0a4324453b68077b": "{level, select, viewer {Dar nivel de Lector} collaborator {Dar nivel de Colaborador} other {Dar nivel de Propietario}}",
   "f437397ee2f2b6c9": "{level, select, viewer {Dar nivel de Lector en el proyecto} collaborator {Dar nivel de Colaborador en el proyecto} other {Dar nivel de Propietario en el proyecto}}",
   "fa366cc3ba6a07c8": "{level, select, viewer {Dar nivel de Lector en todo el servidor…} collaborator {Dar nivel de Colaborador en todo el servidor…} other {Dar nivel de Propietario en todo el servidor…}}",

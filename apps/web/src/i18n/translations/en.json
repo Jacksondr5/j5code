@@ -498,6 +498,14 @@
   "0108edbdb5f27c83": "This browser cannot decode this device's stream (WebCodecs unavailable).",
   "eabffa063b9244f8": "Your DNS or firewall may be blocking T3 Connect. Try another network, such as a different Wi-Fi or mobile data.",
   "c039a54c8238eafe": "It may be overloaded, asleep, or off the network.",
+  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
+  "c144991c2fdcda10": "Someone",
+  "9fac96ba99a95fbb": "Signed in through {host}.",
+  "26e9119d6a28d596": "Signed in through {host} as {email}.",
+  "2efd957af7142080": "All of {server}",
+  "774f448dbb3d1ab2": "{name} is in.",
+  "a20bb0a94103cf3a": "Declined the request.",
+  "19ecdf0fd200f470": "Declined {account}.",
   "ce6657e73f962df3": "Personas are not shared with you on this server.",
   "9c5a2e144cefdf2f": "Read only",
   "74ab631e02a6afcd": "Workspace write",
@@ -832,6 +840,12 @@
   "21ed6ab21f6537ba": "Viewer",
   "c112ff5ff7882e55": "Collaborator",
   "72a8ea5d1c9cd96a": "Owner",
+  "f14d9ae83ab88517": "Remove this person? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
+  "45f0f7bae3d5081e": "Remove {name}? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
+  "b7e81194919132f0": "You are inviting them to talk to and control an AI agent on your device.",
+  "7304bc75cfc98ac1": "You are inviting {who} to talk to and control an AI agent on your device.",
+  "a392b0f99de4903c": "Make sure you trust them. Anything the agent can do, they can ask it to do.",
+  "c36618da856756aa": "Make sure you trust them. Anything the agent can do, {who} can ask it to do.",
   "b2f6cf8f5e2fcb08": "Use a name of one line, up to 80 characters, with no invisible characters, no square or angle brackets, and no level in parentheses such as (owner).",
   "eff78ad001908a9a": "That name is already in use on this server. Choose another.",
   "368f872651daaddd": "Only an Owner can change this",
@@ -3466,7 +3480,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "on the computer that opened this page"]
+      "c": [
+        " ",
+        "on the computer that opened this page"
+      ]
     }
   ],
   "b2d53b4d1d48fbef": [
@@ -3478,7 +3495,10 @@
     {
       "t": "span",
       "i": 2,
-      "c": [" ", "· whoever runs it gets this access"]
+      "c": [
+        " ",
+        "· whoever runs it gets this access"
+      ]
     }
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
@@ -14006,23 +14026,15 @@
   "013fcf8b2dc77930": "Could not remove your sign-in",
   "e7766f6c80f2b373": "Could not remove {name}'s sign-in",
   "9b9e9a65ac589798": "Could not leave {host}",
-  "774f448dbb3d1ab2": "{name} is in.",
-  "a20bb0a94103cf3a": "Declined the request.",
-  "19ecdf0fd200f470": "Declined {account}.",
   "e1d5a037a1790821": "Could not decline the request",
   "c1af2f222af56ef1": "Name",
   "0fc8872fbee6a5d2": "Their name",
   "374bf4b4e0b684bf": "Level",
   "43c61f78f1286d0d": "Where",
-  "2efd957af7142080": "All of {server}",
   "57f37c7503c97acd": "A project",
   "077081bd6ca480f8": "signed in {age}",
   "6b915758181efc22": "Waiting to be let in",
   "3fe7517cecb1ae0b": "An account with no name",
-  "c144991c2fdcda10": "Someone",
-  "944c3f5fee6443c2": "{name} is waiting to be let in to {server}",
-  "9fac96ba99a95fbb": "Signed in through {host}.",
-  "26e9119d6a28d596": "Signed in through {host} as {email}.",
   "b6b7d603f0b1c44d": "Remove your sign-in?",
   "3beb73ee0d5289ee": "Remove {name}'s sign-in?",
   "ad86f7012d2e194b": "Remove sign-in",
@@ -14540,10 +14552,6 @@
   "3dc8eaebbe25b3b2": "{level} · via its project",
   "03ee2ac00461e00d": "{level} · via {place}",
   "e3e2911f2eee3601": "{level} · via the thread above",
-  "b7e81194919132f0": "You are inviting them to talk to and control an AI agent on your device.",
-  "7304bc75cfc98ac1": "You are inviting {who} to talk to and control an AI agent on your device.",
-  "a392b0f99de4903c": "Make sure you trust them. Anything the agent can do, they can ask it to do.",
-  "c36618da856756aa": "Make sure you trust them. Anything the agent can do, {who} can ask it to do.",
   "ca92efb4c6ed6567": "Sharing a thread shares the agent's whole history, including any agents it spawned.",
   "28befbba7ad364ee": "Sharing a project shares every thread in it and its artifacts, including any agents they spawned.",
   "88ffbf3cf34543f6": "Sharing the server shares every project and thread on it, including any agents they spawned.",
@@ -14556,8 +14564,6 @@
   "f39cecb625866bb3": "no devices",
   "77c66518d89ce961": "{devices, plural, one {{devices} device} other {{devices} devices}}",
   "38b3ad40ae025ba4": "{threads, plural, one {{threads} thread} other {{threads} threads}}",
-  "f14d9ae83ab88517": "Remove this person? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
-  "45f0f7bae3d5081e": "Remove {name}? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
   "0a4324453b68077b": "{level, select, viewer {Make Viewer} collaborator {Make Collaborator} other {Make Owner}}",
   "f437397ee2f2b6c9": "{level, select, viewer {Make Viewer on project} collaborator {Make Collaborator on project} other {Make Owner on project}}",
   "fa366cc3ba6a07c8": "{level, select, viewer {Make Viewer on whole server…} collaborator {Make Collaborator on whole server…} other {Make Owner on whole server…}}",
