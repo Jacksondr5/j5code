@@ -3,6 +3,7 @@ import { serverEnvironment } from "../../state/server";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentPersonaCatalogRow } from "@t3tools/client-runtime/j5/agent-personas";
 import type { AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
+import { T, useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -31,12 +32,13 @@ export interface PersonaSheetActionRow {
  */
 export function PersonaSheet(props: {
   readonly environmentId: EnvironmentId;
-  readonly environmentLabel: string;
+  readonly environmentLabel: string | null;
   readonly persona: AgentPersonaCatalogRow;
   readonly usageLine: string | null;
   readonly actions: ReadonlyArray<PersonaSheetActionRow>;
   readonly onClose: () => void;
 }) {
+  const resolve = useMessages();
   const [models, setModels] = useState<
     | { readonly status: "loading" }
     | { readonly status: "failed" }
@@ -82,6 +84,7 @@ export function PersonaSheet(props: {
     props.usageLine,
     providers ?? [],
     props.environmentLabel,
+    resolve,
   );
   return (
     <Modal
@@ -103,7 +106,9 @@ export function PersonaSheet(props: {
               {props.persona.displayName}
             </Text>
             <Pressable accessibilityRole="button" onPress={props.onClose} className="px-3 py-2">
-              <Text>Done</Text>
+              <Text>
+                <T>Done</T>
+              </Text>
             </Pressable>
           </View>
           <ScrollView contentContainerClassName="gap-5 px-5 pb-6">

@@ -1,5 +1,6 @@
 import { agentPersonaMentionItems } from "@t3tools/client-runtime/j5/agent-mentions";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 import { View } from "react-native";
 
 import { ComposerInlineControl } from "../../components/ComposerToolbar";
@@ -14,6 +15,7 @@ export function AgentDraftPicker(props: {
   readonly draftKey: string;
   readonly disabled?: boolean;
 }) {
+  const gt = useGT();
   const catalog = useEnvironmentQuery(
     agentPersonaEnvironment.catalog({ environmentId: props.environmentId, input: {} }),
   );
@@ -36,10 +38,10 @@ export function AgentDraftPicker(props: {
         {/* The row clips this 44-tall control to 36, so the menu anchors to the visible part. */}
         <View className="h-[36px] justify-center overflow-hidden">
           <ComposerInlineControl
-            accessibilityLabel="Start this task as a persona"
+            accessibilityLabel={gt("Start this task as a persona")}
             disabled={props.disabled}
             icon="person.crop.circle"
-            label="Persona"
+            label={gt("Persona", { $context: "noun, composer control that picks a persona" })}
             showChevron={false}
           />
         </View>

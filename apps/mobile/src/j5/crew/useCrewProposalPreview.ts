@@ -5,8 +5,10 @@ import {
 } from "@t3tools/client-runtime/j5/crew-proposals";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { CrewProposalPreviewResponse, CrewProposalSeat } from "@t3tools/contracts/j5";
+import { msg } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 
+import { m } from "../../i18n/messages";
 import { previewCrewProposal } from "./crewProposalsClient";
 
 interface Settled {
@@ -46,9 +48,12 @@ export function useCrewProposalPreview(
       (data) =>
         crewPreviewIsComplete(data, proposalId, seats)
           ? settle(data, null)
-          : settle(null, "The runtime preview is incomplete. Refresh it before approving."),
+          : settle(null, m(msg("The runtime preview is incomplete. Refresh it before approving."))),
       (cause: unknown) =>
-        settle(null, cause instanceof Error ? cause.message : "Couldn't load the runtime preview."),
+        settle(
+          null,
+          cause instanceof Error ? cause.message : m(msg("Couldn't load the runtime preview.")),
+        ),
     );
     return () => {
       current = false;

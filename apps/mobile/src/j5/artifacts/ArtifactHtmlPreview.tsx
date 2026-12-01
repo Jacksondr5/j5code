@@ -1,3 +1,4 @@
+import { useGT } from "gt-react-native";
 import { View } from "react-native";
 import { WebView } from "react-native-webview";
 
@@ -13,9 +14,10 @@ export function ArtifactHtmlPreview(props: {
   readonly path: string;
   readonly height: number;
 }) {
+  const gt = useGT();
   return (
     <View
-      accessibilityLabel={`Artifact preview: ${props.path}`}
+      accessibilityLabel={gt("Artifact preview: {path}", { path: props.path })}
       className="overflow-hidden rounded-2xl border border-border"
       style={{ height: props.height }}
     >

@@ -4,6 +4,7 @@ import { playbookStepLabel } from "@t3tools/client-runtime/j5/playbooks";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { PlaybookSource } from "@t3tools/contracts/j5";
+import { T, useGT, Var } from "gt-react-native";
 import { useCallback, useState } from "react";
 import { Alert, Modal, Pressable, ScrollView, Share, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -39,7 +40,9 @@ export function PlaybookLibrarySettingsSection({
       }))}
     />
   ) : (
-    <Text className="p-4 text-foreground-muted">No environment connected.</Text>
+    <Text className="p-4 text-foreground-muted">
+      <T>No environment connected.</T>
+    </Text>
   );
 }
 
@@ -52,6 +55,7 @@ function PlaybookLibrary({
   label: string;
   environments: ReadonlyArray<{ environmentId: EnvironmentId; label: string }>;
 }) {
+  const gt = useGT();
   const [projectId, setProjectId] = useState<ProjectId | null>(null);
   // As upstream's pickers: an archived project is not offered, but the chosen one stays listed.
   const projects = useAtomValue(environmentProjects.projectsAtom).filter(
@@ -111,7 +115,7 @@ function PlaybookLibrary({
     setBusy(false);
     if (result._tag === "Failure") {
       const cause = squashAtomCommandFailure(result);
-      setError(cause instanceof Error ? cause.message : "Playbook action failed.");
+      setError(cause instanceof Error ? cause.message : gt("Playbook action failed."));
       return;
     }
     query.refresh();
@@ -137,7 +141,7 @@ function PlaybookLibrary({
         {projects.length > 0 ? (
           <Menu
             actions={[
-              { id: "", title: "Library only", state: project ? "off" : "on" },
+              { id: "", title: gt("Library only"), state: project ? "off" : "on" },
               ...projects.map((entry) => ({
                 id: entry.id,
                 title: entry.title,
@@ -150,29 +154,41 @@ function PlaybookLibrary({
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Project playbooks"
+              accessibilityLabel={gt("Project playbooks")}
               className="flex-1"
             >
-              <Text className="text-sm text-foreground">{project?.title ?? "Library only"} ▾</Text>
+              <Text className="text-sm text-foreground">
+                {project?.title ?? gt("Library only")} ▾
+              </Text>
             </Pressable>
           </Menu>
         ) : (
-          <Text className="flex-1 text-sm text-foreground-muted">Available in every project.</Text>
+          <Text className="flex-1 text-sm text-foreground-muted">
+            <T>Available in every project.</T>
+          </Text>
         )}
         <Menu
           actions={[
             {
               id: "create",
-              title: "Create playbook",
+              title: gt("Create playbook"),
               attributes: { disabled: busy || !canOperate },
             },
-            { id: "import", title: "Import YAML", attributes: { disabled: busy || !canOperate } },
+            {
+              id: "import",
+              title: gt("Import YAML"),
+              attributes: { disabled: busy || !canOperate },
+            },
             {
               id: "folder",
-              title: "Add source folder",
+              title: gt("Add source folder"),
               attributes: { disabled: busy || !canOperate || !sources.data },
             },
-            { id: "refresh", title: "Refresh", attributes: { disabled: busy } },
+            {
+              id: "refresh",
+              title: gt("Refresh", { $context: "verb, menu item that reloads the playbook list" }),
+              attributes: { disabled: busy },
+            },
           ]}
           onPressAction={({ nativeEvent }) => {
             const action = nativeEvent.event;
@@ -187,15 +203,19 @@ function PlaybookLibrary({
             }
           }}
         >
-          <Pressable accessibilityRole="button" accessibilityLabel="Playbook library actions">
-            <Text className="text-primary">Add / manage</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={gt("Playbook library actions")}>
+            <Text className="text-primary">
+              <T>Add / manage</T>
+            </Text>
           </Pressable>
         </Menu>
       </View>
       {project ? (
         <Text className="px-4 pb-3 text-xs text-foreground-muted">
-          Includes {project.title}'s .j5/playbooks folder. Those override a library playbook with
-          the same name in that project.
+          <T>
+            Includes <Var>{project.title}</Var>'s <Var>{".j5/playbooks"}</Var> folder. Those
+            override a library playbook with the same name in that project.
+          </T>
         </Text>
       ) : null}
       {error || sources.error || query.error ? (
@@ -203,12 +223,18 @@ function PlaybookLibrary({
           {error ?? sources.error ?? query.error}
         </Text>
       ) : null}
-      {query.isPending && !query.data ? <Text className="p-4">Loading playbooks…</Text> : null}
+      {query.isPending && !query.data ? (
+        <Text className="p-4">
+          <T>Loading playbooks…</T>
+        </Text>
+      ) : null}
       {query.data?.playbooks.length === 0 ? (
         <View className="gap-1 p-4">
-          <Text className="text-foreground">No playbooks yet</Text>
+          <Text className="text-foreground">
+            <T>No playbooks yet</T>
+          </Text>
           <Text className="text-sm text-foreground-muted">
-            Create a repeatable workflow with your agent, or import YAML.
+            <T>Create a repeatable workflow with your agent, or import YAML.</T>
           </Text>
         </View>
       ) : null}
@@ -222,21 +248,25 @@ function PlaybookLibrary({
                 actions={[
                   {
                     id: "chat",
-                    title: "Prepare chat",
+                    title: gt("Prepare chat"),
                     attributes: { disabled: busy || !!playbook.issue },
                   },
-                  { id: "steps", title: "View steps", attributes: { disabled: !!playbook.issue } },
+                  {
+                    id: "steps",
+                    title: gt("View steps"),
+                    attributes: { disabled: !!playbook.issue },
+                  },
                   {
                     id: "export",
-                    title: "Export YAML",
+                    title: gt("Export YAML"),
                     attributes: { disabled: busy || !!playbook.issue },
                   },
                   {
                     id: "rename",
                     title:
                       source.kind === "folder"
-                        ? "Rename unavailable: edit source folder"
-                        : "Rename",
+                        ? gt("Rename unavailable: edit source folder")
+                        : gt("Rename", { $context: "verb, menu item that renames a playbook" }),
                     attributes: {
                       disabled: busy || !canOperate || source.kind === "folder" || !!playbook.issue,
                     },
@@ -250,16 +280,16 @@ function PlaybookLibrary({
                       id: `copy:${entry.environmentId}`,
                       title:
                         entry.environmentId === environmentId
-                          ? "Copy to library"
-                          : `Copy to ${entry.label}`,
+                          ? gt("Copy to library")
+                          : gt("Copy to {environment}", { environment: entry.label }),
                       attributes: { disabled: busy || !!playbook.issue },
                     })),
                   {
                     id: "delete",
                     title:
                       source.kind === "folder"
-                        ? "Delete unavailable: edit source folder"
-                        : "Delete",
+                        ? gt("Delete unavailable: edit source folder")
+                        : gt("Delete", { $context: "verb, menu item that deletes a playbook" }),
                     attributes: { disabled: busy || !canOperate || source.kind === "folder" },
                   },
                 ]}
@@ -296,26 +326,32 @@ function PlaybookLibrary({
                       });
                     });
                   else if (action === "delete")
-                    Alert.alert("Delete playbook", `Delete ${playbook.title}?`, [
-                      { text: "Cancel", style: "cancel" },
-                      {
-                        text: "Delete",
-                        style: "destructive",
-                        onPress: () =>
-                          void act(async () => {
-                            const result = await remove({
-                              environmentId,
-                              input: { ...scope, name: playbook.name, source },
-                            });
-                            if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+                    Alert.alert(
+                      gt("Delete playbook"),
+                      gt("Delete {title}?", { title: playbook.title }),
+                      [
+                        { text: gt("Cancel"), style: "cancel" },
+                        {
+                          text: gt("Delete", {
+                            $context: "verb, button that confirms deleting a playbook",
                           }),
-                      },
-                    ]);
+                          style: "destructive",
+                          onPress: () =>
+                            void act(async () => {
+                              const result = await remove({
+                                environmentId,
+                                input: { ...scope, name: playbook.name, source },
+                              });
+                              if (result._tag === "Failure") throw squashAtomCommandFailure(result);
+                            }),
+                        },
+                      ],
+                    );
                 }}
               >
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`More actions for ${playbook.title}`}
+                  accessibilityLabel={gt("More actions for {title}", { title: playbook.title })}
                 >
                   <Text className="text-foreground-muted">•••</Text>
                 </Pressable>
@@ -323,13 +359,26 @@ function PlaybookLibrary({
             </View>
             <Text className="text-sm text-foreground-muted">{playbook.description}</Text>
             <Text className="text-xs text-foreground-muted">
-              {playbook.stepCount} {playbook.stepCount === 1 ? "step" : "steps"}
-              {source.kind === "folder" ? ` · From source folder on ${label}` : ""}
-              {source.kind === "workspace"
-                ? ` · From ${project?.title ?? "project"} on ${label}`
+              {gt("{count, plural, one {{count} step} other {{count} steps}}", {
+                count: playbook.stepCount,
+              })}
+              {source.kind === "folder"
+                ? ` · ${gt("From source folder on {environment}", { environment: label })}`
                 : ""}
-              {source.kind === "environment" ? ` · Library on ${label}` : ""}
-              {playbook.overridesLibrary ? " · Overrides library copy" : ""}
+              {source.kind === "workspace"
+                ? ` · ${
+                    project
+                      ? gt("From {project} on {environment}", {
+                          project: project.title,
+                          environment: label,
+                        })
+                      : gt("From project on {environment}", { environment: label })
+                  }`
+                : ""}
+              {source.kind === "environment"
+                ? ` · ${gt("Library on {environment}", { environment: label })}`
+                : ""}
+              {playbook.overridesLibrary ? ` · ${gt("Overrides library copy")}` : ""}
             </Text>
             {playbook.issue ? (
               <Text accessibilityRole="alert" className="text-danger-foreground">
@@ -353,7 +402,7 @@ function PlaybookLibrary({
         .map((entry) => (
           <View key={entry.path} className="gap-2 border-t border-border p-4">
             <Text className="text-sm text-foreground-muted">
-              {entry.source.kind === "folder" ? entry.path : "Environment library"}
+              {entry.source.kind === "folder" ? entry.path : gt("Environment library")}
             </Text>
             {entry.issue ? (
               <Text accessibilityRole="alert" className="text-danger-foreground">
@@ -374,7 +423,9 @@ function PlaybookLibrary({
                   )
                 }
               >
-                <Text className="text-primary">Remove source</Text>
+                <Text className="text-primary">
+                  <T>Remove source</T>
+                </Text>
               </Pressable>
             ) : null}
           </View>
@@ -410,7 +461,9 @@ function PlaybookLibrary({
                   onPress={() => setDetails(null)}
                   className="px-3 py-2"
                 >
-                  <Text>Done</Text>
+                  <Text>
+                    <T context="button that closes the playbook steps sheet">Done</T>
+                  </Text>
                 </Pressable>
               </View>
               <ScrollView contentContainerClassName="gap-3 px-5 pb-6">
@@ -436,17 +489,21 @@ function PlaybookLibrary({
               <ScrollView keyboardShouldPersistTaps="handled" contentContainerClassName="gap-4 p-4">
                 <Text className="text-xl font-semibold text-foreground">
                   {renameTarget
-                    ? "Rename playbook"
+                    ? gt("Rename playbook")
                     : copyTarget
-                      ? "Copy playbook"
-                      : "Import playbook"}
+                      ? gt("Copy playbook")
+                      : gt("Import playbook")}
                 </Text>
                 <Text className="text-foreground-muted">
-                  Available in every project on the environment.
+                  <T>Available in every project on the environment.</T>
                 </Text>
                 <TextInput
-                  accessibilityLabel={renameTarget ? "Playbook title" : "Playbook name"}
-                  placeholder={renameTarget ? "Title" : "release-review"}
+                  accessibilityLabel={renameTarget ? gt("Playbook title") : gt("Playbook name")}
+                  placeholder={
+                    renameTarget
+                      ? gt("Title", { $context: "placeholder for a playbook's title" })
+                      : "release-review"
+                  }
                   value={renameTarget ? renameTarget.title : name}
                   onChangeText={(value) =>
                     renameTarget
@@ -459,8 +516,8 @@ function PlaybookLibrary({
                 />
                 {importing ? (
                   <TextInput
-                    accessibilityLabel="Playbook YAML"
-                    placeholder="Paste YAML"
+                    accessibilityLabel={gt("Playbook YAML")}
+                    placeholder={gt("Paste YAML")}
                     value={yaml}
                     onChangeText={setYaml}
                     editable={!busy}
@@ -475,7 +532,9 @@ function PlaybookLibrary({
                 ) : null}
                 <View className="flex-row justify-end gap-4">
                   <Pressable accessibilityRole="button" disabled={busy} onPress={closeEditor}>
-                    <Text>Cancel</Text>
+                    <Text>
+                      <T>Cancel</T>
+                    </Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -519,7 +578,13 @@ function PlaybookLibrary({
                     }
                   >
                     <Text className="text-primary">
-                      {renameTarget ? "Save" : copyTarget ? "Copy" : "Import"}
+                      {renameTarget
+                        ? gt("Save", { $context: "verb, button that saves the renamed playbook" })
+                        : copyTarget
+                          ? gt("Copy", { $context: "verb, button that copies the playbook" })
+                          : gt("Import", {
+                              $context: "verb, button that imports the playbook YAML",
+                            })}
                     </Text>
                   </Pressable>
                 </View>

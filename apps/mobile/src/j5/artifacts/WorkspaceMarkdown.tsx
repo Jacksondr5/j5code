@@ -6,6 +6,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
+import { useMessages } from "gt-react-native";
 import * as Option from "effect/Option";
 import { useState } from "react";
 
@@ -62,6 +63,7 @@ export function WorkspaceMarkdown(props: {
 }) {
   const navigation = useNavigation();
   const styles = useMarkdownPreviewStyles();
+  const messages = useMessages();
   const { links } = props;
   const resolveImageSource = useMarkdownImageSource({
     environmentId: links.environmentId as EnvironmentId,
@@ -140,7 +142,7 @@ export function WorkspaceMarkdown(props: {
         renderImage={renderImage}
         resolveImageSource={resolveImageSource}
         onLinkPress={onLinkPress}
-        fileContextMenu={(href) => artifactLinkContextMenu(href, links.workspaceRoot)}
+        fileContextMenu={(href) => artifactLinkContextMenu(href, links.workspaceRoot, messages)}
         onFileContextMenuAction={(href, actionId) =>
           onArtifactLinkMenuAction(href, actionId, links)
         }
