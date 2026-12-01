@@ -105,12 +105,14 @@ function SuspensionWatch(props: { readonly environmentId: EnvironmentId }) {
   );
   const failure = state.phase === "connected" ? null : state.lastFailure;
   const key = failure === null ? null : `${environmentId}#${failureId(failure)}`;
-  const suspended = AsyncResult.getOrElse(
-    useAtomValue(key === null ? NOT_ASKED : suspensionCheck(key)),
-    () => null,
-  );
-  if (suspended === null) return null;
-  return <SuspendedNoticeSheet environmentId={environmentId} suspended={suspended} />;
+  const result = useAtomValue(key === null ? NOT_ASKED : suspensionCheck(key));
+  // A new failure's check keeps the notice up until it answers: on iOS, "Sign in again" makes the
+  // app inactive, a new attempt fails, and remounting the sheet over the sign-in sheet blanks it.
+  const [shown, setShown] = useState<Suspended | null>(null);
+  const next = key === null ? null : AsyncResult.isSuccess(result) ? result.value : shown;
+  if (next !== shown) setShown(next);
+  if (next === null) return null;
+  return <SuspendedNoticeSheet environmentId={environmentId} suspended={next} />;
 }
 
 /** What a suspended person's device shows in place of the server, the notice web shows. */
