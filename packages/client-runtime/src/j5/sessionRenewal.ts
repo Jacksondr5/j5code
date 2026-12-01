@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -126,16 +127,18 @@ const suspensionAt = Effect.fn("j5.sessionRenewal.suspensionAt")(function* (inpu
  * Whether a saved server refuses its stored token because the person is suspended (J5 Connect
  * AC31), asked with that token as the renewal is: a refused connection has no prepared one to ask
  * with. Each usable bearer route is asked in turn, and the first to answer decides. `null` for a
- * person not suspended, or a server no route can ask.
+ * person not suspended, or a server no route can ask; `SuspensionUnanswered` when none answered.
  */
 export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspension")(function* (
   entry: ConnectionCatalogEntry,
 ) {
+  let asked = false;
   for (const route of usableRoutes(entry)) {
     const bearer = bearerOf(route);
     if (bearer === null || bearer.httpBaseUrl === null) continue;
     if (route.target._tag !== "BearerConnectionTarget") continue;
     if (route.target.environmentId !== entry.target.environmentId) continue;
+    asked = true;
     const answer = yield* suspensionAt({
       target: route.target,
       connectionId: bearer.connectionId,
@@ -149,8 +152,16 @@ export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspens
       ? null
       : { ...answer.suspended, httpBaseUrl: answer.httpBaseUrl };
   }
+  // No answer is not "not suspended": the caller may ask again later.
+  if (asked) return yield* new SuspensionUnanswered();
   return null;
 });
+
+/** No saved route of the server answered whether the person is suspended. */
+export class SuspensionUnanswered extends Schema.TaggedError<SuspensionUnanswered>()(
+  "SuspensionUnanswered",
+  {},
+) {}
 
 /**
  * Follows one saved server's connection, renewing each time it is refused for authentication. It

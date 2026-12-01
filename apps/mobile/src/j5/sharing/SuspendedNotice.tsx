@@ -4,6 +4,7 @@ import { confirmedDateLabel, suspendedNotice } from "@t3tools/client-runtime/j5/
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { SuspensionAnswer } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
+import * as Schedule from "effect/Schedule";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, useLocale, useMessages } from "gt-react-native";
 import { useState } from "react";
@@ -41,8 +42,8 @@ const failureAtom = Atom.family((environmentId: EnvironmentId) =>
 
 /**
  * Whether a saved server refuses this device because its person is suspended (J5 Connect AC31),
- * asked once per failed attempt, so an outage that hid the answer doesn't hide it for good. Any
- * failure to ask is no answer.
+ * asked once per failed attempt. A server that doesn't answer is asked again each minute while it
+ * keeps failing, since a refused ticket leaves the connection waiting with no new attempt.
  */
 const suspensionOf = Atom.family((environmentId: EnvironmentId) =>
   connectionAtomRuntime.atom((get) => {
@@ -51,7 +52,19 @@ const suspensionOf = Atom.family((environmentId: EnvironmentId) =>
       .get(environmentCatalog.catalogValueAtom)
       .entries.get(environmentId);
     if (entry === undefined) return Effect.succeed(null);
-    return readSavedSuspension(entry).pipe(Effect.orElseSucceed((): Suspended | null => null));
+    return readSavedSuspension(entry).pipe(
+      Effect.retry({
+        schedule: Schedule.spaced("1 minute"),
+        while: (error) => error._tag === "SuspensionUnanswered",
+      }),
+      Effect.tapCause((cause) =>
+        Effect.logWarning("J5 could not ask whether this person is suspended", {
+          environmentId,
+          cause,
+        }),
+      ),
+      Effect.orElseSucceed((): Suspended | null => null),
+    );
   }),
 );
 

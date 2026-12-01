@@ -194,7 +194,12 @@ it.effect("sends the token only to an address that answers as the saved server",
     const elsewhere = suspensionHarness({
       "team.example": { environmentId: "environment:someone-else", suspended: SUSPENDED },
     });
-    assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(elsewhere.layer)));
+    const answer = yield* readSavedSuspension(ENTRY).pipe(
+      Effect.provide(elsewhere.layer),
+      Effect.flip,
+    );
+    // No route answered as this server, which isn't "not suspended": the caller asks again later.
+    assert.strictEqual(answer._tag, "SuspensionUnanswered");
     assert.deepStrictEqual(elsewhere.asked, ["team.example/.well-known/t3/environment -"]);
   }),
 );
