@@ -1,5 +1,8 @@
 import type { ChatAttachment } from "@t3tools/contracts";
 import type { ScopedHumanInboxItem } from "@t3tools/contracts/j5";
+import { msg } from "gt-react-native";
+
+import { m } from "../../i18n/messages";
 
 import {
   composerAttachmentUploadBlockReason,
@@ -50,7 +53,7 @@ export function answerAttachmentsReadiness(input: {
   readonly states: UploadInput["states"];
   readonly serverConfig: UploadInput["serverConfig"];
 }): { readonly attachments: ReadonlyArray<ChatAttachment> } | { readonly blocked: string } {
-  if (input.preparing > 0) return { blocked: "Attachments are still being added" };
+  if (input.preparing > 0) return { blocked: m(msg("Attachments are still being added")) };
   const { environmentId } = input.target;
   const upload = {
     environmentId,
@@ -61,7 +64,7 @@ export function answerAttachmentsReadiness(input: {
   const failed = composerAttachmentUploadBlockReason({ ...upload, connected: true });
   if (failed !== null) return { blocked: failed };
   if (composerAttachmentsStillUploading(upload)) {
-    return { blocked: "Attachments are still uploading" };
+    return { blocked: m(msg("Attachments are still uploading")) };
   }
   const attachments: ChatAttachment[] = [];
   for (const attachment of input.attachments) {
@@ -69,7 +72,7 @@ export function answerAttachmentsReadiness(input: {
       attachment.uploadedAttachmentId === undefined ||
       attachment.uploadEnvironmentId !== environmentId
     ) {
-      return { blocked: "Attachments are not uploaded yet" };
+      return { blocked: m(msg("Attachments are not uploaded yet")) };
     }
     attachments.push({
       type: attachment.type,

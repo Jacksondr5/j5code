@@ -12,6 +12,7 @@ import {
   agentPersonaEntryDriver,
 } from "@t3tools/client-runtime/j5/agent-personas";
 import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
+import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
 
 import { IconButton } from "../../components/ui/IconButton";
@@ -38,12 +39,15 @@ export function AgentRoutePolicyFields(props: {
   busy: boolean;
   onChange: (next: AgentRoutePolicyValue) => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { value, busy } = props;
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId));
-  const choices = agentPersonaModelChoices(providers ?? [], [
-    ...(props.retainRoute ?? []),
-    ...value.modelRoute,
-  ]);
+  const choices = agentPersonaModelChoices(
+    providers ?? [],
+    [...(props.retainRoute ?? []), ...value.modelRoute],
+    resolve,
+  );
   const modelGroups = agentPersonaModelGroups(choices);
   const catalog = useEnvironmentQuery(
     agentPersonaEnvironment.catalog({ environmentId: props.environmentId, input: {} }),
@@ -54,7 +58,23 @@ export function AgentRoutePolicyFields(props: {
     value.modelRoute,
     value.access,
     providers ?? [],
+    resolve,
   );
+  const policyLabel = AGENT_PERSONA_POLICY_OPTIONS.find(
+    (item) => item.value === value.access,
+  )?.label;
+  const unenforceable =
+    value.access === "read-only"
+      ? gt("This provider cannot enforce read-only.", {
+          $context: "read-only is the access picker's Read only policy",
+        })
+      : value.access === "workspace-write"
+        ? gt("This provider cannot enforce workspace-write.", {
+            $context: "workspace-write is the access picker's Workspace write policy",
+          })
+        : gt("This provider cannot enforce full-access.", {
+            $context: "full-access is the access picker's Full access (unsandboxed) policy",
+          });
   const nextChoice = nextAgentPersonaModelChoice(choices, value.modelRoute, drivers);
   return (
     <View
@@ -63,16 +83,16 @@ export function AgentRoutePolicyFields(props: {
       accessibilityElementsHidden={busy}
       importantForAccessibility={busy ? "no-hide-descendants" : "auto"}
     >
-      <SettingsSection title="Access" footer={policyNote ?? undefined}>
+      <SettingsSection
+        title={gt("Access", { $context: "section heading for a persona's access level" })}
+        footer={policyNote ?? undefined}
+      >
         <FormSelectRow
-          label="Access level"
-          value={
-            AGENT_PERSONA_POLICY_OPTIONS.find((item) => item.value === value.access)?.label ??
-            value.access
-          }
+          label={gt("Access level")}
+          value={policyLabel === undefined ? value.access : resolve(policyLabel)}
           actions={AGENT_PERSONA_POLICY_OPTIONS.map((policy) => ({
             id: policy.value,
-            title: policy.label,
+            title: resolve(policy.label),
             state: policy.value === value.access ? "on" : "off",
           }))}
           onSelect={(id) => {
@@ -82,7 +102,8 @@ export function AgentRoutePolicyFields(props: {
         />
       </SettingsSection>
       {value.modelRoute.map((target, index) => {
-        const label = `Model ${index + 1}`;
+        const number = index + 1;
+        const label = gt("Model {number}", { number });
         const effort = agentPersonaEntryReasoning(target);
         const driver = agentPersonaEntryDriver(target, providers ?? []);
         const unsupported = drivers && driver && !drivers.includes(driver);
@@ -103,13 +124,13 @@ export function AgentRoutePolicyFields(props: {
         };
         return (
           <SettingsSection
-            key={label}
+            key={number}
             title={label}
-            footer={unsupported ? `This provider cannot enforce ${value.access}.` : undefined}
+            footer={unsupported ? unenforceable : undefined}
             trailing={
               value.modelRoute.length > 1 ? (
                 <ModelEntryButtons
-                  label={label}
+                  number={number}
                   first={index === 0}
                   last={index === value.modelRoute.length - 1}
                   onMove={moveEntry}
@@ -124,8 +145,8 @@ export function AgentRoutePolicyFields(props: {
             }
           >
             <FormSelectRow
-              label="Model"
-              value={selected?.label ?? "Choose a model"}
+              label={gt("Model", { $context: "field label for a persona's model" })}
+              value={selected?.label ?? gt("Choose a model")}
               actions={modelGroups.map((harness) => ({
                 id: harness.driver,
                 title: harness.label,
@@ -150,8 +171,14 @@ export function AgentRoutePolicyFields(props: {
               }}
             />
             <FormSelectRow
-              label="Reasoning"
-              value={typeof effort === "string" ? effort : "Default"}
+              label={gt("Reasoning", {
+                $context: "noun, field label for a model's reasoning effort",
+              })}
+              value={
+                typeof effort === "string"
+                  ? effort
+                  : gt("Default", { $context: "reasoning effort, the model's default" })
+              }
               borderTop
               disabled={!selected?.efforts.length}
               actions={(selected?.efforts ?? []).map((option) => ({
@@ -167,10 +194,12 @@ export function AgentRoutePolicyFields(props: {
           </SettingsSection>
         );
       })}
-      <SettingsSection footer="Model availability and access level support are checked for each launch.">
+      <SettingsSection
+        footer={gt("Model availability and access level support are checked for each launch.")}
+      >
         <ListActionRow
           icon="plus"
-          label="Add model"
+          label={gt("Add model")}
           disabled={!nextChoice}
           onPress={() => {
             if (nextChoice)
@@ -180,8 +209,10 @@ export function AgentRoutePolicyFields(props: {
       </SettingsSection>
       <SettingsSection>
         <SettingsSwitchRow
-          label="Independent reviewer"
-          subtitle="Prefers a model that didn't write the work it reviews. Never blocks a launch."
+          label={gt("Independent reviewer")}
+          subtitle={gt(
+            "Prefers a model that didn't write the work it reviews. Never blocks a launch.",
+          )}
           value={value.independentReviewer === true}
           onValueChange={(independentReviewer) => props.onChange({ ...value, independentReviewer })}
         />
@@ -192,29 +223,31 @@ export function AgentRoutePolicyFields(props: {
 
 /** Move up, Move down and Remove for one model entry, beside its section title. */
 function ModelEntryButtons(props: {
-  readonly label: string;
+  readonly number: number;
   readonly first: boolean;
   readonly last: boolean;
   readonly onMove: (offset: number) => void;
   readonly onRemove: () => void;
 }) {
+  const gt = useGT();
+  const { number } = props;
   return (
     <View className="flex-row items-center">
       <IconButton
         icon="arrow.up"
-        accessibilityLabel={`Move ${props.label} up`}
+        accessibilityLabel={gt("Move Model {number} up", { number })}
         disabled={props.first}
         onPress={() => props.onMove(-1)}
       />
       <IconButton
         icon="arrow.down"
-        accessibilityLabel={`Move ${props.label} down`}
+        accessibilityLabel={gt("Move Model {number} down", { number })}
         disabled={props.last}
         onPress={() => props.onMove(1)}
       />
       <IconButton
         icon="trash"
-        accessibilityLabel={`Remove ${props.label}`}
+        accessibilityLabel={gt("Remove Model {number}", { number })}
         tintColorClassName="accent-danger-foreground"
         onPress={props.onRemove}
       />

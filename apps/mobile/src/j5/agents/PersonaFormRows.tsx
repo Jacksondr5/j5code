@@ -1,4 +1,5 @@
 import type { MenuAction } from "@react-native-menu/menu";
+import { useGT } from "gt-react-native";
 import { Pressable, TextInput, type TextInputProps, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -46,6 +47,7 @@ export function FormSelectRow(props: {
   readonly disabled?: boolean;
   readonly borderTop?: boolean;
 }) {
+  const gt = useGT();
   return (
     <View pointerEvents={props.disabled ? "none" : "auto"}>
       <Menu
@@ -54,7 +56,7 @@ export function FormSelectRow(props: {
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${props.label}, ${props.value}`}
+          accessibilityLabel={gt("{label}, {value}", { label: props.label, value: props.value })}
           accessibilityState={{ disabled: Boolean(props.disabled) }}
           disabled={props.disabled}
           className={cn(

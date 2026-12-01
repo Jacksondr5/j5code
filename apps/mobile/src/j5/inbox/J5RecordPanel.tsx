@@ -1,4 +1,5 @@
 import { splitRecordText } from "@t3tools/client-runtime/j5/inbox";
+import { T } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -11,7 +12,9 @@ import { AppText as Text } from "../../components/ui/AppText";
 export function J5RecordPanel(props: { readonly text: string }) {
   return (
     <View className="gap-1 rounded-2xl border border-border bg-grouped-card px-3.5 py-3">
-      <Text className="text-xs font-t3-medium text-foreground-muted">Recorded by J5</Text>
+      <Text className="text-xs font-t3-medium text-foreground-muted">
+        <T>Recorded by J5</T>
+      </Text>
       {splitRecordText(props.text).map((part, index) =>
         part.kind === "block" ? (
           // oxlint-disable-next-line react/no-array-index-key -- the parts are the record's fixed order.

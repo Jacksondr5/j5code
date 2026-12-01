@@ -7,6 +7,7 @@ import { appendBrowsePathSegment } from "@t3tools/client-runtime/state/projects"
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
+import { T, useGT, Var } from "gt-react-native";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
 
@@ -92,12 +93,13 @@ export function PlaybookFolderPickerScreen() {
 /** Browse the environment's folders (never the phone's) and choose one for a library. */
 function FolderPickerPage(props: {
   readonly environmentId: EnvironmentId;
-  readonly environmentLabel: string;
+  readonly environmentLabel: string | null;
   /** The folders already configured have loaded; a save replaces the whole list. */
   readonly ready: boolean;
   /** Rejects with the reason the folder wasn't added. */
   readonly onChoose: (path: string) => Promise<void>;
 }) {
+  const gt = useGT();
   const navigation = useNavigation();
   const serverConfig = useServerConfigs().get(props.environmentId);
   const platform = browsePlatform(serverConfig?.environment.platform.os);
@@ -137,13 +139,20 @@ function FolderPickerPage(props: {
     if (navigation.isFocused()) navigation.goBack();
   }
   return (
-    <SettingsFormScreen title="Choose a library folder">
+    <SettingsFormScreen title={gt("Choose a library folder")}>
       <Text className="px-2 text-sm text-foreground-muted">
-        Folders on {props.environmentLabel}. Open a folder to browse into it, then choose it.
+        {props.environmentLabel === null ? (
+          <T>Folders on this environment. Open a folder to browse into it, then choose it.</T>
+        ) : (
+          <T>
+            Folders on <Var>{props.environmentLabel}</Var>. Open a folder to browse into it, then
+            choose it.
+          </T>
+        )}
       </Text>
-      <SettingsSection footer={selection ?? "Enter a folder path to browse."}>
+      <SettingsSection footer={selection ?? gt("Enter a folder path to browse.")}>
         <FormTextRow
-          label="Folder path"
+          label={gt("Folder path")}
           autoCapitalize="none"
           autoCorrect={false}
           value={pathInput}
@@ -157,14 +166,14 @@ function FolderPickerPage(props: {
         </Text>
       ) : null}
       <Button
-        label="Choose folder"
+        label={gt("Choose folder")}
         tone="primary"
         fullWidth
         loading={saving}
         disabled={selection === null || !props.ready}
         onPress={() => void choose()}
       />
-      <SettingsSection title="Browse folders">
+      <SettingsSection title={gt("Browse folders")}>
         {browsePath.canBrowseUp && browsePath.parentPath ? (
           <ListRow
             label=".."
@@ -180,7 +189,9 @@ function FolderPickerPage(props: {
             <AppActivityIndicator colorClassName="accent-icon-muted" />
           </View>
         ) : visibleEntries.length === 0 ? (
-          <Text className="px-4 py-3 text-sm text-foreground-muted">No subfolders.</Text>
+          <Text className="px-4 py-3 text-sm text-foreground-muted">
+            <T>No subfolders.</T>
+          </Text>
         ) : (
           visibleEntries.map((entry, index) => (
             <View

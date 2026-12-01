@@ -9,6 +9,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { AgentPersonaCreateDraft } from "@t3tools/client-runtime/j5/agent-personas";
 import type { AgentPersonaEditInput, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { PlaybookSource } from "@t3tools/contracts/j5";
+import { useGT } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Platform } from "react-native";
 import { KeyboardAwareScrollView, useKeyboardState } from "react-native-keyboard-controller";
@@ -31,11 +32,11 @@ export type SettingsFormRoutes = {
   };
   SettingsPersonaFolder: {
     readonly environmentId: EnvironmentId;
-    readonly environmentLabel: string;
+    readonly environmentLabel: string | null;
   };
   SettingsPlaybookFolder: {
     readonly environmentId: EnvironmentId;
-    readonly environmentLabel: string;
+    readonly environmentLabel: string | null;
   };
   SettingsPlaybookEditor: {
     readonly environmentId: EnvironmentId;
@@ -71,6 +72,7 @@ export function useSettingsFormExit(options: {
   readonly hasChanges: boolean;
   readonly saving: boolean;
 }) {
+  const gt = useGT();
   const navigation = useNavigation();
   const [exit] = useState(createFormExit<NavigationAction>);
   const guardBack = options.hasChanges || options.saving;
@@ -78,10 +80,10 @@ export function useSettingsFormExit(options: {
     const outcome = exit.onBack(data.action, options.saving);
     if (outcome === "leave") navigation.dispatch(data.action);
     if (outcome !== "ask") return;
-    Dialog.alert("Discard changes?", "Your unsaved changes will be lost.", [
-      { text: "Keep editing", style: "cancel" },
+    Dialog.alert(gt("Discard changes?"), gt("Your unsaved changes will be lost."), [
+      { text: gt("Keep editing"), style: "cancel" },
       {
-        text: "Discard changes",
+        text: gt("Discard changes"),
         style: "destructive",
         onPress: () => navigation.dispatch(data.action),
       },

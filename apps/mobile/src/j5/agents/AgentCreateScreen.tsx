@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/j5/agent-personas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentPersonaAccess, AgentPersonaModelEntry } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -37,6 +38,8 @@ type PersonaDraft = {
 
 /** Author a personal agent; it is stored as an imported definition of this environment. */
 export function AgentCreateScreen() {
+  const gt = useGT();
+  const resolve = useMessages();
   const props = useSettingsFormParams<"SettingsPersonaNew">();
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId));
   const catalog = useEnvironmentQuery(
@@ -70,7 +73,7 @@ export function AgentCreateScreen() {
     saving,
   });
   const modelRoute = draft.modelRoute ?? defaultRoute;
-  const idError = agentPersonaIdError(draft.id);
+  const idError = agentPersonaIdError(draft.id, resolve);
   const create = useAtomCommand(agentPersonaEnvironment.createAgentPersona, {
     reportFailure: false,
   });
@@ -114,22 +117,27 @@ export function AgentCreateScreen() {
   }
   return (
     <SettingsFormScreen
-      title={props.initial ? "Duplicate persona" : "Create persona"}
+      title={props.initial ? gt("Duplicate persona") : gt("Create persona")}
       guardBack={exit.guardBack}
     >
       <Text className="px-2 text-sm text-foreground-muted">
-        A personal persona for this environment. It joins the library like an import, so you can
-        edit, switch off, or remove it later.
+        <T>
+          A personal persona for this environment. It joins the library like an import, so you can
+          edit, switch off, or remove it later.
+        </T>
       </Text>
       <SettingsSection
         footer={
           draft.id !== "" && idError !== null
             ? idError
-            : "Stable identifier used in @persona: mentions. Lowercase letters, digits, hyphens."
+            : gt(
+                "Stable identifier used in {mention} mentions. Lowercase letters, digits, hyphens.",
+                { mention: "@persona:" },
+              )
         }
       >
         <FormTextRow
-          label="Name"
+          label={gt("Name", { $context: "noun, field label for the persona's display name" })}
           value={draft.displayName}
           disabled={saving}
           onChangeText={(displayName) =>
@@ -141,7 +149,7 @@ export function AgentCreateScreen() {
           }
         />
         <FormTextRow
-          label="ID"
+          label={gt("ID", { $context: "field label for the persona's stable identifier" })}
           borderTop
           autoCapitalize="none"
           autoCorrect={false}
@@ -150,23 +158,29 @@ export function AgentCreateScreen() {
           onChangeText={(id) => setDraft({ ...draft, id: id.trim(), idEdited: true })}
         />
       </SettingsSection>
-      <SettingsSection footer="Markdown. Instructions describe behavior; the access level below is what is enforced.">
+      <SettingsSection
+        footer={gt(
+          "Markdown. Instructions describe behavior; the access level below is what is enforced.",
+        )}
+      >
         <FormTextRow
-          label="Description"
+          label={gt("Description")}
           multiline
-          placeholder="One sentence on what this persona is for."
+          placeholder={gt("One sentence on what this persona is for.")}
           value={draft.description}
           disabled={saving}
           onChangeText={(description) => setDraft({ ...draft, description })}
         />
         <FormTextRow
-          label="Instructions"
+          label={gt("Instructions")}
           borderTop
           multiline
           tall
           autoCapitalize="sentences"
           autoCorrect={false}
-          placeholder="# Who this persona is"
+          placeholder={gt("# Who this persona is", {
+            $context: "placeholder, a Markdown heading that starts a persona's instructions",
+          })}
           value={draft.instructions}
           disabled={saving}
           onChangeText={(instructions) => setDraft({ ...draft, instructions })}
@@ -175,8 +189,11 @@ export function AgentCreateScreen() {
       {modelRoute === null ? (
         <Text className="px-2 text-sm text-foreground-muted">
           {modelsLoading
-            ? "Loading models…"
-            : "Sign in to Codex or Claude on this environment to choose the persona's models."}
+            ? gt("Loading models…")
+            : gt(
+                "Sign in to {codex} or {claude} on this environment to choose the persona's models.",
+                { codex: "Codex", claude: "Claude" },
+              )}
         </Text>
       ) : (
         <AgentRoutePolicyFields
@@ -198,7 +215,7 @@ export function AgentCreateScreen() {
         </Text>
       ) : null}
       <Button
-        label="Create persona"
+        label={gt("Create persona")}
         tone="primary"
         fullWidth
         loading={saving}

@@ -11,12 +11,14 @@ import { j5LedgerSupported } from "@t3tools/client-runtime/j5/readSources";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useIsFocused } from "@react-navigation/native";
+import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Chip } from "../../components/ui/Chip";
 import { AppText as Text } from "../../components/ui/AppText";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { useEnvironmentServerConfig, useThreadShell } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
@@ -99,12 +101,16 @@ function StepSegments(props: { readonly run: PlaybookCardState["active"] }) {
   );
 }
 
-const positionLine = (card: PlaybookCardState, run: PlaybookCardState["active"]) =>
+const positionLine = (
+  card: PlaybookCardState,
+  run: PlaybookCardState["active"],
+  resolve: MessageResolver,
+) =>
   card.outOfDate
-    ? "Out of date"
+    ? resolve(msg("Out of date"))
     : run.issue
-      ? "Needs attention"
-      : presentPlaybookStages(run).position;
+      ? resolve(msg("Needs attention"))
+      : presentPlaybookStages(run, resolve).position;
 
 /** "PLAYBOOK · Step 2 of 4" and its segments, then "‹title› · ‹current step›" (D10). */
 function PlaybookFaceRows(props: {
@@ -112,12 +118,18 @@ function PlaybookFaceRows(props: {
   readonly run: PlaybookCardState["active"];
 }) {
   const { run } = props;
+  const gt = useGT();
+  const messages = useMessages();
   return (
     <>
       <View className="h-4 flex-row items-center gap-1.5">
-        <J5CardEyebrow label="Playbook" />
+        <J5CardEyebrow
+          label={gt("Playbook", {
+            $context: "eyebrow on the card for the thread's running Playbook",
+          })}
+        />
         <Text numberOfLines={1} className="shrink text-xs text-foreground-muted">
-          · {positionLine(props.card, run)}
+          · {positionLine(props.card, run, messages)}
         </Text>
         <StepSegments run={run} />
       </View>
@@ -125,7 +137,7 @@ function PlaybookFaceRows(props: {
         {run.title}
         <Text className="text-sm font-sans text-foreground-secondary">
           {" "}
-          · {presentPlaybookStages(run).currentTitle}
+          · {presentPlaybookStages(run, messages).currentTitle}
         </Text>
       </Text>
     </>
@@ -136,9 +148,15 @@ export function PlaybookCardFace(props: { readonly card: PlaybookCardState }) {
   return <PlaybookFaceRows card={props.card} run={props.card.active} />;
 }
 
-export const playbookCardLabel = (card: PlaybookCardState) => {
-  const display = presentPlaybookStages(card.active);
-  return `Playbook ${card.active.title}. ${positionLine(card, card.active)}. ${display.currentTitle}`;
+export const playbookCardLabel = (card: PlaybookCardState, resolve: MessageResolver = m) => {
+  const display = presentPlaybookStages(card.active, resolve);
+  return resolve(
+    msg("Playbook {title}. {position}. {currentTitle}", {
+      title: card.active.title,
+      position: positionLine(card, card.active, resolve),
+      currentTitle: display.currentTitle,
+    }),
+  );
 };
 
 /** The expanded Playbook card: alone in the row, its steps under the folded face. */
@@ -147,15 +165,17 @@ export function PlaybookSteps(props: {
   readonly onFold: () => void;
 }) {
   const { card } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const { runs, shown: run, view } = card;
-  const display = presentPlaybookStages(run);
+  const display = presentPlaybookStages(run, messages);
   return (
-    <View className="px-4 pb-3" accessibilityLabel="Playbook progress">
+    <View className="px-4 pb-3" accessibilityLabel={gt("Playbook progress")}>
       <View className={`${J5_CARD_CHROME} px-4 pb-2.5 pt-[5.25px]`}>
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: true }}
-          accessibilityLabel={`Fold playbook ${run.title}`}
+          accessibilityLabel={gt("Fold playbook {title}", { title: run.title })}
           onPress={props.onFold}
           className="min-h-[35px] justify-center active:opacity-70"
         >
@@ -164,14 +184,14 @@ export function PlaybookSteps(props: {
         <ScrollView
           className="mt-2 max-h-48 border-t border-border-subtle pt-1.5"
           nestedScrollEnabled
-          accessibilityLabel="Playbook stages"
+          accessibilityLabel={gt("Playbook stages")}
         >
           {runs.length > 1 && (
             <ScrollView
               horizontal
               className="my-2"
               contentContainerClassName="gap-2"
-              accessibilityLabel="Playbook runs"
+              accessibilityLabel={gt("Playbook runs")}
             >
               {runs.map((entry, index) => (
                 <Chip
@@ -192,7 +212,7 @@ export function PlaybookSteps(props: {
           )}
           {card.outOfDate && (
             <Text accessibilityRole="alert" className="my-2 text-xs text-foreground-muted">
-              Progress could not refresh. Showing the last received state.
+              <T>Progress could not refresh. Showing the last received state.</T>
             </Text>
           )}
           {run.issue && (

@@ -8,6 +8,7 @@ import {
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { isPersonName } from "@t3tools/contracts/j5";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { Modal, ScrollView, View } from "react-native";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
@@ -51,8 +52,10 @@ function NameQuestion({
   readonly environmentId: EnvironmentId;
   readonly kind: "claim" | "first-owner";
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const presentation = useAtomValue(environmentPresentations.presentationsAtom).get(environmentId);
-  const serverName = presentation?.entry.target.label ?? "this server";
+  const serverName = presentation?.entry.target.label ?? null;
   const claimable = useEnvironmentQuery(
     kind === "claim" ? identityCommands.claimablePeople({ environmentId, input: {} }) : null,
   );
@@ -73,7 +76,7 @@ function NameQuestion({
   const save = async () => {
     const typed = name.trim();
     if (naming && !isPersonName(typed)) {
-      setError(NAME_NOT_USABLE);
+      setError(messages(NAME_NOT_USABLE));
       return;
     }
     setBusy(true);
@@ -93,10 +96,12 @@ function NameQuestion({
       const cause = squashAtomCommandFailure(result);
       setError(
         nameIsInUse(cause)
-          ? `Someone on ${serverName} already has that name.`
+          ? serverName === null
+            ? gt("Someone on this server already has that name.")
+            : gt("Someone on {serverName} already has that name.", { serverName })
           : cause instanceof Error && cause.message.trim() !== ""
             ? cause.message
-            : "The server did not say why.",
+            : gt("The server did not say why."),
       );
       return;
     }
@@ -111,12 +116,19 @@ function NameQuestion({
 
   const confirmRemove = () =>
     Dialog.alert(
-      "Remove from this device?",
-      `Forget ${serverName} and its cached threads on this device. Your other servers stay as they are.`,
+      gt("Remove from this device?"),
+      serverName === null
+        ? gt(
+            "Forget this server and its cached threads on this device. Your other servers stay as they are.",
+          )
+        : gt(
+            "Forget {serverName} and its cached threads on this device. Your other servers stay as they are.",
+            { serverName },
+          ),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: gt("Cancel"), style: "cancel" },
         {
-          text: "Remove",
+          text: gt("Remove", { $context: "verb, button that removes the server from this device" }),
           style: "destructive",
           onPress: () => void removeServer(environmentId),
         },
@@ -125,8 +137,8 @@ function NameQuestion({
 
   const nameInput = (
     <TextInput
-      accessibilityLabel="Your name"
-      placeholder="Your name"
+      accessibilityLabel={gt("Your name")}
+      placeholder={gt("Your name")}
       autoFocus={kind === "first-owner" || people.length === 0}
       autoCapitalize="words"
       autoCorrect={false}
@@ -171,15 +183,21 @@ function NameQuestion({
                         textRole="title"
                         className="font-t3-bold text-foreground"
                       >
-                        What should we call you?
+                        <T>What should we call you?</T>
                       </Text>
                       <Text textRole="body" className="text-foreground-muted">
-                        on {serverName}
+                        {serverName === null ? (
+                          <T>on this server</T>
+                        ) : (
+                          <T>
+                            on <Var>{serverName}</Var>
+                          </T>
+                        )}
                       </Text>
                     </View>
                     {kind === "claim" ? (
                       <Text textRole="footnote" className="text-foreground-muted">
-                        This device is paired but the server does not know who it belongs to.
+                        <T>This device is paired but the server does not know who it belongs to.</T>
                       </Text>
                     ) : null}
                   </View>
@@ -191,7 +209,7 @@ function NameQuestion({
                           <ListChoiceRow
                             key={person.personId}
                             label={person.name}
-                            description={level === null ? undefined : levelLabel(level)}
+                            description={level === null ? undefined : levelLabel(level, messages)}
                             selected={choice === person.personId}
                             separated={index > 0}
                             disabled={busy}
@@ -203,7 +221,7 @@ function NameQuestion({
                         );
                       })}
                       <ListChoiceRow
-                        label="Someone new"
+                        label={gt("Someone new")}
                         selected={choice === SOMEONE_NEW}
                         separated
                         disabled={busy}
@@ -217,7 +235,9 @@ function NameQuestion({
                   {naming ? nameInput : null}
                   {claimable.error === null || busy ? null : (
                     <Text className="text-sm text-foreground-muted">
-                      The people on this server could not be listed: {claimable.error}
+                      <T>
+                        The people on this server could not be listed: <Var>{claimable.error}</Var>
+                      </T>
                     </Text>
                   )}
                   {error === null ? null : (
@@ -226,7 +246,7 @@ function NameQuestion({
                     </Text>
                   )}
                   <Button
-                    label={busy ? "Saving…" : "Continue"}
+                    label={busy ? gt("Saving…") : gt("Continue")}
                     tone="primary"
                     fullWidth
                     loading={busy}
@@ -238,16 +258,25 @@ function NameQuestion({
                 already holds the server, so only naming or removing it ends their question (AC6). */}
                   {kind === "claim" ? (
                     <Button
-                      label="Not now"
+                      label={gt("Not now")}
                       tone="secondary"
                       fullWidth
                       disabled={busy}
-                      accessibilityHint={`Asks again the next time the app opens. Until then, ${serverName} shows nothing.`}
+                      accessibilityHint={
+                        serverName === null
+                          ? gt(
+                              "Asks again the next time the app opens. Until then, this server shows nothing.",
+                            )
+                          : gt(
+                              "Asks again the next time the app opens. Until then, {serverName} shows nothing.",
+                              { serverName },
+                            )
+                      }
                       onPress={putOff}
                     />
                   ) : null}
                   <Button
-                    label="Remove this server"
+                    label={gt("Remove this server")}
                     tone="text"
                     fullWidth
                     disabled={busy}
