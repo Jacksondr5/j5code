@@ -42,6 +42,7 @@ import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { identityManage, identityQuery, refreshIdentity } from "./identityManage";
 import { levelLabel, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
+import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
 import { refreshSharing, refusalMessage } from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "./signIn.logic";
@@ -121,19 +122,20 @@ async function machineAllows(issuer: string, notAllowed: string): Promise<boolea
   return allowed;
 }
 
+/** On the web, a tab for another server's sign-in, taken while the click counts, so no browser blocks it. */
+function reserveTab(servesPage: boolean): Window | null | "blocked" {
+  if (inDesktopApp() || servesPage) return null;
+  const tab = window.open("", "_blank");
+  if (tab === null) return "blocked";
+  tab.opener = null;
+  return tab;
+}
+
 /**
  * Sends the person to sign in at a J5 Connect. In the desktop app it is the system browser, and
  * the People page updates itself when the server hears back. On the web it is this tab when the
  * server serves this page, and a new one for another server, whose own page the sign-in ends on.
  */
-/** On the web, a tab for another server's sign-in, taken while the click counts, so no browser blocks it. */
-function reserveTab(servesPage: boolean): Window | null {
-  if (inDesktopApp() || servesPage) return null;
-  const tab = window.open("", "_blank");
-  if (tab !== null) tab.opener = null;
-  return tab;
-}
-
 async function openSignIn(url: string, words: { readonly failed: string }, tab: Window | null) {
   if (!inDesktopApp()) {
     if (tab !== null) tab.location.href = url;
@@ -239,7 +241,11 @@ function RequestDecision({
       >
         <T context="verb, refuses a request to be let in">Decline</T>
       </Button>
-      <Button size="xs" disabled={!canDecide || busy || name === ""} onClick={() => void letIn()}>
+      <Button
+        size="xs"
+        disabled={!canDecide || busy || !isPersonNameHere(name)}
+        onClick={() => void letIn()}
+      >
         <T context="verb, lets a waiting person in">Let in</T>
       </Button>
     </span>
@@ -301,6 +307,9 @@ function RequestDecision({
         <span className="flex-1" />
         {warns ? null : buttons}
       </div>
+      {typedName !== null && name !== "" && !isPersonNameHere(name) ? (
+        <p className="text-xs text-destructive">{m(NAME_NOT_USABLE)}</p>
+      ) : null}
       {/* The writing warning comes under the controls, before the button that lets them in. */}
       {warns ? (
         <>
@@ -719,6 +728,14 @@ function AddSignIn({
     if (returnAddress === null) return;
     const notAllowed = gt("Your organization doesn't allow signing in through {host}.", { host });
     const tab = reserveTab(servesPage);
+    // A blocked tab must not turn into leaving this page.
+    if (tab === "blocked") {
+      toastManager.add({
+        type: "error",
+        title: gt("Your browser blocked the sign-in tab. Allow pop-ups here and try again."),
+      });
+      return;
+    }
     if (!(await machineAllows(issuer, notAllowed))) return;
     setBusy(true);
     const result = await start({ environmentId, input: { returnAddress } });
@@ -863,6 +880,14 @@ function JoinRow({
     const named = locked?.host ?? typed;
     const notAllowed = gt("Your organization doesn't allow joining {address}.", { address: named });
     const tab = reserveTab(servesPage);
+    // A blocked tab must not turn into leaving this page.
+    if (tab === "blocked") {
+      toastManager.add({
+        type: "error",
+        title: gt("Your browser blocked the sign-in tab. Allow pop-ups here and try again."),
+      });
+      return;
+    }
     if (!(await machineAllows(issuer, notAllowed))) return;
     setBusy(true);
     setFailure(null);

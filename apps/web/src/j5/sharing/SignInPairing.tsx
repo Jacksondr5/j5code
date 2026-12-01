@@ -470,7 +470,7 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
           title={told.title}
           description={
             result.joined === "refused"
-              ? gt("Settings › People, where you started, says why. You can close this tab.")
+              ? gt("Go back to Settings › People to see why. You can close this tab.")
               : gt("You can close this tab.")
           }
         />
