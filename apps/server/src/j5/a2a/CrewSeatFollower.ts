@@ -93,7 +93,7 @@ const make = Effect.gen(function* () {
   const notifier = yield* CrewSeatFinishNotifier;
   const changes = yield* ReadChanges;
   const retry = yield* CrewSeatFollowRetrySchedule;
-  const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
+  const links = yield* PeerLinks.PeerLinks;
 
   /** Who the call is made for: the Captain's thread, at its own modes. */
   const captainOf = Effect.fn("j5.a2a.crewSeatFollower.captainOf")(function* (
@@ -121,8 +121,8 @@ const make = Effect.gen(function* () {
   /** A link removed here refuses as any bad request does, so the link itself says it is final. */
   const linkEnded = (member: HostedMember) => (error: CrewSeatPeerError) =>
     Effect.gen(function* () {
-      if (error.code !== "invalid_request" || Option.isNone(links)) return yield* error;
-      const link = yield* links.value
+      if (error.code !== "invalid_request") return yield* error;
+      const link = yield* links
         .get(member.host.environmentId)
         .pipe(Effect.mapError(local("Reading the link")));
       return yield* Option.isSome(link)
