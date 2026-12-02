@@ -597,6 +597,10 @@
   "49957aa6107a9aab": "其中有打开的会话或终端",
   "e2df0180d686562e": "无法检查",
   "7ab45dd708821316": "无法移除",
+  "2382e9cb7aad7daf": "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "5b82e85895bf4093": "这是估计结果；归档时会逐一复查。分支和 PR 会保留。",
+  "947bea7f77f69c13": "Branches and pull requests remain.",
+  "c8833f5c7df518b9": "未为这些席位创建工作树。分支和 PR 会保留。",
   "f19dd4d766f72856": "归档 {threadTitle}？",
   "baa764fa108503cd": "归档",
   "2ad3677253c45a4a": "仍要归档",
@@ -12497,8 +12501,6 @@
   "184977127c9830e6": "不紧急",
   "c37aa4af35c2f66d": "归档时仍无未提交更改且已合并的工作树将被移除：",
   "5f895ed5d4436d3e": "保留的工作树：",
-  "c8833f5c7df518b9": "未为这些席位创建工作树。分支和 PR 会保留。",
-  "5b82e85895bf4093": "这是估计结果；归档时会逐一复查。分支和 PR 会保留。",
   "16b718f87d07fbf6": "来自",
   "273606502b80df6c": "发给",
   "9614559c8982736e": "无法检查持续时间",
@@ -13234,6 +13236,7 @@
       "v": "v"
     }
   ],
+  "769202f0beabcfd6": "Gone from a machine that's no longer linked",
   "bf58fe23f898620e": [
     "已不在 ",
     {

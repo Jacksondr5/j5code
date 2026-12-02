@@ -597,6 +597,10 @@
   "49957aa6107a9aab": "a session or terminal is open in it",
   "e2df0180d686562e": "couldn't be checked",
   "7ab45dd708821316": "couldn't be removed",
+  "2382e9cb7aad7daf": "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "5b82e85895bf4093": "This is an estimate; each is checked again when you archive. Branches and pull requests remain.",
+  "947bea7f77f69c13": "Branches and pull requests remain.",
+  "c8833f5c7df518b9": "No worktrees were created for these seats. Branches and pull requests remain.",
   "f19dd4d766f72856": "Archive {threadTitle}?",
   "baa764fa108503cd": "Archive",
   "2ad3677253c45a4a": "Archive anyway",
@@ -12482,8 +12486,6 @@
   "184977127c9830e6": "No urgency",
   "c37aa4af35c2f66d": "Worktrees removed, if still clean and merged at archive time:",
   "5f895ed5d4436d3e": "Worktrees kept:",
-  "c8833f5c7df518b9": "No worktrees were created for these seats. Branches and pull requests remain.",
-  "5b82e85895bf4093": "This is an estimate; each is checked again when you archive. Branches and pull requests remain.",
   "16b718f87d07fbf6": "From",
   "273606502b80df6c": "To",
   "9614559c8982736e": "couldn't check age",
@@ -13220,6 +13222,7 @@
       "v": "v"
     }
   ],
+  "769202f0beabcfd6": "Gone from a machine that's no longer linked",
   "bf58fe23f898620e": [
     "Gone from ",
     {
