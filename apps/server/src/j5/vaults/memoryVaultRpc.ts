@@ -113,7 +113,8 @@ export const makeMemoryVaultRpcHandlers = Effect.fn("makeMemoryVaultRpcHandlers"
         Effect.catch(mapVaultError),
       ),
     [METHODS.setSetupState]: (input: MemoryVaultSetSetupStateRequest) =>
-      vaults.setSetupState(input).pipe(
+      actorPersonId.pipe(
+        Effect.flatMap((personId) => vaults.setSetupState(input, personId)),
         Effect.map((vault) => ({ vault })),
         Effect.catch(mapVaultError),
       ),

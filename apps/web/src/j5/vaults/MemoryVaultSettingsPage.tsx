@@ -1,9 +1,10 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type {
   MemoryVaultBindingMode,
   MemoryVaultGrantReachPreview,
@@ -11,6 +12,7 @@ import type {
   MemoryVaultRecord,
 } from "@t3tools/contracts/j5";
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
 import { FolderOpenIcon, PlusIcon, RefreshCwIcon, UnlinkIcon } from "lucide-react";
 import { T, useGT, Var } from "gt-react";
 import { useState } from "react";
@@ -39,6 +41,7 @@ import {
 } from "../../components/ui/select";
 import { toastManager } from "../../components/ui/toast";
 import { isElectron } from "../../env";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { m } from "../../i18n/messages";
 import { readLocalApi } from "../../localApi";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
@@ -100,6 +103,7 @@ function EnvironmentMemoryVaultSettings(props: {
   readonly onSelectEnv: (id: EnvironmentId) => void;
 }) {
   const gt = useGT();
+  const navigate = useNavigate();
   const access = useConnectionAccess(props.environmentId);
   const [createOpen, setCreateOpen] = useState(false);
   const [detachTarget, setDetachTarget] = useState<MemoryVaultRecord | null>(null);
@@ -227,6 +231,24 @@ function EnvironmentMemoryVaultSettings(props: {
     void api.shell.openExternal(`file://${encodeURI(rootPath)}`);
   };
 
+  const handleResumeSetup = (setupThreadId: ThreadId) => {
+    const threadRef = scopeThreadRef(props.environmentId, setupThreadId);
+    const store = useComposerDraftStore.getState();
+    const draft = store.getDraftSessionByRef(threadRef);
+    const draftId = store.getDraftIdByRef(threadRef);
+    if (draft && draft.promotedTo == null && draftId !== null) {
+      void navigate({
+        to: "/draft/$draftId",
+        params: { draftId },
+      });
+    } else {
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId: props.environmentId, threadId: setupThreadId },
+      });
+    }
+  };
+
   return (
     <>
       <SettingsSection title={gt("Memory Vaults")} id="memory-vaults">
@@ -242,7 +264,7 @@ function EnvironmentMemoryVaultSettings(props: {
               }}
             >
               <SelectTrigger>
-                <SelectValue />
+                <SelectValue>{props.environmentLabel}</SelectValue>
               </SelectTrigger>
               <SelectPopup>
                 {props.ownedEnvs.map((env) => (
@@ -365,7 +387,9 @@ function EnvironmentMemoryVaultSettings(props: {
                     }}
                   >
                     <SelectTrigger>
-                      <SelectValue />
+                      <SelectValue>
+                        {vault.preset === "para" ? gt("PARA (fh-memory)") : gt("Generic Markdown")}
+                      </SelectValue>
                     </SelectTrigger>
                     <SelectPopup>
                       <SelectItem value="para">
@@ -403,6 +427,14 @@ function EnvironmentMemoryVaultSettings(props: {
 
                 {vault.setupThreadId ? (
                   <div className="flex items-center gap-1">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      onClick={() => handleResumeSetup(vault.setupThreadId!)}
+                    >
+                      <T>Resume</T>
+                    </Button>
                     <Button
                       type="button"
                       size="xs"

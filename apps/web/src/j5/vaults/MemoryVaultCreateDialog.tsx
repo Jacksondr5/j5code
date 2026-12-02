@@ -75,10 +75,19 @@ export function MemoryVaultCreateDialog(props: {
   const handleNewThread = useNewThreadHandler();
   const createVault = useAtomCommand(j5Environment.createMemoryVault, { reportFailure: false });
   const attachVault = useAtomCommand(j5Environment.attachMemoryVault, { reportFailure: false });
+  const setSetupState = useAtomCommand(j5Environment.setMemoryVaultSetupState, {
+    reportFailure: false,
+  });
 
   const slugPreview = suggestMemoryVaultSlug(name.trim()) ?? "my-vault";
   const wantsInterview =
     door === "para" || door === "blank" ? startInterview : importMode === "convert_to_para";
+  const selectedProjectTitle =
+    projects.find((project) => project.id === selectedProjectId)?.title ?? projects[0]?.title;
+  const importPresetLabel =
+    importPreset === "para"
+      ? gt("PARA (fh-memory rules and intent search)")
+      : gt("Generic Markdown (universal links and search)");
 
   const resetForm = () => {
     setName("");
@@ -116,29 +125,7 @@ export function MemoryVaultCreateDialog(props: {
     setErrorText(null);
 
     try {
-      let setupThreadId: ReturnType<typeof handleNewThread> extends Promise<infer R>
-        ? R extends { threadId: infer T }
-          ? T | undefined
-          : undefined
-        : undefined;
-
-      if (wantsInterview) {
-        const projectRef = await resolveSetupProjectRef();
-        if (projectRef !== null) {
-          const prompt =
-            door === "import" && importMode === "convert_to_para"
-              ? gt(
-                  'Read BOOTSTRAP.md in the imported Memory Vault "{name}" using j5_vault_list and j5_vault_read, inventory the existing notes, and interview me one question per turn to reorganize it into PARA (fh-memory structure) safely.',
-                  { name: trimmedName },
-                )
-              : gt(
-                  'Read BOOTSTRAP.md and AGENTS.md in the new Memory Vault "{name}" using j5_vault_list and j5_vault_read, then interview me one question per turn to set it up for my needs.',
-                  { name: trimmedName },
-                );
-          const opened = await handleNewThread(projectRef, { prompt });
-          if (opened) setupThreadId = opened.threadId;
-        }
-      }
+      let createdVaultId: string;
 
       if (door === "import") {
         const result = await attachVault({
@@ -149,7 +136,6 @@ export function MemoryVaultCreateDialog(props: {
             rootPath: rootPath.trim(),
             preset: importMode === "convert_to_para" ? "para" : importPreset,
             mode: importMode,
-            ...(setupThreadId !== undefined ? { setupThreadId } : {}),
           },
         });
         if (result._tag === "Failure") {
@@ -160,6 +146,7 @@ export function MemoryVaultCreateDialog(props: {
           setSubmitting(false);
           return;
         }
+        createdVaultId = result.value.vault.vaultId;
         toastManager.add({
           type: "success",
           title:
@@ -175,7 +162,6 @@ export function MemoryVaultCreateDialog(props: {
             ...(description.trim() ? { description: description.trim() } : {}),
             starter: door,
             ...(rootPath.trim() ? { rootPath: rootPath.trim() } : {}),
-            ...(setupThreadId !== undefined ? { setupThreadId } : {}),
           },
         });
         if (result._tag === "Failure") {
@@ -186,6 +172,7 @@ export function MemoryVaultCreateDialog(props: {
           setSubmitting(false);
           return;
         }
+        createdVaultId = result.value.vault.vaultId;
         toastManager.add({
           type: "success",
           title: gt("Created Memory Vault {name}", { name: trimmedName }),
@@ -194,6 +181,33 @@ export function MemoryVaultCreateDialog(props: {
 
       resetForm();
       props.onOpenChange(false);
+
+      if (wantsInterview) {
+        const projectRef = await resolveSetupProjectRef();
+        if (projectRef !== null) {
+          const prompt =
+            door === "import" && importMode === "convert_to_para"
+              ? gt(
+                  'Read BOOTSTRAP.md in the imported Memory Vault "{name}" using j5_vault_list and j5_vault_read, inventory the existing notes, and interview me one question per turn to reorganize it into PARA (fh-memory structure) safely.',
+                  { name: trimmedName },
+                )
+              : gt(
+                  'Read BOOTSTRAP.md and AGENTS.md in the new Memory Vault "{name}" using j5_vault_list and j5_vault_read, then interview me one question per turn to set it up for my needs.',
+                  { name: trimmedName },
+                );
+          const opened = await handleNewThread(projectRef, { prompt });
+          if (opened) {
+            await setSetupState({
+              environmentId: props.environmentId,
+              input: {
+                vaultId: createdVaultId,
+                action: "assign",
+                setupThreadId: opened.threadId,
+              },
+            });
+          }
+        }
+      }
     } catch (error) {
       setErrorText(thrownErrorMessage(error, m) ?? gt("Memory Vault operation failed."));
       setSubmitting(false);
@@ -358,7 +372,7 @@ export function MemoryVaultCreateDialog(props: {
                         }}
                       >
                         <SelectTrigger>
-                          <SelectValue />
+                          <SelectValue>{importPresetLabel}</SelectValue>
                         </SelectTrigger>
                         <SelectPopup>
                           <SelectItem value="para">
@@ -406,7 +420,7 @@ export function MemoryVaultCreateDialog(props: {
                     }
                   >
                     <SelectTrigger>
-                      <SelectValue />
+                      <SelectValue>{selectedProjectTitle ?? gt("Select project")}</SelectValue>
                     </SelectTrigger>
                     <SelectPopup>
                       {projects.map((project) => (

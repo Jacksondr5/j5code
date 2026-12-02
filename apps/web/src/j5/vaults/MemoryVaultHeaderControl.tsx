@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { isOwnerAccess } from "@t3tools/client-runtime/j5/sharing";
 import {
@@ -27,6 +28,7 @@ import { Toggle } from "../../components/ui/toggle";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { toastManager } from "../../components/ui/toast";
 import { m } from "../../i18n/messages";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -127,10 +129,16 @@ export function MemoryVaultHeaderControl(props: {
       ? environments.find((entry) => entry.environmentId === props.environmentId)?.label
       : undefined;
 
-  // Draft threads show inherited Project/Server defaults read-only until first send (AC33).
+  // Draft threads show inherited Project/Server defaults plus any setup-thread binding before Turn 1 (AC33).
   const draftEntries: ReadonlyArray<MemoryVaultEffectiveEntry> =
     !props.isServerThread && ownerListQuery.data
       ? ownerListQuery.data.vaults.map((vault) => {
+          const threadBinding = ownerListQuery.data!.bindings.find(
+            (b) =>
+              b.vaultId === vault.vaultId &&
+              b.scopeKind === "thread" &&
+              b.scopeId === props.threadId,
+          );
           const projectBinding =
             props.projectId !== null
               ? ownerListQuery.data!.bindings.find(
@@ -144,7 +152,10 @@ export function MemoryVaultHeaderControl(props: {
             (b) => b.vaultId === vault.vaultId && b.scopeKind === "server",
           );
           const effectiveAccess =
-            projectBinding?.accessMode ?? serverBinding?.accessMode ?? ("off" as const);
+            threadBinding?.accessMode ??
+            projectBinding?.accessMode ??
+            serverBinding?.accessMode ??
+            ("off" as const);
           return {
             vaultId: vault.vaultId,
             slug: vault.slug,
@@ -154,12 +165,14 @@ export function MemoryVaultHeaderControl(props: {
             effectiveAccess,
             rawAccess: effectiveAccess,
             clampedBySandbox: false,
-            explicitThreadMode: null,
-            provenance: projectBinding
-              ? { kind: "inherited_from_project" as const, projectId: props.projectId! }
-              : serverBinding
-                ? { kind: "inherited_from_server" as const }
-                : { kind: "default_off" as const },
+            explicitThreadMode: threadBinding?.accessMode ?? null,
+            provenance: threadBinding
+              ? { kind: "thread_override" as const }
+              : projectBinding
+                ? { kind: "inherited_from_project" as const, projectId: props.projectId! }
+                : serverBinding
+                  ? { kind: "inherited_from_server" as const }
+                  : { kind: "default_off" as const },
             missingOnDisk: vault.missingOnDisk,
             setupInProgress: vault.setupThreadId !== null,
             setupThreadId: vault.setupThreadId,
@@ -534,13 +547,27 @@ export function MemoryVaultHeaderControl(props: {
                               variant="outline"
                               onClick={() => {
                                 setOpen(false);
-                                void navigate({
-                                  to: "/$environmentId/$threadId",
-                                  params: {
-                                    environmentId: props.environmentId,
-                                    threadId: entry.setupThreadId!,
-                                  },
-                                });
+                                const threadRef = scopeThreadRef(
+                                  props.environmentId,
+                                  entry.setupThreadId!,
+                                );
+                                const store = useComposerDraftStore.getState();
+                                const draft = store.getDraftSessionByRef(threadRef);
+                                const draftId = store.getDraftIdByRef(threadRef);
+                                if (draft && draft.promotedTo == null && draftId !== null) {
+                                  void navigate({
+                                    to: "/draft/$draftId",
+                                    params: { draftId },
+                                  });
+                                } else {
+                                  void navigate({
+                                    to: "/$environmentId/$threadId",
+                                    params: {
+                                      environmentId: props.environmentId,
+                                      threadId: entry.setupThreadId!,
+                                    },
+                                  });
+                                }
                               }}
                             >
                               <T>Resume</T>

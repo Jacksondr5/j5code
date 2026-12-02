@@ -232,6 +232,25 @@ describe("MemoryVaultService", () => {
         assert.isNull(dismissed.setupThreadId);
         assert.isTrue(NodeFS.existsSync(NodePath.join(vaultOneDir, "BOOTSTRAP.md")));
 
+        // Assigning a new setup thread binds read_write on that thread and restores setupThreadId.
+        const assignedThread = ThreadId.make("thread:setup-reassigned");
+        const assigned = yield* vaults.setSetupState(
+          { vaultId: v1.vaultId, action: "assign", setupThreadId: assignedThread },
+          "human:owner",
+        );
+        assert.equal(assigned.setupThreadId, assignedThread);
+        const allAfterAssign = yield* vaults.listAll();
+        assert.isTrue(
+          allAfterAssign.bindings.some(
+            (b) =>
+              b.vaultId === v1.vaultId &&
+              b.scopeKind === "thread" &&
+              b.scopeId === assignedThread &&
+              b.accessMode === "read_write",
+          ),
+        );
+        yield* vaults.setSetupState({ vaultId: v1.vaultId, action: "finish" });
+
         // Enable vault on Project A (read_write), Project B stays off.
         yield* vaults.setBinding(
           { vaultId: v1.vaultId, scopeKind: "project", scopeId: "project:a", mode: "read_write" },

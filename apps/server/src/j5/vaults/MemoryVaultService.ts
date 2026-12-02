@@ -184,6 +184,7 @@ export interface MemoryVaultServiceShape {
   ) => Effect.Effect<MemoryVaultDoctorReport, MemoryVaultServiceError>;
   readonly setSetupState: (
     input: MemoryVaultSetSetupStateRequest,
+    actorPersonId?: string,
   ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
 
   // MCP tool operations (enforce `min(liveBinding, effectiveSandboxPolicy)` on every call)
@@ -1111,7 +1112,7 @@ const make = Effect.gen(function* () {
 
   const setSetupState: MemoryVaultServiceShape["setSetupState"] = Effect.fn(
     "j5.vaults.setSetupState",
-  )(function* (input) {
+  )(function* (input, actorPersonId = "owner") {
     const rows = yield* sql<VaultRow>`
       SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
     `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not read vault.", cause)));
@@ -1133,6 +1134,23 @@ const make = Effect.gen(function* () {
     `.pipe(
       Effect.mapError((cause) => serviceError("storage", "Could not update setup state.", cause)),
     );
+    if (nextSetupThreadId !== null) {
+      yield* sql`
+        INSERT INTO j5_memory_vault_binding (
+          vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
+        ) VALUES (
+          ${input.vaultId}, 'thread', ${nextSetupThreadId}, 'read_write', ${actorPersonId}, ${now}
+        )
+        ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
+          access_mode = excluded.access_mode,
+          updated_by_person_id = excluded.updated_by_person_id,
+          updated_at = excluded.updated_at
+      `.pipe(
+        Effect.mapError((cause) =>
+          serviceError("storage", "Could not bind setup thread to Memory Vault.", cause),
+        ),
+      );
+    }
     yield* bumpRevision;
     const updatedRows = yield* sql<VaultRow>`
       SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
