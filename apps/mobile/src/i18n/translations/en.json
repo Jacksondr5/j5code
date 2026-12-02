@@ -5537,6 +5537,7 @@
   "349737b91bca4588": "Model",
   "692ab6310c81b85f": "Choose a model",
   "cdc2ae89074b0127": "Reasoning",
+  "75d3cfd25ba72378": "Model {number} reasoning",
   "bd7c2e6ec08d7112": "Default",
   "d37744ac6dbb5d87": "Model availability and access level support are checked for each launch.",
   "7703d0d4b0cf358c": "Add model",
@@ -5553,6 +5554,7 @@
   "6ee2f0b49272fb3a": "Enter a folder path to browse.",
   "ed0f68363d6a650e": "Folder path",
   "7a74461ddd09dff0": "Choose folder",
+  "e98f8ae730623936": "Parent folder",
   "17ea57764318fa3f": "Folders on this environment. Open a folder to browse into it, then choose it.",
   "4e431062e06d7437": [
     "Folders on ",
@@ -5575,6 +5577,7 @@
   "2fcf1c8f3bd498eb": "Persona {persona}, {route}",
   "e38f4ce6da203f0b": "Persona {persona}, {route}. {switchNote}",
   "dac26ff71a718522": "Replace existing personas?",
+  "a3cc8879daa3e6e1": "Replace {name} ({personaId})",
   "4c45d165da760ee3": "Import without replacing",
   "5bb6343d18cd957c": "{count, plural, one {Replace {count} persona} other {Replace {count} personas}}",
   "65cc4233da9ed7d4": "{environment} kept its existing {name}",

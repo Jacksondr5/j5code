@@ -5530,6 +5530,7 @@
   "349737b91bca4588": "Modelo",
   "692ab6310c81b85f": "Elige un modelo",
   "cdc2ae89074b0127": "Razonamiento",
+  "75d3cfd25ba72378": "Model {number} reasoning",
   "bd7c2e6ec08d7112": "Predeterminado",
   "d37744ac6dbb5d87": "La disponibilidad del modelo y la compatibilidad con el nivel de acceso se comprueban en cada inicio.",
   "7703d0d4b0cf358c": "Añadir modelo",
@@ -5546,6 +5547,7 @@
   "6ee2f0b49272fb3a": "Introduce la ruta de una carpeta para explorarla.",
   "ed0f68363d6a650e": "Ruta de la carpeta",
   "7a74461ddd09dff0": "Elegir carpeta",
+  "e98f8ae730623936": "Parent folder",
   "17ea57764318fa3f": "Carpetas de este entorno. Abre una carpeta para explorar su contenido y luego elígela.",
   "4e431062e06d7437": [
     "Carpetas de ",
@@ -5568,6 +5570,7 @@
   "2fcf1c8f3bd498eb": "Perfil de agente {persona}, {route}",
   "e38f4ce6da203f0b": "Perfil de agente {persona}, {route}. {switchNote}",
   "dac26ff71a718522": "¿Reemplazar los Perfiles de agente existentes?",
+  "a3cc8879daa3e6e1": "Replace {name} ({personaId})",
   "4c45d165da760ee3": "Importar sin reemplazar",
   "5bb6343d18cd957c": "{count, plural, one {Reemplazar {count} Perfil de agente} many {Reemplazar {count} Perfiles de agente} other {Reemplazar {count} Perfiles de agente}}",
   "65cc4233da9ed7d4": "{environment} conservó el Perfil de agente {name} que ya tenía",

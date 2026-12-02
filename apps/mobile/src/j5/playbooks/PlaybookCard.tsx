@@ -2,6 +2,7 @@ import {
   type PlaybookStagesView,
   playbookRunSelection,
   playbookStagesView,
+  presentPlaybook,
   presentPlaybookStages,
   rememberPlaybookStagesView,
   selectedPlaybookRun,
@@ -204,7 +205,7 @@ export function PlaybookSteps(props: {
                   }
                   accessibilityLabel={gt("{title}, {status}, {time}", {
                     title: entry.title,
-                    status: entry.status,
+                    status: presentPlaybook(entry, messages).status,
                     time: new Date(entry.createdAt).toLocaleString(),
                   })}
                   selected={entry.runId === run.runId}
