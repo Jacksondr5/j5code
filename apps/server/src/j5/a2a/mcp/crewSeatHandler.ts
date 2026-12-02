@@ -99,6 +99,7 @@ export const launchRefusal = (
     readonly message: string;
     readonly detail?: string;
     readonly blockCode?: string | undefined;
+    readonly escalationId?: string | undefined;
   },
   escalationId?: string,
 ) => {
@@ -106,7 +107,7 @@ export const launchRefusal = (
     error._tag === "CrewLaunchSeatUnavailableError" && error.detail !== undefined
       ? error.detail
       : error.message;
-  const recorded = escalationId !== undefined && reason.includes(escalationId);
+  const recorded = escalationId !== undefined && error.escalationId === escalationId;
   return new CrewSeatRefusal({
     code: error._tag,
     message:

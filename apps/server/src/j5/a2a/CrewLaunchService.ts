@@ -366,6 +366,8 @@ export class CrewLaunchSeatUnavailableError extends Schema.TaggedError<CrewLaunc
     detail: Schema.String,
     /** Why a persona seat was refused, the same code its other launch paths give. */
     blockCode: Schema.optional(AgentPersonaBlockCode),
+    /** The block recorded for it, when one was. */
+    escalationId: Schema.optional(Schema.String),
     /** What to do instead, for a refusal that isn't about the persona. */
     nextStep: Schema.optional(Schema.String),
   },
@@ -383,6 +385,8 @@ class CrewLaunchModelNotEligibleError extends Schema.TaggedError<CrewLaunchModel
     detail: Schema.String,
     /** For a persona seat, the code its other launch paths give the same block. */
     blockCode: Schema.optional(AgentPersonaBlockCode),
+    /** The block recorded for it, when one was. */
+    escalationId: Schema.optional(Schema.String),
   },
 ) {
   override get message(): string {
@@ -739,6 +743,7 @@ export const layer = Layer.effect(
             agentId: agentId ?? "custom seat",
             detail: error.message,
             blockCode: error.code,
+            escalationId: error.escalationId,
           });
         if (agentId === null) {
           const selection = seat.modelSelection ?? origin.modelSelection;
@@ -923,12 +928,14 @@ export const layer = Layer.effect(
                     seatName: seat.name,
                     detail: error.message,
                     blockCode: error.code,
+                    escalationId: error.escalationId,
                   })
                 : new CrewLaunchSeatUnavailableError({
                     seatName: seat.name,
                     agentId,
                     detail: error.message,
                     blockCode: "code" in error ? error.code : undefined,
+                    escalationId: "escalationId" in error ? error.escalationId : undefined,
                   }),
           ),
         );

@@ -457,25 +457,35 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
                   covers: (selection) => covers(selection) !== undefined,
                 },
         };
-  // What a refusal waivable by one limit would let run, recorded so a grant allows only that.
-  const scopeOf = (
+  // What a refusal waivable by one limit would let run, recorded so a grant allows only that; none
+  // of it may run above the ceiling, which the refusal then names.
+  const liftOf = (
+    message: string,
     entries: ReadonlyArray<{
       readonly entryIndex: number;
       readonly instanceId: string;
       readonly model: string;
       readonly options: ReadonlyArray<ProviderOptionSelection>;
     }>,
-  ): AgentPersonaWaiverScope | undefined => {
-    if (definition === undefined || digest === undefined) return undefined;
+  ): { readonly message: string; readonly scope?: AgentPersonaWaiverScope } => {
+    if (definition === undefined || digest === undefined) return { message };
+    let overCeiling = false;
     const liftable = entries.flatMap((entry) => {
       const driver = providers.find(({ instanceId }) => instanceId === entry.instanceId)?.driver;
       if (driver === undefined) return [];
       const access = accessOn(agentPersonaPolicy(definition), driver);
-      return input.ceiling !== undefined && broaderThan(access.runtimeMode, input.ceiling)
-        ? []
-        : [{ ...entry, ...access }];
+      if (input.ceiling === undefined || !broaderThan(access.runtimeMode, input.ceiling))
+        return [{ ...entry, ...access }];
+      overCeiling = true;
+      return [];
     });
-    return liftable.length === 0 ? undefined : { definitionDigest: digest, entries: liftable };
+    if (liftable.length > 0)
+      return { message, scope: { definitionDigest: digest, entries: liftable } };
+    return {
+      message: overCeiling
+        ? `${message} It would also run above ${input.ceiling}, the most the link between the machines allows this call.`
+        : message,
+    };
   };
   const launchRefusal = (error: {
     readonly message: string;
@@ -490,12 +500,12 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
         }>
       | undefined;
   }) => {
-    const scope = error.waiverEntries === undefined ? undefined : scopeOf(error.waiverEntries);
     return new AgentPersonaPickError({
-      message: error.message,
       constraint: error.constraint ?? null,
       ...(error.code === undefined ? {} : { code: error.code }),
-      ...(scope === undefined ? {} : { scope }),
+      ...(error.waiverEntries === undefined
+        ? { message: error.message }
+        : liftOf(error.message, error.waiverEntries)),
     });
   };
   const pinned = input.pinned;
@@ -532,9 +542,16 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
     if (failures.length > 0) {
       const level = selection.options?.find(({ id }) => isAgentPersonaReasoningOptionId(id))?.value;
       const subject = `Persona ${input.personaId} on ${selection.instanceId} ${selection.model}${level === undefined ? "" : ` (${String(level)})`}`;
-      const scope =
+      const message = `${subject} is blocked: ${failures
+        .map(({ code, detail }) =>
+          code === "model-not-eligible"
+            ? "it is not checked in Models for custom members, so an agent cannot pick it there"
+            : detail,
+        )
+        .join("; ")}.`;
+      const lift =
         failures.length === 1
-          ? scopeOf([
+          ? liftOf(message, [
               {
                 entryIndex: assignment.resolvedEntryIndex ?? 0,
                 instanceId: selection.instanceId,
@@ -543,18 +560,11 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
                 options: selection.options ?? [],
               },
             ])
-          : undefined;
+          : { message };
       return yield* new AgentPersonaPickError({
         code: "models_exhausted",
         constraint: failures.length === 1 ? failures[0]!.code : null,
-        ...(scope === undefined ? {} : { scope }),
-        message: `${subject} is blocked: ${failures
-          .map(({ code, detail }) =>
-            code === "model-not-eligible"
-              ? "it is not checked in Models for custom members, so an agent cannot pick it there"
-              : detail,
-          )
-          .join("; ")}.`,
+        ...lift,
       });
     }
   }

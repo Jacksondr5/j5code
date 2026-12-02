@@ -1072,6 +1072,10 @@ it.effect("records a delegated persona's block here, and a grant here lets it la
     ).pipe(Effect.flip);
     assert.include(overLink.message, "No single exception lets it run");
     assert.include(
+      overLink.message,
+      "It would also run above approval-required, the most the link between the machines allows this call.",
+    );
+    assert.include(
       (yield* escalations
         .grantForElsewhere({ escalationId: "escalation-sent-3", grantedBy: "human:mac" })
         .pipe(Effect.flip)).message,

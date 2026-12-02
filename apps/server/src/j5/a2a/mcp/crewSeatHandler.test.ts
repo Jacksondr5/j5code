@@ -293,6 +293,7 @@ it("tells the Captain's server only why a seat here was refused, once", () => {
     agentId: "builder",
     detail: "[models_exhausted] Blocked. escalation_id: escalation-sent.",
     blockCode: "models_exhausted",
+    escalationId: "escalation-sent",
   });
   assert.equal(
     launchRefusal(recorded, "escalation-sent").message,
