@@ -58,19 +58,21 @@ const make = Effect.gen(function* () {
   const sweep = Effect.fn("j5.a2a.crewHostSeatLinkEnd.sweep")(function* () {
     const seats = yield* crews.listHostSeats();
     if (seats.length === 0) return null;
-    // Sessions first: a link that replaces another claims its session before the old one is
-    // revoked, so whichever claims are read next, one of them is among these.
-    const live = new Map(
-      (yield* sessions.listActive()).map((session) => [
-        session.sessionId as string,
-        DateTime.toUtc(session.expiresAt),
-      ]),
-    );
-    const claims = yield* sql<{ readonly session_id: string; readonly environment_id: string }>`
+    // Claims on both sides of the sessions: a link that replaces another is claimed before the old
+    // one is revoked, so the session that held it when they were read is in one of the two.
+    const readClaims = sql<{ readonly session_id: string; readonly environment_id: string }>`
       SELECT session_id, environment_id FROM j5_link_session
     `;
+    const before = yield* readClaims;
+    const now = yield* DateTime.now;
+    // An expired session can still have a socket open, and is not a live link.
+    const live = new Map(
+      (yield* sessions.listActive())
+        .map((session) => [session.sessionId as string, DateTime.toUtc(session.expiresAt)] as const)
+        .filter(([, expiresAt]) => DateTime.isGreaterThan(expiresAt, now)),
+    );
     const expiries = new Map<string, DateTime.Utc>();
-    for (const claim of claims) {
+    for (const claim of [...before, ...(yield* readClaims)]) {
       const expiresAt = live.get(claim.session_id);
       const held = expiries.get(claim.environment_id);
       if (
@@ -87,26 +89,20 @@ const make = Effect.gen(function* () {
         if (next === null || DateTime.isLessThan(expiresAt, next)) next = expiresAt;
         continue;
       }
-      // One its Crew archived already has nothing left to archive.
-      if (seat.retiredAt === null) {
-        const requestKey = `link-end:${seat.threadId}:${seat.createdAt}`;
-        const commandId = (operation: string) =>
-          lifecycleCommandId({ providerSessionId: LINK_END_SESSION, requestKey, operation });
-        const outcome = yield* archiveHostSeat(seat, {
-          requestKey,
-          archivedAt: DateTime.formatIso(yield* DateTime.now),
-          interruptCommandId: commandId("link-end-stop"),
-          archiveCommandId: commandId("link-end-archive"),
-          stopFirst: true,
-        }).pipe(Effect.provideContext(services), Effect.result);
-        if (outcome._tag === "Failure") {
-          // One seat's failure leaves the others to be archived; the sweep then runs again. One
-          // with no thread yet waits for its launch to land.
-          if (outcome.failure.code === "orchestration_error") failed = outcome.failure;
-          continue;
-        }
-      }
-      yield* crews.forgetHostSeat(seat.threadId);
+      const requestKey = `link-end:${seat.threadId}:${seat.createdAt}`;
+      const commandId = (operation: string) =>
+        lifecycleCommandId({ providerSessionId: LINK_END_SESSION, requestKey, operation });
+      const outcome = yield* archiveHostSeat(seat, {
+        requestKey,
+        archivedAt: DateTime.formatIso(yield* DateTime.now),
+        interruptCommandId: commandId("link-end-stop"),
+        archiveCommandId: commandId("link-end-archive"),
+        stopFirst: true,
+        forget: true,
+      }).pipe(Effect.provideContext(services), Effect.result);
+      // One seat's failure leaves the others to be archived; the sweep then runs again.
+      if (outcome._tag === "Failure" && outcome.failure.code === "orchestration_error")
+        failed = outcome.failure;
     }
     if (failed !== null) return yield* failed;
     return next;

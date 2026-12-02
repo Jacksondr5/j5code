@@ -516,11 +516,15 @@ const restore = Effect.fn("j5.a2a.crewSeat.restore")(function* (raw: unknown) {
   return yield* crews.serialize(
     seat.crewInstanceId,
     Effect.gen(function* () {
+      // Read again under the lock: a link that ended meanwhile took the seat with it.
+      yield* ownSeat(seat.captainEnvironmentId, seat.threadId, seat.crewInstanceId);
       const restored = yield* restoreSeat(seat, request.command_id);
       yield* crews.setHostSeatRetired(seat.threadId, null);
       yield* worktrees.withdrawCleanup(seat.threadId);
       return { restored } satisfies typeof CrewSeatRestoreResult.Type;
-    }).pipe(Effect.mapError(failedHere)),
+    }).pipe(
+      Effect.mapError((error) => (error._tag === "CrewSeatRefusal" ? error : failedHere(error))),
+    ),
   );
 });
 

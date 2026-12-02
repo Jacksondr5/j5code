@@ -21,12 +21,16 @@ import { participantIdForThread } from "./HomeRegistrar.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
 import { ReadChanges } from "./ReadChanges.ts";
 import { LedgerProjectId } from "./contracts.ts";
+import { agentThreadShell } from "../test-support/threadShell.ts";
 
 const runsOut = DateTime.makeUnsafe("2026-12-20T12:00:00.000Z");
 
 it.effect("archives a seat here once its Captain's server holds no live link, and only then", () =>
   Effect.gen(function* () {
     const live = new Set<string>();
+    const expired = new Set<string>();
+    const deleted = new Set<ThreadId>();
+    const onListActive = { run: (): Effect.Effect<void> => Effect.void };
     const archived: Array<ThreadId> = [];
     const stopped: Array<ThreadId> = [];
     const delegating = new Set<ThreadId>();
@@ -39,10 +43,17 @@ it.effect("archives a seat here once its Captain's server holds no live link, an
             cookieName: "test",
             legacyCookieName: undefined,
             listActive: () =>
-              Effect.sync(() =>
-                [...live].map(
-                  (sessionId) =>
-                    ({ sessionId: AuthSessionId.make(sessionId), expiresAt: runsOut }) as never,
+              onListActive.run().pipe(
+                Effect.andThen(
+                  Effect.sync(() =>
+                    [...live].map(
+                      (sessionId) =>
+                        ({
+                          sessionId: AuthSessionId.make(sessionId),
+                          expiresAt: expired.has(sessionId) ? DateTime.makeUnsafe(0) : runsOut,
+                        }) as never,
+                    ),
+                  ),
                 ),
               ),
           }),
@@ -55,6 +66,8 @@ it.effect("archives a seat here once its Captain's server holds no live link, an
                 return { sequence: 1 } as never;
               }),
             stopDelegatedTasks: () => Effect.void,
+            getThreadShell: (threadId) =>
+              Effect.succeed(deleted.has(threadId) ? null : agentThreadShell(threadId, "idle")),
           }),
           Layer.mock(A2AArchiveFacts)({
             readForThread: (threadId) =>
@@ -94,7 +107,7 @@ it.effect("archives a seat here once its Captain's server holds no live link, an
       assert.isNull(yield* sweep, "no seat here, nothing to watch");
 
       const seatOf = (server: string) => ThreadId.make(`thread:${server}`);
-      for (const server of ["work", "laptop"]) {
+      for (const server of ["work", "laptop", "gone"]) {
         yield* crews.recordHostSeat({
           threadId: seatOf(server),
           participantId: participantIdForThread(seatOf(server)),
@@ -130,23 +143,43 @@ it.effect("archives a seat here once its Captain's server holds no live link, an
       yield* sweep;
       assert.deepStrictEqual(archived, []);
 
+      // Replaced while the sweep reads: claimed and revoked between its claims and its sessions.
+      onListActive.run = () => {
+        live.delete("session:work-again");
+        live.add("session:work-newest");
+        return sql`
+          INSERT INTO j5_link_session (session_id, environment_id, claimed_at)
+          VALUES ('session:work-newest', 'work', '2026-11-30T12:00:00.000Z')
+        `.pipe(
+          Effect.andThen(sql`DELETE FROM j5_link_session WHERE session_id = 'session:work-again'`),
+          Effect.asVoid,
+          Effect.orDie,
+        );
+      };
+      yield* sweep;
+      onListActive.run = () => Effect.void;
+      assert.deepStrictEqual(archived, []);
       // Removed or run out: stopped first, and tried again while its delegated tasks still stop.
-      live.delete("session:work-again");
+      // A socket still open on an expired session does not keep it.
+      expired.add("session:work-newest");
       delegating.add(seatOf("work"));
       assert.equal((yield* Effect.flip(sweep)).message.includes("still stopping"), true);
       assert.deepStrictEqual([stopped, archived], [[seatOf("work")], []]);
       delegating.clear();
-      assert.deepStrictEqual(yield* sweep, runsOut, "the other server's link is still live");
+      assert.deepStrictEqual(yield* sweep, runsOut, "the other links are still live");
       assert.deepStrictEqual(archived, [seatOf("work")]);
       assert.isNull(yield* crews.readHostSeat(seatOf("work")), "nobody has a hold on it any more");
       assert.isNull((yield* crews.readHostSeat(seatOf("laptop")))!.retiredAt);
 
-      // One its Crew archived before the link ended: not archived again, and forgotten too.
+      // One its Crew archived before, and one whose thread was deleted here: only forgotten.
       yield* crews.setHostSeatRetired(seatOf("laptop"), "2026-12-01T12:00:00.000Z");
+      deleted.add(seatOf("gone"));
       live.delete("session:laptop");
+      live.delete("session:gone");
       assert.isNull(yield* sweep);
       assert.deepStrictEqual(archived, [seatOf("work")]);
       assert.isNull(yield* crews.readHostSeat(seatOf("laptop")));
+      assert.isNull(yield* crews.readHostSeat(seatOf("gone")));
 
       // Linked again: nothing here comes back or is archived twice.
       live.add("session:work-again");
@@ -182,6 +215,7 @@ it.effect("a seat added after the watch began is archived when its link runs out
         getThreadRecords: () => Effect.succeed({ thread: { archivedAt: null }, runs: [] } as never),
         dispatch: () => Effect.succeed({ sequence: 1 } as never),
         stopDelegatedTasks: () => Effect.void,
+        getThreadShell: (threadId) => Effect.succeed(agentThreadShell(threadId, "idle")),
       }),
       Layer.mock(A2AArchiveFacts)({
         readForThread: (threadId) =>
