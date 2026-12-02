@@ -61,6 +61,7 @@ const fleetFactRowsAtom = Atom.make((get): ReadonlyArray<FleetFactRow> => {
                 ? (agent.host.shell ?? undefined)
                 : undefined,
           pendingSubagentRequest: thread?.pendingSubagentRequest,
+          hosted: agent.host !== undefined,
           ledger: delivery?.ledger,
           problemsIncomplete: delivery?.problemsIncomplete ?? true,
           live,
