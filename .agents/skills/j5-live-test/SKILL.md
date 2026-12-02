@@ -278,8 +278,12 @@ sent through the UI.
 
 Use `--base <ref>` so base and head show the same data. The ref is the PR's
 own base, which for a stacked PR is the layer beneath it. Fetch, then name the
-remote branch, such as `origin/j5/main`: a local branch can be behind. Open
-each server in its own tab. Capture at 1280x800 as test-t3-app describes.
+remote branch, such as `origin/j5/main`: a local branch can be behind. Start
+the script with `J5_LIVE_TEST_SERVER_NAME="Acme build"` (or another plain
+name). The default name carries the worktree's id, which reads badly wherever
+the UI names the server. Open each server in its own tab. Capture at 1280x800
+as test-t3-app describes. Wait until nothing is animating before each capture,
+and look at every image against its alt text before uploading it.
 Every pair shows the full screen, plus a crop when the change is small:
 reviewers judge each "after" screen as a whole, not only the part that
 changed. Capture every state the change touches: empty, loading, error, the

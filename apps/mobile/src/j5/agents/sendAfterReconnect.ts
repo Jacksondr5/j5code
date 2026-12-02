@@ -1,4 +1,7 @@
 import * as Predicate from "effect/Predicate";
+import { msg } from "gt-react-native";
+
+import { m } from "../../i18n/messages";
 
 /**
  * Sends a command whose input came from a system sheet. Returning from a long sheet reconnects the
@@ -15,7 +18,9 @@ export async function sendAfterReconnect<A>(input: {
   } catch (error) {
     if (!Predicate.isTagged(error, "EnvironmentRpcUnavailableError")) throw error;
     if (!(await input.waitForReconnect())) {
-      throw new Error("The environment didn't reconnect in time. Try again.", { cause: error });
+      throw new Error(m(msg("The environment didn't reconnect in time. Try again.")), {
+        cause: error,
+      });
     }
     return input.send();
   }

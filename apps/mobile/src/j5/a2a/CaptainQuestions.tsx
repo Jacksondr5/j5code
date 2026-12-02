@@ -8,6 +8,7 @@ import {
 } from "@t3tools/client-runtime/j5/inbox";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { scopedInboxItemKey } from "@t3tools/contracts/j5";
+import { msg, Plural, T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
 import { type LayoutChangeEvent, Pressable, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
@@ -15,6 +16,7 @@ import Animated, { type DerivedValue, useAnimatedStyle } from "react-native-rean
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { relativeTime } from "../../lib/time";
 import { SenderMarkdown } from "../artifacts/WorkspaceMarkdown";
 import { J5Card, J5CardEyebrow } from "../components/J5Card";
@@ -32,9 +34,18 @@ import { j5Environment } from "../state";
 const QUESTION_MIN_HEIGHT = 42;
 
 const URGENCY = {
-  blocking: { label: "Blocking", className: "text-danger-foreground" },
-  soon: { label: "Soon", className: "text-warning-foreground" },
-  fyi: { label: "FYI", className: "text-foreground-muted" },
+  blocking: {
+    label: msg("Blocking", { $context: "urgency of a question, it blocks the agent's work" }),
+    className: "text-danger-foreground",
+  },
+  soon: {
+    label: msg("Soon", { $context: "urgency of a question, it needs an answer soon" }),
+    className: "text-warning-foreground",
+  },
+  fyi: {
+    label: msg("FYI", { $context: "urgency of a question, for your information only" }),
+    className: "text-foreground-muted",
+  },
 } as const;
 
 /**
@@ -69,25 +80,29 @@ export function useCaptainQuestions(environmentId: EnvironmentId, threadId: Thre
 export type CaptainQuestions = NonNullable<ReturnType<typeof useCaptainQuestions>>;
 
 function UrgencyLabel(props: { readonly lead: string; readonly ask: PresentedHumanInboxItem }) {
+  const resolve = useMessages();
   const urgency = URGENCY[props.ask.urgency];
   return (
     <>
       <J5CardEyebrow label={props.lead} />
       <Text className="text-xs text-foreground-muted">·</Text>
-      <J5CardEyebrow label={urgency.label} className={urgency.className} />
+      <J5CardEyebrow label={resolve(urgency.label)} className={urgency.className} />
     </>
   );
 }
 
 /** The folded questions card: the most urgent ask, with how many are open in its label (D7). */
 export function QuestionsCardFace(props: { readonly questions: CaptainQuestions }) {
+  const gt = useGT();
   const { asks } = props.questions;
   const first = asks[0]!;
   return (
     <>
       <View className="h-4 flex-row items-center gap-1.5">
         <UrgencyLabel
-          lead={asks.length === 1 ? "Question" : `${asks.length} questions`}
+          lead={gt("{count, plural, =1 {Question} other {{count} questions}}", {
+            count: asks.length,
+          })}
           ask={first}
         />
       </View>
@@ -98,10 +113,18 @@ export function QuestionsCardFace(props: { readonly questions: CaptainQuestions 
   );
 }
 
-export const questionsCardLabel = (questions: CaptainQuestions) => {
+export const questionsCardLabel = (questions: CaptainQuestions, resolve: MessageResolver = m) => {
   const first = questions.asks[0]!;
-  const count = questions.asks.length;
-  return `${count === 1 ? "Question" : `${count} questions`}, ${URGENCY[first.urgency].label}: ${first.intent}`;
+  return resolve(
+    msg(
+      "{count, plural, =1 {Question, {urgency}: {intent}} other {{count} questions, {urgency}: {intent}}}",
+      {
+        count: questions.asks.length,
+        urgency: resolve(URGENCY[first.urgency].label),
+        intent: first.intent,
+      },
+    ),
+  );
 };
 
 /**
@@ -120,6 +143,8 @@ export function QuestionPanel(props: {
   /** Upstream's owned-input focus report, which keeps the slot following the keyboard on Android. */
   readonly onInputFocusChange: (focused: boolean) => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { questions, maxHeight, composerBottomInset, overlayHeight } = props;
   const { answers } = questions;
   // Pinned on opening, so an ask that arrives sorted ahead never swaps the question being answered.
@@ -158,7 +183,7 @@ export function QuestionPanel(props: {
   const { shown, others, next: nextAsk } = view;
   const closed = answers.closedOf(shown);
   const closedText =
-    closed === undefined ? null : closedLine({ ...closed, ownName: questions.ownName });
+    closed === undefined ? null : closedLine({ ...closed, ownName: questions.ownName, resolve });
   const delivering = answers.pendingKey !== null;
   const sending = answers.pendingKey === scopedInboxItemKey(shown);
   const markdown = (value: string) => (
@@ -179,7 +204,21 @@ export function QuestionPanel(props: {
         className="-mb-3 min-h-9 flex-row items-center gap-1 border-t border-border-subtle"
       >
         <Text className="shrink-0 text-xs text-foreground">
-          {others.length} more {others.length === 1 ? "question" : "questions"}
+          <T>
+            <Plural
+              n={others.length}
+              one={
+                <>
+                  <Var>{others.length}</Var> more question
+                </>
+              }
+              other={
+                <>
+                  <Var>{others.length}</Var> more questions
+                </>
+              }
+            />
+          </T>
         </Text>
         <Text numberOfLines={1} className="min-w-0 flex-1 text-xs text-foreground-muted">
           · {nextAsk.intent}
@@ -194,15 +233,21 @@ export function QuestionPanel(props: {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: true }}
-          accessibilityLabel={`Fold question: ${shown.intent}`}
+          accessibilityLabel={gt("Fold question: {intent}", { intent: shown.intent })}
           onPress={props.onFold}
           className="flex-row items-start gap-2"
         >
           <View className="min-w-0 flex-1 gap-1">
             <View className="flex-row flex-wrap items-center gap-1.5">
-              <UrgencyLabel lead="Question" ask={shown} />
+              <UrgencyLabel
+                lead={gt("Question", { $context: "noun, eyebrow of an agent's question card" })}
+                ask={shown}
+              />
               <Text className="text-xs text-foreground-muted">
-                · open {relativeTime(shown.openedAt)}
+                {gt("· open {age}", {
+                  age: relativeTime(shown.openedAt, undefined, resolve),
+                  $context: "how long ago the question was asked, such as '5m'",
+                })}
               </Text>
             </View>
             <Text className="text-lg font-t3-bold text-foreground">{shown.intent}</Text>
@@ -230,7 +275,9 @@ export function QuestionPanel(props: {
             )}
             {shown.followUps?.map((followUp) => (
               <View className="gap-1" key={followUp.messageId}>
-                <Text className="text-xs font-t3-medium text-foreground-muted">Follow-up</Text>
+                <Text className="text-xs font-t3-medium text-foreground-muted">
+                  <T context="noun, a follow-up message to the question">Follow-up</T>
+                </Text>
                 {markdown(followUp.message)}
               </View>
             ))}
@@ -240,7 +287,7 @@ export function QuestionPanel(props: {
           <>
             {/* Read-only until its server is back, as in the Inbox; typed words wait for then. */}
             <Text className="text-sm text-foreground-muted">
-              {askWaitsForServerLine(shown.environmentLabel)}
+              {askWaitsForServerLine(shown.environmentLabel, resolve)}
             </Text>
             {footer(false)}
           </>

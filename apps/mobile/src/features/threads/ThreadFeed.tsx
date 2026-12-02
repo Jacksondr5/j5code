@@ -3618,7 +3618,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     onImagePress: (href, withGallery) => onMarkdownLinkPress(href, true, undefined, withGallery),
     resolveImageSource,
     fileContextMenu: (href) => {
-      const artifactMenu = artifactLinkContextMenu(href, props.workspaceRoot);
+      const artifactMenu = artifactLinkContextMenu(href, props.workspaceRoot, m);
       if (artifactMenu) return artifactMenu;
       const skill = enrichedSkillReference(href, props.skills);
       if (skill) {

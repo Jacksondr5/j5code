@@ -12,7 +12,7 @@ import {
   agentPersonaEntryDriver,
 } from "@t3tools/client-runtime/j5/agent-personas";
 import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";
 
 import { Button } from "../../components/ui/button";
@@ -173,9 +173,19 @@ export function AgentRoutePolicyFields(props: {
             </div>
             {unsupported ? (
               <span className="text-xs text-muted-foreground">
-                <T>
-                  This provider cannot enforce <Var>{value.access}</Var>.
-                </T>
+                {value.access === "read-only" ? (
+                  <T context="read-only is the access picker's Read only policy">
+                    This provider cannot enforce read-only.
+                  </T>
+                ) : value.access === "workspace-write" ? (
+                  <T context="workspace-write is the access picker's Workspace write policy">
+                    This provider cannot enforce workspace-write.
+                  </T>
+                ) : (
+                  <T context="full-access is the access picker's Full access (unsandboxed) policy">
+                    This provider cannot enforce full-access.
+                  </T>
+                )}
               </span>
             ) : null}
             <div className="grid grid-cols-[minmax(0,1fr)_7rem] items-center gap-2">

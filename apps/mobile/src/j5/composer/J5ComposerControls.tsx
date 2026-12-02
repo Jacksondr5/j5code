@@ -2,6 +2,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { commandsACrew } from "@t3tools/client-runtime/j5/adjudication-dock";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
+import { useGT, useMessages } from "gt-react-native";
 import { useLayoutEffect, useState } from "react";
 import Animated, {
   type DerivedValue,
@@ -78,6 +79,8 @@ function CaptainControls(props: Props) {
 function Controls(props: Props & { readonly questions: CaptainQuestions | null }) {
   const { questions, slot } = props;
   const navigation = useNavigation();
+  const resolve = useMessages();
+  const gt = useGT();
   const gates = useRosterGates(props.environmentId, props.threadId);
   const playbook = usePlaybookCard(props.environmentId, props.threadId);
   const [questionsFocused, setQuestionsFocused] = useState(false);
@@ -117,7 +120,7 @@ function Controls(props: Props & { readonly questions: CaptainQuestions | null }
   if (questions !== null)
     cards.push({
       key: "questions",
-      accessibilityLabel: questionsCardLabel(questions),
+      accessibilityLabel: questionsCardLabel(questions, resolve),
       onPress: () => {
         setPlaybookExpanded(false);
         setQuestionsFocused(true);
@@ -127,7 +130,11 @@ function Controls(props: Props & { readonly questions: CaptainQuestions | null }
   for (const gate of gates)
     cards.push({
       key: `proposal:${gate.id}`,
-      accessibilityLabel: `${gate.title}: ${gate.name}, ${gate.count}. Review`,
+      accessibilityLabel: gt("{title}: {name}, {members}. Review", {
+        title: gate.title,
+        name: gate.name,
+        members: gate.count,
+      }),
       onPress: () =>
         navigation.navigate("ThreadCrewProposal", {
           environmentId: props.environmentId,
@@ -139,7 +146,7 @@ function Controls(props: Props & { readonly questions: CaptainQuestions | null }
   if (playbook !== null)
     cards.push({
       key: "playbook",
-      accessibilityLabel: playbookCardLabel(playbook),
+      accessibilityLabel: playbookCardLabel(playbook, resolve),
       onPress: () => {
         setQuestionsFocused(false);
         setPlaybookExpanded(true);

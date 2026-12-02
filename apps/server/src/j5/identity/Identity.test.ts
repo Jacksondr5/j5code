@@ -1,8 +1,14 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { AuthAccessWriteScope, type AuthSessionId } from "@t3tools/contracts";
+import {
+  AuthAccessWriteScope,
+  AuthOrchestrationReadScope,
+  type AuthSessionId,
+  type ManagedPolicyDocument,
+} from "@t3tools/contracts";
 import { LEVEL_PERMISSIONS } from "@t3tools/contracts/j5";
+import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -29,7 +35,8 @@ import { Links } from "../sharing/Links.ts";
 import { PairingIntents } from "../sharing/PairingIntents.ts";
 import * as PersonAccess from "../sharing/PersonAccess.ts";
 import { makeSessionRenewal } from "../sharing/SessionRenewal.ts";
-import { peopleLayer, person } from "../sharing/test-support/accessHarness.ts";
+import { People } from "../sharing/People.ts";
+import { device, peopleLayer, person } from "../sharing/test-support/accessHarness.ts";
 import * as Identity from "./Identity.ts";
 import * as FakeConnect from "./test-support/fakeConnect.ts";
 
@@ -62,8 +69,9 @@ const gatedRevokes = Layer.effect(
 
 // Sign-in as the server composes it, over upstream's real auth and a J5 Connect in-process. The
 // hourly loop is left out, so each test runs `confirmAll` itself at the hour it means.
-const makeLayer = () =>
+const makeLayer = (policy?: ManagedPolicyDocument) =>
   Identity.layer.pipe(
+    Layer.provideMerge(ManagedPolicy.layerTest(policy)),
     Layer.provideMerge(gatedRevokes),
     Layer.provideMerge(AccessGate.layerGatedEnvironmentAuth),
     Layer.provideMerge(
@@ -102,15 +110,19 @@ const joined = Effect.gen(function* () {
 
 const firstOrigin = Effect.gen(function* () {
   const identity = yield* Identity.Identity;
-  return new URL((yield* identity.state).connect!.returnUrls[0]!).origin;
+  return new URL((yield* identity.state(null)).connect!.returnUrls[0]!).origin;
 });
 
 /** Starts a sign-in at `origin` and has J5 Connect sign `subject` in; returns its state and code. */
-const startedAs = Effect.fn("test.startedAs")(function* (subject: string, origin?: string) {
+const startedAs = Effect.fn("test.startedAs")(function* (
+  subject: string,
+  origin?: string,
+  appScheme: string | null = null,
+) {
   const identity = yield* Identity.Identity;
   const connect = yield* FakeConnect.FakeConnect;
   const at = origin ?? (yield* firstOrigin);
-  const url = yield* identity.startSignIn(at);
+  const url = yield* identity.startSignIn({ origin: at, appScheme });
   return {
     origin: at,
     state: new URL(url).searchParams.get("state")!,
@@ -122,6 +134,27 @@ const startedAs = Effect.fn("test.startedAs")(function* (subject: string, origin
 const signIn = Effect.fn("test.signIn")(function* (subject: string) {
   const identity = yield* Identity.Identity;
   return yield* identity.completeSignIn(yield* startedAs(subject));
+});
+
+/** A person's own device adds a sign-in to them, signing in as `subject` (J5 Connect AC50). */
+const addSignInAs = Effect.fn("test.addSignInAs")(function* (
+  session: PersonAccess.SessionIdentity,
+  subject: string,
+) {
+  const identity = yield* Identity.Identity;
+  const connect = yield* FakeConnect.FakeConnect;
+  const origin = yield* firstOrigin;
+  const url = yield* identity.startAddSignIn({
+    session,
+    returnAddress: `${origin}/settings/people`,
+  });
+  const state = new URL(url).searchParams.get("state")!;
+  // Known for what it is, so a failure on the way back still lands on adding a sign-in.
+  assert.deepStrictEqual(yield* identity.signInStarted(state), {
+    purpose: "attach",
+    appScheme: null,
+  });
+  return yield* identity.completeSignIn({ origin, state, code: connect.signIn(url, subject) });
 });
 
 const addUser = Effect.fn("test.addUser")(function* (subject: string, name: string) {
@@ -151,6 +184,15 @@ const isLive = Effect.fn("test.isLive")(function* (sessionId: AuthSessionId) {
   return (yield* sessions.listActive()).some((session) => session.sessionId === sessionId);
 });
 
+/** How many people have an account. */
+const countSignIns = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ readonly n: number }>`
+    SELECT COUNT(*) AS n FROM j5_identity_account WHERE person_id IS NOT NULL
+  `;
+  return rows[0]!.n;
+});
+
 const countPeople = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql<{ readonly n: number }>`
@@ -166,8 +208,8 @@ const grantAs = Effect.fn("test.grantAs")(function* (
 ) {
   const identity = yield* Identity.Identity;
   yield* addUser(subject, name);
-  assert.deepStrictEqual(yield* signIn(subject), { kind: "waiting" });
-  const request = (yield* identity.state).requests.find(
+  assert.strictEqual((yield* signIn(subject)).kind, "waiting");
+  const request = (yield* identity.state(null)).requests.find(
     (entry) => entry.email === `${subject}@example.test`,
   )!;
   return yield* identity.grant({
@@ -231,7 +273,9 @@ it.effect("joining checks the client's secret and every return address before it
     for (const plainHttpEndpoint of ["outside", "loopback"] as const) {
       connect.plainHttpEndpoint = plainHttpEndpoint;
       const refused = yield* Effect.flip(join(FakeConnect.CLIENT_SECRET));
-      assert.strictEqual(refused._tag, "OidcError", plainHttpEndpoint);
+      if (refused._tag !== "OidcError") return assert.fail(`${plainHttpEndpoint}: ${refused._tag}`);
+      assert.strictEqual(refused.stage, "discovery", plainHttpEndpoint);
+      assert.strictEqual(refused.status, "endpoint is not https", plainHttpEndpoint);
     }
     connect.plainHttpEndpoint = null;
     // A J5 Connect that takes the made-up code proves nothing about the secret.
@@ -242,8 +286,307 @@ it.effect("joining checks the client's secret and every return address before it
     const done = yield* join(FakeConnect.CLIENT_SECRET);
     assert.deepStrictEqual(done.returnUrls, missing.toRegister);
     assert.deepStrictEqual(yield* identity.describe, {
-      signIn: { host: "connect.example.test" },
+      signIn: { host: "connect.example.test", issuer: FakeConnect.ISSUER },
     });
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+/** Has J5 Connect's registrar sign `subject` in for a join started at `authorizeUrl`. */
+const registeredAs = Effect.fn("test.registeredAs")(function* (
+  authorizeUrl: string,
+  subject: string,
+) {
+  const connect = yield* FakeConnect.FakeConnect;
+  const back = new URL(connect.register(authorizeUrl, subject));
+  return {
+    registrationId: back.searchParams.get("j5-registration")!,
+    state: back.searchParams.get("state")!,
+    origin: back.origin,
+  };
+});
+
+/** The person `subject`'s account is the sign-in of, or null. */
+const signInPersonOf = Effect.fn("test.signInPersonOf")(function* (subject: string) {
+  const sql = yield* SqlClient.SqlClient;
+  const rows = yield* sql<{ readonly person_id: string | null }>`
+    SELECT person_id FROM j5_identity_account WHERE subject = ${subject}
+  `;
+  return rows[0]?.person_id ?? null;
+});
+
+it.effect("an owner joins by signing in, and from then on signs in as that account", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const connect = yield* FakeConnect.FakeConnect;
+    const owner = yield* person("Owner", [{ scope: { kind: "server" }, level: "owner" }]);
+    yield* addUser("ada", "Ada");
+
+    // J5 Connect AC2: registered at every address, coming back to the one the browser is at.
+    const authorizeUrl = yield* identity.startJoin({
+      issuer: FakeConnect.ISSUER,
+      returnAddress: SECOND_ADDRESS,
+      addresses: [],
+      personId: owner.personId,
+      sessionId: null,
+    });
+    const back = yield* registeredAs(authorizeUrl, "ada");
+    assert.strictEqual(back.origin, SECOND_ADDRESS);
+    assert.include([...connect.returnUrls], `${SECOND_ADDRESS}/api/j5/identity/callback`);
+    assert.isTrue([...connect.returnUrls].some((url) => url.startsWith("http://localhost:")));
+    const step = yield* identity.completeJoin(back);
+    if (step.kind !== "sign-in") return assert.fail(step.kind);
+    assert.strictEqual((yield* identity.describe).signIn?.host, "connect.example.test");
+    // A registration is claimed once.
+    assert.strictEqual(
+      (yield* Effect.flip(identity.completeJoin(back)))._tag,
+      "SignInExpiredError",
+    );
+
+    // AC3: the joining owner's account is theirs, and nothing was paired for it.
+    const outcome = yield* identity.completeSignIn({
+      state: new URL(step.url).searchParams.get("state")!,
+      code: connect.signIn(step.url, "ada"),
+      origin: SECOND_ADDRESS,
+    });
+    assert.deepStrictEqual(outcome, { kind: "joined" });
+    assert.strictEqual(yield* signInPersonOf("ada"), owner.personId);
+    assert.deepStrictEqual((yield* identity.state(null)).requests, []);
+    // Their next device signs in as them, never waiting.
+    assert.strictEqual((yield* signIn("ada")).kind, "pair");
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("a join refused, unreachable or with nowhere to come back to changes nothing", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const connect = yield* FakeConnect.FakeConnect;
+    const access = yield* Access;
+    yield* addUser("grace", "Grace");
+    const start = (returnAddress: string | null, issuer = FakeConnect.ISSUER) =>
+      identity.startJoin({ issuer, returnAddress, addresses: [], personId: null, sessionId: null });
+
+    // AC6: over SSH or a relay there is no address to come back to.
+    assert.strictEqual((yield* Effect.flip(start(null)))._tag, "JoinNeedsAddressError");
+    // AC5: a J5 Connect that isn't HTTPS is refused as such, not as unreachable.
+    assert.strictEqual(
+      (yield* Effect.flip(start(SECOND_ADDRESS, "http://connect.example.test")))._tag,
+      "OidcError",
+    );
+    connect.down = true;
+    const unreachable = yield* Effect.flip(start(SECOND_ADDRESS));
+    assert.strictEqual(
+      unreachable.message,
+      "Couldn't reach a J5 Connect at https://connect.example.test.",
+    );
+    connect.down = false;
+
+    // AC2: the J5 Connect's policy doesn't let the account add servers; it is named.
+    connect.refusesRegistration = true;
+    const back = yield* registeredAs(yield* start(SECOND_ADDRESS), "grace");
+    assert.deepStrictEqual(yield* identity.completeJoin(back), { kind: "refused" });
+    assert.isNull((yield* identity.describe).signIn);
+    assert.deepStrictEqual((yield* identity.state(null)).joinRefused, {
+      host: "connect.example.test",
+      account: "grace@example.test",
+    });
+    // The next attempt clears it.
+    const pending = yield* start(SECOND_ADDRESS);
+    assert.isNull((yield* identity.state(null)).joinRefused);
+    // A leave meanwhile drops the join on its way back, so it can't join again after it (AC7).
+    connect.refusesRegistration = false;
+    const late = yield* registeredAs(pending, "grace");
+    yield* identity.leave(null);
+    assert.strictEqual(
+      (yield* Effect.flip(identity.completeJoin(late)))._tag,
+      "SignInExpiredError",
+    );
+    assert.isNull((yield* identity.describe).signIn);
+
+    // So does a leave while the join is still checking its new client at J5 Connect.
+    const checking = yield* registeredAs(yield* start(SECOND_ADDRESS), "grace");
+    const probe = yield* FakeConnect.makeGate;
+    connect.codeGate = probe;
+    const finishing = yield* Effect.forkChild(identity.completeJoin(checking));
+    yield* Deferred.await(probe.entered);
+    yield* identity.leave(null);
+    yield* Deferred.succeed(probe.release, undefined);
+    assert.isTrue(Exit.isFailure(yield* Fiber.await(finishing)));
+    assert.isNull((yield* identity.describe).signIn);
+
+    // AC1: an Owner lowered before the join commits, even mid-way, can't finish it.
+    const lowered = yield* person("Lowered", [{ scope: { kind: "server" }, level: "owner" }]);
+    const theirs = yield* registeredAs(
+      yield* identity.startJoin({
+        issuer: FakeConnect.ISSUER,
+        returnAddress: SECOND_ADDRESS,
+        addresses: [],
+        personId: lowered.personId,
+        sessionId: null,
+      }),
+      "grace",
+    );
+    const claim = yield* FakeConnect.makeGate;
+    connect.claimGate = claim;
+    const lowering = yield* Effect.forkChild(identity.completeJoin(theirs));
+    yield* Deferred.await(claim.entered);
+    yield* access.setLevel({
+      personId: lowered.personId,
+      scope: { kind: "server" },
+      level: "viewer",
+    });
+    yield* Deferred.succeed(claim.release, undefined);
+    const refused = yield* Fiber.await(lowering);
+    assert.isTrue(Exit.isFailure(refused));
+    assert.include(String(Exit.isFailure(refused) ? refused.cause : ""), "JoinerNotOwnerError");
+    assert.isNull((yield* identity.describe).signIn);
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("a leave waits for a client switch to finish, so the secret matches the server", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    const revokeGate = yield* RevokeGate;
+    yield* joined;
+    yield* grantAda;
+    yield* pairedBrowser("ada");
+
+    // A switch to another client, held while it ends the old client's devices.
+    const gate = yield* FakeConnect.makeGate;
+    yield* Ref.set(revokeGate, gate);
+    const switching = yield* Effect.forkChild(
+      identity.join({
+        issuer: FakeConnect.ISSUER,
+        clientId: FakeConnect.OTHER_CLIENT_ID,
+        clientSecret: FakeConnect.CLIENT_SECRET,
+        addresses: [SECOND_ADDRESS],
+      }),
+    );
+    yield* Deferred.await(gate.entered);
+    const leaving = yield* Effect.forkChild(identity.leave(null));
+    yield* Deferred.succeed(gate.release, undefined);
+    yield* Fiber.join(switching);
+    yield* Fiber.join(leaving);
+
+    // The leave ran after the switch, so no secret is left behind for a server that left.
+    assert.isNull((yield* identity.describe).signIn);
+    assert.isTrue(Option.isNone(yield* secrets.get("j5-connect-client-secret")));
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("a switch interrupted while it ends the old devices still stores its secret", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    const revokeGate = yield* RevokeGate;
+    yield* joined;
+    yield* grantAda;
+    yield* pairedBrowser("ada");
+    // So the test can tell whether the switch stored the new client's secret.
+    yield* secrets.remove("j5-connect-client-secret");
+
+    const gate = yield* FakeConnect.makeGate;
+    yield* Ref.set(revokeGate, gate);
+    const switching = yield* Effect.forkChild(
+      identity.join({
+        issuer: FakeConnect.ISSUER,
+        clientId: FakeConnect.OTHER_CLIENT_ID,
+        clientSecret: FakeConnect.CLIENT_SECRET,
+        addresses: [SECOND_ADDRESS],
+      }),
+    );
+    yield* Deferred.await(gate.entered);
+    // As when the browser that came back goes away mid-switch.
+    const interrupting = yield* Effect.forkChild(Fiber.interrupt(switching));
+    yield* Deferred.succeed(gate.release, undefined);
+    yield* Fiber.join(interrupting);
+
+    assert.strictEqual(
+      (yield* identity.state(null)).connect?.clientId,
+      FakeConnect.OTHER_CLIENT_ID,
+    );
+    assert.isTrue(Option.isSome(yield* secrets.get("j5-connect-client-secret")));
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("a join approved by an account that is already someone else's says so", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const connect = yield* FakeConnect.FakeConnect;
+    // Joined already with the client the registration hands over, so the join keeps accounts.
+    const join = identity.join({
+      issuer: FakeConnect.ISSUER,
+      clientId: FakeConnect.OTHER_CLIENT_ID,
+      clientSecret: FakeConnect.CLIENT_SECRET,
+      addresses: [SECOND_ADDRESS],
+    });
+    const missing = yield* Effect.flip(join);
+    if (missing._tag !== "ReturnUrlsNotRegisteredError") return assert.fail(missing._tag);
+    for (const url of missing.toRegister) connect.returnUrls.add(url);
+    yield* join;
+    const beaId = yield* grantAs("bea", "Bea");
+    const owner = yield* person("Owner", [{ scope: { kind: "server" }, level: "owner" }]);
+
+    const back = yield* registeredAs(
+      yield* identity.startJoin({
+        issuer: FakeConnect.ISSUER,
+        returnAddress: SECOND_ADDRESS,
+        addresses: [],
+        personId: owner.personId,
+        sessionId: null,
+      }),
+      "bea",
+    );
+    const step = yield* identity.completeJoin(back);
+    if (step.kind !== "sign-in") return assert.fail(step.kind);
+    // AC20: the account stays Bea's, and the joining Owner is told whose it is.
+    const outcome = yield* identity.completeSignIn({
+      state: new URL(step.url).searchParams.get("state")!,
+      code: connect.signIn(step.url, "bea"),
+      origin: SECOND_ADDRESS,
+    });
+    assert.deepStrictEqual(outcome, { kind: "taken", personName: "Bea" });
+    assert.strictEqual(yield* signInPersonOf("bea"), beaId);
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("a join binds only the account J5 Connect let add the server, and keeps the asker", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const connect = yield* FakeConnect.FakeConnect;
+    yield* joined;
+    const adaId = yield* grantAs("ada", "Ada", "owner");
+    const other = (yield* pairedBrowser("ada")).sessionId;
+    const asker = (yield* pairedBrowser("ada")).sessionId;
+    yield* addUser("grace", "Grace");
+
+    const back = yield* registeredAs(
+      yield* identity.startJoin({
+        issuer: FakeConnect.ISSUER,
+        returnAddress: SECOND_ADDRESS,
+        addresses: [],
+        personId: adaId,
+        sessionId: asker,
+      }),
+      "ada",
+    );
+    // A new client at this J5 Connect clears every account, but the device that asked stays (AC7).
+    const step = yield* identity.completeJoin(back);
+    if (step.kind !== "sign-in") return assert.fail(step.kind);
+    assert.isFalse(yield* isLive(other));
+    assert.isTrue(yield* isLive(asker));
+
+    // Another account signing in on the way back becomes no one's sign-in, and the joining
+    // Owner is told no sign-in was added (AC3).
+    const outcome = yield* identity.completeSignIn({
+      state: new URL(step.url).searchParams.get("state")!,
+      code: connect.signIn(step.url, "grace"),
+      origin: SECOND_ADDRESS,
+    });
+    assert.deepStrictEqual(outcome, { kind: "add-failed" });
+    assert.strictEqual((yield* identity.describe).signIn?.host, "connect.example.test");
+    assert.isNull(yield* signInPersonOf("grace"));
+    assert.strictEqual(yield* countSignIns, 0);
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -255,40 +598,41 @@ it.effect("an account that is no one yet waits for an Owner, and sign-in makes n
     yield* addUser("hopper", "Hopper");
     const before = yield* countPeople;
 
-    assert.deepStrictEqual(yield* signIn("grace"), { kind: "waiting" });
-    assert.deepStrictEqual(yield* signIn("grace"), { kind: "waiting" });
-    const state = yield* identity.state;
+    assert.strictEqual((yield* signIn("grace")).kind, "waiting");
+    assert.strictEqual((yield* signIn("grace")).kind, "waiting");
+    const state = yield* identity.state(null);
     assert.strictEqual(state.requests.length, 1);
     assert.strictEqual(state.requests[0]!.email, "grace@example.test");
     assert.strictEqual(yield* countPeople, before);
 
-    // Declined: "not let in" for a week, and no decision on it is taken twice.
+    // Declined: told so for a week (AC19), and no decision on it is taken twice.
     const graceRequest = state.requests[0]!.accountId;
     yield* identity.decline(graceRequest);
-    assert.deepStrictEqual(yield* signIn("grace"), { kind: "not-let-in" });
-    assert.strictEqual((yield* identity.state).requests.length, 0);
-    const owner = yield* person("Someone", [{ scope: { kind: "server" }, level: "viewer" }]);
-    assert.strictEqual(
-      (yield* Effect.flip(identity.bind({ accountId: graceRequest, personId: owner.personId })))
-        ._tag,
-      "AccountNotFoundError",
-    );
+    assert.strictEqual((yield* signIn("grace")).kind, "declined");
+    assert.strictEqual((yield* identity.state(null)).requests.length, 0);
+    const letIn = identity.grant({
+      accountId: graceRequest,
+      name: "Grace",
+      scope: { kind: "server" },
+      level: "viewer",
+    });
+    assert.strictEqual((yield* Effect.flip(letIn))._tag, "AccountNotFoundError");
 
-    // Expired undecided says the same, from when it expired.
-    assert.deepStrictEqual(yield* signIn("hopper"), { kind: "waiting" });
+    // Ran out undecided: told so once, apart from a decline, and the next sign-in asks afresh.
+    assert.strictEqual((yield* signIn("hopper")).kind, "waiting");
     yield* TestClock.adjust("8 days");
-    assert.deepStrictEqual(yield* signIn("hopper"), { kind: "not-let-in" });
-    assert.deepStrictEqual(yield* signIn("grace"), { kind: "waiting" });
-    yield* TestClock.adjust("7 days");
-    assert.deepStrictEqual(yield* signIn("hopper"), { kind: "waiting" });
-    assert.strictEqual(yield* countPeople, before + 1);
+    assert.strictEqual((yield* signIn("hopper")).kind, "ran-out");
+    assert.strictEqual((yield* identity.state(null)).requests.length, 0);
+    assert.strictEqual((yield* signIn("hopper")).kind, "waiting");
+    // The decline's week is over too.
+    assert.strictEqual((yield* signIn("grace")).kind, "waiting");
+    assert.strictEqual(yield* countPeople, before);
   }).pipe(Effect.provide(makeLayer())),
 );
 
 it.effect("a granted account pairs its browser as its new person, as a link would", () =>
   Effect.gen(function* () {
     const people = yield* PersonAccess.PersonAccess;
-    const sql = yield* SqlClient.SqlClient;
     yield* joined;
     const adaId = yield* grantAda;
     assert.deepStrictEqual(
@@ -296,54 +640,137 @@ it.effect("a granted account pairs its browser as its new person, as a link woul
       ["collaborator"],
     );
     const { sessionId } = yield* pairedBrowser("ada");
-    const reach = yield* people.sessionReach({ sessionId, subject: "j5:link" });
+    const asker = { sessionId, subject: "j5:link" };
+    const reach = yield* people.sessionReach(asker);
     assert.strictEqual(reach.kind === "person" ? reach.person.personId : null, adaId);
-    const bound = yield* sql<{ readonly sign_in_account_id: string | null }>`
-      SELECT sign_in_account_id FROM j5_a2a_person_session WHERE session_id = ${sessionId}
-    `;
-    const adaAccount = (yield* (yield* Identity.Identity).state).accounts.find(
-      (account) => account.personId === adaId,
+    // People shows the account, when it was confirmed, and the device it signed in (AC30).
+    const ada = (yield* (yield* People).list(asker)).find((entry) => entry.personId === adaId)!;
+    assert.strictEqual(ada.signIn?.email, "ada@example.test");
+    assert.isNotNull(ada.signIn?.lastConfirmedAt ?? null);
+    assert.isNull(ada.signIn?.suspendedAt ?? null);
+    assert.deepStrictEqual(
+      ada.devices.map((paired) => [paired.sessionId, paired.signedIn]),
+      [[sessionId, true]],
     );
-    assert.strictEqual(bound[0]?.sign_in_account_id, adaAccount?.accountId);
-    assert.isDefined(adaAccount);
   }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("an Owner binds a waiting account to someone here, once each way", () =>
+it.effect("someone here adds a sign-in to themselves, and an account is one person's", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     yield* joined;
-    const lin = yield* person("Lin", [{ scope: { kind: "server" }, level: "viewer" }]);
-    const other = yield* person("Other", [{ scope: { kind: "server" }, level: "viewer" }]);
+    const origin = yield* firstOrigin;
+    const viewer = [{ scope: { kind: "server" as const }, level: "viewer" as const }];
+    const lin = yield* person("Lin", viewer);
+    const linLaptop = yield* device(lin.personId, [AuthOrchestrationReadScope]);
+    const other = yield* person("Other", viewer);
+    const otherLaptop = yield* device(other.personId, [AuthOrchestrationReadScope]);
     yield* addUser("lin", "Lin");
-    yield* addUser("lin-second", "Lin");
-    assert.deepStrictEqual(yield* signIn("lin"), { kind: "waiting" });
-    assert.deepStrictEqual(yield* signIn("lin-second"), { kind: "waiting" });
 
-    const requests = (yield* identity.state).requests;
-    const first = requests.find((request) => request.email === "lin@example.test")!;
-    const second = requests.find((request) => request.email === "lin-second@example.test")!;
-    // Offered by name, and bound only when the Owner says so.
-    assert.deepStrictEqual(first.suggested, { personId: lin.personId, name: "Lin" });
-    yield* identity.bind({ accountId: first.accountId, personId: lin.personId });
+    // AC50: from a device Lin already uses, with no Owner; a request Lin made goes with it.
+    assert.strictEqual((yield* signIn("lin")).kind, "waiting");
+    assert.deepStrictEqual(yield* addSignInAs(linLaptop.identity, "lin"), { kind: "added" });
+    assert.strictEqual((yield* identity.state(null)).requests.length, 0);
+    assert.deepStrictEqual(yield* identity.ownSignIn(linLaptop.identity), {
+      connect: { host: "connect.example.test", issuer: FakeConnect.ISSUER },
+      account: { email: "lin@example.test", name: "Lin" },
+    });
+    assert.strictEqual((yield* signIn("lin")).kind, "pair");
 
-    const personTaken = yield* Effect.flip(
-      identity.bind({ accountId: second.accountId, personId: lin.personId }),
-    );
-    assert.strictEqual(personTaken._tag, "PersonAlreadyBoundError");
-    const accountTaken = yield* Effect.flip(
-      identity.bind({ accountId: first.accountId, personId: other.personId }),
-    );
-    assert.strictEqual(accountTaken._tag, "AccountNotFoundError");
+    // AC20: an account already someone's is refused, as is a second one for Lin.
+    assert.deepStrictEqual(yield* addSignInAs(otherLaptop.identity, "lin"), {
+      kind: "taken",
+      personName: "Lin",
+    });
+    const second = identity.startAddSignIn({ session: linLaptop.identity, returnAddress: origin });
+    assert.strictEqual((yield* Effect.flip(second))._tag, "PersonAlreadyBoundError");
 
+    // Removing it ends what signed in with it and keeps Lin, whose next sign-in waits.
     const { sessionId } = yield* pairedBrowser("lin");
-    yield* identity.unbind(lin.personId);
+    yield* identity.removeSignIn(lin.personId);
     assert.isFalse(yield* isLive(sessionId));
+    assert.isTrue(yield* isLive(linLaptop.sessionId));
     assert.strictEqual(
-      (yield* Effect.flip(identity.unbind(lin.personId)))._tag,
+      (yield* Effect.flip(identity.removeSignIn(lin.personId)))._tag,
       "PersonNotBoundError",
     );
-    assert.deepStrictEqual(yield* signIn("lin"), { kind: "waiting" });
+    assert.strictEqual((yield* signIn("lin")).kind, "waiting");
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("a waiting page opens the server once let in, and is told a decline apart", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    yield* joined;
+    yield* addUser("grace", "Grace");
+    yield* addUser("hopper", "Hopper");
+    const ticketOf = Effect.fn("test.ticketOf")(function* (subject: string) {
+      const outcome = yield* signIn(subject);
+      if (outcome.kind !== "waiting") return yield* Effect.die(outcome.kind);
+      return outcome.ticket;
+    });
+    const requestOf = (email: string) =>
+      identity
+        .state(null)
+        .pipe(
+          Effect.map((state) => state.requests.find((entry) => entry.email === email)!.accountId),
+        );
+
+    const grace = yield* ticketOf("grace");
+    assert.deepStrictEqual(yield* identity.requestStatus({ ticket: grace, wait: false }), {
+      kind: "waiting",
+      email: "grace@example.test",
+    });
+    // AC18: held open until an Owner lets them in, then answered once with the way in.
+    const held = yield* identity
+      .requestStatus({ ticket: grace, wait: true })
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    yield* identity.grant({
+      accountId: yield* requestOf("grace@example.test"),
+      name: "Grace",
+      scope: { kind: "server" },
+      level: "viewer",
+    });
+    yield* TestClock.adjust("1 second");
+    const letIn = yield* Fiber.join(held);
+    if (letIn.kind !== "let-in") return assert.fail(letIn.kind);
+    assert.isNull(letIn.appLink);
+    yield* auth.createBrowserSession(letIn.credential, requestMetadata);
+    assert.deepStrictEqual(yield* identity.requestStatus({ ticket: grace, wait: false }), {
+      kind: "ended",
+    });
+
+    // AC19: a decline says when the account can ask again, until it can.
+    const hopper = yield* ticketOf("hopper");
+    const heldHopper = yield* identity
+      .requestStatus({ ticket: hopper, wait: true })
+      .pipe(Effect.forkChild({ startImmediately: true }));
+    yield* identity.decline(yield* requestOf("hopper@example.test"));
+    yield* TestClock.adjust("1 second");
+    const declined = yield* Fiber.join(heldHopper);
+    if (declined.kind !== "declined") return assert.fail(declined.kind);
+    assert.strictEqual(declined.email, "hopper@example.test");
+
+    // A page left waiting past the week is told the request ran out, and that is told once: the
+    // next sign-in asks afresh.
+    yield* addUser("lin", "Lin");
+    const lin = yield* ticketOf("lin");
+    yield* TestClock.adjust("8 days");
+    assert.strictEqual(
+      (yield* identity.requestStatus({ ticket: lin, wait: false })).kind,
+      "ran-out",
+    );
+    assert.strictEqual(
+      (yield* identity.requestStatus({ ticket: lin, wait: false })).kind,
+      "ran-out",
+    );
+    assert.strictEqual((yield* signIn("lin")).kind, "waiting");
+    // Hopper's week is over too: nothing more to tell on that page.
+    assert.strictEqual(
+      (yield* identity.requestStatus({ ticket: hopper, wait: false })).kind,
+      "ended",
+    );
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -378,33 +805,107 @@ it.effect("a sign-in's state is used once, at its own address, and a bad token i
       assert.strictEqual(refused._tag, "OidcError", JSON.stringify(claims));
     }
 
-    const unregistered = yield* Effect.flip(identity.startSignIn("http://198.51.100.7:3773"));
+    const unregistered = yield* Effect.flip(
+      identity.startSignIn({ origin: "http://198.51.100.7:3773", appScheme: null }),
+    );
     assert.strictEqual(unregistered._tag, "AddressNotRegisteredError");
   }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("a sign-in J5 Connect answered after a leave records nothing", () =>
+it.effect("a sign-in an app started goes back to it as the pairing link it would scan", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    yield* joined;
+    yield* grantAda;
+    const origin = yield* firstOrigin;
+    const outcome = yield* identity.completeSignIn(yield* startedAs("ada", origin, "j5code-dev"));
+    if (outcome.kind !== "pair") return assert.fail(outcome.kind);
+    assert.isTrue(outcome.appLink?.startsWith("j5code-dev://pair?") === true);
+    const pairingUrl = readPairingAppLink(outcome.appLink ?? "");
+    assert.isNotNull(pairingUrl);
+    const target = resolveRemotePairingTarget({ pairingUrl: pairingUrl! });
+    assert.strictEqual(target.credential, outcome.credential);
+    assert.strictEqual(new URL(target.httpBaseUrl).origin, origin);
+    // A browser's own sign-in has no app to go back to.
+    const browser = yield* signIn("ada");
+    assert.isTrue(browser.kind === "pair" && browser.appLink === null);
+
+    // Only J5's own three schemes, not anything shaped like them.
+    for (const appScheme of ["https", "j5code-evil"]) {
+      const elsewhere = yield* Effect.flip(identity.startSignIn({ origin, appScheme }));
+      assert.strictEqual(elsewhere._tag, "AppSchemeRefusedError", appScheme);
+    }
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("an app's sign-in that waits keeps its app through the Owner's approval", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    yield* joined;
+    yield* addUser("grace", "Grace");
+    const origin = yield* firstOrigin;
+    // Launched from the desktop app: told to wait, and the outcome still names the app.
+    const waiting = yield* identity.completeSignIn(yield* startedAs("grace", origin, "j5code"));
+    if (waiting.kind !== "waiting") return assert.fail(waiting.kind);
+    assert.strictEqual(waiting.appScheme, "j5code");
+    const [request] = (yield* identity.state(null)).requests;
+    yield* identity.grant({
+      accountId: request!.accountId,
+      name: "Grace",
+      scope: { kind: "server" },
+      level: "viewer",
+    });
+    // The waiting page collects the app's own link, the one a person would scan.
+    const letIn = yield* identity.requestStatus({ ticket: waiting.ticket, wait: false });
+    if (letIn.kind !== "let-in") return assert.fail(letIn.kind);
+    assert.isTrue(letIn.appLink?.startsWith("j5code://pair?") === true);
+    // The retry the page offers carries the app again, and goes back to it.
+    const retried = yield* identity.completeSignIn(yield* startedAs("grace", origin, "j5code"));
+    if (retried.kind !== "pair") return assert.fail(retried.kind);
+    assert.isTrue(retried.appLink?.startsWith("j5code://pair?") === true);
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("a sign-in J5 Connect answered after a leave or a new client records nothing", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     const connect = yield* FakeConnect.FakeConnect;
     const sql = yield* SqlClient.SqlClient;
-    yield* joined;
     yield* addUser("grace", "Grace");
-    const started = yield* startedAs("grace");
-    const gate = yield* FakeConnect.makeGate;
-    connect.codeGate = gate;
-    const finishing = yield* Effect.forkChild(identity.completeSignIn(started));
-    yield* Deferred.await(gate.entered);
-    yield* identity.leave;
-    yield* Deferred.succeed(gate.release, undefined);
-    const exit = yield* Fiber.await(finishing);
-    assert.isTrue(Exit.isFailure(exit));
-    const accounts = yield* sql`SELECT account_id FROM j5_identity_account`;
-    assert.strictEqual(accounts.length, 0);
+    const changes = {
+      leave: identity.leave(null),
+      // AC7: a new client at the same J5 Connect is a switch too; the old client's token is spent.
+      "new client": identity.join({
+        issuer: FakeConnect.ISSUER,
+        clientId: FakeConnect.OTHER_CLIENT_ID,
+        clientSecret: FakeConnect.CLIENT_SECRET,
+        addresses: [SECOND_ADDRESS],
+      }),
+    };
+    yield* joined;
+    for (const [name, change] of Object.entries(changes)) {
+      yield* identity.join({
+        issuer: FakeConnect.ISSUER,
+        clientId: FakeConnect.CLIENT_ID,
+        clientSecret: FakeConnect.CLIENT_SECRET,
+        addresses: [SECOND_ADDRESS],
+      });
+      const started = yield* startedAs("grace");
+      const gate = yield* FakeConnect.makeGate;
+      connect.codeGate = gate;
+      const finishing = yield* Effect.forkChild(identity.completeSignIn(started));
+      yield* Deferred.await(gate.entered);
+      yield* change;
+      yield* Deferred.succeed(gate.release, undefined);
+      const exit = yield* Fiber.await(finishing);
+      assert.isTrue(Exit.isFailure(exit), name);
+      const accounts = yield* sql`SELECT account_id FROM j5_identity_account`;
+      assert.strictEqual(accounts.length, 0, name);
+    }
   }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("nothing from an account pairs or renews once its unbind has begun", () =>
+it.effect("nothing from an account pairs or renews once its sign-in removal has begun", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     const access = yield* Access;
@@ -425,7 +926,7 @@ it.effect("nothing from an account pairs or renews once its unbind has begun", (
 
     const gate = yield* FakeConnect.makeGate;
     yield* Ref.set(revokeGate, gate);
-    const unbinding = yield* Effect.forkChild(identity.unbind(adaId));
+    const unbinding = yield* Effect.forkChild(identity.removeSignIn(adaId));
     yield* Deferred.await(gate.entered);
     // Mid-cleanup: the waiting credential and the renewal are both refused.
     const paired = yield* Effect.exit(auth.createBrowserSession(waiting, requestMetadata));
@@ -569,7 +1070,7 @@ it.effect("a phone paired from a signed-in browser is that sign-in's; a link's d
     );
     const tabletSignedIn = (yield* sessions.verify(tabletSigned.access_token)).sessionId;
 
-    yield* identity.unbind(adaId);
+    yield* identity.removeSignIn(adaId);
     assert.isFalse(yield* isLive(browser.sessionId));
     assert.isFalse(yield* isLive(phoneSession));
     assert.isFalse(yield* isLive(tabletSignedIn));
@@ -578,37 +1079,40 @@ it.effect("a phone paired from a signed-in browser is that sign-in's; a link's d
   }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("a bound Owner who never signs in again is confirmed, and lapses when disabled", () =>
-  Effect.gen(function* () {
-    const identity = yield* Identity.Identity;
-    const sessions = yield* SessionStore.SessionStore;
-    const sql = yield* SqlClient.SqlClient;
-    yield* joined;
-    const owner = yield* person("Bea", [{ scope: { kind: "server" }, level: "owner" }]);
-    yield* addUser("bea", "Bea");
-    yield* signIn("bea");
-    const [request] = (yield* identity.state).requests;
-    yield* identity.bind({ accountId: request!.accountId, personId: owner.personId });
-    const mcp = yield* sessions.issue({
-      method: "bearer-access-token",
-      subject: "mcp-client",
-      scopes: [AuthAccessWriteScope],
-    });
-    yield* sql`
+it.effect(
+  "an Owner with a sign-in who never signs in again is confirmed, and lapses when disabled",
+  () =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionStore.SessionStore;
+      const sql = yield* SqlClient.SqlClient;
+      yield* joined;
+      const owner = yield* person("Bea", [{ scope: { kind: "server" }, level: "owner" }]);
+      yield* addUser("bea", "Bea");
+      const laptop = yield* device(owner.personId, [AuthOrchestrationReadScope]);
+      assert.strictEqual((yield* addSignInAs(laptop.identity, "bea")).kind, "added");
+      const mcp = yield* sessions.issue({
+        method: "bearer-access-token",
+        subject: "mcp-client",
+        scopes: [AuthAccessWriteScope],
+      });
+      yield* sql`
       INSERT INTO j5_a2a_mcp_client_approver (session_id, person_id, expires_at)
       VALUES (${mcp.sessionId}, ${owner.personId}, '2999-01-01T00:00:00.000Z')
     `;
-    // Confirmed from the binding on, though Bea never signs in again.
-    yield* passes(30);
-    assert.isTrue(yield* isLive(mcp.sessionId));
-    assert.isNotNull((yield* identity.state).accounts[0]!.lastConfirmedAt);
+      // Confirmed from adding it on, though Bea never signs in again.
+      yield* passes(30);
+      assert.isTrue(yield* isLive(mcp.sessionId));
+      const [confirmed] = yield* sql<{ readonly last_confirmed_at: string | null }>`
+      SELECT last_confirmed_at FROM j5_identity_account WHERE person_id = ${owner.personId}
+    `;
+      assert.isNotNull(confirmed?.last_confirmed_at ?? null);
 
-    yield* disable("bea");
-    yield* passes(24);
-    assert.isFalse(yield* isLive(mcp.sessionId));
-    // Still on the server: an Owner removing them is a separate decision.
-    assert.isNotNull(yield* (yield* PersonAccess.PersonAccess).readPerson(owner.personId));
-  }).pipe(Effect.provide(makeLayer())),
+      yield* disable("bea");
+      yield* passes(24);
+      assert.isFalse(yield* isLive(mcp.sessionId));
+      // Still on the server: an Owner removing them is a separate decision.
+      assert.isNotNull(yield* (yield* PersonAccess.PersonAccess).readPerson(owner.personId));
+    }).pipe(Effect.provide(makeLayer())),
 );
 
 it.effect("one stalled refresh does not keep another account's sign-in alive", () =>
@@ -718,7 +1222,7 @@ it.effect("a sign-in without offline access is refused, and an unverified email 
     const refused = yield* Effect.flip(signIn("grace"));
     assert.strictEqual(refused._tag, "OidcError");
     assert.include(refused.message, "offline access");
-    assert.strictEqual((yield* identity.state).requests.length, 0);
+    assert.strictEqual((yield* identity.state(null)).requests.length, 0);
     connect.withoutOfflineAccess = false;
 
     connect.users.set("hopper", {
@@ -727,8 +1231,8 @@ it.effect("a sign-in without offline access is refused, and an unverified email 
       active: true,
       emailVerified: false,
     });
-    assert.deepStrictEqual(yield* signIn("hopper"), { kind: "waiting" });
-    const [request] = (yield* identity.state).requests;
+    assert.strictEqual((yield* signIn("hopper")).kind, "waiting");
+    const [request] = (yield* identity.state(null)).requests;
     assert.strictEqual(request!.name, "Hopper");
     assert.isNull(request!.email);
   }).pipe(Effect.provide(makeLayer())),
@@ -749,34 +1253,219 @@ it.effect("rejoining with another client forgets the accounts; the same client k
       });
 
     yield* rejoin(FakeConnect.CLIENT_ID);
-    assert.strictEqual((yield* identity.state).accounts.length, 1);
+    assert.strictEqual(yield* countSignIns, 1);
     assert.isTrue(yield* isLive(sessionId));
 
     yield* rejoin(FakeConnect.OTHER_CLIENT_ID);
-    assert.deepStrictEqual((yield* identity.state).accounts, []);
+    assert.strictEqual(yield* countSignIns, 0);
     assert.isFalse(yield* isLive(sessionId));
   }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("leaving clears bindings and requests and ends every sign-in session", () =>
+it.effect(
+  "leaving clears bindings and requests and ends every sign-in session but the asker's",
+  () =>
+    Effect.gen(function* () {
+      const identity = yield* Identity.Identity;
+      const people = yield* PersonAccess.PersonAccess;
+      yield* joined;
+      const adaId = yield* grantAda;
+      const { sessionId } = yield* pairedBrowser("ada");
+      const asker = (yield* pairedBrowser("ada")).sessionId;
+      yield* addUser("grace", "Grace");
+      yield* signIn("grace");
+      // J5 Connect AC7, admin-ux item 9: the Leave dialog knows this device signed in.
+      assert.isTrue((yield* identity.state(asker)).thisDeviceSignedIn);
+
+      yield* identity.leave(asker);
+      assert.isFalse(yield* isLive(sessionId));
+      // The device that left stays, as a plain device of its person's, tied to no sign-in.
+      assert.isTrue(yield* isLive(asker));
+      const reach = yield* people.sessionReach({ sessionId: asker, subject: "j5:link" });
+      assert.strictEqual(reach.kind === "person" ? reach.person.personId : null, adaId);
+      assert.isFalse((yield* identity.state(asker)).thisDeviceSignedIn);
+      assert.deepStrictEqual(yield* identity.state(null), {
+        connect: null,
+        door: "links",
+        requests: [],
+        joinRefused: null,
+        thisDeviceSignedIn: false,
+        policy: { kind: "owner-chooses" },
+        leftByPolicy: null,
+      });
+      assert.strictEqual(yield* countSignIns, 0);
+      assert.isNull((yield* identity.describe).signIn);
+      // The person stays, with what they reach; only sign-in is gone.
+      assert.isNotNull(yield* people.readPerson(adaId));
+      const notJoined = yield* Effect.flip(
+        identity.startSignIn({ origin: "http://localhost:3773", appScheme: null }),
+      );
+      assert.strictEqual(notJoined._tag, "IdentityNotJoinedError");
+    }).pipe(Effect.provide(makeLayer())),
+);
+
+const COMPANY_ISSUER = "https://connect.company.test";
+const policyWith = (j5Connect: string): ManagedPolicyDocument => ({
+  schemaVersion: 1,
+  organization: "Example Corp",
+  limits: { j5Connect },
+});
+
+it.effect("a managed policy decides which J5 Connect the server may join (AC46 to AC48)", () =>
+  Effect.gen(function* () {
+    const cases = [
+      {
+        policy: policyWith(COMPANY_ISSUER),
+        kind: "locked",
+        refusal: `Example Corp's policy allows only the J5 Connect at ${COMPANY_ISSUER}, not ${FakeConnect.ISSUER}.`,
+      },
+      {
+        policy: policyWith("disabled"),
+        kind: "disabled",
+        refusal: "Example Corp's policy turned off J5 Connect.",
+      },
+      { policy: policyWith(FakeConnect.ISSUER), kind: "locked", refusal: null },
+      { policy: undefined, kind: "owner-chooses", refusal: null },
+    ] as const;
+    for (const { policy, kind, refusal } of cases) {
+      yield* Effect.gen(function* () {
+        const identity = yield* Identity.Identity;
+        assert.strictEqual((yield* identity.state(null)).policy.kind, kind);
+        if (refusal === null) {
+          yield* joined;
+          return;
+        }
+        // Joining by hand, and by signing in before the browser leaves for the J5 Connect.
+        const refusals = [
+          yield* Effect.flip(
+            identity.join({
+              issuer: FakeConnect.ISSUER,
+              clientId: FakeConnect.CLIENT_ID,
+              clientSecret: FakeConnect.CLIENT_SECRET,
+              addresses: [],
+            }),
+          ),
+          yield* Effect.flip(
+            identity.startJoin({
+              issuer: FakeConnect.ISSUER,
+              returnAddress: SECOND_ADDRESS,
+              addresses: [],
+              personId: null,
+              sessionId: null,
+            }),
+          ),
+        ];
+        for (const refused of refusals) {
+          assert.strictEqual(refused._tag, "J5ConnectPolicyRefusedError");
+          assert.strictEqual(refused.message, refusal);
+        }
+        assert.isNull((yield* identity.state(null)).connect);
+      }).pipe(Effect.provide(makeLayer(policy)));
+    }
+  }),
+);
+
+/** The server starting again over the same database, under `policy`, as it composes sign-in. */
+const startUnder = (policy?: ManagedPolicyDocument) =>
+  Layer.build(
+    Identity.confirmationLayer.pipe(
+      Layer.provideMerge(Layer.fresh(Identity.layer)),
+      Layer.provide(ManagedPolicy.layerTest(policy)),
+    ),
+  ).pipe(Effect.map((context) => Context.get(context, Identity.Identity)));
+
+it.effect("the next start or join ends what a leave that stopped part way left", () =>
+  Effect.gen(function* () {
+    for (const recovery of ["start", "join"] as const) {
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const secrets = yield* ServerSecretStore.ServerSecretStore;
+        yield* joined;
+        yield* grantAda;
+        const { sessionId } = yield* pairedBrowser("ada");
+        // A leave commits before it ends sessions and drops the secret; here it stopped right after.
+        yield* sql`DELETE FROM j5_identity_connect`;
+        assert.isTrue(yield* isLive(sessionId));
+        if (recovery === "start") {
+          yield* startUnder();
+          assert.isTrue(Option.isNone(yield* secrets.get("j5-connect-client-secret")));
+        } else {
+          const identity = yield* Identity.Identity;
+          yield* identity.join({
+            issuer: FakeConnect.ISSUER,
+            clientId: FakeConnect.CLIENT_ID,
+            clientSecret: FakeConnect.CLIENT_SECRET,
+            addresses: [SECOND_ADDRESS],
+          });
+        }
+        assert.isFalse(yield* isLive(sessionId), recovery);
+      }).pipe(Effect.scoped, Effect.provide(makeLayer()));
+    }
+  }),
+);
+
+it.effect("a join on its way back across a restart under a new policy claims nothing", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
-    const people = yield* PersonAccess.PersonAccess;
+    const owner = yield* person("Owner", [{ scope: { kind: "server" }, level: "owner" }]);
+    yield* addUser("ada", "Ada");
+    const back = yield* registeredAs(
+      yield* identity.startJoin({
+        issuer: FakeConnect.ISSUER,
+        returnAddress: SECOND_ADDRESS,
+        addresses: [],
+        personId: owner.personId,
+        sessionId: null,
+      }),
+      "ada",
+    );
+    const disabled = yield* startUnder(policyWith("disabled"));
+    const refused = yield* Effect.flip(disabled.completeJoin(back));
+    assert.strictEqual(refused._tag, "J5ConnectPolicyRefusedError");
+    // Refused before the claim: the registration is still there to claim once allowed again.
+    const step = yield* (yield* startUnder()).completeJoin(back);
+    assert.strictEqual(step.kind, "sign-in");
+  }).pipe(Effect.scoped, Effect.provide(makeLayer())),
+);
+
+it.effect("a server started under a policy that disallows its J5 Connect leaves it (AC49)", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
     yield* joined;
-    const adaId = yield* grantAda;
+    yield* grantAda;
     const { sessionId } = yield* pairedBrowser("ada");
     yield* addUser("grace", "Grace");
     yield* signIn("grace");
 
-    yield* identity.leave;
+    // The server restarts under a policy that names the company's J5 Connect.
+    const restarted = yield* startUnder(policyWith(COMPANY_ISSUER));
     assert.isFalse(yield* isLive(sessionId));
-    assert.deepStrictEqual(yield* identity.state, { connect: null, accounts: [], requests: [] });
-    assert.isNull((yield* identity.describe).signIn);
-    // The person stays, with what they reach; only sign-in is gone.
-    assert.isNotNull(yield* people.readPerson(adaId));
-    const notJoined = yield* Effect.flip(identity.startSignIn("http://localhost:3773"));
-    assert.strictEqual(notJoined._tag, "IdentityNotJoinedError");
-  }).pipe(Effect.provide(makeLayer())),
+    const state = yield* restarted.state(null);
+    assert.deepStrictEqual(
+      { ...state, leftByPolicy: state.leftByPolicy?.host },
+      {
+        connect: null,
+        door: "links",
+        requests: [],
+        joinRefused: null,
+        thisDeviceSignedIn: false,
+        policy: { kind: "locked", issuer: COMPANY_ISSUER, host: "connect.company.test" },
+        leftByPolicy: "connect.example.test",
+      },
+    );
+    assert.strictEqual(yield* countSignIns, 0);
+
+    // Once the policy allows it again, there is no reason left to show; the next join clears it.
+    const unmanaged = yield* startUnder();
+    assert.isNull((yield* unmanaged.state(null)).leftByPolicy);
+    yield* unmanaged.join({
+      issuer: FakeConnect.ISSUER,
+      clientId: FakeConnect.CLIENT_ID,
+      clientSecret: FakeConnect.CLIENT_SECRET,
+      addresses: [SECOND_ADDRESS],
+    });
+    assert.deepStrictEqual(yield* sql`SELECT * FROM j5_identity_policy_leave`, []);
+  }).pipe(Effect.scoped, Effect.provide(makeLayer())),
 );
 
 it.effect("the confirmation runs once at start and then each hour", () =>
@@ -784,6 +1473,7 @@ it.effect("the confirmation runs once at start and then each hour", () =>
     const runs = yield* Queue.unbounded<number>();
     let count = 0;
     const counting = Layer.mock(Identity.Identity)({
+      leaveAtStartup: Effect.void,
       confirmAll: Effect.suspend(() => Queue.offer(runs, ++count)).pipe(Effect.asVoid),
     });
     yield* Effect.gen(function* () {

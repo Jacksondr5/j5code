@@ -1,4 +1,5 @@
 import { isSharedNote } from "@t3tools/client-runtime/j5/shared-conversation";
+import { T, Var } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -22,8 +23,13 @@ export function SharedConversationNote(props: {
       onPress={() => setOpen((value) => !value)}
     >
       <Text className="text-xs text-foreground-muted">
-        The agent was given a note with the next message
-        {props.timestampLabel ? ` · ${props.timestampLabel}` : null}
+        {props.timestampLabel ? (
+          <T>
+            The agent was given a note with the next message · <Var>{props.timestampLabel}</Var>
+          </T>
+        ) : (
+          <T>The agent was given a note with the next message</T>
+        )}
       </Text>
       {open ? (
         <View className="mt-1.5 border-l border-border pl-3">

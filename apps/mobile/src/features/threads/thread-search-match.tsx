@@ -2,7 +2,7 @@ import { findSearchTokenRanges, splitSearchText } from "@t3tools/shared/paletteS
 import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
 import { threadSearchMatchLabel } from "@t3tools/client-runtime/j5/shared-conversation";
 
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
@@ -15,6 +15,7 @@ export function ThreadSearchMatchExcerpt(props: {
   readonly sidebar?: boolean;
 }) {
   const gt = useGT();
+  const resolve = useMessages();
   const isUser = props.match.source === "user";
   const parts = splitSearchText(
     props.match.snippet,
@@ -46,7 +47,7 @@ export function ThreadSearchMatchExcerpt(props: {
       >
         {/* J5 (case 99): another person's message names them. */}
         {isUser && props.match.author?._tag === "person"
-          ? `${threadSearchMatchLabel(props.match)}:`
+          ? `${threadSearchMatchLabel(props.match, resolve)}:`
           : isUser
             ? gt("You:", { $context: "label before a search snippet the user wrote" })
             : gt("Agent:", { $context: "label before a search snippet the agent wrote" })}{" "}
