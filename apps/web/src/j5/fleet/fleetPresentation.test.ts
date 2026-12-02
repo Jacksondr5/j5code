@@ -90,6 +90,7 @@ describe("Fleet presentation", () => {
       ["input", "Input"],
       ["failed", "Failed"],
       ["waiting-to-start", "Waiting to start"],
+      ["archived", "Archived"],
     ] as const)
       expect(fleetStatusLabel(runtime(status))).toBe(label);
     expect(fleetStatusLabel(runtime("idle"))).toMatch(/^Idle since /);
@@ -155,6 +156,7 @@ describe("Fleet presentation", () => {
     expect(fleetSeatState(facts(runtime("idle", true)), true)).toBe("settled");
     expect(fleetSeatState(facts(runtime("waiting")), true)).toBe("running");
     expect(fleetSeatState(facts(runtime("failed")), true)).toBe("failed");
+    expect(fleetSeatState(facts(runtime("archived")), true)).toBe("archived");
     expect(fleetSeatState(facts(runtime("idle", true)), false)).toBe("unknown");
     expect(fleetSeatState(facts({ state: "unknown", reason: "old server" }), true)).toBe("unknown");
     expect(fleetSeatState(undefined, true)).toBe("unknown");
@@ -163,13 +165,15 @@ describe("Fleet presentation", () => {
   it("summarizes Crews from the same measured states as their rows", () => {
     const measured = new Map([
       ["waiting", facts(runtime("waiting"))],
+      ["archived", facts(runtime("archived"))],
       ["settled", facts(runtime("idle", true))],
     ]);
     expect(
       fleetCrewSummary(
-        ["waiting", "settled"],
+        ["waiting", "archived", "settled"],
         measured,
         new Map([
+          ["archived", true],
           ["waiting", true],
           ["settled", true],
         ]),

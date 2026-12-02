@@ -281,25 +281,29 @@ export const deriveFleetFacts = (input: {
   const needsInput =
     input.pendingSubagentRequest === "user_input" ||
     shell.pendingRuntimeRequest?.kind === "user_input";
-  const status = undispatched
-    ? "waiting-to-start"
-    : approval
-      ? "approval"
-      : needsInput
-        ? "input"
-        : shell.pendingRuntimeRequest?.kind === "auth_refresh"
-          ? "waiting"
-          : activity === "running"
-            ? "working"
-            : activity === "waiting"
+  // Only a seat on another machine is shown archived: its host's person archived it alone there.
+  const status =
+    shell.archivedAt !== null
+      ? "archived"
+      : undispatched
+        ? "waiting-to-start"
+        : approval
+          ? "approval"
+          : needsInput
+            ? "input"
+            : shell.pendingRuntimeRequest?.kind === "auth_refresh"
               ? "waiting"
-              : activity === "preparing" || activity === "starting" || shell.status === "queued"
-                ? "waiting"
-                : shell.status === "failed"
-                  ? "failed"
-                  : backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
+              : activity === "running"
+                ? "working"
+                : activity === "waiting"
+                  ? "waiting"
+                  : activity === "preparing" || activity === "starting" || shell.status === "queued"
                     ? "waiting"
-                    : "idle";
+                    : shell.status === "failed"
+                      ? "failed"
+                      : backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
+                        ? "waiting"
+                        : "idle";
   const unknownRuntimeReason = missingRunTimes
     ? msg("This environment does not report run timestamps.")
     : otherRunInProgress &&
@@ -316,13 +320,16 @@ export const deriveFleetFacts = (input: {
       : {
           state: "known",
           status,
-          since: undispatched
-            ? requestedAt
-            : status === "idle"
-              ? shell.latestRunId === null
-                ? iso(shell.createdAt)
-                : completedAt
-              : iso(shell.activityRunStartedAt),
+          since:
+            status === "archived"
+              ? iso(shell.archivedAt)
+              : undispatched
+                ? requestedAt
+                : status === "idle"
+                  ? shell.latestRunId === null
+                    ? iso(shell.createdAt)
+                    : completedAt
+                  : iso(shell.activityRunStartedAt),
           settled:
             status === "idle" &&
             (shell.settledOverride === "settled" ||

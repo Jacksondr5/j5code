@@ -104,6 +104,8 @@ export const fleetStatusLabel = (
       return resolve(msg("Failed", { $context: "Fleet agent status" }));
     case "waiting-to-start":
       return resolve(msg("Waiting to start"));
+    case "archived":
+      return resolve(msg("Archived", { $context: "agent status" }));
     case "idle": {
       const time = fleetTime(runtime.since, now, timestampFormat, resolve);
       return now === undefined
@@ -124,6 +126,7 @@ export const fleetSeatState = (
 ): CrewSeatState => {
   if (!live || facts?.runtime.state !== "known") return "unknown";
   const { runtime } = facts;
+  if (runtime.status === "archived") return "archived";
   if (runtime.status === "failed") return "failed";
   if (runtime.status === "approval" || runtime.status === "input") return "needs-you";
   if (runtime.settled) return "settled";
@@ -182,6 +185,8 @@ export const fleetCrewSummary = (
   const counts = new Map<string, number>();
   for (const key of keys) {
     const runtime = facts.get(key)?.runtime;
+    // As in a Crew's own summary, an archived seat stays unsaid.
+    if (runtime?.state === "known" && runtime.status === "archived") continue;
     const label =
       live.get(key) !== true || runtime?.state !== "known"
         ? "unknown"
