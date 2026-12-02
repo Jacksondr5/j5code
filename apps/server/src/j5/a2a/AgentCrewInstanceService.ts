@@ -235,12 +235,16 @@ export const replacementProblem = (
   newSeat: string,
 ): string | null => {
   if (instance.archivedAt !== null) return `Crew ${instance.id} is retired.`;
-  if (!instance.members.some((member) => member.seatName === replacedSeat))
+  const member = instance.members.find((candidate) => candidate.seatName === replacedSeat);
+  if (member === undefined)
     return (instance.replaced ?? []).some((member) => member.seatName === replacedSeat)
       ? `Seat ${replacedSeat} was already replaced.`
       : `Crew ${instance.id} has no seat named ${replacedSeat}.`;
   if (newSeat !== replacedSeat && instance.members.some((member) => member.seatName === newSeat))
     return `The crew already has a seat named ${newSeat}.`;
+  // Its thread is there, so nothing here can stop it, and a replaced member keeps no host.
+  if (member.host !== undefined)
+    return `Seat ${replacedSeat} is on another machine and can't be replaced yet.`;
   return null;
 };
 
