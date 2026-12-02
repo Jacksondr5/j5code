@@ -134,6 +134,8 @@ export interface ArchiveWarningCrewSeat {
   readonly participant: ArchiveWarningParticipant;
   readonly runningTurn: boolean;
   readonly openAsks: number;
+  /** Archived on another machine, whose worktrees the estimate doesn't cover. */
+  readonly elsewhere?: boolean;
 }
 
 /** One live Crew the agent commands; it retires as a unit, seat by seat, before the agent does. */
@@ -216,6 +218,30 @@ export function groupWorktreeEstimates(worktrees: ReadonlyArray<CrewArchiveWorkt
     kept: worktrees.filter((worktree) => worktree.verdict === "keep"),
   };
 }
+
+/** What the warning says under the estimate, for the seats it covers. Values are `msg()` keys. */
+export const archiveWorktreeNotes = (
+  estimated: number,
+  seats: ReadonlyArray<Pick<ArchiveWarningCrewSeat, "elsewhere">>,
+): ReadonlyArray<string> => {
+  const elsewhere = seats.some((seat) => seat.elsewhere === true)
+    ? [
+        msg(
+          "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+        ),
+      ]
+    : [];
+  if (estimated > 0)
+    return [
+      msg(
+        "This is an estimate; each is checked again when you archive. Branches and pull requests remain.",
+      ),
+      ...elsewhere,
+    ];
+  return elsewhere.length > 0
+    ? [...elsewhere, msg("Branches and pull requests remain.")]
+    : [msg("No worktrees were created for these seats. Branches and pull requests remain.")];
+};
 
 /** The last folders of a path, which tell worktrees of one project apart. */
 export function worktreeShortPath(path: string): string {
@@ -300,6 +326,7 @@ export function buildArchiveWarning(
               participant: displayParticipant(seat.participantId, participantLabels, resolve),
               runningTurn: seat.runningTurn,
               openAsks: seat.openAsks,
+              elsewhere: seat.elsewhere === true,
             })),
           })),
         };

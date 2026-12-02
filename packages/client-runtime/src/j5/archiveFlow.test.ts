@@ -1,7 +1,9 @@
 import type { CrewArchiveWorktreeEstimate } from "@t3tools/contracts/j5";
+import { mFallback } from "gt-i18n";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  archiveWorktreeNotes,
   groupWorktreeEstimates,
   sentenceEnd,
   worktreeReasonLabel,
@@ -55,6 +57,32 @@ describe("archive worktree estimate", () => {
       ["critic", "has commits that aren't merged"],
       ["tester", "a session or terminal is open in it"],
     ]);
+  });
+
+  it.each([
+    ["only here", 2, [{}, {}], ["This is an estimate"]],
+    ["only here, none created", 0, [{}], ["No worktrees were created"]],
+    [
+      "on both machines",
+      1,
+      [{}, { elsewhere: true }],
+      ["This is an estimate", "Worktrees on other machines"],
+    ],
+    [
+      "on both, none created here",
+      0,
+      [{ elsewhere: false }, { elsewhere: true }],
+      ["Worktrees on other machines", "Branches and pull requests remain"],
+    ],
+    [
+      "only elsewhere",
+      0,
+      [{ elsewhere: true }],
+      ["Worktrees on other machines", "Branches and pull requests remain"],
+    ],
+  ])("says what the estimate covers for members %s", (_case, estimated, seats, starts) => {
+    const notes = archiveWorktreeNotes(estimated, seats).map((note) => mFallback(note));
+    expect(notes).toEqual(starts.map((start) => expect.stringMatching(new RegExp(`^${start}`))));
   });
 
   it("names a worktree by its last two folders", () => {

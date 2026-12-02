@@ -421,6 +421,7 @@ function FleetNodeRows(
               : { displayName, tooltipParticipantId: null },
           runningTurn: threadRuntimeIsActive(thread?.runtime),
           openAsks: agent.openAsks,
+          elsewhere: agent.host !== undefined && agent.host.goneAt === null,
         };
       }),
     };
@@ -443,7 +444,7 @@ function FleetNodeRows(
               )}
             </p>
             <ArchiveWarningCrewSeats crew={warning} />
-            <ArchiveWarningWorktreeSection worktrees={worktrees} />
+            <ArchiveWarningWorktreeSection worktrees={worktrees} crews={[warning]} />
             <p className="text-muted-foreground">
               <T>The roster stays readable under Retired crews.</T>
             </p>

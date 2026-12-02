@@ -9,6 +9,7 @@ import {
   ARCHIVE_WARNING_WORKSPACE_NOTE,
   archiveWarningAskHeader,
   archiveWarningSeatConsequences,
+  archiveWorktreeNotes,
   groupWorktreeEstimates,
   sentenceEnd,
   worktreeReasonLabel,
@@ -63,10 +64,13 @@ function ArchiveWarningWorktreeList({
  */
 export function ArchiveWarningWorktreeSection({
   worktrees,
+  crews,
 }: {
   readonly worktrees: ArchiveWarningWorktrees;
+  readonly crews: ReadonlyArray<ArchiveWarningCrew>;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   if (worktrees === null)
     return (
       <p className="border-t border-border/60 pt-3 text-muted-foreground">
@@ -81,13 +85,14 @@ export function ArchiveWarningWorktreeSection({
         heading={gt("Worktrees removed, if still clean and merged at archive time:")}
       />
       <ArchiveWarningWorktreeList worktrees={kept} heading={gt("Worktrees kept:")} />
-      <p className="text-muted-foreground">
-        {worktrees.length === 0
-          ? gt("No worktrees were created for these seats. Branches and pull requests remain.")
-          : gt(
-              "This is an estimate; each is checked again when you archive. Branches and pull requests remain.",
-            )}
-      </p>
+      {archiveWorktreeNotes(
+        worktrees.length,
+        crews.flatMap((crew) => crew.seats),
+      ).map((note) => (
+        <p key={note} className="text-muted-foreground">
+          {messages(note)}
+        </p>
+      ))}
     </section>
   );
 }
@@ -277,7 +282,7 @@ export function ArchiveWarningContent({ payload }: { readonly payload: ArchiveWa
           {messages(ARCHIVE_WARNING_WORKSPACE_NOTE)}
         </p>
       ) : (
-        <ArchiveWarningWorktreeSection worktrees={payload.worktrees} />
+        <ArchiveWarningWorktreeSection worktrees={payload.worktrees} crews={crews} />
       )}
     </div>
   );
