@@ -40,4 +40,4 @@ Removing a link ends both of its parts:
 
 If this app can manage both servers, **Remove** does this on both. If it can't, J5 warns that the other server will keep its side, and its messages to this server's agents will fail until you remove the link there too; choose **Remove here only** only if that's what you want. If the other server linked to this one from the command line, or on an older version of J5 Code, its Tools session here also stays: revoke it under **Settings → Sharing & access**. Linking again starts empty.
 
-To stop only what one server's agents may do on the other, set that direction's Tools level to **Off**. Messages are unaffected.
+To stop only what one server's agents may do on the other, set that direction's Tools level to **Off**. Crew members they have there are stopped and archived, as when the link is removed. Messages are unaffected.

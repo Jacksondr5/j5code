@@ -13445,7 +13445,7 @@
     },
     " will keep its side of this link."
   ],
-  "a9b0b346a3668409": [
+  "5d94f8ad8a15e97c": [
     "This app can't manage ",
     {
       "i": 1,
@@ -13504,7 +13504,20 @@
       "k": "_gt_value_9",
       "v": "v"
     },
-    " and its messages fail."
+    " and its messages fail. Crew members ",
+    {
+      "i": 10,
+      "k": "_gt_value_10",
+      "v": "v"
+    },
+    "'s agents have on",
+    " ",
+    {
+      "i": 11,
+      "k": "_gt_value_11",
+      "v": "v"
+    },
+    " are stopped and archived."
   ],
   "29d55a11e66875f6": [
     "If ",

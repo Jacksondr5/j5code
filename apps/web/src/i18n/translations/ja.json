@@ -13362,62 +13362,79 @@
     },
     " 側では、このリンクが保持されます。"
   ],
-  "a9b0b346a3668409": [
-    "このアプリは ",
+  "5d94f8ad8a15e97c": [
+    "This app can't manage ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " を管理できないため、そこでリンクを解除できません。",
+    " to remove it there.",
+    " ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " は ",
+    " forgets ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    " の登録を削除し、",
+    ", and",
+    " ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " のエージェントは ",
+    "'s agents can no longer message",
+    " ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    " のエージェントにメッセージを送ったり、",
+    "'s agents or use tools on ",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    " のツールを使ったりできなくなります。",
+    ". Until you remove the link on ",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    " 側でもリンクを解除するまで、",
+    " too,",
+    " ",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    " は ",
+    " keeps trying to reach ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    " への接続を試み続け、メッセージの送信は失敗します。"
+    " and its messages fail. Crew members ",
+    {
+      "i": 10,
+      "k": "_gt_value_10",
+      "v": "v"
+    },
+    "'s agents have on",
+    " ",
+    {
+      "i": 11,
+      "k": "_gt_value_11",
+      "v": "v"
+    },
+    " are stopped and archived."
   ],
   "29d55a11e66875f6": [
     {

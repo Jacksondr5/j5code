@@ -13441,66 +13441,79 @@
     },
     " behåller sin sida av den här länken."
   ],
-  "a9b0b346a3668409": [
-    "Den här appen kan inte hantera ",
+  "5d94f8ad8a15e97c": [
+    "This app can't manage ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " för att ta bort länken där.",
+    " to remove it there.",
     " ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " glömmer ",
+    " forgets ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    ", och",
-    " agenterna från ",
+    ", and",
+    " ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " kan inte längre skicka meddelanden till agenterna på",
+    "'s agents can no longer message",
     " ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    " eller använda verktyg på ",
+    "'s agents or use tools on ",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    ". Tills du tar bort länken även på ",
+    ". Until you remove the link on ",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    " fortsätter",
+    " too,",
     " ",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    " att försöka nå ",
+    " keeps trying to reach ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    " och dess meddelanden misslyckas."
+    " and its messages fail. Crew members ",
+    {
+      "i": 10,
+      "k": "_gt_value_10",
+      "v": "v"
+    },
+    "'s agents have on",
+    " ",
+    {
+      "i": 11,
+      "k": "_gt_value_11",
+      "v": "v"
+    },
+    " are stopped and archived."
   ],
   "29d55a11e66875f6": [
     "Om ",

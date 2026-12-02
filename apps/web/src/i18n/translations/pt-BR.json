@@ -13432,66 +13432,79 @@
     },
     " manterá a parte que lhe cabe neste vínculo."
   ],
-  "a9b0b346a3668409": [
-    "Este app não pode gerenciar ",
+  "5d94f8ad8a15e97c": [
+    "This app can't manage ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " para remover o vínculo lá.",
+    " to remove it there.",
     " ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " esquece ",
+    " forgets ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    ", e os agentes de",
+    ", and",
     " ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " não podem mais enviar mensagens aos agentes de",
+    "'s agents can no longer message",
     " ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    " nem usar ferramentas em ",
+    "'s agents or use tools on ",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    ". Até você remover o vínculo em ",
+    ". Until you remove the link on ",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    " também,",
+    " too,",
     " ",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    " continuará tentando acessar ",
+    " keeps trying to reach ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    ", e as mensagens que enviar falharão."
+    " and its messages fail. Crew members ",
+    {
+      "i": 10,
+      "k": "_gt_value_10",
+      "v": "v"
+    },
+    "'s agents have on",
+    " ",
+    {
+      "i": 11,
+      "k": "_gt_value_11",
+      "v": "v"
+    },
+    " are stopped and archived."
   ],
   "29d55a11e66875f6": [
     "Se ",

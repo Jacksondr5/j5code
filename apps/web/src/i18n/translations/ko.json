@@ -13366,62 +13366,79 @@
     },
     "에서는 이 연결에 대한 자체 기록을 유지합니다."
   ],
-  "a9b0b346a3668409": [
-    "이 앱은 ",
+  "5d94f8ad8a15e97c": [
+    "This app can't manage ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "을(를) 관리할 수 없어 그곳에서 연결을 제거할 수 없습니다. ",
+    " to remove it there.",
+    " ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    "에서 ",
+    " forgets ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    "의 기록을 지우고, ",
+    ", and",
+    " ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    "의 에이전트는 더 이상 ",
+    "'s agents can no longer message",
+    " ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    "의 에이전트에게 메시지를 보내거나 ",
+    "'s agents or use tools on ",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    "에서 도구를 사용할 수 없습니다. ",
+    ". Until you remove the link on ",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    "에서도 연결을 제거할 때까지 ",
+    " too,",
+    " ",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    "에서 계속 ",
+    " keeps trying to reach ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    "에 접속을 시도하고 메시지 전송은 실패합니다."
+    " and its messages fail. Crew members ",
+    {
+      "i": 10,
+      "k": "_gt_value_10",
+      "v": "v"
+    },
+    "'s agents have on",
+    " ",
+    {
+      "i": 11,
+      "k": "_gt_value_11",
+      "v": "v"
+    },
+    " are stopped and archived."
   ],
   "29d55a11e66875f6": [
     {
