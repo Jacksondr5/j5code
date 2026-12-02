@@ -1,5 +1,9 @@
 import { expect, it } from "@effect/vitest";
-import { EnvironmentId, J5_AGENT_PERSONA_WS_METHODS } from "@t3tools/contracts";
+import {
+  AgentPersonaCatalogError,
+  EnvironmentId,
+  J5_AGENT_PERSONA_WS_METHODS,
+} from "@t3tools/contracts";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -13,6 +17,7 @@ import {
   AVAILABLE_CONNECTION_STATE,
   PrimaryConnectionTarget,
   type PreparedConnection,
+  type SupervisorConnectionState,
 } from "../connection/model.ts";
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
@@ -33,7 +38,7 @@ it.effect("opening the folder page asks again while Agent Setup holds a failed l
             return Queue.offer(requests, request).pipe(
               Effect.andThen(
                 request === 1
-                  ? Effect.fail(new Error("unreadable"))
+                  ? Effect.fail(new AgentPersonaCatalogError({ message: "unreadable" }))
                   : Effect.succeed({ configured: true, folders: [] }),
               ),
             );
@@ -47,11 +52,11 @@ it.effect("opening the folder page asks again while Agent Setup holds a failed l
         httpBaseUrl: "https://persona.example.test",
         wsBaseUrl: "wss://persona.example.test",
       }),
-      state: yield* SubscriptionRef.make({
+      state: yield* SubscriptionRef.make<SupervisorConnectionState>({
         ...AVAILABLE_CONNECTION_STATE,
         desired: true,
-        network: "online" as const,
-        phase: "connected" as const,
+        network: "online",
+        phase: "connected",
         attempt: 1,
         generation: 1,
       }),
