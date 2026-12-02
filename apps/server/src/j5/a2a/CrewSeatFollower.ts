@@ -12,6 +12,7 @@ import * as Stream from "effect/Stream";
 
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { forkParked } from "../../serverActivation.ts";
 import {
@@ -46,13 +47,11 @@ const CrewSeatFollowRetrySchedule = Context.Reference<Schedule.Schedule<unknown>
 );
 
 /**
- * Answers following can never change, as upstream's `isFinal`: the link was revoked, expired or
- * forgotten, or the seat is gone there. Anything else (the machine asleep) is retried.
+ * Answers following can never change, as upstream's `isFinal`: the link was revoked or expired, or
+ * the seat is gone there. Anything else (the machine asleep) is retried.
  */
 const isFinal = (error: CrewSeatPeerError) =>
-  error.code === "capability_denied" ||
-  error.code === "thread_not_found" ||
-  (error.code === "invalid_request" && error.detail.startsWith("No linked machine"));
+  error.code === "capability_denied" || error.code === "thread_not_found";
 
 const encodeShell = Schema.encodeSync(
   Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadShell)),
@@ -94,6 +93,7 @@ const make = Effect.gen(function* () {
   const notifier = yield* CrewSeatFinishNotifier;
   const changes = yield* ReadChanges;
   const retry = yield* CrewSeatFollowRetrySchedule;
+  const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
 
   /** Who the call is made for: the Captain's thread, at its own modes. */
   const captainOf = Effect.fn("j5.a2a.crewSeatFollower.captainOf")(function* (
@@ -116,6 +116,22 @@ const make = Effect.gen(function* () {
       code: "orchestration_error",
       detail: `${what} failed here: ${cause instanceof Error ? cause.message : String(cause)}`,
       refused: false,
+    });
+
+  /** A link removed here refuses as any bad request does, so the link itself says it is final. */
+  const linkEnded = (member: HostedMember) => (error: CrewSeatPeerError) =>
+    Effect.gen(function* () {
+      if (error.code !== "invalid_request" || Option.isNone(links)) return yield* error;
+      const link = yield* links.value
+        .get(member.host.environmentId)
+        .pipe(Effect.mapError(local("Reading the link")));
+      return yield* Option.isSome(link)
+        ? error
+        : new CrewSeatPeerError({
+            code: "capability_denied",
+            detail: error.detail,
+            refused: error.refused,
+          });
     });
 
   const followOnce: CrewSeatFollower["Service"]["followOnce"] = Effect.fn(
@@ -141,6 +157,7 @@ const make = Effect.gen(function* () {
       limits: captain.limits,
       success: Schema.toCodecJson(CrewSeatWatchResult),
     }).pipe(
+      Effect.catch(linkEnded(member)),
       Effect.catchIf(
         (error) => isFinal(error) && (shown || error.code !== "thread_not_found"),
         (error) =>

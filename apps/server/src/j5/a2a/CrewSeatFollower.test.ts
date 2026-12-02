@@ -3,6 +3,7 @@ import {
   EnvironmentId,
   OrchestratorMcpFailure,
   type OrchestrationV2ThreadShell,
+  type PeerLink,
   ProjectId,
   RunId,
   ThreadId,
@@ -11,10 +12,12 @@ import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { AgentCrewInstanceService, layer as crewLayer } from "./AgentCrewInstanceService.ts";
 import { CrewSeatFinishNotifier, type SeatRunFacts } from "./CrewSeatFinishNotifier.ts";
@@ -31,6 +34,17 @@ const seatThread = ThreadId.make("thread:sitter");
 const mac = EnvironmentId.make("environment:mac");
 const projectId = LedgerProjectId.make("ledger:follow");
 
+const macLink: PeerLink = {
+  environmentId: mac,
+  label: "Mac",
+  urls: [],
+  access: "full-access",
+  linkedAt: NOW,
+  expiresAt: DateTime.add(NOW, { days: 30 }),
+  lastReachedAt: null,
+  lastError: null,
+};
+
 const shell = (status: OrchestrationV2ThreadShell["status"]) =>
   agentThreadShell(seatThread, status);
 
@@ -43,6 +57,7 @@ it.effect(
       const answer = {
         next: Effect.void as Effect.Effect<unknown, OrchestratorMcpFailure>,
         roster: Effect.succeed({ updated: true }) as Effect.Effect<unknown, OrchestratorMcpFailure>,
+        linked: true,
       };
       const database = NodeSqliteClient.layer({ filename: ":memory:" });
       const layer = followerLayer.pipe(
@@ -60,6 +75,9 @@ it.effect(
                 calls.push({ action, request });
                 return (action === "watch" ? answer.next : answer.roster) as never;
               },
+            }),
+            Layer.mock(PeerLinks.PeerLinks)({
+              get: () => Effect.sync(() => (answer.linked ? Option.some(macLink) : Option.none())),
             }),
             Layer.mock(ServerEnvironment.ServerEnvironment)({
               getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
@@ -81,7 +99,7 @@ it.effect(
         yield* (yield* A2ALedger).ensureProject({ projectId, createdAt: DateTime.formatIso(NOW) });
         const crews = yield* AgentCrewInstanceService;
         const follower = yield* CrewSeatFollower;
-        const crew = yield* crews.record({
+        const recorded = {
           id: "crew:follow",
           projectId,
           captainParticipantId: ParticipantId.make("agent:j5:a2a:thread:captain"),
@@ -99,7 +117,8 @@ it.effect(
               host: { environmentId: mac, projectId: ProjectId.make("project:mac-app") },
             },
           ],
-        });
+        };
+        const crew = yield* crews.record(recorded);
         const member = () =>
           crews.read(crew.id).pipe(
             Effect.map((instance) => {
@@ -183,6 +202,28 @@ it.effect(
           yield* follower.followOnce(owed.instance, owed.member, { ...cursor, rosterOwed: true }),
           { seen: "failed:run:1", rosterOwed: true },
         );
+
+        // A call its link refused: retried while the link stands, gone once it was removed.
+        const removed = yield* crews.record({
+          ...recorded,
+          id: "crew:removed",
+          members: recorded.members.map((seat) => ({
+            ...seat,
+            participantId: ParticipantId.make("agent:j5:a2a:thread:removed"),
+            threadId: ThreadId.make("thread:removed"),
+          })),
+        });
+        const unlinked = removed.members[0]!;
+        const look = follower.followOnce(removed, { ...unlinked, host: unlinked.host! }, fresh);
+        answer.next = Effect.fail(
+          new OrchestratorMcpFailure({ code: "invalid_request", message: "Not linked." }),
+        );
+        assert.equal((yield* Effect.flip(look)).code, "invalid_request");
+        answer.linked = false;
+        assert.equal(yield* look, "gone");
+        const dropped = (yield* crews.read(removed.id))!.members[0]!.hostFollow!;
+        assert.include(dropped.goneReason!, "Not linked.");
+        answer.linked = true;
 
         // The seat is gone there once it was shown: its row stays, marked gone, following stops.
         answer.next = notFound;
