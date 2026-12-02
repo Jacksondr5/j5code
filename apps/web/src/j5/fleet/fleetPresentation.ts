@@ -1,6 +1,6 @@
 import type { FleetDerivedFacts, FleetProblemSummary } from "@t3tools/client-runtime/j5/fleetFacts";
 import type { J5ReadSource } from "@t3tools/client-runtime/j5/readSources";
-import type { FleetProblem, FleetRuntimeFact } from "@t3tools/contracts/j5";
+import type { CrewSeatHostView, FleetProblem, FleetRuntimeFact } from "@t3tools/contracts/j5";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { formatChatTimestampTooltip, formatElapsedDurationLabel } from "../../timestampFormat";
 import type { CrewSeatState } from "@t3tools/client-runtime/j5/crew-state";
@@ -269,3 +269,10 @@ const crewCountLabel = (label: string, count: number, resolve: MessageResolver) 
       return `${count} ${label}`;
   }
 };
+
+/** A Captain's server sends a machine's id when it no longer has its name. */
+export const hostedSeatMachine = (
+  host: Pick<CrewSeatHostView, "environmentId" | "machine">,
+  nameHere: string | null,
+): string | null =>
+  host.machine !== null && host.machine !== host.environmentId ? host.machine : nameHere;

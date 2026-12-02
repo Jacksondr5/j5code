@@ -6,7 +6,7 @@ import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
-import { ThreadId, type EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon, RefreshCwIcon } from "lucide-react";
@@ -25,6 +25,7 @@ import { isElectron } from "../../env";
 import { cn } from "../../lib/utils";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useAllEnvironmentShellsBootstrapped, useThreadShells } from "../../state/entities";
+import { useEnvironment } from "../../state/environments";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeAge } from "../RelativeAge";
 import { CaptainMark } from "../crew/CaptainMark";
@@ -69,7 +70,7 @@ import {
 } from "./fleetClient";
 
 import { fleetSeatStatesAtom, fleetProblemSummaryAtom } from "./fleetState";
-import { fleetAgentKey, fleetProblemNotices } from "./fleetPresentation";
+import { fleetAgentKey, fleetProblemNotices, hostedSeatMachine } from "./fleetPresentation";
 import {
   FleetFactCells,
   FleetFactDetails,
@@ -759,13 +760,19 @@ function RetiredCrewCaptain(
  */
 function HostedSeatNote(props: { readonly host: NonNullable<FleetAgent["host"]> }) {
   const { host } = props;
-  const machine = host.machine ?? host.environmentId;
+  const known = useEnvironment(EnvironmentId.make(host.environmentId));
+  const name = hostedSeatMachine(host, known?.label ?? null);
+  const machine = name ?? host.environmentId;
   return (
     <span className="text-xs text-muted-foreground">
       {host.goneAt !== null ? (
-        <T>
-          Gone from <Var>{machine}</Var>
-        </T>
+        name === null ? (
+          <T>Gone from a machine that's no longer linked</T>
+        ) : (
+          <T>
+            Gone from <Var>{machine}</Var>
+          </T>
+        )
       ) : host.readAt === null ? (
         <T>
           On <Var>{machine}</Var> · not read yet
