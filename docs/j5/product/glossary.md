@@ -96,6 +96,7 @@ These entries are the distinctions the whole team must share; the glossary owns 
 | inbox                       | The person's queue of open asks addressed to them                                                  | [features/inbox.md](features/inbox.md)                               |
 | **Fleet page**              | The page that shows every agent with its measured status                                           | [features/fleet-page.md](features/fleet-page.md)                     |
 | **Memo**                    | A small self-addressed note an agent keeps through the platform, visible to the person             | [features/memos.md](features/memos.md)                               |
+| **Memory Vault**            | A user-owned Markdown and Git directory of durable operating memory registered on one server       | [features/memory-vaults.md](features/memory-vaults.md)               |
 | backlog pane                | The person's view of all agents' Memos                                                             | [features/memos.md](features/memos.md)                               |
 | "Expects reply", "Replied"  | The two words reader-facing cards use for an open and a closed Exchange, on every surface          | [features/thread-a2a-rendering.md](features/thread-a2a-rendering.md) |
 | observability dashboard     | Retired name: what it described is the Fleet page                                                  | [features/fleet-page.md](features/fleet-page.md)                     |
