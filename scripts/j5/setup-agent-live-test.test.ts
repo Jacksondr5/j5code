@@ -547,7 +547,7 @@ describe("tailnet mappings", () => {
 });
 
 describe("liveTestEnvironment", () => {
-  it("drops what the live server exports, stops the dev server adopting its cwd and naming the owner, and names the server after its worktree", () => {
+  it("drops what the live server exports, stops the dev server adopting its cwd and naming the owner, and names the server after its worktree unless a capture asks for a name", () => {
     const environment = liveTestEnvironment(
       {
         T3CODE_PORT: "5773",
@@ -568,6 +568,13 @@ describe("liveTestEnvironment", () => {
       NODE_OPTIONS: "--disable-warning=ExperimentalWarning",
       PATH: `/work/tree/node_modules/.bin${NodePath.delimiter}/usr/bin`,
     });
+    assert.equal(
+      liveTestEnvironment(
+        { J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        "/work/tree",
+      ).J5CODE_SERVER_NAME,
+      "Acme build",
+    );
   });
 
   it("starts every Codex a test server runs with ChatGPT apps and plugins off, so no connector reaches the live install", () => {

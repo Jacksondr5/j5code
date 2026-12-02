@@ -4,6 +4,7 @@ import {
   crewDeclinedDetail,
   crewDeclinedSummary,
   crewNoticeLines,
+  type CrewContextNotice,
   type CrewNoticePresentation,
 } from "@t3tools/client-runtime/j5/crew-notices";
 import type {
@@ -13,6 +14,7 @@ import type {
   J5UserMessagePresentation,
 } from "@t3tools/client-runtime/j5/user-message";
 import { isSharedNote } from "@t3tools/client-runtime/j5/shared-conversation";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 
@@ -50,7 +52,11 @@ export function renderJ5TimelineNotice(input: {
   if (isSharedNote(input.message)) {
     return <SharedConversationNote message={input.message} timestampLabel={input.timestampLabel} />;
   }
-  const notice = presentJ5TimelineNotice(input.message, input.timeline.labels);
+  const notice = presentJ5TimelineNotice(
+    input.message,
+    input.timeline.labels,
+    input.timeline.resolve,
+  );
   if (notice === null) return null;
   if (notice.kind === "crew") {
     return (
@@ -65,15 +71,11 @@ export function renderJ5TimelineNotice(input: {
     <View className="mb-5 items-start px-1">
       {notice.kind === "context" ? (
         // What the model read, long and not written for the person, so it opens on request.
-        <J5NoticeLine
-          icon="person.2"
-          summary={`${notice.title} from J5`}
+        <J5ContextNotice
+          contextKind={notice.contextKind}
+          text={notice.text}
           timestampLabel={input.timestampLabel}
-        >
-          <Text selectable className="font-mono text-xs leading-relaxed text-foreground-muted">
-            {notice.text}
-          </Text>
-        </J5NoticeLine>
+        />
       ) : (
         <J5NoticeLine
           icon={NOTICE_ICONS[notice.noticeKind] ?? "bell.badge"}
@@ -84,6 +86,29 @@ export function renderJ5TimelineNotice(input: {
         </J5NoticeLine>
       )}
     </View>
+  );
+}
+
+function J5ContextNotice(props: {
+  readonly contextKind: CrewContextNotice["kind"];
+  readonly text: string;
+  readonly timestampLabel: string;
+}) {
+  const gt = useGT();
+  return (
+    <J5NoticeLine
+      icon="person.2"
+      summary={
+        props.contextKind === "roster-changed"
+          ? gt("Roster changed from J5", { $context: "J5 told a Crew member its roster changed" })
+          : gt("Introduction from J5", { $context: "J5's introduction to a new Crew member" })
+      }
+      timestampLabel={props.timestampLabel}
+    >
+      <Text selectable className="font-mono text-xs leading-relaxed text-foreground-muted">
+        {props.text}
+      </Text>
+    </J5NoticeLine>
   );
 }
 
@@ -203,27 +228,34 @@ function CrewNotice(props: {
   readonly timestampLabel: string;
   readonly environmentId: string;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { notice, timestampLabel, environmentId } = props;
   if (notice.kind === "gate" && notice.decision === "declined") {
     return (
       <View className="mb-5 items-start px-1">
         <J5NoticeLine
           icon="person.2"
-          summary={crewDeclinedSummary(notice)}
+          summary={crewDeclinedSummary(notice, resolve)}
           timestampLabel={timestampLabel}
         >
-          <J5NoticeDetailText text={crewDeclinedDetail(notice)} />
+          <J5NoticeDetailText text={crewDeclinedDetail(notice, resolve)} />
         </J5NoticeLine>
       </View>
     );
   }
-  const summary = crewApprovalSummary(notice);
+  const summary = crewApprovalSummary(notice, resolve);
   return (
     <View className="mb-5 items-start gap-1 px-1">
       {summary === null || notice.kind !== "gate" ? null : (
         <J5NoticeLine icon="person.2" summary={summary} timestampLabel={timestampLabel}>
           {notice.changes === null ? null : (
-            <J5NoticeDetailText text={`Changed by the person: ${notice.changes}.`} />
+            <J5NoticeDetailText
+              text={gt("Changed by the person: {changes}.", {
+                changes: notice.changes,
+                $context: "the person's edits to an approved Crew roster",
+              })}
+            />
           )}
           <View className="mt-1 flex-row flex-wrap items-center gap-3">
             {notice.roster.map((seat) => (
@@ -237,13 +269,13 @@ function CrewNotice(props: {
           </View>
         </J5NoticeLine>
       )}
-      {crewNoticeLines(notice).map((line, index) => (
+      {crewNoticeLines(notice, resolve).map((line, index) => (
         <J5NoticeLine
           // oxlint-disable-next-line react/no-array-index-key -- a folded notice can repeat a seat with the same reason, so no field is unique.
           key={`${line.threadId ?? line.seat}:${index}`}
           icon={line.tone === "bad" ? "exclamationmark.circle" : "exclamationmark.triangle"}
           tone={line.tone}
-          summary={[line.crewName, line.seat, line.reason].filter(Boolean).join(" ")}
+          summary={line.summary}
           timestampLabel={timestampLabel}
         >
           {line.detail === null && line.threadId === null ? null : (
@@ -254,7 +286,9 @@ function CrewNotice(props: {
                   <OpenSeatThread
                     environmentId={environmentId}
                     threadId={line.threadId}
-                    label="Open seat thread"
+                    label={gt("Open seat thread", {
+                      $context: "verb, link that opens a Crew seat's thread",
+                    })}
                   />
                 </View>
               )}
@@ -315,11 +349,17 @@ export function J5MessageAuthorLine(props: {
   readonly presentation: J5FeedMessagePresentation;
   readonly timeline: J5Timeline;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const j5 = props.presentation.j5;
   if (j5 === null) return null;
   if (j5.group === "person") {
     if (j5.viaInbox) {
-      return <Text className="mb-1 pr-1 text-2xs text-foreground-muted">You · via Inbox</Text>;
+      return (
+        <Text className="mb-1 pr-1 text-2xs text-foreground-muted">
+          <T context="sender of a message the reader sent from the Inbox">You · via Inbox</T>
+        </Text>
+      );
     }
     const author = props.presentation.sharedAuthor;
     if (author === undefined) return null;
@@ -327,16 +367,31 @@ export function J5MessageAuthorLine(props: {
     if (author.you) {
       return author.editedBy === null ? null : (
         <Text className="mb-1 pr-1 text-2xs text-foreground-muted">
-          Edited by {author.editedBy}
+          <T>
+            Edited by <Var>{author.editedBy}</Var>
+          </T>
         </Text>
       );
     }
     return (
       <PersonLine name={author.name}>
-        <Text className="font-t3-medium text-xs text-foreground">
-          {author.name ?? "Someone without a name"}
-        </Text>
-        {author.editedBy === null ? null : ` · edited by ${author.editedBy}`}
+        {author.editedBy === null ? (
+          <Text className="font-t3-medium text-xs text-foreground">
+            {author.name ?? gt("Someone without a name")}
+          </Text>
+        ) : author.name === null ? (
+          <T>
+            <Text className="font-t3-medium text-xs text-foreground">Someone without a name</Text> ·
+            edited by <Var>{author.editedBy}</Var>
+          </T>
+        ) : (
+          <T>
+            <Text className="font-t3-medium text-xs text-foreground">
+              <Var>{author.name}</Var>
+            </Text>{" "}
+            · edited by <Var>{author.editedBy}</Var>
+          </T>
+        )}
       </PersonLine>
     );
   }
@@ -345,10 +400,16 @@ export function J5MessageAuthorLine(props: {
       presentation: j5,
       participantLabels: props.timeline.labels,
       senderThreadTitle: undefined,
+      resolve,
     });
     return (
       <PersonLine name={j5.senderName ?? props.timeline.labels.get(j5.senderId) ?? null}>
-        <Text className="font-t3-medium text-xs text-foreground">{name}</Text> · via Inbox
+        <T context="sender of a message another person sent from the Inbox">
+          <Text className="font-t3-medium text-xs text-foreground">
+            <Var>{name}</Var>
+          </Text>{" "}
+          · via Inbox
+        </T>
       </PersonLine>
     );
   }
@@ -375,6 +436,8 @@ function ParticipantAuthorLine(props: {
   readonly timeline: J5Timeline;
   readonly j5: Extract<J5UserMessagePresentation, { group: "participant" }>;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { j5 } = props;
   const openLinkedThread = useOpenLinkedThread();
   const sender = useSenderThread(props.message, props.presentation, props.timeline);
@@ -386,6 +449,7 @@ function ParticipantAuthorLine(props: {
         presentation: j5,
         participantLabels: props.timeline.labels,
         senderThreadTitle: sender.title,
+        resolve,
       })
     : " ";
   const { ref } = sender;
@@ -399,7 +463,7 @@ function ParticipantAuthorLine(props: {
       ) : (
         <Pressable
           accessibilityRole="link"
-          accessibilityHint="Opens the sender's thread"
+          accessibilityHint={gt("Opens the sender's thread")}
           hitSlop={6}
           className="shrink"
           onPress={() =>
@@ -415,12 +479,32 @@ function ParticipantAuthorLine(props: {
         </Pressable>
       )}
       {j5.tag === "brief" ? (
-        <Text className="shrink-0 text-xs text-foreground-muted">· brief</Text>
+        <Text className="shrink-0 text-xs text-foreground-muted">
+          <T context="noun, tag on a Crew seat's brief from its Captain">· brief</T>
+        </Text>
       ) : null}
-      {j5.tag === "automation" ? <Tag label="Automation" /> : null}
-      {j5.tag === "outside-agent" ? <Tag label="Outside agent" /> : null}
-      {j5.badge === "expects-reply" ? <Tag label="Expects reply" tone="warning" /> : null}
-      {j5.badge === "replied" ? <Tag label="Replied" tone="success" /> : null}
+      {j5.tag === "automation" ? (
+        <Tag label={gt("Automation", { $context: "tag on a message sent by an automation" })} />
+      ) : null}
+      {j5.tag === "outside-agent" ? (
+        <Tag
+          label={gt("Outside agent", {
+            $context: "tag on a message sent by an agent connected from outside, over MCP",
+          })}
+        />
+      ) : null}
+      {j5.badge === "expects-reply" ? (
+        <Tag
+          label={gt("Expects reply", { $context: "badge, the sender is waiting for a reply" })}
+          tone="warning"
+        />
+      ) : null}
+      {j5.badge === "replied" ? (
+        <Tag
+          label={gt("Replied", { $context: "badge, the message has been replied to" })}
+          tone="success"
+        />
+      ) : null}
     </View>
   );
 }
@@ -448,7 +532,9 @@ export function J5OpenSenderThread(props: {
         })
       }
     >
-      <Text className="font-t3-medium text-xs text-foreground-secondary">Open thread</Text>
+      <Text className="font-t3-medium text-xs text-foreground-secondary">
+        <T context="verb, link that opens the sender's thread">Open thread</T>
+      </Text>
     </Pressable>
   );
 }

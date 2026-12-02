@@ -6,6 +6,7 @@ import {
 } from "@t3tools/client-runtime/j5/crew-inbox-requests";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ProviderApprovalDecision, ProviderApprovalOption } from "@t3tools/contracts";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -20,9 +21,12 @@ import { readCrewRequestSources } from "./inboxSources";
 
 // Upstream's approval card offers these when the provider names none.
 const DEFAULT_APPROVAL_OPTIONS: ReadonlyArray<ProviderApprovalOption> = [
-  { decision: "accept", label: "Allow once" },
-  { decision: "acceptForSession", label: "Allow session" },
-  { decision: "decline", label: "Decline" },
+  { decision: "accept", label: msg("Allow once") },
+  { decision: "acceptForSession", label: msg("Allow session") },
+  {
+    decision: "decline",
+    label: msg("Decline", { $context: "verb, rejects the approval request" }),
+  },
 ];
 
 // One row of small actions, where upstream's thread card wraps to two.
@@ -51,11 +55,12 @@ function SectionTitle(props: { readonly title: string }) {
 export function SeatApprovalsSection(props: {
   readonly requests: ReadonlyArray<ScopedCrewRuntimeRequest>;
 }) {
+  const gt = useGT();
   const [error, setError] = useState<string | null>(null);
   if (props.requests.length === 0 && error === null) return null;
   return (
     <View className="gap-3">
-      <SectionTitle title="Crew agent requests" />
+      <SectionTitle title={gt("Crew agent requests")} />
       {error === null ? null : (
         <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
           {error}
@@ -72,6 +77,8 @@ function SeatApproval(props: {
   readonly request: ScopedCrewRuntimeRequest;
   readonly onError: (message: string | null) => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { request, onError } = props;
   const openLinkedThread = useOpenLinkedThread();
   const canRespond = useAtomValue(
@@ -82,7 +89,9 @@ function SeatApproval(props: {
   });
   const [responding, setResponding] = useState<ProviderApprovalDecision | null>(null);
   const approval = toPendingApproval(request);
-  const options = approval.options ?? DEFAULT_APPROVAL_OPTIONS;
+  const options =
+    approval.options ??
+    DEFAULT_APPROVAL_OPTIONS.map((option) => ({ ...option, label: resolve(option.label) }));
   const warning = options.find((option) => option.warning)?.warning;
   const answer = async (decision: ProviderApprovalDecision) => {
     if (responding !== null) return;
@@ -96,7 +105,7 @@ function SeatApproval(props: {
     // list is read again so a resolved request leaves.
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
-      onError(failure instanceof Error ? failure.message : "Could not answer the request.");
+      onError(failure instanceof Error ? failure.message : gt("Could not answer the request."));
     }
     await readCrewRequestSources(request.environmentId);
     setResponding(null);
@@ -107,7 +116,10 @@ function SeatApproval(props: {
         <J5CardEyebrow label={approval.appName ?? approval.requestKind} className="flex-1" />
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel={`Open ${request.threadTitle}`}
+          accessibilityLabel={gt("Open {thread}", {
+            thread: request.threadTitle,
+            $context: "verb; thread is the Crew seat's thread title",
+          })}
           // Held, but not dimmed, while an answer sends.
           disabled={responding !== null}
           hitSlop={6}
@@ -119,7 +131,9 @@ function SeatApproval(props: {
           }
           className="active:opacity-70"
         >
-          <Text className="font-t3-medium text-sm text-primary-text">Open thread</Text>
+          <Text className="font-t3-medium text-sm text-primary-text">
+            {gt("Open thread", { $context: "verb, link that opens the Crew seat's thread" })}
+          </Text>
         </Pressable>
       </View>
       <Text className="text-base font-t3-bold" numberOfLines={1}>
@@ -148,7 +162,7 @@ function SeatApproval(props: {
       )}
       {canRespond ? null : (
         <Text className="text-xs text-foreground-muted">
-          This connection cannot respond to approvals.
+          {gt("This connection cannot respond to approvals.")}
         </Text>
       )}
     </J5Card>
@@ -163,12 +177,13 @@ export function AgentQuestionsSection(props: {
   readonly questions: ReadonlyArray<ScopedNativeQuestionInboxItem>;
   readonly showEnvironment: boolean;
 }) {
+  const gt = useGT();
   const projects = useProjects();
   const openLinkedThread = useOpenLinkedThread();
   if (props.questions.length === 0) return null;
   return (
     <View className="gap-3">
-      <SectionTitle title="Agent questions" />
+      <SectionTitle title={gt("Agent questions")} />
       {props.questions.map((question) => {
         const project = projects.find(
           (candidate) =>
@@ -179,15 +194,22 @@ export function AgentQuestionsSection(props: {
           project?.title,
           question.crew?.name,
           question.crew?.seat,
-          props.showEnvironment || !question.connected
-            ? `${props.showEnvironment ? question.environmentLabel : ""}${question.connected ? "" : props.showEnvironment ? " (offline)" : "offline"}`
-            : null,
+          !props.showEnvironment
+            ? question.connected
+              ? null
+              : gt("offline", { $context: "adjective, the question's server is offline" })
+            : question.connected
+              ? question.environmentLabel
+              : gt("{environment} (offline)", { environment: question.environmentLabel }),
         ].filter((part): part is string => part !== undefined && part !== null && part !== "");
         return (
           // The whole card opens the question, where it is answered.
           <J5LinkCard
             key={requestKey(question)}
-            accessibilityLabel={`Open question from ${question.threadTitle}`}
+            accessibilityLabel={gt("Open question from {thread}", {
+              thread: question.threadTitle,
+              $context: "verb phrase; thread is the asking agent's thread title",
+            })}
             onPress={
               question.connected
                 ? () =>
@@ -206,10 +228,10 @@ export function AgentQuestionsSection(props: {
             )}
             <Text className="text-sm text-foreground-secondary">
               {!question.connected
-                ? "Its server is offline."
+                ? gt("Its server is offline.")
                 : question.responseCapability === "live"
-                  ? "Waiting for an answer to continue."
-                  : "Asked a question while continuing its work."}
+                  ? gt("Waiting for an answer to continue.")
+                  : gt("Asked a question while continuing its work.")}
             </Text>
           </J5LinkCard>
         );

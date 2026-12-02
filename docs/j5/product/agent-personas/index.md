@@ -161,7 +161,7 @@ Agents can also launch a persona as a Peer Agent: `j5_spawn_agent` accepts an op
 
 ## Editing in conversation
 
-Agents draft persona creates and edits, and an Owner saves them from the ask. The library belongs to the server, so a saved persona is what everyone on it runs, guests included.
+Agents draft persona creates and edits, and an Owner saves them from the ask. The library belongs to the server, so a saved persona is what everyone on it runs, whatever their level or scope.
 
 - **Read.** `j5_read_persona` returns the definition as Export YAML writes it, its digest, its origin (`folder` with its file, or `imported`, which includes personal ones), whether it overrides a folder persona, and whether it is turned off. It is read-only.
 - **Draft.** `j5_propose_persona` takes `create` with every Settings field, or `edit` with the read's digest and only the changed fields; the id is fixed on edit. The server validates it with Settings' decoders and limits, stores it, and returns a `draft_id`, the summary the person will see, and any warnings. It writes nothing to the library.

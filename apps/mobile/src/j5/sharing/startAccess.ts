@@ -13,9 +13,11 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { msg } from "gt-react-native";
 import { useMemo } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useThreadShell } from "../../state/entities";
 import {
@@ -136,15 +138,22 @@ export function useCanForkThread(
  * What New thread's project picker says when the server reports projects but the person may start
  * a thread in none of them, in place of upstream's "No projects found".
  */
-export function noStartableProjectState(input: {
+export function noStartableProjectState({
+  resolve = m,
+  ...input
+}: {
   readonly projectCount: number;
   readonly startableScopeCount: number;
+  readonly resolve?: MessageResolver;
 }): { readonly title: string; readonly detail: string; readonly loading: false } | null {
   if (input.projectCount === 0 || input.startableScopeCount > 0) return null;
   return {
-    title: "Nothing to start a thread in",
-    detail:
-      "You can write only in the threads shared with you. To start one, ask an Owner to share a project with you.",
+    title: resolve(msg("Nothing to start a thread in")),
+    detail: resolve(
+      msg(
+        "You can write only in the threads shared with you. To start one, ask an Owner to share a project with you.",
+      ),
+    ),
     loading: false,
   };
 }

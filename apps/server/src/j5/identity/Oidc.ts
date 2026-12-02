@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - random state, nonce and PKCE verifier, its hash, and WebCrypto for ID tokens.
 import * as NodeCrypto from "node:crypto";
 
+import { isSafeOidcUrl } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -142,22 +143,6 @@ export const newSignIn = () => {
     codeVerifier,
     codeChallenge: NodeCrypto.createHash("sha256").update(codeVerifier).digest("base64url"),
   };
-};
-
-const LOOPBACK_HOSTS = new Set(["localhost", "[::1]"]);
-
-/** HTTPS, or plain HTTP to this machine only: tokens and codes travel on these addresses. */
-const isSafeOidcUrl = (value: string) => {
-  try {
-    const url = new URL(value);
-    if (url.protocol === "https:") return true;
-    return (
-      url.protocol === "http:" &&
-      (LOOPBACK_HOSTS.has(url.hostname) || /^127(\.\d{1,3}){3}$/.test(url.hostname))
-    );
-  } catch {
-    return false;
-  }
 };
 
 const parseJson = (text: string): unknown => {
@@ -423,7 +408,7 @@ export const exchangeCode = Effect.fn("j5.identity.oidc.exchangeCode")(function*
     nowMillis: input.nowMillis,
   });
   // Every bound account is confirmed by refresh, so a sign-in without one is refused.
-  if (tokens.refresh_token === undefined) {
+  if (tokens.refresh_token === undefined || tokens.refresh_token === "") {
     return yield* new OidcError({
       stage: "token",
       status:
@@ -465,7 +450,8 @@ export const refresh = Effect.fn("j5.identity.oidc.refresh")(function* (input: {
   if (identity.subject !== input.subject) {
     return yield* new OidcError({ stage: "id_token", status: "subject", httpStatus: 200 });
   }
-  return tokens.refresh_token ?? input.refreshToken;
+  // An empty token is none: the one kept stays.
+  return tokens.refresh_token || input.refreshToken;
 });
 
 /**
