@@ -13388,7 +13388,7 @@
     ", e isto o ativa lá."
   ],
   "10512a95eec6e27a": "Os agentes desses servidores não podem mais trocar mensagens nem usar ferramentas no outro servidor.",
-  "f326baf1428a1749": "As mensagens ainda em espera são canceladas, as Trocas abertas entre eles são descartadas e cada agente envolvido é avisado. O trabalho iniciado no outro servidor pelos agentes de um servidor continua em execução lá, mas deixa de ser acompanhado.",
+  "90fd60aa607abb94": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.",
   "b3bb6951f074f58f": [
     {
       "i": 1,
@@ -13437,66 +13437,79 @@
     },
     " manterá a parte que lhe cabe neste vínculo."
   ],
-  "a9b0b346a3668409": [
-    "Este app não pode gerenciar ",
+  "5d94f8ad8a15e97c": [
+    "This app can't manage ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " para remover o vínculo lá.",
+    " to remove it there.",
     " ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " esquece ",
+    " forgets ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    ", e os agentes de",
+    ", and",
     " ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    " não podem mais enviar mensagens aos agentes de",
+    "'s agents can no longer message",
     " ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    " nem usar ferramentas em ",
+    "'s agents or use tools on ",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    ". Até você remover o vínculo em ",
+    ". Until you remove the link on ",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    " também,",
+    " too,",
     " ",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    " continuará tentando acessar ",
+    " keeps trying to reach ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    ", e as mensagens que enviar falharão."
+    " and its messages fail. Crew members ",
+    {
+      "i": 10,
+      "k": "_gt_value_10",
+      "v": "v"
+    },
+    "'s agents have on",
+    " ",
+    {
+      "i": 11,
+      "k": "_gt_value_11",
+      "v": "v"
+    },
+    " are stopped and archived."
   ],
   "29d55a11e66875f6": [
     "Se ",

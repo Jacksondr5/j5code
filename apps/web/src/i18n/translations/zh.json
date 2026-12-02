@@ -13414,7 +13414,7 @@
     "上处于关闭状态，此操作将在那里开启它。"
   ],
   "10512a95eec6e27a": "两端的智能体将无法互相发消息，也无法使用另一台服务器上的工具。",
-  "f326baf1428a1749": "仍在等待的消息会被取消，两端未关闭的回复事项会被终止，并会通知每个涉及的智能体。一台服务器上的智能体在另一台服务器上启动的工作会继续在那里运行，但运行情况将不再受到跟踪。",
+  "90fd60aa607abb94": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.",
   "b3bb6951f074f58f": [
     {
       "i": 1,
@@ -13463,66 +13463,79 @@
     },
     "将保留此关联在自身一端的记录。"
   ],
-  "a9b0b346a3668409": [
-    "此应用无法管理",
+  "5d94f8ad8a15e97c": [
+    "This app can't manage ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    "，因此无法在那里移除关联。",
+    " to remove it there.",
     " ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    "将忘记",
+    " forgets ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    "，",
+    ", and",
     " ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    "上的智能体将无法再向",
+    "'s agents can no longer message",
     " ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    "上的智能体发消息，也无法在",
+    "'s agents or use tools on ",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    "上使用工具。在你也移除",
+    ". Until you remove the link on ",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    "上的关联之前，",
+    " too,",
     " ",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    "会继续尝试访问",
+    " keeps trying to reach ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    "，其消息将无法送达。"
+    " and its messages fail. Crew members ",
+    {
+      "i": 10,
+      "k": "_gt_value_10",
+      "v": "v"
+    },
+    "'s agents have on",
+    " ",
+    {
+      "i": 11,
+      "k": "_gt_value_11",
+      "v": "v"
+    },
+    " are stopped and archived."
   ],
   "29d55a11e66875f6": [
     "如果",

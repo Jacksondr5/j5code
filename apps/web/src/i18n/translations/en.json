@@ -13401,7 +13401,7 @@
     ", and this turns it on there."
   ],
   "10512a95eec6e27a": "Their agents can no longer message each other or use tools on the other server.",
-  "f326baf1428a1749": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed.",
+  "90fd60aa607abb94": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.",
   "b3bb6951f074f58f": [
     {
       "i": 1,
@@ -13450,7 +13450,7 @@
     },
     " will keep its side of this link."
   ],
-  "a9b0b346a3668409": [
+  "5d94f8ad8a15e97c": [
     "This app can't manage ",
     {
       "i": 1,
@@ -13509,7 +13509,20 @@
       "k": "_gt_value_9",
       "v": "v"
     },
-    " and its messages fail."
+    " and its messages fail. Crew members ",
+    {
+      "i": 10,
+      "k": "_gt_value_10",
+      "v": "v"
+    },
+    "'s agents have on",
+    " ",
+    {
+      "i": 11,
+      "k": "_gt_value_11",
+      "v": "v"
+    },
+    " are stopped and archived."
   ],
   "29d55a11e66875f6": [
     "If ",

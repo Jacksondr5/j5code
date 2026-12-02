@@ -235,7 +235,8 @@ export function LinkPairRow({
                     <T>
                       Messages still waiting are cancelled and open Exchanges between them are
                       dropped, and each agent involved is told. Work that one server's agents
-                      started on the other keeps running there, but is no longer followed.
+                      started on the other keeps running there, but is no longer followed. Crew
+                      members there are stopped and archived instead.
                     </T>
                   </span>
                 </span>
@@ -282,7 +283,8 @@ export function LinkPairRow({
                         <Var>{holder.label}</Var>'s agents or use tools on <Var>{holder.label}</Var>
                         . Until you remove the link on <Var>{other.label}</Var> too,{" "}
                         <Var>{other.label}</Var> keeps trying to reach <Var>{holder.label}</Var> and
-                        its messages fail.
+                        its messages fail. Crew members <Var>{other.label}</Var>'s agents have on{" "}
+                        <Var>{holder.label}</Var> are stopped and archived.
                       </T>
                     </span>
                     <span>
