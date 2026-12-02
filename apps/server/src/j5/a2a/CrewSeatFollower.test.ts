@@ -405,6 +405,7 @@ it.effect("follows a seat again when its Crew came back as its follower was endi
               ) as never;
             },
           }),
+          Layer.mock(PeerLinks.PeerLinks)({}),
           Layer.mock(ServerEnvironment.ServerEnvironment)({
             getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
           }),
