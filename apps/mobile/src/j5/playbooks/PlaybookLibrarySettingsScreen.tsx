@@ -410,12 +410,13 @@ function PlaybookLibrary({
               environmentId,
               mode: { kind: "import" },
             });
-          } else if (action === "folder")
+          } else if (action === "folder") {
+            setError(null);
             navigation.navigate("SettingsPlaybookFolder", {
               environmentId,
               environmentLabel: label,
             });
-          else {
+          } else {
             setError(null);
             query.refresh();
             sources.refresh();
