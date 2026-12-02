@@ -384,11 +384,19 @@ describe("Fleet runtime measurements", () => {
     }
   });
 
-  it("says a seat its host's person archived is archived, whatever its last run says", () => {
-    for (const status of ["completed", "failed", "running"] as const)
-      expect(
-        derive(shell({ status, latestRunStartedAt: date, archivedAt: date })).facts.runtime,
-      ).toEqual({ state: "known", status: "archived", since: at, settled: false });
+  it("says an archived seat on another machine is archived, and never an agent here", () => {
+    for (const status of ["completed", "failed", "running"] as const) {
+      const source = shell({ status, latestRunStartedAt: date, archivedAt: date });
+      const runtime = (hosted: boolean) =>
+        deriveFleetFacts({ shell: source, ledger, hosted, now }).facts.runtime;
+      expect(runtime(true)).toEqual({
+        state: "known",
+        status: "archived",
+        since: at,
+        settled: false,
+      });
+      expect(runtime(false)).not.toMatchObject({ status: "archived" });
+    }
   });
 
   it("preserves native child approval and input measurements on the parent row", () => {

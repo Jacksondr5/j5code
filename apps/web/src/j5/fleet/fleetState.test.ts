@@ -199,6 +199,7 @@ const farShell = {
   latestRunId: null,
   activeRunId: null,
   createdAt: DateTime.makeUnsafe(at),
+  archivedAt: null,
   latestUserMessageAt: null,
   pendingRuntimeRequest: null,
   settledOverride: null,
@@ -234,7 +235,10 @@ it("reads a seat on another machine from what its host last showed, until it is 
     };
   };
   registry.set(input.sources, withHost(host));
-  expect(registry.get(fleetFactsAtom).get(key)?.runtime.state).toBe("known");
+  expect(registry.get(fleetFactsAtom).get(key)?.runtime).toMatchObject({ status: "idle" });
+  const archived = { ...farShell, archivedAt: DateTime.makeUnsafe(at) };
+  registry.set(input.sources, withHost({ ...host, shell: archived }));
+  expect(registry.get(fleetFactsAtom).get(key)?.runtime).toMatchObject({ status: "archived" });
   registry.set(input.sources, withHost({ ...host, goneAt: at }));
   expect(registry.get(fleetFactsAtom).get(key)?.runtime.state).toBe("unknown");
 });
