@@ -531,16 +531,16 @@ const archiveHere = Effect.fnUntraced(function* (
     .setHostSeatRetired(seat.threadId, request.archived_at)
     .pipe(Effect.mapError(failedHere));
   yield* worktrees.closeSessions(sessions);
-  // The seat's thread stands in for its Captain's, which lives on the other machine.
+  // Archived on its own, the seat has its own approval, kept under its thread, which also stands in
+  // for its Captain's on the other machine.
   yield* worktrees.cleanup({
     seats: [{ seatName: seat.seatName, threadId: seat.threadId }],
     crew: {
-      crewInstanceId: seat.crewInstanceId,
+      crewInstanceId: seat.threadId,
       archivedAt: request.archived_at,
       crewName: seat.crewDisplayName,
       projectId,
       captainThreadId: seat.threadId,
-      seatBySeat: true,
     },
   });
   return { result } satisfies typeof CrewSeatArchiveResult.Type;
@@ -564,7 +564,7 @@ const restore = Effect.fn("j5.a2a.crewSeat.restore")(function* (raw: unknown) {
     Effect.gen(function* () {
       const restored = yield* restoreSeat(seat, request.command_id);
       yield* crews.setHostSeatRetired(seat.threadId, null);
-      yield* worktrees.withdrawCleanup(seat.crewInstanceId);
+      yield* worktrees.withdrawCleanup(seat.threadId);
       return { restored } satisfies typeof CrewSeatRestoreResult.Type;
     }).pipe(Effect.mapError(failedHere)),
   );

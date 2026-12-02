@@ -337,8 +337,9 @@ it.effect("acts here only on its Captain's own seat, once it has a thread, one a
       Layer.mock(CrewWorktrees)({
         liveSessions: () => Effect.succeed([]),
         closeSessions: () => Effect.void,
-        cleanup: () => step("cleanup").pipe(Effect.as([])),
-        withdrawCleanup: () => Effect.void,
+        // Its own approval, so another seat of the Crew archived here never shares or loses one.
+        cleanup: ({ crew }) => step(`cleanup ${crew?.crewInstanceId}`).pipe(Effect.as([])),
+        withdrawCleanup: (key) => step(`withdraw ${key}`),
       }),
       Layer.mock(ThreadManagementService)({
         getThreadRecords: (threadId) =>
@@ -410,7 +411,12 @@ it.effect("acts here only on its Captain's own seat, once it has a thread, one a
       yield* Deferred.succeed(finish, undefined);
       assert.deepStrictEqual(yield* Fiber.join(archived), { result: "archived" });
       assert.deepStrictEqual(yield* Fiber.join(restored), { restored: true });
-      assert.deepStrictEqual(yield* Ref.get(steps), ["archive", "cleanup", "restore"]);
+      assert.deepStrictEqual(yield* Ref.get(steps), [
+        "archive",
+        `cleanup ${seatThread}`,
+        "restore",
+        `withdraw ${seatThread}`,
+      ]);
       assert.isNull((yield* crews.readHostSeat(seatThread))!.retiredAt);
     }).pipe(Effect.provide(actLayer));
   }),
