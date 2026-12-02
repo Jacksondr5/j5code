@@ -16,6 +16,7 @@ import {
   fleetSeatState,
   fleetSourceIsLive,
   fleetStatusLabel,
+  hostedSeatMachine,
 } from "./fleetPresentation";
 
 const at = "2026-10-19T10:00:00.000Z";
@@ -228,4 +229,22 @@ describe("Fleet presentation", () => {
       }),
     ).toContain("to Builder");
   });
+});
+
+it.each([
+  { says: "the Captain's server's name", machine: "Remote", nameHere: "Here", name: "Remote" },
+  {
+    says: "this app's name once that server has none",
+    machine: "env-1",
+    nameHere: "Here",
+    name: "Here",
+  },
+  {
+    says: "nothing, never the id, when neither knows it",
+    machine: "env-1",
+    nameHere: null,
+    name: null,
+  },
+])("names a seat's machine by $says", ({ machine, nameHere, name }) => {
+  expect(hostedSeatMachine({ environmentId: "env-1", machine }, nameHere)).toBe(name);
 });
