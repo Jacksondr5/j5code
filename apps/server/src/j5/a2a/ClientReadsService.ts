@@ -232,6 +232,8 @@ export interface ClientReadsShape {
     readonly status: "open" | "answered";
     readonly personId?: ParticipantId;
   }) => Effect.Effect<HumanInboxResponse, A2AHumanInboxError | SqlError>;
+  /** A block recorded here for another machine's caller, and the project its launch was for. */
+  readonly personaBlock: AgentPersonaEscalations["Service"]["readForElsewhere"];
   /** The crew gate: every proposal that awaits the person, as the roster card reads it. */
   readonly crewProposals: Effect.Effect<
     typeof CrewProposalsResponse.Type,
@@ -392,6 +394,7 @@ export const layer: Layer.Layer<
     return ClientReadsService.of({
       participantIdentities,
       openInboxCount,
+      personaBlock: escalations.readForElsewhere,
       humanInbox: Effect.fn("ClientReadsService.humanInbox")(function (input) {
         return inbox.resolvePersonId(input.personId).pipe(
           Effect.flatMap((personId) =>

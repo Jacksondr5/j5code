@@ -357,6 +357,9 @@ const callEach = (client: Effect.Success<ReturnType<typeof clientFor>>["client"]
     [ACTIONS.declinePersona]: outcome(
       client[ACTIONS.declinePersona]({ exchangeId: "ask:1", clientRequestId: "decline-1" }),
     ),
+    [ACTIONS.allowPersonaBlock]: outcome(
+      client[ACTIONS.allowPersonaBlock]({ escalationId: "escalation-1" }),
+    ),
     [ACTIONS.savePersonaDraft]: outcome(
       client[ACTIONS.savePersonaDraft]({ exchangeId: "ask:1", clientRequestId: "save-1" }),
     ),

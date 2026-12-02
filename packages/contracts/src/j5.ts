@@ -112,6 +112,19 @@ export const DeclinePersonaRequest = Schema.Struct({
 });
 export type DeclinePersonaRequest = typeof DeclinePersonaRequest.Type;
 
+/** A persona launch this server refused for an agent on another machine, read by a person here. */
+export const PersonaBlockRequest = Schema.Struct({
+  escalationId: Schema.String.check(Schema.isNonEmpty()),
+});
+export type PersonaBlockRequest = typeof PersonaBlockRequest.Type;
+
+export const PersonaBlockResponse = Schema.Struct({
+  escalation: AgentPersonaEscalationView,
+  /** Whether this person may allow it once: they write to threads in the project it was for. */
+  mayAllow: Schema.Boolean,
+});
+export type PersonaBlockResponse = typeof PersonaBlockResponse.Type;
+
 /** The Owner's "Save persona" on an ask carrying an agent's persona draft. */
 export const SavePersonaDraftRequest = Schema.Struct({
   exchangeId: Schema.String.check(Schema.isNonEmpty()),
@@ -1271,6 +1284,7 @@ export const J5_CLIENT_ACTION_WS_METHODS = {
   answerHumanExchange: "j5.inbox.answer",
   allowPersonaOnce: "j5.inbox.allowPersonaOnce",
   declinePersona: "j5.inbox.declinePersona",
+  allowPersonaBlock: "j5.inbox.allowPersonaBlock",
   savePersonaDraft: "j5.inbox.savePersonaDraft",
   answerCrewWorktreeCleanup: "j5.crews.answerWorktreeCleanup",
   issuePeerCredential: "j5.peers.issueCredential",
@@ -1323,6 +1337,11 @@ export const J5ClientActionRpcGroup = RpcGroup.make(
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.declinePersona, {
     payload: DeclinePersonaRequest,
     success: AnswerHumanExchangeResponse,
+    error: clientActionError,
+  }),
+  Rpc.make(J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock, {
+    payload: PersonaBlockRequest,
+    success: PersonaBlockResponse,
     error: clientActionError,
   }),
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.savePersonaDraft, {
@@ -1466,6 +1485,7 @@ export type ThreadHomesRequest = typeof ThreadHomesRequest.Type;
 export const J5_CLIENT_READ_WS_METHODS = {
   listHumanInbox: "j5.inbox.list",
   readOpenInboxCount: "j5.inbox.openCount",
+  readPersonaBlock: "j5.inbox.readPersonaBlock",
   listCrewProposals: "j5.crews.listProposals",
   listCrewRuntimeRequests: "j5.crews.listRuntimeRequests",
   listCrewMemberships: "j5.crews.listMemberships",
@@ -1521,6 +1541,7 @@ export const J5ClientReadRpcGroup = RpcGroup.make(
     OpenInboxCountRequest,
     OpenInboxCountResponse,
   ),
+  clientRead(J5_CLIENT_READ_WS_METHODS.readPersonaBlock, PersonaBlockRequest, PersonaBlockResponse),
   clientRead(J5_CLIENT_READ_WS_METHODS.listCrewProposals, Schema.Struct({}), CrewProposalsResponse),
   clientRead(
     J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests,

@@ -29,8 +29,21 @@ const CAPTAIN = "thread:captain" as ThreadId;
 const SEAT = "thread:seat" as ThreadId;
 const ELSEWHERE = "thread:elsewhere" as ThreadId;
 
+// A persona launch in this project refused for an agent on another machine.
+const BLOCK = {
+  projectId: PROJECT,
+  view: {
+    escalationId: "escalation-1",
+    personaId: "reviewer",
+    waivable: "model-not-eligible" as const,
+    status: "open" as const,
+    summary: "Persona reviewer is blocked.",
+  },
+};
+
 const crewServices = Layer.mergeAll(
   Layer.mock(ClientReadsService)({
+    personaBlock: () => Effect.succeed(BLOCK),
     crewProposals: Effect.succeed({
       proposals: [{ id: "proposal:roster", captainThreadId: CAPTAIN } as never],
     }),
@@ -56,6 +69,8 @@ const crewServices = Layer.mergeAll(
       ),
   }),
   Layer.mock(ClientActionsService)({
+    personaBlock: () => Effect.succeed(BLOCK),
+    allowPersonaBlock: () => Effect.succeed({ ...BLOCK.view, status: "granted" as const }),
     resolveCrewProposal: () => Effect.succeed({ proposal: {} as never, crewInstanceId: null }),
     respondCrewRuntimeRequest: (input) =>
       Effect.succeed({ threadId: input.threadId, requestId: input.requestId }),
@@ -295,4 +310,41 @@ it.effect(
       yield* access.removeLevel({ personId, scope: project });
       assert.deepStrictEqual(yield* reachedOnProject, [SEAT]);
     }).pipe(Effect.provide(conversationLayer)),
+);
+
+it.effect("a block for an agent elsewhere is allowed by whoever writes in its project (AC38)", () =>
+  Effect.gen(function* () {
+    yield* seed;
+    const request = { escalationId: BLOCK.view.escalationId };
+    const tried = Effect.fn("test.tried")(function* (
+      name: string,
+      levels: Parameters<typeof connection>[1],
+    ) {
+      const { reads, actions } = yield* handlersFor(yield* connection(name, levels));
+      return {
+        mayAllow: yield* reads["j5.inbox.readPersonaBlock"](request).pipe(
+          Effect.map(({ mayAllow }) => mayAllow),
+          Effect.orElseSucceed(() => "refused"),
+        ),
+        allow: yield* actions["j5.inbox.allowPersonaBlock"](request).pipe(
+          Effect.map(({ escalation }) => escalation.status),
+          Effect.orElseSucceed(() => "refused"),
+        ),
+      };
+    });
+    const inProject = { kind: "project" as const, projectId: PROJECT };
+    const elsewhere = { kind: "project" as const, projectId: OTHER_PROJECT };
+    assert.deepStrictEqual(yield* tried("Cole", [{ scope: inProject, level: "collaborator" }]), {
+      mayAllow: true,
+      allow: "granted",
+    });
+    assert.deepStrictEqual(yield* tried("Vic", [{ scope: inProject, level: "viewer" }]), {
+      mayAllow: false,
+      allow: "refused",
+    });
+    assert.deepStrictEqual(yield* tried("Otto", [{ scope: elsewhere, level: "collaborator" }]), {
+      mayAllow: "refused",
+      allow: "refused",
+    });
+  }).pipe(Effect.provide(conversationLayer)),
 );

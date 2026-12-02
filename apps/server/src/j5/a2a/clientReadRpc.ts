@@ -8,6 +8,7 @@ import {
   type HumanInboxListRequest,
   type OpenInboxCountRequest,
   type ParticipantIdentitiesRequest,
+  type PersonaBlockRequest,
   type PreArchiveFactsRequest,
   type ThreadHomesRequest,
 } from "@t3tools/contracts/j5";
@@ -16,7 +17,13 @@ import * as Schema from "effect/Schema";
 
 import { failAsJ5ActionError } from "../rpcActionError.ts";
 import { connectionPersonId } from "../sharing/connectionPerson.ts";
-import { connectionReads, connectionWrites, isOwner } from "../sharing/connectionWriter.ts";
+import {
+  connectionReads,
+  connectionWrites,
+  isOwner,
+  notReached,
+  projectReach,
+} from "../sharing/connectionWriter.ts";
 import { PersonAccess, type SessionIdentity } from "../sharing/PersonAccess.ts";
 import { SharedThreads } from "../sharing/SharedThreads.ts";
 import { ClientReadsService } from "./ClientReadsService.ts";
@@ -33,6 +40,7 @@ const METHODS = J5_CLIENT_READ_WS_METHODS;
 export const CLIENT_READ_RPC_SCOPES = {
   [METHODS.listHumanInbox]: AuthOrchestrationReadScope,
   [METHODS.readOpenInboxCount]: AuthOrchestrationReadScope,
+  [METHODS.readPersonaBlock]: AuthOrchestrationReadScope,
   [METHODS.listCrewProposals]: AuthOrchestrationReadScope,
   [METHODS.listCrewRuntimeRequests]: AuthOrchestrationReadScope,
   [METHODS.listCrewMemberships]: AuthOrchestrationReadScope,
@@ -117,6 +125,22 @@ export const makeClientReadRpcHandlers = Effect.fn("j5.makeClientReadRpcHandlers
       function* (input: CrewWorktreeCleanupListRequest) {
         return { items: yield* cleanupsReached(input.status) };
       },
+    ),
+    [METHODS.readPersonaBlock]: Effect.fn("j5.a2a.clientReadRpc.readPersonaBlock")(
+      function* (input: PersonaBlockRequest) {
+        const { view, projectId } = yield* clientReads.personaBlock(input.escalationId);
+        const reach = yield* projectReach(session, projectId).pipe(
+          Effect.provideService(PersonAccess, people),
+        );
+        if (reach === null) return yield* notReached();
+        return { escalation: view, mayAllow: reach === "write" };
+      },
+      Effect.catch(
+        failAsJ5ActionError({
+          refusals: ["J5ActionError", "AgentPersonaEscalationError"],
+          failed: "Reading the blocked persona failed.",
+        }),
+      ),
     ),
     [METHODS.listCrewProposals]: Effect.fn("j5.a2a.clientReadRpc.listCrewProposals")(function* () {
       const listed = yield* clientReads.crewProposals.pipe(

@@ -33,13 +33,16 @@ const crews = Layer.mock(AgentCrewInstanceService)({
     ),
 });
 
-const record = (waivable: "model-not-eligible" | null) =>
+const record = (waivable: "model-not-eligible" | null, projectId?: ProjectId) =>
   Effect.gen(function* () {
     return yield* (yield* AgentPersonaEscalations).record({
       callerParticipantId: member,
       personaId: "reviewer",
       code: "models_exhausted",
       summary: "Persona reviewer is blocked because none of its model entries can run.",
+      ...(projectId === undefined
+        ? {}
+        : { elsewhere: { escalationId: newEscalationId(), projectId } }),
       waivable,
       scope:
         waivable === null
@@ -197,6 +200,35 @@ it.layer(escalations)("persona escalations", (it) => {
       assert.include(held.view.summary, "Persona reviewer is blocked.");
       assert.include(
         (yield* escalations.readForElsewhere(yield* record(null)).pipe(Effect.flip)).message,
+        "not asked from another machine",
+      );
+
+      // Nothing lifts this one, so a grant is refused; one that can be lifted is granted once.
+      assert.include(
+        (yield* escalations
+          .grantForElsewhere({ escalationId: id, grantedBy: "human:mac" })
+          .pipe(Effect.flip)).message,
+        "can't be allowed once",
+      );
+      const liftable = yield* record("model-not-eligible", projectId);
+      const grant = { escalationId: liftable, grantedBy: "human:mac" };
+      assert.equal((yield* escalations.grantForElsewhere(grant)).status, "granted");
+      assert.equal((yield* escalations.grantForElsewhere(grant)).status, "granted");
+      yield* escalations.grantedWaiver({
+        escalationId: liftable,
+        callerParticipantId: member,
+        personaId: "reviewer",
+      });
+      yield* escalations.use(liftable);
+      assert.include(
+        (yield* escalations.grantForElsewhere(grant).pipe(Effect.flip)).message,
+        "already allowed once",
+      );
+      // A block for an agent here is answered on its own ask, never this way.
+      assert.include(
+        (yield* escalations
+          .grantForElsewhere({ ...grant, escalationId: yield* record("model-not-eligible") })
+          .pipe(Effect.flip)).message,
         "not asked from another machine",
       );
 

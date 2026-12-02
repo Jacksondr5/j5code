@@ -221,6 +221,11 @@ export class AgentPersonaEscalations extends Context.Service<
       { readonly constraint: AgentPersonaPickConstraint; readonly scope: AgentPersonaWaiverScope },
       AgentPersonaEscalationError | SqlError
     >;
+    /** "Allow this once" on a block recorded here for another machine's caller. */
+    readonly grantForElsewhere: (input: {
+      readonly escalationId: string;
+      readonly grantedBy: string;
+    }) => Effect.Effect<AgentPersonaEscalationView, AgentPersonaEscalationError | SqlError>;
     /** Spend a grant on the launch it allowed; a second launch is refused. */
     readonly use: (
       escalationId: string,
@@ -362,6 +367,19 @@ export const layer = Layer.effect(
       return { view: viewOf(row), projectId: ProjectId.make(row.project_id) };
     });
 
+    /** The one limit a grant of this block lifts; refused when there is none, or it was used. */
+    const grantableLimit = Effect.fn("j5.agents.escalations.grantableLimit")(function* (
+      row: EscalationRow,
+    ) {
+      if (row.waivable === null)
+        return yield* refuse(
+          `No single exception lets ${row.persona_id} run, so it can't be allowed once.`,
+        );
+      if (row.status === "used")
+        return yield* refuse(`${row.persona_id} was already allowed once for this request.`);
+      return row.waivable;
+    });
+
     const grantable: AgentPersonaEscalations["Service"]["grantable"] = Effect.fn(
       "j5.agents.escalations.grantable",
     )(function* (exchangeId) {
@@ -370,16 +388,10 @@ export const layer = Layer.effect(
       `;
       const row = rows[0];
       if (row === undefined) return yield* refuse("This ask doesn't escalate a blocked persona.");
-      if (row.waivable === null)
-        return yield* refuse(
-          `No single exception lets ${row.persona_id} run, so it can't be allowed once.`,
-        );
-      if (row.status === "used")
-        return yield* refuse(`${row.persona_id} was already allowed once for this request.`);
       return {
         escalationId: row.id,
         personaId: row.persona_id,
-        constraint: row.waivable,
+        constraint: yield* grantableLimit(row),
         callerParticipantId: row.caller_participant_id,
       };
     });
@@ -397,6 +409,15 @@ export const layer = Layer.effect(
       // A replayed grant finds it granted already, which is the outcome it asked for.
       if ((yield* read(input.escalationId)).status !== "granted")
         return yield* refuse(`Escalation ${input.escalationId} was already allowed once.`);
+    });
+
+    const grantForElsewhere: AgentPersonaEscalations["Service"]["grantForElsewhere"] = Effect.fn(
+      "j5.agents.escalations.grantForElsewhere",
+    )(function* (input) {
+      yield* readForElsewhere(input.escalationId);
+      yield* grantableLimit(yield* read(input.escalationId));
+      yield* markGranted(input);
+      return viewOf(yield* read(input.escalationId));
     });
 
     const grantedWaiver: AgentPersonaEscalations["Service"]["grantedWaiver"] = Effect.fn(
@@ -453,6 +474,7 @@ export const layer = Layer.effect(
       grantable,
       markGranted,
       grantedWaiver,
+      grantForElsewhere,
       use,
     });
   }),
