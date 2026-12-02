@@ -81,6 +81,14 @@ const make = Effect.gen(function* () {
       )
         expiries.set(claim.environment_id, expiresAt);
     }
+    // An ended session keeps its row, so a claim without one says nothing about its link: it is a
+    // copied database whose sessions were cleared, where an archive would remove a real worktree.
+    const unknown = new Set(
+      (yield* sql<{ readonly environment_id: string }>`
+        SELECT environment_id FROM j5_link_session
+        WHERE session_id NOT IN (SELECT session_id FROM auth_sessions)
+      `).map((claim) => claim.environment_id),
+    );
     let next: DateTime.Utc | null = null;
     let failed: CrewHostSeatArchiveError | null = null;
     for (const seat of seats) {
@@ -89,6 +97,7 @@ const make = Effect.gen(function* () {
         if (next === null || DateTime.isLessThan(expiresAt, next)) next = expiresAt;
         continue;
       }
+      if (unknown.has(seat.captainEnvironmentId)) continue;
       const requestKey = `link-end:${seat.threadId}:${seat.createdAt}`;
       const commandId = (operation: string) =>
         lifecycleCommandId({ providerSessionId: LINK_END_SESSION, requestKey, operation });
