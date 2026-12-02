@@ -166,6 +166,8 @@ export interface CrewWorktreesShape {
       readonly crewName: string;
       readonly projectId: string;
       readonly captainThreadId: ThreadId;
+      /** Its seats here are archived one at a time, each with a cleanup of its own. */
+      readonly seatBySeat?: boolean;
     };
   }) => Effect.Effect<ReadonlyArray<CrewArchiveWorktree>>;
   /** The cleanup approvals, open or decided, newest first. */
@@ -769,12 +771,45 @@ const makeLayer = (daemon: boolean) =>
         } satisfies StoredCleanupEntry;
       });
 
-      /** One approval per archive of a Crew, answered or not, so the same archive run again files nothing. */
+      /**
+       * One approval per archive of a Crew, so the same archive run again files nothing. A seat on
+       * this machine whose Captain is elsewhere is archived on its own: its worktrees join the open
+       * approval, or file another once that one was answered.
+       */
       const fileCleanup = Effect.fnUntraced(function* (
         crew: NonNullable<Parameters<CrewWorktreesShape["cleanup"]>[0]["crew"]>,
         unfinished: ReadonlyArray<UnfinishedWorktree>,
       ) {
-        const entries = yield* Effect.forEach(unfinished, measure);
+        const now = DateTime.formatIso(yield* DateTime.now);
+        let archivedAt = crew.archivedAt;
+        let added = unfinished;
+        if (crew.seatBySeat === true) {
+          const items = yield* sql<{
+            readonly id: string;
+            readonly decided_at: string | null;
+            readonly entries_json: string;
+          }>`
+            SELECT id, decided_at, entries_json FROM j5_crew_worktree_cleanup
+            WHERE crew_instance_id = ${crew.crewInstanceId} AND archived_at >= ${crew.archivedAt}
+          `;
+          const stored = yield* Effect.forEach(items, (item) =>
+            decodeEntries(item.entries_json).pipe(Effect.map((entries) => ({ ...item, entries }))),
+          );
+          const listed = new Set(stored.flatMap(({ entries }) => entries.map(({ path }) => path)));
+          added = unfinished.filter(({ path }) => !listed.has(path));
+          if (added.length === 0) return;
+          const open = stored.find((item) => item.decided_at === null);
+          if (open !== undefined) {
+            const entries = [...open.entries, ...(yield* Effect.forEach(added, measure))];
+            yield* sql`
+              UPDATE j5_crew_worktree_cleanup SET entries_json = ${yield* encodeEntries(entries)}
+              WHERE id = ${open.id} AND decided_at IS NULL
+            `;
+            return yield* changes.notify("inbox");
+          }
+          if (stored.length > 0) archivedAt = now;
+        }
+        const entries = yield* Effect.forEach(added, measure);
         const filed = yield* sql<{ readonly id: string }>`
           INSERT INTO j5_crew_worktree_cleanup (
             id, crew_instance_id, crew_name, project_id, captain_thread_id, archived_at, filed_at,
@@ -782,7 +817,7 @@ const makeLayer = (daemon: boolean) =>
           )
           VALUES (
             ${NodeCrypto.randomUUID()}, ${crew.crewInstanceId}, ${crew.crewName}, ${crew.projectId},
-            ${crew.captainThreadId}, ${crew.archivedAt}, ${DateTime.formatIso(yield* DateTime.now)},
+            ${crew.captainThreadId}, ${archivedAt}, ${now},
             ${yield* encodeEntries(entries)}
           )
           ON CONFLICT DO NOTHING

@@ -271,7 +271,7 @@ const make = Effect.gen(function* () {
 
   const following = new Set<string>();
 
-  /** Follows one seat until it is gone, leaves the roster, or its Crew retires. */
+  /** Follows one seat until it is gone, leaves the roster, or its Crew retires. Whether it ended so. */
   const follow = (instanceId: string, seatName: string, threadId: string) =>
     Effect.suspend(() => {
       let cursor: FollowCursor = { seen: null, rosterOwed: true };
@@ -302,7 +302,12 @@ const make = Effect.gen(function* () {
         Effect.retry(retry),
         Effect.repeat({ while: (done) => !done }),
         Effect.ensuring(Effect.sync(() => following.delete(threadId))),
-        Effect.ignoreCause({ log: true }),
+        Effect.as(true),
+        Effect.catchCause((cause) =>
+          Effect.logError("J5 stopped following a Crew seat on another machine", { cause }).pipe(
+            Effect.as(false),
+          ),
+        ),
       );
     });
 
@@ -327,7 +332,7 @@ export const layer = Layer.effect(
         );
       // Every seat elsewhere not yet followed that is live or owed an act; a new one, or a new
       // debt, appears with a `crew` change.
-      const scan = Effect.gen(function* () {
+      const scan: Effect.Effect<void> = Effect.gen(function* () {
         for (const instance of yield* crews.listFollowed())
           for (const member of instance.members)
             if (
@@ -338,6 +343,8 @@ export const layer = Layer.effect(
             ) {
               following.add(member.threadId);
               yield* linked(follow(instance.id, member.seatName, member.threadId)).pipe(
+                // It may have come back while this one was ending, its change already scanned.
+                Effect.flatMap((ended) => (ended ? scan : Effect.void)),
                 Effect.forkIn(followers),
               );
             }

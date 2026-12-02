@@ -1319,6 +1319,42 @@ it.effect("a Crew archived again after it came back files its own approval", () 
   ),
 );
 
+it.effect("seats archived one at a time share the open approval, then file another", () =>
+  run(
+    Effect.gen(function* () {
+      const f = yield* fixture;
+      const unfinished = Effect.fnUntraced(function* (name: string) {
+        const seat = yield* f.seat(name);
+        yield* f.fs.writeFileString(f.path.join(seat.worktree, "new.txt"), "new\n");
+        return seat;
+      });
+      const here = { ...crew, seatBySeat: true };
+      const threads = (item: { readonly entries: ReadonlyArray<{ readonly threadId: unknown }> }) =>
+        item.entries.map((entry) => entry.threadId);
+      const [first, second, third] = [
+        yield* unfinished("first"),
+        yield* unfinished("second"),
+        yield* unfinished("third"),
+      ];
+      yield* f.service.cleanup({ seats: [first], crew: here });
+      yield* f.service.cleanup({ seats: [second], crew: here });
+      // The same seat's archive run again adds nothing.
+      yield* f.service.cleanup({ seats: [second], crew: here });
+      const open = yield* f.service.listCleanups("open");
+      assert.lengthOf(open, 1);
+      assert.deepStrictEqual(threads(open[0]!), [first.threadId, second.threadId]);
+
+      // Answered before the last seat's owed archive landed: that one is asked about on its own.
+      yield* f.service.answerCleanup({ itemId: open[0]!.id, removePaths: [] });
+      yield* f.service.cleanup({ seats: [third], crew: here });
+      yield* f.service.cleanup({ seats: [third], crew: here });
+      const later = yield* f.service.listCleanups("open");
+      assert.lengthOf(later, 1);
+      assert.deepStrictEqual(threads(later[0]!), [third.threadId]);
+    }),
+  ),
+);
+
 it.effect("skips a worktree with a nested repository, which cannot be compared by content", () =>
   run(
     Effect.gen(function* () {

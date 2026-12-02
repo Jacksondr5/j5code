@@ -540,6 +540,7 @@ const archiveHere = Effect.fnUntraced(function* (
       crewName: seat.crewDisplayName,
       projectId,
       captainThreadId: seat.threadId,
+      seatBySeat: true,
     },
   });
   return { result } satisfies typeof CrewSeatArchiveResult.Type;
