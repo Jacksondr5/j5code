@@ -7,9 +7,12 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -19,6 +22,9 @@ import {
   type McpInvocationScope,
 } from "../../../mcp/McpInvocationContext.ts";
 import { AgentCrewInstanceService, layer as crewLayer } from "../AgentCrewInstanceService.ts";
+import { ArchiveAgentService } from "../ArchiveAgentService.ts";
+import { A2AArchiveFacts } from "../ArchiveFactsService.ts";
+import { CrewWorktrees } from "../CrewWorktrees.ts";
 import { participantIdForThread } from "../HomeRegistrar.ts";
 import { LinkSessionService } from "../LinkSessionService.ts";
 import { runJ5A2AMigrations } from "../Migrations.ts";
@@ -26,6 +32,8 @@ import { LedgerProjectId } from "../contracts.ts";
 import { findPeerRoute } from "../peerCounterparty.ts";
 import { crewSeatActions, launchRefusal, runsToTell } from "./crewSeatHandler.ts";
 import { CrewSeatWatchResult } from "../CrewSeatPeer.ts";
+import { OrchestratorProjectionError } from "../../../orchestration-v2/Orchestrator.ts";
+import { ProjectionStoreThreadNotFoundError } from "../../../orchestration-v2/ProjectionStore.ts";
 import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
 import { agentThreadShell } from "../../test-support/threadShell.ts";
 import { CrewLaunchSeatUnavailableError } from "../CrewLaunchService.ts";
@@ -280,3 +288,130 @@ it("tells the Captain's server only why a seat here was refused, once", () => {
     "Persona builder is turned off. It is blocked on that machine: have it unblocked there, or run the work on your own machine.",
   );
 });
+
+it.effect("acts here only on its Captain's own seat, once it has a thread, one act at a time", () =>
+  Effect.gen(function* () {
+    const present = yield* Ref.make(false);
+    const steps = yield* Ref.make<ReadonlyArray<string>>([]);
+    const step = (name: string) => Ref.update(steps, (items) => [...items, name]);
+    const archiving = yield* Deferred.make<void>();
+    const finish = yield* Deferred.make<void>();
+    const actLayer = Layer.mergeAll(
+      database,
+      crewLayer.pipe(Layer.provide(database)),
+      Layer.mock(LinkSessionService)({
+        holderOf: (sessionId) => Effect.succeed(holders.get(sessionId) ?? null),
+      }),
+      Layer.mock(A2AArchiveFacts)({
+        readForThread: (threadId) =>
+          Ref.get(present).pipe(
+            Effect.map((here) =>
+              here
+                ? {
+                    state: "registered" as const,
+                    threadId,
+                    projectId: farProject,
+                    participantId: participantIdForThread(threadId),
+                    retired: false,
+                    archived: false,
+                    openExchanges: [],
+                    placementSubtree: { state: "none" as const },
+                  }
+                : {
+                    state: "not-an-a2a-participant" as const,
+                    threadId,
+                    openExchanges: [] as const,
+                    placementSubtree: { state: "not-applicable" as const },
+                  },
+            ),
+          ),
+      }),
+      Layer.mock(ArchiveAgentService)({
+        archive: () =>
+          step("archive").pipe(
+            Effect.andThen(Deferred.succeed(archiving, undefined)),
+            Effect.andThen(Deferred.await(finish)),
+            Effect.as("archived" as const),
+          ),
+      }),
+      Layer.mock(CrewWorktrees)({
+        liveSessions: () => Effect.succeed([]),
+        closeSessions: () => Effect.void,
+        cleanup: () => step("cleanup").pipe(Effect.as([])),
+        withdrawCleanup: () => Effect.void,
+      }),
+      Layer.mock(ThreadManagementService)({
+        getThreadRecords: (threadId) =>
+          Ref.get(present).pipe(
+            Effect.flatMap((here) =>
+              here
+                ? Effect.succeed({ thread: { archivedAt: "2026-11-29T13:00:00.000Z" } } as never)
+                : Effect.fail(
+                    new OrchestratorProjectionError({
+                      threadId,
+                      cause: new ProjectionStoreThreadNotFoundError({ threadId }),
+                    }),
+                  ),
+            ),
+          ),
+        dispatch: () => step("restore").pipe(Effect.as({ sequence: 1 } as never)),
+      }),
+    );
+    const seat = { thread_id: seatThread, crew_instance_id: "crew:far" };
+    const stop = { ...seat, command_id: "stop:sitter", by_agent: true };
+    const archive = {
+      ...seat,
+      request_key: "archive:far",
+      archived_at: "2026-11-29T13:00:00.000Z",
+      interrupt_command_id: "interrupt:sitter",
+      archive_command_id: "archive:sitter",
+      stop_first: false,
+    };
+    const restore = { ...seat, command_id: "restore:sitter" };
+    const by = (session: string) => Effect.provideService(McpInvocationContext, linked(session));
+    yield* Effect.gen(function* () {
+      yield* runJ5A2AMigrations();
+      const crews = yield* AgentCrewInstanceService;
+      yield* crews.recordHostSeat({
+        threadId: seatThread,
+        participantId: participantIdForThread(seatThread),
+        crewInstanceId: "crew:far",
+        crewDisplayName: "Release",
+        seatName: "sitter",
+        captainEnvironmentId: work,
+        captainParticipantId: participantIdForThread(ThreadId.make("thread:far-captain")),
+        captainThreadId: ThreadId.make("thread:far-captain"),
+        roster: [],
+        createdAt: "2026-11-28T12:00:00.000Z",
+      });
+      // Another server's Captain, and a seat recorded here whose thread isn't made yet.
+      for (const session of ["laptop-session", "work-session"])
+        for (const act of [
+          crewSeatActions.stop(stop),
+          crewSeatActions.facts(seat),
+          crewSeatActions.archive(archive),
+        ])
+          assert.equal((yield* act.pipe(by(session), Effect.flip)).code, "thread_not_found");
+      assert.equal(
+        (yield* crewSeatActions.restore(restore).pipe(by("laptop-session"), Effect.flip)).code,
+        "thread_not_found",
+      );
+      assert.deepStrictEqual(yield* Ref.get(steps), []);
+
+      // A restore sent while an archive still runs here waits for it, cleanup included.
+      yield* Ref.set(present, true);
+      const archived = yield* crewSeatActions
+        .archive(archive)
+        .pipe(by("work-session"), Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.await(archiving);
+      const restored = yield* crewSeatActions
+        .restore(restore)
+        .pipe(by("work-session"), Effect.forkChild({ startImmediately: true }));
+      yield* Deferred.succeed(finish, undefined);
+      assert.deepStrictEqual(yield* Fiber.join(archived), { result: "archived" });
+      assert.deepStrictEqual(yield* Fiber.join(restored), { restored: true });
+      assert.deepStrictEqual(yield* Ref.get(steps), ["archive", "cleanup", "restore"]);
+      assert.isNull((yield* crews.readHostSeat(seatThread))!.retiredAt);
+    }).pipe(Effect.provide(actLayer));
+  }),
+);

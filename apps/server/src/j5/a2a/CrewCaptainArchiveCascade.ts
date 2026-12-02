@@ -216,8 +216,10 @@ export const layer = Layer.effect(
       yield* crews.serialize(
         instance.id,
         Effect.gen(function* () {
+          // Read under the lock: its follower sends an owed archive under the same one.
+          const current = (yield* crews.read(instance.id)) ?? instance;
           // Replaced members' threads come back too; they stay replaced, off the roster.
-          for (const member of crewArchiveThreads(instance)) {
+          for (const member of crewArchiveThreads(current)) {
             const commandId = seatCommandId(
               captainThreadId,
               instance,
@@ -225,13 +227,15 @@ export const layer = Layer.effect(
               "captain-unarchive",
               occurrence,
             );
-            const seat = instance.members.find(
+            const seat = current.members.find(
               (candidate) => candidate.threadId === member.threadId,
             );
             if (seat?.host !== undefined) {
               // The Crew is back, so an archive still owed to the seat is no longer its to land.
               if (seat.hostOwed?.archive !== undefined)
-                yield* crews.clearHostOwed(instance.id, seat.seatName, "archive");
+                yield* crews.clearHostOwed(instance.id, seat.seatName, {
+                  archive: seat.hostOwed.archive,
+                });
               yield* onHost(instance, { ...seat, host: seat.host }, "restore", {
                 command_id: commandId,
               });

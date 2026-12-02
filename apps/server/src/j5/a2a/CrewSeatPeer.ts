@@ -381,7 +381,7 @@ export const CrewSeatStopRequest = Schema.Struct({
 });
 export type CrewSeatStopRequest = typeof CrewSeatStopRequest.Type;
 export const CrewSeatStopResult = Schema.Struct({
-  result: Schema.Literals(["interrupt_requested", "already_idle", "archived", "never_created"]),
+  result: Schema.Literals(["interrupt_requested", "already_idle", "archived"]),
 });
 
 export const CrewSeatFactsRequest = Schema.Struct(SeatAct);
@@ -389,7 +389,6 @@ export type CrewSeatFactsRequest = typeof CrewSeatFactsRequest.Type;
 /** What archiving the seat would end there, for the Crew's confirmation before anything retires. */
 export const CrewSeatFactsResult = Schema.Struct({
   already_archived: Schema.Boolean,
-  never_created: Schema.Boolean,
   // Lazy: ArchiveAgentService can still be initialising here through an import cycle.
   facts: Schema.suspend((): typeof ArchiveAgentConsequenceFacts => ArchiveAgentConsequenceFacts),
   delegating: Schema.Boolean,
@@ -406,7 +405,7 @@ export const CrewSeatArchiveRequest = Schema.Struct({
 });
 export type CrewSeatArchiveRequest = typeof CrewSeatArchiveRequest.Type;
 export const CrewSeatArchiveResult = Schema.Struct({
-  result: Schema.Literals(["archived", "already_archived", "never_created"]),
+  result: Schema.Literals(["archived", "already_archived"]),
 });
 
 export const CrewSeatSettleRequest = Schema.Struct({

@@ -91,7 +91,7 @@ it.effect(
         yield* (yield* A2ALedger).ensureProject({ projectId, createdAt: DateTime.formatIso(NOW) });
         const crews = yield* AgentCrewInstanceService;
         const follower = yield* CrewSeatFollower;
-        const crew = yield* crews.record({
+        const recorded = {
           id: "crew:follow",
           projectId,
           captainParticipantId: ParticipantId.make("agent:j5:a2a:thread:captain"),
@@ -109,7 +109,8 @@ it.effect(
               host: { environmentId: mac, projectId: ProjectId.make("project:mac-app") },
             },
           ],
-        });
+        };
+        const crew = yield* crews.record(recorded);
         const member = () =>
           crews.read(crew.id).pipe(
             Effect.map((instance) => {
@@ -132,6 +133,36 @@ it.effect(
         );
         assert.equal(early.code, "thread_not_found");
         assert.isUndefined((yield* member()).member.hostFollow);
+        // Likewise what it is owed: kept until its launch lands there, then sent.
+        answer.act = notFound;
+        const waiting = { stop: { commandId: "stop:waiting", byAgent: true } };
+        yield* crews.oweHost(crew.id, "sitter", waiting);
+        const unmade = yield* member();
+        yield* Effect.flip(follower.payOwed(unmade.instance, unmade.member));
+        assert.deepStrictEqual((yield* member()).member.hostOwed, waiting);
+        // A link that ended takes what it was owed with it, so its seat is gone and nothing waits.
+        answer.act = Effect.fail(
+          new OrchestratorMcpFailure({ code: "capability_denied", message: "Link revoked." }),
+        );
+        const revoked = yield* crews.record({
+          ...recorded,
+          id: "crew:revoked",
+          members: recorded.members.map((seat) => ({
+            ...seat,
+            participantId: ParticipantId.make("agent:j5:a2a:thread:runner"),
+            threadId: ThreadId.make("thread:runner"),
+          })),
+        });
+        yield* crews.oweHost(revoked.id, "sitter", waiting);
+        const ending = (yield* crews.read(revoked.id))!;
+        const ended = ending.members[0]!;
+        yield* follower.payOwed(ending, { ...ended, host: ended.host! });
+        const after = (yield* crews.read(revoked.id))!.members[0]!;
+        assert.isUndefined(after.hostOwed);
+        assert.include(after.hostFollow!.goneReason!, "Link revoked.");
+        yield* crews.clearHostOwed(crew.id, "sitter", waiting);
+        assert.isUndefined((yield* member()).member.hostOwed);
+        answer.act = Effect.succeed({ result: "archived" });
 
         // A failed run there: kept, told once, and the roster sent on the first look.
         answer.next = Effect.succeed({
@@ -223,6 +254,36 @@ it.effect(
           ["stop", "archive"],
         );
         assert.isTrue((calls[1]!.request as { readonly stop_first: boolean }).stop_first);
+
+        // A stop owed while an older one is on its way: the older landing doesn't settle it.
+        yield* crews.oweHost(crew.id, "sitter", {
+          stop: { commandId: "stop:older", byAgent: false },
+        });
+        const paying = yield* member();
+        answer.act = crews
+          .oweHost(crew.id, "sitter", { stop: { commandId: "stop:newer", byAgent: true } })
+          .pipe(Effect.orDie, Effect.as({ result: "already_idle" }));
+        yield* follower.payOwed(paying.instance, paying.member);
+        assert.equal((yield* member()).member.hostOwed?.stop?.commandId, "stop:newer");
+        answer.act = Effect.succeed({ result: "already_idle" });
+        const newer = yield* member();
+        yield* follower.payOwed(newer.instance, newer.member);
+        assert.isUndefined((yield* member()).member.hostOwed);
+
+        // An archive its Crew's restore dropped after this look read it is not sent.
+        const archive = {
+          requestKey: "archive:dropped",
+          archivedAt: "2026-11-29T13:00:00.000Z",
+          interruptCommandId: "interrupt:dropped",
+          archiveCommandId: "archive:dropped",
+        };
+        yield* crews.oweHost(crew.id, "sitter", { archive });
+        const beforeRestore = yield* member();
+        yield* crews.clearHostOwed(crew.id, "sitter", { archive });
+        calls.length = 0;
+        yield* follower.payOwed(beforeRestore.instance, beforeRestore.member);
+        assert.deepStrictEqual(calls, []);
+
         // The seat is gone there once it was shown: its row stays, marked gone, following stops.
         answer.next = notFound;
         const last = yield* member();

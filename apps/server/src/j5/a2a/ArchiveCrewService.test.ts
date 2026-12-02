@@ -795,7 +795,6 @@ it.effect(
         yield* Ref.set(hostAnswers, {
           facts: Effect.succeed({
             already_archived: false,
-            never_created: false,
             facts: noFacts,
             delegating: true,
           }),
@@ -809,7 +808,6 @@ it.effect(
         yield* Ref.set(hostAnswers, {
           facts: Effect.succeed({
             already_archived: false,
-            never_created: false,
             facts: noFacts,
             delegating: false,
           }),
@@ -835,4 +833,71 @@ it.effect(
         assert.deepStrictEqual(yield* Ref.get(hostCalls), ["facts"]);
       }).pipe(Effect.provide(layer));
     }),
+);
+
+it.effect("owes a never-shown seat its archive, and never owes one that is gone there", () =>
+  Effect.gen(function* () {
+    const { layer, input, sitter, hostAnswers, owed, crewArchivedAt } = yield* fixture;
+    const far: AgentCrewMember = {
+      seatName: "sitter",
+      agentId: null,
+      participantId: ParticipantId.make("agent:j5:a2a:thread:sitter"),
+      threadId: ThreadId.make("t:s"),
+      addedVersion: 2,
+      reason: null,
+      host: {
+        environmentId: EnvironmentId.make("environment:mac"),
+        projectId: ProjectId.make("project:mac-app"),
+      },
+    };
+    const byPerson = input({
+      callerParticipantId: null,
+      projectId: null,
+      confirmationSatisfied: true,
+    });
+    yield* Effect.gen(function* () {
+      const service = yield* ArchiveCrewService;
+      const result = (requestKey: string) =>
+        service
+          .archive({ ...byPerson, clientRequestKey: requestKey })
+          .pipe(
+            Effect.map(
+              (outcome) => outcome.members.find((member) => member.seatName === "sitter")?.result,
+            ),
+          );
+      // Not there but never shown: its launch may still land, so the archive is owed.
+      yield* Ref.set(sitter, far);
+      yield* Ref.set(hostAnswers, {
+        facts: Effect.fail(
+          new OrchestratorMcpFailure({ code: "thread_not_found", message: "Not here." }),
+        ),
+      });
+      assert.equal(yield* result("archive-unshown"), "archive_owed");
+      assert.deepStrictEqual(yield* Ref.get(owed), ["sitter"]);
+
+      // Gone there with an archive still owed: gone wins.
+      const archive = {
+        requestKey: "archive:far",
+        archivedAt: "2026-09-09T17:00:00.000Z",
+        interruptCommandId: "interrupt:sitter",
+        archiveCommandId: "archive:sitter",
+      };
+      const follow = {
+        shellJson: null,
+        notStarted: false,
+        readAt: "2026-09-09T16:00:00.000Z",
+        goneAt: "2026-09-09T16:30:00.000Z",
+        goneReason: "Link revoked.",
+        toldRunId: null,
+        runOrdinal: null,
+      };
+      yield* Ref.set(sitter, { ...far, hostOwed: { archive }, hostFollow: follow });
+      yield* Ref.set(crewArchivedAt, null);
+      assert.equal(yield* result("archive-gone"), "already_archived");
+
+      // Archived again while its archive is still owed: it says so.
+      yield* Ref.set(sitter, { ...far, hostOwed: { archive } });
+      assert.equal(yield* result("archive-again"), "archive_owed");
+    }).pipe(Effect.provide(layer));
+  }),
 );

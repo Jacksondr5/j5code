@@ -19,6 +19,8 @@ import {
   type AgentCrewInstance,
   type AgentCrewMember,
   type CrewSeatHost,
+  type CrewSeatOwedArchive,
+  type CrewSeatOwedStop,
 } from "./AgentCrewInstanceService.ts";
 import { CrewSeatFinishNotifier } from "./CrewSeatFinishNotifier.ts";
 import {
@@ -112,9 +114,28 @@ const make = Effect.gen(function* () {
     });
 
   /**
-   * Sends each stop or archive the seat is owed (Crews AC19, AC21). One that landed, or whose seat
-   * is no longer there to land on, is settled; any other answer fails the step, so following backs
-   * off and sends it again. An owed archive stops the seat's delegated tasks first.
+   * An answer that ends the seat: final, and for a missing thread only once the host has shown it,
+   * since a seat never read may still be on its way there (its launch not landed, or its answer lost).
+   */
+  const endsSeat = (member: HostedMember) => (error: CrewSeatPeerError) =>
+    isFinal(error) && (member.hostFollow?.readAt != null || error.code !== "thread_not_found");
+
+  const markGone = (instance: AgentCrewInstance, member: HostedMember) =>
+    Effect.fnUntraced(function* (error: CrewSeatPeerError) {
+      yield* crews
+        .markHostGone(instance.id, member.seatName, {
+          goneAt: DateTime.formatIso(yield* DateTime.now),
+          reason: error.detail,
+        })
+        .pipe(Effect.mapError(local("Marking the seat gone")));
+      return "gone" as const;
+    });
+
+  /**
+   * Sends each stop or archive the seat is owed (Crews AC19, AC21). One that landed is settled, as
+   * is every one of a seat that ended there; any other answer fails the step, so following backs
+   * off and sends it again. An owed archive stops the seat's delegated tasks first, and is read and
+   * sent under the Crew's lock, so a restore that drops it never runs between the two.
    */
   const payOwed = Effect.fn("j5.a2a.crewSeatFollower.payOwed")(function* (
     instance: AgentCrewInstance,
@@ -122,44 +143,62 @@ const make = Effect.gen(function* () {
   ) {
     const owed = member.hostOwed;
     if (owed === undefined) return;
-    const settle = (kind: "stop" | "archive") =>
+    const settle = (
+      act: { readonly stop: CrewSeatOwedStop } | { readonly archive: CrewSeatOwedArchive },
+    ) =>
       crews
-        .clearHostOwed(instance.id, member.seatName, kind)
+        .clearHostOwed(instance.id, member.seatName, act)
         .pipe(Effect.mapError(local("Settling an owed act")));
-    const gone = member.hostFollow?.goneAt != null;
     const send = <S extends Schema.Decoder<unknown>>(
-      kind: "stop" | "archive",
+      current: HostedMember,
+      action: "stop" | "archive",
       request: object,
       success: S,
     ) =>
-      gone
-        ? settle(kind)
-        : actOnSeatHost({ instance, member, action: kind, request, success }).pipe(
+      current.hostFollow?.goneAt != null
+        ? Effect.void
+        : actOnSeatHost({ instance, member: current, action, request, success }).pipe(
             Effect.provideService(ThreadManagementService, threads),
             Effect.asVoid,
-            Effect.catchIf(
-              (error) => error.refused && error.code === "thread_not_found",
-              () => Effect.void,
+            Effect.catchIf(endsSeat(current), (error) =>
+              markGone(instance, current)(error).pipe(Effect.asVoid),
             ),
-            Effect.andThen(settle(kind)),
           );
-    if (owed.stop !== undefined)
+    if (owed.stop !== undefined) {
       yield* send(
+        member,
         "stop",
         { command_id: owed.stop.commandId, by_agent: owed.stop.byAgent },
         CrewSeatStopResult,
       );
+      yield* settle({ stop: owed.stop });
+    }
     if (owed.archive !== undefined)
-      yield* send(
-        "archive",
-        {
-          request_key: owed.archive.requestKey,
-          archived_at: owed.archive.archivedAt,
-          interrupt_command_id: owed.archive.interruptCommandId,
-          archive_command_id: owed.archive.archiveCommandId,
-          stop_first: true,
-        },
-        CrewSeatArchiveResult,
+      yield* crews.serialize(
+        instance.id,
+        Effect.gen(function* () {
+          const fresh = (yield* crews
+            .read(instance.id)
+            .pipe(Effect.mapError(local("Reading the Crew"))))?.members.find(
+            (candidate) =>
+              candidate.seatName === member.seatName && candidate.threadId === member.threadId,
+          );
+          const archive = fresh?.hostOwed?.archive;
+          if (fresh?.host === undefined || archive === undefined) return;
+          yield* send(
+            { ...fresh, host: fresh.host },
+            "archive",
+            {
+              request_key: archive.requestKey,
+              archived_at: archive.archivedAt,
+              interrupt_command_id: archive.interruptCommandId,
+              archive_command_id: archive.archiveCommandId,
+              stop_first: true,
+            },
+            CrewSeatArchiveResult,
+          );
+          yield* settle({ archive });
+        }),
       );
   });
 
@@ -173,9 +212,6 @@ const make = Effect.gen(function* () {
     const captain = yield* captainOf(instance).pipe(
       Effect.provideService(ThreadManagementService, threads),
     );
-    // Never read yet, the seat may still be on its way there (its launch not yet landed, or its
-    // answer lost), so its absence is not final until the host has shown it once.
-    const shown = member.hostFollow?.readAt != null;
     const watched = yield* callCrewSeat({
       environmentId: member.host.environmentId,
       action: "watch",
@@ -189,22 +225,7 @@ const make = Effect.gen(function* () {
       sender: { environmentId: here, threadId: captain.threadId, title: captain.title },
       limits: captain.limits,
       success: Schema.toCodecJson(CrewSeatWatchResult),
-    }).pipe(
-      Effect.catchIf(
-        (error) => isFinal(error) && (shown || error.code !== "thread_not_found"),
-        (error) =>
-          DateTime.now.pipe(
-            Effect.flatMap((now) =>
-              crews.markHostGone(instance.id, member.seatName, {
-                goneAt: DateTime.formatIso(now),
-                reason: error.detail,
-              }),
-            ),
-            Effect.mapError(local("Marking the seat gone")),
-            Effect.as("gone" as const),
-          ),
-      ),
-    );
+    }).pipe(Effect.catchIf(endsSeat(member), markGone(instance, member)));
     if (watched === "gone") return "gone";
     yield* crews
       .recordHostRead(instance.id, member.seatName, {

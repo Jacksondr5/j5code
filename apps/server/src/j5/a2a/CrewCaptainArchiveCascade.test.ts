@@ -415,6 +415,7 @@ it.effect("unarchiving a Captain brings back the Crews that retired with it", ()
           }),
           Layer.mock(AgentCrewInstanceService)({
             // The store lists only Crews that retired with this Captain, never one retired alone.
+            read: () => Effect.succeed(null),
             listRetiredWithCaptain: (threadId) =>
               Effect.succeed(
                 threadId === captainThread
@@ -496,6 +497,7 @@ it.effect("unarchiving a Captain brings a replaced member's thread back, still r
         Layer.mergeAll(
           noWorktrees,
           Layer.mock(AgentCrewInstanceService)({
+            read: () => Effect.succeed(null),
             listRetiredWithCaptain: () => Effect.succeed([retired]),
             restoreWithCaptain: () => Effect.succeed(true),
             serialize: (_id, effect) => effect,
@@ -541,6 +543,7 @@ it.effect("a Captain archived again after an unarchive retires its Crew again", 
           noWorktrees,
           Layer.mock(AgentCrewInstanceService)({
             listInvolving: () => Effect.map(current, (instance) => [instance]),
+            read: () => Effect.succeed(null),
             listRetiredWithCaptain: () =>
               Effect.map(current, (instance) => (instance.archivedAt === null ? [] : [instance])),
             restoreWithCaptain: () => Ref.set(retiredAt, null).pipe(Effect.as(true)),
@@ -955,8 +958,29 @@ it.effect(
                   },
                 ]);
               },
-              clearHostOwed: (_id, seatName, kind) =>
-                Ref.update(cleared, (items) => [...items, `${seatName}:${kind}`]),
+              // A newer archive was owed while the restore waited for the lock: that one is dropped.
+              read: () => {
+                const current = far("2026-09-15T11:00:00.000Z");
+                return Effect.succeed({
+                  ...current,
+                  members: current.members.map((member) => ({
+                    ...member,
+                    hostOwed: {
+                      archive: {
+                        requestKey: "archive:newer",
+                        archivedAt: "2026-09-15T11:00:00.000Z",
+                        interruptCommandId: "interrupt:newer",
+                        archiveCommandId: "archive:newer",
+                      },
+                    },
+                  })),
+                });
+              },
+              clearHostOwed: (_id, seatName, act) =>
+                Ref.update(cleared, (items) => [
+                  ...items,
+                  `${seatName}:${"archive" in act ? act.archive.archiveCommandId : "stop"}`,
+                ]),
               serialize: (_id, effect) => effect,
               restoreWithCaptain: () => Effect.succeed(true),
             }),
@@ -1003,7 +1027,7 @@ it.effect(
           (yield* Ref.get(sent)).map(({ action }) => action),
           ["restore"],
         );
-        assert.deepStrictEqual(yield* Ref.get(cleared), ["builder:archive"]);
+        assert.deepStrictEqual(yield* Ref.get(cleared), ["builder:archive:newer"]);
       }).pipe(Effect.provide(layer));
     }),
 );

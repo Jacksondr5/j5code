@@ -394,25 +394,21 @@ export const layer = Layer.effect(
       const read = yield* onHost(instance, member, "facts", {}, CrewSeatFactsResult).pipe(
         Effect.result,
       );
-      if (Result.isFailure(read))
-        return read.failure.refused && read.failure.code === "thread_not_found"
-          ? {
-              alreadyArchived: false,
-              neverCreated: true,
-              facts: none,
-              delegating: false,
-              answered: true,
-            }
-          : {
-              alreadyArchived: false,
-              neverCreated: false,
-              facts: none,
-              delegating: false,
-              answered: false,
-            };
+      if (Result.isFailure(read)) {
+        // Shown once and no longer there, it has nothing left to archive. Never shown, its launch
+        // may still land there, so its archive is owed, as after any other failure.
+        const ended = read.failure.code === "thread_not_found" && member.hostFollow?.readAt != null;
+        return {
+          alreadyArchived: ended,
+          neverCreated: false,
+          facts: none,
+          delegating: false,
+          answered: ended,
+        };
+      }
       return {
         alreadyArchived: read.success.already_archived,
-        neverCreated: read.success.never_created,
+        neverCreated: false,
         facts: read.success.facts,
         delegating: read.success.delegating,
         answered: true,
@@ -430,8 +426,8 @@ export const layer = Layer.effect(
       /** Its facts went unanswered just now, so the archive is owed without asking again. */
       unanswered: boolean,
     ) {
-      if (member.hostOwed?.archive !== undefined) return "archive_owed" as const;
       if (member.hostFollow?.goneAt != null) return "already_archived" as const;
+      if (member.hostOwed?.archive !== undefined) return "archive_owed" as const;
       const ids = input.commandIds(member.seatName);
       const owed = {
         requestKey: input.clientRequestKey,
@@ -457,8 +453,8 @@ export const layer = Layer.effect(
         CrewSeatArchiveResult,
       ).pipe(Effect.result);
       if (Result.isSuccess(archived)) return archived.success.result;
-      if (archived.failure.refused && archived.failure.code === "thread_not_found")
-        return "never_created" as const;
+      if (archived.failure.code === "thread_not_found" && member.hostFollow?.readAt != null)
+        return "already_archived" as const;
       return yield* owe;
     });
 
@@ -597,13 +593,20 @@ export const layer = Layer.effect(
           yield* cancelPlaybookRun;
           return {
             status: "already_archived" as const,
-            members: facts.members.map((member) => ({
-              seatName: member.seatName,
-              participantId: member.participantId,
-              result: member.neverCreated
-                ? ("never_created" as const)
-                : ("already_archived" as const),
-            })),
+            members: facts.members.map((member) => {
+              const hosted = hostedMember(instance, member.threadId);
+              const owed =
+                hosted?.hostOwed?.archive !== undefined && hosted.hostFollow?.goneAt == null;
+              return {
+                seatName: member.seatName,
+                participantId: member.participantId,
+                result: member.neverCreated
+                  ? ("never_created" as const)
+                  : owed
+                    ? ("archive_owed" as const)
+                    : ("already_archived" as const),
+              };
+            }),
             seats: createdSeats(facts),
             crew: approvalCrew(instance, input.archivedAt),
             sessions: [] as ReadonlyArray<CrewSeatSession>,

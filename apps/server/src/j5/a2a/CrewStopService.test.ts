@@ -463,14 +463,22 @@ it.effect("stops a seat on another machine there, and owes the stop while it doe
         stop: { commandId: "stop:sitter", byAgent: false },
       });
 
-      // Not there, never shown: nothing was ever made to stop.
+      // Not there but never shown: its launch may still land, so the stop stays owed.
       answer.next = Effect.fail(
         new OrchestratorMcpFailure({
           code: "orchestration_error",
           message: JSON.stringify({ code: "thread_not_found", message: "No seat of crew here." }),
         }),
       );
-      assert.equal((yield* stop(null)).members[0]?.result, "never_created");
+      assert.equal((yield* stop(null)).members[0]?.result, "stop_owed");
+
+      // Shown once and no longer there: nothing runs to stop.
+      yield* crews.recordHostRead("crew:far", "sitter", {
+        shellJson: "{}",
+        notStarted: false,
+        readAt: DateTime.formatIso(createdAt),
+      });
+      assert.equal((yield* stop(null)).members[0]?.result, "archived");
     }).pipe(Effect.provide(layer));
   }),
 );

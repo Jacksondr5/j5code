@@ -16,7 +16,11 @@ import {
   personaBlockedThereNextStep,
   receivedPersonaDefinition,
 } from "../../agents/agentPersonaPick.ts";
-import { AgentCrewInstanceService, type CrewRosterEntry } from "../AgentCrewInstanceService.ts";
+import {
+  AgentCrewInstanceService,
+  type CrewHostSeat,
+  type CrewRosterEntry,
+} from "../AgentCrewInstanceService.ts";
 import { ArchiveAgentService } from "../ArchiveAgentService.ts";
 import { A2AArchiveFacts } from "../ArchiveFactsService.ts";
 import { CrewLaunchService } from "../CrewLaunchService.ts";
@@ -441,12 +445,17 @@ const seatAct = Effect.fn("j5.a2a.crewSeat.seatAct")(function* <
 const failedHere = (error: { readonly message: string }) =>
   new CrewSeatRefusal({ code: "orchestration_error", message: error.message });
 
+/** A seat recorded here with no thread: its launch may still be making it, so nothing is done yet. */
+const notHereYet = (threadId: ThreadId) =>
+  refuse("thread_not_found", `Seat thread ${threadId} is not here.`);
+
 const stop = Effect.fn("j5.a2a.crewSeat.stop")(function* (raw: unknown) {
   const { request, seat } = yield* seatAct(raw, CrewSeatStopRequest);
   const result = yield* stopSeat(
     { seatName: seat.seatName, threadId: seat.threadId },
     { commandId: request.command_id, byAgent: request.by_agent },
   ).pipe(Effect.mapError(failedHere));
+  if (result === "never_created") return yield* notHereYet(seat.threadId);
   return { result } satisfies typeof CrewSeatStopResult.Type;
 });
 
@@ -468,25 +477,37 @@ const facts = Effect.fn("j5.a2a.crewSeat.facts")(function* (raw: unknown) {
       : yield* archiveAgent
           .readFacts({ projectId, participantId: seat.participantId, threadId: seat.threadId })
           .pipe(Effect.mapError(failedHere));
+  if (state === null) return yield* notHereYet(seat.threadId);
   return yield* encodeFactsResult({
-    already_archived: state !== null && state.threadArchived && state.retired,
-    never_created: state === null,
-    facts: state?.facts ?? { openExchanges: [], runningTurn: null },
-    delegating: state !== null && (yield* archiveAgent.runsDelegatedTasks(seat.threadId)),
+    already_archived: state.threadArchived && state.retired,
+    facts: state.facts,
+    delegating: yield* archiveAgent.runsDelegatedTasks(seat.threadId),
   }).pipe(Effect.mapError(failedHere));
 });
 
 /**
  * Archives the seat here as its Crew's archive does, then closes its sessions and cleans up the
  * worktrees this machine recorded for it. An owed archive stops it first, delegated tasks
- * included, and answers unrefused while those still run, so its Captain's server sends it again.
+ * included, and is refused while those still run; its Captain's server keeps it owed and resends.
  */
 const archive = Effect.fn("j5.a2a.crewSeat.archive")(function* (raw: unknown) {
   const { request, seat } = yield* seatAct(raw, CrewSeatArchiveRequest);
+  return yield* (yield* AgentCrewInstanceService).serialize(
+    seat.crewInstanceId,
+    archiveHere(request, seat),
+  );
+});
+
+// Under the Crew's lock here, so a restore sent after an archive its Captain stopped waiting for
+// runs after it, cleanup included, and never before.
+const archiveHere = Effect.fnUntraced(function* (
+  request: CrewSeatArchiveRequest,
+  seat: CrewHostSeat,
+) {
   const crews = yield* AgentCrewInstanceService;
   const worktrees = yield* CrewWorktrees;
   const projectId = yield* seatHome(seat.threadId);
-  if (projectId === null) return { result: "never_created" } satisfies ArchiveResult;
+  if (projectId === null) return yield* notHereYet(seat.threadId);
   if (request.stop_first) {
     yield* stopSeat(seat, { commandId: request.interrupt_command_id, byAgent: true }).pipe(
       Effect.mapError(failedHere),
@@ -521,9 +542,8 @@ const archive = Effect.fn("j5.a2a.crewSeat.archive")(function* (raw: unknown) {
       captainThreadId: seat.threadId,
     },
   });
-  return { result } satisfies ArchiveResult;
+  return { result } satisfies typeof CrewSeatArchiveResult.Type;
 });
-type ArchiveResult = typeof CrewSeatArchiveResult.Type;
 
 const settle = Effect.fn("j5.a2a.crewSeat.settle")(function* (raw: unknown) {
   const { request, seat } = yield* seatAct(raw, CrewSeatSettleRequest);
@@ -536,12 +556,17 @@ const settle = Effect.fn("j5.a2a.crewSeat.settle")(function* (raw: unknown) {
 /** Brings the seat back with its Crew: its thread, its seat record, and its worktrees in use. */
 const restore = Effect.fn("j5.a2a.crewSeat.restore")(function* (raw: unknown) {
   const { request, seat } = yield* seatAct(raw, CrewSeatRestoreRequest);
-  const restored = yield* restoreSeat(seat, request.command_id).pipe(Effect.mapError(failedHere));
-  yield* (yield* AgentCrewInstanceService)
-    .setHostSeatRetired(seat.threadId, null)
-    .pipe(Effect.mapError(failedHere));
-  yield* (yield* CrewWorktrees).withdrawCleanup(seat.crewInstanceId);
-  return { restored } satisfies typeof CrewSeatRestoreResult.Type;
+  const crews = yield* AgentCrewInstanceService;
+  const worktrees = yield* CrewWorktrees;
+  return yield* crews.serialize(
+    seat.crewInstanceId,
+    Effect.gen(function* () {
+      const restored = yield* restoreSeat(seat, request.command_id);
+      yield* crews.setHostSeatRetired(seat.threadId, null);
+      yield* worktrees.withdrawCleanup(seat.crewInstanceId);
+      return { restored } satisfies typeof CrewSeatRestoreResult.Type;
+    }).pipe(Effect.mapError(failedHere)),
+  );
 });
 
 /** Each action, for its tests. */

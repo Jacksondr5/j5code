@@ -135,12 +135,10 @@ export const layer = Layer.effect(
         Effect.result,
       );
       if (stopped._tag === "Success") return stopped.success.result;
-      // The seat isn't there (any more), so nothing runs to stop; any other failure is owed.
-      if (stopped.failure.refused && stopped.failure.code === "thread_not_found")
-        return member.hostFollow?.readAt == null
-          ? ("never_created" as const)
-          : ("archived" as const);
-
+      // Shown once and no longer there, nothing runs to stop. Never shown, its launch may still
+      // land there, so the stop is owed, as after any other failure.
+      if (stopped.failure.code === "thread_not_found" && member.hostFollow?.readAt != null)
+        return "archived" as const;
       return yield* owe;
     });
 

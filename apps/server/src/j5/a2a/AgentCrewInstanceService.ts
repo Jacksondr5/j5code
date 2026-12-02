@@ -376,11 +376,11 @@ export interface AgentCrewInstanceServiceShape {
     seatName: string,
     owed: { readonly stop: CrewSeatOwedStop } | { readonly archive: CrewSeatOwedArchive },
   ) => Effect.Effect<void, SqlError>;
-  /** The owed act landed, or can't any more (the seat is gone there). */
+  /** This owed act landed, or can't any more. A newer one of its kind, owed meanwhile, stays. */
   readonly clearHostOwed: (
     crewInstanceId: string,
     seatName: string,
-    kind: "stop" | "archive",
+    owed: { readonly stop: CrewSeatOwedStop } | { readonly archive: CrewSeatOwedArchive },
   ) => Effect.Effect<void, SqlError>;
   /** Live Crews, and retired ones with an act still owed to a seat on another machine. */
   readonly listFollowed: () => Effect.Effect<ReadonlyArray<AgentCrewInstance>, SqlError>;
@@ -957,17 +957,19 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
       const clearHostOwed = Effect.fn("j5.a2a.agentCrewInstances.clearHostOwed")(function* (
         crewInstanceId: string,
         seatName: string,
-        kind: "stop" | "archive",
+        owed: { readonly stop: CrewSeatOwedStop } | { readonly archive: CrewSeatOwedArchive },
       ) {
-        if (kind === "stop")
+        if ("stop" in owed)
           yield* sql`
             UPDATE j5_agent_crew_member SET host_owed_stop_json = NULL
             WHERE crew_instance_id = ${crewInstanceId} AND seat_name = ${seatName}
+              AND host_owed_stop_json = ${encodeOwedStop(owed.stop)}
           `;
         else
           yield* sql`
             UPDATE j5_agent_crew_member SET host_owed_archive_json = NULL
             WHERE crew_instance_id = ${crewInstanceId} AND seat_name = ${seatName}
+              AND host_owed_archive_json = ${encodeOwedArchive(owed.archive)}
           `;
       });
 
