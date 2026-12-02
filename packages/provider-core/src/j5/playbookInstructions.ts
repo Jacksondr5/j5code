@@ -5,9 +5,9 @@ export const PLAYBOOK_LIBRARY_INSTRUCTIONS = `
 - Author YAML with title, description, and 1–${PLAYBOOK_MAX_STEPS} steps, each with a unique stable id, title, and prompt. A step may include persona (a required persona id from j5_list_personas) or approval: required. The YAML limit is ${PLAYBOOK_MAX_BYTES / 1024} KiB. Use no aliases.
 `;
 
-export const PLAYBOOK_SELECTION_INSTRUCTIONS = `When a person requests a new deliverable without naming a playbook, call j5_playbook_list before drafting, even for short writing tasks. Compare all descriptions:
-- Exactly one clear match: name it, read it and start it before doing the work.
-- Several plausible matches or unclear fit: ask which to use. Wait before starting or drafting.
+export const PLAYBOOK_SELECTION_INSTRUCTIONS = `When a person requests a new deliverable without naming a playbook, compare all supplied saved playbook descriptions before drafting. Without a catalog, call j5_playbook_list.
+- Exactly one clear match: tell the person its name, read it and start it before doing the work.
+- Several plausible matches or unclear fit: ask the person which to use via j5_send_message with expect_reply=true, even if one description matches the wording more closely. Wait before starting or drafting.
 - No match: do the work directly.`;
 
 export const PLAYBOOK_INSTRUCTIONS = `

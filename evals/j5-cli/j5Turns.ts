@@ -3,6 +3,8 @@
  * each one under `j5Turns` and places it with `{{j5:<name>}}` in its prompt or an earlier turn's
  * text; the case supplies only the facts (brief, roster, message bodies).
  */
+import { formatPlaybookCatalog } from "../../apps/server/src/j5/playbooks/turnCatalog.ts";
+import { withInlineContext } from "../../apps/server/src/orchestration-v2/ContextHandoffDelivery.ts";
 import type { ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
@@ -158,6 +160,11 @@ const render = (turn: J5Turn): string => {
   });
 };
 
+const decodeCatalog = Schema.decodeUnknownSync(
+  Schema.Struct({
+    playbooks: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.String })),
+  }),
+);
 const decodeTurns = Schema.decodeUnknownSync(J5Turns);
 
 const resolved = (testCase: McpToolUseCase) => {
@@ -168,6 +175,13 @@ const resolved = (testCase: McpToolUseCase) => {
 
 /** The case with each `{{j5:<name>}}` in its prompt and earlier turns replaced by that turn. */
 export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseCase => {
+  if ((raw as { readonly includeSavedPlaybooks?: boolean }).includeSavedPlaybooks) {
+    const { playbooks } = decodeCatalog(testCase.setup.mocks?.j5_playbook_list);
+    return resolved({
+      ...testCase,
+      prompt: withInlineContext(formatPlaybookCatalog(playbooks), testCase.prompt),
+    });
+  }
   const spec = (raw as { readonly j5Turns?: unknown }).j5Turns;
   if (spec === undefined) return resolved(testCase);
   const turns = decodeTurns(spec);

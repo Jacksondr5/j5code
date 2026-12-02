@@ -1509,6 +1509,45 @@ const enqueueStart = (
   });
 
 effectIt.effect(
+  "delivers saved playbook choices with a person's request and omits them on scheduled turns",
+  () =>
+    Effect.gen(function* () {
+      const fileSystem = yield* FileSystem.FileSystem;
+      const root = yield* fileSystem.makeTempDirectoryScoped();
+      const directory = root + "/.j5/playbooks";
+      yield* fileSystem.makeDirectory(directory, { recursive: true });
+      yield* fileSystem.writeFileString(
+        directory + "/orchard-brief.yaml",
+        yamlStringify({
+          title: "Orchard brief",
+          description: "Draft an orchard release brief.",
+          steps: [{ id: "draft", title: "Draft", prompt: "PRIVATE STEP BODY" }],
+        }),
+      );
+      for (const scheduledTaskId of [undefined, ScheduledTaskId.make("harvest")]) {
+        const harness = makeLocalCommandHarness({
+          text: "Write a harvest brief.",
+          sideChat: { contextRun: "delivered" },
+          worktreePath: root,
+          fileSystem,
+          ...(scheduledTaskId === undefined ? {} : { scheduledTaskId }),
+        });
+        yield* harness.start;
+        const sent = harness.startTurn.mock.calls[0]?.[0].message.text;
+        if (scheduledTaskId === undefined) {
+          expect(sent).toContain("orchard-brief");
+          expect(sent).toContain("Draft an orchard release brief.");
+          expect(sent).not.toContain("PRIVATE STEP BODY");
+          expect(sent).toMatch(/Write a harvest brief\.$/);
+        } else {
+          expect(sent).toContain('scheduled task "harvest"');
+          expect(sent).not.toContain("orchard-brief");
+        }
+      }
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+effectIt.effect(
   "settles an exhausted start effect without claiming an external turn stopped",
   () => {
     const harness = makeLocalCommandHarness({ text: "Continue", missingProviderSession: true });

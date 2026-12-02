@@ -16,16 +16,13 @@ import {
 } from "@t3tools/contracts";
 import {
   PlaybookProgress,
-  PlaybookError,
   PlaybookHolderStop,
   PlaybookRevision,
   PlaybookRequiredPersonas,
   type PlaybookReviseRequest,
   PLAYBOOK_RUNS_PAGE_SIZE,
-  PLAYBOOK_MAX_BYTES,
   PLAYBOOK_PERSONA_EXCHANGE_PREFIX,
   PLAYBOOK_NAME_PATTERN,
-  suggestPlaybookName,
   PlaybookDefinition,
   type PlaybookReadResponse,
   type PlaybookRun,
@@ -48,7 +45,7 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import * as SqlClient from "effect/sql/SqlClient";
-import { makePlaybookLibrary, selectPlaybookSource } from "./PlaybookLibrary.ts";
+import { makePlaybookLibrary } from "./PlaybookLibrary.ts";
 import {
   decodePlaybookDocument,
   playbookDigest,
@@ -65,19 +62,9 @@ import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import { CrewMemberModels } from "../agents/crewMemberModels.ts";
 import { participantIdForThread } from "../a2a/HomeRegistrar.ts";
 
-const isPlaybookError = Schema.is(PlaybookError);
 // Any file stem that stays inside the playbook directory; such files are listed and deletable
 // even when their name is invalid, so a misnamed file never disappears without a way out.
 const PLAYBOOK_FILE_STEM = /^[^/\\\p{Cc}]+$/u;
-const invalidNameIssue = (file: string) => {
-  const suggestion = suggestPlaybookName(file.slice(0, -5));
-  return playbookError(
-    "invalid_name",
-    suggestion
-      ? `Rename ${file} to ${suggestion}.yaml. Playbook names use lowercase letters, digits, and hyphens.`
-      : `Rename ${file} using lowercase letters, digits, and hyphens.`,
-  );
-};
 const Request = Schema.fromJsonString(Schema.Array(Schema.NullOr(Schema.String)));
 const encodeRequest = Schema.encodeSync(Request);
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
@@ -85,13 +72,6 @@ const decodeRequest = Schema.decodeUnknownEffect(Request);
 type NamedStep = PlaybookStep & { readonly persona: string };
 const namedSteps = (steps: ReadonlyArray<PlaybookStep>) =>
   steps.filter((step): step is NamedStep => step.persona !== undefined);
-const stepSummary = ({ id, title, persona, approval }: PlaybookStep) => ({
-  id,
-  title,
-  ...(persona === undefined ? {} : { persona }),
-  ...(approval === undefined ? {} : { approval }),
-});
-
 /** Warnings retain uncertainty about absent personas when source files are invalid. */
 const stepPersonaWarnings = (
   steps: ReadonlyArray<PlaybookStep>,
@@ -337,73 +317,6 @@ const buildPlaybookStore = Effect.gen(function* () {
   const permit = yield* Semaphore.make(1);
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
   const recordAnalytics = yield* j5AnalyticsRecorder;
-
-  /** `unreadable` replaces the default read-failure message, which names the file's absolute path. */
-  const readDefinitionText = Effect.fn("PlaybookStore.readDefinitionText")(
-    function* (definitionPath: string, _unreadable?: string) {
-      const root = path.resolve(definitionPath, "../../..");
-      const realRoot = yield* fs.realPath(root);
-      const realFile = yield* fs.realPath(definitionPath);
-      const relative = path.relative(realRoot, realFile);
-      if (
-        path.basename(path.dirname(path.dirname(definitionPath))) === ".j5" &&
-        (relative.startsWith("..") || path.isAbsolute(relative))
-      ) {
-        return yield* playbookError(
-          "invalid_path",
-          "Playbook definitions must remain inside the thread workspace.",
-        );
-      }
-      const info = yield* fs.stat(realFile);
-      if (info.type !== "File" || info.size > BigInt(PLAYBOOK_MAX_BYTES)) {
-        return yield* playbookError(
-          "invalid_definition",
-          `Use a YAML file no larger than ${PLAYBOOK_MAX_BYTES / 1024} KiB.`,
-        );
-      }
-      const realDirectory = yield* fs.realPath(path.dirname(definitionPath));
-      if (path.dirname(realFile) !== realDirectory)
-        return yield* playbookError(
-          "invalid_path",
-          "Playbook files must stay inside their source folder.",
-        );
-      return yield* fs.readFileString(realFile);
-    },
-    (effect, _definitionPath: string, unreadable?: string) =>
-      Effect.mapError(effect, (error) =>
-        isPlaybookError(error)
-          ? error
-          : playbookError(
-              "invalid_definition",
-              unreadable ??
-                `Cannot read this playbook. Fix its YAML and retry. ${error instanceof Error ? error.message : String(error)}`,
-            ),
-      ),
-  );
-  const parseDefinitionText = (text: string, unreadable?: string) =>
-    decodePlaybookDocument(text).pipe(
-      Effect.mapError((error) =>
-        playbookError(
-          error.code,
-          unreadable ?? `Cannot read this playbook. Fix its YAML and retry. ${error.message}`,
-          error.availableStepIds,
-        ),
-      ),
-    );
-  const readDefinitionDocument = Effect.fn("PlaybookStore.readDefinitionDocument")(function* (
-    definitionPath: string,
-    unreadable?: string,
-  ) {
-    return yield* parseDefinitionText(
-      yield* readDefinitionText(definitionPath, unreadable),
-      unreadable,
-    );
-  });
-  const readDefinition = Effect.fn("PlaybookStore.readDefinition")(function* (
-    definitionPath: string,
-  ) {
-    return (yield* readDefinitionDocument(definitionPath)).definition;
-  });
 
   const cancelOwner = Effect.fn("PlaybookStore.cancelOwner")(function* (
     owner: ThreadId,
@@ -716,67 +629,12 @@ const buildPlaybookStore = Effect.gen(function* () {
     workspaceRoot: string,
     selectedSource?: PlaybookSource,
   ) {
-    const sources = yield* library.sources(workspaceRoot);
-    const selected =
-      selectedSource === undefined
-        ? sources
-        : sources.filter(
-            (entry) =>
-              entry.source.kind === selectedSource.kind &&
-              (entry.source.kind !== "folder" ||
-                (selectedSource.kind === "folder" && entry.source.path === selectedSource.path)),
-          );
-    const names = [...new Set(selected.flatMap((entry) => entry.names))].sort();
     const catalog = yield* Effect.cached(personas.catalog());
-    const playbooks = yield* Effect.forEach(names, (name) =>
-      Effect.gen(function* () {
-        const selection = selectPlaybookSource(selected, name, selectedSource !== undefined);
-        const source = selection.entry!;
-        const base = {
-          name,
-          source: source.source,
-          overridesLibrary: selection.overridesLibrary,
-          overridesFolder: selection.overridesFolder,
-        };
-        const issue = selection.issue;
-        const read =
-          issue === null
-            ? readDefinition(path.join(source.path, `${name}.yaml`))
-            : Effect.fail(issue);
-        return yield* read.pipe(
-          Effect.flatMap((definition) =>
-            personaWarnings(definition.steps, catalog).pipe(
-              Effect.map((warnings) => ({
-                ...base,
-                title: definition.title,
-                description: definition.description,
-                stepCount: definition.steps.length,
-                steps: definition.steps.map(stepSummary),
-                issue: PLAYBOOK_NAME_PATTERN.test(name) ? null : invalidNameIssue(`${name}.yaml`),
-                warnings,
-              })),
-            ),
-          ),
-          Effect.catch((issue) =>
-            Effect.succeed({
-              ...base,
-              title: `${name}.yaml`,
-              description: "",
-              stepCount: 0,
-              steps: [],
-              issue,
-              warnings: [],
-            }),
-          ),
-        );
-      }),
+    return yield* library.discover(workspaceRoot, selectedSource, (steps) =>
+      personaWarnings(steps, catalog),
     );
-    return {
-      playbooks,
-      sources: sources.map(({ source, path, issue }) => ({ source, path, issue })),
-    };
-  }, Effect.mapError(storageError));
-
+  });
+  const { readDefinitionDocument, readDefinition } = library;
   const definitionPathFor = library.resolve;
 
   /** Resolve retries against their original receipt before consulting a changed catalog. */
