@@ -13383,7 +13383,7 @@
     ", а это действие включит её там."
   ],
   "10512a95eec6e27a": "Их агенты больше не могут писать друг другу или использовать инструменты другого сервера.",
-  "f326baf1428a1749": "Ожидающие сообщения отменяются, открытые Обязательства ответить между ними снимаются, и каждый затронутый агент получает уведомление. Работа, которую агенты одного сервера начали на другом, продолжается там, но больше не отслеживается.",
+  "90fd60aa607abb94": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.",
   "b3bb6951f074f58f": [
     {
       "i": 1,

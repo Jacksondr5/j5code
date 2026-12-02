@@ -13379,7 +13379,7 @@
     " y esto la activa allí."
   ],
   "10512a95eec6e27a": "Sus agentes ya no pueden enviarse mensajes ni usar herramientas en el otro servidor.",
-  "f326baf1428a1749": "Se cancelan los mensajes que siguen en espera, se abandonan los Intercambios abiertos entre ellos y se avisa a cada agente implicado. El trabajo que los agentes de un servidor iniciaron en el otro sigue en curso allí, pero ya no se le hace seguimiento.",
+  "90fd60aa607abb94": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.",
   "b3bb6951f074f58f": [
     {
       "i": 1,
