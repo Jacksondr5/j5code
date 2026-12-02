@@ -894,12 +894,16 @@ export const layer = Layer.effect(
           nextStep: `Name the member seat to replace: ${seatList}.`,
         });
       const problem = replacementProblem(instance, replaces, seat.seat);
-      return problem === null
-        ? null
-        : new CrewProposalRequestError({
-            detail: problem,
-            nextStep: `Name a live member's seat to replace: ${seatList}.`,
-          });
+      if (problem === null) return null;
+      const elsewhere = instance.members.some(
+        (member) => member.seatName === replaces && member.host !== undefined,
+      );
+      return new CrewProposalRequestError({
+        detail: problem,
+        nextStep: elsewhere
+          ? "Ask that member to finish with j5_send_message, or stop the Crew with j5_stop_crew. To add a member beside it, retry without replaces."
+          : `Name a live member's seat to replace: ${seatList}.`,
+      });
     };
 
     /**
