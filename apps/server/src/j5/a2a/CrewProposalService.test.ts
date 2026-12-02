@@ -4421,6 +4421,16 @@ it.effect("a replacement on a Crew without a playbook is an addition and a stop"
         "Seat sitter is on another machine and can't be replaced yet.",
       );
       assert.include(elsewhere.message, "Ask that member to finish");
+      const unknown = yield* gate
+        .requestMember({
+          requestKey: "replace-ghost",
+          captain,
+          crewInstanceId: crewId,
+          seat: { ...custom("ghost"), replaces: "ghost" },
+          brief: null,
+        })
+        .pipe(Effect.flip);
+      assert.include(unknown.message, "Name a live member's seat to replace: builder, critic.");
       assert.deepStrictEqual(yield* crews.read(crewId), withSitter);
       assert.equal((yield* Ref.get(commands)).length, sent);
       yield* crews.removeMembers(crewId, ["sitter"]);
