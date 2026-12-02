@@ -597,7 +597,7 @@
   "49957aa6107a9aab": "セッションまたはターミナルが開いています",
   "e2df0180d686562e": "確認できませんでした",
   "7ab45dd708821316": "削除できませんでした",
-  "2382e9cb7aad7daf": "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
   "5b82e85895bf4093": "これは見込みです。アーカイブ時に各項目を再確認します。ブランチとプルリクエストは残ります。",
   "947bea7f77f69c13": "Branches and pull requests remain.",
   "c8833f5c7df518b9": "これらの席のワークツリーは作成されていません。ブランチとプルリクエストは残ります。",
@@ -13149,7 +13149,7 @@
       "v": "v"
     }
   ],
-  "769202f0beabcfd6": "Gone from a machine that's no longer linked",
+  "9989f4035af18900": "Gone from another machine",
   "bf58fe23f898620e": [
     {
       "i": 1,

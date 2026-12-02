@@ -134,7 +134,7 @@ export interface ArchiveWarningCrewSeat {
   readonly participant: ArchiveWarningParticipant;
   readonly runningTurn: boolean;
   readonly openAsks: number;
-  /** Archived on another machine, whose worktrees the estimate doesn't cover. */
+  /** On another machine, whose worktrees the estimate doesn't cover. */
   readonly elsewhere?: boolean;
 }
 
@@ -227,7 +227,7 @@ export const archiveWorktreeNotes = (
   const elsewhere = seats.some((seat) => seat.elsewhere === true)
     ? [
         msg(
-          "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+          "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
         ),
       ]
     : [];

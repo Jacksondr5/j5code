@@ -597,7 +597,7 @@
   "49957aa6107a9aab": "une session ou un terminal y est ouvert",
   "e2df0180d686562e": "impossible à vérifier",
   "7ab45dd708821316": "impossible à supprimer",
-  "2382e9cb7aad7daf": "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
   "5b82e85895bf4093": "Il s’agit d’une estimation. Chaque worktree est revérifié à l’archivage. Les branches et les pull requests sont conservées.",
   "947bea7f77f69c13": "Branches and pull requests remain.",
   "c8833f5c7df518b9": "Aucun worktree n’a été créé pour ces postes. Les branches et les pull requests sont conservées.",
@@ -13212,7 +13212,7 @@
       "v": "v"
     }
   ],
-  "769202f0beabcfd6": "Gone from a machine that's no longer linked",
+  "9989f4035af18900": "Gone from another machine",
   "bf58fe23f898620e": [
     "N’est plus sur ",
     {

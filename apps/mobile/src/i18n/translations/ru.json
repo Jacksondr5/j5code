@@ -597,7 +597,7 @@
   "49957aa6107a9aab": "в нём открыт сеанс или терминал",
   "e2df0180d686562e": "не удалось проверить",
   "7ab45dd708821316": "не удалось удалить",
-  "2382e9cb7aad7daf": "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
   "5b82e85895bf4093": "Это предварительная оценка. При архивации каждое рабочее дерево будет проверено снова. Ветки и пул-реквесты сохраняются.",
   "947bea7f77f69c13": "Branches and pull requests remain.",
   "c8833f5c7df518b9": "Для этих мест рабочие деревья не создавались. Ветки и пул-реквесты сохраняются.",
