@@ -62,6 +62,25 @@ export function requestTicketOf(href: string): string | null {
 }
 
 /**
+ * What the pairing page opens on. A server that offers no sign-in, or doesn't answer, gets the
+ * token form, except that someone waiting has no token to type: they get a way to try again.
+ */
+export function pairingDoor(
+  description: { readonly host: string | null } | null,
+  href: string,
+):
+  | { readonly kind: "sign-in"; readonly host: string }
+  | { readonly kind: "token" }
+  | { readonly kind: "unreachable" } {
+  if (description === null) {
+    return requestTicketOf(href) === null ? { kind: "token" } : { kind: "unreachable" };
+  }
+  return description.host === null
+    ? { kind: "token" }
+    : { kind: "sign-in", host: description.host };
+}
+
+/**
  * Adding a sign-in to yourself, as it came back to the pairing page: added, the account is
  * already someone else's (and whose), or failed. `null` when the page isn't one.
  */

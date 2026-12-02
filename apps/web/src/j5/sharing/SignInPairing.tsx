@@ -25,6 +25,7 @@ import {
   addSignInResultOf,
   joinResultOf,
   appSignInRetryOf,
+  pairingDoor,
   requestStatusOf,
   requestTicketOf,
   signInAppOf,
@@ -32,6 +33,9 @@ import {
   signInOutcomeOf,
   signInUrl,
 } from "@t3tools/client-runtime/j5/sign-in";
+
+/** Longer than the 25 seconds the server holds a waiting read, so only a stalled one ends. */
+const REQUEST_READ_TIMEOUT_MS = 40_000;
 
 interface Description {
   readonly host: string | null;
@@ -91,7 +95,7 @@ function useRequestStatus(ticket: string | null): {
             method: "POST",
             headers: { "content-type": "application/json" },
             body: JSON.stringify({ ticket, wait }),
-            signal: stop.signal,
+            signal: AbortSignal.any([stop.signal, AbortSignal.timeout(REQUEST_READ_TIMEOUT_MS)]),
           });
           answer = response.ok ? requestStatusOf(await response.json()) : null;
         } catch {
@@ -373,6 +377,24 @@ function SignInCard({
   );
 }
 
+/** The server didn't answer: asking again keeps this address, its ticket and app return included. */
+function CouldNotReach() {
+  const gt = useGT();
+  return (
+    <StandalonePage>
+      <StandalonePageHeader
+        title={gt("Couldn't reach the server")}
+        description={gt("Try again in a moment.")}
+      />
+      <div className="mt-6">
+        <Button size="sm" onClick={() => window.location.reload()}>
+          {gt("Try again", { $context: "button, reloads the page" })}
+        </Button>
+      </div>
+    </StandalonePage>
+  );
+}
+
 /**
  * The pairing page with no link in it, on a server joined to a J5 Connect: sign in, or pair with a
  * token as before. A server joined to none gets upstream's page alone.
@@ -383,8 +405,10 @@ export function SignInPairing(props: ComponentProps<typeof PairingRouteSurface>)
   const [withToken, setWithToken] = useState(false);
 
   if (description === undefined) return <PairingPendingSurface />;
-  if (description === null || description.host === null) return <PairingRouteSurface {...props} />;
-  const host = description.host;
+  const door = pairingDoor(description, window.location.href);
+  if (door.kind === "unreachable") return <CouldNotReach />;
+  if (description === null || door.kind === "token") return <PairingRouteSurface {...props} />;
+  const host = door.host;
   if (withToken) {
     // Upstream's card scrolls in its own space, with the way back to sign-in below it.
     return (
@@ -497,21 +521,7 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
     );
   }
   if (description === null || host === null) {
-    // The server didn't answer: say so, with a way to ask again that keeps this address, the
-    // app's return included.
-    return (
-      <StandalonePage>
-        <StandalonePageHeader
-          title={gt("Couldn't reach the server")}
-          description={gt("Try again in a moment.")}
-        />
-        <div className="mt-6">
-          <Button size="sm" onClick={() => window.location.reload()}>
-            {gt("Try again", { $context: "button, reloads the page" })}
-          </Button>
-        </div>
-      </StandalonePage>
-    );
+    return <CouldNotReach />;
   }
   return <SignInCard description={{ ...description, host }} onToken={null} />;
 }

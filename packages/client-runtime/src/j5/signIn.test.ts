@@ -5,6 +5,7 @@ import {
   appSignInRetryOf,
   desktopAppScheme,
   joinAddresses,
+  pairingDoor,
   requestStatusOf,
   requestTicketOf,
   serverBaseFromHost,
@@ -48,6 +49,18 @@ describe("sign-in on the pairing page", () => {
     ).toBe("ticket-1");
     expect(requestTicketOf("https://j5.example.test/pair?request=ticket-1")).toBeNull();
     expect(requestTicketOf("https://j5.example.test/pair?j5-sign-in=waiting#request=")).toBeNull();
+  });
+
+  it("doesn't show someone waiting the token form when the server doesn't answer", () => {
+    const plain = "https://j5.example.test/pair";
+    const waiting = `${plain}?j5-sign-in=waiting#request=ticket-1`;
+    expect(pairingDoor(null, waiting)).toEqual({ kind: "unreachable" });
+    expect(pairingDoor(null, plain)).toEqual({ kind: "token" });
+    expect(pairingDoor({ host: null }, waiting)).toEqual({ kind: "token" });
+    expect(pairingDoor({ host: "connect.example.test" }, waiting)).toEqual({
+      kind: "sign-in",
+      host: "connect.example.test",
+    });
   });
 
   it("reads a request's answer, with its dates", () => {
