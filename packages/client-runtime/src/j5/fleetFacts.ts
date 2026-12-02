@@ -229,7 +229,7 @@ export const deriveFleetFacts = (input: {
   const dueIn = undispatched
     ? Date.parse(requestedAt) + FLEET_DISPATCH_THRESHOLD_MS - input.now
     : null;
-  if (!missingRunTimes && shell.status === "failed" && shell.latestRunId !== null) {
+  if (!archived && !missingRunTimes && shell.status === "failed" && shell.latestRunId !== null) {
     problems.push({
       kind: "failed-run",
       runId: shell.latestRunId,
@@ -282,29 +282,27 @@ export const deriveFleetFacts = (input: {
   const needsInput =
     input.pendingSubagentRequest === "user_input" ||
     shell.pendingRuntimeRequest?.kind === "user_input";
-  // An agent here leaves the ledger when archived; a seat elsewhere stays, archived alone there.
-  const status =
-    input.hosted === true && shell.archivedAt !== null
-      ? "archived"
-      : undispatched
-        ? "waiting-to-start"
-        : approval
-          ? "approval"
-          : needsInput
-            ? "input"
-            : shell.pendingRuntimeRequest?.kind === "auth_refresh"
-              ? "waiting"
-              : activity === "running"
-                ? "working"
-                : activity === "waiting"
+  const status = archived
+    ? "archived"
+    : undispatched
+      ? "waiting-to-start"
+      : approval
+        ? "approval"
+        : needsInput
+          ? "input"
+          : shell.pendingRuntimeRequest?.kind === "auth_refresh"
+            ? "waiting"
+            : activity === "running"
+              ? "working"
+              : activity === "waiting"
+                ? "waiting"
+                : activity === "preparing" || activity === "starting" || shell.status === "queued"
                   ? "waiting"
-                  : activity === "preparing" || activity === "starting" || shell.status === "queued"
-                    ? "waiting"
-                    : shell.status === "failed"
-                      ? "failed"
-                      : backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
-                        ? "waiting"
-                        : "idle";
+                  : shell.status === "failed"
+                    ? "failed"
+                    : backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
+                      ? "waiting"
+                      : "idle";
   const unknownRuntimeReason = missingRunTimes
     ? msg("This environment does not report run timestamps.")
     : otherRunInProgress &&
