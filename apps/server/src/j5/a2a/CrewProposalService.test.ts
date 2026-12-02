@@ -4420,7 +4420,7 @@ it.effect("a replacement on a Crew without a playbook is an addition and a stop"
         elsewhere.message,
         "Seat sitter is on another machine and can't be replaced yet.",
       );
-      assert.include(elsewhere.message, "Ask that member to finish");
+      assert.include(elsewhere.message, "retry without replaces and with a new seat name.");
       const unknown = yield* gate
         .requestMember({
           requestKey: "replace-ghost",

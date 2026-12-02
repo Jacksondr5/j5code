@@ -904,7 +904,7 @@ export const layer = Layer.effect(
       return new CrewProposalRequestError({
         detail: problem,
         nextStep: elsewhere
-          ? "Ask that member to finish with j5_send_message, or stop the Crew with j5_stop_crew. To add a member beside it, retry without replaces."
+          ? "Ask that member to finish with j5_send_message, or stop the Crew with j5_stop_crew. To add a member beside it, retry without replaces and with a new seat name."
           : `Name a live member's seat to replace: ${seatList}.`,
       });
     };
