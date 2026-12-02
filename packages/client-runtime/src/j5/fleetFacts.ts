@@ -220,7 +220,10 @@ export const deriveFleetFacts = (input: {
     (shell.activeRunId !== null && shell.activeRunId !== shell.latestRunId) ||
     shell.activityRunStatus === "running" ||
     shell.activityRunStatus === "waiting";
+  // An agent here leaves the ledger when archived; a seat elsewhere stays, archived alone there.
+  const archived = input.hosted === true && shell.archivedAt !== null;
   const undispatched =
+    !archived &&
     shell.latestRunId !== null &&
     !otherRunInProgress &&
     requestedAt !== null &&
