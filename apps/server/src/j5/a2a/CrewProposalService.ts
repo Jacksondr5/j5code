@@ -879,7 +879,10 @@ export const layer = Layer.effect(
     ) => {
       const replacing = seats.filter((seat) => seat.replaces !== undefined);
       if (replacing.length === 0) return null;
-      const seatList = instance.members.map(({ seatName }) => seatName).join(", ") || "none";
+      const seatList =
+        instance.members
+          .flatMap(({ seatName, host }) => (host === undefined ? [seatName] : []))
+          .join(", ") || "none";
       if (seats.length > 1)
         return new CrewProposalRequestError({
           detail: "A replacement is one seat at a time.",
