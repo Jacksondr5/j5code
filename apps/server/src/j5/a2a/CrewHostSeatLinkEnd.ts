@@ -86,19 +86,26 @@ const make = Effect.gen(function* () {
         if (next === null || DateTime.isLessThan(expiresAt, next)) next = expiresAt;
         continue;
       }
-      const requestKey = `link-end:${seat.threadId}:${seat.createdAt}`;
-      const commandId = (operation: string) =>
-        lifecycleCommandId({ providerSessionId: LINK_END_SESSION, requestKey, operation });
-      const outcome = yield* archiveHostSeat(seat, {
-        requestKey,
-        archivedAt: DateTime.formatIso(yield* DateTime.now),
-        interruptCommandId: commandId("link-end-stop"),
-        archiveCommandId: commandId("link-end-archive"),
-        stopFirst: true,
-      }).pipe(Effect.provideContext(services), Effect.result);
-      // One seat's failure leaves the others to be archived; the sweep then runs again.
-      if (outcome._tag === "Failure" && outcome.failure.code === "orchestration_error")
-        failed = outcome.failure;
+      // One its Crew archived already has nothing left to archive.
+      if (seat.retiredAt === null) {
+        const requestKey = `link-end:${seat.threadId}:${seat.createdAt}`;
+        const commandId = (operation: string) =>
+          lifecycleCommandId({ providerSessionId: LINK_END_SESSION, requestKey, operation });
+        const outcome = yield* archiveHostSeat(seat, {
+          requestKey,
+          archivedAt: DateTime.formatIso(yield* DateTime.now),
+          interruptCommandId: commandId("link-end-stop"),
+          archiveCommandId: commandId("link-end-archive"),
+          stopFirst: true,
+        }).pipe(Effect.provideContext(services), Effect.result);
+        if (outcome._tag === "Failure") {
+          // One seat's failure leaves the others to be archived; the sweep then runs again. One
+          // with no thread yet waits for its launch to land.
+          if (outcome.failure.code === "orchestration_error") failed = outcome.failure;
+          continue;
+        }
+      }
+      yield* crews.forgetHostSeat(seat.threadId);
     }
     if (failed !== null) return yield* failed;
     return next;

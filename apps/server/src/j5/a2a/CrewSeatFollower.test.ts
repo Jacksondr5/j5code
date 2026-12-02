@@ -9,8 +9,10 @@ import {
 } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
@@ -293,4 +295,111 @@ it.effect(
         assert.include(gone.goneReason!, "Seat thread gone.");
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped),
+);
+
+it.effect("follows a seat again when its Crew came back as its follower was ending", () =>
+  Effect.gen(function* () {
+    const revisions = yield* Queue.unbounded<number>();
+    const watched = yield* Deferred.make<void>();
+    const paying = yield* Deferred.make<void>();
+    const held = yield* Deferred.make<void>();
+    const scanned = yield* Queue.unbounded<void>();
+    const acts: Array<string> = [];
+    const database = NodeSqliteClient.layer({ filename: ":memory:" });
+    const crewsLayer = Layer.effect(
+      AgentCrewInstanceService,
+      Effect.gen(function* () {
+        const store = yield* AgentCrewInstanceService;
+        return AgentCrewInstanceService.of({
+          ...store,
+          listFollowed: () =>
+            store.listFollowed().pipe(Effect.tap(() => Queue.offer(scanned, undefined))),
+          // The follower has read the retired Crew, and waits for the lock the restore holds.
+          serialize: (id, effect) =>
+            Deferred.succeed(paying, undefined).pipe(
+              Effect.andThen(Deferred.await(held)),
+              Effect.andThen(store.serialize(id, effect)),
+            ),
+        });
+      }),
+    ).pipe(Layer.provide(crewLayer.pipe(Layer.provide(database))));
+    const archive = {
+      requestKey: "archive:far",
+      archivedAt: "2026-11-29T13:00:00.000Z",
+      interruptCommandId: "interrupt:sitter",
+      archiveCommandId: "archive:sitter",
+    };
+    const services = followerLayer.pipe(
+      Layer.provideMerge(crewsLayer),
+      Layer.provideMerge(ledgerLayer.pipe(Layer.provide(database))),
+      Layer.provideMerge(database),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          Layer.mock(PeerMcpClient.PeerMcpClient)({
+            call: (input) => {
+              const { action } = input.arguments as { readonly action: string };
+              acts.push(action);
+              return (
+                action === "watch"
+                  ? Deferred.succeed(watched, undefined).pipe(Effect.andThen(Effect.never))
+                  : Effect.succeed({ updated: true })
+              ) as never;
+            },
+          }),
+          Layer.mock(ServerEnvironment.ServerEnvironment)({
+            getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
+          }),
+          Layer.mock(CrewSeatFinishNotifier)({}),
+          Layer.mock(ThreadManagementService)({ getThreadShell: () => Effect.succeed(null) }),
+          Layer.succeed(
+            ReadChanges,
+            ReadChanges.of({
+              notify: () => Effect.void,
+              changes: Stream.fromQueue(revisions).pipe(Stream.map((crew) => ({ crew }) as never)),
+            }),
+          ),
+        ),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      yield* runJ5A2AMigrations();
+      yield* (yield* A2ALedger).ensureProject({ projectId, createdAt: DateTime.formatIso(NOW) });
+      const crews = yield* AgentCrewInstanceService;
+      const crew = yield* crews.record({
+        id: "crew:back",
+        projectId,
+        captainParticipantId: ParticipantId.make("agent:j5:a2a:thread:captain"),
+        captainThreadId: ThreadId.make("thread:captain"),
+        displayName: "Release",
+        brief: "Ship the build.",
+        createdAt: DateTime.formatIso(NOW),
+        members: [
+          {
+            seatName: "sitter",
+            agentId: null,
+            participantId: ParticipantId.make("agent:j5:a2a:thread:sitter"),
+            threadId: seatThread,
+            reason: null,
+            host: { environmentId: mac, projectId: ProjectId.make("project:mac-app") },
+          },
+        ],
+      });
+      yield* crews.markArchived(crew.id, archive.archivedAt, { withCaptain: true });
+      yield* crews.oweHost(crew.id, "sitter", { archive });
+      yield* CrewSeatFollower;
+      yield* Queue.offer(revisions, 1);
+      yield* Deferred.await(paying);
+      yield* Queue.take(scanned);
+
+      // The restore: the debt dropped, the Crew live, its change scanned while it is still followed.
+      yield* crews.clearHostOwed(crew.id, "sitter", { archive });
+      assert.isTrue(yield* crews.restoreWithCaptain(crew.id));
+      yield* Queue.offer(revisions, 2);
+      yield* Queue.take(scanned);
+      yield* Deferred.succeed(held, undefined);
+
+      yield* Deferred.await(watched);
+      assert.notInclude(acts, "archive");
+    }).pipe(Effect.provide(services));
+  }).pipe(Effect.scoped),
 );

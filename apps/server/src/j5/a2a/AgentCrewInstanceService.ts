@@ -339,8 +339,10 @@ export interface AgentCrewInstanceServiceShape {
     seat: Omit<CrewHostSeat, "retiredAt">,
   ) => Effect.Effect<"recorded" | "conflict", SqlError>;
   readonly readHostSeat: (threadId: ThreadId) => Effect.Effect<CrewHostSeat | null, SqlError>;
-  /** Every seat here whose Captain is on another machine, retired ones aside. */
+  /** Every seat here whose Captain is on another machine, retired ones included. */
   readonly listHostSeats: () => Effect.Effect<ReadonlyArray<CrewHostSeat>, SqlError>;
+  /** A seat whose link ended is an ordinary agent for good: linking again gives nobody a hold on it. */
+  readonly forgetHostSeat: (threadId: ThreadId) => Effect.Effect<void, SqlError>;
   /** A seat here archived with its Crew is a plain agent again, until its Crew comes back. */
   readonly setHostSeatRetired: (
     threadId: ThreadId,
@@ -883,9 +885,15 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
 
       const listHostSeats = Effect.fn("j5.a2a.agentCrewInstances.listHostSeats")(function* () {
         const rows = yield* sql<HostSeatRow>`
-          SELECT * FROM j5_crew_host_seat WHERE retired_at IS NULL ORDER BY created_at, thread_id
+          SELECT * FROM j5_crew_host_seat ORDER BY created_at, thread_id
         `;
         return rows.map(hostSeatFromRow);
+      });
+
+      const forgetHostSeat = Effect.fn("j5.a2a.agentCrewInstances.forgetHostSeat")(function* (
+        threadId: ThreadId,
+      ) {
+        yield* sql`DELETE FROM j5_crew_host_seat WHERE thread_id = ${threadId}`;
       });
 
       const setHostSeatRetired = Effect.fn("j5.a2a.agentCrewInstances.setHostSeatRetired")(
@@ -1117,6 +1125,7 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         recordHostSeat,
         readHostSeat,
         listHostSeats,
+        forgetHostSeat,
         updateHostSeatRoster,
         setHostSeatRetired,
         recordHostRead,

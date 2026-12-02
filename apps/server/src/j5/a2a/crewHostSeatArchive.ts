@@ -78,6 +78,7 @@ export const archiveHostSeat = Effect.fn("j5.a2a.archiveHostSeat")(function* (
           crewName: seat.crewDisplayName,
           projectId: home.projectId,
           captainThreadId: seat.threadId,
+          seatBySeat: true,
         },
       });
       return result;

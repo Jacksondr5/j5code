@@ -133,10 +133,17 @@ it.effect("archives a seat here once its Captain's server holds no live link, an
       delegating.clear();
       assert.deepStrictEqual(yield* sweep, runsOut, "the other server's link is still live");
       assert.deepStrictEqual(archived, [seatOf("work")]);
-      assert.isNotNull((yield* crews.readHostSeat(seatOf("work")))!.retiredAt);
+      assert.isNull(yield* crews.readHostSeat(seatOf("work")), "nobody has a hold on it any more");
       assert.isNull((yield* crews.readHostSeat(seatOf("laptop")))!.retiredAt);
 
-      // Linked again: it stays archived here, and nothing archives it twice.
+      // One its Crew archived before the link ended: not archived again, and forgotten too.
+      yield* crews.setHostSeatRetired(seatOf("laptop"), "2026-12-01T12:00:00.000Z");
+      live.delete("session:laptop");
+      assert.isNull(yield* sweep);
+      assert.deepStrictEqual(archived, [seatOf("work")]);
+      assert.isNull(yield* crews.readHostSeat(seatOf("laptop")));
+
+      // Linked again: nothing here comes back or is archived twice.
       live.add("session:work-again");
       yield* sweep;
       assert.deepStrictEqual(archived, [seatOf("work")]);
