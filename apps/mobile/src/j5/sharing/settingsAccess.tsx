@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { ownerOnlySettingsNotice } from "@t3tools/client-runtime/j5/sharing";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useMessages } from "gt-react-native";
 import { type ReactNode, useMemo } from "react";
 
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -43,13 +44,17 @@ export function useOwnerOnlySettingsPage(routeName: string, children: ReactNode)
 }
 
 function OwnerOnlySettingsNotice() {
+  const messages = useMessages();
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   // With one saved server the notice names it; with several, it can't tell which one is meant.
   const only = presentations.size === 1 ? [...presentations.values()][0] : undefined;
-  const notice = ownerOnlySettingsNotice({
-    serverName: only?.entry.target.label ?? null,
-    writesSomewhere: useWritesSomewhere(),
-  });
+  const notice = ownerOnlySettingsNotice(
+    {
+      serverName: only?.entry.target.label ?? null,
+      writesSomewhere: useWritesSomewhere(),
+    },
+    messages,
+  );
   return (
     <ScreenScrollView contentInsetAdjustmentBehavior="automatic">
       <EmptyState variant="plain" title={notice.title} detail={notice.body} />

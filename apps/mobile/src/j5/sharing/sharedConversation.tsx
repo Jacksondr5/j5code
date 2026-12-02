@@ -11,6 +11,7 @@ import {
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { ThreadAuthors } from "@t3tools/contracts/j5";
 import * as Option from "effect/Option";
+import { useGT } from "gt-react-native";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
@@ -150,13 +151,38 @@ export function PromptAnsweredBy(props: {
    */
   readonly answered?: boolean;
 }) {
+  const gt = useGT();
   const { answers } = useThreadAuthorIndex(props.environmentId, props.item.threadId);
   const by = isSettledPrompt(props.item) ? answers.get(props.item.requestId) : undefined;
   if (by === undefined && !props.alone && !props.answered)
     // The label fits its text on a prompt's row, so the row's end stays where it was.
     return answeredByFollowsLabel(props.item, false) ? <View className="flex-1" /> : null;
   // Lowercase in every state, as web's "· answered by Priya" is.
-  const said = props.alone ? "answered" : "· answered";
+  const said = props.alone
+    ? by === undefined
+      ? gt("answered", { $context: "lowercase, follows a prompt's label in its row" })
+      : by.you
+        ? gt("answered by you", { $context: "lowercase, follows a prompt's label in its row" })
+        : by.name === null
+          ? gt("answered by someone", {
+              $context: "lowercase, follows a prompt's label in its row",
+            })
+          : gt("answered by {name}", {
+              name: by.name,
+              $context: "lowercase, follows a prompt's label in its row",
+            })
+    : by === undefined
+      ? gt("· answered", { $context: "lowercase, follows a prompt's label in its row" })
+      : by.you
+        ? gt("· answered by you", { $context: "lowercase, follows a prompt's label in its row" })
+        : by.name === null
+          ? gt("· answered by someone", {
+              $context: "lowercase, follows a prompt's label in its row",
+            })
+          : gt("· answered by {name}", {
+              name: by.name,
+              $context: "lowercase, follows a prompt's label in its row",
+            });
   return (
     <>
       <Text
@@ -165,7 +191,7 @@ export function PromptAnsweredBy(props: {
         // Alone, it takes the row and cancels the gap-1.5 around the empty label before it.
         className={`pr-1.5 text-sm text-foreground-muted ${props.alone ? "-ml-1.5 min-w-0 flex-1" : "max-w-[50%] shrink-0 pl-1"}`}
       >
-        {by === undefined ? said : `${said} by ${by.you ? "you" : (by.name ?? "someone")}`}
+        {said}
       </Text>
       {props.alone ? null : <View className="flex-1" />}
     </>

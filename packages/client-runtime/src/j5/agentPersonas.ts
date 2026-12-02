@@ -541,6 +541,19 @@ export const AGENT_PERSONA_IMPORT_CONFIRMATION_MESSAGE = msg(
   "Turn off agents you don’t want to replace.",
 );
 
+/** Removing a personal or imported persona deletes it, so both clients ask first. */
+export function agentPersonaRemovalQuestion(
+  displayName: string,
+  resolve: MFunctionType = mFallback,
+) {
+  return {
+    title: resolve(msg("Remove {name}?", { name: displayName })),
+    message: resolve(
+      msg("It's deleted from this environment and has to be imported again to come back."),
+    ),
+  } as const;
+}
+
 const AGENT_PERSONA_ID_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 /** Suggest a stable ID from a display name: lowercase, hyphenated, starting with a letter. */
@@ -752,12 +765,15 @@ export const AGENT_PERSONA_OVERRIDE_NOTE = msg(
   "Hides the team version for everyone on this server. To get it back, Remove this persona, then Restore the team one.",
 );
 
-const compactCount = (value: number): string =>
-  value >= 1_000_000
-    ? `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`
+const compactCount = (value: number, locale: string): string => {
+  // toFixed rounds as English always did; Intl only swaps the decimal separator.
+  const scaled = new Intl.NumberFormat(locale, { maximumFractionDigits: 1, useGrouping: false });
+  return value >= 1_000_000
+    ? `${scaled.format(Number((value / 1_000_000).toFixed(1)))}M`
     : value >= 1_000
-      ? `${(value / 1_000).toFixed(1).replace(/\.0$/, "")}k`
+      ? `${scaled.format(Number((value / 1_000).toFixed(1)))}k`
       : String(value);
+};
 
 /** Whole-unit duration such as "45s", "2m 10s", or "1h 5m". */
 export function formatAgentPersonaDuration(
@@ -783,6 +799,8 @@ export interface AgentPersonaUsageSummary {
 export function presentAgentPersonaUsage(
   entry: AgentPersonaUsageEntry,
   resolve: MFunctionType = mFallback,
+  /** The UI language, for the token counts' decimal separator. */
+  locale = "en",
 ): AgentPersonaUsageSummary {
   const parts = [
     resolve(
@@ -807,8 +825,8 @@ export function presentAgentPersonaUsage(
     parts.push(
       resolve(
         msg("{input} in / {output} out", {
-          input: compactCount(entry.inputTokens),
-          output: compactCount(entry.outputTokens),
+          input: compactCount(entry.inputTokens, locale),
+          output: compactCount(entry.outputTokens, locale),
           $context: "tokens",
         }),
       ),

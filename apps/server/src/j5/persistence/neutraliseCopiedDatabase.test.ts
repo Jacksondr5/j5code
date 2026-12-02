@@ -130,6 +130,12 @@ const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
     VALUES (1, 'https://connect.example.test', 'j5-test-server', '[]', ${at})`;
   yield* sql`INSERT INTO j5_identity_account (account_id, issuer, subject, refresh_token)
     VALUES ('account:ada', 'https://connect.example.test', 'ada', 'invented-refresh-token')`;
+  yield* sql`INSERT INTO j5_identity_join (state, issuer, registration_id, claim_token, return_url,
+      return_urls_json, expires_at)
+    VALUES ('join-state', 'https://connect.example.test', 'registration-1', 'invented-claim-token',
+      'http://localhost:3773/api/j5/identity/callback', '[]', ${at})`;
+  yield* sql`INSERT INTO j5_identity_join_refusal (singleton, host, account, refused_at)
+    VALUES (1, 'connect.example.test', 'ada@example.test', ${at})`;
 });
 
 /** Every row a starting server would act on, by the queries its workers run. */
@@ -158,7 +164,11 @@ const actingRows = Effect.fn("test.j5.neutralise.actingRows")(function* () {
     ),
     playbookRuns: yield* count("j5_playbook_run WHERE status = 'active'"),
     playbookStepDeliveries: yield* count("j5_playbook_step_delivery WHERE resolved_at IS NULL"),
-    signInAccounts: (yield* count("j5_identity_account")) + (yield* count("j5_identity_connect")),
+    signInAccounts:
+      (yield* count("j5_identity_account")) +
+      (yield* count("j5_identity_connect")) +
+      (yield* count("j5_identity_join")) +
+      (yield* count("j5_identity_join_refusal")),
   };
 });
 

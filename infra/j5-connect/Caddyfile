@@ -4,5 +4,6 @@
 }
 
 {$J5_CONNECT_HOST} {
+	reverse_proxy /j5/registrations* 127.0.0.1:5559
 	reverse_proxy 127.0.0.1:5556
 }

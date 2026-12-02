@@ -50,8 +50,23 @@ export const PersonDevice = Schema.Struct({
   permissions: Schema.Array(Schema.String),
   /** The permissions it was paired with in Connections or by `--scope`; `null` for none. */
   ceiling: Schema.NullOr(Schema.Array(Schema.String)),
+  /** It got in by signing in through J5 Connect, so ending that sign-in ends it. */
+  signedIn: Schema.Boolean,
 });
 export type PersonDevice = typeof PersonDevice.Type;
+
+/** The account a person signs in as (J5 Connect AC30). */
+export const PersonSignIn = Schema.Struct({
+  accountId: Schema.String,
+  /** Only an email the J5 Connect verified. */
+  email: Schema.NullOr(Schema.String),
+  name: Schema.NullOr(Schema.String),
+  /** When the J5 Connect last confirmed it; `null` before the first time. */
+  lastConfirmedAt: Schema.NullOr(Schema.DateTimeUtc),
+  /** When the person was suspended for it going unconfirmed; `null` when they are not. */
+  suspendedAt: Schema.NullOr(Schema.DateTimeUtc),
+});
+export type PersonSignIn = typeof PersonSignIn.Type;
 
 /**
  * A link in force (AC41). Its token is kept so that an Owner can copy the link again until it
@@ -85,6 +100,8 @@ export const PeopleEntry = Schema.Struct({
   you: Schema.Boolean,
   levels: Schema.Array(HeldPersonLevel),
   devices: Schema.Array(PersonDevice),
+  /** Their account on the server's J5 Connect; `null` for no sign-in yet. */
+  signIn: Schema.NullOr(PersonSignIn),
   /** Links for this person that are still unused. */
   unusedLinks: Schema.Array(PeopleLink),
 });

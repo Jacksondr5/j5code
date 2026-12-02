@@ -13,6 +13,7 @@ import { type HumanInboxResponse, scopedInboxItemKey } from "@t3tools/contracts/
 import * as Cause from "effect/Cause";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { m } from "../../i18n/messages";
 import { uuidv4 } from "../../lib/uuid";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { runJ5Command } from "../runCommand";
@@ -202,6 +203,7 @@ export function useInboxAnswers(input: {
       onAccepted: () => setAnswerText(item, ""),
       setPendingExchangeId: setPendingKey,
       setError: (message) => setError(message === null ? null : { key: itemKey, message }),
+      resolve: m,
     });
   };
 
