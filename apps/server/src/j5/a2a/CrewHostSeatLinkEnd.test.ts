@@ -164,7 +164,7 @@ it.effect("archives a seat here once its Captain's server holds no live link, an
           live.add(to);
           yield* claimLink(to, "work");
           yield* sql`DELETE FROM j5_link_session WHERE session_id = ${from}`;
-        }).pipe(Effect.orDie);
+        }).pipe(Effect.provideService(SqlClient.SqlClient, sql), Effect.orDie);
       reading.before = replace("session:work-again", "session:work-newer");
       yield* sweep;
       assert.deepStrictEqual(archived, [], "replaced before the sessions were read");
