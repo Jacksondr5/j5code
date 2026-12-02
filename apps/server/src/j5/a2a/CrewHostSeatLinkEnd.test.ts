@@ -30,7 +30,7 @@ it.effect("archives a seat here once its Captain's server holds no live link, an
     const live = new Set<string>();
     const expired = new Set<string>();
     const deleted = new Set<ThreadId>();
-    const onListActive = { run: (): Effect.Effect<void> => Effect.void };
+    const reading: { before?: Effect.Effect<void>; after?: Effect.Effect<void> } = {};
     const archived: Array<ThreadId> = [];
     const stopped: Array<ThreadId> = [];
     const delegating = new Set<ThreadId>();
@@ -43,19 +43,18 @@ it.effect("archives a seat here once its Captain's server holds no live link, an
             cookieName: "test",
             legacyCookieName: undefined,
             listActive: () =>
-              onListActive.run().pipe(
-                Effect.andThen(
-                  Effect.sync(() =>
-                    [...live].map(
-                      (sessionId) =>
-                        ({
-                          sessionId: AuthSessionId.make(sessionId),
-                          expiresAt: expired.has(sessionId) ? DateTime.makeUnsafe(0) : runsOut,
-                        }) as never,
-                    ),
-                  ),
-                ),
-              ),
+              Effect.gen(function* () {
+                yield* reading.before ?? Effect.void;
+                const active = [...live].map(
+                  (sessionId) =>
+                    ({
+                      sessionId: AuthSessionId.make(sessionId),
+                      expiresAt: expired.has(sessionId) ? DateTime.makeUnsafe(0) : runsOut,
+                    }) as never,
+                );
+                yield* reading.after ?? Effect.void;
+                return active;
+              }),
           }),
           Layer.mock(ThreadManagementService)({
             getThreadRecords: () =>
@@ -143,22 +142,26 @@ it.effect("archives a seat here once its Captain's server holds no live link, an
       yield* sweep;
       assert.deepStrictEqual(archived, []);
 
-      // Replaced while the sweep reads: claimed and revoked between its claims and its sessions.
-      onListActive.run = () => {
-        live.delete("session:work-again");
-        live.add("session:work-newest");
-        return sql`
-          INSERT INTO j5_link_session (session_id, environment_id, claimed_at)
-          VALUES ('session:work-newest', 'work', '2026-11-30T12:00:00.000Z')
-        `.pipe(
-          Effect.andThen(sql`DELETE FROM j5_link_session WHERE session_id = 'session:work-again'`),
-          Effect.asVoid,
-          Effect.orDie,
-        );
-      };
+      // Replaced while the sweep reads, just before it reads the sessions or just after.
+      const replace = (from: string, to: string) =>
+        Effect.gen(function* () {
+          live.delete(from);
+          live.add(to);
+          yield* sql`
+            INSERT INTO j5_link_session (session_id, environment_id, claimed_at)
+            VALUES (${to}, 'work', '2026-11-30T12:00:00.000Z')
+          `;
+          yield* sql`DELETE FROM j5_link_session WHERE session_id = ${from}`;
+        }).pipe(Effect.orDie);
+      reading.before = replace("session:work-again", "session:work-newer");
       yield* sweep;
-      onListActive.run = () => Effect.void;
-      assert.deepStrictEqual(archived, []);
+      assert.deepStrictEqual(archived, [], "replaced before the sessions were read");
+      delete reading.before;
+      reading.after = replace("session:work-newer", "session:work-newest");
+      yield* sweep;
+      assert.deepStrictEqual(archived, [], "replaced after the sessions were read");
+      delete reading.after;
+
       // Removed or run out: stopped first, and tried again while its delegated tasks still stop.
       // A socket still open on an expired session does not keep it.
       expired.add("session:work-newest");
