@@ -190,6 +190,7 @@ export const deriveFleetFacts = (input: {
   readonly shell: OrchestrationV2ThreadShell | undefined;
   readonly ledger: FleetAgentFacts | undefined;
   readonly pendingSubagentRequest?: "approval" | "user_input" | null | undefined;
+  readonly hosted?: boolean | undefined;
   readonly now: number;
   readonly problemsIncomplete?: boolean | undefined;
 }): { readonly facts: FleetDerivedFacts; readonly nextDeadline?: number } => {
@@ -281,9 +282,9 @@ export const deriveFleetFacts = (input: {
   const needsInput =
     input.pendingSubagentRequest === "user_input" ||
     shell.pendingRuntimeRequest?.kind === "user_input";
-  // Only a seat on another machine is shown archived: its host's person archived it alone there.
+  // An agent here leaves the ledger when archived; a seat elsewhere stays, archived alone there.
   const status =
-    shell.archivedAt !== null
+    input.hosted === true && shell.archivedAt !== null
       ? "archived"
       : undispatched
         ? "waiting-to-start"
@@ -347,6 +348,8 @@ export interface FleetFactRow {
   readonly ledger: FleetAgentFacts | undefined;
   readonly live: boolean;
   readonly pendingSubagentRequest?: "approval" | "user_input" | null | undefined;
+  /** A seat on another machine, whose shell is what its host last showed. */
+  readonly hosted?: boolean | undefined;
   readonly problemsIncomplete?: boolean | undefined;
 }
 
@@ -418,6 +421,7 @@ export const createFleetFactsAtom = (rows: Atom.Atom<ReadonlyArray<FleetFactRow>
         shell: row.shell,
         ledger: row.ledger,
         pendingSubagentRequest: row.pendingSubagentRequest,
+        hosted: row.hosted,
         problemsIncomplete: row.problemsIncomplete,
         now,
       });
