@@ -87,7 +87,10 @@ export const CrewSeatLaunchRequest = Schema.Struct({
     runtime_mode: Schema.optional(RuntimeMode),
     reviews: Schema.optional(Schema.Array(Schema.String)),
     workspace: SpawnWorkspaceChoice,
+    allow_once: Schema.optional(Schema.String),
   }),
+  /** The id the Captain's server chose for a refusal here, so its Captain can ask about it. */
+  escalation_id: Schema.optional(Schema.String),
   /** Minted by the Captain's server, which reserved its member row under it. */
   thread_id: ThreadId,
   project_id: ProjectId,

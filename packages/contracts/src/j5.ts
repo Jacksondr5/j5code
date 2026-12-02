@@ -1044,6 +1044,11 @@ export const PeerCapabilities = Schema.Struct({
   personaDefinition: Schema.optionalKey(Schema.Boolean),
   /** This server holds Crew seats whose Captain is on a linked J5 machine (`j5_crew_seat`). */
   crewSeat: Schema.optionalKey(Schema.Boolean),
+  /**
+   * This server records a persona it refuses a linked J5 machine's agent, for a person to allow
+   * once here, and takes the retry's `allow_once`.
+   */
+  personaAllowOnce: Schema.optionalKey(Schema.Boolean),
 });
 export type PeerCapabilities = typeof PeerCapabilities.Type;
 

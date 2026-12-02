@@ -12,6 +12,7 @@ import {
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
 import {
   AgentPersonaEscalations,
+  allowedOnceReply,
   layer,
   newEscalationId,
   personaBlockText,
@@ -141,7 +142,7 @@ it.layer(escalations)("persona escalations", (it) => {
       assert.deepEqual(grant, {
         escalationId: id,
         personaId: "reviewer",
-        constraint: "model-not-eligible",
+        lifts: { constraint: "model-not-eligible" },
         callerParticipantId: member,
       });
       yield* escalations.markGranted({ escalationId: id, grantedBy: "human:owner" });
@@ -233,12 +234,20 @@ it.layer(escalations)("persona escalations", (it) => {
       );
 
       // On the caller's: the ask carries where the block is, and no record of its own.
+      const notedId = newEscalationId();
       const noted = {
-        escalationId: newEscalationId(),
+        escalationId: notedId,
         callerParticipantId: member,
         personaId: "reviewer",
         hostEnvironmentId: EnvironmentId.make("environment:mac"),
+        refusal: `[models_exhausted] Blocked. escalation_id: ${notedId}.`,
       };
+      // A refusal that names no id recorded nothing there, so there is nothing to ask about.
+      yield* escalations.noteElsewhere({ ...noted, refusal: "Persona reviewer is turned off." });
+      assert.include(
+        (yield* escalations.linkedAsk(notedId).pipe(Effect.flip)).message,
+        "There is no escalation",
+      );
       yield* escalations.noteElsewhere(noted);
       yield* escalations.noteElsewhere(noted);
       yield* escalations.authorizeAsk({
@@ -263,6 +272,13 @@ it.layer(escalations)("persona escalations", (it) => {
         },
       );
       assert.equal((yield* escalations.forExchanges(["exchange:elsewhere"])).size, 0);
+      // Answering it names the machine that decides, never a limit this server does not know.
+      assert.deepEqual(yield* escalations.grantable("exchange:elsewhere"), {
+        escalationId: notedId,
+        personaId: "reviewer",
+        callerParticipantId: member,
+        lifts: { machine: "environment:mac" },
+      });
     }),
   );
 
@@ -306,4 +322,25 @@ it("tells an outside agent to tell the person, and everyone else how to escalate
   });
   assert.include(waivable, "with a button on the ask; a typed reply never allows it");
   assert.include(waivable, "retry the same launch with allow_once");
+  const there = personaBlockText({
+    ...block,
+    code: "models_exhausted",
+    escalationId: "escalation-1",
+    waivable: "access-above-caller",
+    callerElsewhere: true,
+  });
+  assert.include(
+    there,
+    "Anyone who can write to threads in that project on that machine can allow",
+  );
+  assert.notInclude(there, "the asking thread");
+  assert.equal(
+    allowedOnceReply({
+      personaId: "reviewer",
+      escalationId: "escalation-1",
+      callerParticipantId: member,
+      lifts: { machine: "Mac" },
+    }),
+    `Allowed once on "Mac": reviewer. Only ${member}, whose launch was refused, can use it: it retries that launch with allow_once: escalation-1. If you asked on a Crew member's behalf, send it this id.`,
+  );
 });

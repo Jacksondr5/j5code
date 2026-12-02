@@ -47,6 +47,10 @@ const encodeScope = Schema.encodeEffect(Schema.fromJsonString(AgentPersonaWaiver
 export const BLOCKED_PERSONA_TOOL_TEXT =
   "A refused persona stays blocked and its refusal gives a code and an escalation_id: never recreate it as a custom worker or plain agent to get around its limits. Escalate it instead, and retry with allow_once only after it is allowed once.";
 
+/** Why a retry's `allow_once` isn't sent to a linked machine that would drop it. */
+export const allowOnceTooOldThere = (machine: string) =>
+  `"${machine}" runs an older J5 that can't take allow_once from another machine. Update J5 there, or run the work on this machine.`;
+
 /** The retry field on every persona launch tool. */
 export const AllowOnceInput = Schema.String.check(Schema.isNonEmpty()).annotate({
   description:
@@ -73,6 +77,8 @@ export const personaBlockText = (block: {
   readonly detail: string;
   readonly escalationId: string | null;
   readonly waivable: AgentPersonaPickConstraint | null;
+  /** The caller is on a linked machine, so the limit, and who may lift it, are this one's. */
+  readonly callerElsewhere?: boolean;
 }) =>
   [
     `[${block.code}] ${block.detail}`,
@@ -83,7 +89,7 @@ export const personaBlockText = (block: {
           `escalation_id: ${block.escalationId}.`,
           block.waivable === null
             ? "No single exception lets it run, so the cause must be fixed."
-            : `Anyone who can write to the asking thread can allow it once past ${CONSTRAINT_TEXT[block.waivable]}, with a button on the ask; a typed reply never allows it, so don't ask for one.`,
+            : `Anyone who can write to ${block.callerElsewhere ? "threads in that project on that machine" : "the asking thread"} can allow it once past ${CONSTRAINT_TEXT[block.waivable]}, with a button on the ask; a typed reply never allows it, so don't ask for one.`,
           "A Crew member tells its Captain the escalation_id; anyone else asks the person driving its thread with j5_send_message (expect_reply, escalation_id) in a new ask, not a regarding follow-up.",
           block.waivable === null
             ? ""
@@ -93,14 +99,20 @@ export const personaBlockText = (block: {
           .join(" "),
   ].join(" ");
 
-/** The fixed reply "Allow this once" answers an ask with. */
+/** The fixed reply "Allow this once" answers an ask with; a block elsewhere names its machine. */
 export const allowedOnceReply = (grant: {
   readonly personaId: string;
-  readonly constraint: AgentPersonaPickConstraint;
   readonly escalationId: string;
   readonly callerParticipantId: string;
+  readonly lifts:
+    | { readonly constraint: AgentPersonaPickConstraint }
+    | { readonly machine: string };
 }) =>
-  `Allowed once: ${grant.personaId} past ${CONSTRAINT_TEXT[grant.constraint]}. Only ${grant.callerParticipantId}, whose launch was refused, can use it: it retries that launch with allow_once: ${grant.escalationId}. If you asked on a Crew member's behalf, send it this id.`;
+  `Allowed once${
+    "machine" in grant.lifts
+      ? ` on "${grant.lifts.machine}": ${grant.personaId}`
+      : `: ${grant.personaId} past ${CONSTRAINT_TEXT[grant.lifts.constraint]}`
+  }. Only ${grant.callerParticipantId}, whose launch was refused, can use it: it retries that launch with allow_once: ${grant.escalationId}. If you asked on a Crew member's behalf, send it this id.`;
 
 /** The fixed reply "Don't allow" answers the same ask with. */
 export const declinedReply = (escalation: {
@@ -158,12 +170,13 @@ export class AgentPersonaEscalations extends Context.Service<
       readonly scope: AgentPersonaWaiverScope | null;
       readonly elsewhere?: { readonly escalationId: string; readonly projectId: ProjectId };
     }) => Effect.Effect<string, SqlError | Schema.SchemaError>;
-    /** Note a block another machine recorded under this id, so its caller can ask about it here. */
+    /** Note a block another machine recorded under this id, its refusal naming it, to ask about here. */
     readonly noteElsewhere: (input: {
       readonly escalationId: string;
       readonly callerParticipantId: string;
       readonly personaId: string;
       readonly hostEnvironmentId: EnvironmentId;
+      readonly refusal: string;
     }) => Effect.Effect<void, SqlError>;
     /** The block on another machine each of these asks carries, keyed by exchange id. */
     readonly elsewhereForExchanges: (
@@ -203,8 +216,11 @@ export class AgentPersonaEscalations extends Context.Service<
       {
         readonly escalationId: string;
         readonly personaId: string;
-        readonly constraint: AgentPersonaPickConstraint;
         readonly callerParticipantId: string;
+        /** The limit a grant here lifts, or the machine that holds the block and decides it. */
+        readonly lifts:
+          | { readonly constraint: AgentPersonaPickConstraint }
+          | { readonly machine: string };
       },
       AgentPersonaEscalationError | SqlError
     >;
@@ -326,6 +342,8 @@ export const layer = Layer.effect(
     const noteElsewhere: AgentPersonaEscalations["Service"]["noteElsewhere"] = Effect.fn(
       "j5.agents.escalations.noteElsewhere",
     )(function* (input) {
+      // A refusal that recorded nothing there leaves nothing to allow.
+      if (!input.refusal.includes(input.escalationId)) return;
       // The other machine holds the block itself, so its reason and limit are read there.
       yield* sql`
         INSERT INTO j5_persona_escalation (
@@ -387,16 +405,21 @@ export const layer = Layer.effect(
     const grantable: AgentPersonaEscalations["Service"]["grantable"] = Effect.fn(
       "j5.agents.escalations.grantable",
     )(function* (exchangeId) {
-      const rows = yield* sql<EscalationRow>`
-        SELECT * FROM j5_persona_escalation WHERE exchange_id = ${exchangeId}
+      const rows = yield* sql<EscalationRow & { readonly label: string | null }>`
+        SELECT escalation.*, peer.label FROM j5_persona_escalation escalation
+        LEFT JOIN j5_a2a_peer peer ON peer.environment_id = escalation.host_environment_id
+        WHERE escalation.exchange_id = ${exchangeId}
       `;
       const row = rows[0];
       if (row === undefined) return yield* refuse("This ask doesn't escalate a blocked persona.");
       return {
         escalationId: row.id,
         personaId: row.persona_id,
-        constraint: yield* grantableLimit(row),
         callerParticipantId: row.caller_participant_id,
+        lifts:
+          row.host_environment_id === null
+            ? { constraint: yield* grantableLimit(row) }
+            : { machine: row.label ?? row.host_environment_id },
       };
     });
 

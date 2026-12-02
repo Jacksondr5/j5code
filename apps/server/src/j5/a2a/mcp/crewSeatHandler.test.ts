@@ -287,6 +287,17 @@ it("tells the Captain's server only why a seat here was refused, once", () => {
     launchRefusal(blocked).message,
     "Persona builder is turned off. It is blocked on that machine: have it unblocked there, or run the work on your own machine.",
   );
+  // One recorded under the id the Captain's server sent is asked about there.
+  const recorded = new CrewLaunchSeatUnavailableError({
+    seatName: "sitter",
+    agentId: "builder",
+    detail: "[models_exhausted] Blocked. escalation_id: escalation-sent.",
+    blockCode: "models_exhausted",
+  });
+  assert.equal(
+    launchRefusal(recorded, "escalation-sent").message,
+    "[models_exhausted] Blocked. escalation_id: escalation-sent.",
+  );
 });
 
 it.effect("acts here only on its Captain's own seat, once it has a thread, one act at a time", () =>

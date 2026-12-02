@@ -91,21 +91,28 @@ const refuse = (code: string, message: string) =>
 /**
  * Why a seat launch here failed, as the Captain's server is told it: only the reason, since that
  * server says which seat was unavailable. A persona blocked here is lifted here, so the Captain
- * there has no ask to make of it.
+ * there has an ask to make of it only when it was recorded under the id its server sent.
  */
-export const launchRefusal = (error: {
-  readonly _tag: string;
-  readonly message: string;
-  readonly detail?: string;
-  readonly blockCode?: string | undefined;
-}) => {
+export const launchRefusal = (
+  error: {
+    readonly _tag: string;
+    readonly message: string;
+    readonly detail?: string;
+    readonly blockCode?: string | undefined;
+  },
+  escalationId?: string,
+) => {
   const reason =
     error._tag === "CrewLaunchSeatUnavailableError" && error.detail !== undefined
       ? error.detail
       : error.message;
+  const recorded = escalationId !== undefined && reason.includes(escalationId);
   return new CrewSeatRefusal({
     code: error._tag,
-    message: error.blockCode === undefined ? reason : `${reason} ${personaBlockedThereNextStep}`,
+    message:
+      error.blockCode === undefined || recorded
+        ? reason
+        : `${reason} ${personaBlockedThereNextStep}`,
   });
 };
 
@@ -220,13 +227,15 @@ const launch = Effect.fn("j5.a2a.crewSeat.launch")(function* (raw: unknown) {
         runtimeMode: request.seat.runtime_mode,
         reviews: request.seat.reviews,
         workspace: request.seat.workspace,
+        allowOnce: request.seat.allow_once,
       },
       definition: definition === undefined ? undefined : definition.success,
       reviewAuthorModels: request.review_author_models,
       threadId: request.thread_id,
       project: { id: project.value.id, title: project.value.title },
+      escalationId: request.escalation_id,
     })
-    .pipe(Effect.mapError(launchRefusal));
+    .pipe(Effect.mapError((error) => launchRefusal(error, request.escalation_id)));
   return {
     kind: outcome.kind,
     ...(outcome.kind === "created" ? {} : { detail: outcome.detail }),

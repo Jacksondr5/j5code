@@ -221,13 +221,19 @@ export interface AgentPersonaPickInput {
   readonly reviewAuthors?: ReviewAuthorsRequest | undefined;
   /** The participant a refusal escalates for; an outside agent, which can't ask, has none. */
   readonly escalateFor?: string | undefined;
+  /** The id a linked machine chose for a refusal here, for `escalateFor`, an agent of its own. */
+  readonly elsewhereEscalationId?: string | undefined;
+  /** The mode nothing may run above, so no grant is offered past it: a linked machine's limit here. */
+  readonly ceiling?: RuntimeMode | undefined;
   /** A granted escalation of this caller's for this persona. */
   readonly allowOnce?: string | undefined;
 }
 
 /** A refusal about the persona, recorded for the caller and told in the one text form. */
 const escalatePersonaRefusal = Effect.fn("j5.agents.escalatePersonaRefusal")(function* (
-  input: { readonly personaId: AgentPersonaId; readonly escalateFor?: string | undefined },
+  input: Pick<AgentPersonaPickInput, "personaId" | "escalateFor" | "elsewhereEscalationId"> & {
+    readonly projectId?: ProjectId;
+  },
   error: AgentPersonaPickError,
   unspent = "",
 ) {
@@ -235,6 +241,7 @@ const escalatePersonaRefusal = Effect.fn("j5.agents.escalatePersonaRefusal")(fun
   const code = error.code;
   // A waiver is offered only for a launch whose scope can be recorded.
   const waivable = error.scope === undefined ? null : error.constraint;
+  const { elsewhereEscalationId, projectId } = input;
   const escalationId =
     input.escalateFor === undefined
       ? null
@@ -246,6 +253,9 @@ const escalatePersonaRefusal = Effect.fn("j5.agents.escalatePersonaRefusal")(fun
             summary: error.message,
             waivable,
             scope: waivable === null ? null : (error.scope ?? null),
+            ...(elsewhereEscalationId === undefined || projectId === undefined
+              ? {}
+              : { elsewhere: { escalationId: elsewhereEscalationId, projectId } }),
           })
           .pipe(
             Effect.mapError(
@@ -263,6 +273,7 @@ const escalatePersonaRefusal = Effect.fn("j5.agents.escalatePersonaRefusal")(fun
       detail: `${error.message}${unspent}`,
       escalationId,
       waivable,
+      callerElsewhere: elsewhereEscalationId !== undefined,
     }),
     constraint: waivable,
     code,
@@ -343,10 +354,10 @@ export const pickAgentPersona = Effect.fn("j5.agents.pickAgentPersona")(function
 
 /**
  * A pick a linked J5 machine delegated here, held to the limits it sent. Nothing escalates here:
- * the agent that asked is on that machine and can't ask this one's person.
+ * the machine's J5 is too old to ask about a refusal.
  */
 export const pickDelegatedPersona = (
-  input: Omit<AgentPersonaPickInput, "escalateFor" | "allowOnce">,
+  input: Omit<AgentPersonaPickInput, "escalateFor" | "elsewhereEscalationId" | "allowOnce">,
 ) => pickWithin(input, undefined).pipe(Effect.map(({ waived: _waived, ...picked }) => picked));
 
 const optionsKey = (options: ReadonlyArray<ProviderOptionSelection>) =>
@@ -454,20 +465,18 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
       readonly model: string;
       readonly options: ReadonlyArray<ProviderOptionSelection>;
     }>,
-  ): AgentPersonaWaiverScope | undefined =>
-    definition === undefined || digest === undefined
-      ? undefined
-      : {
-          definitionDigest: digest,
-          entries: entries.flatMap((entry) => {
-            const driver = providers.find(
-              ({ instanceId }) => instanceId === entry.instanceId,
-            )?.driver;
-            return driver === undefined
-              ? []
-              : [{ ...entry, ...accessOn(agentPersonaPolicy(definition), driver) }];
-          }),
-        };
+  ): AgentPersonaWaiverScope | undefined => {
+    if (definition === undefined || digest === undefined) return undefined;
+    const liftable = entries.flatMap((entry) => {
+      const driver = providers.find(({ instanceId }) => instanceId === entry.instanceId)?.driver;
+      if (driver === undefined) return [];
+      const access = accessOn(agentPersonaPolicy(definition), driver);
+      return input.ceiling !== undefined && broaderThan(access.runtimeMode, input.ceiling)
+        ? []
+        : [{ ...entry, ...access }];
+    });
+    return liftable.length === 0 ? undefined : { definitionDigest: digest, entries: liftable };
+  };
   const launchRefusal = (error: {
     readonly message: string;
     readonly constraint?: AgentPersonaPickConstraint | undefined;

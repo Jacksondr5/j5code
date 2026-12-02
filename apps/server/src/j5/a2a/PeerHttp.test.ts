@@ -385,6 +385,7 @@ it("answers hello with this environment and the credential's subject, and comple
         spawn: true,
         personaDelegate: true,
         personaDefinition: true,
+        personaAllowOnce: true,
         crewSeat: true,
       },
       "this server stores for a poller, and lands a message as its sender asked",
@@ -754,6 +755,7 @@ it("shows a recorded peer only the agents it could address, and nobody else the 
         spawn: true,
         personaDelegate: true,
         personaDefinition: true,
+        personaAllowOnce: true,
         crewSeat: true,
       },
       agents: [

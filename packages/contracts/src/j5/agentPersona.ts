@@ -313,6 +313,14 @@ export const OrchestrationV2DelegatedPersonaPick = Schema.Struct({
   authorModels: Schema.Array(Schema.String),
   authorsPartlyUnknown: Schema.Boolean,
   linkLevel: Schema.optional(RuntimeMode),
+  /** The id a refusal is recorded under and the agent it is for; `allowOnce` retries a granted one. */
+  escalation: Schema.optional(
+    Schema.Struct({
+      id: Schema.String,
+      callerParticipantId: Schema.String,
+      allowOnce: Schema.optional(Schema.String),
+    }),
+  ),
 });
 export type OrchestrationV2DelegatedPersonaPick = typeof OrchestrationV2DelegatedPersonaPick.Type;
 

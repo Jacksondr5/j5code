@@ -72,6 +72,7 @@ import { A2ALedger, layer as ledgerLayer } from "./LedgerService.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
 import { findPeerRoute } from "./peerCounterparty.ts";
 import { ownPeerCapabilities } from "./peerProtocol.ts";
+import type { PeerCapabilities } from "@t3tools/contracts/j5";
 import { PeerRegistryService } from "./PeerRegistryService.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
@@ -3761,6 +3762,41 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
       assert.include(overLink.message, "broader than the link from the Captain's machine allows");
       assert.isNull(yield* crews.readHostSeat(custom));
 
+      // A Captain that can't write: builder's Repository write is past it, so it is recorded here
+      // under the id sent, and a grant here lets that seat launch once.
+      const escalations = yield* AgentPersonaEscalations;
+      const seatWith = (name: string, escalationId: string, allowOnce?: string) => ({
+        ...input,
+        captainServer: {
+          ...input.captainServer,
+          access: { runtimeMode: "full-access" as const, sandbox: "readOnly" as const },
+        },
+        seat: { ...input.seat, name, allowOnce },
+        threadId: ThreadId.make(`thread:j5:a2a:${name}`),
+        escalationId,
+      });
+      const blocked = yield* launcher
+        .launchHostSeat(seatWith("blocked", "escalation-sent"))
+        .pipe(Effect.flip);
+      assert.include(blocked.message, "escalation_id: escalation-sent.");
+      assert.equal(
+        (yield* escalations.readForElsewhere("escalation-sent")).projectId,
+        input.project.id,
+      );
+      yield* escalations.grantForElsewhere({
+        escalationId: "escalation-sent",
+        grantedBy: "human:mac",
+      });
+      const allowed = yield* launcher.launchHostSeat(
+        seatWith("allowed", "escalation-unused", "escalation-sent"),
+      );
+      assert.equal(allowed.outcome.kind, "created");
+      const spent = yield* launcher
+        .launchHostSeat(seatWith("spent", "escalation-unused-2", "escalation-sent"))
+        .pipe(Effect.flip);
+      assert.include(spent.message, "already used");
+      assert.isNull(yield* crews.readHostSeat(ThreadId.make("thread:j5:a2a:spent")));
+
       // An id a thread here already holds, that isn't a seat, is refused before anything is made.
       const taken = ThreadId.make("thread:j5:a2a:taken");
       yield* Ref.update(commands, (all) => [
@@ -3787,6 +3823,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
     const calls: Array<Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0]> = [];
     const answer = {
       linked: true,
+      capabilities: ownPeerCapabilities as PeerCapabilities,
       next: Effect.succeed({ kind: "created", agent_display_name: "Builder" }) as Effect.Effect<
         unknown,
         OrchestratorMcpFailure
@@ -3808,7 +3845,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       }),
       Layer.mock(PeerRegistryService)({
         get: () => Effect.succeed({ environmentId: mac, label: "Mac" } as never),
-        capabilities: () => Effect.succeed(ownPeerCapabilities),
+        capabilities: () => Effect.succeed(answer.capabilities),
       }),
       Layer.mock(ServerEnvironment.ServerEnvironment)({
         getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
@@ -3841,7 +3878,16 @@ it.effect("a seat added on another machine is reserved here and made there", () 
         ],
         brief: "Ship the iOS build.",
       });
-      const add = (requestKey: string, name: string) =>
+      const sentRequest = () =>
+        (
+          calls.at(-1)!.arguments as {
+            readonly request: {
+              readonly escalation_id?: string;
+              readonly seat: { readonly allow_once?: string };
+            };
+          }
+        ).request;
+      const add = (requestKey: string, name: string, allowOnce?: string) =>
         launcher.addSeats({
           providerSessionId: "session",
           requestKey,
@@ -3855,6 +3901,7 @@ it.effect("a seat added on another machine is reserved here and made there", () 
               agentId: "builder",
               reason: "Runs the build",
               host: { environmentId: mac, projectId: ProjectId.make("project:mac-app") },
+              allowOnce,
             },
           ],
         });
@@ -3918,6 +3965,34 @@ it.effect("a seat added on another machine is reserved here and made there", () 
       assert.isUndefined(
         (yield* crews.read(instance.id))!.members.find((member) => member.seatName === "second"),
       );
+
+      // Blocked there under the id sent: noted here to ask about, and its grant goes back there.
+      answer.next = Effect.failSync(
+        () =>
+          new OrchestratorMcpFailure({
+            code: "orchestration_error",
+            message: JSON.stringify({
+              code: "CrewLaunchModelNotEligibleError",
+              message: `[models_exhausted] Blocked. escalation_id: ${sentRequest().escalation_id}.`,
+            }),
+          }),
+      );
+      const blocked = yield* add("add-blocked", "blocked").pipe(Effect.flip);
+      const escalationId = String(sentRequest().escalation_id);
+      assert.include(blocked.message, escalationId);
+      const escalations = yield* AgentPersonaEscalations;
+      yield* escalations.authorizeAsk({ escalationId, askerParticipantId: captainId });
+      yield* add("add-allowed", "allowed", escalationId).pipe(Effect.flip);
+      assert.equal(sentRequest().seat.allow_once, escalationId);
+      assert.notEqual(sentRequest().escalation_id, escalationId);
+
+      // A J5 there that can't take a grant is refused before any call.
+      answer.capabilities = { crewSeat: true, personaDefinition: true };
+      const callsBefore = calls.length;
+      const tooOld = yield* add("add-too-old", "old", escalationId).pipe(Effect.flip);
+      assert.include(tooOld.message, "can't take allow_once from another machine");
+      assert.lengthOf(calls, callsBefore);
+      answer.capabilities = ownPeerCapabilities;
 
       // Linked for messages only from here: refused before any call, naming what the link lacks.
       answer.linked = false;
