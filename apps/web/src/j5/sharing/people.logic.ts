@@ -179,6 +179,9 @@ export function historyNote(scope: PersonScope, resolve: MessageResolver = m): s
   }
 }
 
+/** The instant `useNowMinute` names: its UTC minute carries no zone, so a bare parse is local. */
+export const minuteMs = (nowMinute: string) => Date.parse(`${nowMinute}:00Z`);
+
 /** Whether a link is still in force: it can be copied again or revoked (AC41). */
 export const linkInForce = (link: PeopleLink, nowMs: number) =>
   link.expiresAt.epochMilliseconds > nowMs;

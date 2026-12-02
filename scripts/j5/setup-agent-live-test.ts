@@ -366,6 +366,7 @@ export function liveTestEnvironment(
     T3CODE_HOST: _host,
     J5CODE_HOME: _home,
     J5CODE_SERVER_NAME: _name,
+    J5_LIVE_TEST_SERVER_NAME: chosenName,
     ...rest
   } = environment;
   return {
@@ -376,8 +377,9 @@ export function liveTestEnvironment(
     // naming question can be tested; the dev runner would otherwise name it "Dev owner".
     J5CODE_DEV_OWNER_NAME: "",
     // Every server on a host otherwise names itself after the host, so a person paired to several
-    // test servers can't tell them apart. No host name: it shows in PR evidence.
-    J5CODE_SERVER_NAME: `Test (${NodePath.basename(worktree)})`,
+    // test servers can't tell them apart. No host name: it shows in PR evidence. PR captures pass a
+    // plain name in J5_LIVE_TEST_SERVER_NAME, since the worktree suffix reads badly in UI copy.
+    J5CODE_SERVER_NAME: chosenName?.trim() || `Test (${NodePath.basename(worktree)})`,
     // Upstream reads this for every Codex launch, in place of the provider's own launch args.
     T3CODE_CODEX_LAUNCH_ARGS: [rest.T3CODE_CODEX_LAUNCH_ARGS, CODEX_CONNECTORS_OFF]
       .filter((args) => args !== undefined && args.trim() !== "")
