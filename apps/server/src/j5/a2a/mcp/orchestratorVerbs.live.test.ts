@@ -30,6 +30,7 @@ import { FetchHttpClient } from "effect/http";
 import { describe } from "vite-plus/test";
 
 import { EnvironmentAuth } from "../../../auth/EnvironmentAuth.ts";
+import { SessionStore } from "../../../auth/SessionStore.ts";
 import * as ServerSecretStore from "../../../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../../../background/BackgroundPolicy.ts";
 import * as HostPowerMonitor from "../../../background/HostPowerMonitor.ts";
@@ -196,6 +197,13 @@ const j5Layer = J5A2ARuntimeLayer.pipe(
   Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
   // The peer registry checks which peer sessions are live; this test has no peers.
   Layer.provide(Layer.mock(EnvironmentAuth)({ listSessions: () => Effect.succeed([]) })),
+  Layer.provide(
+    Layer.mock(SessionStore)({
+      cookieName: "test",
+      legacyCookieName: undefined,
+      streamChanges: Stream.empty,
+    }),
+  ),
   Layer.provide(
     Layer.mock(ServerEnvironment.ServerEnvironment)({
       getEnvironmentId: Effect.succeed(environmentId),

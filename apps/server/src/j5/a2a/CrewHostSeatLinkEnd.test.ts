@@ -1,0 +1,145 @@
+import { assert, it } from "@effect/vitest";
+import { AuthSessionId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as SessionStore from "../../auth/SessionStore.ts";
+import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import { AgentCrewInstanceService, layer as crewLayer } from "./AgentCrewInstanceService.ts";
+import { ArchiveAgentService } from "./ArchiveAgentService.ts";
+import { A2AArchiveFacts } from "./ArchiveFactsService.ts";
+import { CrewHostSeatLinkEnd, layer as linkEndLayer } from "./CrewHostSeatLinkEnd.ts";
+import { CrewWorktrees } from "./CrewWorktrees.ts";
+import { participantIdForThread } from "./HomeRegistrar.ts";
+import { runJ5A2AMigrations } from "./Migrations.ts";
+import { LedgerProjectId } from "./contracts.ts";
+
+const runsOut = DateTime.makeUnsafe("2026-12-20T12:00:00.000Z");
+
+it.effect("archives a seat here once its Captain's server holds no live link, and only then", () =>
+  Effect.gen(function* () {
+    const live = new Set<string>();
+    const archived: Array<ThreadId> = [];
+    const stopped: Array<ThreadId> = [];
+    const delegating = new Set<ThreadId>();
+    const database = NodeSqliteClient.layer({ filename: ":memory:" });
+    const layer = linkEndLayer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          crewLayer.pipe(Layer.provide(database)),
+          Layer.mock(SessionStore.SessionStore)({
+            cookieName: "test",
+            legacyCookieName: undefined,
+            listActive: () =>
+              Effect.sync(() =>
+                [...live].map(
+                  (sessionId) =>
+                    ({ sessionId: AuthSessionId.make(sessionId), expiresAt: runsOut }) as never,
+                ),
+              ),
+          }),
+          Layer.mock(ThreadManagementService)({
+            getThreadRecords: () =>
+              Effect.succeed({ thread: { archivedAt: null }, runs: [] } as never),
+            dispatch: (command) =>
+              Effect.sync(() => {
+                if (command.type === "thread.stop") stopped.push(command.threadId);
+                return { sequence: 1 } as never;
+              }),
+            stopDelegatedTasks: () => Effect.void,
+          }),
+          Layer.mock(A2AArchiveFacts)({
+            readForThread: (threadId) =>
+              Effect.succeed({
+                state: "registered",
+                threadId,
+                projectId: LedgerProjectId.make("ledger:mac"),
+                participantId: participantIdForThread(threadId),
+                retired: false,
+                archived: false,
+                openExchanges: [],
+                placementSubtree: { state: "none" },
+              }),
+          }),
+          Layer.mock(ArchiveAgentService)({
+            runsDelegatedTasks: (threadId) => Effect.sync(() => delegating.has(threadId)),
+            archive: (input) =>
+              Effect.sync(() => {
+                archived.push(input.target.threadId);
+                return "archived" as const;
+              }),
+          }),
+          Layer.mock(CrewWorktrees)({
+            liveSessions: () => Effect.succeed([]),
+            closeSessions: () => Effect.void,
+            cleanup: () => Effect.succeed([]),
+          }),
+        ),
+      ),
+      Layer.provideMerge(database),
+    );
+    yield* Effect.gen(function* () {
+      yield* runJ5A2AMigrations();
+      const crews = yield* AgentCrewInstanceService;
+      const sql = yield* SqlClient.SqlClient;
+      const { sweep } = yield* CrewHostSeatLinkEnd;
+      assert.isNull(yield* sweep, "no seat here, nothing to watch");
+
+      const seatOf = (server: string) => ThreadId.make(`thread:${server}`);
+      for (const server of ["work", "laptop"]) {
+        yield* crews.recordHostSeat({
+          threadId: seatOf(server),
+          participantId: participantIdForThread(seatOf(server)),
+          crewInstanceId: `crew:${server}`,
+          crewDisplayName: "Release",
+          seatName: "sitter",
+          captainEnvironmentId: EnvironmentId.make(server),
+          captainParticipantId: participantIdForThread(ThreadId.make(`thread:captain-${server}`)),
+          captainThreadId: ThreadId.make(`thread:captain-${server}`),
+          roster: [],
+          createdAt: "2026-11-28T12:00:00.000Z",
+        });
+        yield* sql`
+          INSERT INTO j5_link_session (session_id, environment_id, claimed_at)
+          VALUES (${`session:${server}`}, ${server}, '2026-11-28T12:00:00.000Z')
+        `;
+        live.add(`session:${server}`);
+      }
+      assert.deepStrictEqual(
+        yield* sweep,
+        runsOut,
+        "both links live: it looks again when one ends",
+      );
+      assert.deepStrictEqual(archived, []);
+
+      // A link that replaced another: the old session is gone, the new one holds.
+      live.delete("session:work");
+      live.add("session:work-again");
+      yield* sql`
+        INSERT INTO j5_link_session (session_id, environment_id, claimed_at)
+        VALUES ('session:work-again', 'work', '2026-11-29T12:00:00.000Z')
+      `;
+      yield* sweep;
+      assert.deepStrictEqual(archived, []);
+
+      // Removed or run out: stopped first, and tried again while its delegated tasks still stop.
+      live.delete("session:work-again");
+      delegating.add(seatOf("work"));
+      assert.equal((yield* Effect.flip(sweep)).message.includes("still stopping"), true);
+      assert.deepStrictEqual([stopped, archived], [[seatOf("work")], []]);
+      delegating.clear();
+      assert.deepStrictEqual(yield* sweep, runsOut, "the other server's link is still live");
+      assert.deepStrictEqual(archived, [seatOf("work")]);
+      assert.isNotNull((yield* crews.readHostSeat(seatOf("work")))!.retiredAt);
+      assert.isNull((yield* crews.readHostSeat(seatOf("laptop")))!.retiredAt);
+
+      // Linked again: it stays archived here, and nothing archives it twice.
+      live.add("session:work-again");
+      yield* sweep;
+      assert.deepStrictEqual(archived, [seatOf("work")]);
+    }).pipe(Effect.provide(layer));
+  }),
+);

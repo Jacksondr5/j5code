@@ -103,6 +103,20 @@ A crew can follow a playbook: ask for one by name, and the Captain assigns each 
 
 The Captain can add a member to a running crew without asking you, and can replace one, for example to move a reviewer off the model that just wrote the work it reviews. The new member takes over the replaced member's unfinished playbook steps, including a step already handed to it, and starts with a pointer to the old member's conversation; the steps it finished in the crew's current playbook run stay with it. The replaced member is stopped and leaves the crew; Fleet and the Captain's toggle show it as **Replaced by** its successor, and its conversation stays readable. It works as an ordinary agent until the crew is archived, which archives it too. If the new member can't start, the original member keeps its seat and its steps and carries on. When a crew comes back with its Captain, a replaced member's conversation comes back too, but it stays replaced and doesn't rejoin the crew.
 
+### Members on another machine
+
+A crew can have a member on another of your machines, such as a Mac that has Xcode. Link the two machines in **Settings → Environments** first: messages both ways, and **Full access** from the Captain's machine to the other one. Then ask the Captain:
+
+> Add a member on my Mac, in its billing-ios project, to run the iOS build.
+
+You can't add one on the roster card; ask for it once the crew is running. The member works in that machine's project, and that machine's models and limits apply. It gets no more access than the link allows. A saved persona comes from the Captain's machine, so the other one doesn't need it.
+
+On the Captain's machine, Fleet shows where the member is and when its state was last read, for example **On Mac · as of 2m**. **Gone from Mac** means its conversation was deleted there, or the link ended. On the Mac, Fleet shows which crew it belongs to, for example **Seat of Invoice export · Captain on Work server**.
+
+If the other machine is asleep, stopping or archiving the crew still works right away for everyone else. The member there is stopped or archived when its machine wakes. Settling the Captain, or bringing it back, isn't tried again later.
+
+When you remove the link, or its actions run out after 30 days without use, the other machine archives its members of the crew. You can bring each one back there as an ordinary conversation. The crew carries on without them, and linking again doesn't bring them back.
+
 A conversation on any harness can propose a crew. On **Codex** and **Claude**, the roster is the only Crew approval when auto-approval is off. With auto-approval on, it launches directly. Other harnesses may show their own approval prompt once before the roster, and a conversation running as a saved persona with read-only access can't propose a crew on them. Two cases differ:
 
 - **Cursor** proposes a crew only when the conversation runs in **Full access**. In other modes, a Cursor team admin can add the t3-code tools to the team's MCP tool allowlist.

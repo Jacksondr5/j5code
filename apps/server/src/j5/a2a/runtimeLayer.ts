@@ -21,6 +21,10 @@ import { layer as agentPersonaEscalationsLayer } from "../agents/agentPersonaEsc
 import { layer as agentPersonaDraftsLayer } from "../agents/agentPersonaDrafts.ts";
 import { layer as crewProposalLayer } from "./CrewProposalService.ts";
 import { layer as crewSeatFinishNotifierLayer } from "./CrewSeatFinishNotifier.ts";
+import {
+  daemonLayer as crewHostSeatLinkEndDaemon,
+  layer as crewHostSeatLinkEndLayer,
+} from "./CrewHostSeatLinkEnd.ts";
 import { layer as crewSeatFollowerLayer } from "./CrewSeatFollower.ts";
 import * as NativeQuestionNotifier from "./NativeQuestionNotifier.ts";
 import { layer as captainArchiveCascadeLayer } from "./CrewCaptainArchiveCascade.ts";
@@ -251,6 +255,11 @@ const makeJ5A2AAuxiliaryLayer = (
     crewStopProvided,
     crewRuntimeRequestProvided,
     crewSeatFinishNotifierProvided,
+    // Archives each seat here whose Captain's server no longer holds a live link to this one.
+    crewHostSeatLinkEndDaemon.pipe(
+      Layer.provide(crewHostSeatLinkEndLayer),
+      Layer.provide(archiveCrewProvided),
+    ),
     // Follows each seat this server's Captains keep on another machine.
     crewSeatFollowerLayer.pipe(
       Layer.provide(crewSeatFinishNotifierProvided),

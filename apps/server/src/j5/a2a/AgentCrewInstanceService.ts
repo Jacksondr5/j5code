@@ -339,6 +339,8 @@ export interface AgentCrewInstanceServiceShape {
     seat: Omit<CrewHostSeat, "retiredAt">,
   ) => Effect.Effect<"recorded" | "conflict", SqlError>;
   readonly readHostSeat: (threadId: ThreadId) => Effect.Effect<CrewHostSeat | null, SqlError>;
+  /** Every seat here whose Captain is on another machine, retired ones aside. */
+  readonly listHostSeats: () => Effect.Effect<ReadonlyArray<CrewHostSeat>, SqlError>;
   /** A seat here archived with its Crew is a plain agent again, until its Crew comes back. */
   readonly setHostSeatRetired: (
     threadId: ThreadId,
@@ -879,6 +881,13 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         return row === undefined ? null : hostSeatFromRow(row);
       });
 
+      const listHostSeats = Effect.fn("j5.a2a.agentCrewInstances.listHostSeats")(function* () {
+        const rows = yield* sql<HostSeatRow>`
+          SELECT * FROM j5_crew_host_seat WHERE retired_at IS NULL ORDER BY created_at, thread_id
+        `;
+        return rows.map(hostSeatFromRow);
+      });
+
       const setHostSeatRetired = Effect.fn("j5.a2a.agentCrewInstances.setHostSeatRetired")(
         function* (threadId: ThreadId, retiredAt: string | null) {
           yield* sql`UPDATE j5_crew_host_seat SET retired_at = ${retiredAt} WHERE thread_id = ${threadId}`;
@@ -1107,6 +1116,7 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         read,
         recordHostSeat,
         readHostSeat,
+        listHostSeats,
         updateHostSeatRoster,
         setHostSeatRetired,
         recordHostRead,
