@@ -20,6 +20,12 @@ const projectLiveCrew = (entry: ArchiveCrewCaptainFacts): PreArchiveLiveCrew => 
     participantId: member.participantId,
     runningTurn: member.facts.runningTurn !== null,
     openAsks: member.facts.openExchanges.length,
+    ...(!member.alreadyArchived &&
+    entry.instance.members.some(
+      (seat) => seat.threadId === member.threadId && seat.host !== undefined,
+    )
+      ? { elsewhere: true as const }
+      : {}),
   })),
 });
 

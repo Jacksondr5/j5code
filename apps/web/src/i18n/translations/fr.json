@@ -597,6 +597,10 @@
   "49957aa6107a9aab": "une session ou un terminal y est ouvert",
   "e2df0180d686562e": "impossible à vérifier",
   "7ab45dd708821316": "impossible à supprimer",
+  "2382e9cb7aad7daf": "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "5b82e85895bf4093": "Il s’agit d’une estimation. Chaque worktree est revérifié à l’archivage. Les branches et les pull requests sont conservées.",
+  "947bea7f77f69c13": "Branches and pull requests remain.",
+  "c8833f5c7df518b9": "Aucun worktree n’a été créé pour ces postes. Les branches et les pull requests sont conservées.",
   "f19dd4d766f72856": "Archiver {threadTitle} ?",
   "baa764fa108503cd": "Archiver",
   "2ad3677253c45a4a": "Archiver quand même",
@@ -12477,8 +12481,6 @@
   "184977127c9830e6": "Aucune urgence",
   "c37aa4af35c2f66d": "Worktrees supprimés s’ils sont toujours sans modifications locales et fusionnés à l’archivage :",
   "5f895ed5d4436d3e": "Worktrees conservés :",
-  "c8833f5c7df518b9": "Aucun worktree n’a été créé pour ces postes. Les branches et les pull requests sont conservées.",
-  "5b82e85895bf4093": "Il s’agit d’une estimation. Chaque worktree est revérifié à l’archivage. Les branches et les pull requests sont conservées.",
   "16b718f87d07fbf6": "De",
   "273606502b80df6c": "À",
   "9614559c8982736e": "âge impossible à vérifier",
@@ -13215,6 +13217,7 @@
       "v": "v"
     }
   ],
+  "769202f0beabcfd6": "Gone from a machine that's no longer linked",
   "bf58fe23f898620e": [
     "N’est plus sur ",
     {

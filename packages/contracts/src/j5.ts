@@ -567,6 +567,8 @@ export const PreArchiveLiveCrew = Schema.Struct({
       participantId: Schema.String,
       runningTurn: Schema.Boolean,
       openAsks: Schema.Number,
+      /** Set for a seat whose archive runs on another machine, against that machine's worktrees. */
+      elsewhere: Schema.optionalKey(Schema.Literal(true)),
     }),
   ),
 });
