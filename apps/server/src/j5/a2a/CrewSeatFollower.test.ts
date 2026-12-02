@@ -3,6 +3,7 @@ import {
   EnvironmentId,
   OrchestratorMcpFailure,
   type OrchestrationV2ThreadShell,
+  type PeerLink,
   ProjectId,
   RunId,
   ThreadId,
@@ -12,11 +13,13 @@ import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { AgentCrewInstanceService, layer as crewLayer } from "./AgentCrewInstanceService.ts";
 import { CrewSeatFinishNotifier, type SeatRunFacts } from "./CrewSeatFinishNotifier.ts";
@@ -32,6 +35,17 @@ const NOW = DateTime.makeUnsafe("2026-11-29T12:00:00.000Z");
 const seatThread = ThreadId.make("thread:sitter");
 const mac = EnvironmentId.make("environment:mac");
 const projectId = LedgerProjectId.make("ledger:follow");
+
+const macLink: PeerLink = {
+  environmentId: mac,
+  label: "Mac",
+  urls: [],
+  access: "full-access",
+  linkedAt: NOW,
+  expiresAt: DateTime.add(NOW, { days: 30 }),
+  lastReachedAt: null,
+  lastError: null,
+};
 
 const shell = (status: OrchestrationV2ThreadShell["status"]) =>
   agentThreadShell(seatThread, status);
@@ -49,6 +63,7 @@ it.effect(
           unknown,
           OrchestratorMcpFailure
         >,
+        linked: true,
       };
       const database = NodeSqliteClient.layer({ filename: ":memory:" });
       const layer = followerLayer.pipe(
@@ -72,6 +87,9 @@ it.effect(
                       : answer.act
                 ) as never;
               },
+            }),
+            Layer.mock(PeerLinks.PeerLinks)({
+              get: () => Effect.sync(() => (answer.linked ? Option.some(macLink) : Option.none())),
             }),
             Layer.mock(ServerEnvironment.ServerEnvironment)({
               getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
@@ -285,6 +303,47 @@ it.effect(
         calls.length = 0;
         yield* follower.payOwed(beforeRestore.instance, beforeRestore.member);
         assert.deepStrictEqual(calls, []);
+
+        // A call its link refused: retried while the link stands, gone once it was removed. What
+        // the seat was owed goes with it.
+        const removedLink = Effect.fail(
+          new OrchestratorMcpFailure({ code: "invalid_request", message: "Not linked." }),
+        );
+        for (const [id, owes] of [
+          ["looked", false],
+          ["owed", true],
+        ] as const) {
+          const removed = yield* crews.record({
+            ...recorded,
+            id: `crew:${id}`,
+            members: recorded.members.map((seat) => ({
+              ...seat,
+              participantId: ParticipantId.make(`agent:j5:a2a:thread:${id}`),
+              threadId: ThreadId.make(`thread:${id}`),
+            })),
+          });
+          if (owes) yield* crews.oweHost(removed.id, "sitter", waiting);
+          const read = crews.read(removed.id).pipe(
+            Effect.map((instance) => {
+              const found = instance!.members[0]!;
+              return { instance: instance!, member: { ...found, host: found.host! } };
+            }),
+          );
+          const { instance, member: unlinked } = yield* read;
+          answer.next = removedLink;
+          answer.act = removedLink;
+          const look = owes
+            ? follower.payOwed(instance, unlinked)
+            : follower.followOnce(instance, unlinked, fresh);
+          answer.linked = true;
+          assert.equal((yield* Effect.flip(look)).code, "invalid_request");
+          answer.linked = false;
+          yield* look;
+          const dropped = (yield* read).member;
+          assert.isUndefined(dropped.hostOwed);
+          assert.include(dropped.hostFollow!.goneReason!, "Not linked.");
+        }
+        answer.linked = true;
 
         // The seat is gone there once it was shown: its row stays, marked gone, following stops.
         answer.next = notFound;
