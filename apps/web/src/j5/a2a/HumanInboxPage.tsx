@@ -101,6 +101,7 @@ import {
   useWorktreeCleanupInbox,
 } from "./CrewWorktreeCleanupSection";
 import { refreshWorktreeCleanups } from "./crewWorktreeCleanupClient";
+import { minuteMs } from "../sharing/people.logic";
 import { SuspendedPeopleSection, useSuspensionInbox } from "../sharing/SuspendedPeopleSection";
 import {
   inboxSummary,
@@ -932,7 +933,7 @@ export function HumanInboxPage() {
               ) : null}
 
               {/* Wanted soon, so before the agents' questions. */}
-              <InboxAccessRequests waiting={accessRequests} nowMs={Date.parse(nowMinute)} />
+              <InboxAccessRequests waiting={accessRequests} nowMs={minuteMs(nowMinute)} />
               <CrewRuntimeRequestsSection
                 requests={runtimeRequests}
                 onOpenThread={openCrewThread}
