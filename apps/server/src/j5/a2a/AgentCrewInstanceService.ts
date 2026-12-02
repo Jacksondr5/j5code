@@ -1179,6 +1179,10 @@ export const layerNotifying = Layer.effect(
           return store.markHostGone(id, seatName, gone).pipe(Effect.tap(() => changed));
         },
       ),
+      // A seat here sets when its Captain's link runs out, so the link watch looks again.
+      recordHostSeat: Effect.fn("AgentCrewInstanceService.recordHostSeat")(function (seat) {
+        return store.recordHostSeat(seat).pipe(Effect.tap(() => changed));
+      }),
       // A newly owed act may be on a retired Crew, which the follower then takes up again.
       oweHost: Effect.fn("AgentCrewInstanceService.oweHost")(function (id, seatName, owed) {
         return store.oweHost(id, seatName, owed).pipe(Effect.tap(() => changed));

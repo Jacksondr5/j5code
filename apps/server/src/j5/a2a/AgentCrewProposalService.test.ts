@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -289,6 +289,21 @@ it.effect(
         peers: 0,
         sharing: 0,
       });
+
+      // A seat here whose Captain is on another machine sets when its link is checked next.
+      yield* crews.recordHostSeat({
+        threadId: ThreadId.make("thread:hosted"),
+        participantId: ParticipantId.make("agent:j5:a2a:thread:hosted"),
+        crewInstanceId: "crew:far",
+        crewDisplayName: "Far",
+        seatName: "sitter",
+        captainEnvironmentId: EnvironmentId.make("environment:work"),
+        captainParticipantId: captain,
+        captainThreadId,
+        roster: [],
+        createdAt,
+      });
+      assert.equal((yield* settledReadRevisions).crew, 8);
     }).pipe(
       Effect.provide(
         Layer.mergeAll(crewNotifyingLayer, proposalNotifyingLayer).pipe(

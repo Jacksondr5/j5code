@@ -17,6 +17,7 @@ import { ArchiveAgentService } from "./ArchiveAgentService.ts";
 import { A2AArchiveFacts } from "./ArchiveFactsService.ts";
 import { archiveHostSeat, type CrewHostSeatArchiveError } from "./crewHostSeatArchive.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
+import { ReadChanges } from "./ReadChanges.ts";
 import { lifecycleCommandId } from "./spawnIds.ts";
 
 const LINK_END_SESSION = "j5-crew-seat-link-end";
@@ -116,16 +117,24 @@ const make = Effect.gen(function* () {
 
 export const layer = Layer.effect(CrewHostSeatLinkEnd, make);
 
-/** Sweeps at boot, whenever a session here ends, and when the next held link runs out. */
+/** Sweeps at boot, when a Crew or a seat here changes, when a session ends, and when a link runs out. */
 export const daemonLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const { sweep } = yield* CrewHostSeatLinkEnd;
     const sessions = yield* SessionStore.SessionStore;
-    const ended = yield* Queue.sliding<void>(1);
+    const changes = yield* ReadChanges;
+    const again = yield* Queue.sliding<void>(1);
     yield* forkParked(
       sessions.streamChanges.pipe(
         Stream.filter((change) => change.type === "clientRemoved"),
-        Stream.runForEach(() => Queue.offer(ended, undefined)),
+        Stream.runForEach(() => Queue.offer(again, undefined)),
+      ),
+    );
+    yield* forkParked(
+      changes.changes.pipe(
+        Stream.map((revisions) => revisions.crew),
+        Stream.changes,
+        Stream.runForEach(() => Queue.offer(again, undefined)),
       ),
     );
     const untilRunsOut = Effect.fnUntraced(function* (next: DateTime.Utc | null) {
@@ -142,7 +151,7 @@ export const daemonLayer = Layer.effectDiscard(
           }),
         ),
         Effect.retry(RETRY),
-        Effect.flatMap((next) => Effect.race(Queue.take(ended), untilRunsOut(next))),
+        Effect.flatMap((next) => Effect.race(Queue.take(again), untilRunsOut(next))),
         Effect.forever,
       ),
     );

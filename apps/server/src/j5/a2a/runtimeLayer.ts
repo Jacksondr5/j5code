@@ -258,6 +258,7 @@ const makeJ5A2AAuxiliaryLayer = (
     // Archives each seat here whose Captain's server no longer holds a live link to this one.
     crewHostSeatLinkEndDaemon.pipe(
       Layer.provide(crewHostSeatLinkEndLayer),
+      Layer.provide(readChangesLayer),
       Layer.provide(archiveCrewProvided),
     ),
     // Follows each seat this server's Captains keep on another machine.
