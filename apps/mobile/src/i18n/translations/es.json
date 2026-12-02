@@ -597,7 +597,7 @@
   "49957aa6107a9aab": "hay una sesión o terminal abierta en él",
   "e2df0180d686562e": "no se pudo comprobar",
   "7ab45dd708821316": "no se pudo eliminar",
-  "2382e9cb7aad7daf": "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
   "5b82e85895bf4093": "Es una estimación. Cada uno se vuelve a comprobar al archivar. Se conservan las ramas y las pull requests.",
   "947bea7f77f69c13": "Branches and pull requests remain.",
   "c8833f5c7df518b9": "No se crearon worktrees para estos puestos. Se conservan las ramas y las pull requests.",

@@ -422,7 +422,7 @@ function FleetNodeRows(
               : { displayName, tooltipParticipantId: null },
           runningTurn: threadRuntimeIsActive(thread?.runtime),
           openAsks: agent.openAsks,
-          elsewhere: agent.host !== undefined && agent.host.goneAt === null,
+          elsewhere: agent.host !== undefined,
         };
       }),
     };
@@ -767,7 +767,7 @@ function HostedSeatNote(props: { readonly host: NonNullable<FleetAgent["host"]> 
     <span className="text-xs text-muted-foreground">
       {host.goneAt !== null ? (
         name === null ? (
-          <T>Gone from a machine that's no longer linked</T>
+          <T>Gone from another machine</T>
         ) : (
           <T>
             Gone from <Var>{machine}</Var>

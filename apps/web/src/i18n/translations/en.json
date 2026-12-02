@@ -597,7 +597,7 @@
   "49957aa6107a9aab": "a session or terminal is open in it",
   "e2df0180d686562e": "couldn't be checked",
   "7ab45dd708821316": "couldn't be removed",
-  "2382e9cb7aad7daf": "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
   "5b82e85895bf4093": "This is an estimate; each is checked again when you archive. Branches and pull requests remain.",
   "947bea7f77f69c13": "Branches and pull requests remain.",
   "c8833f5c7df518b9": "No worktrees were created for these seats. Branches and pull requests remain.",
@@ -13227,7 +13227,7 @@
       "v": "v"
     }
   ],
-  "769202f0beabcfd6": "Gone from a machine that's no longer linked",
+  "9989f4035af18900": "Gone from another machine",
   "bf58fe23f898620e": [
     "Gone from ",
     {
