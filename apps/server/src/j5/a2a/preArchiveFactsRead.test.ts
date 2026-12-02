@@ -128,6 +128,7 @@ it.effect("returns the pre-archive facts without turning a failed read into a cl
               participantId: "agent:archived-there",
               runningTurn: false,
               openAsks: 0,
+              elsewhere: true,
             },
           ],
         },

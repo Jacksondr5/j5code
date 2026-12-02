@@ -422,7 +422,7 @@ function FleetNodeRows(
               : { displayName, tooltipParticipantId: null },
           runningTurn: threadRuntimeIsActive(thread?.runtime),
           openAsks: agent.openAsks,
-          elsewhere: agent.host !== undefined && agent.host.goneAt === null,
+          elsewhere: agent.host !== undefined,
         };
       }),
     };

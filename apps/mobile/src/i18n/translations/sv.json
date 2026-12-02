@@ -597,7 +597,7 @@
   "49957aa6107a9aab": "en session eller terminal är öppen där",
   "e2df0180d686562e": "gick inte att kontrollera",
   "7ab45dd708821316": "gick inte att ta bort",
-  "2382e9cb7aad7daf": "Worktrees on other machines aren't listed here. When you archive, each machine removes its own clean, merged ones and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
   "5b82e85895bf4093": "Det här är en uppskattning. Varje worktree kontrolleras igen när du arkiverar. Grenar och pull requests finns kvar.",
   "947bea7f77f69c13": "Branches and pull requests remain.",
   "c8833f5c7df518b9": "Inga worktrees skapades för de här platserna. Grenar och pull requests finns kvar.",
