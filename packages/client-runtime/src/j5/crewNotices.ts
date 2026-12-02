@@ -211,7 +211,7 @@ const parseSeats = (text: string): CrewNoticePresentation | null => {
  * text the model read, in the tag the server wrote it in. Strictly recognized from that tag.
  */
 export interface CrewContextNotice {
-  readonly kind: "introduction" | "roster-changed";
+  readonly kind: "introduction" | "roster-changed" | "memory-vaults";
   readonly title: string;
   /** The context without its wrapper, as the model read it. */
   readonly text: string;
@@ -220,6 +220,8 @@ export interface CrewContextNotice {
 const CONTEXT_OPEN = "<j5_crew_delivery_context>\n";
 const CONTEXT_CLOSE = "\n</j5_crew_delivery_context>";
 const ROSTER_CHANGED_OPEN = "<j5_crew_roster_changed>";
+const VAULT_CONTEXT_OPEN = "<j5_memory_vault_context>\n";
+const VAULT_CONTEXT_CLOSE = "\n</j5_memory_vault_context>";
 
 export const presentCrewContext = (
   message: CrewNoticeMessage,
@@ -227,6 +229,22 @@ export const presentCrewContext = (
 ): CrewContextNotice | null => {
   if (message.role !== "user" || message.createdBy !== "system") return null;
   const { text } = message;
+  if (text.startsWith(VAULT_CONTEXT_OPEN) && text.endsWith(VAULT_CONTEXT_CLOSE)) {
+    const body = text
+      .slice(VAULT_CONTEXT_OPEN.length, text.length - VAULT_CONTEXT_CLOSE.length)
+      .replaceAll("<\\/j5_memory_vault_context>", "</j5_memory_vault_context>");
+    if (body.trim() === "") return null;
+    const firstLine = body.split("\n", 1)[0]?.trim() ?? "";
+    const title =
+      firstLine === "status: revoked"
+        ? resolve(msg("Memory vaults removed"))
+        : firstLine === "status: updated"
+          ? resolve(msg("Memory vaults updated"))
+          : firstLine === "status: warning"
+            ? resolve(msg("Memory vaults warning"))
+            : resolve(msg("Memory vaults active"));
+    return { kind: "memory-vaults", title, text: body };
+  }
   if (!text.startsWith(CONTEXT_OPEN) || !text.endsWith(CONTEXT_CLOSE)) return null;
   const body = text
     .slice(CONTEXT_OPEN.length, text.length - CONTEXT_CLOSE.length)

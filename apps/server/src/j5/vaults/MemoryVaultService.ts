@@ -62,7 +62,10 @@ import {
   searchVaultFiles,
   validateVaultDirectory,
 } from "./vaultEngine.ts";
-import { buildMemoryVaultStarterFiles } from "./vaultStarter.ts";
+import {
+  buildMemoryVaultConversionBootstrapMd,
+  buildMemoryVaultStarterFiles,
+} from "./vaultStarter.ts";
 
 const execFileAsync = NodeUtil.promisify(NodeChildProcess.execFile);
 
@@ -768,6 +771,48 @@ const make = Effect.gen(function* () {
       const slug = yield* allocateUniqueSlug(input.name);
       const vaultId = `vault:${NodeCrypto.randomUUID()}`;
       const now = yield* nowIso();
+      const convertToPara = input.mode === "convert_to_para";
+      const preset: MemoryVaultPreset = convertToPara ? "para" : input.preset;
+
+      if (convertToPara) {
+        const starterFiles = buildMemoryVaultStarterFiles({
+          name: input.name,
+          starter: "para",
+        });
+        for (const file of starterFiles) {
+          const target = path.join(canonicalRoot, file.relativePath);
+          const alreadyExists = yield* fileSystem
+            .exists(target)
+            .pipe(
+              Effect.mapError((cause) =>
+                serviceError("storage", `Could not inspect ${file.relativePath}.`, cause),
+              ),
+            );
+          if (alreadyExists) continue;
+          yield* fileSystem
+            .makeDirectory(path.dirname(target), { recursive: true })
+            .pipe(
+              Effect.mapError((cause) =>
+                serviceError("storage", `Could not create folder for ${file.relativePath}.`, cause),
+              ),
+            );
+          const content =
+            file.relativePath === "BOOTSTRAP.md"
+              ? buildMemoryVaultConversionBootstrapMd(input.name)
+              : file.content;
+          yield* fileSystem
+            .writeFileString(target, content)
+            .pipe(
+              Effect.mapError((cause) =>
+                serviceError(
+                  "storage",
+                  `Could not write starter file ${file.relativePath}.`,
+                  cause,
+                ),
+              ),
+            );
+        }
+      }
 
       yield* sql`
       INSERT INTO j5_memory_vault (
@@ -775,8 +820,8 @@ const make = Effect.gen(function* () {
         setup_thread_id, created_by_person_id, last_doctor_json, last_doctor_at,
         created_at, updated_at
       ) VALUES (
-        ${vaultId}, ${slug}, ${input.name}, ${input.description ?? ""}, ${canonicalRoot}, ${input.preset},
-        NULL, ${actorPersonId}, NULL, NULL,
+        ${vaultId}, ${slug}, ${input.name}, ${input.description ?? ""}, ${canonicalRoot}, ${preset},
+        ${input.setupThreadId ?? null}, ${actorPersonId}, NULL, NULL,
         ${now}, ${now}
       )
     `.pipe(
@@ -784,6 +829,24 @@ const make = Effect.gen(function* () {
           serviceError("storage", "Could not attach Memory Vault.", cause),
         ),
       );
+
+      if (input.setupThreadId !== undefined) {
+        yield* sql`
+          INSERT INTO j5_memory_vault_binding (
+            vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
+          ) VALUES (
+            ${vaultId}, 'thread', ${input.setupThreadId}, 'read_write', ${actorPersonId}, ${now}
+          )
+          ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
+            access_mode = excluded.access_mode,
+            updated_by_person_id = excluded.updated_by_person_id,
+            updated_at = excluded.updated_at
+        `.pipe(
+          Effect.mapError((cause) =>
+            serviceError("storage", "Could not bind setup thread to imported Memory Vault.", cause),
+          ),
+        );
+      }
 
       yield* bumpRevision;
       const rows = yield* sql<VaultRow>`

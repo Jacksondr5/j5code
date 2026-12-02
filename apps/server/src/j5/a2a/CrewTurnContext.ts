@@ -2,6 +2,7 @@ import { type OrchestrationV2ProviderThread, type RunId, ThreadId } from "@t3too
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -11,6 +12,7 @@ import * as Crews from "./AgentCrewInstanceService.ts";
 import * as ReadChanges from "./ReadChanges.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
 import { crewContextRecordIds, crewContextText } from "./spawnIds.ts";
+import { hasVaultTurnContextWork, prepareVaultTurnContext } from "../vaults/VaultTurnContext.ts";
 
 class CrewTurnContextError extends Schema.TaggedError<CrewTurnContextError>()(
   "CrewTurnContextError",
@@ -87,6 +89,7 @@ const line = (value: string) => value.replace(/\s+/g, " ").replace(/<\//g, "<\\/
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
   const crews = yield* Crews.AgentCrewInstanceService;
   const changes = yield* ReadChanges.ReadChanges;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -201,38 +204,69 @@ const make = Effect.gen(function* () {
       ),
     );
   });
-  const isSeat = (threadId: ThreadId) =>
-    sql`SELECT 1 AS present FROM j5_crew_seat_context WHERE thread_id = ${threadId}`.pipe(
-      Effect.map((rows) => rows.length > 0),
-      Effect.mapError((cause) => new CrewTurnContextError({ threadId, cause })),
-    );
+  const isSeat = Effect.fn("j5.crewTurnContext.isSeat")(function* (threadId: ThreadId) {
+    const seatRows =
+      yield* sql`SELECT 1 AS present FROM j5_crew_seat_context WHERE thread_id = ${threadId}`.pipe(
+        Effect.mapError((cause) => new CrewTurnContextError({ threadId, cause })),
+      );
+    if (seatRows.length > 0) return true;
+    return yield* hasVaultTurnContextWork(sql, threadId);
+  });
   const deliver = Effect.fn("CrewTurnContext.deliver")(function* <E, R>(
     delivery: CrewDelivery,
     send: (text: string) => Effect.Effect<boolean, E, R>,
   ) {
-    const context = yield* prepare(delivery);
-    if (context === null) return yield* send(delivery.text);
-    const sent = yield* send(`${context.prefix}${delivery.text}`);
+    const [crewContext, vaultContext] = yield* Effect.all([
+      prepare(delivery),
+      prepareVaultTurnContext({
+        sql,
+        fileSystem,
+        threadId: delivery.threadId,
+        runId: delivery.runId,
+        conversation: conversationOf(delivery.providerThread),
+      }),
+    ]);
+    const combinedPrefix = `${crewContext?.prefix ?? ""}${vaultContext.prefix}`;
+    if (combinedPrefix === "" && crewContext === null && vaultContext.record === null) {
+      return yield* send(delivery.text);
+    }
+    const sent = yield* send(`${combinedPrefix}${delivery.text}`);
     if (!sent) return false;
     // The provider accepted the prompt; bookkeeping failure must not fail its running turn.
-    yield* context.delivered.pipe(
-      Effect.catch((cause) =>
-        Effect.logWarning("Failed to record delivered Crew context", {
-          threadId: delivery.threadId,
-          cause,
-        }),
-      ),
-    );
-    // Best effort like the bookkeeping above: the member already has the context.
-    if (context.record !== null)
-      yield* orchestrator.dispatch({ type: "platform-message.record", ...context.record }).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("Failed to record the Crew context in the member's thread", {
+    if (crewContext !== null) {
+      yield* crewContext.delivered.pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("Failed to record delivered Crew context", {
             threadId: delivery.threadId,
             cause,
           }),
         ),
       );
+      if (crewContext.record !== null)
+        yield* orchestrator
+          .dispatch({ type: "platform-message.record", ...crewContext.record })
+          .pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Failed to record the Crew context in the member's thread", {
+                threadId: delivery.threadId,
+                cause,
+              }),
+            ),
+          );
+    }
+    yield* vaultContext.commit;
+    if (vaultContext.record !== null) {
+      yield* orchestrator
+        .dispatch({ type: "platform-message.record", ...vaultContext.record })
+        .pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Failed to record Memory Vault context in the thread", {
+              threadId: delivery.threadId,
+              cause,
+            }),
+          ),
+        );
+    }
     return true;
   });
   const steering: CrewTurnContext["Service"]["steering"] = (session) => ({

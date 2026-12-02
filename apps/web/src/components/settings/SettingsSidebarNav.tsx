@@ -9,6 +9,7 @@ import {
 } from "react";
 import {
   ArchiveIcon,
+  BrainIcon,
   FlaskConicalIcon,
   BotIcon,
   createLucideIcon,
@@ -104,6 +105,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/keybindings": KeyboardIcon,
   "/settings/snap-shot": SnapShotIcon,
   "/settings/personas": UsersRoundIcon,
+  "/settings/memory-vaults": BrainIcon,
   "/settings/skills": LibraryIcon,
   "/settings/providers": BotIcon,
   "/settings/threads": MessagesSquareIcon,

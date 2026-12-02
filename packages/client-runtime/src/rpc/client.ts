@@ -20,6 +20,7 @@ import {
 import {
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
+  J5_MEMORY_VAULT_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
   J5_SHARED_CONVERSATION_WS_METHODS,
@@ -84,6 +85,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribePreviewEvents
   | typeof J5_ARTIFACT_WS_METHODS.subscribeArtifactChanges
   | typeof J5_PLAYBOOK_WS_METHODS.subscribeChanges
+  | typeof J5_MEMORY_VAULT_WS_METHODS.subscribeChanges
   | typeof J5_CLIENT_READ_WS_METHODS.subscribeReadChanges
   | typeof WS_METHODS.subscribeDiscoveredLocalServers
   | typeof WS_METHODS.subscribeDeviceState

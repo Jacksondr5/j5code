@@ -41,6 +41,7 @@ import { Route as ChatSettingsProjectsRouteImport } from './routes/_chat.setting
 import { Route as ChatSettingsPersonasRouteImport } from './routes/_chat.settings.personas'
 import { Route as ChatSettingsPeopleRouteImport } from './routes/_chat.settings.people'
 import { Route as ChatSettingsOpenSourceLicensesRouteImport } from './routes/_chat.settings.open-source-licenses'
+import { Route as ChatSettingsMemoryVaultsRouteImport } from './routes/_chat.settings.memory-vaults'
 import { Route as ChatSettingsMaintenanceRouteImport } from './routes/_chat.settings.maintenance'
 import { Route as ChatSettingsLabsRouteImport } from './routes/_chat.settings.labs'
 import { Route as ChatSettingsKeybindingsRouteImport } from './routes/_chat.settings.keybindings'
@@ -223,6 +224,12 @@ const ChatSettingsOpenSourceLicensesRoute =
     path: '/open-source-licenses',
     getParentRoute: () => ChatSettingsRoute,
   } as any)
+const ChatSettingsMemoryVaultsRoute =
+  ChatSettingsMemoryVaultsRouteImport.update({
+    id: '/memory-vaults',
+    path: '/memory-vaults',
+    getParentRoute: () => ChatSettingsRoute,
+  } as any)
 const ChatSettingsMaintenanceRoute = ChatSettingsMaintenanceRouteImport.update({
   id: '/maintenance',
   path: '/maintenance',
@@ -351,6 +358,7 @@ export interface FileRoutesByFullPath {
   '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
   '/settings/labs': typeof ChatSettingsLabsRoute
   '/settings/maintenance': typeof ChatSettingsMaintenanceRoute
+  '/settings/memory-vaults': typeof ChatSettingsMemoryVaultsRoute
   '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
   '/settings/people': typeof ChatSettingsPeopleRoute
   '/settings/personas': typeof ChatSettingsPersonasRoute
@@ -402,6 +410,7 @@ export interface FileRoutesByTo {
   '/settings/keybindings': typeof ChatSettingsKeybindingsRoute
   '/settings/labs': typeof ChatSettingsLabsRoute
   '/settings/maintenance': typeof ChatSettingsMaintenanceRoute
+  '/settings/memory-vaults': typeof ChatSettingsMemoryVaultsRoute
   '/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
   '/settings/people': typeof ChatSettingsPeopleRoute
   '/settings/personas': typeof ChatSettingsPersonasRoute
@@ -455,6 +464,7 @@ export interface FileRoutesById {
   '/_chat/settings/keybindings': typeof ChatSettingsKeybindingsRoute
   '/_chat/settings/labs': typeof ChatSettingsLabsRoute
   '/_chat/settings/maintenance': typeof ChatSettingsMaintenanceRoute
+  '/_chat/settings/memory-vaults': typeof ChatSettingsMemoryVaultsRoute
   '/_chat/settings/open-source-licenses': typeof ChatSettingsOpenSourceLicensesRoute
   '/_chat/settings/people': typeof ChatSettingsPeopleRoute
   '/_chat/settings/personas': typeof ChatSettingsPersonasRoute
@@ -508,6 +518,7 @@ export interface FileRouteTypes {
     | '/settings/keybindings'
     | '/settings/labs'
     | '/settings/maintenance'
+    | '/settings/memory-vaults'
     | '/settings/open-source-licenses'
     | '/settings/people'
     | '/settings/personas'
@@ -559,6 +570,7 @@ export interface FileRouteTypes {
     | '/settings/keybindings'
     | '/settings/labs'
     | '/settings/maintenance'
+    | '/settings/memory-vaults'
     | '/settings/open-source-licenses'
     | '/settings/people'
     | '/settings/personas'
@@ -611,6 +623,7 @@ export interface FileRouteTypes {
     | '/_chat/settings/keybindings'
     | '/_chat/settings/labs'
     | '/_chat/settings/maintenance'
+    | '/_chat/settings/memory-vaults'
     | '/_chat/settings/open-source-licenses'
     | '/_chat/settings/people'
     | '/_chat/settings/personas'
@@ -869,6 +882,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChatSettingsOpenSourceLicensesRouteImport
       parentRoute: typeof ChatSettingsRoute
     }
+    '/_chat/settings/memory-vaults': {
+      id: '/_chat/settings/memory-vaults'
+      path: '/memory-vaults'
+      fullPath: '/settings/memory-vaults'
+      preLoaderRoute: typeof ChatSettingsMemoryVaultsRouteImport
+      parentRoute: typeof ChatSettingsRoute
+    }
     '/_chat/settings/maintenance': {
       id: '/_chat/settings/maintenance'
       path: '/maintenance'
@@ -1015,6 +1035,7 @@ interface ChatSettingsRouteChildren {
   ChatSettingsKeybindingsRoute: typeof ChatSettingsKeybindingsRoute
   ChatSettingsLabsRoute: typeof ChatSettingsLabsRoute
   ChatSettingsMaintenanceRoute: typeof ChatSettingsMaintenanceRoute
+  ChatSettingsMemoryVaultsRoute: typeof ChatSettingsMemoryVaultsRoute
   ChatSettingsOpenSourceLicensesRoute: typeof ChatSettingsOpenSourceLicensesRoute
   ChatSettingsPeopleRoute: typeof ChatSettingsPeopleRoute
   ChatSettingsPersonasRoute: typeof ChatSettingsPersonasRoute
@@ -1048,6 +1069,7 @@ const ChatSettingsRouteChildren: ChatSettingsRouteChildren = {
   ChatSettingsKeybindingsRoute: ChatSettingsKeybindingsRoute,
   ChatSettingsLabsRoute: ChatSettingsLabsRoute,
   ChatSettingsMaintenanceRoute: ChatSettingsMaintenanceRoute,
+  ChatSettingsMemoryVaultsRoute: ChatSettingsMemoryVaultsRoute,
   ChatSettingsOpenSourceLicensesRoute: ChatSettingsOpenSourceLicensesRoute,
   ChatSettingsPeopleRoute: ChatSettingsPeopleRoute,
   ChatSettingsPersonasRoute: ChatSettingsPersonasRoute,

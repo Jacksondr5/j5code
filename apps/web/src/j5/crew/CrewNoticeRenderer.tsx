@@ -1,7 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
-import { CircleAlertIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
+import { BrainIcon, CircleAlertIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -109,14 +109,18 @@ function CrewContextLine(props: {
 }) {
   const { input, context } = props;
   const gt = useGT();
+  const messages = useMessages();
+  const localizedContext = presentCrewContext(input.message, messages) ?? context;
   return (
     <J5NoticeLine
       kind={`crew-context-${context.kind}`}
-      icon={UsersIcon}
+      icon={context.kind === "memory-vaults" ? BrainIcon : UsersIcon}
       summary={
-        context.kind === "roster-changed"
-          ? gt("Roster changed from {product}", { product: "J5" })
-          : gt("Introduction from {product}", { product: "J5" })
+        context.kind === "memory-vaults"
+          ? localizedContext.title
+          : context.kind === "roster-changed"
+            ? gt("Roster changed from {product}", { product: "J5" })
+            : gt("Introduction from {product}", { product: "J5" })
       }
       timestampLabel={input.timestampLabel}
     >

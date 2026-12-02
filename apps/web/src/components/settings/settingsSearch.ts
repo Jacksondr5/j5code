@@ -29,6 +29,7 @@ export type SettingsPath =
   | "/settings/keybindings"
   | "/settings/snap-shot"
   | "/settings/personas"
+  | "/settings/memory-vaults"
   | "/settings/skills"
   | "/settings/providers"
   | "/settings/threads"
@@ -109,6 +110,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/personas": msg("Agent Setup"),
+  "/settings/memory-vaults": msg("Memory Vaults"),
   "/settings/skills": msg("Skills"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
@@ -161,6 +163,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
     heading: msg("Agents"),
     paths: [
       "/settings/personas",
+      "/settings/memory-vaults",
       "/settings/skills",
       "/settings/providers",
       "/settings/threads",
@@ -1073,6 +1076,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("crew approval automatic roster captain")],
   },
   {
+    id: "memory-vaults",
+    title: msg("Memory Vaults"),
+    to: "/settings/memory-vaults",
+    searchTerms: [
+      msg(
+        "memory vault para fh-memory obsidian markdown durable agent knowledge context import attach detach doctor",
+      ),
+    ],
+  },
+  {
     id: "skills",
     title: msg("Skills"),
     to: "/settings/skills",
@@ -1540,6 +1553,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/diffs": null,
   "/settings/snap-shot": null,
   "/settings/personas": null,
+  "/settings/memory-vaults": null,
   "/settings/skills": null,
   "/settings/keybindings": null,
   "/settings/providers": null,

@@ -6,6 +6,7 @@ import {
 import {
   J5_CLIENT_ACTION_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
+  J5_MEMORY_VAULT_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
   type J5ReadRevisionKey,
 } from "@t3tools/contracts/j5";
@@ -95,6 +96,7 @@ const READS_A_NARROW_PERSON_SENDS: ReadonlySet<string> = new Set([
   J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests,
   J5_CLIENT_READ_WS_METHODS.listCrewMemberships,
   J5_CLIENT_READ_WS_METHODS.listSpawnedChildren,
+  J5_MEMORY_VAULT_WS_METHODS.readThreadVaults,
 ]);
 
 /**
@@ -150,11 +152,73 @@ export function createJ5EnvironmentAtoms<R, E>(
     tag: J5_PLAYBOOK_WS_METHODS.subscribeChanges,
     idleTtlMs: 0,
   });
+  const memoryVaultChanges = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+    label: "j5:memory-vault-changes",
+    tag: J5_MEMORY_VAULT_WS_METHODS.subscribeChanges,
+    idleTtlMs: 0,
+  });
   return {
     readChanges,
     /** A `refreshTrigger` for a read made elsewhere that one of the server's revisions covers. */
     rereadOn,
     playbookChanges,
+    memoryVaultChanges,
+    memoryVaultsList: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "j5:memory-vaults-list",
+      tag: J5_MEMORY_VAULT_WS_METHODS.listVaults,
+      refreshTrigger: (target) =>
+        memoryVaultChanges({ environmentId: target.environmentId, input: {} }),
+      execute: (input) => j5Read(J5_MEMORY_VAULT_WS_METHODS.listVaults, input),
+      staleTimeMs: 0,
+    }),
+    threadMemoryVaults: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "j5:thread-memory-vaults",
+      tag: J5_MEMORY_VAULT_WS_METHODS.readThreadVaults,
+      refreshTrigger: (target) =>
+        memoryVaultChanges({ environmentId: target.environmentId, input: {} }),
+      execute: (input) => j5Read(J5_MEMORY_VAULT_WS_METHODS.readThreadVaults, input),
+      staleTimeMs: 0,
+    }),
+    createMemoryVault: createJ5ActionCommand(
+      runtime,
+      "j5:create-memory-vault",
+      J5_MEMORY_VAULT_WS_METHODS.createVault,
+    ),
+    attachMemoryVault: createJ5ActionCommand(
+      runtime,
+      "j5:attach-memory-vault",
+      J5_MEMORY_VAULT_WS_METHODS.attachVault,
+    ),
+    detachMemoryVault: createJ5ActionCommand(
+      runtime,
+      "j5:detach-memory-vault",
+      J5_MEMORY_VAULT_WS_METHODS.detachVault,
+    ),
+    updateMemoryVault: createJ5ActionCommand(
+      runtime,
+      "j5:update-memory-vault",
+      J5_MEMORY_VAULT_WS_METHODS.updateVault,
+    ),
+    setMemoryVaultBinding: createJ5ActionCommand(
+      runtime,
+      "j5:set-memory-vault-binding",
+      J5_MEMORY_VAULT_WS_METHODS.setBinding,
+    ),
+    previewMemoryVaultReach: createEnvironmentRpcCommand(runtime, {
+      label: "j5:preview-memory-vault-reach",
+      tag: J5_MEMORY_VAULT_WS_METHODS.previewBindingReach,
+      execute: (input) => j5Read(J5_MEMORY_VAULT_WS_METHODS.previewBindingReach, input),
+    }),
+    validateMemoryVault: createJ5ActionCommand(
+      runtime,
+      "j5:validate-memory-vault",
+      J5_MEMORY_VAULT_WS_METHODS.validateVault,
+    ),
+    setMemoryVaultSetupState: createJ5ActionCommand(
+      runtime,
+      "j5:set-memory-vault-setup-state",
+      J5_MEMORY_VAULT_WS_METHODS.setSetupState,
+    ),
     playbookRuns: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "j5:playbook-runs",
       tag: J5_PLAYBOOK_WS_METHODS.listRuns,

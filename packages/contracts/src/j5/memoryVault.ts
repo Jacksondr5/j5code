@@ -43,6 +43,9 @@ export type MemoryVaultPreset = typeof MemoryVaultPreset.Type;
 export const MemoryVaultStarterKind = Schema.Literals(["para", "blank"]);
 export type MemoryVaultStarterKind = typeof MemoryVaultStarterKind.Type;
 
+export const MemoryVaultAttachMode = Schema.Literals(["as_is", "convert_to_para"]);
+export type MemoryVaultAttachMode = typeof MemoryVaultAttachMode.Type;
+
 export const MemoryVaultScopeKind = Schema.Literals(["server", "project", "thread"]);
 export type MemoryVaultScopeKind = typeof MemoryVaultScopeKind.Type;
 
@@ -215,6 +218,10 @@ export const MemoryVaultAttachRequest = Schema.Struct({
   description: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(500))),
   rootPath: TrimmedNonEmptyString.check(Schema.isMaxLength(4096)),
   preset: MemoryVaultPreset,
+  /** `as_is` attaches without modifying files; `convert_to_para` scaffolds missing PARA folders/templates non-destructively for an agent-led migration interview. */
+  mode: Schema.optionalKey(MemoryVaultAttachMode),
+  /** Optional setup/migration thread to bind `read_write` immediately on import. */
+  setupThreadId: Schema.optionalKey(ThreadId),
 });
 export type MemoryVaultAttachRequest = typeof MemoryVaultAttachRequest.Type;
 

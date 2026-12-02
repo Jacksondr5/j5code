@@ -384,14 +384,31 @@ describe("MemoryVaultService", () => {
         assert.equal(cycView.vaults[0]!.effectiveAccess, "off");
         assert.equal(cycView.vaults[0]!.provenance.kind, "walk_truncated");
 
-        // Detach removes registry record while preserving files on disk; re-attaching works.
+        // Detach removes registry record while preserving files on disk; re-attaching with convert_to_para adds PARA folders without overwriting existing files.
+        NodeFS.writeFileSync(
+          NodePath.join(vaultTwoDir, "AGENTS.md"),
+          "# Existing Custom Contract\n",
+        );
         yield* vaults.detach(v2.vaultId);
         assert.isTrue(NodeFS.existsSync(NodePath.join(vaultTwoDir, "AGENTS.md")));
         const reattached = yield* vaults.attach(
-          { name: "Personal Journal Restored", rootPath: vaultTwoDir, preset: "generic" },
+          {
+            name: "Personal Journal Migrated",
+            rootPath: vaultTwoDir,
+            preset: "generic",
+            mode: "convert_to_para",
+            setupThreadId: setupThread,
+          },
           ParticipantId.make("human:owner"),
         );
         assert.equal(reattached.rootPath, v2.rootPath);
+        assert.equal(reattached.preset, "para");
+        assert.equal(reattached.setupThreadId, setupThread);
+        assert.equal(
+          NodeFS.readFileSync(NodePath.join(vaultTwoDir, "AGENTS.md"), "utf8"),
+          "# Existing Custom Contract\n",
+        );
+        assert.isTrue(NodeFS.existsSync(NodePath.join(vaultTwoDir, "01_Projects")));
       }).pipe(
         Effect.ensuring(
           Effect.sync(() => {

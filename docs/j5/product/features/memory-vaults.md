@@ -114,7 +114,7 @@ Set aside on purpose for later releases; an item leaves this list when the defin
 
 ### Setup interview
 
-28. Creating a vault offers three doors: **Structured PARA Vault** (default, generalized vendor-neutral starter with MIT/Claudesidian attribution and a J5-adapted `BOOTSTRAP.md`), **Blank Vault**, and **Attach Existing Folder** (skips the interview unless requested).
+28. Creating or importing a vault offers three doors: **Structured PARA Vault** (default, generalized vendor-neutral starter with MIT/Claudesidian attribution and a J5-adapted `BOOTSTRAP.md`), **Blank Vault**, and **Import Existing Folder** — either **as-is** (skips the interview unless requested) or **convert to PARA (`fh-memory` structure)** (non-destructively adds missing PARA folders and starter guides without overwriting existing files, then starts an agent-led migration interview).
 29. Creating a new vault opens a Setup Thread on the vault's server (in a normal scratch folder, falling back cleanly if scratch is unavailable, never binding the vault root as a thread worktree) with a thread-level `read_write` binding installed before Turn 1 while Server and Project bindings remain `off`.
 30. An open setup interview is tracked by the vault's nullable `setup_thread_id` with explicit **Resume**, **Finish**, and **Dismiss** controls; dismissing clears setup tracking without deleting any user file on disk.
 

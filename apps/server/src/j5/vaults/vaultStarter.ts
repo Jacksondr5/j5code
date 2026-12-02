@@ -215,6 +215,50 @@ sensitivity: internal
 ## Consequences
 `;
 
+/**
+ * Migration interview guide written (only if no BOOTSTRAP.md exists) when importing an existing
+ * folder with `mode: "convert_to_para"` so the agent reorganizes notes into fh-memory PARA safely.
+ */
+export function buildMemoryVaultConversionBootstrapMd(vaultName: string): string {
+  return `# Import & Convert ${vaultName} to PARA (fh-memory structure)
+
+You are helping the user migrate an existing folder of notes into a structured PARA Memory Vault
+compatible with fh-memory conventions, without losing or overwriting existing content.
+
+Before asking your first question, call \`j5_vault_list\` (with this vault's \`vaultId\`) to survey
+the existing files and folders, and read \`AGENTS.md\` and \`06_Metadata/Reference/Lessons Learned.md\`.
+
+## Phase 1: Inventory and Interview
+
+Ask **one question per turn**, in plain chat text.
+
+1. **Inventory confirmation:** Summarize the existing folders and note types you found, and confirm
+   the user's owner name, timezone, systems of record, and which parts of their existing notes are
+   active projects vs. ongoing areas vs. reusable reference material vs. archive.
+2. **Migration strategy:** Confirm whether to reorganize existing notes into \`00_Inbox/\`,
+   \`01_Projects/\`, \`02_Areas/\`, \`03_Resources/\`, and \`04_Archive/\` using \`j5_vault_write\`
+   (\`op: "move"\`) and add YAML frontmatter, or keep any folders untouched.
+3. **Human gates and conventions:** Confirm boundaries (no secrets/PII, no unrequested Git commits
+   or pushes) and note conventions.
+
+Summarize the full migration plan and get explicit confirmation before moving or editing notes.
+
+## Phase 2: Personalize and Migrate Safely
+
+1. Update \`AGENTS.md\` and create \`06_Metadata/Context/\` notes from the interview.
+2. Move and enrich existing notes carefully using \`j5_vault_write\` with \`expectedDigest\` (never
+   discard original content; preserve history via \`04_Archive/\` rather than deleting notes).
+3. Ensure every folder under \`01_Projects/\` and \`02_Areas/\` has a \`README.md\` control page with
+   valid YAML frontmatter.
+
+## Phase 3: Validate and Hand Off
+
+1. Run \`j5_vault_validate\` and fix structural, frontmatter, or broken-link issues until it passes.
+2. Run \`j5_vault_search\` against key topics from the imported notes to verify ranked retrieval.
+3. Report what was migrated and let the user know they can click **Finish** in the Brain popover.
+`;
+}
+
 /** Static file map for initializing a new Memory Vault on disk. */
 export function buildMemoryVaultStarterFiles(input: {
   readonly name: string;
