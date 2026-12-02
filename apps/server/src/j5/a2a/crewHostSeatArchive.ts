@@ -69,16 +69,16 @@ export const archiveHostSeat = Effect.fn("j5.a2a.archiveHostSeat")(function* (
         .setHostSeatRetired(seat.threadId, input.archivedAt)
         .pipe(Effect.mapError(failedHere));
       yield* worktrees.closeSessions(sessions);
-      // The seat's thread stands in for its Captain's, which lives on the other machine.
+      // Archived on its own, the seat has its own approval, kept under its thread, which also stands
+      // in for its Captain's on the other machine.
       yield* worktrees.cleanup({
         seats: [{ seatName: seat.seatName, threadId: seat.threadId }],
         crew: {
-          crewInstanceId: seat.crewInstanceId,
+          crewInstanceId: seat.threadId,
           archivedAt: input.archivedAt,
           crewName: seat.crewDisplayName,
           projectId: home.projectId,
           captainThreadId: seat.threadId,
-          seatBySeat: true,
         },
       });
       return result;

@@ -518,7 +518,7 @@ const restore = Effect.fn("j5.a2a.crewSeat.restore")(function* (raw: unknown) {
     Effect.gen(function* () {
       const restored = yield* restoreSeat(seat, request.command_id);
       yield* crews.setHostSeatRetired(seat.threadId, null);
-      yield* worktrees.withdrawCleanup(seat.crewInstanceId);
+      yield* worktrees.withdrawCleanup(seat.threadId);
       return { restored } satisfies typeof CrewSeatRestoreResult.Type;
     }).pipe(Effect.mapError(failedHere)),
   );
