@@ -431,12 +431,13 @@ function SuspensionCard(props: {
   const remove = () => {
     const [only] = picked;
     const one = picked.length === 1 && only !== undefined;
-    // The People page's own confirmation, whose one sentence asks and warns.
+    const action = one ? gt("Remove person") : gt("Remove people");
     Dialog.confirm({
-      title: one
+      title: action,
+      message: one
         ? removePersonWarning(only.personName, resolve)
         : removeSuspendedWarning(picked.length, resolve),
-      confirmText: one ? gt("Remove person") : gt("Remove people"),
+      confirmText: action,
       destructive: true,
       onConfirm: () => void removePicked(item.environmentId),
     });
