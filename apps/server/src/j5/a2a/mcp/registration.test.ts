@@ -525,7 +525,11 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         const text = yield* response.text;
         return yield* decodeToolCallPayload(lastRpcMessage(text));
       });
-      for (const [index, name] of ["t3_thread_launch", "t3_project_delete"].entries()) {
+      for (const [index, name] of [
+        "t3_thread_launch",
+        "t3_project_delete",
+        "j5_crew_seat",
+      ].entries()) {
         const response = yield* httpClient.post("/mcp", {
           headers: {
             accept: "application/json, text/event-stream",
@@ -546,7 +550,7 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         const responseText = yield* response.text;
         const refused = yield* decodeRpcFailure(decodeJson(lastRpcMessage(responseText)));
         expect(refused.error.code).toBe(-32602);
-        expect(refused.error.message).toContain(name);
+        expect(refused.error.message).toBe(`Tool '${name}' not found`);
       }
       // J5's tools were renamed with a `j5_` prefix and kept no aliases. An agent resumed from
       // before the rename may still call an old name; it gets the unknown-tool error by name.

@@ -78,7 +78,7 @@ The most common defect in this repo is a change that works on the path you teste
 - **Contracts.** Anything crossing the wire is typed in `packages/contracts`. Change the schema and the server, web, mobile, and desktop all follow.
 - **Reverse states.** If you added a way in, add the way out and the way to see it. Snooze needs unsnooze. Close needs reopen. A one-way door is a bug.
 - **Connection modes.** Local, remote/relay, and tunnel behave differently. Multi-device and multi-environment cases are real.
-- **Languages.** Upstream's user-facing text ships in every locale: translate new keys in `apps/{web,mobile}/src/i18n/translations` after `vp run i18n:generate` (`vp run i18n:check` gates it). J5's own screens under `src/j5` are English for now and exempt from `t3code/no-untranslated-copy`; a J5 line inside an upstream file is wrapped like its neighbours.
+- **Languages.** User-facing text ships in every locale, J5's included: wrap it as [Translating the UI](docs/internals/i18n.md) says (`t3code/no-untranslated-copy` checks `src/j5` too), then translate the new keys in `apps/{web,mobile,desktop}/src/i18n/translations` after `vp run i18n:generate` (`vp run i18n:check` gates it).
 - **Docs.** Check whether the change makes existing guidance inaccurate. Apply the [documentation rules](#documentation) before adding anything.
 
 ## Dev servers

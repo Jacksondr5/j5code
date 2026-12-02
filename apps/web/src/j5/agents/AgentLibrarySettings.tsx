@@ -8,6 +8,7 @@ import { AgentImportConflictSelection } from "./AgentImportConflictSelection";
 import { AgentCreateDialog } from "./AgentCreateDialog";
 import {
   agentPersonaDuplicateDraft,
+  agentPersonaRemovalQuestion,
   type AgentPersonaCreateDraft,
 } from "@t3tools/client-runtime/j5/agent-personas";
 import { AgentEditorDialog } from "./AgentEditorDialog";
@@ -38,7 +39,7 @@ import type {
   AgentPersonaImportConflictError,
   EnvironmentId,
 } from "@t3tools/contracts";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { useOpenInPreferredEditor } from "../../editorPreferences";
@@ -114,6 +115,7 @@ export function AgentLibrarySettings() {
 function MemberAgentLibrarySettings() {
   const gt = useGT();
   const messages = useMessages();
+  const locale = useLocale();
   const { environments: connected, isReady } = useEnvironments();
   const ownedEnvironmentIds = useOwnedEnvironmentIds();
   const environments = connected.filter((environment) =>
@@ -333,9 +335,24 @@ function MemberAgentLibrarySettings() {
       catalog.refresh();
     });
   }
-  async function removePersona(personaId: string) {
+  async function removePersona(persona: {
+    readonly personaId: string;
+    readonly displayName: string;
+    readonly imported: boolean;
+  }) {
     if (effectiveEnvironmentId === null || busy) return;
     const environmentId = effectiveEnvironmentId;
+    const { personaId } = persona;
+    // A folder persona comes back with Restore; anything else is deleted, so ask first.
+    if (persona.imported) {
+      const question = agentPersonaRemovalQuestion(persona.displayName, m);
+      const confirmed = await (requestConfirmDialog(
+        `${question.title}\n${question.message}`,
+        { variant: "destructive" },
+        { confirmLabel: m(msg("Remove", { $context: "verb, deletes a persona" })) },
+      ) ?? Promise.resolve(false));
+      if (!confirmed) return;
+    }
     setBusy(true);
     await runPersonaAction(m(PERSONA_ACTION_FAILED), async () => {
       const result = await removeAgent({
@@ -499,7 +516,9 @@ function MemberAgentLibrarySettings() {
           personas.map((persona) => {
             const usageEntry = usageById.get(persona.personaId);
             const usageSummary =
-              usageEntry === undefined ? null : presentAgentPersonaUsage(usageEntry, messages);
+              usageEntry === undefined
+                ? null
+                : presentAgentPersonaUsage(usageEntry, messages, locale);
             return (
               <SettingsRow
                 key={persona.personaId}
@@ -664,7 +683,7 @@ function MemberAgentLibrarySettings() {
                             <MenuItem
                               variant="destructive"
                               disabled={locked}
-                              onClick={() => void removePersona(persona.personaId)}
+                              onClick={() => void removePersona(persona)}
                             >
                               <Trash2Icon />
                               <T context="verb, removes a persona from the library">Remove</T>

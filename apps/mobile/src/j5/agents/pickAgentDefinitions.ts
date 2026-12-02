@@ -1,6 +1,8 @@
 import { AGENT_PERSONA_IMPORT_MAX_FILES, isAgentPersonaDefinitionFile } from "@t3tools/contracts";
 import { prepareAgentPersonaImport } from "@t3tools/client-runtime/j5/agent-personas";
+import { msg } from "gt-react-native";
 
+import { m } from "../../i18n/messages";
 import { beginForegroundHandoff } from "../../lib/foreground-handoff";
 
 /** Native pickers grant access only to the user-selected files or directory. */
@@ -15,9 +17,10 @@ export async function pickAgentDefinitions(kind: "folder" | "agent") {
       const asset = selection.canceled ? undefined : selection.assets[0];
       if (asset === undefined) return null;
       const file = new File(asset.uri);
-      return await prepareAgentPersonaImport([
-        { name: asset.name, size: asset.size ?? file.size, text: () => file.text() },
-      ]);
+      return await prepareAgentPersonaImport(
+        [{ name: asset.name, size: asset.size ?? file.size, text: () => file.text() }],
+        m,
+      );
     }
     const root = await Directory.pickDirectoryAsync();
     const pending = [{ directory: root, prefix: root.name }];
@@ -27,7 +30,8 @@ export async function pickAgentDefinitions(kind: "folder" | "agent") {
       const entry = pending.pop()!;
       if (visited.has(entry.directory.uri)) continue;
       visited.add(entry.directory.uri);
-      if (visited.size > 1000) throw new Error("Select a smaller folder of persona definitions.");
+      if (visited.size > 1000)
+        throw new Error(m(msg("Select a smaller folder of persona definitions.")));
       for (const child of entry.directory.list()) {
         const name = `${entry.prefix}/${child.name}`;
         if (child instanceof Directory) {
@@ -36,12 +40,17 @@ export async function pickAgentDefinitions(kind: "folder" | "agent") {
           files.push({ name, size: child.size, text: () => child.text() });
           if (files.length > AGENT_PERSONA_IMPORT_MAX_FILES)
             throw new Error(
-              `Select at most ${AGENT_PERSONA_IMPORT_MAX_FILES} persona definitions at a time.`,
+              m(
+                msg(
+                  "{count, plural, other {Select at most {count} persona definitions at a time.}}",
+                  { count: AGENT_PERSONA_IMPORT_MAX_FILES },
+                ),
+              ),
             );
         }
       }
     }
-    return await prepareAgentPersonaImport(files);
+    return await prepareAgentPersonaImport(files, m);
   } catch (error) {
     if (
       error instanceof Error &&

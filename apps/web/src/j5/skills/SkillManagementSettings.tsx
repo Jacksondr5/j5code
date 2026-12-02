@@ -6,6 +6,7 @@ import type {
   ServerProviderSkill,
 } from "@t3tools/contracts";
 import { skillLinkUnavailableReason } from "@t3tools/shared/j5/skillInventory";
+import { skillLinkUnavailableReasonCopy } from "@t3tools/shared/j5/skillInventoryCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { skillLinkEnvironment } from "./skillLinkAtoms";
 import { SkillLinksPanel, type SkillLinkSelection } from "./SkillLinksPanel";
@@ -683,7 +684,7 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                 : null}
               {details && skillLinkUnavailableReason(details.origin) ? (
                 <p className="text-muted-foreground">
-                  {skillLinkUnavailableReason(details.origin)}
+                  {skillLinkUnavailableReasonCopy(details.origin, messages)}
                 </p>
               ) : null}
             </div>

@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 CALLBACK = "http://localhost/callback"
 CLIENT = "j5-live-fixture"
 UPDATED_CALLBACK = "http://localhost/updated-callback"
+SERVER_CALLBACK = "http://localhost:3773/api/j5/identity/callback"
 
 
 class LoginForm(HTMLParser):
@@ -53,7 +54,7 @@ def test_offboarding(compose, directory):
     cookies = directory / "cookies"
     body = directory / "body"
 
-    def request(url, data=None, basic=None):
+    def request(url, data=None, basic=None, json_body=None, bearer=None):
         if not url.startswith((issuer + "/", upstream + "/")):
             raise RuntimeError("Unexpected redirect outside the fixture")
         args = [
@@ -63,6 +64,10 @@ def test_offboarding(compose, directory):
         ]
         if data is not None:
             args += ["--data", urlencode(data)]
+        if json_body is not None:
+            args += ["--header", "Content-Type: application/json", "--data-binary", json.dumps(json_body)]
+        if bearer is not None:
+            args += ["--header", f"Authorization: Bearer {bearer}", "--request", "POST"]
         if basic:
             args += ["--user", basic]
         status, _, redirect = run(*args, url).partition("\n")
@@ -87,14 +92,9 @@ def test_offboarding(compose, directory):
     assert status == 200 and json.loads(payload)["issuer"] == issuer, "Issuer discovery failed"
     print("OIDC discovery over Caddy TLS: HTTP 200, issuer matches")
 
-    def sign_in(callback_uri):
-        verifier = secrets.token_urlsafe(32)
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
-        state = secrets.token_urlsafe(32)
-        nonce = secrets.token_urlsafe(32)
-        url = authorization_url(callback_uri, state=state, nonce=nonce,
-                                code_challenge=challenge, code_challenge_method="S256")
-        for _ in range(12):
+    def follow_sign_in(url, callback_uri):
+        """Signs in as the fixture account, following redirects until one reaches `callback_uri`."""
+        for _ in range(16):
             status, html, redirect = request(url)
             if status == 200:
                 form = LoginForm(html)
@@ -108,12 +108,19 @@ def test_offboarding(compose, directory):
                 status, _, redirect = request(urljoin(url, form.action), fields)
             assert redirect, f"Sign-in did not redirect (HTTP {status})"
             if redirect.startswith(callback_uri + "?"):
-                callback = parse_qs(urlsplit(redirect).query)
-                assert callback.get("state") == [state] and "code" in callback, "Invalid OIDC callback"
-                break
+                return parse_qs(urlsplit(redirect).query)
             url = redirect
-        else:
-            raise RuntimeError("Sign-in did not reach the callback")
+        raise RuntimeError("Sign-in did not reach the callback")
+
+    def sign_in(callback_uri):
+        verifier = secrets.token_urlsafe(32)
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+        state = secrets.token_urlsafe(32)
+        nonce = secrets.token_urlsafe(32)
+        url = authorization_url(callback_uri, state=state, nonce=nonce,
+                                code_challenge=challenge, code_challenge_method="S256")
+        callback = follow_sign_in(url, callback_uri)
+        assert callback.get("state") == [state] and "code" in callback, "Invalid OIDC callback"
 
         status, tokens = token(
             "authorization_code", code=callback["code"][0], redirect_uri=callback_uri, code_verifier=verifier
@@ -122,6 +129,51 @@ def test_offboarding(compose, directory):
         return tokens
 
     assert json.loads(clients("list")) == [], "Connect did not start with an empty client list"
+
+    def register():
+        """A J5 server's self-registration, with the fixture account signing in as its owner."""
+        server_state = secrets.token_urlsafe(16)
+        status, payload, _ = request(issuer + "/j5/registrations", json_body={
+            "name": "Live test server", "redirectUris": [SERVER_CALLBACK],
+            "returnUrl": SERVER_CALLBACK, "state": server_state,
+        })
+        assert status == 201, f"Registration did not start (HTTP {status})"
+        started = json.loads(payload)
+        back = follow_sign_in(started["authorizeUrl"], SERVER_CALLBACK)
+        assert back == {"j5-registration": [started["id"]], "state": [server_state]}, "Wrong return"
+        claim_url = f"{issuer}/j5/registrations/{started['id']}/claim"
+        status, _, _ = request(claim_url, bearer="not-the-claim-token")
+        assert status == 404, f"A wrong claim token returned HTTP {status}"
+        status, payload, _ = request(claim_url, bearer=started["claimToken"])
+        assert status == 200, f"Claim returned HTTP {status}"
+        return json.loads(payload)
+
+    refused = register()
+    assert refused == {"error": "not_allowed", "account": "ada@example.test"}, "Expected a refusal"
+    assert json.loads(clients("list")) == [], "A refused account registered a client"
+    print("Self-registration by an account off the allow-list: refused, no client created")
+
+    run(*compose, "exec", "-T", "connect", "j5-connect", "allow", "add", "Ada@Example.test")
+    assert json.loads(run(*compose, "exec", "-T", "connect", "j5-connect", "allow", "list")) == ["ada@example.test"]
+    registered = register()
+    assert set(registered) == {"clientId", "clientSecret", "subject"}, "Expected a client"
+    assert json.loads(clients("list")) == [{"id": registered["clientId"], "redirectURIs": [SERVER_CALLBACK]}]
+    verifier = secrets.token_urlsafe(32)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    callback = follow_sign_in(issuer + "/auth?" + urlencode(dict(
+        client_id=registered["clientId"], redirect_uri=SERVER_CALLBACK, response_type="code",
+        scope="openid email profile offline_access", state="s", nonce="n",
+        code_challenge=challenge, code_challenge_method="S256",
+    )), SERVER_CALLBACK)
+    status, payload, _ = request(issuer + "/token", dict(
+        grant_type="authorization_code", code=callback["code"][0], redirect_uri=SERVER_CALLBACK,
+        code_verifier=verifier,
+    ), f"{registered['clientId']}:{registered['clientSecret']}")
+    assert status == 200 and json.loads(payload).get("refresh_token"), "The registered client can't sign in"
+    clients("remove", "--id", registered["clientId"])
+    run(*compose, "exec", "-T", "connect", "j5-connect", "allow", "remove", "ada@example.test")
+    print("Self-registration by an allowed account: client created and signs in (secret redacted)")
+
     client_secret = clients("add", "--id", CLIENT, "--name", "Live test client", "--redirect-uri", CALLBACK)
     assert len(client_secret) >= 32, "Generated secret missing"
     assert {"id": CLIENT, "redirectURIs": [CALLBACK]} in json.loads(clients("list"))

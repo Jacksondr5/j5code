@@ -1,6 +1,7 @@
 import { answerAttachmentSupport } from "@t3tools/client-runtime/j5/inbox";
 import { type EnvironmentId, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
 import { TextInputWrapper } from "expo-paste-input";
+import { useGT } from "gt-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
@@ -83,6 +84,7 @@ export function AnswerAttachRow(props: {
 
 /** The composer's attach button for an answer: photos, and files where the server takes them. */
 function AnswerAttachButton(props: { readonly target: AnswerTarget; readonly disabled: boolean }) {
+  const gt = useGT();
   const support = useAnswerSupport(props.target.environmentId);
   const mounted = useMounted();
   if (support === null) return null;
@@ -105,10 +107,13 @@ function AnswerAttachButton(props: { readonly target: AnswerTarget; readonly dis
       }
       const rejected = attach(props.target, picked);
       if (result.error || rejected > 0) {
-        Dialog.alert("Could not attach file", result.error ?? "Too many attachments.");
+        Dialog.alert(gt("Could not attach file"), result.error ?? gt("Too many attachments."));
       }
     }).catch((error: unknown) =>
-      Dialog.alert("Could not attach file", error instanceof Error ? error.message : "Try again."),
+      Dialog.alert(
+        gt("Could not attach file"),
+        error instanceof Error ? error.message : gt("Try again."),
+      ),
     );
   return (
     <ComposerAttachmentButton
@@ -126,6 +131,7 @@ export function AnswerPasteTarget(props: {
   readonly disabled: boolean;
   readonly children: ReactNode;
 }) {
+  const gt = useGT();
   const { target, disabled } = props;
   const support = useAnswerSupport(target.environmentId);
   const mounted = useMounted();
@@ -141,12 +147,15 @@ export function AnswerPasteTarget(props: {
         return;
       }
       if (attach(target, images) > 0) {
-        Dialog.alert("Could not paste image", "Too many attachments.");
+        Dialog.alert(gt("Could not paste image"), gt("Too many attachments."));
       } else if (error) {
-        Dialog.alert("Could not paste image", error);
+        Dialog.alert(gt("Could not paste image"), error);
       }
     }).catch((error: unknown) =>
-      Dialog.alert("Could not paste image", error instanceof Error ? error.message : "Try again."),
+      Dialog.alert(
+        gt("Could not paste image"),
+        error instanceof Error ? error.message : gt("Try again."),
+      ),
     );
   });
   return <TextInputWrapper onPaste={paste}>{props.children}</TextInputWrapper>;

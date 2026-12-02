@@ -282,8 +282,9 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   only the value, which keeps the key. Leave `$context` strings alone. After `vp run
   i18n:generate`, `node scripts/j5/rekey-branded-translations.ts` gives each rebranded key
   upstream's translations with T3 swapped for J5, keeping T3 Connect, T3 Chat and `T3CODE_` names
-  (Jackson's decision A2 of 2026-11-22; FORK.md "Advancing"). J5's own screens stay English for
-  now (FORK.md case 129).
+  (Jackson's decision A2 of 2026-11-22; FORK.md "Advancing"). J5's own screens are translated
+  like upstream's, and "J5 Code" is a proper noun to the untranslated-copy rule (FORK.md case
+  129).
 - Copy upstream added at v0.1.11 that a person reads:
   - the web tab title, stamped into `index.html` by `apps/web/vite.config.ts` from
     `J5_BRANDING.desktop.baseName`, where upstream's passes "T3 Code";

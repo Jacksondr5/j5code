@@ -1,6 +1,7 @@
 import { rosterGatesForThread } from "@t3tools/client-runtime/j5/crew-proposals";
 import { j5LedgerSupported } from "@t3tools/client-runtime/j5/readSources";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -14,6 +15,7 @@ import { j5Environment } from "../state";
  * opens the roster review, since a roster doesn't fit above a phone keyboard.
  */
 export function useRosterGates(environmentId: EnvironmentId, threadId: ThreadId) {
+  const gt = useGT();
   const supported = j5LedgerSupported(useEnvironmentServerConfig(environmentId)) !== false;
   const query = useEnvironmentQuery(
     supported ? j5Environment.crewProposals({ environmentId, input: {} }) : null,
@@ -22,9 +24,16 @@ export function useRosterGates(environmentId: EnvironmentId, threadId: ThreadId)
     const members = proposal.requestedSeats.length;
     return {
       id: proposal.id,
-      title: proposal.kind === "roster" ? "Crew proposal" : "Crew member request",
+      title:
+        proposal.kind === "roster"
+          ? gt("Crew proposal", { $context: "card eyebrow, a Captain proposes a Crew" })
+          : gt("Crew member request", {
+              $context: "card eyebrow, a Captain asks to add a Crew member",
+            }),
       name: proposal.displayName,
-      count: `${members} ${members === 1 ? "member" : "members"}`,
+      count: gt("{count, plural, one {{count} member} other {{count} members}}", {
+        count: members,
+      }),
     };
   });
 }

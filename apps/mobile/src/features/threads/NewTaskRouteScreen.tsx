@@ -211,6 +211,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
     noStartableProjectState({
       projectCount: projects.length,
       startableScopeCount: projectScopes.length,
+      resolve: m,
     }) ?? deriveProjectEmptyState(catalogState, m);
   // J5: Add project is offered only to someone who may add one (FORK.md case 90).
   const canAddProject = useAddsProjectSomewhere() && catalogState.hasReadyEnvironment;

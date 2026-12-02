@@ -239,7 +239,7 @@ describe("presentJ5TimelineNotice", () => {
       ),
     ).toEqual({
       kind: "context",
-      title: "Roster changed",
+      contextKind: "roster-changed",
       text: "<j5_crew_roster_changed>\njoined: security\n</j5_crew_roster_changed>",
     });
   });

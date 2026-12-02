@@ -1,6 +1,7 @@
 import {
   presentCrewContext,
   presentCrewNotice,
+  type CrewContextNotice,
   type CrewNoticePresentation,
 } from "@t3tools/client-runtime/j5/crew-notices";
 import {
@@ -20,6 +21,8 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { MessageAuthor } from "@t3tools/contracts/j5";
 
+import { m, type MessageResolver } from "../../i18n/messages";
+
 /**
  * What every J5 row in one thread's timeline reads: the reader, the identity read's names, and
  * who sent each message of a shared conversation.
@@ -36,6 +39,8 @@ export interface J5Timeline extends ParticipantIdentities {
   readonly environmentId: EnvironmentId;
   readonly viewerParticipantId: string | null;
   readonly sharedAuthors: ReadonlyMap<string, MessageAuthor>;
+  /** The render's `useMessages()`, so the rows' platform words follow the UI language. */
+  readonly resolve?: MessageResolver;
 }
 
 /**
@@ -45,15 +50,17 @@ export interface J5Timeline extends ParticipantIdentities {
  * question is `"automation"`, so upstream's Automation row draws it with J5's `prompt` heading.
  */
 export function resolveJ5FeedMessage(message: J5UserMessageInput, timeline: J5Timeline) {
+  const resolve = timeline.resolve ?? m;
   const presentation = resolveJ5UserMessagePresentation(message, {
     viewerParticipantId: timeline.viewerParticipantId,
+    resolve,
   });
   const j5 = presentation.j5;
   const sharedAuthor =
     j5?.group === "person" && !j5.viaInbox && message.id !== undefined
       ? timeline.sharedAuthors.get(String(message.id))
       : undefined;
-  const prompt = j5 === null ? j5Prompt(message) : null;
+  const prompt = j5 === null ? j5Prompt(message, resolve) : null;
   return {
     ...presentation,
     ...(prompt === null
@@ -72,8 +79,8 @@ export function resolveJ5FeedMessage(message: J5UserMessageInput, timeline: J5Ti
 }
 
 /** J5's platform prompts other than an automation run, which upstream's row reads itself. */
-function j5Prompt(message: J5UserMessageInput) {
-  const j5 = presentJ5UserMessage(message);
+function j5Prompt(message: J5UserMessageInput, resolve: MessageResolver) {
+  const j5 = presentJ5UserMessage(message, { resolve });
   if (j5?.group !== "prompt" || j5.kind === "automation") return null;
   const kind: Exclude<J5PromptKind, "automation"> = j5.kind;
   return { kind, label: j5.label, preview: j5.preview, text: j5.text };
@@ -119,8 +126,13 @@ export function j5FoldHeader(
 export function presentJ5TimelineNotice(
   message: J5UserMessageInput,
   labels: ReadonlyMap<string, string>,
+  resolve: MessageResolver = m,
 ):
-  | { readonly kind: "context"; readonly title: string; readonly text: string }
+  | {
+      readonly kind: "context";
+      readonly contextKind: CrewContextNotice["kind"];
+      readonly text: string;
+    }
   | { readonly kind: "crew"; readonly notice: CrewNoticePresentation }
   | {
       readonly kind: "line";
@@ -130,13 +142,14 @@ export function presentJ5TimelineNotice(
     }
   | null {
   if (message.role !== "user" || message.createdBy !== "system") return null;
-  const context = presentCrewContext(message);
-  if (context !== null) return { kind: "context", title: context.title, text: context.text };
+  const context = presentCrewContext(message, resolve);
+  if (context !== null) return { kind: "context", contextKind: context.kind, text: context.text };
   const crew = presentCrewNotice(message);
   if (crew !== null) return { kind: "crew", notice: crew };
-  const notice = presentJ5UserMessage(message);
+  const notice = presentJ5UserMessage(message, { resolve });
   if (notice?.group !== "notice" || notice.summary === null) return null;
-  const named = (text: string) => nameJ5NoticeParticipants(text, notice.participantIds, labels);
+  const named = (text: string) =>
+    nameJ5NoticeParticipants(text, notice.participantIds, labels, resolve);
   return {
     kind: "line",
     noticeKind: notice.kind,

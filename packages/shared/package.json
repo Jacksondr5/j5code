@@ -39,6 +39,10 @@
       "types": "./src/j5/skillInventory.ts",
       "import": "./src/j5/skillInventory.ts"
     },
+    "./j5/skillInventoryCopy": {
+      "types": "./src/j5/skillInventoryCopy.ts",
+      "import": "./src/j5/skillInventoryCopy.ts"
+    },
     "./themePalettes": {
       "types": "./src/themePalettes.ts",
       "import": "./src/themePalettes.ts"

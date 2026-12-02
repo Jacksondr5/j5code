@@ -1,10 +1,12 @@
 import { artifactPathFromWorkspaceRelativePath } from "@t3tools/client-runtime/j5/artifacts";
 import { StackActions } from "@react-navigation/native";
+import { msg } from "gt-react-native";
 
 import {
   fileRoutePathSegments,
   resolveWorkspaceRelativeFilePath,
 } from "../../features/files/filePath";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { resolveMarkdownLinkPresentation } from "../../lib/markdownLinks";
 import type { MarkdownFileContextMenu } from "../../native/SelectableMarkdownText.types";
@@ -52,14 +54,15 @@ export function openArtifactLink(href: string, context: ArtifactLinkContext): bo
 export function artifactLinkContextMenu(
   href: string,
   workspaceRoot: string | null | undefined,
+  resolve: MessageResolver = m,
 ): MarkdownFileContextMenu | undefined {
   const path = artifactPathForMarkdownLink(href, workspaceRoot);
   if (path === null) return undefined;
   return {
     title: `artifacts/${path}`,
     actions: [
-      { id: "open-artifact", title: "Open artifact" },
-      { id: "copy-artifact-path", title: "Copy path" },
+      { id: "open-artifact", title: resolve(msg("Open artifact")) },
+      { id: "copy-artifact-path", title: resolve(msg("Copy path")) },
     ],
   };
 }

@@ -2,7 +2,7 @@ import { ProjectId, ThreadId } from "@t3tools/contracts";
 import type { PeopleEntry, PeopleLink, ScopePerson } from "@t3tools/contracts/j5";
 import { LEVEL_PERMISSIONS } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   accessRowsFromScope,
@@ -13,6 +13,7 @@ import {
   placeLinks,
   rosterProjectIds,
   linkMeta,
+  minuteMs,
   personNamed,
   raisesToWriting,
   summaryParts,
@@ -142,6 +143,14 @@ describe("the line under a link", () => {
   });
 });
 
+describe("the minute People and the Inbox age things against", () => {
+  it("is read as UTC wherever the reader is", () => {
+    vi.stubEnv("TZ", "America/New_York");
+    expect(minuteMs("2026-10-18T12:00")).toBe(NOW);
+    vi.unstubAllEnvs();
+  });
+});
+
 describe("a typed name that is already someone's", () => {
   const people = [{ personId: "p1", name: "Priya  K." }] as unknown as ReadonlyArray<PeopleEntry>;
 
@@ -160,6 +169,7 @@ describe("searching the People list", () => {
       you: true,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
     {
@@ -169,6 +179,7 @@ describe("searching the People list", () => {
       you: false,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
     {
@@ -178,6 +189,7 @@ describe("searching the People list", () => {
       you: false,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
     {
@@ -187,6 +199,7 @@ describe("searching the People list", () => {
       you: false,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
   ];

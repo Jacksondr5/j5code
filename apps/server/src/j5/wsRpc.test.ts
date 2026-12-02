@@ -19,6 +19,7 @@ import {
 import {
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
+  J5_IDENTITY_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
 } from "@t3tools/contracts/j5";
@@ -415,6 +416,7 @@ const READ_SCOPED_COMMANDS = [
   J5_ACCESS_WS_METHODS.leave,
   J5_ACCESS_WS_METHODS.markRetiredLinksSeen,
   J5_PEOPLE_WS_METHODS.renameSelf,
+  J5_IDENTITY_WS_METHODS.startAddSignIn,
 ] as const;
 
 describe("J5 client action RPC scopes", () => {

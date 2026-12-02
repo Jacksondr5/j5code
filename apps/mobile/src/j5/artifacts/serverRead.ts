@@ -1,4 +1,7 @@
+import { msg } from "gt-react-native";
 import { useEffect, useState } from "react";
+
+import { m } from "../../i18n/messages";
 
 export type Load<T> =
   | { readonly status: "loading" }
@@ -45,7 +48,7 @@ export function useServerRead<T>(resource: string | null, read: () => Promise<T>
       (error: unknown) =>
         settle({
           status: "error",
-          message: error instanceof Error ? error.message : "Couldn't read artifacts.",
+          message: error instanceof Error ? error.message : m(msg("Couldn't read artifacts.")),
         }),
     );
     return () => {
