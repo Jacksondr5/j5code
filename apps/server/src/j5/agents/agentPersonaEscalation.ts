@@ -1,9 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off - a random id; no Crypto service is wired into this layer.
 import * as NodeCrypto from "node:crypto";
 import {
+  EnvironmentId,
+  ProjectId,
   ProviderOptionSelection,
   RuntimeMode,
   type AgentPersonaBlockCode,
+  type AgentPersonaEscalationElsewhere,
   type AgentPersonaEscalationView,
   type AgentPersonaPickConstraint,
 } from "@t3tools/contracts";
@@ -128,13 +131,23 @@ interface EscalationRow {
   readonly waivable: AgentPersonaPickConstraint | null;
   readonly scope_json: string | null;
   readonly exchange_id: string | null;
+  readonly project_id: string | null;
+  readonly host_environment_id: string | null;
   readonly status: "open" | "granted" | "used";
 }
+
+const viewOf = (row: EscalationRow): AgentPersonaEscalationView => ({
+  escalationId: row.id,
+  personaId: row.persona_id,
+  waivable: row.waivable,
+  status: row.status,
+  summary: recordText(row),
+});
 
 export class AgentPersonaEscalations extends Context.Service<
   AgentPersonaEscalations,
   {
-    /** Record a refused launch; returns its id. */
+    /** Record a refused launch; returns its id, which a caller on another machine chose itself. */
     readonly record: (input: {
       readonly callerParticipantId: string;
       readonly personaId: string;
@@ -143,7 +156,26 @@ export class AgentPersonaEscalations extends Context.Service<
       readonly waivable: AgentPersonaPickConstraint | null;
       /** Required with a waivable limit: what a grant may let run. */
       readonly scope: AgentPersonaWaiverScope | null;
+      readonly elsewhere?: { readonly escalationId: string; readonly projectId: ProjectId };
     }) => Effect.Effect<string, SqlError | Schema.SchemaError>;
+    /** Note a block another machine recorded under this id, so its caller can ask about it here. */
+    readonly noteElsewhere: (input: {
+      readonly escalationId: string;
+      readonly callerParticipantId: string;
+      readonly personaId: string;
+      readonly hostEnvironmentId: EnvironmentId;
+    }) => Effect.Effect<void, SqlError>;
+    /** The block on another machine each of these asks carries, keyed by exchange id. */
+    readonly elsewhereForExchanges: (
+      exchangeIds: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, AgentPersonaEscalationElsewhere>, SqlError>;
+    /** A block recorded here for another machine's caller, and the project its launch was for. */
+    readonly readForElsewhere: (
+      escalationId: string,
+    ) => Effect.Effect<
+      { readonly view: AgentPersonaEscalationView; readonly projectId: ProjectId },
+      AgentPersonaEscalationError | SqlError
+    >;
     /**
      * Whether this asker may ask about this escalation: the caller it was recorded for, or that
      * caller's Captain, and only while it is open.
@@ -196,6 +228,9 @@ export class AgentPersonaEscalations extends Context.Service<
   }
 >()("t3/j5/agents/agentPersonaEscalation/AgentPersonaEscalations") {}
 
+/** Chosen by the machine that launches, so it knows the block another machine records. */
+export const newEscalationId = () => `escalation-${NodeCrypto.randomUUID()}`;
+
 const refuse = (message: string) => new AgentPersonaEscalationError({ message });
 
 export const layer = Layer.effect(
@@ -223,15 +258,16 @@ export const layer = Layer.effect(
     const record: AgentPersonaEscalations["Service"]["record"] = Effect.fn(
       "j5.agents.escalations.record",
     )(function* (input) {
-      const id = `escalation-${NodeCrypto.randomUUID()}`;
+      const id = input.elsewhere?.escalationId ?? newEscalationId();
       yield* sql`
         INSERT INTO j5_persona_escalation (
-          id, caller_participant_id, persona_id, code, summary, waivable, scope_json, status,
-          created_at
+          id, caller_participant_id, persona_id, code, summary, waivable, scope_json, project_id,
+          status, created_at
         ) VALUES (
           ${id}, ${input.callerParticipantId}, ${input.personaId}, ${input.code},
           ${input.summary}, ${input.waivable},
-          ${input.scope === null ? null : yield* encodeScope(input.scope)}, 'open', ${yield* now}
+          ${input.scope === null ? null : yield* encodeScope(input.scope)},
+          ${input.elsewhere?.projectId ?? null}, 'open', ${yield* now}
         )
       `;
       return id;
@@ -277,19 +313,53 @@ export const layer = Layer.effect(
       if (exchangeIds.length === 0) return new Map();
       const rows = yield* sql<EscalationRow>`
         SELECT * FROM j5_persona_escalation WHERE ${sql.in("exchange_id", exchangeIds)}
+          AND host_environment_id IS NULL
       `;
-      return new Map(
-        rows.map((row) => [
-          row.exchange_id!,
-          {
-            escalationId: row.id,
-            personaId: row.persona_id,
-            waivable: row.waivable,
-            status: row.status,
-            summary: recordText(row),
-          },
-        ]),
-      );
+      return new Map(rows.map((row) => [row.exchange_id!, viewOf(row)]));
+    });
+
+    const noteElsewhere: AgentPersonaEscalations["Service"]["noteElsewhere"] = Effect.fn(
+      "j5.agents.escalations.noteElsewhere",
+    )(function* (input) {
+      // The other machine holds the block itself, so its reason and limit are read there.
+      yield* sql`
+        INSERT INTO j5_persona_escalation (
+          id, caller_participant_id, persona_id, code, summary, host_environment_id, status,
+          created_at
+        ) VALUES (
+          ${input.escalationId}, ${input.callerParticipantId}, ${input.personaId}, 'elsewhere', '',
+          ${input.hostEnvironmentId}, 'open', ${yield* now}
+        )
+        ON CONFLICT (id) DO NOTHING
+      `;
+    });
+
+    const elsewhereForExchanges: AgentPersonaEscalations["Service"]["elsewhereForExchanges"] =
+      Effect.fn("j5.agents.escalations.elsewhereForExchanges")(function* (exchangeIds) {
+        if (exchangeIds.length === 0) return new Map();
+        const rows = yield* sql<EscalationRow>`
+          SELECT * FROM j5_persona_escalation WHERE ${sql.in("exchange_id", exchangeIds)}
+            AND host_environment_id IS NOT NULL
+        `;
+        return new Map(
+          rows.map((row) => [
+            row.exchange_id!,
+            {
+              escalationId: row.id,
+              personaId: row.persona_id,
+              environmentId: EnvironmentId.make(row.host_environment_id!),
+            },
+          ]),
+        );
+      });
+
+    const readForElsewhere: AgentPersonaEscalations["Service"]["readForElsewhere"] = Effect.fn(
+      "j5.agents.escalations.readForElsewhere",
+    )(function* (escalationId) {
+      const row = yield* read(escalationId);
+      if (row.project_id === null)
+        return yield* refuse(`Escalation ${escalationId} was not asked from another machine.`);
+      return { view: viewOf(row), projectId: ProjectId.make(row.project_id) };
     });
 
     const grantable: AgentPersonaEscalations["Service"]["grantable"] = Effect.fn(
@@ -377,6 +447,9 @@ export const layer = Layer.effect(
       linkedAsk,
       linkAsk,
       forExchanges,
+      noteElsewhere,
+      elsewhereForExchanges,
+      readForElsewhere,
       grantable,
       markGranted,
       grantedWaiver,

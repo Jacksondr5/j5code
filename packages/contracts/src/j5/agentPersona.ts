@@ -4,6 +4,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { EnvironmentAuthorizationError } from "../auth.ts";
 import {
+  EnvironmentId,
   NonNegativeInt,
   PositiveInt,
   ProjectId,
@@ -98,6 +99,14 @@ export const AgentPersonaEscalationView = Schema.Struct({
   summary: Schema.String,
 });
 export type AgentPersonaEscalationView = typeof AgentPersonaEscalationView.Type;
+
+/** A block another machine holds, as an ask here carries it. The person's client reads it there. */
+export const AgentPersonaEscalationElsewhere = Schema.Struct({
+  escalationId: Schema.String,
+  personaId: Schema.String,
+  environmentId: EnvironmentId,
+});
+export type AgentPersonaEscalationElsewhere = typeof AgentPersonaEscalationElsewhere.Type;
 
 /**
  * A persona create or edit an agent drafted, as an ask to the person shows it. "Save persona"

@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -9,7 +10,12 @@ import {
   type AgentCrewInstance,
 } from "../a2a/AgentCrewInstanceService.ts";
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
-import { AgentPersonaEscalations, layer, personaBlockText } from "./agentPersonaEscalation.ts";
+import {
+  AgentPersonaEscalations,
+  layer,
+  newEscalationId,
+  personaBlockText,
+} from "./agentPersonaEscalation.ts";
 
 const member = "agent:j5:a2a:thread:member";
 const captain = "agent:j5:a2a:thread:captain";
@@ -165,6 +171,63 @@ it.layer(escalations)("persona escalations", (it) => {
         (yield* escalations.grantable("exchange:grant").pipe(Effect.flip)).message,
         "already allowed once",
       );
+    }),
+  );
+
+  it.effect("a block on another machine is recorded there and only noted here", () =>
+    Effect.gen(function* () {
+      const escalations = yield* AgentPersonaEscalations;
+      const projectId = ProjectId.make("project:mac");
+      // On the machine that refused: the caller's id, and the project a grant is checked against.
+      const id = newEscalationId();
+      assert.equal(
+        yield* escalations.record({
+          callerParticipantId: member,
+          personaId: "reviewer",
+          code: "models_exhausted",
+          summary: "Persona reviewer is blocked.",
+          waivable: null,
+          scope: null,
+          elsewhere: { escalationId: id, projectId },
+        }),
+        id,
+      );
+      const held = yield* escalations.readForElsewhere(id);
+      assert.equal(held.projectId, projectId);
+      assert.include(held.view.summary, "Persona reviewer is blocked.");
+      assert.include(
+        (yield* escalations.readForElsewhere(yield* record(null)).pipe(Effect.flip)).message,
+        "not asked from another machine",
+      );
+
+      // On the caller's: the ask carries where the block is, and no record of its own.
+      const noted = {
+        escalationId: newEscalationId(),
+        callerParticipantId: member,
+        personaId: "reviewer",
+        hostEnvironmentId: EnvironmentId.make("environment:mac"),
+      };
+      yield* escalations.noteElsewhere(noted);
+      yield* escalations.noteElsewhere(noted);
+      yield* escalations.authorizeAsk({
+        escalationId: noted.escalationId,
+        askerParticipantId: captain,
+      });
+      yield* escalations.linkAsk({
+        escalationId: noted.escalationId,
+        exchangeId: "exchange:elsewhere",
+      });
+      assert.deepEqual(
+        (yield* escalations.elsewhereForExchanges(["exchange:elsewhere"])).get(
+          "exchange:elsewhere",
+        ),
+        {
+          escalationId: noted.escalationId,
+          personaId: "reviewer",
+          environmentId: noted.hostEnvironmentId,
+        },
+      );
+      assert.equal((yield* escalations.forExchanges(["exchange:elsewhere"])).size, 0);
     }),
   );
 
