@@ -78,6 +78,7 @@ import { AnswerErrorAlert } from "./AnswerErrorAlert";
 import { InboxReplyEditor } from "./InboxReplyEditor";
 import { J5RecordPanel } from "./J5RecordPanel";
 import { OwnerAskAction } from "./OwnerAskAction";
+import { PersonaBlockPanel } from "./personaBlock";
 import { useScopedParticipantLabels } from "./ParticipantIdentitiesClient";
 import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participant-identity";
 import { CrewRuntimeRequestsSection } from "../crew/CrewRuntimeRequestsSection";
@@ -317,6 +318,9 @@ export function InboxMessage({
     >
       {markdown(item.message)}
       {item.escalation === undefined ? null : <J5RecordPanel text={item.escalation.summary} />}
+      {item.escalationElsewhere === undefined ? null : (
+        <PersonaBlockPanel elsewhere={item.escalationElsewhere} />
+      )}
       {item.personaDraft === undefined ? null : <J5RecordPanel text={item.personaDraft.summary} />}
       {item.followUps?.map((followUp) => (
         <div className="flex flex-col gap-1" key={followUp.messageId}>

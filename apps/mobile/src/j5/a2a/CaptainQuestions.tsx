@@ -22,6 +22,7 @@ import { AnswerArea } from "../inbox/AnswerArea";
 import { useInboxAnswers } from "../inbox/inboxAnswers";
 import { answeredInboxSourcesAtom, openInboxSourcesAtom } from "../inbox/inboxSources";
 import { J5RecordPanel } from "../inbox/J5RecordPanel";
+import { PersonaBlockPanel } from "../inbox/personaBlock";
 import { j5Sharing } from "../sharing/guestAccess";
 import { j5Environment } from "../state";
 
@@ -225,6 +226,9 @@ export function QuestionPanel(props: {
         >
           <View className="gap-2">
             {markdown(shown.message)}
+            {shown.escalationElsewhere === undefined ? null : (
+              <PersonaBlockPanel elsewhere={shown.escalationElsewhere} />
+            )}
             {[shown.escalation?.summary, shown.personaDraft?.summary].map((record) =>
               record === undefined ? null : <J5RecordPanel key={record} text={record} />,
             )}

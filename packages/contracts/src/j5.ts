@@ -33,6 +33,7 @@ import { ChatAttachment } from "./chatAttachment.ts";
 import { J5ActionError } from "./j5/actionError.ts";
 import {
   AgentPersonaDraftView,
+  AgentPersonaEscalationElsewhere,
   AgentPersonaEscalationView,
   AgentPersonaId,
 } from "./j5/agentPersona.ts";
@@ -61,6 +62,8 @@ export const HumanInboxItem = Schema.Struct({
   answeredBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** A refused persona launch this ask escalates, as the server recorded it. */
   escalation: Schema.optionalKey(AgentPersonaEscalationView),
+  /** The same, refused on another machine, which holds the record; never with `escalation`. */
+  escalationElsewhere: Schema.optionalKey(AgentPersonaEscalationElsewhere),
   /** A persona draft this ask carries for the Owner's "Save persona"; never with `escalation`. */
   personaDraft: Schema.optionalKey(AgentPersonaDraftView),
 });

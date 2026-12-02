@@ -105,6 +105,9 @@ export const AgentPersonaEscalationElsewhere = Schema.Struct({
   escalationId: Schema.String,
   personaId: Schema.String,
   environmentId: EnvironmentId,
+  /** That machine's name, as this server knows it. */
+  environmentLabel: Schema.String,
+  status: Schema.Literals(["open", "granted", "used"]),
 });
 export type AgentPersonaEscalationElsewhere = typeof AgentPersonaEscalationElsewhere.Type;
 

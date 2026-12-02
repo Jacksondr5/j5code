@@ -257,6 +257,9 @@ it.layer(escalations)("persona escalations", (it) => {
           escalationId: noted.escalationId,
           personaId: "reviewer",
           environmentId: noted.hostEnvironmentId,
+          // Not peered here, so it has no name to show.
+          environmentLabel: noted.hostEnvironmentId,
+          status: "open",
         },
       );
       assert.equal((yield* escalations.forExchanges(["exchange:elsewhere"])).size, 0);

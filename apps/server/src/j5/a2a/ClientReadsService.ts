@@ -405,15 +405,18 @@ export const layer: Layer.Layer<
                 Effect.gen(function* () {
                   const exchangeIds = items.map(({ exchangeId }) => exchangeId);
                   const escalationFor = yield* escalations.forExchanges(exchangeIds);
+                  const elsewhereFor = yield* escalations.elsewhereForExchanges(exchangeIds);
                   const draftFor = yield* drafts.forExchanges(exchangeIds);
                   return {
                     personId,
                     items: items.map((item) => {
                       const escalation = escalationFor.get(item.exchangeId);
+                      const escalationElsewhere = elsewhereFor.get(item.exchangeId);
                       const personaDraft = draftFor.get(item.exchangeId);
                       return {
                         ...item,
                         ...(escalation === undefined ? {} : { escalation }),
+                        ...(escalationElsewhere === undefined ? {} : { escalationElsewhere }),
                         ...(personaDraft === undefined ? {} : { personaDraft }),
                       };
                     }),

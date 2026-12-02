@@ -342,9 +342,11 @@ export const layer = Layer.effect(
     const elsewhereForExchanges: AgentPersonaEscalations["Service"]["elsewhereForExchanges"] =
       Effect.fn("j5.agents.escalations.elsewhereForExchanges")(function* (exchangeIds) {
         if (exchangeIds.length === 0) return new Map();
-        const rows = yield* sql<EscalationRow>`
-          SELECT * FROM j5_persona_escalation WHERE ${sql.in("exchange_id", exchangeIds)}
-            AND host_environment_id IS NOT NULL
+        const rows = yield* sql<EscalationRow & { readonly label: string | null }>`
+          SELECT escalation.*, peer.label FROM j5_persona_escalation escalation
+          LEFT JOIN j5_a2a_peer peer ON peer.environment_id = escalation.host_environment_id
+          WHERE ${sql.in("escalation.exchange_id", exchangeIds)}
+            AND escalation.host_environment_id IS NOT NULL
         `;
         return new Map(
           rows.map((row) => [
@@ -353,6 +355,8 @@ export const layer = Layer.effect(
               escalationId: row.id,
               personaId: row.persona_id,
               environmentId: EnvironmentId.make(row.host_environment_id!),
+              environmentLabel: row.label ?? row.host_environment_id!,
+              status: row.status,
             },
           ]),
         );
