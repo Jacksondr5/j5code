@@ -23,6 +23,7 @@ import { AgentPersonaEscalations } from "../agents/agentPersonaEscalation.ts";
 import { CrewMemberModels } from "../agents/crewMemberModels.ts";
 import { PlaybookCrewRelay } from "../playbooks/PlaybookCrewRelay.ts";
 import { PlaybookStore } from "../playbooks/PlaybookStore.ts";
+import { MemoryVaultService } from "../vaults/MemoryVaultService.ts";
 
 /** Unused stand-ins for what J5's MCP tools need, for tests that only list the tools. */
 export const j5ToolHandlerMocks = Layer.mergeAll(
@@ -43,6 +44,7 @@ export const j5ToolHandlerMocks = Layer.mergeAll(
   Layer.mock(PeerRegistryService)({}),
   Layer.mock(PlaybookCrewRelay)({}),
   Layer.mock(PlaybookStore)({}),
+  Layer.mock(MemoryVaultService)({}),
   Layer.mock(RequestReplayService)({}),
   Layer.mock(SpawnAgentService)({}),
   Layer.mock(SpawnCompositionService)({}),

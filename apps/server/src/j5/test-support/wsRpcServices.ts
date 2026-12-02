@@ -16,6 +16,7 @@ import { People } from "../sharing/People.ts";
 import { PersonAccess } from "../sharing/PersonAccess.ts";
 import { SharedConversation } from "../sharing/SharedConversation.ts";
 import { SharedThreads } from "../sharing/SharedThreads.ts";
+import { MemoryVaultService } from "../vaults/MemoryVaultService.ts";
 
 /** What a connection's upstream handlers read: a service session gets upstream's own answers. */
 export const layerJ5ConnectionServices = Layer.mergeAll(
@@ -42,4 +43,5 @@ export const layerJ5WsRouteServices = Layer.mergeAll(
   Layer.mock(Access)({}),
   Layer.mock(Identity)({}),
   Layer.mock(SharedThreads)({}),
+  Layer.mock(MemoryVaultService)({}),
 );

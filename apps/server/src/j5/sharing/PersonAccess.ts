@@ -22,6 +22,7 @@ import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { isHumanParticipantId, ParticipantId } from "../a2a/contracts.ts";
 import { getLocalOperatorHumanPersonId } from "../a2a/HumanPersonRegistry.ts";
 import { ReadChanges, layer as readChangesLayer } from "../a2a/ReadChanges.ts";
+import { MAX_ANCESTOR_DEPTH, parentInChainSql } from "./threadAncestry.ts";
 
 /**
  * People, their levels at scopes, and their devices (upstream auth sessions). A server level
@@ -431,9 +432,6 @@ const isPersonAccessError = Schema.is(
   ]),
 );
 
-/** How far up a placement tree a thread's level is looked for; trees are a few levels deep. */
-const MAX_ANCESTOR_DEPTH = 64;
-
 const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> = Layer.effect(
   PersonAccess,
   Effect.gen(function* () {
@@ -540,33 +538,7 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
       Effect.mapError(storage("read whose a session is")),
     );
 
-    // The thread above `chain.thread_id`. A Subagent's parent is its upstream lineage parent; a
-    // Peer Agent's is its placement parent, unless it is a fork.
-    const parentInChain = sql`
-      COALESCE(
-        (
-          SELECT json_extract(thread.payload_json, '$.lineage.parentThreadId')
-          FROM orchestration_v2_projection_threads AS thread
-          WHERE thread.thread_id = chain.thread_id
-            AND (
-              json_extract(thread.payload_json, '$.lineage.relationshipToParent') = 'subagent'
-              OR json_extract(thread.payload_json, '$.lineage.sideChat') = 1
-            )
-        ),
-        (
-          SELECT parent.thread_id
-          FROM j5_a2a_membership AS child
-          -- A placement stays where it was made when Turn into project moves either agent.
-          JOIN j5_a2a_participant_placement AS placement
-            ON placement.participant_id = child.participant_id
-          JOIN j5_a2a_membership AS parent
-            ON parent.participant_id = placement.placement_parent_id
-          WHERE child.thread_id = chain.thread_id
-            AND placement.provenance_kind <> 'forked-from'
-          LIMIT 1
-        )
-      )
-    `;
+    const parentInChain = parentInChainSql(sql);
 
     // Every thread from the one asked about up to the root of its tree.
     const chain = (threadId: ThreadId) => sql`

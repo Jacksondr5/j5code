@@ -18,6 +18,7 @@ import { J5OrchestratorSurface } from "./orchestratorSurface.ts";
 import * as J5OrchestratorSurfaceHandlers from "./orchestratorSurfaceHandlers.ts";
 import * as J5AdaptedThread from "./threadTools.ts";
 import { J5Toolkit } from "./tools.ts";
+import * as MemoryVaultMcp from "../../vaults/mcp.ts";
 import {
   J5ArtifactToolkit,
   J5EnvironmentToolkit,
@@ -60,4 +61,5 @@ export const layerJ5Toolkits = (register: typeof toolkitRegistration) =>
     register(J5ArtifactToolkit, ArtifactHandlers.layer).pipe(
       Layer.provide(ArtifactMcpService.layer.pipe(Layer.provide(ArtifactWorkspaceLive))),
     ),
+    register(MemoryVaultMcp.J5MemoryVaultToolkit, MemoryVaultMcp.layer),
   );

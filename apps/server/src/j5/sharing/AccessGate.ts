@@ -20,6 +20,7 @@ import {
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
+  J5_MEMORY_VAULT_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
   J5_SHARED_CONVERSATION_WS_METHODS,
@@ -339,6 +340,12 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [J5_PLAYBOOK_WS_METHODS.subscribeChanges]: collaborator,
   [J5_PLAYBOOK_WS_METHODS.listThreadRuns]: onThread("viewer"),
   [J5_PLAYBOOK_WS_METHODS.listRuns]: serverHome,
+
+  // Memory Vaults (AC12–AC14): Collaborators read active vault summaries on threads they write to
+  // and receive revision ticks; Viewers are refused by default, and Owner-only CRUD/grants stay
+  // outside ACCESS_RPC_RULES (enforced by AuthSettingsWriteScope).
+  [J5_MEMORY_VAULT_WS_METHODS.readThreadVaults]: onThread("collaborator"),
+  [J5_MEMORY_VAULT_WS_METHODS.subscribeChanges]: collaborator,
 
   // The server's own surfaces (AC23), read by someone who holds a level at server scope.
   [J5_CLIENT_READ_WS_METHODS.readFleet]: serverHome,

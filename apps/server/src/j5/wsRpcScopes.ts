@@ -9,6 +9,7 @@ import { PEOPLE_RPC_SCOPES } from "./sharing/peopleRpc.ts";
 import { SHARED_CONVERSATION_RPC_SCOPES } from "./sharing/sharedConversationRpc.ts";
 import { SKILL_CATALOG_RPC_SCOPES } from "./skills/skillCatalogRpc.ts";
 import { SKILL_LINK_RPC_SCOPES } from "./skills/skillLinkRpc.ts";
+import { MEMORY_VAULT_RPC_SCOPES } from "./vaults/memoryVaultRpc.ts";
 
 /**
  * The scope every J5 WebSocket RPC requires, spread into upstream's table in
@@ -27,4 +28,5 @@ export const J5_RPC_SCOPES = {
   ...IDENTITY_RPC_SCOPES,
   ...SHARED_CONVERSATION_RPC_SCOPES,
   ...CLIENT_READ_RPC_SCOPES,
+  ...MEMORY_VAULT_RPC_SCOPES,
 } as const;

@@ -8,6 +8,7 @@ import {
 import {
   J5AccessRpcGroup,
   J5ClientActionRpcGroup,
+  J5MemoryVaultRpcGroup,
   J5PeopleRpcGroup,
   J5SharedConversationRpcGroup,
   J5ClientReadRpcGroup,
@@ -47,6 +48,8 @@ import { SharedConversation } from "./sharing/SharedConversation.ts";
 import { SharedThreads } from "./sharing/SharedThreads.ts";
 import { makeSkillCatalogRpcHandlers } from "./skills/skillCatalogRpc.ts";
 import { makeSkillLinkRpcHandlers } from "./skills/skillLinkRpc.ts";
+import { MemoryVaultService } from "./vaults/MemoryVaultService.ts";
+import { makeMemoryVaultRpcHandlers } from "./vaults/memoryVaultRpc.ts";
 
 /** J5's own WebSocket RPCs: the groups `WsRpcGroup` merges into upstream's in contracts. */
 const J5WsRpcGroup = J5AgentPersonaRpcGroup.merge(
@@ -56,6 +59,7 @@ const J5WsRpcGroup = J5AgentPersonaRpcGroup.merge(
   J5PlaybookRpcGroup,
   J5ClientActionRpcGroup,
   J5AccessRpcGroup,
+  J5MemoryVaultRpcGroup,
   J5PeopleRpcGroup,
   J5SharedConversationRpcGroup,
   J5ClientReadRpcGroup,
@@ -79,7 +83,8 @@ type J5WsRpcServices =
   | Access
   | Identity
   | SharedConversation
-  | SharedThreads;
+  | SharedThreads
+  | MemoryVaultService;
 
 /**
  * The server-lifetime J5 services the handlers call. `ws.ts` reads them once, where its route is
@@ -102,6 +107,7 @@ export const j5WsRpcServices = Effect.context<J5WsRpcServices>().pipe(
       Identity,
       SharedConversation,
       SharedThreads,
+      MemoryVaultService,
     ),
   ),
 );
@@ -159,6 +165,7 @@ export const layerJ5WsRpc = (
           people: yield* PersonAccess,
           session,
         }),
+        ...(yield* makeMemoryVaultRpcHandlers(session)),
       });
     }),
   ).pipe(Layer.provide(Layer.succeedContext(services)));

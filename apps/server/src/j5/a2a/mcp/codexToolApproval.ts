@@ -1,6 +1,7 @@
 import {
   J5_PREAPPROVED_TOOLS,
-  j5PreapprovedTools,
+  J5_VAULT_WRITE_TOOLS,
+  j5CodexPreapprovedTools,
   type J5RuntimePolicy,
 } from "./j5ToolPreapproval.ts";
 
@@ -9,9 +10,13 @@ const preapprovedToolConfig = (names: ReadonlyArray<string>) => ({
   tools: Object.fromEntries(names.map((name) => [name, { approval_mode: "approve" as const }])),
 });
 
-export const J5_CODEX_T3_MCP_SERVER_CONFIG = preapprovedToolConfig(J5_PREAPPROVED_TOOLS);
+export const J5_CODEX_T3_MCP_SERVER_CONFIG = preapprovedToolConfig([
+  ...J5_PREAPPROVED_TOOLS,
+  ...J5_VAULT_WRITE_TOOLS,
+]);
 
-/** Spread into the injected `mcp_servers["t3-code"]` entry; the list is `j5PreapprovedTools`. */
+/** Spread into the injected `mcp_servers["t3-code"]` entry; the list is `j5CodexPreapprovedTools`. */
 export const j5CodexT3McpServerConfig = (
   runtimePolicy: J5RuntimePolicy | undefined,
-): typeof J5_CODEX_T3_MCP_SERVER_CONFIG => preapprovedToolConfig(j5PreapprovedTools(runtimePolicy));
+): typeof J5_CODEX_T3_MCP_SERVER_CONFIG =>
+  preapprovedToolConfig(j5CodexPreapprovedTools(runtimePolicy));

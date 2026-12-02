@@ -20,6 +20,7 @@ import {
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
   J5_IDENTITY_WS_METHODS,
+  J5_MEMORY_VAULT_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
 } from "@t3tools/contracts/j5";
@@ -74,6 +75,8 @@ const UNGUARDED_QUERIES = [
   J5_SKILL_LINK_WS_METHODS.inspect,
   J5_SKILL_LINK_WS_METHODS.deletePreview,
   J5_PLAYBOOK_WS_METHODS.readSources,
+  J5_MEMORY_VAULT_WS_METHODS.listVaults,
+  J5_MEMORY_VAULT_WS_METHODS.previewBindingReach,
 ] as const satisfies ReadonlyArray<keyof typeof J5_RPC_SCOPES>;
 const group = WsRpcGroup.omit(
   ...[...WsRpcGroup.requests.keys()].filter(

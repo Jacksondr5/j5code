@@ -15,6 +15,7 @@ import * as Stream from "effect/Stream";
 
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import { ServerConfig } from "../../config.ts";
+import { isPathWithin, looksBinary } from "../persistence/pathJail.ts";
 
 export const ARTIFACT_DIRECTORY_NAME = "artifacts";
 export const MAX_ARTIFACT_COUNT = 500;
@@ -113,16 +114,6 @@ export const watchArtifactDirectory = (
 
 const normalizeText = (value: string) => (value.endsWith("\n") ? value : `${value}\n`);
 const normalizeArtifactRelativePath = (value: string) => value.replaceAll("\\", "/");
-
-const isPathWithin = (path: Path.Path, parent: string, candidate: string) => {
-  const relative = path.relative(parent, candidate);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
-};
-
-const looksBinary = (bytes: Uint8Array) => {
-  const inspected = bytes.subarray(0, Math.min(bytes.byteLength, 8_192));
-  return inspected.some((byte) => byte === 0);
-};
 
 // A versioned file is rendered whole from its versions, so a retried write converges and a
 // hand-edited file counts as version 1. The first-line marker lists `<number>@<timestamp>`, and

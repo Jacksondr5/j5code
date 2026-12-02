@@ -20,6 +20,8 @@ import {
 } from "./upstreamCatalog.ts";
 import { J5OrchestratorSurface } from "./orchestratorSurface.ts";
 import { J5_CLAUDE_MCP_ALLOWED_TOOLS } from "./claudeAllowedTools.ts";
+import { J5_VAULT_READ_TOOLS } from "./j5ToolPreapproval.ts";
+import { J5MemoryVaultToolkit } from "../../vaults/mcp.ts";
 import {
   J5ArchiveCrewTool,
   J5ProposeCrewTool,
@@ -130,6 +132,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
     [...J5_CLAUDE_MCP_ALLOWED_TOOLS],
     [
       ...Object.keys(J5Toolkit.tools).map((name) => `mcp__t3-code__${name}`),
+      ...J5_VAULT_READ_TOOLS.map((name) => `mcp__t3-code__${name}`),
       "mcp__t3-code__j5_write_artifact",
       "mcp__t3-code__delegate_task",
       "mcp__t3-code__task_status",
@@ -137,6 +140,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
       "mcp__t3-code__t3_thread_interrupt",
     ],
   );
+  assert.notInclude(J5_CLAUDE_MCP_ALLOWED_TOOLS, "mcp__t3-code__j5_vault_write");
   assert.isFalse(Context.get(J5SpawnAgentTool.annotations, Tool.Idempotent));
 });
 
@@ -146,6 +150,7 @@ it("publishes closed-world, non-destructive hints for every read-only J5 tool", 
   const tools = [
     ...Object.values(J5Toolkit.tools),
     ...Object.values(J5ArtifactToolkit.tools),
+    ...Object.values(J5MemoryVaultToolkit.tools),
     ...Object.values(J5OrchestratorSurface.tools),
     ...Object.values(J5EnvironmentToolkit.tools),
     ...Object.values(J5ProjectToolkit.tools),

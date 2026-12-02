@@ -40,6 +40,7 @@ import { CrewStopService } from "../CrewStopService.ts";
 import { PeerRegistryService } from "../PeerRegistryService.ts";
 import { PlaybookCrewRelay } from "../../playbooks/PlaybookCrewRelay.ts";
 import { PlaybookStore } from "../../playbooks/PlaybookStore.ts";
+import { MemoryVaultService } from "../../vaults/MemoryVaultService.ts";
 import { SpawnCompositionService } from "../SpawnCompositionService.ts";
 import { SpawnWorkspaceService } from "../spawnWorkspace.ts";
 import { ThreadRegistration } from "../ThreadRegistration.ts";
@@ -130,6 +131,7 @@ const layerStubServices = Layer.mergeAll(
   Layer.mock(PeerRegistryService)({}),
   Layer.mock(PlaybookCrewRelay)({}),
   Layer.mock(PlaybookStore)({}),
+  Layer.mock(MemoryVaultService)({}),
   Layer.mock(SpawnCompositionService)({}),
   Layer.mock(RequestReplayService.RequestReplayService)({}),
   SpawnAgentService.layer,
@@ -356,6 +358,11 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "j5_send_message",
         "j5_spawn_agent",
         "j5_stop_crew",
+        "j5_vault_list",
+        "j5_vault_read",
+        "j5_vault_search",
+        "j5_vault_validate",
+        "j5_vault_write",
         "j5_write_artifact",
         "link_issue",
         "link_pull_request",
@@ -541,7 +548,7 @@ it.effect("production mcp layer lists worktree tools over http", () =>
       // J5's tools were renamed with a `j5_` prefix and kept no aliases. An agent resumed from
       // before the rename may still call an old name; it gets the unknown-tool error by name.
       const j5ToolNames = toolNames.filter((name) => name.startsWith("j5_"));
-      expect(j5ToolNames).toHaveLength(24);
+      expect(j5ToolNames).toHaveLength(29);
       for (const [index, name] of j5ToolNames.map((name) => name.slice("j5_".length)).entries()) {
         expect(toolNames).not.toContain(name);
         const response = yield* httpClient.post("/mcp", {
@@ -717,6 +724,11 @@ it.effect("offers t3_thread_launch to another environment's link and lets it cal
         "j5_clear_own_ask",
         "j5_playbook_start",
         "j5_playbook_list",
+        "j5_vault_list",
+        "j5_vault_search",
+        "j5_vault_read",
+        "j5_vault_write",
+        "j5_vault_validate",
         "send_to_user",
         "tool_search",
       ]) {

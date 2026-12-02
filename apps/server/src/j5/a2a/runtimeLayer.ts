@@ -66,6 +66,7 @@ import { layer as threadMovesLayer } from "../sharing/ThreadMoves.ts";
 import { layer as exchangeAnalyticsLayer } from "../analytics/ExchangeAnalytics.ts";
 import { layer as fleetSnapshotLayer } from "../analytics/FleetSnapshot.ts";
 import { layer as threadAnalyticsLayer } from "../analytics/ThreadAnalytics.ts";
+import { layer as memoryVaultLayer } from "../vaults/MemoryVaultService.ts";
 
 // One `ReadChanges` for the server: `readChangesLayer` is the same layer object wherever it is
 // provided below, so Effect memoizes one instance for the writers that notify it and the
@@ -277,6 +278,7 @@ const makeJ5A2AAuxiliaryLayer = (
     // Removing a peer also ends the sessions its links hold here; the link routes share the service.
     peerAdminLayer.pipe(Layer.provideMerge(linkSessionLayer)),
     artifactDeletionProvided,
+    memoryVaultLayer,
   ).pipe(Layer.provideMerge(runtimeWithoutClientReads));
 };
 

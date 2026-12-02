@@ -13,6 +13,7 @@ export * from "./j5/crewMemberReasoning.ts";
 export * from "./j5/identity.ts";
 export * from "./j5/j5ConnectPolicy.ts";
 export * from "./j5/levels.ts";
+export * from "./j5/memoryVault.ts";
 export * from "./j5/people.ts";
 export * from "./j5/sharedConversation.ts";
 export * from "./j5/sharing.ts";

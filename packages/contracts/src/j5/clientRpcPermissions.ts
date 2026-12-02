@@ -10,6 +10,7 @@ import { J5_AGENT_PERSONA_WS_METHODS } from "./agentPersona.ts";
 import { J5_ARTIFACT_WS_METHODS } from "./artifacts.ts";
 import { J5_ACCESS_WS_METHODS } from "./access.ts";
 import { J5_IDENTITY_WS_METHODS } from "./identity.ts";
+import { J5_MEMORY_VAULT_WS_METHODS } from "./memoryVault.ts";
 import { J5_PEOPLE_WS_METHODS } from "./people.ts";
 import { J5_PLAYBOOK_WS_METHODS } from "./playbook.ts";
 import { J5_SKILL_CATALOG_WS_METHODS } from "./skillCatalog.ts";
@@ -96,4 +97,13 @@ export const J5_CLIENT_GUARDED_RPC_SCOPES = {
   [J5_IDENTITY_WS_METHODS.removeSignIn]: AuthAccessWriteScope,
   // Anyone adds a sign-in to themselves, as they rename themselves (J5 Connect AC50).
   [J5_IDENTITY_WS_METHODS.startAddSignIn]: AuthOrchestrationReadScope,
+
+  // Memory Vaults management and grants are Owner-only in v1 (Memory Vaults AC12).
+  [J5_MEMORY_VAULT_WS_METHODS.createVault]: AuthSettingsWriteScope,
+  [J5_MEMORY_VAULT_WS_METHODS.attachVault]: AuthSettingsWriteScope,
+  [J5_MEMORY_VAULT_WS_METHODS.detachVault]: AuthSettingsWriteScope,
+  [J5_MEMORY_VAULT_WS_METHODS.updateVault]: AuthSettingsWriteScope,
+  [J5_MEMORY_VAULT_WS_METHODS.setBinding]: AuthSettingsWriteScope,
+  [J5_MEMORY_VAULT_WS_METHODS.validateVault]: AuthSettingsWriteScope,
+  [J5_MEMORY_VAULT_WS_METHODS.setSetupState]: AuthSettingsWriteScope,
 } as const;
