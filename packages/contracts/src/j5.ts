@@ -18,6 +18,7 @@ export * from "./j5/sharedConversation.ts";
 export * from "./j5/sharing.ts";
 
 import { FleetAgentFacts, FleetDeliveryProblem } from "./j5/fleet.ts";
+import { SuspendedPeople } from "./j5/identity.ts";
 
 import { ModelSelection } from "./modelSelection.ts";
 import {
@@ -1452,6 +1453,8 @@ export const J5_CLIENT_READ_WS_METHODS = {
   readPreArchiveFacts: "j5.archive.readFacts",
   readCrewArchiveWorktrees: "j5.archive.readCrewWorktrees",
   listCrewWorktreeCleanups: "j5.crews.listWorktreeCleanups",
+  /** Everyone suspended on this server, for its Owners' one Inbox item; empty for anyone else. */
+  listSuspendedPeople: "j5.inbox.listSuspendedPeople",
   readParticipantIdentities: "j5.participants.readIdentities",
   listPeers: "j5.peers.list",
   subscribeReadChanges: "j5.reads.subscribeChanges",
@@ -1531,6 +1534,7 @@ export const J5ClientReadRpcGroup = RpcGroup.make(
     CrewWorktreeCleanupListRequest,
     CrewWorktreeCleanupListResponse,
   ),
+  clientRead(J5_CLIENT_READ_WS_METHODS.listSuspendedPeople, Schema.Struct({}), SuspendedPeople),
   clientRead(
     J5_CLIENT_READ_WS_METHODS.readParticipantIdentities,
     ParticipantIdentitiesRequest,

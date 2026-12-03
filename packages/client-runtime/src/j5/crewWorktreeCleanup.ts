@@ -242,6 +242,8 @@ export const inboxSummary = (
     readonly complete: boolean;
     readonly agentRequests: number;
     readonly worktreeCleanups: number;
+    /** People suspended on the servers this Owner answers for (Inbox AC29). */
+    readonly suspendedPeople?: number;
   },
   resolve: MFunctionType = mFallback,
 ) =>
@@ -269,6 +271,13 @@ export const inboxSummary = (
       : resolve(
           msg("{count, plural, one {{count} worktree cleanup} other {{count} worktree cleanups}}", {
             count: input.worktreeCleanups,
+          }),
+        ),
+    (input.suspendedPeople ?? 0) === 0
+      ? null
+      : resolve(
+          msg("{count, plural, one {{count} person suspended} other {{count} people suspended}}", {
+            count: input.suspendedPeople,
           }),
         ),
   ]

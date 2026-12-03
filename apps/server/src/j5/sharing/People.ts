@@ -322,8 +322,9 @@ export const layer: Layer.Layer<
             readonly email: string | null;
             readonly name: string | null;
             readonly last_confirmed_at: string | null;
+            readonly suspended_at: string | null;
           }>`
-            SELECT person_id, account_id, email, name, last_confirmed_at
+            SELECT person_id, account_id, email, name, last_confirmed_at, suspended_at
             FROM j5_identity_account WHERE person_id IS NOT NULL
           `.pipe(
             Effect.mapError(
@@ -337,7 +338,7 @@ export const layer: Layer.Layer<
               name: row.name,
               lastConfirmedAt:
                 row.last_confirmed_at === null ? null : DateTime.makeUnsafe(row.last_confirmed_at),
-              suspendedAt: null,
+              suspendedAt: row.suspended_at === null ? null : DateTime.makeUnsafe(row.suspended_at),
             },
           ]),
         );

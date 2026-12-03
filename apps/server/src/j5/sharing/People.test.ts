@@ -148,6 +148,7 @@ it.layer(peopleLayer)("People", (it) => {
     Effect.gen(function* () {
       const people = yield* People;
       const owner = yield* (yield* PersonAccess.PersonAccess).firstOwner;
+      const laptop = yield* device(owner.personId, LEVEL_PERMISSIONS.owner);
       assert.strictEqual(
         yield* failure(
           people.setLevel({
@@ -163,6 +164,8 @@ it.layer(peopleLayer)("People", (it) => {
         "FirstOwnerFixedError",
       );
       assert.strictEqual(yield* failure(people.remove(owner.personId)), "FirstOwnerFixedError");
+      // Refused before anything is ended, so the first owner keeps their devices.
+      assert.isTrue(yield* isLive(laptop.sessionId));
     }),
   );
 
