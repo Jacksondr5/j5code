@@ -3827,7 +3827,7 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
         .pipe(Effect.flip);
       assert.include(
         lowered.message,
-        "It would run with Full access, broader than its Captain's own mode (Supervised).",
+        "It would run with Auto-accept edits, broader than its Captain's own mode (Supervised).",
       );
       assert.isNull(yield* crews.readHostSeat(ThreadId.make("thread:j5:a2a:lowered-retry")));
 
