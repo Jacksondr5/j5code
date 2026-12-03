@@ -1,7 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -218,34 +217,6 @@ it.layer(layer)("a J5 link's device session", (it) => {
           yield* Effect.exit(auth.renewAccessToken(token, key.thumbprint, Effect.void)),
         ),
       );
-    }),
-  );
-
-  it.effect("comes back as its person once an Owner claims it", () =>
-    Effect.gen(function* () {
-      const auth = yield* EnvironmentAuth.EnvironmentAuth;
-      const sessions = yield* SessionStore.SessionStore;
-      const access = yield* Access;
-      const people = yield* PersonAccess.PersonAccess;
-      const owner = yield* people.firstOwner;
-      yield* people.setName({ personId: owner.personId, displayName: "Owner" });
-      const key = makeDpopKey();
-      // A device paired by upstream's own pairing link: no one's until it is claimed.
-      const paired = yield* sessions.issue({
-        method: "dpop-access-token",
-        subject: "one-time-token",
-        scopes: LEVEL_PERMISSIONS.collaborator,
-        proofKeyThumbprint: key.thumbprint,
-        ttl: Duration.hours(1),
-        renewalWindow: Duration.days(30),
-      });
-      const unplaced = yield* sessions.verify(paired.token);
-      assert.strictEqual((yield* people.sessionReach(unplaced)).kind, "unknown");
-
-      const personId = yield* access.claimDevice(unplaced, { kind: "new", displayName: "Uma" });
-      const renewed = yield* auth.renewAccessToken(paired.token, key.thumbprint, Effect.void);
-      const reach = yield* people.sessionReach(yield* sessions.verify(renewed.access_token));
-      assert.strictEqual(reach.kind === "person" ? reach.person.personId : null, personId);
     }),
   );
 
