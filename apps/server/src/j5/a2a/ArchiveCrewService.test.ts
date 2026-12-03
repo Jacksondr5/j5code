@@ -217,6 +217,7 @@ const fixture = Effect.gen(function* () {
               ),
             ),
           oweHost: (_id, seatName) => Ref.update(owed, (items) => [...items, seatName]),
+          markHostGone: () => Effect.void,
           markArchived: (id, archivedAt) =>
             Effect.all(
               [
@@ -898,6 +899,18 @@ it.effect("owes a never-shown seat its archive, and never owes one that is gone 
       // Archived again while its archive is still owed: it says so.
       yield* Ref.set(sitter, { ...far, hostOwed: { archive } });
       assert.equal(yield* result("archive-again"), "archive_owed");
+
+      // A link that refuses (lowered, revoked, its maker suspended) ends following at once, before
+      // the follower notices: not_followed, and nothing owed.
+      yield* Ref.set(owed, []);
+      yield* Ref.set(sitter, far);
+      yield* Ref.set(crewArchivedAt, null);
+      const refused = Effect.fail(
+        new OrchestratorMcpFailure({ code: "capability_denied", message: "No longer accepted." }),
+      );
+      yield* Ref.set(hostAnswers, { facts: refused, archive: refused });
+      assert.equal(yield* result("archive-refused"), "not_followed");
+      assert.deepStrictEqual(yield* Ref.get(owed), []);
     }).pipe(Effect.provide(layer));
   }),
 );

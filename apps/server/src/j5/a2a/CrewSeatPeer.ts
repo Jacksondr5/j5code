@@ -212,6 +212,24 @@ export class CrewSeatPeerError extends Schema.TaggedError<CrewSeatPeerError>()(
 }
 
 /**
+ * Whether a host's answer means this machine follows the seat no more: its link refuses or was
+ * removed here, or its thread is gone there once shown (one never shown may still be on its way).
+ * The follower, Stop and Archive all ask this, so none owes an act to a seat the others gave up.
+ */
+export const seatEnded = Effect.fn("j5.a2a.crewSeatPeer.seatEnded")(function* (
+  member: Pick<AgentCrewMember, "hostFollow"> & { readonly host: CrewSeatHost },
+  error: CrewSeatPeerError,
+  links: PeerLinks.PeerLinks["Service"] | undefined,
+) {
+  if (error.code === "capability_denied") return true;
+  if (error.code === "thread_not_found") return member.hostFollow?.readAt != null;
+  // A link removed here refuses as any bad request does, so the link itself says it is final.
+  if (error.code !== "invalid_request" || links === undefined) return false;
+  const link = yield* links.get(member.host.environmentId).pipe(Effect.option);
+  return Option.isSome(link) && Option.isNone(link.value);
+});
+
+/**
  * Whether a seat can live on that machine: linked here with Full access (a seat there uses J5's
  * tools), peered (it messages its Crew), and running a J5 that holds seats for another machine.
  * Returns the link's name.

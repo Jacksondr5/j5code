@@ -1,5 +1,6 @@
 import type { CommandId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,6 +8,7 @@ import * as Option from "effect/Option";
 
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import {
   AgentCrewInstanceService,
@@ -17,7 +19,7 @@ import {
 import { A2AArchiveFacts } from "./ArchiveFactsService.ts";
 import type { ParticipantId, LedgerProjectId } from "./contracts.ts";
 import { type SeatStopResult, stopSeat } from "./crewSeatActs.ts";
-import { actOnSeatHost, CrewSeatStopResult as HostStopResult } from "./CrewSeatPeer.ts";
+import { actOnSeatHost, CrewSeatStopResult as HostStopResult, seatEnded } from "./CrewSeatPeer.ts";
 
 /**
  * `never_created`: the seat's row was recorded but its thread never came to exist. `stop_owed`: a
@@ -95,6 +97,7 @@ export const layer = Layer.effect(
     const archiveFacts = yield* A2AArchiveFacts;
     const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
     const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
+    const links = Option.getOrUndefined(yield* Effect.serviceOption(PeerLinks.PeerLinks));
 
     /**
      * A seat on another machine is stopped there by the same code. One its host doesn't answer is
@@ -137,11 +140,24 @@ export const layer = Layer.effect(
         Effect.result,
       );
       if (stopped._tag === "Success") return stopped.success.result;
-      // Shown once and no longer there, it is no longer followed. Never shown, its launch may
-      // still land there, so the stop is owed, as after any other failure.
-      if (stopped.failure.code === "thread_not_found" && member.hostFollow?.readAt != null)
-        return "not_followed" as const;
-      return yield* owe;
+      // An answer that ends the seat ends following here at once; any other owes the stop.
+      if (!(yield* seatEnded(member, stopped.failure, links))) return yield* owe;
+      yield* crews
+        .markHostGone(instance.id, member.seatName, {
+          goneAt: DateTime.formatIso(yield* DateTime.now),
+          reason: stopped.failure.detail,
+        })
+        .pipe(
+          Effect.mapError(
+            (cause) =>
+              new CrewStopOperationError({
+                phase: "marking a seat no longer followed",
+                seatName: member.seatName,
+                cause,
+              }),
+          ),
+        );
+      return "not_followed" as const;
     });
 
     // Under the Crew's unit lock, like archive, so a seat mid-spawn is never read as missing.
