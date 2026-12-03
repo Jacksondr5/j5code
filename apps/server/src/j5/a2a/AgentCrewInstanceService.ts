@@ -343,10 +343,6 @@ export interface AgentCrewInstanceServiceShape {
     seat: Omit<CrewHostSeat, "retiredAt">,
   ) => Effect.Effect<"recorded" | "conflict", SqlError>;
   readonly readHostSeat: (threadId: ThreadId) => Effect.Effect<CrewHostSeat | null, SqlError>;
-  /** Every seat here whose Captain is on another machine, retired ones included. */
-  readonly listHostSeats: () => Effect.Effect<ReadonlyArray<CrewHostSeat>, SqlError>;
-  /** A seat whose link ended is an ordinary agent for good: linking again gives nobody a hold on it. */
-  readonly forgetHostSeat: (threadId: ThreadId) => Effect.Effect<void, SqlError>;
   /** A seat here archived with its Crew is a plain agent again, until its Crew comes back. */
   readonly setHostSeatRetired: (
     threadId: ThreadId,
@@ -887,19 +883,6 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         return row === undefined ? null : hostSeatFromRow(row);
       });
 
-      const listHostSeats = Effect.fn("j5.a2a.agentCrewInstances.listHostSeats")(function* () {
-        const rows = yield* sql<HostSeatRow>`
-          SELECT * FROM j5_crew_host_seat ORDER BY created_at, thread_id
-        `;
-        return rows.map(hostSeatFromRow);
-      });
-
-      const forgetHostSeat = Effect.fn("j5.a2a.agentCrewInstances.forgetHostSeat")(function* (
-        threadId: ThreadId,
-      ) {
-        yield* sql`DELETE FROM j5_crew_host_seat WHERE thread_id = ${threadId}`;
-      });
-
       const setHostSeatRetired = Effect.fn("j5.a2a.agentCrewInstances.setHostSeatRetired")(
         function* (threadId: ThreadId, retiredAt: string | null) {
           yield* sql`UPDATE j5_crew_host_seat SET retired_at = ${retiredAt} WHERE thread_id = ${threadId}`;
@@ -1128,8 +1111,6 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
         read,
         recordHostSeat,
         readHostSeat,
-        listHostSeats,
-        forgetHostSeat,
         updateHostSeatRoster,
         setHostSeatRetired,
         recordHostRead,
@@ -1183,10 +1164,6 @@ export const layerNotifying = Layer.effect(
           return store.markHostGone(id, seatName, gone).pipe(Effect.tap(() => changed));
         },
       ),
-      // A seat here sets when its Captain's link runs out, so the link watch looks again.
-      recordHostSeat: Effect.fn("AgentCrewInstanceService.recordHostSeat")(function (seat) {
-        return store.recordHostSeat(seat).pipe(Effect.tap(() => changed));
-      }),
       // A newly owed act may be on a retired Crew, which the follower then takes up again.
       oweHost: Effect.fn("AgentCrewInstanceService.oweHost")(function (id, seatName, owed) {
         return store.oweHost(id, seatName, owed).pipe(Effect.tap(() => changed));

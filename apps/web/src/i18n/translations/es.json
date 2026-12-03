@@ -13403,7 +13403,7 @@
     " y esto la activa allí."
   ],
   "10512a95eec6e27a": "Sus agentes ya no pueden enviarse mensajes ni usar herramientas en el otro servidor.",
-  "90fd60aa607abb94": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.",
+  "f326baf1428a1749": "Se cancelan los mensajes que siguen en espera, se abandonan los Intercambios abiertos entre ellos y se avisa a cada agente implicado. El trabajo que los agentes de un servidor iniciaron en el otro sigue en curso allí, pero ya no se le hace seguimiento.",
   "b3bb6951f074f58f": [
     {
       "i": 1,
@@ -13452,79 +13452,66 @@
     },
     " conservará su lado de este vínculo."
   ],
-  "5d94f8ad8a15e97c": [
-    "This app can't manage ",
+  "a9b0b346a3668409": [
+    "Esta app no puede gestionar ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " to remove it there.",
+    " para quitarlo allí.",
     " ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " forgets ",
+    " olvida a ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    ", and",
+    " y los agentes de",
     " ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    "'s agents can no longer message",
+    " ya no pueden enviar mensajes a los agentes de",
     " ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    "'s agents or use tools on ",
+    " ni usar herramientas en ",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    ". Until you remove the link on ",
+    ". Hasta que quites también el vínculo en ",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    " too,",
+    ",",
     " ",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    " keeps trying to reach ",
+    " seguirá intentando contactar con ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    " and its messages fail. Crew members ",
-    {
-      "i": 10,
-      "k": "_gt_value_10",
-      "v": "v"
-    },
-    "'s agents have on",
-    " ",
-    {
-      "i": 11,
-      "k": "_gt_value_11",
-      "v": "v"
-    },
-    " are stopped and archived."
+    " y sus mensajes fallarán."
   ],
   "29d55a11e66875f6": [
     "Si ",

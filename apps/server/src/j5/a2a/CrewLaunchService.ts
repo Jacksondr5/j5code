@@ -1898,132 +1898,121 @@ export const layer = Layer.effect(
 
     const launchHostSeat: CrewLaunchServiceShape["launchHostSeat"] = Effect.fn(
       "j5.a2a.crewLaunch.launchHostSeat",
-    )(
-      function* (input) {
-        const failed = (phase: string) => (cause: unknown) =>
-          new CrewLaunchOperationError({
-            phase,
-            seatName: input.seat.name,
-            createdSeats: [],
-            cause,
-          });
-        // The id is the Captain's server's to mint, but never one a thread here already holds
-        // unless it is this seat, launched before.
-        const existing = yield* getThreadRecordsIfPresent(
-          threadManagement,
-          input.threadId,
-          [],
-        ).pipe(Effect.mapError(failed("reading the seat's thread")));
-        const recordedBefore = yield* crews
-          .readHostSeat(input.threadId)
-          .pipe(Effect.mapError(failed("reading the seat record")));
-        if (existing !== null && recordedBefore === null)
-          return yield* new CrewLaunchSeatUnavailableError({
-            seatName: input.seat.name,
-            agentId: input.seat.agentId ?? "custom seat",
-            detail: `Thread ${input.threadId} already exists here and is not this seat.`,
-          });
-        // Another Crew's seat, or one another server's Captain holds, is refused before anything
-        // resolves or escalates.
-        if (
-          recordedBefore !== null &&
-          (recordedBefore.crewInstanceId !== input.crew.instanceId ||
-            recordedBefore.seatName !== input.seat.name ||
-            recordedBefore.captainEnvironmentId !== input.captainServer.environmentId)
-        )
-          return yield* new CrewLaunchSeatUnavailableError({
-            seatName: input.seat.name,
-            agentId: input.seat.agentId ?? "custom seat",
-            detail: `Thread ${input.threadId} is already recorded here as another Crew's seat.`,
-          });
-        const [resolved] = yield* resolveSeatsFrom(
-          {
-            projectId: input.project.id,
-            worktreePath: null,
-            modelSelection: input.captain.modelSelection,
-            caller: { access: input.captainServer.access },
-            // The Captain can't answer an escalation here: a block is lifted on this machine.
-            escalateFor: undefined,
-            definitions: new Map(
-              input.definition === undefined ? [] : [[input.definition.id, input.definition]],
-            ),
-            reviewAuthorModels: input.reviewAuthorModels,
-          },
-          [input.seat],
-          input.pick,
-        );
-        // An agent's pick is already held to the Captain's access. A person's pick runs as configured, as
-        // the person approved each seat's access on the card, but never above the link's own level (AC37).
-        if (runtimeModeRank(resolved!.runtimeMode) > runtimeModeRank(input.captainServer.linkLevel))
-          return yield* new CrewLaunchSeatUnavailableError({
-            seatName: input.seat.name,
-            agentId: input.seat.agentId ?? "custom seat",
-            detail: `It would run with ${resolved!.runtimeMode}, broader than the link from the Captain's machine allows here (${input.captainServer.linkLevel}). Set the seat's access within that level, or link the machines again with broader access.`,
-          });
-        const stableInput = {
-          providerSessionId: `crew-seat:${input.captainServer.environmentId}`,
-          requestKey: input.threadId,
-        };
-        const member = {
-          ...resolved!,
-          stableInput,
-          threadId: input.threadId,
-          participantId: participantIdForThread(input.threadId),
-        };
-        const ledgerProjectId = LedgerProjectId.make(input.project.id);
-        const home: CrewSeatHome = {
-          ledgerProjectId,
-          projectTitle: input.project.title,
+    )(function* (input) {
+      const failed = (phase: string) => (cause: unknown) =>
+        new CrewLaunchOperationError({ phase, seatName: input.seat.name, createdSeats: [], cause });
+      // The id is the Captain's server's to mint, but never one a thread here already holds
+      // unless it is this seat, launched before.
+      const existing = yield* getThreadRecordsIfPresent(threadManagement, input.threadId, []).pipe(
+        Effect.mapError(failed("reading the seat's thread")),
+      );
+      const recordedBefore = yield* crews
+        .readHostSeat(input.threadId)
+        .pipe(Effect.mapError(failed("reading the seat record")));
+      if (existing !== null && recordedBefore === null)
+        return yield* new CrewLaunchSeatUnavailableError({
+          seatName: input.seat.name,
+          agentId: input.seat.agentId ?? "custom seat",
+          detail: `Thread ${input.threadId} already exists here and is not this seat.`,
+        });
+      // Another Crew's seat, or one another server's Captain holds, is refused before anything
+      // resolves or escalates.
+      if (
+        recordedBefore !== null &&
+        (recordedBefore.crewInstanceId !== input.crew.instanceId ||
+          recordedBefore.seatName !== input.seat.name ||
+          recordedBefore.captainEnvironmentId !== input.captainServer.environmentId)
+      )
+        return yield* new CrewLaunchSeatUnavailableError({
+          seatName: input.seat.name,
+          agentId: input.seat.agentId ?? "custom seat",
+          detail: `Thread ${input.threadId} is already recorded here as another Crew's seat.`,
+        });
+      const [resolved] = yield* resolveSeatsFrom(
+        {
           projectId: input.project.id,
-          interactionMode: input.captain.interactionMode,
-          checkout: { branch: null, worktreePath: null },
+          worktreePath: null,
+          modelSelection: input.captain.modelSelection,
+          caller: { access: input.captainServer.access },
+          // The Captain can't answer an escalation here: a block is lifted on this machine.
+          escalateFor: undefined,
+          definitions: new Map(
+            input.definition === undefined ? [] : [[input.definition.id, input.definition]],
+          ),
+          reviewAuthorModels: input.reviewAuthorModels,
+        },
+        [input.seat],
+        input.pick,
+      );
+      // An agent's pick is already held to the Captain's access. A person's pick runs as configured, as
+      // the person approved each seat's access on the card, but never above the link's own level (AC37).
+      if (runtimeModeRank(resolved!.runtimeMode) > runtimeModeRank(input.captainServer.linkLevel))
+        return yield* new CrewLaunchSeatUnavailableError({
+          seatName: input.seat.name,
+          agentId: input.seat.agentId ?? "custom seat",
+          detail: `It would run with ${resolved!.runtimeMode}, broader than the link from the Captain's machine allows here (${input.captainServer.linkLevel}). Set the seat's access within that level, or link the machines again with broader access.`,
+        });
+      const stableInput = {
+        providerSessionId: `crew-seat:${input.captainServer.environmentId}`,
+        requestKey: input.threadId,
+      };
+      const member = {
+        ...resolved!,
+        stableInput,
+        threadId: input.threadId,
+        participantId: participantIdForThread(input.threadId),
+      };
+      const ledgerProjectId = LedgerProjectId.make(input.project.id);
+      const home: CrewSeatHome = {
+        ledgerProjectId,
+        projectTitle: input.project.title,
+        projectId: input.project.id,
+        interactionMode: input.captain.interactionMode,
+        checkout: { branch: null, worktreePath: null },
+        captainParticipantId: input.captain.participantId,
+        captainThreadId: input.captain.threadId,
+        peerSpawner: {
+          environmentId: input.captainServer.environmentId,
+          projectId: input.captain.ledgerProjectId,
+          serverName: input.captainServer.name,
+        },
+      };
+      // Recorded before the thread exists, as a Crew is recorded before its seats: the seat rules
+      // apply from its first turn.
+      const recorded = yield* crews
+        .recordHostSeat({
+          threadId: input.threadId,
+          participantId: member.participantId,
+          crewInstanceId: input.crew.instanceId,
+          crewDisplayName: input.crew.displayName,
+          seatName: input.seat.name,
+          captainEnvironmentId: input.captainServer.environmentId,
           captainParticipantId: input.captain.participantId,
           captainThreadId: input.captain.threadId,
-          peerSpawner: {
-            environmentId: input.captainServer.environmentId,
-            projectId: input.captain.ledgerProjectId,
-            serverName: input.captainServer.name,
-          },
-        };
-        // Recorded before the thread exists, as a Crew is recorded before its seats: the seat rules
-        // apply from its first turn.
-        const recorded = yield* crews
-          .recordHostSeat({
-            threadId: input.threadId,
-            participantId: member.participantId,
-            crewInstanceId: input.crew.instanceId,
-            crewDisplayName: input.crew.displayName,
-            seatName: input.seat.name,
-            captainEnvironmentId: input.captainServer.environmentId,
-            captainParticipantId: input.captain.participantId,
-            captainThreadId: input.captain.threadId,
-            roster: input.roster,
-            createdAt: DateTime.formatIso(yield* DateTime.now),
-          })
-          .pipe(Effect.mapError(failed("recording the seat")));
-        if (recorded === "conflict")
-          return yield* new CrewLaunchSeatUnavailableError({
-            seatName: input.seat.name,
-            agentId: input.seat.agentId ?? "custom seat",
-            detail: `Thread ${input.threadId} is already recorded here as another Crew's seat.`,
-          });
-        yield* briefSeats(
-          home,
-          {
-            displayName: input.crew.displayName,
-            instanceId: input.crew.instanceId,
-            roster: input.roster,
-          },
-          [member],
-          input.crew.brief,
-          null,
-        ).pipe(Effect.mapError(failed("prepare seat context")));
-        const { outcomes } = yield* spawnSeats(home, [member]);
-        return { outcome: outcomes[0]!, agentDisplayName: member.agentDisplayName };
-      },
-      // Under the Crew's lock here: a link that ends meanwhile waits, then archives what was made.
-      (launch, input) => crews.serialize(input.crew.instanceId, launch),
-    );
+          roster: input.roster,
+          createdAt: DateTime.formatIso(yield* DateTime.now),
+        })
+        .pipe(Effect.mapError(failed("recording the seat")));
+      if (recorded === "conflict")
+        return yield* new CrewLaunchSeatUnavailableError({
+          seatName: input.seat.name,
+          agentId: input.seat.agentId ?? "custom seat",
+          detail: `Thread ${input.threadId} is already recorded here as another Crew's seat.`,
+        });
+      yield* briefSeats(
+        home,
+        {
+          displayName: input.crew.displayName,
+          instanceId: input.crew.instanceId,
+          roster: input.roster,
+        },
+        [member],
+        input.crew.brief,
+        null,
+      ).pipe(Effect.mapError(failed("prepare seat context")));
+      const { outcomes } = yield* spawnSeats(home, [member]);
+      return { outcome: outcomes[0]!, agentDisplayName: member.agentDisplayName };
+    });
 
     // Only the card's select lists; every seat's workspace is bound from a fresh read above, at
     // preview and again at approval, where the token refuses a launch that no longer matches.

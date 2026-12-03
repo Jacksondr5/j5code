@@ -36,8 +36,8 @@ If you move a server to a new address, such as a new port or hostname, the serve
 Removing a link ends both of its parts:
 
 - **Messages.** Every message waiting on a server for the other is cancelled, every open Exchange between their agents is ended, and each agent involved is told. Each server revokes the credential the other held for messages, which was listed under **Settings → Sharing & access** as _Peer: <name>_.
-- **Tools.** Each server forgets what its agents could do on the other and ends the session it held there. Work one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.
+- **Tools.** Each server forgets what its agents could do on the other and ends the session it held there. Work one server's agents started on the other keeps running there, but is no longer followed.
 
 If this app can manage both servers, **Remove** does this on both. If it can't, J5 warns that the other server will keep its side, and its messages to this server's agents will fail until you remove the link there too; choose **Remove here only** only if that's what you want. If the other server linked to this one from the command line, or on an older version of J5 Code, its Tools session here also stays: revoke it under **Settings → Sharing & access**. Linking again starts empty.
 
-To stop only what one server's agents may do on the other, set that direction's Tools level to **Off**. Crew members they have there are stopped and archived, as when the link is removed. If the other server is asleep, they keep working until you revoke the link in its **Settings → Sharing & access**, or the link runs out. Messages are unaffected.
+To stop only what one server's agents may do on the other, set that direction's Tools level to **Off**. Messages are unaffected.

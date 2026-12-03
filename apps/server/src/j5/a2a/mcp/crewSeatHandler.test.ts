@@ -418,21 +418,6 @@ it.effect("acts here only on its Captain's own seat, once it has a thread, one a
         `withdraw ${seatThread}`,
       ]);
       assert.isNull((yield* crews.readHostSeat(seatThread))!.retiredAt);
-
-      // A restore that waited while its link ended finds the seat let go, and restores nothing.
-      const before = yield* Ref.get(steps);
-      const late = yield* crews.serialize(
-        "crew:far",
-        Effect.gen(function* () {
-          const waiting = yield* crewSeatActions
-            .restore(restore)
-            .pipe(by("work-session"), Effect.flip, Effect.forkChild({ startImmediately: true }));
-          yield* crews.forgetHostSeat(seatThread);
-          return waiting;
-        }),
-      );
-      assert.equal((yield* Fiber.join(late)).code, "thread_not_found");
-      assert.deepStrictEqual(yield* Ref.get(steps), before);
     }).pipe(Effect.provide(actLayer));
   }),
 );

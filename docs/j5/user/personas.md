@@ -111,11 +111,11 @@ A crew can have a member on another of your machines, such as a Mac that has Xco
 
 You can't add one on the roster card; ask for it once the crew is running. The member works in that machine's project, and that machine's models and limits apply. It gets no more access than the link allows. A saved persona comes from the Captain's machine, so the other one doesn't need it.
 
-On the Captain's machine, Fleet shows where the member is and when its state was last read, for example **On Mac · as of 2m**. **Gone from Mac** means its conversation was deleted there, or the link ended. On the Mac, Fleet shows which crew it belongs to, for example **Seat of Invoice export · Captain on Work server**.
+On the Captain's machine, Fleet shows where the member is and when its state was last read, for example **On Mac · as of 2m**. **No longer followed on Mac** means this machine can't follow it any more: its conversation was deleted there, or the link changed or ended. It may still be running there, and only someone on that machine can stop it. On the Mac, Fleet shows which crew it belongs to, for example **Seat of Invoice export · Captain on Work server**.
 
 If the other machine is asleep, stopping or archiving the crew still works, but it may take up to 30 seconds for each member there. Those members are stopped or archived soon after their machine wakes. Settling the Captain, or bringing it back, isn't tried again later. The archive dialog and result don't list worktrees on other machines.
 
-When you remove the link, or its actions run out after 30 days without use, the other machine archives its members of the crew. You can bring each one back there as an ordinary conversation, unless it never started. The crew carries on without them, and linking again doesn't bring them back. If that machine is asleep when you remove the link, its members keep working until you revoke the link in that machine's **Settings → Sharing & access**, or the link runs out.
+If you remove the link, it runs out after 30 days without use, you set it below **Full access**, or J5 Connect suspends the person who made it, the members there keep working. Stopping or archiving the crew can't reach them any more; only someone on that machine can stop or archive them. The crew carries on without them, and linking again doesn't bring them back.
 
 A conversation on any harness can propose a crew. On **Codex** and **Claude**, the roster is the only Crew approval when auto-approval is off. With auto-approval on, it launches directly. Other harnesses may show their own approval prompt once before the roster, and a conversation running as a saved persona with read-only access can't propose a crew on them. Two cases differ:
 

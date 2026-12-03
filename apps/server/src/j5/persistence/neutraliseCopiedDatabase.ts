@@ -26,12 +26,6 @@ export interface NeutralisedJ5State {
   readonly exchanges: number;
   /** Live Crews, which the seat-finish sweep and Captain cascade act on at start. Retired. */
   readonly crews: number;
-  /**
-   * Records of Crew seats here whose Captain is elsewhere. With the link sessions gone each would
-   * look like a link that ended, and its archive removes the seat's real worktree
-   * (`CrewHostSeatLinkEnd`). Deleted.
-   */
-  readonly crewHostSeats: number;
   /** Stops and archives still owed to seats on other machines (`CrewSeatFollower`). Dropped. */
   readonly crewOwedActs: number;
   /** Approved proposals whose launch report is still owed (`CrewLaunchReporter`). Marked reported. */
@@ -120,10 +114,6 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
           WHERE archived_at IS NULL
           RETURNING id`,
       );
-      const crewHostSeats = yield* count(
-        "j5_crew_host_seat",
-        sql`DELETE FROM j5_crew_host_seat RETURNING thread_id`,
-      );
       const crewOwedActs = yield* count(
         "j5_agent_crew_member",
         sql`UPDATE j5_agent_crew_member
@@ -178,7 +168,6 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
         deliveries,
         exchanges,
         crews,
-        crewHostSeats,
         crewOwedActs,
         crewLaunchReports,
         crewProposals,
