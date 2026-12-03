@@ -5571,7 +5571,7 @@
     "上的文件夹。打开文件夹浏览其内容，然后选中该文件夹。"
   ],
   "b6f300b3f5e30598": [
-    "Couldn't load the library's folders: ",
+    "无法加载库文件夹：",
     {
       "i": 1,
       "k": "_gt_value_1",

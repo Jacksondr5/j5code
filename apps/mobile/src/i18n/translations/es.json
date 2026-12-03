@@ -5579,7 +5579,7 @@
     ". Abre una carpeta para explorar su contenido y luego elígela."
   ],
   "b6f300b3f5e30598": [
-    "Couldn't load the library's folders: ",
+    "No se pudieron cargar las carpetas de la biblioteca: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -5928,7 +5928,7 @@
   "bce440ccfb860b06": "Copiar a la biblioteca",
   "cde18f644fc841b2": "No se puede eliminar: edita la carpeta de origen",
   "d9f04d804ab7f508": "Eliminar",
-  "330b5e601aac871c": "¿Eliminar Guion?",
+  "330b5e601aac871c": "¿Eliminar el Guion?",
   "60b4641802419f32": "{title} se eliminará de la biblioteca de {environment}.",
   "a2647904fd2b90b2": "{title} se eliminará de la carpeta {folder} de {project}.",
   "4bdff0c76afe92e5": "{title} se eliminará de la carpeta {folder} del proyecto.",

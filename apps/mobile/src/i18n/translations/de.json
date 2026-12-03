@@ -5585,7 +5585,7 @@
     ". Öffne einen Ordner zum Durchsuchen und wähle ihn dann aus."
   ],
   "b6f300b3f5e30598": [
-    "Couldn't load the library's folders: ",
+    "Die Bibliotheksordner konnten nicht geladen werden: ",
     {
       "i": 1,
       "k": "_gt_value_1",

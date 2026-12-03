@@ -5581,7 +5581,7 @@
     ". Abra uma pasta para ver seu conteúdo e depois selecione-a."
   ],
   "b6f300b3f5e30598": [
-    "Couldn't load the library's folders: ",
+    "Não foi possível carregar as pastas da biblioteca: ",
     {
       "i": 1,
       "k": "_gt_value_1",
