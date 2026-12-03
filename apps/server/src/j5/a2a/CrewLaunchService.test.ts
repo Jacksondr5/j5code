@@ -3825,7 +3825,10 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
           },
         })
         .pipe(Effect.flip);
-      assert.include(lowered.message, "broader than its Captain");
+      assert.include(
+        lowered.message,
+        "It would run with Full access, broader than its Captain's own mode (Supervised).",
+      );
       assert.isNull(yield* crews.readHostSeat(ThreadId.make("thread:j5:a2a:lowered-retry")));
 
       // An id a thread here already holds, that isn't a seat, is refused before anything is made.

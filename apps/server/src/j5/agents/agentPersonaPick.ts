@@ -99,7 +99,7 @@ const broaderThan = (child: RuntimeMode, limit: RuntimeMode) =>
     { runtimeMode: child, interactionMode: "default" },
   ) !== undefined;
 
-const RUNTIME_MODE_LABEL: Record<RuntimeMode, string> = {
+export const RUNTIME_MODE_LABEL: Record<RuntimeMode, string> = {
   "approval-required": "Supervised",
   "auto-accept-edits": "Auto-accept edits",
   auto: "Auto",

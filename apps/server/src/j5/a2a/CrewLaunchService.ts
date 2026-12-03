@@ -46,6 +46,7 @@ import {
   personaToSend,
   pickAgentPersona,
   resolveCallerAccess,
+  RUNTIME_MODE_LABEL,
 } from "../agents/agentPersonaPick.ts";
 import {
   resolveReviewAuthors,
@@ -2001,7 +2002,7 @@ export const layer = Layer.effect(
         return yield* new CrewLaunchSeatUnavailableError({
           seatName: input.seat.name,
           agentId: input.seat.agentId ?? "custom seat",
-          detail: `It would run with ${resolved!.runtimeMode}, broader than its Captain's own mode (${input.captainServer.access.runtimeMode}). Pick a persona within that mode, or ask the person to raise the Captain's mode.`,
+          detail: `It would run with ${RUNTIME_MODE_LABEL[resolved!.runtimeMode]}, broader than its Captain's own mode (${RUNTIME_MODE_LABEL[input.captainServer.access.runtimeMode]}). Pick a persona within that mode, or ask the person to raise the Captain's mode.`,
         });
       // A person's pick runs as configured, as the person approved each seat's access on the card,
       // but never above the link's own level (AC37).
