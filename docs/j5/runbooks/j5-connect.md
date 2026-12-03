@@ -39,16 +39,22 @@ Keep the two named volumes across upgrades, and keep your `.env` and Caddy's dat
 
 ### Back up Postgres
 
-Postgres holds everyone's sign-in state, the registered clients, and, in its `keys` table, Dex's signing keys: anyone with a dump can sign tokens as this J5 Connect. The backup job in `infra/j5-connect/backup/` runs every night on the J5 Connect's host. It pipes `pg_dump` through `age` to a public key whose private key never comes near the host, so no unencrypted dump touches the disk, and uploads the result to an S3 bucket at a different provider.
+Postgres holds everyone's sign-in state, the registered clients, and, in its `keys` table, Dex's signing keys: anyone with a dump can sign tokens as this J5 Connect. The backup job in `infra/j5-connect/backup/` runs every night on the J5 Connect's host. It pipes `pg_dump` through `age` to a public key whose private key never comes near the host, so no unencrypted dump touches the disk. Then it saves the result off the host: to AWS S3, to S3-compatible storage, or to a folder such as a mounted backup share.
 
-A run fails, and uploads nothing, when `pg_dump` or `age` fails or the encrypted dump is under 1 KiB. A failed run writes an error line to the journal and, with a heartbeat URL, pings its `/fail`. A good run logs the object's ETag and VersionId. Its temporary files are removed even when it's killed.
+A run fails, and saves nothing, when `pg_dump` or `age` fails or the encrypted dump is under 1 KiB. A failed run writes an error line to the journal and, with a heartbeat URL, pings its `/fail`. A good run logs where the file went, with the object's ETag and VersionId for S3. Its temporary files are removed even when it's killed.
 
 The job covers Postgres only. The allow-list lives in the `caddy-data` volume, so keep its entries (`allow list`) where you can add them again.
 
-#### Prepare the storage and the key
+#### Where the backup goes
 
-- **A bucket at another provider,** with versioning on, public access blocked, and a lifecycle rule that expires current and old versions after your retention period, such as 30 days. The job uploads with the AWS CLI. For another S3-compatible store, add an `AWS_ENDPOINT_URL=` line to the credentials file below.
-- **A credential for the host that can only write:** `s3:PutObject` on the bucket's objects, and nothing else. Restoring uses a different credential, which can read.
+Choose one, and set it in `backup.env`:
+
+- **AWS S3:** a bucket at a different provider from the host, with versioning on, public access blocked, and a lifecycle rule that expires current and old versions after your retention period, such as 30 days. Set `J5_BACKUP_BUCKET` and `J5_BACKUP_REGION`. The host's credential, in `aws.env`, can only write: `s3:PutObject` on the bucket's objects, and nothing else. Restoring uses a different credential, which can read.
+- **S3-compatible storage,** such as Ceph, SeaweedFS, Cloudflare R2 or Backblaze B2: set it up as for AWS S3, as far as the store allows, and also set `J5_BACKUP_S3_ENDPOINT` to the store's endpoint and `J5_BACKUP_REGION` to the region it documents. The job addresses the bucket by path, as `<endpoint>/<bucket>/…`. Over HTTPS, the dump's SHA-256 checksum travels as a trailer on a chunked upload, which some stores reject. If uploads fail with a checksum, trailer or "not implemented" error, set `J5_BACKUP_S3_CHECKSUM=off`: the upload is then a plain one, signed with its SHA-256, which the store still checks. A store without versioning gives no VersionId, and the job says so.
+- **A folder,** such as one on a backup share mounted on the host: set `J5_BACKUP_DIR` to a folder on the share, not to the mount point itself. The job never creates it, so a share that isn't mounted fails the run instead of filling the host's disk. Each run adds one encrypted file, about as big as the database, and deletes nothing. How long files are kept is the share's job, through its snapshots or a cleanup of its own, just as a lifecycle rule is the bucket's.
+
+#### Prepare the key
+
 - **An age key pair, made away from the host,** with `age-keygen -o backup-key.txt`. It prints the public key, which goes on the host. Keep the private key in your password manager, and then delete the file.
 - **Optionally, a heartbeat check,** such as Healthchecks.io, scheduled like the timer (daily at 06:15 UTC) with an hour's grace. It alerts when a run fails or doesn't happen.
 
@@ -69,9 +75,9 @@ sudo install -m 600 /dev/null /etc/j5-connect/backup/healthcheck-url
 
 Then fill in the files in `/etc/j5-connect/backup/` with `sudoedit`, so no secret passes through your shell:
 
-- `backup.env`: the `infra/j5-connect` directory, the bucket and its region. Its comments list the other settings.
+- `backup.env`: the `infra/j5-connect` directory and where the backup goes. Its comments list the other settings.
 - `age-recipient.txt`: the age public key.
-- `aws.env`: `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=` lines for the write-only credential, without quotes.
+- `aws.env`, for S3 only: `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=` lines for the write-only credential, without quotes.
 - `healthcheck-url`: the heartbeat's ping URL, on one line. Leave it empty to run without one.
 
 Then start the timer:
@@ -92,7 +98,7 @@ sudo systemctl start j5-connect-backup.service
 sudo journalctl -u j5-connect-backup.service -n 20
 ```
 
-`start` returns when the run ends. A good run's last line is `Uploaded s3://… (N bytes), ETag …, VersionId ….` A failed one starts with `FAILED:` and says what failed. To list failures, run `sudo journalctl -p err -t j5-connect-backup-failed`.
+`start` returns when the run ends. A good run's last line is `Uploaded s3://… (N bytes), ETag …, VersionId ….`, or `Wrote <folder>/… (N bytes).` A failed one starts with `FAILED:` and says what failed. To list failures, run `sudo journalctl -p err -t j5-connect-backup-failed`.
 
 #### Run a failure drill
 
@@ -113,13 +119,13 @@ sudo systemctl daemon-reload
 sudo systemctl reset-failed j5-connect-backup.service
 ```
 
-`start` fails, the job's journal says `FAILED: pg_dump exited 1. Nothing was uploaded.`, and the failure unit logs its error line. The empty heartbeat URL keeps the drill from paging anyone. Leave that line out to test the alert too; the next good run clears it. Run the drill well away from the timer's time, since a nightly run that starts while the drop-in is in place fails too, and [run the job by hand](#run-it-by-hand) afterwards to see a good run.
+`start` fails, the job's journal says `FAILED: pg_dump exited 1. Nothing was saved.`, and the failure unit logs its error line. The empty heartbeat URL keeps the drill from paging anyone. Leave that line out to test the alert too; the next good run clears it. Run the drill well away from the timer's time, since a nightly run that starts while the drop-in is in place fails too, and [run the job by hand](#run-it-by-hand) afterwards to see a good run.
 
 #### Restore
 
 Restore into an empty `connect` database, before J5 Connect starts, on a new host or after replacing the Postgres volume. The private key stays on your own machine: you decrypt there and send the dump to the host over SSH.
 
-1. On your machine, with a credential that can list and read the bucket's versions (`s3:ListBucketVersions` and `s3:GetObjectVersion`), find the dump and its version with `aws s3api list-object-versions --bucket <bucket> --prefix postgres/`. Then download that version with `aws s3api get-object --bucket <bucket> --key <key> --version-id <version> backup.dump.age`. If the host's credentials file sets `AWS_ENDPOINT_URL`, set the same endpoint for these commands.
+1. On your machine, with a credential that can list and read the bucket's versions (`s3:ListBucketVersions` and `s3:GetObjectVersion`), find the dump and its version with `aws s3api list-object-versions --bucket <bucket> --prefix postgres/`. Then download that version with `aws s3api get-object --bucket <bucket> --key <key> --version-id <version> backup.dump.age`, leaving out `--version-id` for a store without versioning. With `J5_BACKUP_S3_ENDPOINT` set, pass the same endpoint to both commands as `--endpoint-url`. With a folder, copy the `j5-connect-<time>-….dump.age` file you want from it instead, and call it `backup.dump.age`.
 2. On your machine, save the private key in a file only you can read, then decrypt the dump straight into a file on the host that only your SSH user can read:
 
    ```bash
