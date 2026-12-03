@@ -41,6 +41,11 @@ export function PlaybookEditorScreen() {
     saving,
   });
   const destination = mode.kind === "copy" ? mode.destination : props.environmentId;
+  const overridesFolder =
+    mode.kind === "copy" &&
+    mode.source.kind === "folder" &&
+    destination === props.environmentId &&
+    text.trim() === mode.name;
   const canSave = useAtomValue(j5Environment.savePlaybook.permissionAtom(destination));
   const save = useAtomCommand(j5Environment.savePlaybook, { reportFailure: false });
   const rename = useAtomCommand(j5Environment.renamePlaybook, { reportFailure: false });
@@ -69,7 +74,11 @@ export function PlaybookEditorScreen() {
       }
       const result = await save({
         environmentId: destination,
-        input: { name: text, yaml: definition },
+        input: {
+          name: text.trim(),
+          yaml: definition,
+          ...(overridesFolder ? { overrideFolder: true } : {}),
+        },
       });
       return result._tag === "Failure" ? squashAtomCommandFailure(result) : null;
     })();
@@ -86,6 +95,14 @@ export function PlaybookEditorScreen() {
       {mode.kind === "rename" ? null : (
         <Text className="px-2 text-sm text-foreground-muted">
           <T>Available in every project on the environment.</T>
+        </Text>
+      )}
+      {overridesFolder && (
+        <Text className="px-2 text-sm text-foreground-muted">
+          <T>
+            The library copy hides later updates from the team folder. Removing the library copy
+            restores the team version.
+          </T>
         </Text>
       )}
       <SettingsSection>

@@ -208,6 +208,7 @@ function PlaybookLibrary({
                 {source.kind === "environment"
                   ? ` · ${gt("Library on {environment}", { environment: label })}`
                   : ""}
+                {playbook.overridesFolder ? ` · ${gt("Overrides team folder")}` : ""}
                 {playbook.overridesLibrary ? ` · ${gt("Overrides library copy")}` : ""}
               </Text>
               {playbook.issue ? (
