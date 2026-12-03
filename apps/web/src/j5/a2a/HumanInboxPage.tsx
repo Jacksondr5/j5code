@@ -95,6 +95,7 @@ import {
   useWorktreeCleanupInbox,
 } from "./CrewWorktreeCleanupSection";
 import { refreshWorktreeCleanups } from "./crewWorktreeCleanupClient";
+import { SuspendedPeopleSection, useSuspensionInbox } from "../sharing/SuspendedPeopleSection";
 import {
   inboxSummary,
   worktreeCleanupKey,
@@ -108,6 +109,8 @@ import {
   openInboxQueryAtom,
   openInboxSourcesAtom,
   refreshJ5Sources,
+  suspendedPeopleQueryAtom,
+  suspendedPeopleSourcesAtom,
 } from "../state";
 import { useLogicalProjects } from "../logicalProjects";
 import { createVisibleRefreshHook } from "../useVisibleRefresh";
@@ -674,6 +677,7 @@ async function refreshHumanInboxes(environmentId?: EnvironmentId, force = false)
     refreshJ5Sources(answeredInboxSourcesAtom, answeredInboxQueryAtom, options),
     refreshCrewRuntimeRequests(environmentId),
     refreshWorktreeCleanups(environmentId),
+    refreshJ5Sources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom, options),
   ]);
   const failed = results.flat().find((result) => result._tag === "Failure");
   if (failed?._tag === "Failure") throw Cause.squash(failed.cause);
@@ -759,6 +763,7 @@ export function HumanInboxPage() {
   const runtimeSources = useAtomValue(crewRuntimeRequestSourcesAtom);
   const nativeQuestions = useNativeQuestionInbox();
   const cleanups = useWorktreeCleanupInbox();
+  const suspensions = useSuspensionInbox();
   const previousOpenItems = useRef(new Map<EnvironmentId, ReadonlySet<string>>());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an answered item leaving the open list rereads the answered list; it reacts to data arriving, not to a handler here.
   useEffect(() => {
@@ -888,6 +893,7 @@ export function HumanInboxPage() {
                             complete,
                             agentRequests: runtimeRequests.length + nativeQuestions.length,
                             worktreeCleanups: cleanups.openCount,
+                            suspendedPeople: suspensions.people,
                           },
                           messages,
                         )}
@@ -927,6 +933,8 @@ export function HumanInboxPage() {
               !loading &&
               shownItems.length === 0 &&
               cleanups.inPlace.length === 0 &&
+              suspensions.items.length === 0 &&
+              !suspensions.incomplete &&
               runtimeRequests.length === 0 &&
               nativeQuestions.length === 0 ? (
                 <div className="flex min-h-56 flex-col items-center justify-center px-6 py-12 text-center">
@@ -960,6 +968,8 @@ export function HumanInboxPage() {
                   ))}
                 </ol>
               )}
+
+              <SuspendedPeopleSection items={suspensions.items} />
 
               <CrewWorktreeCleanupSection
                 errors={cleanups.errors}

@@ -21,6 +21,7 @@ import * as SessionStore from "../../auth/SessionStore.ts";
 import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { signInLive } from "../identity/signInLive.ts";
+import { SUSPENDED_DIAGNOSTIC } from "../identity/suspension.ts";
 import { PersonAccess } from "./PersonAccess.ts";
 
 /**
@@ -135,7 +136,7 @@ export const makeSessionRenewal = (services: {
         : Option.getOrElse(decodeCeiling(binding.ceiling_scopes), () => []);
     const levels = yield* people.listLevels(personId);
     const scopes = devicePermissions(highestLevel(levels.map((held) => held.level)), ceiling);
-    // A session from sign-in stays one, so a lapse of its account still ends it; one whose
+    // A session from sign-in stays one, so removing that sign-in still ends it; one whose
     // account no longer vouches for the person is not renewed.
     const signInAccountId = binding.sign_in_account_id;
     if (signInAccountId !== null && !(yield* signInLive(sql, signInAccountId, personId))) {
@@ -240,12 +241,21 @@ export const sessionRenewalRouteLayer = Layer.unwrap(
           Effect.map(() => "live" as const),
           Effect.catch((error) =>
             Effect.succeed(
-              "diagnostic" in error && error.diagnostic === FOREIGN_ORIGIN_DIAGNOSTIC
-                ? ("foreign" as const)
-                : ("not-live" as const),
+              !("diagnostic" in error)
+                ? ("not-live" as const)
+                : error.diagnostic === FOREIGN_ORIGIN_DIAGNOSTIC
+                  ? ("foreign" as const)
+                  : error.diagnostic === SUSPENDED_DIAGNOSTIC
+                    ? ("suspended" as const)
+                    : ("not-live" as const),
             ),
           ),
         );
+        // Refused, so an open page reloads into its pairing page, which says why (J5 Connect
+        // AC31). The session stays, for the suspension to lift.
+        if (signedIn === "suspended") {
+          return refusal(401, "suspended", SUSPENDED_DIAGNOSTIC);
+        }
         if (signedIn === "live") {
           return HttpServerResponse.jsonUnsafe(
             { renewed: false },

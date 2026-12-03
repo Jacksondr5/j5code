@@ -40,6 +40,7 @@ import type * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
 import * as Identity from "../identity/Identity.ts";
+import { layerSuspensionGate } from "../identity/SuspensionGate.ts";
 import {
   Access,
   layer as accessLayer,
@@ -822,6 +823,8 @@ export const gateEnvironmentAuth = <A, E, R>(
     Layer.provideMerge(renewOutdatedDevicesAtStartup),
     Layer.provideMerge(nameDevOwnerAtStartup),
     Layer.provideMerge(layerGatedEnvironmentAuth),
+    // A suspended person's devices are refused beneath the gate, so nothing it allows reaches them.
+    Layer.provideMerge(layerSuspensionGate),
     Layer.provideMerge(accessLayer.pipe(Layer.provide(sharedThreadsWriteHook))),
     Layer.provideMerge(upstream),
   );

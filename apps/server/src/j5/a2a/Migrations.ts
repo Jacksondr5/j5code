@@ -67,10 +67,11 @@ import Migration0062 from "./migrations/062_IdentityAppReturn.ts";
 import Migration0063 from "./migrations/063_IdentityRequests.ts";
 import Migration0065 from "./migrations/065_IdentityJoin.ts";
 import Migration0066 from "./migrations/066_IdentityPolicyLeave.ts";
-import Migration0067 from "./migrations/067_CrewSeatsElsewhere.ts";
-import Migration0068 from "./migrations/068_CrewSeatFollow.ts";
-import Migration0069 from "./migrations/069_CrewSeatOwed.ts";
-import Migration0070 from "./migrations/070_PersonaEscalationsElsewhere.ts";
+import Migration0067 from "./migrations/067_Suspension.ts";
+import Migration0068 from "./migrations/068_CrewSeatsElsewhere.ts";
+import Migration0069 from "./migrations/069_CrewSeatFollow.ts";
+import Migration0070 from "./migrations/070_CrewSeatOwed.ts";
+import Migration0071 from "./migrations/071_PersonaEscalationsElsewhere.ts";
 
 export const J5_A2A_MIGRATIONS_TABLE = "j5_a2a_migrations";
 
@@ -147,10 +148,11 @@ export const migrationEntries = [
   [63, "IdentityRequests", Migration0063],
   [65, "IdentityJoin", Migration0065],
   [66, "IdentityPolicyLeave", Migration0066],
-  [67, "CrewSeatsElsewhere", Migration0067],
-  [68, "CrewSeatFollow", Migration0068],
-  [69, "CrewSeatOwed", Migration0069],
-  [70, "PersonaEscalationsElsewhere", Migration0070],
+  [67, "Suspension", Migration0067],
+  [68, "CrewSeatsElsewhere", Migration0068],
+  [69, "CrewSeatFollow", Migration0069],
+  [70, "CrewSeatOwed", Migration0070],
+  [71, "PersonaEscalationsElsewhere", Migration0071],
 ] as const;
 
 const makeMigrationLoader = (throughId?: number) =>

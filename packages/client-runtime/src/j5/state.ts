@@ -324,6 +324,14 @@ export function createJ5EnvironmentAtoms<R, E>(
       execute: (input: { readonly status: "open" | "decided" }) =>
         j5Read(J5_CLIENT_READ_WS_METHODS.listCrewWorktreeCleanups, input),
     }),
+    // The Inbox's item for an Owner while anyone on the server is suspended (Inbox AC28).
+    suspendedPeople: createEnvironmentQueryAtomFamily(runtime, {
+      label: "j5:suspended-people",
+      staleTimeMs: 7_500,
+      refreshTrigger: rereadOn("inbox", "sharing"),
+      execute: (_input: Record<string, never>) =>
+        j5Read(J5_CLIENT_READ_WS_METHODS.listSuspendedPeople, {}),
+    }),
     answerCrewWorktreeCleanup: createJ5ActionCommand(
       runtime,
       "j5:answer-crew-worktree-cleanup",
