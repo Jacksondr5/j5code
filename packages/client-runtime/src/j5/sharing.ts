@@ -163,16 +163,19 @@ export const someServerAllowsStart = (
 };
 
 /**
- * Which server, if any, stops the device before it is used: one that cannot place it, which it
- * must be paired with again (People and access AC5), or one whose first owner has no name yet and
- * is asked "What should people and agents on <server> call you?" (AC6). One server at a time, in
- * the order they are listed.
+ * The first listed server that stops the device: one that cannot place it (People and access
+ * AC5), or one whose unnamed first owner is asked their name (AC6). "Not now" (`putOff`) skips a
+ * server only while it cannot place the device, so an unnamed first owner there is still asked.
  */
 export function serverToAskNameFor<Id>(
   servers: ReadonlyArray<{ readonly id: Id; readonly access: KnownConnectionAccess }>,
+  putOff: ReadonlySet<Id> = new Set(),
 ): { readonly id: Id; readonly kind: "unplaced" | "first-owner" } | null {
   for (const server of servers) {
-    if (server.access?.kind === "unknown") return { id: server.id, kind: "unplaced" };
+    if (server.access?.kind === "unknown") {
+      if (putOff.has(server.id)) continue;
+      return { id: server.id, kind: "unplaced" };
+    }
     if (
       server.access?.kind === "person" &&
       server.access.firstOwner &&

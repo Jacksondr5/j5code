@@ -88,11 +88,12 @@ const putOffUnplacedAtom = Atom.make(new Set<EnvironmentId>()).pipe(Atom.keepAli
 
 // Every connected server's answer, which each connection asks for when it connects, so this
 // costs no request and holds nothing up.
-const nameToAskAtom = Atom.make((get) => {
-  const putOff = get(putOffUnplacedAtom);
-  return serverToAskNameFor(
-    [...get(environmentCatalog.catalogValueAtom).entries.keys()]
-      .filter((id) => !putOff.has(id))
-      .map((id) => ({ id, access: get(j5Sharing.connectionAccess(id)) })),
-  );
-});
+const nameToAskAtom = Atom.make((get) =>
+  serverToAskNameFor(
+    [...get(environmentCatalog.catalogValueAtom).entries.keys()].map((id) => ({
+      id,
+      access: get(j5Sharing.connectionAccess(id)),
+    })),
+    get(putOffUnplacedAtom),
+  ),
+);
