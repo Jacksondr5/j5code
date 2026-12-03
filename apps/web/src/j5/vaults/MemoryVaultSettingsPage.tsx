@@ -48,6 +48,7 @@ import { ToggleGroup } from "../../components/ui/toggle-group";
 import { toastManager } from "../../components/ui/toast";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
+import { isElectron } from "../../env";
 import { m } from "../../i18n/messages";
 import { useServerConfigs } from "../../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
@@ -145,7 +146,9 @@ function OwnerMemoryVaultSettings() {
           environmentId={activeEnv.environmentId}
           environmentLabel={activeEnv.label}
           isLocalEnvironment={
-            activeEnv.environmentId === primaryEnvironmentId && !activeEnv.relayManaged
+            isElectron &&
+            activeEnv.environmentId === primaryEnvironmentId &&
+            !activeEnv.relayManaged
           }
         />
       )}

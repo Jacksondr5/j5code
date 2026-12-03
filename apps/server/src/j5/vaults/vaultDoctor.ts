@@ -271,8 +271,9 @@ export const validateVaultDirectory = Effect.fn("j5.vaults.validateVaultDirector
         break;
       }
       const bytes = yield* Effect.result(input.fileSystem.readFile(file.realPath));
-      if (Result.isFailure(bytes) || looksBinary(bytes.success)) continue;
+      if (Result.isFailure(bytes)) continue;
       totalReadBytes += bytes.success.byteLength;
+      if (looksBinary(bytes.success)) continue;
       const text = new TextDecoder().decode(bytes.success);
 
       const fm = parseVaultFrontmatter(text);
@@ -324,10 +325,9 @@ export const validateVaultDirectory = Effect.fn("j5.vaults.validateVaultDirector
         if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("#")) continue;
         const clean = decodeUriComponentSafe(raw.split("#")[0]!);
         if (!clean) continue;
-        const candidateRel =
-          fileDirRel === "."
-            ? clean
-            : input.path.normalize(`${fileDirRel}/${clean}`).replaceAll("\\", "/");
+        const candidateRel = input.path
+          .normalize(fileDirRel === "." ? clean : `${fileDirRel}/${clean}`)
+          .replaceAll("\\", "/");
         const checkedLink = yield* Effect.result(
           assertSafeVaultPath({
             path: input.path,

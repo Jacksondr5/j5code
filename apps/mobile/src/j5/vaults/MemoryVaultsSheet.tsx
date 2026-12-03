@@ -123,6 +123,7 @@ export function useThreadMemoryVaultControl(input: {
         isOwner={isOwner}
         followsParentSession={query.data?.followsParentSession ?? false}
         entries={entries}
+        isPending={query.isPending && query.data === null}
         queryError={query.error}
         onClose={() => setOpen(false)}
       />
@@ -138,6 +139,7 @@ function MemoryVaultsSheet(props: {
   readonly isOwner: boolean;
   readonly followsParentSession: boolean;
   readonly entries: ReadonlyArray<MemoryVaultEffectiveEntry>;
+  readonly isPending: boolean;
   readonly queryError: string | null;
   readonly onClose: () => void;
 }) {
@@ -260,7 +262,11 @@ function MemoryVaultsSheet(props: {
           </Text>
         ) : null}
 
-        {props.entries.length === 0 && props.queryError === null ? (
+        {props.isPending && props.queryError === null ? (
+          <Text className="text-sm text-foreground-muted">
+            <T>Loading Memory Vaults...</T>
+          </Text>
+        ) : props.entries.length === 0 && props.queryError === null ? (
           <Text className="text-sm text-foreground-muted">
             {props.isOwner ? (
               <T>

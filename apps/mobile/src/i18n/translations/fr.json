@@ -5979,6 +5979,7 @@
   "6801e54f0e41a8e1": "État du vault indisponible",
   "2ced8561fcc6f14b": "Affichage des valeurs héritées. Les remplacements de fil sont débloqués après le premier message.",
   "a70bc7e14237d915": "Suit l'accès aux vaults de la session parente.",
+  "349bdf1bd98365fc": "Chargement des Memory Vaults...",
   "2b99470481ff23eb": "Aucun Memory Vault enregistré sur ce serveur. Créez ou importez un vault dans les paramètres sur ordinateur ou le web.",
   "b0c0db9db75bec8b": "Aucun Memory Vault n'est actif sur ce fil.",
   "3b327e217c3d9d12": "Introuvable sur le disque",

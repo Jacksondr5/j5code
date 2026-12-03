@@ -14885,6 +14885,16 @@
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "New",
   "6801e54f0e41a8e1": "Vault status unavailable",
+  "6fb465a8f7f53f23": [
+    "Last synced",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "; reconnect to verify live access."
+  ],
   "bd243f2482719216": "Showing last known state; reconnect to verify live access.",
   "2ced8561fcc6f14b": "Showing inherited defaults. Thread overrides unlock after the first message.",
   "a70bc7e14237d915": "Follows parent session's vault access.",

@@ -5985,6 +5985,7 @@
   "6801e54f0e41a8e1": "Vault-Status nicht verfügbar",
   "2ced8561fcc6f14b": "Geerbte Standardwerte werden angezeigt. Thread-Überschreibungen werden nach der ersten Nachricht freigeschaltet.",
   "a70bc7e14237d915": "Übernimmt den Vault-Zugriff der übergeordneten Sitzung.",
+  "349bdf1bd98365fc": "Memory Vaults werden geladen...",
   "2b99470481ff23eb": "Auf diesem Server sind noch keine Memory Vaults registriert. Erstelle oder importiere einen Vault in den Einstellungen auf Desktop oder Web.",
   "b0c0db9db75bec8b": "In diesem Thread sind keine Memory Vaults aktiv.",
   "3b327e217c3d9d12": "Auf Datenträger nicht gefunden",

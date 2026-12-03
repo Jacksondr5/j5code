@@ -14871,6 +14871,16 @@
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "Neu",
   "6801e54f0e41a8e1": "Vault-Status nicht verfügbar",
+  "6fb465a8f7f53f23": [
+    "Zuletzt synchronisiert",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "; verbinde dich erneut, um den Live-Zugriff zu prüfen."
+  ],
   "bd243f2482719216": "Zuletzt bekannter Stand wird angezeigt; verbinde dich erneut, um den Live-Zugriff zu prüfen.",
   "2ced8561fcc6f14b": "Geerbte Standardwerte werden angezeigt. Thread-Überschreibungen werden nach der ersten Nachricht freigeschaltet.",
   "a70bc7e14237d915": "Übernimmt den Vault-Zugriff der übergeordneten Sitzung.",

@@ -3,8 +3,8 @@ import {
   MEMORY_VAULT_MAX_NOTE_BYTES,
   MEMORY_VAULT_MCP_MAX_BYTES,
   MemoryVaultMcpSearchHit,
+  MemoryVaultMcpSearchResult,
   type MemoryVaultMcpFailure,
-  type MemoryVaultMcpSearchResult,
   type MemoryVaultPreset,
   type MemoryVaultSearchMode,
 } from "@t3tools/contracts/j5";
@@ -69,6 +69,7 @@ export interface SearchableVaultTarget {
 }
 
 const encodeSearchHitJson = Schema.encodeSync(Schema.fromJsonString(MemoryVaultMcpSearchHit));
+const encodeSearchResultJson = Schema.encodeSync(Schema.fromJsonString(MemoryVaultMcpSearchResult));
 
 export const searchVaults = Effect.fn("j5.vaults.searchVaults")(function* (input: {
   readonly fileSystem: FileSystem.FileSystem;
@@ -151,8 +152,9 @@ export const searchVaults = Effect.fn("j5.vaults.searchVaults")(function* (input
           break;
         }
         const bytes = yield* Effect.result(input.fileSystem.readFile(file.realPath));
-        if (Result.isFailure(bytes) || looksBinary(bytes.success)) continue;
+        if (Result.isFailure(bytes)) continue;
         totalReadBytes += bytes.success.byteLength;
+        if (looksBinary(bytes.success)) continue;
         const text = new TextDecoder().decode(bytes.success);
         meta = {
           mtimeMs: file.mtimeMs,
@@ -241,21 +243,37 @@ export const searchVaults = Effect.fn("j5.vaults.searchVaults")(function* (input
   hits.sort((a, b) => b.score - a.score || a.relativePath.localeCompare(b.relativePath));
   const limit = Math.max(1, Math.min(input.limit ?? 15, 50));
 
+  const encoder = new TextEncoder();
+  const baseEnvelopeBytes = encoder.encode(
+    encodeSearchResultJson({
+      query: rawQuery,
+      mode: input.mode,
+      searchedAt: input.nowIso,
+      hits: [],
+      truncated: true,
+      warnings,
+    }),
+  ).byteLength;
+
   const bounded: Array<MemoryVaultMcpSearchHit> = [];
-  let runningBytes = 0;
+  let runningBytes = baseEnvelopeBytes;
   for (const rawHit of hits) {
     if (bounded.length >= limit) {
       truncated = true;
       break;
     }
     let hit = rawHit;
-    let size = new TextEncoder().encode(encodeSearchHitJson(hit)).byteLength;
+    const commaBytes = bounded.length > 0 ? 1 : 0;
+    let size = encoder.encode(encodeSearchHitJson(hit)).byteLength + commaBytes;
     if (runningBytes + size > MEMORY_VAULT_MCP_MAX_BYTES) {
       if (bounded.length === 0) {
-        // Bound even the first hit strictly within MEMORY_VAULT_MCP_MAX_BYTES.
-        hit = { ...rawHit, snippet: rawHit.snippet.slice(0, 120) };
-        size = new TextEncoder().encode(encodeSearchHitJson(hit)).byteLength;
-        if (size <= MEMORY_VAULT_MCP_MAX_BYTES) {
+        const available = MEMORY_VAULT_MCP_MAX_BYTES - runningBytes;
+        hit = {
+          ...rawHit,
+          snippet: rawHit.snippet.slice(0, Math.max(0, Math.min(120, available))),
+        };
+        size = encoder.encode(encodeSearchHitJson(hit)).byteLength;
+        if (runningBytes + size <= MEMORY_VAULT_MCP_MAX_BYTES) {
           bounded.push(hit);
           runningBytes += size;
         }

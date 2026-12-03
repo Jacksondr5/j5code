@@ -5985,6 +5985,7 @@
   "6801e54f0e41a8e1": "Vault-status inte tillgänglig",
   "2ced8561fcc6f14b": "Visar ärvda standardvärden. Trådåsidosättningar låses upp efter första meddelandet.",
   "a70bc7e14237d915": "Följer den överordnade sessionens vault-åtkomst.",
+  "349bdf1bd98365fc": "Läser in Memory Vaults...",
   "2b99470481ff23eb": "Inga Memory Vaults är registrerade på denna server ännu. Skapa eller importera ett vault i Inställningar på datorn eller webben.",
   "b0c0db9db75bec8b": "Inga Memory Vaults är aktiva i denna tråd.",
   "3b327e217c3d9d12": "Saknas på disk",

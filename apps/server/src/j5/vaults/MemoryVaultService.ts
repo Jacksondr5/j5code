@@ -508,13 +508,16 @@ const make = Effect.gen(function* () {
   const nowIso = (): Effect.Effect<string> =>
     Clock.currentTimeMillis.pipe(Effect.map((ms) => DateTime.formatIso(DateTime.makeUnsafe(ms))));
 
+  // Disable repository-configured fsmonitor and hooks before inspecting attached vault folders.
+  const SAFE_GIT_FLAGS = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] as const;
+
   const runGitLines: VaultGitLinesRunner = (cwd, args) => {
     if (Option.isNone(gitDriver)) return Effect.succeed(null);
     return gitDriver.value
       .execute({
         operation: "j5-vault-git",
         cwd,
-        args,
+        args: [...SAFE_GIT_FLAGS, ...args],
         allowNonZeroExit: true,
         timeoutMs: 5_000,
       })
@@ -537,7 +540,7 @@ const make = Effect.gen(function* () {
       .execute({
         operation: "j5-vault-git-status",
         cwd,
-        args: ["status", "--porcelain=v1", "-b"],
+        args: [...SAFE_GIT_FLAGS, "status", "--porcelain=v1", "-b"],
         allowNonZeroExit: true,
         timeoutMs: 5_000,
       })
@@ -1409,13 +1412,6 @@ const make = Effect.gen(function* () {
   const setSetupState: MemoryVaultService["Service"]["setSetupState"] = Effect.fn(
     "j5.vaults.setSetupState",
   )(function* (input, actorPersonId) {
-    const rows = yield* sql<VaultRow>`
-      SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
-    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not read vault.", cause)));
-    const existing = rows[0];
-    if (existing === undefined) {
-      return yield* serviceError("not_found", `Memory Vault '${input.vaultId}' was not found.`);
-    }
     const nextSetupThreadId = input.action === "assign" ? (input.setupThreadId ?? null) : null;
     if (input.action === "assign" && nextSetupThreadId === null) {
       return yield* serviceError(
@@ -1424,46 +1420,64 @@ const make = Effect.gen(function* () {
       );
     }
     const now = yield* nowIso();
-    yield* sql
-      .withTransaction(
-        Effect.gen(function* () {
-          yield* sql`
-            UPDATE j5_memory_vault
-            SET setup_thread_id = ${nextSetupThreadId}, updated_at = ${now}
-            WHERE vault_id = ${input.vaultId}
-          `;
-          // Remove any superseded or finished temporary setup-thread grant in the same transaction.
-          if (existing.setup_thread_id !== null && existing.setup_thread_id !== nextSetupThreadId) {
+    const updatedRow = yield* registryWriteLock.withPermits(1)(
+      sql
+        .withTransaction(
+          Effect.gen(function* () {
+            // Read the current setup_thread_id inside the transaction so concurrent calls cannot orphan grants.
+            const rows = yield* sql<VaultRow>`
+              SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
+            `;
+            const existing = rows[0];
+            if (existing === undefined) {
+              return null;
+            }
             yield* sql`
-              DELETE FROM j5_memory_vault_binding
+              UPDATE j5_memory_vault
+              SET setup_thread_id = ${nextSetupThreadId}, updated_at = ${now}
               WHERE vault_id = ${input.vaultId}
-                AND scope_kind = 'thread'
-                AND scope_id = ${existing.setup_thread_id}
             `;
-          }
-          if (nextSetupThreadId !== null) {
-            yield* sql`
-              INSERT INTO j5_memory_vault_binding (
-                vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
-              ) VALUES (
-                ${input.vaultId}, 'thread', ${nextSetupThreadId}, 'read_write', ${actorPersonId}, ${now}
-              )
-              ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
-                access_mode = excluded.access_mode,
-                updated_by_person_id = excluded.updated_by_person_id,
-                updated_at = excluded.updated_at
+            if (
+              existing.setup_thread_id !== null &&
+              existing.setup_thread_id !== nextSetupThreadId
+            ) {
+              yield* sql`
+                DELETE FROM j5_memory_vault_binding
+                WHERE vault_id = ${input.vaultId}
+                  AND scope_kind = 'thread'
+                  AND scope_id = ${existing.setup_thread_id}
+              `;
+            }
+            if (nextSetupThreadId !== null) {
+              yield* sql`
+                INSERT INTO j5_memory_vault_binding (
+                  vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
+                ) VALUES (
+                  ${input.vaultId}, 'thread', ${nextSetupThreadId}, 'read_write', ${actorPersonId}, ${now}
+                )
+                ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
+                  access_mode = excluded.access_mode,
+                  updated_by_person_id = excluded.updated_by_person_id,
+                  updated_at = excluded.updated_at
+              `;
+            }
+            const reloaded = yield* sql<VaultRow>`
+              SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
             `;
-          }
-        }),
-      )
-      .pipe(
-        Effect.mapError((cause) => serviceError("storage", "Could not update setup state.", cause)),
-      );
+            return reloaded[0] ?? null;
+          }),
+        )
+        .pipe(
+          Effect.mapError((cause) =>
+            serviceError("storage", "Could not update setup state.", cause),
+          ),
+        ),
+    );
+    if (updatedRow === null) {
+      return yield* serviceError("not_found", `Memory Vault '${input.vaultId}' was not found.`);
+    }
     yield* bumpRevision;
-    const updatedRows = yield* sql<VaultRow>`
-      SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
-    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not reload vault.", cause)));
-    return yield* hydrateVaultRecord(updatedRows[0]!);
+    return yield* hydrateVaultRecord(updatedRow);
   });
 
   const resolveActiveForMcp = (threadId: ThreadId) =>

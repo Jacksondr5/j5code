@@ -388,7 +388,21 @@ export function MemoryVaultHeaderControl(props: {
                 </p>
                 {entries.length > 0 ? (
                   <p className="text-2xs text-muted-foreground">
-                    <T>Showing last known state; reconnect to verify live access.</T>
+                    {threadQuery.dataUpdatedAt > 0 ? (
+                      <T>
+                        Last synced{" "}
+                        <Var>
+                          {formatRelativeTimeLabel(
+                            new Date(threadQuery.dataUpdatedAt).toISOString(),
+                            undefined,
+                            messages,
+                          )}
+                        </Var>
+                        ; reconnect to verify live access.
+                      </T>
+                    ) : (
+                      <T>Showing last known state; reconnect to verify live access.</T>
+                    )}
                   </p>
                 ) : null}
               </div>

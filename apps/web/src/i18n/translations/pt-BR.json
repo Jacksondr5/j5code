@@ -14870,6 +14870,16 @@
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "Novo",
   "6801e54f0e41a8e1": "Status do vault indisponível",
+  "6fb465a8f7f53f23": [
+    "Última sincronização",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "; reconecte-se para verificar o acesso ao vivo."
+  ],
   "bd243f2482719216": "Exibindo o último estado conhecido; reconecte-se para verificar o acesso ao vivo.",
   "2ced8561fcc6f14b": "Exibindo padrões herdados. Substituições por tópico são liberadas após a primeira mensagem.",
   "a70bc7e14237d915": "Segue o acesso aos vaults da sessão pai.",

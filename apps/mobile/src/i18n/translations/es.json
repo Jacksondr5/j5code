@@ -5979,6 +5979,7 @@
   "6801e54f0e41a8e1": "Estado del vault no disponible",
   "2ced8561fcc6f14b": "Mostrando valores heredados. Las excepciones por hilo se desbloquean tras el primer mensaje.",
   "a70bc7e14237d915": "Sigue el acceso a vaults de la sesión principal.",
+  "349bdf1bd98365fc": "Cargando Memory Vaults...",
   "2b99470481ff23eb": "Todavía no hay Memory Vaults registrados en este servidor. Crea o importa uno en Configuración desde escritorio o web.",
   "b0c0db9db75bec8b": "No hay Memory Vaults activos en este hilo.",
   "3b327e217c3d9d12": "No encontrado en disco",

@@ -167,6 +167,11 @@ describe("vaultSearch & vaultDoctor", () => {
             NodePath.join(root, "03_Resources", "Decisions", "Retry Policy.md"),
             instantiate("06_Metadata/Templates/Decision Template.md", "Retry Policy"),
           );
+          // Root-level note linking via `./AGENTS.md` MUST validate cleanly!
+          NodeFS.writeFileSync(
+            NodePath.join(root, "README.md"),
+            "# Eng\n\nSee [agents](./AGENTS.md).\n",
+          );
 
           const cleanReport = yield* validateVaultDirectory({
             fileSystem,

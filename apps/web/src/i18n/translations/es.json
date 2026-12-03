@@ -14866,6 +14866,16 @@
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "Nuevo",
   "6801e54f0e41a8e1": "Estado del vault no disponible",
+  "6fb465a8f7f53f23": [
+    "Última sincronización",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "; vuelve a conectar para verificar el acceso en vivo."
+  ],
   "bd243f2482719216": "Mostrando el último estado conocido; vuelve a conectar para verificar el acceso en vivo.",
   "2ced8561fcc6f14b": "Mostrando valores heredados. Las excepciones por hilo se desbloquean tras el primer mensaje.",
   "a70bc7e14237d915": "Sigue el acceso a vaults de la sesión principal.",

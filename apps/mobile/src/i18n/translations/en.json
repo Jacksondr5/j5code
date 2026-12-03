@@ -5986,6 +5986,7 @@
   "6801e54f0e41a8e1": "Vault status unavailable",
   "2ced8561fcc6f14b": "Showing inherited defaults. Thread overrides unlock after the first message.",
   "a70bc7e14237d915": "Follows parent session's vault access.",
+  "349bdf1bd98365fc": "Loading Memory Vaults...",
   "2b99470481ff23eb": "No Memory Vaults registered on this server yet. Create or import a vault in Settings on desktop or web.",
   "b0c0db9db75bec8b": "No Memory Vaults are active on this thread.",
   "3b327e217c3d9d12": "Missing on disk",
