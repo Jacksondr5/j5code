@@ -375,14 +375,17 @@ export function WaitingSection({
         return (
           <div key={request.accountId} className={`${ITEM_ROW_CLASSNAME} flex items-start gap-2.5`}>
             <PersonAvatar name={name} size="md" />
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <div className="min-w-0">
+            {/* The name shares a line with the decision where there's room, and wraps above it. */}
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
+              <div className="min-w-0 max-w-full sm:max-w-72">
                 <h3 className="truncate text-sm font-medium text-foreground">
                   {name ?? gt("An account with no name", { $context: "a waiting account" })}
                 </h3>
                 <RequestSummary request={request} nowMs={nowMs} />
               </div>
-              <RequestDecision environmentId={environmentId} server={server} request={request} />
+              <div className="min-w-0 flex-1 basis-80">
+                <RequestDecision environmentId={environmentId} server={server} request={request} />
+              </div>
             </div>
           </div>
         );
