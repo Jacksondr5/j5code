@@ -62,7 +62,11 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const upstreamDir = NodePath.join(import.meta.dirname, "../mcp-tool-use");
-const decodeCase = Schema.decodeUnknownSync(Schema.fromJsonString(McpToolUseCase));
+const decodeCase = Schema.decodeUnknownSync(McpToolUseCase);
+
+const decodeDraftCheck = Schema.decodeUnknownSync(
+  Schema.Struct({ draftPattern: Schema.optional(Schema.NonEmptyString) }),
+);
 
 const readCases = (dir: string) =>
   NodeFS.readdirSync(dir)
@@ -71,7 +75,10 @@ const readCases = (dir: string) =>
       NodeFS.readFileSync(NodePath.join(dir, name), "utf8")
         .split("\n")
         .filter((line) => line.trim())
-        .map((line) => withJ5Turns(decodeCase(line), JSON.parse(line))),
+        .map((line) => {
+          const raw: unknown = JSON.parse(line);
+          return { ...withJ5Turns(decodeCase(raw), raw), ...decodeDraftCheck(raw) };
+        }),
     );
 
 /**

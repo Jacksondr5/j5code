@@ -24,9 +24,9 @@ import {
   pastedText,
   worldFilePaths,
   type McpToolUseCase,
-  type SampleRun,
   withDevices,
 } from "../mcp-tool-use/run.ts";
+import { gradePlaybookDraft, type PlaybookTrace } from "./playbook-grading.ts";
 import { runClaude } from "./claude.ts";
 import { runCodex } from "./codex.ts";
 import { emptyUsage, shellUsage, type Usage } from "./usage.ts";
@@ -167,7 +167,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
   NodeFS.writeFileSync(resultsFile, "");
 
   let nextSample = 0;
-  const runOne = async (testCase: McpToolUseCase): Promise<Row> => {
+  const runOne = async (testCase: (typeof cases)[number]): Promise<Row> => {
     const key = `s${nextSample++}`;
     const sample = sampleFor(testCase, model, catalog);
     makeCheckout(testCase);
@@ -191,7 +191,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
       effort: values.effort,
       signal: AbortSignal.timeout(Number(values["timeout-minutes"]) * 60_000),
     };
-    let run: (SampleRun & { readonly usage: Usage }) | undefined;
+    let run: (PlaybookTrace & { readonly usage: Usage }) | undefined;
     let error: string | undefined;
     const startedAt = Date.now();
     // Upstream's fake device hosts live for the sample, in this scope.
@@ -215,6 +215,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
     const checks = run
       ? gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase))
       : [];
+    if (run && testCase.draftPattern) checks.push(gradePlaybookDraft(testCase.draftPattern, run));
     const pass = run !== undefined && checks.every((check) => check.pass);
     const row: Row = {
       id: testCase.id,

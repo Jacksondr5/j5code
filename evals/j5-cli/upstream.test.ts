@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
+import { gradePlaybookDraft } from "./playbook-grading.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 import { loadCases, sampleFor, splitConversation, t3McpTools } from "./upstream.ts";
 
@@ -59,4 +60,26 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   );
   const setup = { ...testCase.setup, context: "{{j5:firstTurn}}" };
   assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
+});
+
+it("rejects a brief drafted before selection or in the Inbox question", () => {
+  const pattern = one("j5-playbook-clear-fit").draftPattern!;
+  const ask = {
+    step: 0,
+    tool: "j5_send_message",
+    input: { message: "Which playbook should I use for the Pear Lantern harvest?" },
+  };
+  const start = { step: 0, tool: "j5_playbook_start", failed: false, input: {} };
+  const text = "Pear Lantern pears are ready, with crisp flesh and a honeyed finish.";
+  const run = { text, stopReason: "end_turn", calls: [start] };
+  assert.isFalse(gradePlaybookDraft(pattern, { ...run, playbookStartOffset: text.length }).pass);
+  assert.isTrue(gradePlaybookDraft(pattern, { ...run, playbookStartOffset: 0 }).pass);
+  assert.isFalse(gradePlaybookDraft(pattern, { ...run, calls: [ask] }).pass);
+  assert.isFalse(
+    gradePlaybookDraft(pattern, { ...run, text: "", calls: [{ ...ask, input: { message: text } }] })
+      .pass,
+  );
+  assert.isTrue(
+    gradePlaybookDraft(pattern, { ...run, text: "Waiting for your choice.", calls: [ask] }).pass,
+  );
 });

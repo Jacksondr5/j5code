@@ -203,6 +203,9 @@ export const PlaybookStepResponse = Schema.Struct({
   ...PlaybookProgress.fields,
   checkpoint: Schema.optionalKey(Schema.NullOr(PlaybookCheckpoint)),
   personaRequestId: Schema.optionalKey(Text),
+  personaRequestStatus: Schema.optionalKey(
+    Schema.Literals(["pending", "approved", "declined", "closed"]),
+  ),
   requiredPersonas: Schema.optionalKey(PlaybookRequiredPersonas),
   currentStep: Schema.NullOr(PlaybookStep),
   replayed: Schema.Boolean,

@@ -630,18 +630,6 @@
   "a5ff2020db6e5850": "Novo worktree a partir de {ref}",
   "4da3f53a1967b072": "Novo worktree a partir de {ref} @ {commit}",
   "e1c52a6fe6461df0": "Worktree existente no branch {branch}",
-  "35ed727d0ec7689e": "quer {wanted}. {seat} é uma posição personalizada ({wanted} está ausente)",
-  "398b0ac1ace52ebe": "quer {wanted}. {seat} é uma posição personalizada ({wanted} está desativada)",
-  "d800b3a327e6b55e": "quer {wanted}. {seat} é uma posição personalizada",
-  "82afb47ef1382ebb": "quer {wanted}. {seat} é {persona} ({wanted} está ausente)",
-  "47cf5d20ea5ff483": "quer {wanted}. {seat} é {persona} ({wanted} está desativada)",
-  "03806082989d7f3f": "quer {wanted}. {seat} é {persona}",
-  "56d71cb1e37d9184": "{step} quer {wanted}. {seat} é uma posição personalizada ({wanted} está ausente)",
-  "3aeabfe804c18365": "{step} quer {wanted}. {seat} é uma posição personalizada ({wanted} está desativada)",
-  "7b0f386ddbc84cb8": "{step} quer {wanted}. {seat} é uma posição personalizada",
-  "a3c3aa62bba09de9": "{step} quer {wanted}. {seat} é {persona} ({wanted} está ausente)",
-  "912ab836278c9c03": "{step} quer {wanted}. {seat} é {persona} ({wanted} está desativada)",
-  "e6edf2e400fea47c": "{step} quer {wanted}. {seat} é {persona}",
   "9cfb45b2a70f867f": "Esta proposta de Equipe não está mais aberta.",
   "53350d839daedb3b": "Esta proposta de Equipe foi aprovada.",
   "9ae7ae2807ec33b9": "Esta proposta de Equipe foi recusada.",
@@ -813,20 +801,24 @@
   "7f8f4f413ba932db": "O Autor de Roteiros precisa de um provedor Codex autenticado com um modelo disponível. Configure um em Configurações → Provedores neste ambiente.",
   "373658aa88c8e162": "O Autor de Roteiros está indisponível. Ative-o ou restaure-o e verifique a rota de modelos dele em Configurações → Configuração de agentes neste ambiente.",
   "5c54a751c71f01e1": "O Autor de Roteiros precisa de permissão de escrita no workspace para salvar YAML. Atualize-a em Configurações → Configuração de agentes neste ambiente.",
-  "c0fe4bb4c69a127c": "Precisa de atenção",
   "33929f7abfa5489b": "Em andamento",
   "9e97b52f5dcc88b3": "Concluído",
   "a49fa4e8302f84f2": "Cancelado",
-  "67746382825549ce": "Etapa indisponível",
+  "2ce72d87fcb1eb0b": "Última etapa: {stepId}",
   "3334862198a166db": "Etapa {position} de {total}",
+  "4dccb48528cb04d2": "Bloqueado",
+  "fe127bcbd3a2197d": "Sob responsabilidade de {name}",
+  "8f88acd64fd45b30": "A conversa responsável foi arquivada.",
+  "b1bc6fa48bae6dbc": "A conversa responsável foi excluída.",
+  "3e4df441586e29bb": "Cancelado pelo proprietário do roteiro.",
+  "7eeadb42171bffcd": "Revisões: {count} · Última alteração solicitada",
+  "e0f41ea515ed1923": "Revisões: {count} · Última alteração aprovada",
   "781d40af2e82c695": "Atual",
   "4e1450e440147106": "Última posição",
   "d95177275701a0fa": "Disponível",
   "ab0000f5cbcf59ff": "Anterior",
   "205baed4f6855140": "Posterior",
-  "bea4db310d80e1ef": "Concluído",
-  "b271afe82b91a766": "Em execução",
-  "dd36e38d2285d6e7": "Pendente",
+  "7e23f39747816631": "Aprovação necessária",
   "76ae724a6372bef5": "Alguém",
   "e1a4a430288c06a8": "Você",
   "21ed6ab21f6537ba": "Leitor",
@@ -12471,6 +12463,7 @@
   "79655cadb6e3718f": "Para ciência",
   "5d76881531d99123": "Mostrar pergunta completa",
   "cbcfe1460b846f5d": "Responder a {intent}",
+  "badade0397e9bf83": "Motivo da recusa (opcional)",
   "47a4e57dcd1633d2": "Digite a resposta exatamente como ela deve ser entregue",
   "f375d950b3125069": "Entregando…",
   "2e026bb449e89fa9": "Responder",
@@ -12565,6 +12558,8 @@
   "9b2f91590783d3f6": "Aguardando uma resposta para continuar.",
   "942bb33378327a58": "Fez uma pergunta enquanto continuava o trabalho.",
   "65bab5ab25f00109": "Perguntas de agentes",
+  "bb5857f07ea71858": "Um proprietário do ambiente pode responder a esta solicitação.",
+  "f1e5c1be1ac92361": "Aprovar",
   "c669216988282596": "outro agente",
   "3d29c4d7718e0f75": "{label} (agente externo)",
   "2f6303007079187c": "um agente externo",
@@ -12812,50 +12807,6 @@
   "8cd3eb1720955569": "Abrir Capitão",
   "cc142cc12182f213": "Ver menos",
   "161ed59dee345d82": "Ver mais",
-  "ad399158aaa12f1e": [
-    "Segue o Roteiro:",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "16daacc09008d08a": [
-    "Etapas: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8b6293d6f059f503": [
-    "Remover ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " deixa ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " sem responsável."
-  ],
-  "74de27726d66536a": [
-    "Etapas sem responsável, executadas pelo Capitão: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "d63208f5ff32eeb3": "Atualizar configuração de execução",
   "2204aec5bd4be989": "Adicionar membro",
   "4ded69266072369e": "Trabalhando…",
@@ -13157,14 +13108,6 @@
   "2991288d19463f04": "Pedidos abertos",
   "2ab075f5376c8fee": "Última atividade",
   "a07086b9f33a189f": "A escalação continua disponível para leitura em Equipes encerradas.",
-  "82fd288d3a4b8e3c": [
-    "Roteiro: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "f2cb06b6e938c1d8": "Parar Equipe",
   "ef480b12734b6753": "Arquivar Equipe",
   "5f4486b86f904d50": [
@@ -13265,12 +13208,10 @@
       "v": "v"
     }
   ],
-  "adb1feda3af407a6": "Posição",
-  "9c2b004e063096a7": "Capitão",
-  "2bd5b02093231fd6": "transferindo",
+  "983e9475597cfdb0": "Aguardando a persona necessária",
+  "e97e409bef7c68db": "Proprietário",
   "8a08109c1c89ac16": "transferindo para {seat}",
   "00afccd1b63dffb0": "Etapa {position} de {total}: {stepTitle} · {owner}",
-  "0ca2c269c6f6bfe4": "Etapa {stepId} · precisa de atenção",
   "fe92dbe81ea8dd5d": "Abrir Frota",
   "b9b8ef515a1f29d7": "A cobertura de problemas está incompleta: alguns ambientes estão indisponíveis ou não informam dados da Frota.",
   "95316016b0d404b0": "{count, plural, one {{count} agente sem medição.} other {{count} agentes sem medição.}}",
@@ -13864,6 +13805,7 @@
   "886d7b30cdfc3613": "De {project}",
   "06e4f62041ef08b6": "Do projeto",
   "61da43cd5c2e8467": "Tem precedência sobre a cópia da biblioteca",
+  "3bed91bb765d8540": "Tem prioridade sobre a pasta da equipe",
   "222adeae9ca42e22": "Mais ações para {title}",
   "2c72e8a8413647b1": "Renomeação indisponível: edite a pasta de origem",
   "76d01e66a6b9580e": "Renomear",
@@ -13976,10 +13918,9 @@
   "469ada245b7d671f": "Execução anterior",
   "12273dfc9a42ac2b": "Progresso desatualizado",
   "77e33f7cc7826707": "Histórico",
-  "b837df1bda3d2295": "{total, plural, one {{completed} de {total} estágio concluído} other {{completed} de {total} estágios concluídos}}",
-  "12fc7b9436dcf3be": "Estágio",
   "7089bfbdeea9b5a4": "Estágios do Roteiro",
   "0d9201dfe3b379ae": "Execução do Roteiro",
+  "363f06ffc3243b66": "Enviado para aprovação: {summary}",
   "7fc0204d09136cfd": "Lista de estágios do Roteiro",
   "3e68fa73a03842e8": "Desatualizado",
   "352957ce4a7d1ca4": "Não foi possível atualizar o progresso. Mostrando o último estado recebido.",
@@ -14916,6 +14857,7 @@
   "7f27f2cac362e400": "Não detectado",
   "08328e1a88ebb641": "Falha na atualização",
   "482b2a698c0987a4": "Não verificado",
+  "9c2b004e063096a7": "Capitão",
   "14d59df12a272e5b": "Agente pai",
   "07d3e12faea426d5": "Posição da Equipe",
   "36df4a7f7bc398ac": "Agente de mesmo nível",
