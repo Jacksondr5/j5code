@@ -421,7 +421,7 @@ The thread that starts a run owns its step pointer and is the only thread allowe
 
 Each landing records its holder and sends that step's saved prompt to the holder's thread as a `<j5_playbook_step>` notice. The `delivery` state is `captain` for an owner-held step, `delivered` once the holder receives the notice, or `pending` while delivery is unresolved. A pending delivery does not mean the step was executed. `j5_playbook_current` reports the saved holder and delivery state without resending. Each landing has stable dispatch IDs, so a retry cannot duplicate the notice or silently change its target.
 
-A revision that replaces the current step accepts the same optional assignee and records its new holder atomically; without one it returns the step to the owner. A revision retaining the current step keeps its holder and refuses an assignee.
+A revision that replaces the current step accepts the same optional assignee and records its new holder atomically; without one it returns the step to the owner. A revision retaining the current step keeps its holder. When its required persona changes, the owner can name a matching assignee in the same revision.
 
 While a hand-off is pending, `j5_playbook_next`, `j5_playbook_back`, `j5_playbook_revise`, and `j5_playbook_complete` refuse with `delivery_pending`. `j5_playbook_assign(runId, expectedStepId, client_request_id, assignee?)` can reassign the current step or take it back, even if its previous delivery is stuck because a holder was archived. It atomically supersedes the old pending landing; a retry of the old request cannot revive it. `j5_playbook_cancel` remains available. The platform never advances the pointer on its own.
 
@@ -567,3 +567,4 @@ Fleet shows the active run on its owner agent, including current step, recorded 
 - 2026-11-24 — Playbook movement accepts an assignee, and `j5_playbook_assign` changes the current holder without advancing ([#788](https://github.com/Jacksondr5/j5code/issues/788)).
 - 2026-11-30 — Playbook moves use the copy saved at start, and cancel remains available for an unreadable copy ([#795](https://github.com/Jacksondr5/j5code/issues/795)).
 - 2026-11-30 — Cancelling a playbook or receiving its owner’s archive or deletion stops the current non-owner holder once. Recovery records that the holder was not stopped ([#789](https://github.com/Jacksondr5/j5code/issues/789)).
+- 2026-11-30 — A named step persona is required. A grouped Inbox request covers persona picks for the run. The Blocked flag clears when the owner’s other open requests close, even if the step still needs a holder ([#792](https://github.com/Jacksondr5/j5code/issues/792)).
