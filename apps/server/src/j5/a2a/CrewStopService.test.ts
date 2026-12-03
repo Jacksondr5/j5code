@@ -421,13 +421,16 @@ it.effect("stops a seat on another machine there, and owes the stop while it doe
           },
         ],
       });
-      const stop = (callerParticipantId: ReturnType<typeof participantIdForThread> | null) =>
+      const stop = (
+        callerParticipantId: ReturnType<typeof participantIdForThread> | null,
+        crewInstanceId = "crew:far",
+      ) =>
         CrewStopService.pipe(
           Effect.flatMap((service) =>
             service.stop({
               callerParticipantId,
               projectId: null,
-              crewInstanceId: "crew:far",
+              crewInstanceId,
               commandIds: (seatName) => ({
                 interruptCommandId: CommandId.make(`stop:${seatName}`),
               }),
@@ -480,13 +483,46 @@ it.effect("stops a seat on another machine there, and owes the stop while it doe
       });
       assert.equal((yield* stop(null)).members[0]?.result, "not_followed");
 
-      // Marked gone, its link ended or changed: not asked again, and still not_followed.
-      yield* crews.markHostGone("crew:far", "sitter", {
-        goneAt: DateTime.formatIso(createdAt),
-        reason: "Link revoked.",
-      });
+      // That answer also ended following here, so it is not asked again.
+      assert.isNotNull((yield* crews.read("crew:far"))!.members[0]?.hostFollow?.goneAt ?? null);
       answer.next = Effect.die("a seat no longer followed is not asked");
       assert.equal((yield* stop(null)).members[0]?.result, "not_followed");
+
+      // A link that refuses (lowered, revoked, its maker suspended) ends following at once, before
+      // the follower notices: not_followed, and nothing owed.
+      const lanternThread = ThreadId.make("thread:lantern");
+      yield* crews.record({
+        id: "crew:lowered",
+        projectId,
+        captainParticipantId: participantIdForThread(captainThread),
+        captainThreadId: captainThread,
+        displayName: "Lowered Crew",
+        brief: "Build on the Mac.",
+        createdAt: DateTime.formatIso(createdAt),
+        members: [
+          {
+            seatName: "lantern",
+            agentId: null,
+            participantId: participantIdForThread(lanternThread),
+            threadId: lanternThread,
+            reason: null,
+            host: {
+              environmentId: EnvironmentId.make("environment:mac"),
+              projectId: ProjectId.make("project:mac-app"),
+            },
+          },
+        ],
+      });
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "The linked environment no longer accepts this link.",
+        }),
+      );
+      assert.equal((yield* stop(null, "crew:lowered")).members[0]?.result, "not_followed");
+      const lantern = (yield* crews.read("crew:lowered"))!.members[0];
+      assert.isUndefined(lantern?.hostOwed?.stop);
+      assert.isNotNull(lantern?.hostFollow?.goneAt ?? null);
     }).pipe(Effect.provide(layer));
   }),
 );

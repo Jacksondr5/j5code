@@ -33,6 +33,7 @@ import {
   CREW_SEAT_WATCH_MAX_MS,
   CrewSeatWatchResult,
   CrewSeatPeerError,
+  seatEnded,
   sendSeatRoster,
 } from "./CrewSeatPeer.ts";
 import { ReadChanges } from "./ReadChanges.ts";
@@ -51,14 +52,6 @@ const CrewSeatFollowRetrySchedule = Context.Reference<Schedule.Schedule<unknown>
       ),
   },
 );
-
-/**
- * Answers following can never change, as upstream's `isFinal`: the link refuses (revoked, expired,
- * lowered, or its maker suspended) or the thread is gone there. The seat is then no longer followed,
- * though it may still run there. Anything else (the machine asleep) is retried.
- */
-const isFinal = (error: CrewSeatPeerError) =>
-  error.code === "capability_denied" || error.code === "thread_not_found";
 
 const encodeShell = Schema.encodeSync(
   Schema.fromJsonString(Schema.toCodecJson(OrchestrationV2ThreadShell)),
@@ -114,29 +107,6 @@ const make = Effect.gen(function* () {
       refused: false,
     });
 
-  /**
-   * An answer that ends the seat: final, and for a missing thread only once the host has shown it,
-   * since a seat never read may still be on its way there (its launch not landed, or its answer lost).
-   */
-  const endsSeat = (member: HostedMember) => (error: CrewSeatPeerError) =>
-    isFinal(error) && (member.hostFollow?.readAt != null || error.code !== "thread_not_found");
-
-  /** A link removed here refuses as any bad request does, so the link itself says it is final. */
-  const linkEnded = (member: HostedMember) => (error: CrewSeatPeerError) =>
-    Effect.gen(function* () {
-      if (error.code !== "invalid_request") return yield* error;
-      const link = yield* links
-        .get(member.host.environmentId)
-        .pipe(Effect.mapError(local("Reading the link")));
-      return yield* Option.isSome(link)
-        ? error
-        : new CrewSeatPeerError({
-            code: "capability_denied",
-            detail: error.detail,
-            refused: error.refused,
-          });
-    });
-
   const markGone = (instance: AgentCrewInstance, member: HostedMember) =>
     Effect.fnUntraced(function* (error: CrewSeatPeerError) {
       yield* crews
@@ -146,6 +116,13 @@ const make = Effect.gen(function* () {
         })
         .pipe(Effect.mapError(local("Marking the seat gone")));
       return "gone" as const;
+    });
+
+  /** An answer that ends the seat marks it gone; any other fails, to be retried. */
+  const goneIfEnded = (instance: AgentCrewInstance, member: HostedMember) =>
+    Effect.fnUntraced(function* (error: CrewSeatPeerError) {
+      if (!(yield* seatEnded(member, error, links))) return yield* error;
+      return yield* markGone(instance, member)(error);
     });
 
   /**
@@ -177,10 +154,7 @@ const make = Effect.gen(function* () {
         : actOnSeatHost({ instance, member: current, action, request, success }).pipe(
             Effect.provideService(ThreadManagementService, threads),
             Effect.asVoid,
-            Effect.catch(linkEnded(current)),
-            Effect.catchIf(endsSeat(current), (error) =>
-              markGone(instance, current)(error).pipe(Effect.asVoid),
-            ),
+            Effect.catch((error) => goneIfEnded(instance, current)(error).pipe(Effect.asVoid)),
           );
     if (owed.stop !== undefined) {
       yield* send(
@@ -243,10 +217,7 @@ const make = Effect.gen(function* () {
       sender: { environmentId: here, threadId: captain.threadId, title: captain.title },
       limits: captain.limits,
       success: Schema.toCodecJson(CrewSeatWatchResult),
-    }).pipe(
-      Effect.catch(linkEnded(member)),
-      Effect.catchIf(endsSeat(member), markGone(instance, member)),
-    );
+    }).pipe(Effect.catch(goneIfEnded(instance, member)));
     if (watched === "gone") return "gone";
     yield* crews
       .recordHostRead(instance.id, member.seatName, {
