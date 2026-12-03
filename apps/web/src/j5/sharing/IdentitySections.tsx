@@ -981,7 +981,9 @@ function JoinRow({
             <p className="text-xs text-muted-foreground">
               {locked === null
                 ? gt("Use the public one, or enter your company's address.")
-                : gt("Your organization only allows this J5 Connect. Sign in there to join.")}
+                : gt(
+                    "Your organization only lets you connect to its J5 Connect. Sign in to it to join.",
+                  )}
             </p>
           </div>
           {locked === null ? (
