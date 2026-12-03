@@ -1,5 +1,6 @@
 import { CommandId, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -14,6 +15,7 @@ import { base64UrlDecodeUtf8, base64UrlEncode } from "../../auth/utils.ts";
 import type { CrewArchiveWorktree } from "@t3tools/contracts/j5";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { PlaybookStore } from "../playbooks/PlaybookStore.ts";
 import {
@@ -34,6 +36,7 @@ import {
   CrewSeatArchiveResult,
   CrewSeatFactsResult,
   CrewSeatPeerError,
+  seatEnded,
 } from "./CrewSeatPeer.ts";
 import { CrewWorktrees, type CrewSeatSession } from "./CrewWorktrees.ts";
 
@@ -352,6 +355,7 @@ export const layer = Layer.effect(
     const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
     const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
     const threads = yield* Effect.serviceOption(ThreadManagementService);
+    const links = Option.getOrUndefined(yield* Effect.serviceOption(PeerLinks.PeerLinks));
 
     /** An act on a seat's host; where this server can't reach linked machines, unanswered. */
     const onHost = <S extends Schema.Decoder<unknown>>(
@@ -398,9 +402,8 @@ export const layer = Layer.effect(
         Effect.result,
       );
       if (Result.isFailure(read)) {
-        // Shown once and no longer there, it has nothing left to archive. Never shown, its launch
-        // may still land there, so its archive is owed, as after any other failure.
-        const ended = read.failure.code === "thread_not_found" && member.hostFollow?.readAt != null;
+        // An answer that ends the seat leaves nothing to archive from here; any other owes it.
+        const ended = yield* seatEnded(member, read.failure, links);
         return {
           alreadyArchived: ended,
           neverCreated: false,
@@ -456,9 +459,12 @@ export const layer = Layer.effect(
         CrewSeatArchiveResult,
       ).pipe(Effect.result);
       if (Result.isSuccess(archived)) return archived.success.result;
-      if (archived.failure.code === "thread_not_found" && member.hostFollow?.readAt != null)
-        return "not_followed" as const;
-      return yield* owe;
+      if (!(yield* seatEnded(member, archived.failure, links))) return yield* owe;
+      yield* crews.markHostGone(instance.id, member.seatName, {
+        goneAt: DateTime.formatIso(yield* DateTime.now),
+        reason: archived.failure.detail,
+      });
+      return "not_followed" as const;
     });
 
     const issueToken = Effect.fn("j5.a2a.archiveCrew.issueToken")(function* (
