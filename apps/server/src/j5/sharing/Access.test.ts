@@ -333,6 +333,20 @@ it.layer(accessLayer)("Access", (it) => {
       assert.isFalse(yield* isLive(removedClient));
       assert.isTrue(yield* isLive(stayingClient));
       assert.isTrue(yield* isLive(unrecordedClient));
+
+      // A linked environment's session outlives its row's own date, as upstream extends it in
+      // place: another approval keeps that row while the session is live, so its approver's
+      // removal still ends it.
+      const sql = yield* SqlClient.SqlClient;
+      const now = DateTime.formatIso(yield* DateTime.now);
+      yield* sql`
+        UPDATE j5_a2a_mcp_client_approver SET expires_at = ${now}
+        WHERE session_id = ${stayingClient}
+      `;
+      // An approval with an approver runs the purge of forgotten rows.
+      yield* approve(yield* owner("Owner who approves later"));
+      yield* access.removePerson(staying.personId);
+      assert.isFalse(yield* isLive(stayingClient));
     }),
   );
 

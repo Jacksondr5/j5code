@@ -157,9 +157,10 @@ it.effect("tracks J5 A2A migrations independently from upstream migrations", () 
       { migration_id: 63, name: "IdentityRequests" },
       { migration_id: 65, name: "IdentityJoin" },
       { migration_id: 66, name: "IdentityPolicyLeave" },
-      { migration_id: 67, name: "CrewSeatsElsewhere" },
-      { migration_id: 68, name: "CrewSeatFollow" },
-      { migration_id: 69, name: "CrewSeatOwed" },
+      { migration_id: 67, name: "Suspension" },
+      { migration_id: 68, name: "CrewSeatsElsewhere" },
+      { migration_id: 69, name: "CrewSeatFollow" },
+      { migration_id: 70, name: "CrewSeatOwed" },
     ]);
     assert.deepStrictEqual(
       migrationEntries.map(([id, name]) => [id, name]),
@@ -229,9 +230,10 @@ it.effect("tracks J5 A2A migrations independently from upstream migrations", () 
         [63, "IdentityRequests"],
         [65, "IdentityJoin"],
         [66, "IdentityPolicyLeave"],
-        [67, "CrewSeatsElsewhere"],
-        [68, "CrewSeatFollow"],
-        [69, "CrewSeatOwed"],
+        [67, "Suspension"],
+        [68, "CrewSeatsElsewhere"],
+        [69, "CrewSeatFollow"],
+        [70, "CrewSeatOwed"],
       ],
     );
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
