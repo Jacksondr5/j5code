@@ -215,7 +215,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
     const checks = run
       ? gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase))
       : [];
-    if (run && testCase.draftOpening) checks.push(gradePlaybookDraft(testCase.draftOpening, run));
+    if (run && testCase.draftPattern) checks.push(gradePlaybookDraft(testCase.draftPattern, run));
     const pass = run !== undefined && checks.every((check) => check.pass);
     const row: Row = {
       id: testCase.id,

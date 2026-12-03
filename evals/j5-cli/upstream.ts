@@ -65,7 +65,7 @@ const upstreamDir = NodePath.join(import.meta.dirname, "../mcp-tool-use");
 const decodeCase = Schema.decodeUnknownSync(McpToolUseCase);
 
 const decodeDraftCheck = Schema.decodeUnknownSync(
-  Schema.Struct({ draftOpening: Schema.optional(Schema.NonEmptyString) }),
+  Schema.Struct({ draftPattern: Schema.optional(Schema.NonEmptyString) }),
 );
 
 const readCases = (dir: string) =>
