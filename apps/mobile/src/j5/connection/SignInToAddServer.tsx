@@ -5,6 +5,7 @@ import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ListRow } from "../../components/ui/ListRow";
+import { ListSection } from "../../components/ui/ListSection";
 import { appScheme, signInThroughBrowser } from "./signInThroughBrowser";
 
 /**
@@ -35,20 +36,24 @@ export function SignInToAddServer(props: {
     else setNote(outcome.note);
   };
 
-  // Laid out like upstream's T3 Connect section below it.
+  // Laid out like upstream's T3 Connect section, in a rounded group like the address card.
   return (
     <View collapsable={false} className="gap-2">
       <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
         {gt("Or sign in through J5 Connect")}
       </Text>
-      <ListRow
-        label={gt("Sign in to {product}", { product: "J5 Connect" })}
-        description={
-          busy ? gt("Signing in…") : gt("If this server has joined one, sign in from your browser.")
-        }
-        disabled={props.disabled || base === null || busy}
-        onPress={() => void signIn()}
-      />
+      <ListSection>
+        <ListRow
+          label={gt("Sign in to {product}", { product: "J5 Connect" })}
+          description={
+            busy
+              ? gt("Signing in…")
+              : gt("If this server has joined one, sign in from your browser.")
+          }
+          disabled={props.disabled || base === null || busy}
+          onPress={() => void signIn()}
+        />
+      </ListSection>
       {note === null ? null : (
         <Text
           accessibilityLiveRegion="polite"
