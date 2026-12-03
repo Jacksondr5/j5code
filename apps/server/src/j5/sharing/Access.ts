@@ -24,7 +24,7 @@ import * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import type { ParticipantId } from "../a2a/contracts.ts";
 import {
-  type FirstOwnerFixedError,
+  FirstOwnerFixedError,
   type HeldLevel,
   type OwnerOutsideServerError,
   PersonAccess,
@@ -370,8 +370,16 @@ const make = Effect.gen(function* () {
       .verify(issued.token)
       .pipe(Effect.mapError(mcpStorage("read the MCP client's session")));
     const now = DateTime.formatIso(yield* DateTime.now);
+    // Upstream extends a linked environment's session in place, so a row is forgotten only once
+    // its session has ended; one kept past its own date still names whose it is.
     yield* sql`
-      DELETE FROM j5_a2a_mcp_client_approver WHERE expires_at <= ${now}
+      DELETE FROM j5_a2a_mcp_client_approver
+      WHERE expires_at <= ${now}
+        AND NOT EXISTS (
+          SELECT 1 FROM auth_sessions AS session
+          WHERE session.session_id = j5_a2a_mcp_client_approver.session_id
+            AND session.revoked_at IS NULL AND session.expires_at > ${now}
+        )
     `.pipe(Effect.mapError(mcpStorage("forget expired MCP clients")));
     yield* sql`
       INSERT INTO j5_a2a_mcp_client_approver (session_id, person_id, expires_at)
@@ -444,6 +452,11 @@ const make = Effect.gen(function* () {
     }),
 
     removePerson: Effect.fn("j5.sharing.access.removePerson")(function* (personId) {
+      // The first owner is never removed (AC51), so their devices are not ended on the way to
+      // that refusal; the removal refuses again inside its transaction.
+      if ((yield* people.readPerson(personId))?.firstOwner === true) {
+        return yield* new FirstOwnerFixedError({});
+      }
       // Their devices end first: one left live once unbound is a device no one has claimed,
       // which AC5 offers to claim again. If one cannot be ended, nothing is removed.
       const devices = yield* liveDevices(personId);

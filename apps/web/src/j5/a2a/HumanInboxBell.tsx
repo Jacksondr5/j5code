@@ -14,6 +14,7 @@ import {
   inboxCountSourcesAtom,
   refreshJ5Sources,
 } from "../state";
+import { useSuspensionInbox } from "../sharing/SuspendedPeopleSection";
 import { createVisibleRefreshHook } from "../useVisibleRefresh";
 
 const useCountRefresh = createVisibleRefreshHook(() => {
@@ -25,10 +26,18 @@ export function HumanInboxBell({ onBackdrop }: { readonly onBackdrop: boolean })
   const { isMobile, setOpenMobile } = useSidebar();
   // Mounts the Crew request reads and refreshes them on focus; the count reads their sources.
   useCrewRuntimeRequests();
-  const bell = inboxBellCount(
+  const asks = inboxBellCount(
     mergeOpenInboxCounts(useAtomValue(inboxCountSourcesAtom)),
     useAtomValue(crewRuntimeRequestSourcesAtom),
   );
+  // One item for each server with anyone suspended, counted here so the mobile app doesn't
+  // (Inbox AC29), and read again when people change.
+  const suspensions = useSuspensionInbox();
+  const suspended = suspensions.items.length;
+  const bell = {
+    count: suspended === 0 ? asks.count : (asks.count ?? 0) + suspended,
+    incomplete: asks.incomplete || suspensions.incomplete,
+  };
   useCountRefresh();
 
   const closeMobileSidebar = () => {

@@ -17,6 +17,8 @@ import {
   type PersonLevel,
   type PersonScope,
   type SignInRequestStatus,
+  type SuspendedPeople,
+  type SuspensionAnswer,
 } from "@t3tools/contracts/j5";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
@@ -49,11 +51,12 @@ import { checkedPersonName } from "../sharing/personNames.ts";
 import { PersonAccess, type SessionIdentity } from "../sharing/PersonAccess.ts";
 import * as Oidc from "./Oidc.ts";
 import * as Registration from "./Registration.ts";
+import { sessionSuspension } from "./suspension.ts";
 
 /**
  * Sign-in through the one J5 Connect a server trusts. A good sign-in mints a J5 link's pairing
  * credential; sign-in never makes a person. Refresh can't tell a disabled account from an outage
- * (Dex answers both alike), so only a day without a confirmation ends an account's sessions.
+ * (Dex answers both alike), so only a day without a confirmation suspends an account's person.
  */
 
 export class IdentityNotJoinedError extends Schema.TaggedError<IdentityNotJoinedError>()(
@@ -269,7 +272,7 @@ const SIGN_IN_LIFETIME = Duration.minutes(10);
 const REQUEST_LIFETIME = Duration.days(7);
 /** How long a waiting page's request holds before the page asks again. */
 const REQUEST_HOLD = Duration.seconds(25);
-/** An account J5 Connect has not confirmed for this long loses its sign-in sessions. */
+/** An account J5 Connect has not confirmed for this long suspends its person. */
 const CONFIRMATION_LAPSE = Duration.hours(24);
 const CONFIRMATION_INTERVAL = Duration.hours(1);
 /** A day of hourly passes: past this many with no answer, J5 Connect counts as gone. */
@@ -480,11 +483,20 @@ export class Identity extends Context.Service<
       IdentityStorageError | Effect.Error<ReturnType<typeof mintPairingCredential>>
     >;
     /**
-     * Refreshes every bound account through the J5 Connect, then ends the sign-in of each not
-     * confirmed for a day, so long as J5 Connect answered this pass or has not answered for a
-     * day of passes. Run each hour.
+     * Refreshes every bound account through the J5 Connect, lifting the suspension of each it
+     * confirms, then suspends the person of each not confirmed for a day, so long as J5 Connect
+     * answered this pass or has not answered for a day of passes. Run each hour.
      */
     readonly confirmAll: Effect.Effect<void, IdentityStorageError>;
+    /** Everyone suspended here but the first owner, for its Owners' Inbox item (Inbox AC28). */
+    readonly suspended: Effect.Effect<SuspendedPeople, IdentityStorageError>;
+    /** What a device is told when its person is suspended; `null` when it isn't (AC31). */
+    readonly suspensionOf: (
+      session: SessionIdentity,
+    ) => Effect.Effect<
+      Omit<NonNullable<SuspensionAnswer["suspended"]>, "server"> | null,
+      IdentityStorageError
+    >;
   }
 >()("t3/j5/identity/Identity") {}
 
@@ -529,6 +541,8 @@ const appLinkFor = (appScheme: J5AppLinkScheme | null, origin: string, credentia
     : `${appScheme}://pair?${new URLSearchParams([
         ["pairingUrl", `${origin}/#token=${encodeURIComponent(credential)}`],
       ])}`;
+
+const toDateTime = (iso: string | null) => (iso === null ? null : DateTime.makeUnsafe(iso));
 
 const addIso = (iso: string, duration: Duration.Duration) =>
   DateTime.formatIso(
@@ -833,32 +847,16 @@ const make = Effect.gen(function* () {
     return requests;
   });
 
-  /**
-   * Ends an account's sign-in for good, in an order that can be picked up again: first the mark
-   * that stops its sessions pairing or renewing, then its sessions, then its MCP clients, and
-   * last its refresh token, which is what takes it out of the next pass's sweep.
-   */
-  const lapse = Effect.fn("j5.identity.lapse")(function* (
-    account: { readonly account_id: string; readonly person_id: string },
-    cutoff: string,
+  /** Tells the gate, the People page and the Inbox that these people's suspension changed. */
+  const suspensionsChanged = Effect.fn("j5.identity.suspensionsChanged")(function* (
+    personIds: ReadonlyArray<string>,
   ) {
-    const marked = yield* sql`
-      UPDATE j5_identity_account SET sign_in_ended_at = COALESCE(sign_in_ended_at, ${yield* nowIso})
-      WHERE account_id = ${account.account_id} AND person_id = ${account.person_id}
-        AND (last_confirmed_at IS NULL OR last_confirmed_at <= ${cutoff})
-      RETURNING account_id
-    `.pipe(Effect.mapError(storage("end a lapsed account's sign-in")));
-    // Confirmed or signed in again since it was read.
-    if (marked.length === 0) return;
-    yield* Effect.logInfo("J5 Connect has not confirmed an account for a day; ending its sign-in", {
-      accountId: account.account_id,
+    if (personIds.length === 0) return;
+    // Each one closes the open sockets of a person just suspended (`AccessGate`).
+    yield* Effect.forEach(personIds, (personId) => people.announce(ParticipantId.make(personId)), {
+      discard: true,
     });
-    yield* endSignIn({ accountId: account.account_id });
-    yield* access.endMcpApprovals(ParticipantId.make(account.person_id));
-    yield* sql`
-      UPDATE j5_identity_account SET refresh_token = NULL
-      WHERE account_id = ${account.account_id} AND sign_in_ended_at IS NOT NULL
-    `.pipe(Effect.mapError(storage("forget a lapsed account's refresh token")));
+    yield* peopleChanged;
   });
 
   /**
@@ -873,7 +871,10 @@ const make = Effect.gen(function* () {
       readonly account_id: string;
       readonly subject: string;
       readonly refresh_token: string;
+      readonly person_id: string;
+      readonly suspended_at: string | null;
     },
+    lifted: Array<string>,
   ) {
     const refreshed = yield* withHttp(
       Oidc.refresh({
@@ -892,12 +893,16 @@ const make = Effect.gen(function* () {
       });
       return Oidc.answered(refreshed.failure);
     }
-    // Only over the token it refreshed: a sign-in meanwhile keeps the newer one it brought.
-    yield* sql`
+    // Only over the token it refreshed: a sign-in meanwhile keeps the newer one it brought. A
+    // confirmation lifts a suspension (J5 Connect AC52).
+    const confirmed = yield* sql`
       UPDATE j5_identity_account
-      SET refresh_token = ${refreshed.success}, last_confirmed_at = ${yield* nowIso}
+      SET refresh_token = ${refreshed.success}, last_confirmed_at = ${yield* nowIso},
+        suspended_at = NULL
       WHERE account_id = ${account.account_id} AND refresh_token = ${account.refresh_token}
+      RETURNING account_id
     `.pipe(Effect.mapError(storage("record a confirmation")));
+    if (confirmed.length > 0 && account.suspended_at !== null) lifted.push(account.person_id);
     return true;
   });
 
@@ -909,6 +914,7 @@ const make = Effect.gen(function* () {
   const refreshAll = Effect.fn("j5.identity.refreshAll")(function* (
     connect: ConnectRow,
     secret: Option.Option<string>,
+    lifted: Array<string>,
   ) {
     const discovery = yield* withHttp(Oidc.discover(connect.issuer)).pipe(Effect.result);
     if (discovery._tag === "Failure") {
@@ -922,19 +928,21 @@ const make = Effect.gen(function* () {
       readonly account_id: string;
       readonly subject: string;
       readonly refresh_token: string;
+      readonly person_id: string;
+      readonly suspended_at: string | null;
     }>`
-      SELECT account.account_id, account.subject, account.refresh_token
+      SELECT account.account_id, account.subject, account.refresh_token, account.person_id,
+        account.suspended_at
       FROM j5_identity_account AS account
       JOIN j5_a2a_human_person AS person
         ON person.person_id = account.person_id AND person.removed_at IS NULL
-      -- A lapsed account is not refreshed, so its cleanup finishes before anything confirms it.
-      WHERE account.refresh_token IS NOT NULL AND account.sign_in_ended_at IS NULL
+      WHERE account.refresh_token IS NOT NULL
     `.pipe(Effect.mapError(storage("read the accounts to confirm")));
     if (confirming.length === 0) return true;
     const answers = yield* Effect.forEach(
       confirming,
       (account) =>
-        confirmOne(connect, discovery.success, secret.value, account).pipe(
+        confirmOne(connect, discovery.success, secret.value, account, lifted).pipe(
           Effect.catchTags({
             IdentityStorageError: (cause) =>
               Effect.logWarning("Could not record a J5 Connect confirmation", { cause }).pipe(
@@ -947,37 +955,21 @@ const make = Effect.gen(function* () {
     return answers.some((answered) => answered);
   });
 
-  /** Ends the sign-in of every bound account not confirmed for a day, each on its own. */
+  /** Suspends the person of every bound account not confirmed for a day (J5 Connect AC27). */
   const sweep = Effect.fn("j5.identity.sweep")(function* () {
-    const cutoff = yield* ago(CONFIRMATION_LAPSE);
-    const lapsed = yield* sql<{ readonly account_id: string; readonly person_id: string }>`
-      SELECT account.account_id, account.person_id FROM j5_identity_account AS account
-      WHERE account.person_id IS NOT NULL
-        AND (account.last_confirmed_at IS NULL OR account.last_confirmed_at <= ${cutoff})
-        AND (
-          account.refresh_token IS NOT NULL
-          OR EXISTS (
-            SELECT 1 FROM j5_a2a_person_session AS session
-            WHERE session.sign_in_account_id = account.account_id
-          )
-          OR EXISTS (
-            SELECT 1 FROM j5_a2a_pairing_intent AS intent
-            WHERE intent.sign_in_account_id = account.account_id
-          )
-        )
-    `.pipe(Effect.mapError(storage("read the accounts not confirmed")));
-    for (const account of lapsed) {
-      const ended = yield* Effect.result(lapse(account, cutoff));
-      if (ended._tag === "Failure") {
-        yield* Effect.logWarning(
-          "Could not end a lapsed account's sign-in; trying again next pass",
-          {
-            accountId: account.account_id,
-            cause: ended.failure,
-          },
-        );
-      }
+    const suspended = yield* sql<{ readonly person_id: string }>`
+      UPDATE j5_identity_account SET suspended_at = ${yield* nowIso}
+      WHERE person_id IS NOT NULL AND suspended_at IS NULL
+        AND (last_confirmed_at IS NULL OR last_confirmed_at <= ${yield* ago(CONFIRMATION_LAPSE)})
+        AND person_id IN (SELECT person_id FROM j5_a2a_human_person WHERE removed_at IS NULL)
+      RETURNING person_id
+    `.pipe(Effect.mapError(storage("suspend the accounts not confirmed")));
+    if (suspended.length > 0) {
+      yield* Effect.logInfo("J5 Connect has not confirmed accounts for a day; suspending them", {
+        people: suspended.length,
+      });
     }
+    return suspended.map((row) => row.person_id);
   });
 
   const confirmAll: Identity["Service"]["confirmAll"] = Effect.gen(function* () {
@@ -1003,9 +995,12 @@ const make = Effect.gen(function* () {
     const connect = yield* readConnect;
     if (connect === null) return;
     const secret = yield* clientSecret.pipe(Effect.option);
-    const answeredNow = yield* refreshAll(connect, secret);
+    const lifted: Array<string> = [];
+    const answeredNow = yield* refreshAll(connect, secret, lifted).pipe(
+      Effect.ensuring(Effect.suspend(() => suspensionsChanged(lifted))),
+    );
     // Passes with no answer at all, kept across restarts, so a server restarted daily during an
-    // outage still lapses; counted in passes, not wall time, so a long sleep is not an outage.
+    // outage still suspends; counted in passes, not wall time, so a long sleep is not an outage.
     const [counted] = yield* sql<{ readonly unanswered_passes: number }>`
       UPDATE j5_identity_connect
       SET unanswered_passes = ${answeredNow ? sql`0` : sql`unanswered_passes + 1`}
@@ -1014,7 +1009,7 @@ const make = Effect.gen(function* () {
     // Each start runs a pass, so a restart while J5 Connect is silent counts as one: it fails
     // closed.
     const silentForADay = (counted?.unanswered_passes ?? 0) >= PASSES_IN_A_LAPSE;
-    if (answeredNow || silentForADay) yield* sweep();
+    if (answeredNow || silentForADay) yield* suspensionsChanged(yield* sweep());
     // People show when each account was last confirmed (AC26).
     if (answeredNow) yield* peopleChanged;
   }).pipe(Effect.withSpan("j5.identity.confirmAll"));
@@ -1125,7 +1120,7 @@ const make = Effect.gen(function* () {
       SET person_id = ${input.personId},
         bound_at = COALESCE(CASE WHEN person_id = ${input.personId} THEN bound_at END, ${at}),
         refresh_token = ${input.refreshToken}, last_confirmed_at = ${at},
-        requested_at = NULL, declined_at = NULL, sign_in_ended_at = NULL
+        requested_at = NULL, declined_at = NULL, suspended_at = NULL
       WHERE account_id = ${input.account.account_id}
     `;
     return { kind: "added" as const };
@@ -1614,7 +1609,7 @@ const make = Effect.gen(function* () {
             yield* sql`
               UPDATE j5_identity_account
               SET refresh_token = ${refreshToken}, last_confirmed_at = ${at},
-                sign_in_ended_at = NULL
+                suspended_at = NULL
               WHERE account_id = ${account.account_id}
             `;
             const credential = yield* mintFor(account);
@@ -1650,7 +1645,7 @@ const make = Effect.gen(function* () {
           yield* sql`
             UPDATE j5_identity_account
             SET person_id = NULL, bound_at = NULL, refresh_token = ${refreshToken},
-              last_confirmed_at = ${at}, sign_in_ended_at = NULL,
+              last_confirmed_at = ${at}, suspended_at = NULL,
               requested_at = ${requestedAt}, declined_at = NULL
             WHERE account_id = ${account.account_id}
           `;
@@ -1658,7 +1653,8 @@ const make = Effect.gen(function* () {
           return { kind: "waiting" as const, appScheme, ticket };
         }),
       );
-      // Each moves what People or the Inbox shows: a request, an account, or when it was confirmed.
+      // Each moves what People or the Inbox shows: a request, an account, when it was confirmed,
+      // or a suspension it lifts (J5 Connect AC52).
       if (
         outcome.kind !== "declined" &&
         outcome.kind !== "taken" &&
@@ -1715,7 +1711,7 @@ const make = Effect.gen(function* () {
           yield* sql`
             UPDATE j5_identity_account
             SET person_id = ${person.personId}, bound_at = ${yield* nowIso}, requested_at = NULL,
-              declined_at = NULL, sign_in_ended_at = NULL
+              declined_at = NULL, suspended_at = NULL
             WHERE account_id = ${input.accountId}
           `;
           return person.personId;
@@ -1745,7 +1741,7 @@ const make = Effect.gen(function* () {
       const removed = yield* sql<{ readonly account_id: string }>`
         UPDATE j5_identity_account
         SET person_id = NULL, bound_at = NULL, refresh_token = NULL, last_confirmed_at = NULL,
-          requested_at = NULL, declined_at = NULL, sign_in_ended_at = NULL
+          requested_at = NULL, declined_at = NULL, suspended_at = NULL
         WHERE person_id = ${personId}
         RETURNING account_id
       `.pipe(Effect.mapError(storage("remove a sign-in")));
@@ -1756,6 +1752,47 @@ const make = Effect.gen(function* () {
     }),
 
     confirmAll,
+
+    suspended: Effect.gen(function* () {
+      const connect = yield* readConnect;
+      const rows = yield* sql<{
+        readonly person_id: string;
+        readonly person_name: string | null;
+        readonly email: string | null;
+        readonly last_confirmed_at: string | null;
+      }>`
+        SELECT account.person_id, person.display_name AS person_name, account.email,
+          account.last_confirmed_at
+        FROM j5_identity_account AS account
+        JOIN j5_a2a_human_person AS person
+          ON person.person_id = account.person_id AND person.removed_at IS NULL
+        -- The first owner can't be removed (People and access AC51), so there is nothing to ask.
+        WHERE account.suspended_at IS NOT NULL AND person.is_local_operator = 0
+        ORDER BY account.suspended_at, person.display_name
+      `.pipe(Effect.mapError(storage("read who is suspended")));
+      return {
+        host: connect === null ? null : new URL(connect.issuer).host,
+        people: rows.map((row) => ({
+          personId: row.person_id,
+          personName: row.person_name,
+          email: row.email,
+          lastConfirmedAt: toDateTime(row.last_confirmed_at),
+        })),
+      };
+    }).pipe(Effect.withSpan("j5.identity.suspended")),
+
+    suspensionOf: Effect.fn("j5.identity.suspensionOf")(function* (session) {
+      const suspension = yield* sessionSuspension(sql, session).pipe(
+        Effect.mapError(storage("read whether a device is suspended")),
+      );
+      if (suspension === null) return null;
+      const connect = yield* readConnect;
+      return {
+        host: connect === null ? null : new URL(connect.issuer).host,
+        email: suspension.email,
+        lastConfirmedAt: toDateTime(suspension.lastConfirmedAt),
+      };
+    }),
   });
 });
 
