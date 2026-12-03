@@ -73,8 +73,9 @@ export function AnswerAttachRow(props: {
   if (support === null && attachments.length === 0) return null;
   return (
     <View className="gap-2" pointerEvents={props.held ? "none" : "auto"}>
-      {/* The glyph sits centred in a 44 px target; its slack moves left to meet the text column. */}
-      <View className="-ml-[12px] self-start">
+      {/* The glyph sits centred in a 44 px target; its slack moves left to meet the text column.
+          Tabler's plus draws about 4 dp further inset on Android. */}
+      <View className="-ml-[12px] self-start android:-ml-[16px]">
         <AnswerAttachButton target={props.target} disabled={props.disabled} />
       </View>
       <AnswerAttachmentStrip target={props.target} disabled={props.held} />

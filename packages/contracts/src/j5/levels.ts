@@ -1,7 +1,6 @@
 import * as Schema from "effect/Schema";
 
 import {
-  AuthAccessWriteScope,
   AuthDiagnosticsReadScope,
   type AuthEnvironmentScope,
   AuthFilesystemReadScope,
@@ -90,14 +89,3 @@ export const devicePermissions = (
 /** Whether two permission sets hold the same permissions, in any order. */
 export const samePermissions = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
   a.length === b.length && a.every((scope) => b.includes(scope));
-
-/**
- * The level a device the server cannot place is given when its person is new (AC5): Owner if it
- * holds Manage access, Collaborator if it holds Operate tasks, Viewer otherwise.
- */
-export const levelForUnknownDevice = (scopes: ReadonlyArray<string>): PersonLevel =>
-  scopes.includes(AuthAccessWriteScope)
-    ? "owner"
-    : scopes.includes(AuthOrchestrationOperateScope)
-      ? "collaborator"
-      : "viewer";

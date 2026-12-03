@@ -29,6 +29,8 @@ jobs:
       - uses: actions/checkout@v6
       - name: Check Dex configuration
         run: python3 test/check_config.py
+      - name: Check the backup script
+        run: shellcheck backup/j5-connect-backup
       - name: Start Connect and the test identity provider
         run: docker compose up --build --wait --wait-timeout 60
       - name: Prove refresh refusal after upstream deletion
