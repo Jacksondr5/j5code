@@ -14806,6 +14806,7 @@
   "adbe9045884475d2": "Vaultet registrerades, men inget projekt eller tillfällig arbetsyta finns på servern för att öppna en installationstråd.",
   "66a0e070f6e8ec72": "Vaultet registrerades, men installationstråden kunde inte öppnas. Försök igen.",
   "bcfd580848c7f119": "Vaultet registrerades, men kopplingen av installationstråden misslyckades. Försök igen.",
+  "7e9f4ca33a699120": "Koppling av installationstråd misslyckades",
   "58d2278335488373": "Ange ett namn för vaultet.",
   "51a10c832531924b": "Välj mappen som ska importeras.",
   "ed973a516c3c43c6": "Det gick inte att importera Memory Vault.",
@@ -14854,7 +14855,7 @@
   "0fea8706524d33b1": "Importera och starta migrering",
   "398b2e477b2e7136": "Koppla vault",
   "12f929344133893d": "Skapa vault",
-  "1ced6e3854f53585": "Memory Vaults: stöds inte på denna server",
+  "58df0dc042160b92": "Memory Vaults: inte tillgängligt",
   "bfb0f3ddccfbbd21": "Memory Vaults: servern går inte att nå",
   "ef2b043d969fe39d": "Memory Vaults (inga aktiva)",
   "80f89577ad5fdb29": "Memory Vaults: {summary}",
@@ -14865,6 +14866,10 @@
   "7ee2257ab88b6753": "Valideringen av vaultet misslyckades",
   "dc0d8503773d1c30": "Det gick inte att uppdatera installationsstatus",
   "092bd324891b99de": "Inställningar för Memory Vaults",
+  "703135fdcffc8d3c": "Servern är offline eller återansluter.",
+  "e97e409bef7c68db": "Ägare",
+  "ef45050aaa751cd7": "Medarbetare",
+  "cce83bd72c364f10": "Läsare",
   "8b6de5115110d3ea": "Generisk",
   "fbd3259c1059733d": "Begränsad till skrivskyddad av sandlådan",
   "9986ea97efe5f10b": "Åsidosatt i denna tråd",
@@ -14876,7 +14881,6 @@
   "3bfe28aeb15e4890": "Av som standard",
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "Ny",
-  "52fe8189fc4b1929": "Denna server kör en äldre version av J5 Code som inte stöder Memory Vaults. Uppdatera servern för att hantera dem här.",
   "6801e54f0e41a8e1": "Vault-status inte tillgänglig",
   "bd243f2482719216": "Visar senast kända status; återanslut för att verifiera aktuell åtkomst.",
   "2ced8561fcc6f14b": "Visar ärvda standardvärden. Trådåsidosättningar låses upp efter första meddelandet.",
@@ -14914,6 +14918,15 @@
     " ej committade"
   ],
   "7c2d0e9005b12881": "Git: ej tillgängligt",
+  "cb641b0eef91676b": [
+    "Kontrollerad",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "9e8ef90030588c8b": [
     "Kontrollerad",
     " ",

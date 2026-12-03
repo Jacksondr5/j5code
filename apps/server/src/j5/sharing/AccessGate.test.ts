@@ -935,6 +935,14 @@ it.layer(testLayer)("access gate", (it) => {
           yield* call(collab, J5_MEMORY_VAULT_WS_METHODS.readThreadVaults, { threadId: other }),
           /^refused/,
         );
+        // Supplying a reachable projectId with an unreachable persisted threadId MUST stay refused!
+        assert.match(
+          yield* call(collab, J5_MEMORY_VAULT_WS_METHODS.readThreadVaults, {
+            threadId: other,
+            projectId: PROJECT,
+          }),
+          /^refused/,
+        );
         assert.match(yield* call(collab, J5_MEMORY_VAULT_WS_METHODS.listVaults, {}), /^refused/);
         assert.match(
           yield* call(collab, J5_MEMORY_VAULT_WS_METHODS.setBinding, {

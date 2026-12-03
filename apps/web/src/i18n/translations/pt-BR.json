@@ -14794,6 +14794,7 @@
   "adbe9045884475d2": "O vault foi registrado, mas não há nenhum projeto ou espaço temporário disponível neste servidor para abrir um tópico de configuração.",
   "66a0e070f6e8ec72": "O vault foi registrado, mas não foi possível abrir o tópico de configuração. Tente novamente.",
   "bcfd580848c7f119": "O vault foi registrado, mas falhou ao vincular o tópico de configuração. Tente novamente.",
+  "7e9f4ca33a699120": "Falha ao vincular o tópico de configuração",
   "58d2278335488373": "Informe um nome para o vault.",
   "51a10c832531924b": "Escolha a pasta para importar.",
   "ed973a516c3c43c6": "Não foi possível importar o Memory Vault.",
@@ -14842,7 +14843,7 @@
   "0fea8706524d33b1": "Importar e iniciar migração",
   "398b2e477b2e7136": "Anexar vault",
   "12f929344133893d": "Criar vault",
-  "1ced6e3854f53585": "Memory Vaults: não suportado neste servidor",
+  "58df0dc042160b92": "Memory Vaults: indisponível",
   "bfb0f3ddccfbbd21": "Memory Vaults: servidor inacessível",
   "ef2b043d969fe39d": "Memory Vaults (nenhum ativo)",
   "80f89577ad5fdb29": "Memory Vaults: {summary}",
@@ -14853,6 +14854,10 @@
   "7ee2257ab88b6753": "Falha na validação do vault",
   "dc0d8503773d1c30": "Não foi possível atualizar o estado de configuração",
   "092bd324891b99de": "Configurações de Memory Vaults",
+  "703135fdcffc8d3c": "O servidor está offline ou reconectando.",
+  "e97e409bef7c68db": "Proprietário",
+  "ef45050aaa751cd7": "Colaborador",
+  "cce83bd72c364f10": "Visualizador",
   "8b6de5115110d3ea": "Genérico",
   "fbd3259c1059733d": "Limitado a somente leitura pela sandbox",
   "9986ea97efe5f10b": "Substituído neste tópico",
@@ -14864,7 +14869,6 @@
   "3bfe28aeb15e4890": "Desativado por padrão",
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "Novo",
-  "52fe8189fc4b1929": "Este servidor executa uma versão antiga do J5 Code sem suporte a Memory Vaults. Atualize o servidor para gerenciá-los aqui.",
   "6801e54f0e41a8e1": "Status do vault indisponível",
   "bd243f2482719216": "Exibindo o último estado conhecido; reconecte-se para verificar o acesso ao vivo.",
   "2ced8561fcc6f14b": "Exibindo padrões herdados. Substituições por tópico são liberadas após a primeira mensagem.",
@@ -14902,6 +14906,15 @@
     " sem commit"
   ],
   "7c2d0e9005b12881": "Git: indisponível",
+  "cb641b0eef91676b": [
+    "Verificado",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "9e8ef90030588c8b": [
     "Verificado",
     " ",

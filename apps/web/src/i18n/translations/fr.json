@@ -14795,6 +14795,7 @@
   "adbe9045884475d2": "Le vault a été enregistré, mais aucun projet ni espace temporaire n'est disponible sur ce serveur pour ouvrir un fil de configuration.",
   "66a0e070f6e8ec72": "Le vault a été enregistré, mais impossible d'ouvrir le fil de configuration. Réessayez.",
   "bcfd580848c7f119": "Le vault a été enregistré, mais l'association du fil de configuration a échoué. Réessayez.",
+  "7e9f4ca33a699120": "Échec de l'association du fil de configuration",
   "58d2278335488373": "Saisissez un nom de vault.",
   "51a10c832531924b": "Choisissez le dossier à importer.",
   "ed973a516c3c43c6": "Impossible d'importer le Memory Vault.",
@@ -14843,7 +14844,7 @@
   "0fea8706524d33b1": "Importer et lancer la migration",
   "398b2e477b2e7136": "Attacher le vault",
   "12f929344133893d": "Créer le vault",
-  "1ced6e3854f53585": "Memory Vaults : non pris en charge sur ce serveur",
+  "58df0dc042160b92": "Memory Vaults : indisponible",
   "bfb0f3ddccfbbd21": "Memory Vaults : serveur inaccessible",
   "ef2b043d969fe39d": "Memory Vaults (aucun actif)",
   "80f89577ad5fdb29": "Memory Vaults : {summary}",
@@ -14854,6 +14855,10 @@
   "7ee2257ab88b6753": "Échec de la validation du vault",
   "dc0d8503773d1c30": "Impossible de mettre à jour l'état de configuration",
   "092bd324891b99de": "Paramètres des Memory Vaults",
+  "703135fdcffc8d3c": "Le serveur est hors ligne ou en cours de reconnexion.",
+  "e97e409bef7c68db": "Propriétaire",
+  "ef45050aaa751cd7": "Collaborateur",
+  "cce83bd72c364f10": "Lecteur",
   "8b6de5115110d3ea": "Générique",
   "fbd3259c1059733d": "Limité à la lecture seule par le bac à sable",
   "9986ea97efe5f10b": "Remplacé dans ce fil",
@@ -14865,7 +14870,6 @@
   "3bfe28aeb15e4890": "Désactivé par défaut",
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "Nouveau",
-  "52fe8189fc4b1929": "Ce serveur exécute une ancienne version de J5 Code qui ne prend pas en charge les Memory Vaults. Mettez le serveur à jour pour les gérer ici.",
   "6801e54f0e41a8e1": "État du vault indisponible",
   "bd243f2482719216": "Affichage du dernier état connu ; reconnectez-vous pour vérifier l'accès en direct.",
   "2ced8561fcc6f14b": "Affichage des valeurs héritées. Les remplacements de fil sont débloqués après le premier message.",
@@ -14903,6 +14907,15 @@
     " non validés"
   ],
   "7c2d0e9005b12881": "Git : indisponible",
+  "cb641b0eef91676b": [
+    "Vérifié",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "9e8ef90030588c8b": [
     "Vérifié",
     " ",

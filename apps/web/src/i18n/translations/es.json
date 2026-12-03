@@ -14790,6 +14790,7 @@
   "adbe9045884475d2": "El vault se registró, pero no hay ningún proyecto ni espacio temporal disponible en este servidor para abrir un hilo de configuración.",
   "66a0e070f6e8ec72": "El vault se registró, pero no se pudo abrir el hilo de configuración. Inténtalo de nuevo.",
   "bcfd580848c7f119": "El vault se registró, pero falló la vinculación del hilo de configuración. Inténtalo de nuevo.",
+  "7e9f4ca33a699120": "Error al vincular el hilo de configuración",
   "58d2278335488373": "Introduce un nombre para el vault.",
   "51a10c832531924b": "Elige la carpeta que deseas importar.",
   "ed973a516c3c43c6": "No se pudo importar el Memory Vault.",
@@ -14838,7 +14839,7 @@
   "0fea8706524d33b1": "Importar e iniciar migración",
   "398b2e477b2e7136": "Adjuntar vault",
   "12f929344133893d": "Crear vault",
-  "1ced6e3854f53585": "Memory Vaults: no compatible en este servidor",
+  "58df0dc042160b92": "Memory Vaults: no disponible",
   "bfb0f3ddccfbbd21": "Memory Vaults: servidor inaccesible",
   "ef2b043d969fe39d": "Memory Vaults (ninguno activo)",
   "80f89577ad5fdb29": "Memory Vaults: {summary}",
@@ -14849,6 +14850,10 @@
   "7ee2257ab88b6753": "Error en la validación del vault",
   "dc0d8503773d1c30": "No se pudo actualizar el estado de configuración",
   "092bd324891b99de": "Configuración de Memory Vaults",
+  "703135fdcffc8d3c": "El servidor está desconectado o reconectando.",
+  "e97e409bef7c68db": "Propietario",
+  "ef45050aaa751cd7": "Colaborador",
+  "cce83bd72c364f10": "Lector",
   "8b6de5115110d3ea": "Genérico",
   "fbd3259c1059733d": "Limitado a solo lectura por el sandbox",
   "9986ea97efe5f10b": "Sobrescrito en este hilo",
@@ -14860,7 +14865,6 @@
   "3bfe28aeb15e4890": "Desactivado por defecto",
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "Nuevo",
-  "52fe8189fc4b1929": "Este servidor ejecuta una versión anterior de J5 Code sin soporte para Memory Vaults. Actualiza el servidor para gestionarlos aquí.",
   "6801e54f0e41a8e1": "Estado del vault no disponible",
   "bd243f2482719216": "Mostrando el último estado conocido; vuelve a conectar para verificar el acceso en vivo.",
   "2ced8561fcc6f14b": "Mostrando valores heredados. Las excepciones por hilo se desbloquean tras el primer mensaje.",
@@ -14898,6 +14902,15 @@
     " sin confirmar"
   ],
   "7c2d0e9005b12881": "Git: no disponible",
+  "cb641b0eef91676b": [
+    "Revisado",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "9e8ef90030588c8b": [
     "Revisado",
     " ",

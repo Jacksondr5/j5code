@@ -144,15 +144,33 @@ function OwnerMemoryVaultSettings() {
           key={activeEnv.environmentId}
           environmentId={activeEnv.environmentId}
           environmentLabel={activeEnv.label}
+          isLocalEnvironment={
+            activeEnv.environmentId === primaryEnvironmentId && !activeEnv.relayManaged
+          }
         />
       )}
     </SettingsPageContainer>
   );
 }
 
+function formatLevelLabel(
+  level: "owner" | "collaborator" | "viewer",
+  gt: ReturnType<typeof useGT>,
+): string {
+  switch (level) {
+    case "owner":
+      return gt("Owner");
+    case "collaborator":
+      return gt("Collaborator");
+    case "viewer":
+      return gt("Viewer");
+  }
+}
+
 function EnvironmentMemoryVaultSettings(props: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
+  readonly isLocalEnvironment: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -245,11 +263,15 @@ function EnvironmentMemoryVaultSettings(props: {
     readonly scopeLabel: string;
     readonly currentMode: MemoryVaultBindingMode;
     readonly nextMode: MemoryVaultBindingMode;
+    readonly fallbackInheritedMode?: "off" | "read" | "read_write" | undefined;
   }) => {
-    const increasesAccess =
-      (input.nextMode === "read" &&
-        (input.currentMode === "off" || input.currentMode === "inherit")) ||
-      (input.nextMode === "read_write" && input.currentMode !== "read_write");
+    const effectiveNext =
+      input.nextMode === "inherit" ? (input.fallbackInheritedMode ?? "off") : input.nextMode;
+    const effectiveCurrent =
+      input.currentMode === "inherit" ? (input.fallbackInheritedMode ?? "off") : input.currentMode;
+    const rank = (mode: "off" | "read" | "read_write") =>
+      mode === "read_write" ? 2 : mode === "read" ? 1 : 0;
+    const increasesAccess = rank(effectiveNext) > rank(effectiveCurrent);
 
     if (increasesAccess) {
       setBusyVaultId(input.vault.vaultId);
@@ -487,7 +509,9 @@ function EnvironmentMemoryVaultSettings(props: {
                 }
                 control={
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {availableEditors.length > 0 ? (
+                    {props.isLocalEnvironment &&
+                    !vault.missingOnDisk &&
+                    availableEditors.length > 0 ? (
                       <Button
                         type="button"
                         size="xs"
@@ -661,6 +685,10 @@ function EnvironmentMemoryVaultSettings(props: {
                           scopeLabel: targetProject.title,
                           currentMode: "inherit",
                           nextMode: "read_write",
+                          fallbackInheritedMode:
+                            serverMode === "read_write" || serverMode === "read"
+                              ? serverMode
+                              : "off",
                         });
                       }}
                     >
@@ -728,12 +756,18 @@ function EnvironmentMemoryVaultSettings(props: {
                               disabled={isBusy}
                               aria-label={gt("Remove override for {project}", { project: label })}
                               onClick={() =>
-                                void applyBinding(
-                                  vault.vaultId,
-                                  "project",
-                                  binding.scopeId,
-                                  "inherit",
-                                )
+                                void requestScopeBinding({
+                                  vault,
+                                  scopeKind: "project",
+                                  scopeId: binding.scopeId,
+                                  scopeLabel: label,
+                                  currentMode: binding.accessMode,
+                                  nextMode: "inherit",
+                                  fallbackInheritedMode:
+                                    serverMode === "read_write" || serverMode === "read"
+                                      ? serverMode
+                                      : "off",
+                                })
                               }
                             >
                               <Trash2Icon className="size-3.5" />
@@ -807,7 +841,7 @@ function EnvironmentMemoryVaultSettings(props: {
                 Other people reach this scope (including live descendants):{" "}
                 <Var>
                   {pendingGrant?.preview.affectedPeople
-                    .map((p) => `${p.displayName ?? p.personId} (${p.level})`)
+                    .map((p) => `${p.displayName ?? p.personId} (${formatLevelLabel(p.level, gt)})`)
                     .join(", ") ?? ""}
                 </Var>
                 . Future threads and children inherit access, and turning a vault off later stops

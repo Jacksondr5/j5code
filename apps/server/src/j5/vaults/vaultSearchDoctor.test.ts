@@ -129,4 +129,74 @@ describe("vaultSearch & vaultDoctor", () => {
         }
       }).pipe(Effect.provide(NodeServices.layer)),
   );
+
+  it.effect(
+    "instantiates shipped PARA starter templates cleanly and rejects symlinked relative links outside the vault",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = makeTempDir();
+        const outside = makeTempDir();
+        try {
+          const starterFiles = buildMemoryVaultStarterFiles({ name: "Eng", starter: "para" });
+          const byPath = new Map(starterFiles.map((f) => [f.relativePath, f.content]));
+          for (const f of starterFiles) {
+            const full = NodePath.join(root, f.relativePath);
+            NodeFS.mkdirSync(NodePath.dirname(full), { recursive: true });
+            NodeFS.writeFileSync(full, f.content);
+          }
+
+          const instantiate = (templatePath: string, title: string) =>
+            byPath
+              .get(templatePath)!
+              .replaceAll("{{title}}", title)
+              .replaceAll("{{date:YYYY-MM-DD}}", "2026-12-03")
+              .replaceAll("{{owner}}", "Alice");
+
+          NodeFS.mkdirSync(NodePath.join(root, "01_Projects", "Payments"), { recursive: true });
+          NodeFS.writeFileSync(
+            NodePath.join(root, "01_Projects", "Payments", "README.md"),
+            instantiate("06_Metadata/Templates/Project Template.md", "Payments"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(root, "00_Inbox", "Daily", "2026-12-03.md"),
+            instantiate("06_Metadata/Templates/Daily Note Template.md", "Daily"),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(root, "03_Resources", "Decisions", "Retry Policy.md"),
+            instantiate("06_Metadata/Templates/Decision Template.md", "Retry Policy"),
+          );
+
+          const cleanReport = yield* validateVaultDirectory({
+            fileSystem,
+            path,
+            registeredRoot: root,
+            preset: "para",
+            nowIso: "2026-12-03T00:00:00.000Z",
+            runGitLines: () => Effect.succeed([]),
+          });
+          assert.isTrue(cleanReport.ok, JSON.stringify(cleanReport.errors));
+
+          // Relative link to a symlink escaping the vault MUST be flagged as broken.
+          const outsideNote = NodePath.join(outside, "secret.md");
+          NodeFS.writeFileSync(outsideNote, "# Outside\n");
+          NodeFS.symlinkSync(outsideNote, NodePath.join(root, "escape-link.md"));
+          NodeFS.writeFileSync(NodePath.join(root, "README.md"), "See [escape](escape-link.md).\n");
+          const escapedReport = yield* validateVaultDirectory({
+            fileSystem,
+            path,
+            registeredRoot: root,
+            preset: "para",
+            nowIso: "2026-12-03T00:00:00.000Z",
+            runGitLines: () => Effect.succeed([]),
+          });
+          assert.isFalse(escapedReport.ok);
+          assert.isTrue(escapedReport.errors.some((e) => e.check === "links"));
+        } finally {
+          NodeFS.rmSync(root, { recursive: true, force: true });
+          NodeFS.rmSync(outside, { recursive: true, force: true });
+        }
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
 });

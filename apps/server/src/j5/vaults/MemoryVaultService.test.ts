@@ -193,6 +193,30 @@ describe("MemoryVaultService", () => {
                 b.scopeId === setupThread,
             ),
           );
+          // Reassigning setup thread replaces the old setup thread's temporary binding atomically.
+          const setupThread2 = ThreadId.make("thread:setup-2");
+          yield* vaults.setSetupState(
+            { vaultId: created.vaultId, action: "assign", setupThreadId: setupThread2 },
+            "human:owner",
+          );
+          const afterReassign = yield* vaults.listAll();
+          assert.isFalse(
+            afterReassign.bindings.some(
+              (b) =>
+                b.vaultId === created.vaultId &&
+                b.scopeKind === "thread" &&
+                b.scopeId === setupThread,
+            ),
+          );
+          assert.isTrue(
+            afterReassign.bindings.some(
+              (b) =>
+                b.vaultId === created.vaultId &&
+                b.scopeKind === "thread" &&
+                b.scopeId === setupThread2,
+            ),
+          );
+
           const dismissed = yield* vaults.setSetupState(
             { vaultId: created.vaultId, action: "dismiss" },
             "human:owner",
@@ -205,7 +229,7 @@ describe("MemoryVaultService", () => {
               (b) =>
                 b.vaultId === created.vaultId &&
                 b.scopeKind === "thread" &&
-                b.scopeId === setupThread,
+                b.scopeId === setupThread2,
             ),
           );
 
@@ -404,7 +428,7 @@ describe("MemoryVaultService", () => {
             "walk_truncated",
           );
 
-          // Draft thread resolves project defaults server-side.
+          // Draft thread resolves project defaults server-side; mismatched draftProjectId on a persisted thread is refused.
           const draftView = yield* vaults.readForThread({
             threadId: ThreadId.make("thread:unsaved-draft"),
             draftProjectId: ProjectId.make("project:a"),
@@ -414,6 +438,14 @@ describe("MemoryVaultService", () => {
             draftView.vaults.find((v) => v.vaultId === workVault.vaultId)!.effectiveAccess,
             "read_write",
           );
+          const mismatchedDraft = yield* vaults
+            .readForThread({
+              threadId: captainThread,
+              draftProjectId: ProjectId.make("project:b"),
+              includeOffAndOwnerFields: false,
+            })
+            .pipe(Effect.flip);
+          assert.equal(mismatchedDraft.code, "invalid_request");
 
           // Collaborator on Project B only: hides off Private Notes, omits rootPath, and redacts unreachable Captain parent ID & title!
           const collabPerson = yield* people.createPerson({ displayName: "Alex Collab" });

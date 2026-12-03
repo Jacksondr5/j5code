@@ -14795,6 +14795,7 @@
   "adbe9045884475d2": "Vault wurde registriert, aber auf diesem Server ist kein Projekt oder Scratch-Workspace verfügbar, um einen Einrichtungs-Thread zu öffnen.",
   "66a0e070f6e8ec72": "Vault wurde registriert, aber der Einrichtungs-Thread konnte nicht geöffnet werden. Bitte erneut versuchen.",
   "bcfd580848c7f119": "Vault wurde registriert, aber das Verknüpfen des Einrichtungs-Threads ist fehlgeschlagen. Bitte erneut versuchen.",
+  "7e9f4ca33a699120": "Verknüpfung des Einrichtungs-Threads fehlgeschlagen",
   "58d2278335488373": "Gib einen Namen für den Vault ein.",
   "51a10c832531924b": "Wähle den zu importierenden Ordner aus.",
   "ed973a516c3c43c6": "Memory Vault konnte nicht importiert werden.",
@@ -14843,7 +14844,7 @@
   "0fea8706524d33b1": "Importieren und Migration starten",
   "398b2e477b2e7136": "Vault verknüpfen",
   "12f929344133893d": "Vault erstellen",
-  "1ced6e3854f53585": "Memory Vaults: auf diesem Server nicht unterstützt",
+  "58df0dc042160b92": "Memory Vaults: nicht verfügbar",
   "bfb0f3ddccfbbd21": "Memory Vaults: Server nicht erreichbar",
   "ef2b043d969fe39d": "Memory Vaults (keiner aktiv)",
   "80f89577ad5fdb29": "Memory Vaults: {summary}",
@@ -14854,6 +14855,10 @@
   "7ee2257ab88b6753": "Vault-Validierung fehlgeschlagen",
   "dc0d8503773d1c30": "Einrichtungsstatus konnte nicht aktualisiert werden",
   "092bd324891b99de": "Memory Vault-Einstellungen",
+  "703135fdcffc8d3c": "Server ist offline oder verbindet sich erneut.",
+  "e97e409bef7c68db": "Inhaber",
+  "ef45050aaa751cd7": "Mitarbeiter",
+  "cce83bd72c364f10": "Betrachter",
   "8b6de5115110d3ea": "Generisch",
   "fbd3259c1059733d": "Durch Sandbox auf schreibgeschützt begrenzt",
   "9986ea97efe5f10b": "In diesem Thread überschrieben",
@@ -14865,7 +14870,6 @@
   "3bfe28aeb15e4890": "Standardmäßig aus",
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "Neu",
-  "52fe8189fc4b1929": "Auf diesem Server läuft eine ältere Version von J5 Code ohne Memory Vault-Unterstützung. Aktualisiere den Server, um Vaults hier zu verwalten.",
   "6801e54f0e41a8e1": "Vault-Status nicht verfügbar",
   "bd243f2482719216": "Zuletzt bekannter Stand wird angezeigt; verbinde dich erneut, um den Live-Zugriff zu prüfen.",
   "2ced8561fcc6f14b": "Geerbte Standardwerte werden angezeigt. Thread-Überschreibungen werden nach der ersten Nachricht freigeschaltet.",
@@ -14902,6 +14906,15 @@
     " nicht committet"
   ],
   "7c2d0e9005b12881": "Git: nicht verfügbar",
+  "cb641b0eef91676b": [
+    "Geprüft",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "9e8ef90030588c8b": [
     "Geprüft",
     " ",

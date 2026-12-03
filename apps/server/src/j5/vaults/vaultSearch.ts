@@ -158,7 +158,7 @@ export const searchVaults = Effect.fn("j5.vaults.searchVaults")(function* (input
           mtimeMs: file.mtimeMs,
           byteLength: file.byteLength,
           text,
-          digest: sha256Hex(text),
+          digest: sha256Hex(bytes.success),
           frontmatter: parseVaultFrontmatter(text),
         };
         putCachedVaultNote(input.cache, cacheKey, meta);
@@ -243,13 +243,23 @@ export const searchVaults = Effect.fn("j5.vaults.searchVaults")(function* (input
 
   const bounded: Array<MemoryVaultMcpSearchHit> = [];
   let runningBytes = 0;
-  for (const hit of hits) {
+  for (const rawHit of hits) {
     if (bounded.length >= limit) {
       truncated = true;
       break;
     }
-    const size = new TextEncoder().encode(encodeSearchHitJson(hit)).byteLength;
-    if (bounded.length > 0 && runningBytes + size > MEMORY_VAULT_MCP_MAX_BYTES) {
+    let hit = rawHit;
+    let size = new TextEncoder().encode(encodeSearchHitJson(hit)).byteLength;
+    if (runningBytes + size > MEMORY_VAULT_MCP_MAX_BYTES) {
+      if (bounded.length === 0) {
+        // Bound even the first hit strictly within MEMORY_VAULT_MCP_MAX_BYTES.
+        hit = { ...rawHit, snippet: rawHit.snippet.slice(0, 120) };
+        size = new TextEncoder().encode(encodeSearchHitJson(hit)).byteLength;
+        if (size <= MEMORY_VAULT_MCP_MAX_BYTES) {
+          bounded.push(hit);
+          runningBytes += size;
+        }
+      }
       truncated = true;
       break;
     }

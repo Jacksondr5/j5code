@@ -919,7 +919,8 @@ export const layerRpcAuthorization = (
               case "thread": {
                 const threadId = rule.threadId(payload);
                 if (threadId === undefined) return Effect.succeed(false);
-                return access.threadLevel(personId, ThreadId.make(threadId)).pipe(
+                const typedThreadId = ThreadId.make(threadId);
+                return access.threadLevel(personId, typedThreadId).pipe(
                   Effect.flatMap((held) => {
                     if (levelReaches(held, rule.level)) return Effect.succeed(true);
                     if (held !== null || rule.fallbackProjectId === undefined) {
@@ -927,9 +928,18 @@ export const layerRpcAuthorization = (
                     }
                     const fallbackProject = rule.fallbackProjectId(payload);
                     if (fallbackProject === undefined) return Effect.succeed(false);
+                    // Only allow draft project fallback when the thread does not exist on the server.
                     return access
-                      .projectLevel(personId, ProjectId.make(fallbackProject))
-                      .pipe(Effect.map((projHeld) => levelReaches(projHeld, rule.level)));
+                      .threadProject(typedThreadId)
+                      .pipe(
+                        Effect.flatMap((existingProject) =>
+                          existingProject !== null
+                            ? Effect.succeed(false)
+                            : access
+                                .projectLevel(personId, ProjectId.make(fallbackProject))
+                                .pipe(Effect.map((projHeld) => levelReaches(projHeld, rule.level))),
+                        ),
+                      );
                   }),
                   Effect.catch(refuseUnreadable),
                 );

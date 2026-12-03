@@ -1,3 +1,4 @@
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 
 import { AppBar } from "../../components/ui/AppBar";
@@ -22,6 +23,7 @@ export function ThreadHeader(props: {
   readonly gitControls: ThreadGitControlsProps;
   readonly onReturnToThread?: () => void;
   readonly draft?: boolean;
+  readonly projectId?: ProjectId | null;
   readonly hasThreadCwd: boolean;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
@@ -36,8 +38,9 @@ export function ThreadHeader(props: {
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
   // J5: thread-level Memory Vaults Brain sheet (FORK.md case 134).
   const memoryVaultControl = useThreadMemoryVaultControl({
-    environmentId: props.gitControls.environmentId as import("@t3tools/contracts").EnvironmentId,
-    threadId: props.gitControls.threadId as import("@t3tools/contracts").ThreadId,
+    environmentId: props.gitControls.environmentId as EnvironmentId,
+    threadId: props.gitControls.threadId as ThreadId,
+    projectId: props.projectId ?? null,
     isDraft: props.draft === true,
   });
   const actions: AppBarAction[] = [

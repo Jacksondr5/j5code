@@ -1,9 +1,10 @@
+import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type { MemoryVaultBindingMode, MemoryVaultEffectiveEntry } from "@t3tools/contracts/j5";
 import { T, useGT, Var } from "gt-react-native";
 import { useState } from "react";
@@ -17,7 +18,7 @@ import { m } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useCanOperateThread, useOwnedEnvironmentIds } from "../sharing/guestAccess";
+import { j5Sharing, useCanOperateThread, useOwnedEnvironmentIds } from "../sharing/guestAccess";
 import { j5Environment } from "../state";
 
 function formatProvenance(entry: MemoryVaultEffectiveEntry, gt: ReturnType<typeof useGT>): string {
@@ -53,15 +54,18 @@ function formatModeLabel(mode: MemoryVaultBindingMode, gt: ReturnType<typeof use
   }
 }
 
-function isUnsupportedVaultError(error: string | null): boolean {
-  if (error === null) return false;
-  const lower = error.toLowerCase();
-  return (
-    lower.includes("needs a newer") ||
-    lower.includes("update") ||
-    lower.includes("unknown request tag") ||
-    lower.includes("not supported")
-  );
+function formatLevelLabel(
+  level: "owner" | "collaborator" | "viewer",
+  gt: ReturnType<typeof useGT>,
+): string {
+  switch (level) {
+    case "owner":
+      return gt("Owner");
+    case "collaborator":
+      return gt("Collaborator");
+    case "viewer":
+      return gt("Viewer");
+  }
 }
 
 /**
@@ -72,6 +76,7 @@ function isUnsupportedVaultError(error: string | null): boolean {
 export function useThreadMemoryVaultControl(input: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly projectId: ProjectId | null;
   readonly isDraft: boolean;
 }) {
   const gt = useGT();
@@ -85,7 +90,10 @@ export function useThreadMemoryVaultControl(input: {
     visible
       ? j5Environment.threadMemoryVaults({
           environmentId: input.environmentId,
-          input: { threadId: input.threadId },
+          input: {
+            threadId: input.threadId,
+            ...(input.isDraft && input.projectId !== null ? { projectId: input.projectId } : {}),
+          },
         })
       : null,
   );
@@ -134,6 +142,7 @@ function MemoryVaultsSheet(props: {
   readonly onClose: () => void;
 }) {
   const gt = useGT();
+  const connectionAccess = useAtomValue(j5Sharing.connectionAccess(props.environmentId));
   const [busyVaultId, setBusyVaultId] = useState<string | null>(null);
   const setBinding = useAtomCommand(j5Environment.setMemoryVaultBinding, { reportFailure: false });
   const previewReach = useAtomCommand(j5Environment.previewMemoryVaultReach, {
@@ -142,8 +151,6 @@ function MemoryVaultsSheet(props: {
   const validateVault = useAtomCommand(j5Environment.validateMemoryVault, {
     reportFailure: false,
   });
-
-  const unsupported = isUnsupportedVaultError(props.queryError);
 
   const applyMode = async (vaultId: string, mode: MemoryVaultBindingMode) => {
     setBusyVaultId(vaultId);
@@ -169,7 +176,9 @@ function MemoryVaultsSheet(props: {
     const increasesAccess =
       (mode === "read" && entry.effectiveAccess === "off") ||
       (mode === "read_write" && entry.effectiveAccess !== "read_write") ||
-      (mode === "inherit" && entry.explicitThreadMode === "off");
+      (mode === "inherit" &&
+        entry.explicitThreadMode !== null &&
+        entry.explicitThreadMode !== "read_write");
 
     if (increasesAccess) {
       setBusyVaultId(entry.vaultId);
@@ -188,13 +197,19 @@ function MemoryVaultsSheet(props: {
         }
         return;
       }
-      const others = reach.value.affectedPeople.filter((p) => p.level !== "owner");
+      const currentPersonId =
+        connectionAccess?.kind === "person" ? connectionAccess.personId : null;
+      const others = reach.value.affectedPeople.filter((p) => p.personId !== currentPersonId);
       if (others.length > 0) {
         Dialog.confirm({
           title: gt("Enable {vault} on shared thread?", { vault: entry.name }),
           message: gt(
             "People who reach this thread (including descendants): {people}. Future children inherit access, and turning a vault off later stops future tool calls without recalling already-shared chat text.",
-            { people: others.map((p) => `${p.displayName ?? p.personId} (${p.level})`).join(", ") },
+            {
+              people: others
+                .map((p) => `${p.displayName ?? p.personId} (${formatLevelLabel(p.level, gt)})`)
+                .join(", "),
+            },
           ),
           confirmText: gt("Enable"),
           cancelText: gt("Cancel"),
@@ -226,25 +241,26 @@ function MemoryVaultsSheet(props: {
   return (
     <Sheet title={gt("Memory Vaults")} onClose={props.onClose}>
       <ScrollView contentContainerClassName="gap-3 px-4 pb-8 pt-2">
-        {unsupported ? (
-          <Text className="text-sm text-foreground-muted">
-            <T>This server runs an older version of J5 Code that does not support Memory Vaults.</T>
-          </Text>
-        ) : props.queryError !== null ? (
-          <Text className="text-sm text-warning">{props.queryError}</Text>
+        {props.queryError !== null ? (
+          <View className="gap-1 rounded-xl border border-warning/40 bg-warning/10 p-3">
+            <Text className="text-sm font-medium text-foreground">
+              <T>Vault status unavailable</T>
+            </Text>
+            <Text className="text-xs text-foreground-muted">{props.queryError}</Text>
+          </View>
         ) : null}
 
-        {!unsupported && props.isDraft ? (
+        {props.isDraft ? (
           <Text className="text-xs text-foreground-muted">
             <T>Showing inherited defaults. Thread overrides unlock after the first message.</T>
           </Text>
-        ) : !unsupported && props.followsParentSession ? (
+        ) : props.followsParentSession ? (
           <Text className="text-xs text-foreground-muted">
             <T>Follows parent session's vault access.</T>
           </Text>
         ) : null}
 
-        {!unsupported && props.entries.length === 0 && props.queryError === null ? (
+        {props.entries.length === 0 && props.queryError === null ? (
           <Text className="text-sm text-foreground-muted">
             {props.isOwner ? (
               <T>
@@ -257,91 +273,89 @@ function MemoryVaultsSheet(props: {
           </Text>
         ) : null}
 
-        {!unsupported
-          ? props.entries.map((entry) => {
-              const selectedMode: MemoryVaultBindingMode = entry.explicitThreadMode ?? "inherit";
-              const isBusy = busyVaultId === entry.vaultId;
-              return (
-                <View
-                  key={entry.vaultId}
-                  className="gap-2 rounded-xl border border-border bg-surface p-3"
-                >
-                  <View className="flex-row items-center justify-between gap-2">
-                    <View className="min-w-0 flex-1">
-                      <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
-                        {entry.name}
-                      </Text>
-                      <Text className="text-xs text-foreground-muted">
-                        {formatProvenance(entry, gt)}
-                      </Text>
-                    </View>
-                    <Text className="text-xs font-medium text-foreground-muted">
-                      {entry.effectiveAccess === "read_write"
-                        ? gt("Read & write")
-                        : entry.effectiveAccess === "read"
-                          ? gt("Read")
-                          : gt("Off")}
-                    </Text>
-                  </View>
+        {props.entries.map((entry) => {
+          const selectedMode: MemoryVaultBindingMode = entry.explicitThreadMode ?? "inherit";
+          const isBusy = busyVaultId === entry.vaultId;
+          return (
+            <View
+              key={entry.vaultId}
+              className="gap-2 rounded-xl border border-border bg-surface p-3"
+            >
+              <View className="flex-row items-center justify-between gap-2">
+                <View className="min-w-0 flex-1">
+                  <Text className="text-sm font-semibold text-foreground" numberOfLines={1}>
+                    {entry.name}
+                  </Text>
+                  <Text className="text-xs text-foreground-muted">
+                    {formatProvenance(entry, gt)}
+                  </Text>
+                </View>
+                <Text className="text-xs font-medium text-foreground-muted">
+                  {entry.effectiveAccess === "read_write"
+                    ? gt("Read & write")
+                    : entry.effectiveAccess === "read"
+                      ? gt("Read")
+                      : gt("Off")}
+                </Text>
+              </View>
 
-                  {props.isOwner && !props.isDraft && !props.followsParentSession ? (
-                    <View className="flex-row flex-wrap gap-1.5">
-                      {(["inherit", "off", "read", "read_write"] as const).map((mode) => {
-                        const active = selectedMode === mode;
-                        return (
-                          <Pressable
-                            key={mode}
-                            disabled={isBusy}
-                            onPress={() => {
-                              if (!active) void requestMode(entry, mode);
-                            }}
-                            className={cn(
-                              "rounded-lg border px-2.5 py-1.5",
-                              active ? "border-accent bg-accent" : "border-border bg-background",
-                            )}
-                          >
-                            <Text
-                              className={cn(
-                                "text-xs font-medium",
-                                active ? "text-accent-foreground" : "text-foreground",
-                              )}
-                            >
-                              {formatModeLabel(mode, gt)}
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ) : null}
-
-                  <View className="flex-row flex-wrap items-center justify-between gap-2">
-                    <Text className="text-xs text-foreground-muted">
-                      {entry.missingOnDisk ? (
-                        <T>Missing on disk</T>
-                      ) : entry.gitStatus.available && entry.gitStatus.uncommittedCount !== null ? (
-                        <T>
-                          Git: <Var>{entry.gitStatus.uncommittedCount}</Var> uncommitted
-                        </T>
-                      ) : (
-                        <T>Git: unavailable</T>
-                      )}
-                    </Text>
-                    {props.isOwner ? (
+              {props.isOwner && !props.isDraft && !props.followsParentSession ? (
+                <View className="flex-row flex-wrap gap-1.5">
+                  {(["inherit", "off", "read", "read_write"] as const).map((mode) => {
+                    const active = selectedMode === mode;
+                    return (
                       <Pressable
+                        key={mode}
                         disabled={isBusy}
-                        onPress={() => void handleDoctor(entry.vaultId)}
-                        className="rounded-md px-2 py-1"
+                        onPress={() => {
+                          if (!active) void requestMode(entry, mode);
+                        }}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-1.5",
+                          active ? "border-accent bg-accent" : "border-border bg-background",
+                        )}
                       >
-                        <Text className="text-xs font-medium text-accent">
-                          <T>Run doctor</T>
+                        <Text
+                          className={cn(
+                            "text-xs font-medium",
+                            active ? "text-accent-foreground" : "text-foreground",
+                          )}
+                        >
+                          {formatModeLabel(mode, gt)}
                         </Text>
                       </Pressable>
-                    ) : null}
-                  </View>
+                    );
+                  })}
                 </View>
-              );
-            })
-          : null}
+              ) : null}
+
+              <View className="flex-row flex-wrap items-center justify-between gap-2">
+                <Text className="text-xs text-foreground-muted">
+                  {entry.missingOnDisk ? (
+                    <T>Missing on disk</T>
+                  ) : entry.gitStatus.available && entry.gitStatus.uncommittedCount !== null ? (
+                    <T>
+                      Git: <Var>{entry.gitStatus.uncommittedCount}</Var> uncommitted
+                    </T>
+                  ) : (
+                    <T>Git: unavailable</T>
+                  )}
+                </Text>
+                {props.isOwner ? (
+                  <Pressable
+                    disabled={isBusy}
+                    onPress={() => void handleDoctor(entry.vaultId)}
+                    className="rounded-md px-2 py-1"
+                  >
+                    <Text className="text-xs font-medium text-accent">
+                      <T>Run doctor</T>
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          );
+        })}
 
         {props.isOwner ? (
           <Text className="pt-1 text-xs text-foreground-muted">

@@ -136,6 +136,8 @@ export interface PureResolvedVaultEntry {
 
 export interface PureResolvedThreadVaults {
   readonly threadId: ThreadId;
+  readonly isPersistedThread: boolean;
+  readonly rootProjectId: ProjectId | null;
   readonly followsParentSession: boolean;
   readonly readOnlySandbox: boolean;
   readonly allowLocalRootPath: boolean;
@@ -376,6 +378,8 @@ export const resolveEffectiveVaultsPure = Effect.fn("j5.vaults.resolveEffectiveV
 
     return {
       threadId: input.threadId,
+      isPersistedThread,
+      rootProjectId,
       followsParentSession: selfPolicy.followsParentSession,
       readOnlySandbox: selfPolicy.readOnlySandbox,
       allowLocalRootPath: selfPolicy.allowLocalRootPath,
@@ -830,6 +834,17 @@ const make = Effect.gen(function* () {
         serviceError("storage", "Could not resolve Memory Vault access.", cause),
       ),
     );
+    if (
+      resolved.isPersistedThread &&
+      input.draftProjectId !== undefined &&
+      input.draftProjectId !== null &&
+      resolved.rootProjectId !== input.draftProjectId
+    ) {
+      return yield* serviceError(
+        "invalid_request",
+        "draftProjectId does not match the persisted thread's project.",
+      );
+    }
 
     // Filter out off vaults for Collaborators BEFORE touching disk or Git.
     const visible = input.includeOffAndOwnerFields
@@ -1229,6 +1244,7 @@ const make = Effect.gen(function* () {
       const rows = yield* sql<{ readonly thread_id: string }>`
         SELECT thread_id FROM orchestration_v2_projection_threads
         WHERE project_id = ${input.scopeId}
+          AND deleted_at IS NULL
       `.pipe(
         Effect.mapError((cause) =>
           serviceError("storage", "Could not list threads in project.", cause),
@@ -1243,6 +1259,52 @@ const make = Effect.gen(function* () {
       ),
     );
 
+    // Collect every project reached by any live descendant plus every thread/ancestor in scope,
+    // then resolve all matching `j5_a2a_person_level` rows in one fail-closed query (no N+1).
+    const allThreads = [...rootThreads, ...descendants];
+    const descendantSet = new Set<string>(descendants);
+    const descendantProjectIds = new Set<string>();
+    const directProjectIds = new Set<string>();
+    if (input.scopeKind === "project") {
+      directProjectIds.add(input.scopeId);
+    }
+
+    const ancestorThreadIds = new Set<string>();
+    if (input.scopeKind === "thread") {
+      const ancestry = yield* resolveThreadAncestry(sql, input.scopeId as ThreadId).pipe(
+        Effect.mapError((cause) =>
+          serviceError("storage", "Could not walk thread ancestry for reach preview.", cause),
+        ),
+      );
+      for (const tid of ancestry.chain) ancestorThreadIds.add(tid);
+    }
+
+    if (allThreads.length > 0) {
+      const threadRows = yield* sql<{
+        readonly thread_id: string;
+        readonly project_id: string | null;
+      }>`
+        SELECT thread_id, project_id
+        FROM orchestration_v2_projection_threads
+        WHERE ${sql.in("thread_id", allThreads)}
+      `.pipe(
+        Effect.mapError((cause) =>
+          serviceError("storage", "Could not inspect thread projects for reach preview.", cause),
+        ),
+      );
+      for (const row of threadRows) {
+        if (row.project_id === null || row.project_id.length === 0) continue;
+        if (descendantSet.has(row.thread_id)) {
+          descendantProjectIds.add(row.project_id);
+        } else {
+          directProjectIds.add(row.project_id);
+        }
+      }
+    }
+
+    const levelRank = (level: "viewer" | "collaborator" | "owner"): number =>
+      level === "owner" ? 3 : level === "collaborator" ? 2 : 1;
+
     const affectedPeople: Array<{
       readonly personId: string;
       readonly displayName: string | null;
@@ -1251,38 +1313,47 @@ const make = Effect.gen(function* () {
     }> = [];
 
     for (const entry of people) {
-      const personId = entry.person.personId;
-      let directLevel: "owner" | "collaborator" | "viewer" | null = null;
-      if (input.scopeKind === "project") {
-        directLevel = yield* access
-          .projectLevel(personId, input.scopeId as ProjectId)
-          .pipe(Effect.orElseSucceed(() => null));
-      } else {
-        directLevel = yield* access
-          .threadLevel(personId, input.scopeId as ThreadId)
-          .pipe(Effect.orElseSucceed(() => null));
-      }
-
-      let bestLevel = directLevel;
+      let bestLevel: "owner" | "collaborator" | "viewer" | null = null;
       let via: "scope" | "descendant" = "scope";
 
-      for (const tid of [...rootThreads, ...descendants]) {
-        const level = yield* access
-          .threadLevel(personId, tid)
-          .pipe(Effect.orElseSucceed(() => null));
-        if (level === null) continue;
+      for (const held of entry.levels) {
+        let matchVia: "scope" | "descendant" | null = null;
+        if (held.scope.kind === "server") {
+          matchVia = "scope";
+        } else if (held.scope.kind === "project") {
+          if (directProjectIds.has(held.scope.projectId)) {
+            matchVia = "scope";
+          } else if (descendantProjectIds.has(held.scope.projectId)) {
+            matchVia = "descendant";
+          }
+        } else if (held.scope.kind === "thread") {
+          if (
+            (input.scopeKind === "thread" && ancestorThreadIds.has(held.scope.threadId)) ||
+            rootThreads.includes(held.scope.threadId)
+          ) {
+            matchVia = "scope";
+          } else if (descendantSet.has(held.scope.threadId)) {
+            matchVia = "descendant";
+          }
+        }
+
+        if (matchVia === null) continue;
         if (bestLevel === null) {
-          bestLevel = level;
-          via = descendants.includes(tid) ? "descendant" : "scope";
-        } else if (level === "owner") {
-          bestLevel = "owner";
-        } else if (level === "collaborator" && bestLevel === "viewer") {
-          bestLevel = "collaborator";
+          bestLevel = held.level;
+          via = matchVia;
+        } else {
+          if (levelRank(held.level) > levelRank(bestLevel)) {
+            bestLevel = held.level;
+          }
+          if (matchVia === "scope") {
+            via = "scope";
+          }
         }
       }
+
       if (bestLevel !== null) {
         affectedPeople.push({
-          personId,
+          personId: entry.person.personId,
           displayName: entry.person.displayName,
           level: bestLevel,
           via,
@@ -1361,6 +1432,15 @@ const make = Effect.gen(function* () {
             SET setup_thread_id = ${nextSetupThreadId}, updated_at = ${now}
             WHERE vault_id = ${input.vaultId}
           `;
+          // Remove any superseded or finished temporary setup-thread grant in the same transaction.
+          if (existing.setup_thread_id !== null && existing.setup_thread_id !== nextSetupThreadId) {
+            yield* sql`
+              DELETE FROM j5_memory_vault_binding
+              WHERE vault_id = ${input.vaultId}
+                AND scope_kind = 'thread'
+                AND scope_id = ${existing.setup_thread_id}
+            `;
+          }
           if (nextSetupThreadId !== null) {
             yield* sql`
               INSERT INTO j5_memory_vault_binding (
@@ -1372,14 +1452,6 @@ const make = Effect.gen(function* () {
                 access_mode = excluded.access_mode,
                 updated_by_person_id = excluded.updated_by_person_id,
                 updated_at = excluded.updated_at
-            `;
-          } else if (existing.setup_thread_id !== null) {
-            // Finish and Dismiss both end the temporary setup-thread grant cleanly.
-            yield* sql`
-              DELETE FROM j5_memory_vault_binding
-              WHERE vault_id = ${input.vaultId}
-                AND scope_kind = 'thread'
-                AND scope_id = ${existing.setup_thread_id}
             `;
           }
         }),

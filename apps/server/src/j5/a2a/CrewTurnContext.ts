@@ -204,6 +204,7 @@ const make = Effect.gen(function* () {
       ),
     );
   });
+  // Returns true for Crew seats and any thread with active or previously delivered Memory Vault context.
   const isSeat = Effect.fn("j5.crewTurnContext.isSeat")(function* (threadId: ThreadId) {
     const seatRows =
       yield* sql`SELECT 1 AS present FROM j5_crew_seat_context WHERE thread_id = ${threadId}`.pipe(

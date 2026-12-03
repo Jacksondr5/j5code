@@ -25,7 +25,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/toolt
 import { toastManager } from "../../components/ui/toast";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { m } from "../../i18n/messages";
-import { useEnvironments } from "../../state/environments";
+import { useConnectedEnvironmentIds, useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
@@ -66,15 +66,18 @@ function formatModeLabel(mode: MemoryVaultBindingMode, gt: ReturnType<typeof use
   }
 }
 
-function isUnsupportedVaultError(error: string | null): boolean {
-  if (error === null) return false;
-  const lower = error.toLowerCase();
-  return (
-    lower.includes("needs a newer") ||
-    lower.includes("update") ||
-    lower.includes("unknown request tag") ||
-    lower.includes("not supported")
-  );
+function formatLevelLabel(
+  level: "owner" | "collaborator" | "viewer",
+  gt: ReturnType<typeof useGT>,
+): string {
+  switch (level) {
+    case "owner":
+      return gt("Owner");
+    case "collaborator":
+      return gt("Collaborator");
+    case "viewer":
+      return gt("Viewer");
+  }
 }
 
 export function MemoryVaultHeaderControl(props: {
@@ -87,6 +90,8 @@ export function MemoryVaultHeaderControl(props: {
   const messages = useMessages();
   const navigate = useNavigate();
   const { environments } = useEnvironments();
+  const connectedIds = useConnectedEnvironmentIds();
+  const isConnected = connectedIds.includes(props.environmentId);
   const access = useConnectionAccess(props.environmentId);
   const isOwner = isOwnerAccess(access);
   const canOperate = useCanOperateThread(props.environmentId, props.threadId);
@@ -139,8 +144,7 @@ export function MemoryVaultHeaderControl(props: {
   const followsParentSession = threadQuery.data?.followsParentSession ?? false;
   const activeEntries = entries.filter((entry) => entry.effectiveAccess !== "off");
   const queryError = threadQuery.error;
-  const unsupportedServer = isUnsupportedVaultError(queryError);
-  const degradedServer = queryError !== null;
+  const degradedServer = queryError !== null || !isConnected;
 
   const hasAttention =
     degradedServer ||
@@ -151,21 +155,22 @@ export function MemoryVaultHeaderControl(props: {
         entry.setupInProgress,
     );
 
-  const tooltipText = unsupportedServer
-    ? gt("Memory Vaults: unsupported on this server")
-    : degradedServer
-      ? gt("Memory Vaults: server unreachable")
-      : activeEntries.length === 0
-        ? gt("Memory Vaults (none active)")
-        : gt("Memory Vaults: {summary}", {
-            summary: activeEntries
-              .map((entry) =>
-                entry.effectiveAccess === "read_write"
-                  ? `${entry.name} (${gt("Read & write")})`
-                  : `${entry.name} (${gt("Read")})`,
-              )
-              .join(", "),
-          });
+  const tooltipText =
+    queryError !== null
+      ? gt("Memory Vaults: unavailable")
+      : !isConnected
+        ? gt("Memory Vaults: server unreachable")
+        : activeEntries.length === 0
+          ? gt("Memory Vaults (none active)")
+          : gt("Memory Vaults: {summary}", {
+              summary: activeEntries
+                .map((entry) =>
+                  entry.effectiveAccess === "read_write"
+                    ? `${entry.name} (${gt("Read & write")})`
+                    : `${entry.name} (${gt("Read")})`,
+                )
+                .join(", "),
+            });
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
@@ -203,12 +208,14 @@ export function MemoryVaultHeaderControl(props: {
     entry: MemoryVaultEffectiveEntry,
     mode: MemoryVaultBindingMode,
   ) => {
-    // Any transition that grants or escalates access (including removing an explicit Off override
+    // Any transition that grants or escalates access (including removing a restrictive override
     // via Inherit) must disclose everyone reaching this thread and its live descendants (AC12).
     const increasesAccess =
       (mode === "read" && entry.effectiveAccess === "off") ||
       (mode === "read_write" && entry.effectiveAccess !== "read_write") ||
-      (mode === "inherit" && entry.explicitThreadMode === "off");
+      (mode === "inherit" &&
+        entry.explicitThreadMode !== null &&
+        entry.explicitThreadMode !== "read_write");
 
     if (increasesAccess) {
       setBusyVaultId(entry.vaultId);
@@ -346,7 +353,7 @@ export function MemoryVaultHeaderControl(props: {
                     type="button"
                     size="xs"
                     variant="outline"
-                    disabled={unsupportedServer}
+                    disabled={degradedServer}
                     onClick={() => {
                       setOpen(false);
                       setCreateOpen(true);
@@ -371,19 +378,14 @@ export function MemoryVaultHeaderControl(props: {
               ) : null}
             </div>
 
-            {unsupportedServer ? (
-              <p className="text-xs text-muted-foreground">
-                <T>
-                  This server runs an older version of J5 Code that does not support Memory Vaults.
-                  Update the server to manage vaults here.
-                </T>
-              </p>
-            ) : degradedServer ? (
+            {degradedServer ? (
               <div className="flex flex-col gap-1.5 rounded-md border border-warning/40 bg-warning/10 p-2 text-xs">
                 <div className="font-medium">
                   <T>Vault status unavailable</T>
                 </div>
-                <p className="text-muted-foreground">{queryError}</p>
+                <p className="text-muted-foreground">
+                  {queryError ?? gt("Server is offline or reconnecting.")}
+                </p>
                 {entries.length > 0 ? (
                   <p className="text-2xs text-muted-foreground">
                     <T>Showing last known state; reconnect to verify live access.</T>
@@ -392,11 +394,11 @@ export function MemoryVaultHeaderControl(props: {
               </div>
             ) : null}
 
-            {!unsupportedServer && !props.isServerThread ? (
+            {!props.isServerThread ? (
               <p className="text-xs text-muted-foreground">
                 <T>Showing inherited defaults. Thread overrides unlock after the first message.</T>
               </p>
-            ) : !unsupportedServer && followsParentSession ? (
+            ) : followsParentSession ? (
               <p className="text-xs text-muted-foreground">
                 <T>Follows parent session's vault access.</T>
               </p>
@@ -414,7 +416,10 @@ export function MemoryVaultHeaderControl(props: {
                     People who reach this thread (including descendants):{" "}
                     <Var>
                       {pendingGrant.preview.affectedPeople
-                        .map((p) => `${p.displayName ?? p.personId} (${p.level})`)
+                        .map(
+                          (p) =>
+                            `${p.displayName ?? p.personId} (${formatLevelLabel(p.level, gt)})`,
+                        )
                         .join(", ")}
                     </Var>
                     . Future children inherit access, and turning a vault off later stops future
@@ -442,7 +447,7 @@ export function MemoryVaultHeaderControl(props: {
               </div>
             ) : null}
 
-            {!unsupportedServer && entries.length === 0 && !degradedServer ? (
+            {entries.length === 0 && !degradedServer ? (
               <div className="flex flex-col gap-2 py-2 text-xs text-muted-foreground">
                 <p>
                   {isOwner ? (
@@ -466,7 +471,7 @@ export function MemoryVaultHeaderControl(props: {
                   </Button>
                 ) : null}
               </div>
-            ) : !unsupportedServer ? (
+            ) : entries.length > 0 ? (
               <div className="flex max-h-96 flex-col gap-2.5 overflow-y-auto">
                 {entries.map((entry) => {
                   const selectedMode: MemoryVaultBindingMode =
@@ -553,7 +558,14 @@ export function MemoryVaultHeaderControl(props: {
                         )}
                         {entry.lastDoctorAt ? (
                           <span>
-                            {doctorOk ? (
+                            {entry.lastDoctor === null ? (
+                              <T>
+                                Checked{" "}
+                                <Var>
+                                  {formatRelativeTimeLabel(entry.lastDoctorAt, undefined, messages)}
+                                </Var>
+                              </T>
+                            ) : doctorOk ? (
                               <T>
                                 Checked{" "}
                                 <Var>
@@ -567,7 +579,7 @@ export function MemoryVaultHeaderControl(props: {
                                 <Var>
                                   {formatRelativeTimeLabel(entry.lastDoctorAt, undefined, messages)}
                                 </Var>{" "}
-                                (<Var>{entry.lastDoctor?.errors.length ?? 0}</Var> errors)
+                                (<Var>{entry.lastDoctor.errors.length}</Var> errors)
                               </T>
                             )}
                           </span>

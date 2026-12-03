@@ -181,8 +181,11 @@ sensitivity: internal
 `;
 
 const DAILY_TEMPLATE_MD = `---
+title: "Daily Note: {{date:YYYY-MM-DD}}"
 type: daily
 date: "{{date:YYYY-MM-DD}}"
+created: "{{date:YYYY-MM-DD}}"
+updated: "{{date:YYYY-MM-DD}}"
 status: active
 owner: "{{owner}}"
 sensitivity: internal
@@ -202,6 +205,8 @@ type: decision
 title: "{{title}}"
 status: accepted
 created: "{{date:YYYY-MM-DD}}"
+updated: "{{date:YYYY-MM-DD}}"
+last_verified: "{{date:YYYY-MM-DD}}"
 owner: "{{owner}}"
 sensitivity: internal
 ---

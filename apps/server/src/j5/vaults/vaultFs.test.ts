@@ -125,6 +125,39 @@ describe("vaultFs", () => {
             content: "SECRET=1",
           }).pipe(Effect.flip);
           assert.equal(envFail.code, "invalid_path");
+
+          // UTF-8 BOM note hashes raw bytes consistently across write -> read -> update!
+          const bomCreated = yield* mutateVaultFile({
+            fileSystem,
+            path,
+            vaultId: "vault:1",
+            registeredRoot: root,
+            preset: "generic",
+            op: "write",
+            relativePath: "notes/bom.md",
+            expectedDigest: null,
+            content: "\uFEFF# BOM Note\n",
+          });
+          const bomRead = yield* readVaultFile({
+            fileSystem,
+            path,
+            vaultId: "vault:1",
+            registeredRoot: root,
+            relativePath: "notes/bom.md",
+          });
+          assert.equal(bomCreated.digest, bomRead.digest);
+          const bomUpdated = yield* mutateVaultFile({
+            fileSystem,
+            path,
+            vaultId: "vault:1",
+            registeredRoot: root,
+            preset: "generic",
+            op: "write",
+            relativePath: "notes/bom.md",
+            expectedDigest: bomCreated.digest,
+            content: "# Updated\n",
+          });
+          assert.isNotNull(bomUpdated.digest);
         } finally {
           NodeFS.rmSync(root, { recursive: true, force: true });
           NodeFS.rmSync(outside, { recursive: true, force: true });

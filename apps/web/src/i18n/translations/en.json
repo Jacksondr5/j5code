@@ -14809,6 +14809,7 @@
   "adbe9045884475d2": "Vault was registered, but no project or scratch workspace is available on this server to open a setup thread.",
   "66a0e070f6e8ec72": "Vault was registered, but the setup thread could not be opened. Try again.",
   "bcfd580848c7f119": "Vault was registered, but binding the setup thread failed. Try again.",
+  "7e9f4ca33a699120": "Setup thread binding failed",
   "58d2278335488373": "Enter a vault name.",
   "51a10c832531924b": "Choose the folder to import.",
   "ed973a516c3c43c6": "Could not import Memory Vault.",
@@ -14857,7 +14858,7 @@
   "0fea8706524d33b1": "Import and start migration",
   "398b2e477b2e7136": "Attach vault",
   "12f929344133893d": "Create vault",
-  "1ced6e3854f53585": "Memory Vaults: unsupported on this server",
+  "58df0dc042160b92": "Memory Vaults: unavailable",
   "bfb0f3ddccfbbd21": "Memory Vaults: server unreachable",
   "ef2b043d969fe39d": "Memory Vaults (none active)",
   "80f89577ad5fdb29": "Memory Vaults: {summary}",
@@ -14868,6 +14869,10 @@
   "7ee2257ab88b6753": "Vault validation failed",
   "dc0d8503773d1c30": "Could not update setup state",
   "092bd324891b99de": "Memory Vault settings",
+  "703135fdcffc8d3c": "Server is offline or reconnecting.",
+  "e97e409bef7c68db": "Owner",
+  "ef45050aaa751cd7": "Collaborator",
+  "cce83bd72c364f10": "Viewer",
   "8b6de5115110d3ea": "Generic",
   "fbd3259c1059733d": "Clamped to read-only by sandbox",
   "9986ea97efe5f10b": "Overridden on this thread",
@@ -14879,7 +14884,6 @@
   "3bfe28aeb15e4890": "Off by default",
   "bd3d88e82d36e5f9": "Memory Vaults",
   "2769ade1e5eccf30": "New",
-  "52fe8189fc4b1929": "This server runs an older version of J5 Code that does not support Memory Vaults. Update the server to manage vaults here.",
   "6801e54f0e41a8e1": "Vault status unavailable",
   "bd243f2482719216": "Showing last known state; reconnect to verify live access.",
   "2ced8561fcc6f14b": "Showing inherited defaults. Thread overrides unlock after the first message.",
@@ -14917,6 +14921,15 @@
     " uncommitted"
   ],
   "7c2d0e9005b12881": "Git: unavailable",
+  "cb641b0eef91676b": [
+    "Checked",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "9e8ef90030588c8b": [
     "Checked",
     " ",

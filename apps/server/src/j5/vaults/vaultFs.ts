@@ -631,7 +631,8 @@ export const readVaultFile = Effect.fn("j5.vaults.readVaultFile")(function* (inp
   }
 
   const fullText = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
-  const digest = sha256Hex(fullText);
+  // Hash raw bytes consistently across read, search, and write so UTF-8 BOMs never mismatch CAS digests.
+  const digest = sha256Hex(bytes);
   const allLines = fullText.split(/\r?\n/);
   const totalLines = allLines.length;
 
@@ -694,6 +695,15 @@ export const mutateVaultFile = Effect.fn("j5.vaults.mutateVaultFile")(function* 
     if (checked.isSymlinkLeaf && input.op !== "write") {
       return yield* mcpFailure("invalid_path", "Symlinks cannot be moved or deleted.");
     }
+    const existingStat = yield* input.fileSystem
+      .stat(checked.resolvedPath)
+      .pipe(Effect.mapError(() => mcpFailure("operation_failed", "Could not stat existing file.")));
+    if (Number(existingStat.size) > MEMORY_VAULT_MAX_NOTE_BYTES) {
+      return yield* mcpFailure(
+        "too_large",
+        `File '${checked.safeRel}' exceeds the ${MEMORY_VAULT_MAX_NOTE_BYTES / (1024 * 1024)} MB note size limit.`,
+      );
+    }
     const bytes = yield* input.fileSystem
       .readFile(checked.resolvedPath)
       .pipe(Effect.mapError(() => mcpFailure("operation_failed", "Could not read existing file.")));
@@ -704,7 +714,7 @@ export const mutateVaultFile = Effect.fn("j5.vaults.mutateVaultFile")(function* 
       );
     }
     existingText = new TextDecoder().decode(bytes);
-    existingDigest = sha256Hex(existingText);
+    existingDigest = sha256Hex(bytes);
   }
 
   const assertMutableExisting = () => {
@@ -746,7 +756,8 @@ export const mutateVaultFile = Effect.fn("j5.vaults.mutateVaultFile")(function* 
     if (input.content === undefined) {
       return yield* mcpFailure("invalid_request", "content is required when op is 'write'.");
     }
-    const byteLength = new TextEncoder().encode(input.content).byteLength;
+    const contentBytes = new TextEncoder().encode(input.content);
+    const byteLength = contentBytes.byteLength;
     if (byteLength > MEMORY_VAULT_MAX_NOTE_BYTES) {
       return yield* mcpFailure(
         "too_large",
@@ -789,7 +800,7 @@ export const mutateVaultFile = Effect.fn("j5.vaults.mutateVaultFile")(function* 
       vaultId: input.vaultId,
       op: "write",
       path: checked.safeRel,
-      digest: sha256Hex(input.content),
+      digest: sha256Hex(contentBytes),
     };
   }
 

@@ -159,11 +159,17 @@ export function MemoryVaultCreateDialog(props: {
     if (assigned._tag === "Failure") {
       if (!isAtomCommandInterrupted(assigned)) {
         const err = squashAtomCommandFailure(assigned);
-        setPendingSetup(target);
-        setErrorText(
+        const message =
           thrownErrorMessage(err, m) ??
-            gt("Vault was registered, but binding the setup thread failed. Try again."),
-        );
+          gt("Vault was registered, but binding the setup thread failed. Try again.");
+        setPendingSetup(target);
+        setErrorText(message);
+        // Also toast in case handleNewThread navigated away and unmounted the dialog.
+        toastManager.add({
+          type: "error",
+          title: gt("Setup thread binding failed"),
+          description: message,
+        });
       }
       return false;
     }

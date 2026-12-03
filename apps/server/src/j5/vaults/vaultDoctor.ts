@@ -11,16 +11,14 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 
-import {
-  isForbiddenVaultRelativePath,
-  isPathWithin,
-  looksBinary,
-} from "../persistence/pathJail.ts";
+import { isForbiddenVaultRelativePath, looksBinary } from "../persistence/pathJail.ts";
 import {
   assertRegisteredVaultRoot,
+  assertSafeVaultPath,
   parseVaultFrontmatter,
   stripMarkdownCode,
   walkSafeVaultFiles,
+  type ParsedFrontmatter,
 } from "./vaultFs.ts";
 
 const PARA_ROOTS = [
@@ -32,6 +30,8 @@ const PARA_ROOTS = [
   "05_Attachments",
   "06_Metadata",
 ] as const;
+
+const MAX_DOCTOR_READ_BYTES = 64 * 1024 * 1024;
 
 const PARA_REQUIRED_FIELDS: Readonly<Record<string, ReadonlyArray<string>>> = {
   daily: ["title", "type", "date", "created", "updated"],
@@ -97,11 +97,63 @@ export type VaultGitLinesRunner = (
   args: ReadonlyArray<string>,
 ) => Effect.Effect<ReadonlyArray<string> | null>;
 
+function checkParaFrontmatterForFile(
+  relativePath: string,
+  fm: ParsedFrontmatter | null,
+  err: (check: string, file: string, message: string) => void,
+  warn: (check: string, file: string, message: string) => void,
+): void {
+  const parts = relativePath.split("/");
+  const base = parts.at(-1) ?? "";
+  for (const spec of PARA_FRONTMATTER_SPECS) {
+    if (!relativePath.startsWith(`${spec.dir}/`)) continue;
+    const dirDepth = spec.dir.split("/").length;
+    if (spec.pathSegment && !parts.includes(spec.pathSegment)) continue;
+    if (spec.depthTwoReadme) {
+      if (base !== "README.md" || parts.length !== dirDepth + 2) continue;
+    } else if (base === "README.md") {
+      continue;
+    }
+
+    if (fm === null) {
+      err("frontmatter", relativePath, "missing YAML frontmatter");
+      return;
+    }
+    if (fm.malformed) return;
+    const noteType = (fm.fields.type ?? "").trim();
+    if (!noteType) {
+      err("frontmatter", relativePath, "frontmatter has no `type` field");
+      return;
+    }
+    if (noteType !== spec.expectType) {
+      warn(
+        "frontmatter",
+        relativePath,
+        `type is \`${noteType}\`, expected \`${spec.expectType}\` for ${spec.dir}`,
+      );
+    }
+    const required = PARA_REQUIRED_FIELDS[noteType];
+    if (!required) {
+      warn("frontmatter", relativePath, `unknown note type \`${noteType}\``);
+      return;
+    }
+    for (const field of required) {
+      if (!(field in fm.fields) || fm.fields[field] === "") {
+        err(
+          "frontmatter",
+          relativePath,
+          `missing required field \`${field}\` for type \`${noteType}\``,
+        );
+      }
+    }
+    return;
+  }
+}
+
 /**
  * On-demand structural, frontmatter, link, and Git hygiene validator.
- * Generic preset checks universal YAML syntax, links, and tracked secret filenames;
- * PARA preset adds required PARA roots, project/area README control pages, type-keyed
- * frontmatter fields, and naming checks (vendor-neutral, no private top-level allowlist).
+ * Streams one note at a time (bounded total bytes, zero full-vault retention) and routes all
+ * directory and relative-link checks through the registered-root `assertSafeVaultPath` boundary.
  */
 export const validateVaultDirectory = Effect.fn("j5.vaults.validateVaultDirectory")(
   function* (input: {
@@ -122,29 +174,56 @@ export const validateVaultDirectory = Effect.fn("j5.vaults.validateVaultDirector
 
     if (input.preset === "para") {
       for (const root of PARA_ROOTS) {
-        const present = yield* input.fileSystem
-          .exists(input.path.join(realRoot, root))
-          .pipe(Effect.orElseSucceed(() => false));
-        if (!present) err("structure", root, "required PARA root is missing");
+        const checked = yield* Effect.result(
+          assertSafeVaultPath({ path: input.path, registeredRoot: realRoot, relativePath: root }),
+        );
+        if (Result.isFailure(checked) || !checked.success.exists || !checked.success.isDirectory) {
+          err("structure", root, "required PARA root is missing");
+        }
       }
       for (const parent of ["01_Projects", "02_Areas"]) {
-        const dir = input.path.join(realRoot, parent);
-        const dirExists = yield* input.fileSystem
-          .exists(dir)
-          .pipe(Effect.orElseSucceed(() => false));
-        if (!dirExists) continue;
+        const parentChecked = yield* Effect.result(
+          assertSafeVaultPath({ path: input.path, registeredRoot: realRoot, relativePath: parent }),
+        );
+        if (
+          Result.isFailure(parentChecked) ||
+          !parentChecked.success.exists ||
+          !parentChecked.success.isDirectory
+        ) {
+          continue;
+        }
         const children = yield* input.fileSystem
-          .readDirectory(dir)
+          .readDirectory(parentChecked.success.resolvedPath)
           .pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>));
         for (const child of children) {
-          const full = input.path.join(dir, child);
-          const stat = yield* Effect.result(input.fileSystem.stat(full));
-          if (Result.isFailure(stat) || stat.success.type !== "Directory") continue;
-          const readmeExists = yield* input.fileSystem
-            .exists(input.path.join(full, "README.md"))
-            .pipe(Effect.orElseSucceed(() => false));
-          if (!readmeExists) {
-            err("structure", `${parent}/${child}`, "folder has no README.md control page");
+          const childRel = `${parent}/${child}`;
+          const childChecked = yield* Effect.result(
+            assertSafeVaultPath({
+              path: input.path,
+              registeredRoot: realRoot,
+              relativePath: childRel,
+            }),
+          );
+          if (
+            Result.isFailure(childChecked) ||
+            !childChecked.success.exists ||
+            !childChecked.success.isDirectory
+          ) {
+            continue;
+          }
+          const readmeChecked = yield* Effect.result(
+            assertSafeVaultPath({
+              path: input.path,
+              registeredRoot: realRoot,
+              relativePath: `${childRel}/README.md`,
+            }),
+          );
+          if (
+            Result.isFailure(readmeChecked) ||
+            !readmeChecked.success.exists ||
+            !readmeChecked.success.isFile
+          ) {
+            err("structure", childRel, "folder has no README.md control page");
           }
         }
       }
@@ -180,17 +259,43 @@ export const validateVaultDirectory = Effect.fn("j5.vaults.validateVaultDirector
       }
     }
 
-    const contentByRel = new Map<string, string>();
+    let totalReadBytes = 0;
     for (const file of mdFiles) {
       if (file.byteLength > MEMORY_VAULT_MAX_NOTE_BYTES) continue;
+      if (totalReadBytes + file.byteLength > MAX_DOCTOR_READ_BYTES) {
+        warn(
+          "limits",
+          ".",
+          "Vault validation reached the 64 MB per-run read cap; some remaining files were skipped.",
+        );
+        break;
+      }
       const bytes = yield* Effect.result(input.fileSystem.readFile(file.realPath));
       if (Result.isFailure(bytes) || looksBinary(bytes.success)) continue;
+      totalReadBytes += bytes.success.byteLength;
       const text = new TextDecoder().decode(bytes.success);
-      contentByRel.set(file.relativePath, text);
 
       const fm = parseVaultFrontmatter(text);
       if (fm?.malformed) {
         err("frontmatter", file.relativePath, "frontmatter is not valid YAML");
+      }
+
+      if (input.preset === "para") {
+        checkParaFrontmatterForFile(file.relativePath, fm, err, warn);
+        const base = file.relativePath.split("/").at(-1) ?? "";
+        if (file.relativePath.startsWith("00_Inbox/Daily/")) {
+          if (!/^\d{4}-\d{2}-\d{2}\.md$/.test(base)) {
+            err("naming", file.relativePath, "daily notes must be named YYYY-MM-DD.md");
+          }
+        } else if (file.relativePath.startsWith("03_Resources/Source Material/")) {
+          if (base !== "README.md" && !/^\d{4}-\d{2}-\d{2}T\d{6}Z - .+ - .+\.md$/.test(base)) {
+            warn(
+              "naming",
+              file.relativePath,
+              'source captures should be named "YYYY-MM-DDTHHMMSSZ - source - identifier.md"',
+            );
+          }
+        }
       }
 
       if (file.relativePath.startsWith("06_Metadata/Templates/")) continue;
@@ -213,88 +318,25 @@ export const validateVaultDirectory = Effect.fn("j5.vaults.validateVaultDirector
         }
       }
 
+      const fileDirRel = input.path.dirname(file.relativePath);
       for (const match of stripped.matchAll(/\]\(([^)\s]+)\)/g)) {
         const raw = match[1]!;
         if (/^[a-z][a-z0-9+.-]*:/i.test(raw) || raw.startsWith("#")) continue;
         const clean = decodeUriComponentSafe(raw.split("#")[0]!);
         if (!clean) continue;
-        const resolved = input.path.resolve(input.path.dirname(file.realPath), clean);
-        const inside = isPathWithin(input.path, realRoot, resolved);
-        const targetExists =
-          inside &&
-          (yield* input.fileSystem.exists(resolved).pipe(Effect.orElseSucceed(() => false)));
-        if (!targetExists) {
+        const candidateRel =
+          fileDirRel === "."
+            ? clean
+            : input.path.normalize(`${fileDirRel}/${clean}`).replaceAll("\\", "/");
+        const checkedLink = yield* Effect.result(
+          assertSafeVaultPath({
+            path: input.path,
+            registeredRoot: realRoot,
+            relativePath: candidateRel,
+          }),
+        );
+        if (Result.isFailure(checkedLink) || !checkedLink.success.exists) {
           err("links", file.relativePath, `broken relative link (${raw})`);
-        }
-      }
-    }
-
-    if (input.preset === "para") {
-      for (const spec of PARA_FRONTMATTER_SPECS) {
-        const prefix = `${spec.dir}/`;
-        const dirDepth = spec.dir.split("/").length;
-        for (const file of mdFiles) {
-          if (!file.relativePath.startsWith(prefix)) continue;
-          const parts = file.relativePath.split("/");
-          if (spec.pathSegment && !parts.includes(spec.pathSegment)) continue;
-          const base = parts.at(-1) ?? "";
-          if (spec.depthTwoReadme) {
-            // Only project/area control pages at `<dir>/<name>/README.md` require project/area frontmatter.
-            if (base !== "README.md" || parts.length !== dirDepth + 2) continue;
-          } else if (base === "README.md") {
-            continue;
-          }
-          const text = contentByRel.get(file.relativePath);
-          if (text === undefined) continue;
-          const fm = parseVaultFrontmatter(text);
-          if (fm === null) {
-            err("frontmatter", file.relativePath, "missing YAML frontmatter");
-            continue;
-          }
-          if (fm.malformed) continue;
-          const noteType = (fm.fields.type ?? "").trim();
-          if (!noteType) {
-            err("frontmatter", file.relativePath, "frontmatter has no `type` field");
-            continue;
-          }
-          if (noteType !== spec.expectType) {
-            warn(
-              "frontmatter",
-              file.relativePath,
-              `type is \`${noteType}\`, expected \`${spec.expectType}\` for ${spec.dir}`,
-            );
-          }
-          const required = PARA_REQUIRED_FIELDS[noteType];
-          if (!required) {
-            warn("frontmatter", file.relativePath, `unknown note type \`${noteType}\``);
-            continue;
-          }
-          for (const field of required) {
-            if (!(field in fm.fields) || fm.fields[field] === "") {
-              err(
-                "frontmatter",
-                file.relativePath,
-                `missing required field \`${field}\` for type \`${noteType}\``,
-              );
-            }
-          }
-        }
-      }
-
-      for (const file of mdFiles) {
-        const base = file.relativePath.split("/").at(-1) ?? "";
-        if (file.relativePath.startsWith("00_Inbox/Daily/")) {
-          if (!/^\d{4}-\d{2}-\d{2}\.md$/.test(base)) {
-            err("naming", file.relativePath, "daily notes must be named YYYY-MM-DD.md");
-          }
-        } else if (file.relativePath.startsWith("03_Resources/Source Material/")) {
-          if (base !== "README.md" && !/^\d{4}-\d{2}-\d{2}T\d{6}Z - .+ - .+\.md$/.test(base)) {
-            warn(
-              "naming",
-              file.relativePath,
-              'source captures should be named "YYYY-MM-DDTHHMMSSZ - source - identifier.md"',
-            );
-          }
         }
       }
     }
