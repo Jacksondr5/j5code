@@ -39,25 +39,97 @@ Keep the two named volumes across upgrades, and keep your `.env` and Caddy's dat
 
 ### Back up Postgres
 
-Postgres holds everyone's sign-in state, the registered clients, and, in its `keys` table, Dex's signing keys: anyone with a dump can sign tokens as this J5 Connect. So encrypt every dump before it leaves the machine, for example with `age` to a public key whose private key is kept somewhere else, and only then upload it.
+Postgres holds everyone's sign-in state, the registered clients, and, in its `keys` table, Dex's signing keys: anyone with a dump can sign tokens as this J5 Connect. The backup job in `infra/j5-connect/backup/` runs every night on the J5 Connect's host. It pipes `pg_dump` through `age` to a public key whose private key never comes near the host, so no unencrypted dump touches the disk, and uploads the result to an S3 bucket at a different provider.
 
-Run it from `infra/j5-connect/` as a script that stops at the first failure, so a failed `pg_dump` can't hide behind the pipe and a partial dump is never encrypted or uploaded:
+A run fails, and uploads nothing, when `pg_dump` or `age` fails or the encrypted dump is under 1 KiB. A failed run writes an error line to the journal and, with a heartbeat URL, pings its `/fail`. A good run logs the object's ETag and VersionId. Its temporary files are removed even when it's killed.
+
+The job covers Postgres only. The allow-list lives in the `caddy-data` volume, so keep its entries (`allow list`) where you can add them again.
+
+#### Prepare the storage and the key
+
+- **A bucket at another provider,** with versioning on, public access blocked, and a lifecycle rule that expires current and old versions after your retention period, such as 30 days. The job uploads with the AWS CLI. For another S3-compatible store, add an `AWS_ENDPOINT_URL=` line to the credentials file below.
+- **A credential for the host that can only write:** `s3:PutObject` on the bucket's objects, and nothing else. Restoring uses a different credential, which can read.
+- **An age key pair, made away from the host,** with `age-keygen -o backup-key.txt`. It prints the public key, which goes on the host. Keep the private key in your password manager, and then delete the file.
+- **Optionally, a heartbeat check,** such as Healthchecks.io, scheduled like the timer (daily at 06:15 UTC) with an hour's grace. It alerts when a run fails or doesn't happen.
+
+#### Install the job
+
+On the host, from `infra/j5-connect/`:
 
 ```bash
-#!/usr/bin/env bash
-set -euo pipefail
-stamp=$(date -u +%Y%m%dT%H%M%SZ)
-tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
-docker compose exec -T postgres pg_dump -U connect -d connect --format=custom > "$tmp"
-pg_restore --list "$tmp" > /dev/null
-age -r <public key> -o "connect-$stamp.dump.age" "$tmp"
-# upload connect-$stamp.dump.age here; a failed upload also exits non-zero
+sudo apt install age curl
+sudo install -m 755 backup/j5-connect-backup /usr/local/sbin/
+sudo install -m 644 backup/j5-connect-backup.service backup/j5-connect-backup-failed.service \
+  backup/j5-connect-backup.timer /etc/systemd/system/
+sudo install -d -m 700 /etc/j5-connect/backup
+sudo install -m 600 backup/backup.env.example /etc/j5-connect/backup/backup.env
+sudo install -m 600 /dev/null /etc/j5-connect/backup/aws.env
+sudo install -m 600 /dev/null /etc/j5-connect/backup/healthcheck-url
 ```
 
-`pg_restore --list` reads the dump back before it is encrypted; with no `pg_restore` on the host, run it through the container as `docker compose exec -T postgres pg_restore --list < "$tmp"`. Run the script from a scheduler that reports a non-zero exit, and point a failure alert at it, such as a systemd `OnFailure=` unit or a heartbeat check that alerts when no backup arrives.
+Then fill in the files in `/etc/j5-connect/backup/` with `sudoedit`, so no secret passes through your shell:
 
-Upload the encrypted file to object storage at a different provider from the J5 Connect's host, with a credential that can only write, versioning on, and a lifecycle rule that expires old dumps. To restore, decrypt the file with the private key and load it with `pg_restore` into an empty `connect` database before starting the stack.
+- `backup.env`: the `infra/j5-connect` directory, the bucket and its region. Its comments list the other settings.
+- `age-recipient.txt`: the age public key.
+- `aws.env`: `AWS_ACCESS_KEY_ID=` and `AWS_SECRET_ACCESS_KEY=` lines for the write-only credential, without quotes.
+- `healthcheck-url`: the heartbeat's ping URL, on one line. Leave it empty to run without one.
+
+Then start the timer:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now j5-connect-backup.timer
+```
+
+It runs the job daily at 06:15 UTC, plus up to 10 minutes, and catches up on a missed run when the host comes back. To change the time, use `sudo systemctl edit j5-connect-backup.timer`, and move the heartbeat's schedule with it. When you pull a new revision of the repository, install the script and units again the same way. The script pins the AWS CLI image it uploads with.
+
+#### Run it by hand
+
+Run it once after installing it, and before every upgrade:
+
+```bash
+sudo systemctl start j5-connect-backup.service
+sudo journalctl -u j5-connect-backup.service -n 20
+```
+
+`start` returns when the run ends. A good run's last line is `Uploaded s3://… (N bytes), ETag …, VersionId ….` A failed one says `FAILED: <what failed>. Nothing was uploaded.` To list failures, run `sudo journalctl -p err -t j5-connect-backup-failed`.
+
+#### Run a failure drill
+
+The drill points the job at a database that doesn't exist, through a drop-in under `/run`, which is gone at the next reboot:
+
+```bash
+sudo mkdir -p /run/systemd/system/j5-connect-backup.service.d
+printf '[Service]\nEnvironment=J5_BACKUP_DB=j5_drill_no_such_db\nInaccessiblePaths=-/etc/j5-connect/backup/healthcheck-url\n' |
+  sudo tee /run/systemd/system/j5-connect-backup.service.d/zz-failure-drill.conf
+sudo systemctl daemon-reload
+sudo systemctl start j5-connect-backup.service
+sudo journalctl -u j5-connect-backup.service -n 5
+sudo journalctl -p err -t j5-connect-backup-failed -n 1
+sudo rm /run/systemd/system/j5-connect-backup.service.d/zz-failure-drill.conf
+sudo systemctl daemon-reload
+sudo systemctl reset-failed j5-connect-backup.service
+```
+
+`start` fails, the job's journal says `FAILED: pg_dump exited 1. Nothing was uploaded.`, and the failure unit logs its error line. The `InaccessiblePaths=` line hides the heartbeat URL so the drill doesn't page anyone. Leave it out to test the alert too; the next good run clears it. Keep `J5_BACKUP_DB` out of `backup.env`, because a setting there wins over the drill's.
+
+#### Restore
+
+Restore into an empty `connect` database, before J5 Connect starts, on a new host or after replacing the Postgres volume:
+
+1. With a credential that can read the bucket, find the dump with `aws s3api list-object-versions --bucket <bucket> --prefix postgres/`, and download it with `aws s3api get-object --bucket <bucket> --key <key> backup.dump.age`.
+2. Put the private key in a file only you can read, such as `backup-key.txt` with mode 600, and decrypt with `age -d -i backup-key.txt -o backup.pgc backup.dump.age`.
+3. In `infra/j5-connect/`, start Postgres alone, load the dump, then start the rest:
+
+   ```bash
+   docker compose up -d --wait postgres
+   docker compose exec -T postgres pg_restore -U connect -d connect --no-owner < backup.pgc
+   docker compose up -d
+   ```
+
+4. Delete `backup-key.txt` and `backup.pgc`. Then check that `clients list` shows the servers you expect, and that someone can sign in.
+
+Rehearse a restore once, into a throwaway container from the same Postgres image, before you need one.
 
 ### The Dex settings the image enforces
 
@@ -229,4 +301,4 @@ The image pins Dex, and the files taken from Dex's release, so an upgrade is a c
 
    The offboarding test proves that a user deleted upstream can no longer refresh, which is what offboarding rests on. Don't deploy a version it fails on.
 
-4. Merge the change. On each J5 Connect, back up Postgres, pull the new revision, and run `docker compose up -d --build`. Dex migrates its own tables when it starts; keep the backup until people have signed in and refreshed on the new version.
+4. Merge the change. On each J5 Connect, run the backup by hand ([Run it by hand](#run-it-by-hand)), pull the new revision, and run `docker compose up -d --build`. Dex migrates its own tables when it starts; keep the backup until people have signed in and refreshed on the new version.

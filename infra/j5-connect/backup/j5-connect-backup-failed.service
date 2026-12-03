@@ -1,0 +1,6 @@
+[Unit]
+Description=Report a failed J5 Connect backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/logger -p user.err -t j5-connect-backup-failed "j5-connect-backup.service failed and nothing was uploaded. See journalctl -u j5-connect-backup.service"
