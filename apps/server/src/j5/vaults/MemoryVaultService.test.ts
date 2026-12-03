@@ -669,6 +669,35 @@ describe("MemoryVaultService", () => {
             );
             assert.isFalse(filterVault.gitStatus.available);
 
+            // 4. Vault with `.git/commondir` or `extensions.worktreeConfig` NEVER runs git.
+            const commonDirVaultPath = NodePath.join(tempRoot, "commondir-vault");
+            NodeFS.mkdirSync(NodePath.join(commonDirVaultPath, ".git"), { recursive: true });
+            NodeFS.writeFileSync(
+              NodePath.join(commonDirVaultPath, ".git", "config"),
+              "[core]\n\trepositoryformatversion = 0\n",
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(commonDirVaultPath, ".git", "commondir"),
+              "../other\n",
+            );
+            const commonDirVault = yield* vaults.attach(
+              { name: "CommonDir", rootPath: commonDirVaultPath, preset: "generic" },
+              "human:owner",
+            );
+            assert.isFalse(commonDirVault.gitStatus.available);
+
+            const wtCfgDir = NodePath.join(tempRoot, "wtcfg-vault");
+            NodeFS.mkdirSync(NodePath.join(wtCfgDir, ".git"), { recursive: true });
+            NodeFS.writeFileSync(
+              NodePath.join(wtCfgDir, ".git", "config"),
+              "[extensions]\n\tworktreeConfig = true\n",
+            );
+            const wtCfgVault = yield* vaults.attach(
+              { name: "WorktreeConfig", rootPath: wtCfgDir, preset: "generic" },
+              "human:owner",
+            );
+            assert.isFalse(wtCfgVault.gitStatus.available);
+
             assert.deepEqual(executedCwds, [safeDir]);
           }).pipe(Effect.provide(layer));
         } finally {

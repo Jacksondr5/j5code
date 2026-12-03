@@ -512,11 +512,11 @@ const make = Effect.gen(function* () {
   const SAFE_GIT_FLAGS = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] as const;
   // Reject any section or key in `.git/config` that can load external config or execute commands.
   const UNSAFE_GIT_CONFIG_RE =
-    /\[\s*(?:include|includeif|filter|diff|credential)\b|(?:^|\]|\s)(?:clean|smudge|process|textconv|fsmonitor|sshcommand|external|hookspath)\s*=/im;
+    /\[\s*(?:include|includeif|filter|diff|credential|extensions)\b|(?:^|\]|\s)(?:clean|smudge|process|textconv|fsmonitor|sshcommand|external|hookspath|worktreeconfig)\s*=/im;
 
   /**
-   * Fail closed unless `cwd` has its own local `.git` directory (never discovering a parent repo)
-   * whose `.git/config` contains no includes, filters, or command-executing keys.
+   * Fail closed unless `cwd` has its own local `.git` directory (never discovering a parent repo,
+   * commondir, or worktreeConfig) whose `.git/config` contains no includes, filters, or commands.
    */
   const hasUnsafeLocalGitConfig = Effect.fn("j5.vaults.hasUnsafeLocalGitConfig")(
     function* (cwd: string) {
@@ -525,6 +525,11 @@ const make = Effect.gen(function* () {
       if (Result.isFailure(dotGitReal) || dotGitReal.success !== dotGitPath) return true;
       const dotGitStat = yield* Effect.result(fileSystem.stat(dotGitPath));
       if (Result.isFailure(dotGitStat) || dotGitStat.success.type !== "Directory") return true;
+      const [hasCommonDir, hasWorktreeConfig] = yield* Effect.all([
+        fileSystem.exists(path.join(dotGitPath, "commondir")),
+        fileSystem.exists(path.join(dotGitPath, "config.worktree")),
+      ]);
+      if (hasCommonDir || hasWorktreeConfig) return true;
       const cfgPath = path.join(dotGitPath, "config");
       const cfgReal = yield* Effect.result(fileSystem.realPath(cfgPath));
       if (Result.isFailure(cfgReal) || cfgReal.success !== cfgPath) return true;
@@ -581,7 +586,12 @@ const make = Effect.gen(function* () {
               .execute({
                 operation: "j5-vault-git-status",
                 cwd,
-                args: safeGitArgsFor(cwd, ["status", "--porcelain=v1", "-b"]),
+                args: safeGitArgsFor(cwd, [
+                  "status",
+                  "--porcelain=v1",
+                  "-b",
+                  "--ignore-submodules=all",
+                ]),
                 allowNonZeroExit: true,
                 timeoutMs: 5_000,
               })
