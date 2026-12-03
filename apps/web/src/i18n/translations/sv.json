@@ -600,6 +600,10 @@
   "f19dd4d766f72856": "Arkivera {threadTitle}?",
   "baa764fa108503cd": "Arkivera",
   "2ad3677253c45a4a": "Arkivera ändå",
+  "1b6c184b8bae28fb": "Memory vaults removed",
+  "0faaf5b947c79873": "Memory vaults updated",
+  "f3901293838a5032": "Memory vaults warning",
+  "faea3c8695d8556a": "Memory vaults active",
   "f7b5aa5f70148a86": "Uppställningen ändrades",
   "ef08d88bcce97e9b": "Introduktion",
   "2e07af2ce1723cba": "kunde inte starta",
@@ -11821,6 +11825,7 @@
   "4beeab8d1814b251": "Diffar och pull requests",
   "3b958faa12d54484": "Kortkommandon",
   "dbf283141b3eab9e": "Agentkonfiguration",
+  "6c5cbb607531c12a": "Memory Vaults",
   "2ab325baee3ec9a3": "Schemalagda uppgifter",
   "0a59e086514a62a9": "Versionshantering och ärenden",
   "1de0df2b8a4fb96e": "Delning och åtkomst",
@@ -11968,6 +11973,7 @@
   "a992557580ff213b": "personor team körscheman agenter sparad agent bibliotek yaml definitioner instruktioner körningspolicy",
   "4fdb7d341b668e25": "Godkänn nya Team automatiskt",
   "79c0a84a347c1db6": "team godkännande automatiskt uppställning kapten",
+  "872a37815f2a846c": "memory vault para fh-memory obsidian markdown durable agent knowledge context import attach detach doctor",
   "68e545166818893e": "katalog grupper installera uppdatera källa git lokal färdigheter hantering inventering upptäckt installerad länka avlänka använd delad destination",
   "51beb268f510bb83": "gäster medlemmar dela delning gå med länk enheter åtkomst samarbeta visa",
   "f8d32e19131fd5b3": "agenter cli codex claude cursor grok fx kiro opencode antigravity google logga in logga ut installera prenumeration instanser autentisering api-nyckel modeller konfiguration binär sökväg konfigurationskatalog codex_home skugghem slutpunkt argument miljövariabler visningsnamn accentfärg anpassad favorit dold automatisk komprimering inbyggda sessioner importera återuppta",
@@ -14794,6 +14800,240 @@
   "d90467c828049acb": "{version} är äldre än databaskontrollerna i {product}. Vänta på en nyare version i {to}",
   "18b00768a8779935": "Appen kan inte byta: servern är äldre än databaskontrollerna i {product}. Uppdatera den på {from} först.",
   "1ffdb7c03675df0f": "Appen kan inte byta: {version} är äldre än databaskontrollerna i {product}. Vänta på en nyare version i {to}.",
+  "8bcebd3d9e6c742b": "Could not open setup workspace on this server",
+  "21e3df350aae826e": "PARA (fh-memory rules and intent search)",
+  "9235700e0eed0a03": "Generic Markdown (universal links and search)",
+  "58d2278335488373": "Enter a vault name.",
+  "51a10c832531924b": "Choose the folder to import.",
+  "ed973a516c3c43c6": "Could not import Memory Vault.",
+  "29c5ecd1009141eb": "Imported {name} for PARA migration",
+  "5dfbc6c2a0ca2d5e": "Attached Memory Vault {name}",
+  "699efef554463a32": "Could not create Memory Vault.",
+  "106913325a0beabe": "Created Memory Vault {name}",
+  "e632acfa12678883": "Memory Vault operation failed.",
+  "d4e51fee25e292d3": "Engineering Memory",
+  "ec20d4cf3d4217d6": "Project synthesis, decisions, and daily focus",
+  "d40dec3065f6cd56": "~/fh-memory",
+  "58f9c90658c52d6e": "~/J5 Vaults/{slug}",
+  "c69d1f41ea661002": "Select project",
+  "a376ff8ef506a40c": "Select existing Memory Vault folder",
+  "ae9ac804a40c6be0": "Select destination folder",
+  "f7739980ddc64032": "Use folder",
+  "ab00029ad32a6f77": "New or import Memory Vault",
+  "dfb2042966a38efb": [
+    "Stored as plain Markdown and Git on ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "."
+  ],
+  "f35a3bb17135b6ea": "Stored as plain Markdown and Git on this server.",
+  "7f97faba62a6eeee": "Structured PARA Vault",
+  "91957cacd4b2c3a0": "Blank Vault",
+  "3bcf867b3027d17d": "Import existing folder",
+  "4f635b2c2dc7caae": "Recommended. Creates a vendor-neutral PARA vault (fh-memory structure) with ranked intent search, structural doctor checks, and an agent setup interview.",
+  "b165c91840899ed6": "Starts with a minimal AGENTS.md and BOOTSTRAP.md using universal Markdown search and link validation.",
+  "69bdc9dac9101d85": "Attach an existing Markdown, Obsidian, or fh-memory folder as-is, or add missing PARA scaffolding non-destructively and let an agent help reorganize it.",
+  "4d5d442c714ea59e": "Short description (shown to agents)",
+  "271b18a5d6417944": "Existing folder path",
+  "c07042eaa6ef9f31": "Folder path (optional)",
+  "b06a481e2d075e48": "Import mode",
+  "9417327097d9af4a": "Attach as-is",
+  "46e5cbc8f36c3a3f": "Import and convert to PARA (fh-memory)",
+  "5554e1e25d9f9f99": "Search and doctor preset",
+  "4bf719c2ef448a8f": "PARA (fh-memory rules and intent search)",
+  "863805d45bcc639e": "Generic Markdown (universal links and search)",
+  "c25e96a9a0bc0e66": "Existing files are never overwritten. Missing PARA folders and a migration BOOTSTRAP.md are added, and an agent setup thread opens to help reorganize your notes.",
+  "cd4057c4ec7138ff": "Open an agent setup interview thread right away",
+  "1ae9cb2c418f19ba": "Project for setup thread (scratch unavailable on this server)",
+  "0fea8706524d33b1": "Import and start migration",
+  "398b2e477b2e7136": "Attach vault",
+  "12f929344133893d": "Create vault",
+  "ef2b043d969fe39d": "Memory Vaults (none active)",
+  "80f89577ad5fdb29": "Memory Vaults: {summary}",
+  "f6d3a177b5d6aaac": "Could not update vault access",
+  "7ee2257ab88b6753": "Vault validation failed",
+  "dc0d8503773d1c30": "Could not update setup state",
+  "092bd324891b99de": "Memory Vault settings",
+  "8b6de5115110d3ea": "Generic",
+  "fbd3259c1059733d": "Clamped to read-only by sandbox",
+  "9986ea97efe5f10b": "Overridden on this thread",
+  "f16eb436edb715bd": "Inherited from parent agent {parent}",
+  "7ade3043e8e0e590": "Inherited from parent agent",
+  "a9812773aad44de8": "Inherited from project",
+  "c59e56a1a55cd91f": "Inherited from server",
+  "bcd09ad8fb7523f4": "Disabled (ancestry limit reached)",
+  "3bfe28aeb15e4890": "Off by default",
+  "5d0dcff28cbae07b": "R/W",
+  "bd3d88e82d36e5f9": "Memory Vaults",
+  "2769ade1e5eccf30": "New",
+  "2ced8561fcc6f14b": "Showing inherited defaults. Thread overrides unlock after the first message.",
+  "a70bc7e14237d915": "Follows parent session's vault access.",
+  "f215f9e44f6b2137": [
+    "Enable ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " on shared thread?"
+  ],
+  "f8601d5110b35c86": [
+    "People who reach this thread (including descendants):",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Future children inherit access, and turning a vault off later stops future tool calls without recalling already-shared chat text."
+  ],
+  "df0b13d74a5eae90": "Enable",
+  "c2e6f3c972843439": "No Memory Vaults registered on this server yet.",
+  "b0c0db9db75bec8b": "No Memory Vaults are active on this thread.",
+  "3b327e217c3d9d12": "Missing on disk",
+  "9bb1a9ea0ff3e4b4": [
+    "Git: ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " uncommitted"
+  ],
+  "4e289f54208ff1e9": [
+    "Last checked",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " (OK)"
+  ],
+  "1f861cb2c4130108": [
+    "Last checked",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " (",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " errors)"
+  ],
+  "9e0c2e04eff1582d": "Run doctor",
+  "6dba513f3b8197b8": "Setup interview in progress",
+  "3d9761e81798fcd8": "Resume",
+  "f6108edf33ab9122": "Finish",
+  "9eddb1423daab775": "Owner access required",
+  "c2471ba941442dd1": "Connect as a server Owner to create, import, or configure Memory Vaults.",
+  "3ebceaf91e8d5a7e": "Could not update preset",
+  "4537ee509e22c206": "Could not save vault binding",
+  "4d6491b4f22c0500": "Could not detach vault",
+  "ca49af556c947e9c": "Detached {name} (files untouched on disk)",
+  "df0cb43b8da7368b": "Each Memory Vault lives on one server.",
+  "5017bdd3e60d3e69": "Add a Memory Vault",
+  "b4d4c3b9a343aaa4": "Create a Structured PARA Vault, a Blank Vault, or import an existing folder (as-is or convert to PARA).",
+  "be337d7400711091": "No Memory Vaults yet",
+  "c1493779300ef9a0": "Create or import a vault to give durable agents long-lived Markdown operating memory.",
+  "074522192b1d82e2": "PARA (fh-memory)",
+  "ebd1a3aa5cac2e3c": "Generic Markdown",
+  "49efaf6aaf47df4f": "Unset",
+  "ce174a8d2c0f2c17": "New or import vault",
+  "9ad1dede785d6154": "Setup open",
+  "7d2a7e68d954e401": "Open folder",
+  "9754b6ee86306028": "Detach",
+  "141556ff319d46ab": "Preset:",
+  "86f03cd68906fc56": "PARA (fh-memory)",
+  "11231a4b16a44d81": "Generic Markdown",
+  "6aab1e2c5646faf2": [
+    "Git (",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "):",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " uncommitted"
+  ],
+  "7c2d0e9005b12881": "Git: unavailable",
+  "9d39fad04ef09098": [
+    "Last checked ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " (",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    " errors,",
+    " ",
+    {
+      "i": 3,
+      "k": "_gt_value_3",
+      "v": "v"
+    },
+    " warnings)"
+  ],
+  "b79a9cab0f956b6d": "Finish setup",
+  "33cfd0e9f0dc8c62": "Doctor errors",
+  "c53d8798022ebee5": "Server default",
+  "215fbb7cf5776be7": "Project defaults",
+  "eea65f922f1e0da9": [
+    "Detach ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "?"
+  ],
+  "8f4feef75ab7c824": "Detaching removes this vault and its bindings from J5 Code. Every file and Git commit stays untouched on disk, and you can attach the folder again anytime.",
+  "110efd84fd363fe7": "Detach vault",
+  "6d004d3eae38bfea": [
+    "Enable ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " on",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    "?"
+  ],
+  "f5a0554a47bf74ed": [
+    "Other people reach this project (including descendants):",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    ". Future threads and children inherit access, and turning a vault off later stops future tool calls without recalling already-shared chat text."
+  ],
   "d5ef094f40aedece": "Terminalinmatning",
   "f7046b10d49caab6": "Terminalens rullningshistorik",
   "24de858bbcf05f40": "Bild {number}",

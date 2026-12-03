@@ -405,7 +405,7 @@ function EnvironmentMemoryVaultSettings(props: {
                 {vault.gitStatus.available && vault.gitStatus.uncommittedCount !== null ? (
                   <span>
                     <T>
-                      Git ({vault.gitStatus.branch ?? "HEAD"}):{" "}
+                      Git (<Var>{vault.gitStatus.branch ?? "HEAD"}</Var>):{" "}
                       <Var>{vault.gitStatus.uncommittedCount}</Var> uncommitted
                     </T>
                   </span>

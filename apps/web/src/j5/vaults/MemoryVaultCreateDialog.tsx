@@ -187,14 +187,8 @@ export function MemoryVaultCreateDialog(props: {
         if (projectRef !== null) {
           const prompt =
             door === "import" && importMode === "convert_to_para"
-              ? gt(
-                  'Read BOOTSTRAP.md in the imported Memory Vault "{name}" using j5_vault_list and j5_vault_read, inventory the existing notes, and interview me one question per turn to reorganize it into PARA (fh-memory structure) safely.',
-                  { name: trimmedName },
-                )
-              : gt(
-                  'Read BOOTSTRAP.md and AGENTS.md in the new Memory Vault "{name}" using j5_vault_list and j5_vault_read, then interview me one question per turn to set it up for my needs.',
-                  { name: trimmedName },
-                );
+              ? `Read BOOTSTRAP.md in the imported Memory Vault "${trimmedName}" using j5_vault_list and j5_vault_read, inventory the existing notes, and interview me one question per turn to reorganize it into PARA (fh-memory structure) safely.`
+              : `Read BOOTSTRAP.md and AGENTS.md in the new Memory Vault "${trimmedName}" using j5_vault_list and j5_vault_read, then interview me one question per turn to set it up for my needs.`;
           const opened = await handleNewThread(projectRef, { prompt });
           if (opened) {
             await setSetupState({
