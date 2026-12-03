@@ -131,7 +131,12 @@ it.layer(escalations)("persona escalations", (it) => {
       const escalations = yield* AgentPersonaEscalations;
       const id = yield* record("model-not-eligible");
       yield* escalations.linkAsk({ escalationId: id, exchangeId: "exchange:grant" });
-      const waiver = { escalationId: id, callerParticipantId: member, personaId: "reviewer" };
+      const waiver = {
+        escalationId: id,
+        callerParticipantId: member,
+        personaId: "reviewer",
+        projectId: ProjectId.make("project:here"),
+      };
 
       // A text reply records nothing, so the retry is refused until the Owner grants it.
       assert.include(
@@ -215,11 +220,15 @@ it.layer(escalations)("persona escalations", (it) => {
       const grant = { escalationId: liftable, grantedBy: "human:mac" };
       assert.equal((yield* escalations.grantForElsewhere(grant)).status, "granted");
       assert.equal((yield* escalations.grantForElsewhere(grant)).status, "granted");
-      yield* escalations.grantedWaiver({
-        escalationId: liftable,
-        callerParticipantId: member,
-        personaId: "reviewer",
-      });
+      const waiver = { escalationId: liftable, callerParticipantId: member, personaId: "reviewer" };
+      // The person was checked against this project, so a retry into another is refused, unspent.
+      assert.include(
+        (yield* escalations
+          .grantedWaiver({ ...waiver, projectId: ProjectId.make("project:payroll") })
+          .pipe(Effect.flip)).message,
+        `allow_once ${liftable} is for project project:mac, not project:payroll.`,
+      );
+      yield* escalations.grantedWaiver({ ...waiver, projectId });
       yield* escalations.use(liftable);
       assert.include(
         (yield* escalations.grantForElsewhere(grant).pipe(Effect.flip)).message,

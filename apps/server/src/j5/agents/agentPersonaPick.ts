@@ -324,6 +324,7 @@ export const pickAgentPersona = Effect.fn("j5.agents.pickAgentPersona")(function
             escalationId: input.allowOnce,
             callerParticipantId: input.escalateFor,
             personaId: input.personaId,
+            projectId: input.projectId,
           })
           .pipe(
             Effect.mapError(

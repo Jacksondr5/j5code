@@ -228,11 +228,12 @@ export class AgentPersonaEscalations extends Context.Service<
       readonly escalationId: string;
       readonly grantedBy: string;
     }) => Effect.Effect<void, AgentPersonaEscalationError | SqlError>;
-    /** The limit a retry may waive: the grant must be unused and for this caller and persona. */
+    /** The limit a retry may waive: the grant must be unused and for this caller, persona and project. */
     readonly grantedWaiver: (input: {
       readonly escalationId: string;
       readonly callerParticipantId: string | undefined;
       readonly personaId: string;
+      readonly projectId: ProjectId;
     }) => Effect.Effect<
       { readonly constraint: AgentPersonaPickConstraint; readonly scope: AgentPersonaWaiverScope },
       AgentPersonaEscalationError | SqlError
@@ -458,6 +459,11 @@ export const layer = Layer.effect(
       if (row.persona_id !== input.personaId)
         return yield* refuse(
           `allow_once ${input.escalationId} is for persona ${row.persona_id}, not ${input.personaId}.`,
+        );
+      // A block for another machine's agent was granted by someone checked against its project.
+      if (row.project_id !== null && row.project_id !== input.projectId)
+        return yield* refuse(
+          `allow_once ${input.escalationId} is for project ${row.project_id}, not ${input.projectId}.`,
         );
       if (row.status === "used")
         return yield* refuse(

@@ -6,6 +6,7 @@ import { agentPersonaEscalationsTestLayer } from "../test-support/agentPersonaEs
 import {
   ChatAttachmentId,
   EnvironmentId,
+  ProjectId,
   ProviderDriverKind,
   RuntimeRequestId,
   ThreadId,
@@ -414,6 +415,7 @@ it.effect(
           escalationId,
           callerParticipantId: "agent:j5:a2a:thread:asker",
           personaId: "reviewer",
+          projectId: ProjectId.make("project:asker"),
         })).constraint,
         "access-above-caller",
       );
@@ -458,6 +460,7 @@ it.effect(
           escalationId: declinedId,
           callerParticipantId: "agent:j5:a2a:thread:asker",
           personaId: "reviewer",
+          projectId: ProjectId.make("project:asker"),
         })
         .pipe(Effect.flip);
       assert.include(retry.message, "has not been allowed");
@@ -511,6 +514,7 @@ it.effect(
           escalationId: typedId,
           callerParticipantId: "agent:j5:a2a:thread:asker",
           personaId: "reviewer",
+          projectId: ProjectId.make("project:asker"),
         })
         .pipe(Effect.flip);
       assert.include(typedRetry.message, "has not been allowed");
