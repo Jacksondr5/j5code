@@ -905,8 +905,7 @@ Commands:
       ? ""
       : `\n  ${selfCommand(paths, 'guest "<name>"')}   add a person, or a device for someone already here
                                       (flags: --server, --project <id> or --thread <id>,
-                                      --level viewer|collaborator|owner; owner with --server only)
-  ${selfCommand(paths, "guest --unknown")}   a link for a device the server does not know`
+                                      --level viewer|collaborator|owner; owner with --server only)`
   }
   ${selfCommand(paths, "rebuild")}   stop, delete ${paths.root}, build and start again
                                       (flags: none for the test project, --fresh for an empty home,
@@ -970,26 +969,6 @@ const pairCommandLine = (paths: ServerPaths, person: string) =>
   `node ${pairArguments(paths, person)
     .map((argument) => (/^[\w./:=-]+$/.test(argument) ? argument : JSON.stringify(argument)))
     .join(" ")}`;
-
-/**
- * The address a pairing link opens on, as `pair` builds its own from the running server's
- * runtime file (`resolveDirectPairingBaseUrl` in `apps/server/src/cli/pair.ts`): the dev web
- * URL. `guest --unknown` gives it to `auth pairing create`, so both links open on one address.
- */
-function pairingBaseUrl(paths: ServerPaths): string {
-  for (const variant of ["userdata", "dev"]) {
-    const file = NodePath.join(paths.home, variant, "server-runtime.json");
-    if (!NodeFS.existsSync(file)) continue;
-    const state = JSON.parse(NodeFS.readFileSync(file, "utf8")) as {
-      readonly devUrl?: string;
-      readonly origin: string;
-    };
-    return state.devUrl ?? state.origin;
-  }
-  throw new LiveTestRefusal(
-    `The running server wrote no runtime file under ${paths.home}, so there is no address to pair on.`,
-  );
-}
 
 /**
  * A fresh pairing URL for the home's owner from the running server. The one in
@@ -2926,22 +2905,18 @@ export type GuestScope =
   | { readonly kind: "project" | "thread"; readonly id: string };
 
 /** What `guest` was asked for. The ids and the name go to the server as given; it checks them. */
-export type GuestRequest =
-  /** A device the server does not know, which names itself when it is first opened. */
-  | { readonly kind: "unknown" }
-  | {
-      readonly kind: "person";
-      readonly name: string;
-      /**
-       * Set only by a flag. Without either, someone already on the server gets a link for a
-       * further device, and someone new is a Viewer on the test project.
-       */
-      readonly level?: "viewer" | "collaborator" | "owner";
-      readonly scope?: GuestScope;
-    };
+export type GuestRequest = {
+  readonly kind: "person";
+  readonly name: string;
+  /**
+   * Set only by a flag. Without either, someone already on the server gets a link for a
+   * further device, and someone new is a Viewer on the test project.
+   */
+  readonly level?: "viewer" | "collaborator" | "owner";
+  readonly scope?: GuestScope;
+};
 
-const GUEST_USAGE = `Usage: node scripts/j5/setup-agent-live-test.ts guest "<name>" [--server | --project <id> | --thread <id>] [--level viewer|collaborator|owner]
-       node scripts/j5/setup-agent-live-test.ts guest --unknown`;
+const GUEST_USAGE = `Usage: node scripts/j5/setup-agent-live-test.ts guest "<name>" [--server | --project <id> | --thread <id>] [--level viewer|collaborator|owner]`;
 const GUEST_NOT_ON_BASE =
   "`guest` adds a person to the head server only. The base server belongs to the base checkout's own script, which this command does not reach.";
 /** The server's own refusal (`OwnerOutsideServerError`), given before it is asked. */
@@ -2960,26 +2935,13 @@ export function parseGuest(args: ReadonlyArray<string>): GuestRequest {
           thread: { type: "string" },
           project: { type: "string" },
           level: { type: "string" },
-          unknown: { type: "boolean" },
         },
       });
     } catch {
       throw new LiveTestRefusal(GUEST_USAGE);
     }
   })();
-  const { server, thread, project, level, unknown } = parsed.values;
-  if (unknown === true) {
-    if (
-      parsed.positionals.length > 0 ||
-      server !== undefined ||
-      thread !== undefined ||
-      project !== undefined ||
-      level !== undefined
-    ) {
-      throw new LiveTestRefusal(GUEST_USAGE);
-    }
-    return { kind: "unknown" };
-  }
+  const { server, thread, project, level } = parsed.values;
   const [name] = parsed.positionals;
   const scopes = [server, thread, project].filter((given) => given !== undefined);
   if (
@@ -3034,8 +2996,7 @@ export type GuestOutcome =
       readonly level: string;
       readonly scope: GuestScope;
     }
-  | { readonly kind: "device"; readonly name: string }
-  | { readonly kind: "unknown" };
+  | { readonly kind: "device"; readonly name: string };
 
 /** What `guest` prints: what it made, for whom, and the URL that pairs a browser. */
 export function formatGuest(input: {
@@ -3055,16 +3016,10 @@ export function formatGuest(input: {
     outcome.scope.kind === "server" ? "the server" : `${outcome.scope.kind} ${outcome.scope.id}`
   }
   Pairing URL   ${input.pairingUrl}`
-      : outcome.kind === "device"
-        ? `Made a link for a new device of someone already on ${server}:
+      : `Made a link for a new device of someone already on ${server}:
 
   Name          ${outcome.name}
-  Pairing URL   ${input.pairingUrl}`
-        : `Made a link for a device ${server} does not know:
-
-  Pairing URL   ${input.pairingUrl}
-
-On first open, the device is asked who it belongs to before it can use anything.`;
+  Pairing URL   ${input.pairingUrl}`;
   return `${body}
 ${input.peer ? "\nPeople are added to Local only; this command does not reach Remote.\n" : ""}
 Open it in a new tab.
@@ -3089,9 +3044,9 @@ const cliRefusal = (run: NodeChildProcess.SpawnSyncReturns<string>) =>
     String(run.error ?? "it gave no reason"));
 
 /**
- * Adds a person or device through the commands a person would use (register D36): `j5 pair
- * --person` for a person, a bare `j5 auth pairing create` for an unknown device. In a peer build
- * that server is Local, since a browser not paired with Local is not served the app.
+ * Adds a person or device through the command a person would use (register D36), `j5 pair
+ * --person`. In a peer build that server is Local, since a browser not paired with Local is not
+ * served the app.
  */
 function guest(paths: LiveTestPaths, request: GuestRequest): void {
   const built = builtMode(paths);
@@ -3121,23 +3076,6 @@ function guest(paths: LiveTestPaths, request: GuestRequest): void {
     new LiveTestRefusal(`The server did not make the link:\n${cliRefusal(made)}`);
   const print = (outcome: GuestOutcome, pairingUrl: string) =>
     console.log(formatGuest({ peer: isPeerMode(built ?? "default"), outcome, pairingUrl }));
-
-  if (request.kind === "unknown") {
-    const made = run([
-      NodePath.join(paths.worktree, "apps/server/src/bin.ts"),
-      "auth",
-      "pairing",
-      "create",
-      "--base-dir",
-      server.home,
-      "--json",
-      "--base-url",
-      pairingBaseUrl(server),
-    ]);
-    const pairingUrl = /"pairUrl": "([^"]+)"/.exec(made.stdout ?? "")?.[1];
-    if (made.status !== 0 || pairingUrl === undefined) throw refused(made);
-    return print({ kind: "unknown" }, pairingUrl);
-  }
 
   const pairingUrlOf = (made: NodeChildProcess.SpawnSyncReturns<string>) =>
     made.status === 0 ? /Pairing URL: (\S+)/.exec(made.stdout ?? "")?.[1] : undefined;

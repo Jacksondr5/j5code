@@ -591,6 +591,10 @@
       "types": "./src/j5/sharing.ts",
       "default": "./src/j5/sharing.ts"
     },
+    "./j5/sign-in": {
+      "types": "./src/j5/signIn.ts",
+      "default": "./src/j5/signIn.ts"
+    },
     "./j5/highlights": {
       "types": "./src/j5/highlights.ts",
       "default": "./src/j5/highlights.ts"
