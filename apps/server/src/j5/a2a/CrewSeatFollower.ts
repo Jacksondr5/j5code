@@ -47,8 +47,9 @@ const CrewSeatFollowRetrySchedule = Context.Reference<Schedule.Schedule<unknown>
 );
 
 /**
- * Answers following can never change, as upstream's `isFinal`: the link was revoked or expired, or
- * the seat is gone there. Anything else (the machine asleep) is retried.
+ * Answers following can never change, as upstream's `isFinal`: the link refuses (revoked, expired,
+ * lowered, or its maker suspended) or the thread is gone there. The seat is then no longer followed,
+ * though it may still run there. Anything else (the machine asleep) is retried.
  */
 const isFinal = (error: CrewSeatPeerError) =>
   error.code === "capability_denied" || error.code === "thread_not_found";
@@ -67,9 +68,9 @@ interface FollowCursor {
 
 /**
  * Follows every Crew seat on another machine for its Captain here, as upstream's remote-delegate
- * follower does for a task, but never finishing with a run, since a seat lasts. It keeps what the
- * host shows of the seat, tells the Captain when a run there fails, tells the seat its roster
- * again each time following (re)starts, and marks the seat gone when its link or thread ends.
+ * follower does for a task, but never finishing with a run, since a seat lasts: what the host shows,
+ * each failed run, and the roster on each (re)start. It stops, marking the seat gone, when its link
+ * refuses or its thread ends there.
  */
 export class CrewSeatFollower extends Context.Service<
   CrewSeatFollower,
