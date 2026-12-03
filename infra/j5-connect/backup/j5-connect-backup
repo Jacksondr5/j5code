@@ -15,6 +15,7 @@ bucket=${J5_BACKUP_BUCKET:-}
 region=${J5_BACKUP_REGION:-}
 endpoint=${J5_BACKUP_S3_ENDPOINT:-}
 checksum=${J5_BACKUP_S3_CHECKSUM:-sha256}
+ca_file=${J5_BACKUP_S3_CA_FILE:-}
 backup_dir=${J5_BACKUP_DIR:-}
 recipients=${J5_BACKUP_AGE_RECIPIENTS_FILE:-/etc/j5-connect/backup/age-recipient.txt}
 aws_env=${J5_BACKUP_AWS_ENV_FILE:-/etc/j5-connect/backup/aws.env}
@@ -82,6 +83,7 @@ if [ -n "$bucket" ]; then
   [ -n "$region" ] || fail "config: J5_BACKUP_REGION is not set"
   [ -r "$aws_env" ] || fail "config: can't read $aws_env"
   [[ $checksum == sha256 || $checksum == off ]] || fail "config: J5_BACKUP_S3_CHECKSUM must be sha256 or off"
+  [[ -z $ca_file || -r $ca_file ]] || fail "config: can't read $ca_file"
 else
   # Never created here, so an unmounted share fails instead of filling the local disk.
   [[ -d $backup_dir && -w $backup_dir ]] || fail "config: $backup_dir isn't a folder this job can write to"
@@ -119,6 +121,7 @@ else
   docker_args=(--env-file "$aws_env")
   s3_args=(--region "$region" --bucket "$bucket" --key "$key" --body /backup/backup.dump.age)
   [ -z "$endpoint" ] || s3_args+=(--endpoint-url "$endpoint")
+  [ -z "$ca_file" ] || docker_args+=(-v "$ca_file:/etc/j5-backup-ca.pem:ro" -e AWS_CA_BUNDLE=/etc/j5-backup-ca.pem)
   if [ "$checksum" = sha256 ]; then
     s3_args+=(--checksum-algorithm SHA256)
   else
