@@ -81,9 +81,9 @@ describe("crew state", () => {
     expect(classifyCrewSeat(hostSeatThread(host))).toBe("running");
     // Not read yet: no facts, so unknown, never idle.
     expect(classifyCrewSeat(hostSeatThread({ ...host, shell: null }))).toBe("unknown");
-    // Its link or thread ended there: retired, never idle.
+    // No longer followed (its link or thread ended there): it may still run there, so unknown.
     expect(classifyCrewSeat(hostSeatThread({ ...host, goneAt: "2026-06-20T00:01:00.000Z" }))).toBe(
-      "archived",
+      "unknown",
     );
     // Its host's person archived it there: archived as a local seat reads, its thread still there.
     const archived = hostSeatThread({
