@@ -36,6 +36,7 @@ import * as ProcessRunner from "../../processRunner.ts";
 import { ServerAlreadyRunningError, acquireServerOwnership } from "../../serverOwnership.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../../serverRuntimeState.ts";
 import type { ParticipantId } from "../a2a/contracts.ts";
+import { ensureLocalOperatorHumanPerson } from "../a2a/HumanPersonRegistry.ts";
 import { Access } from "./Access.ts";
 import { cliEnvironmentAuth } from "./AccessGate.ts";
 import { requireScope } from "./Links.ts";
@@ -52,7 +53,7 @@ import {
  * `j5 pair` and `j5 auth pairing create` name the device's person (D36, AC4; FORK.md case 79): an
  * existing name pairs at their levels, a new one is created at the given level and scope, and
  * `--scope` caps the device. A bare `auth pairing create` (upstream's SSH desktop flow) makes a
- * device that reaches nothing until claimed. A running server makes the link (`CliPairingHttp.ts`).
+ * device of the first owner's (AC5). A running server makes the link (`CliPairingHttp.ts`).
  */
 
 export const personPairingFlags = {
@@ -140,7 +141,7 @@ export const pairingLinkForPerson = Effect.fn("j5.sharing.cliPairing.pairingLink
     readonly flags: PersonPairingFlags;
     readonly scopes: PairingScopes;
     readonly mint: (scopes: ReadonlyArray<AuthEnvironmentScope>) => Effect.Effect<L, E, R>;
-    /** What a link without `--person` is: refused, or one for a device the server will ask about. */
+    /** What a link without `--person` is: refused, or one for a device of the first owner's. */
     readonly withoutPerson: "refuse" | "ask";
   }) {
     const sql = yield* SqlClient.SqlClient;
@@ -179,10 +180,24 @@ export const pairingLinkForPerson = Effect.fn("j5.sharing.cliPairing.pairingLink
       Option.isNone(flags.project) &&
       Option.isNone(flags.thread)
     ) {
-      // Upstream's link as upstream makes it, with no record of a person.
+      // Upstream's link as upstream makes it, for the first owner: this runs on the server's own
+      // machine, which is their trust (AC5). A home no server has started has no first owner yet.
+      yield* ensureLocalOperatorHumanPerson(sql);
+      const owner = yield* people.firstOwner;
+      const link = yield* sql.withTransaction(
+        Effect.gen(function* () {
+          const made = yield* input.mint(input.scopes.scopes);
+          yield* intents.recordForFirstOwner({
+            pairingLinkId: made.id,
+            credential: made.credential,
+            ceiling: input.scopes.given ? input.scopes.scopes : null,
+          });
+          return made;
+        }),
+      );
       return {
-        link: yield* input.mint(input.scopes.scopes),
-        said: "Made a link for a device the server does not know yet: whoever pairs it is asked who they are before they can use anything.",
+        link,
+        said: `Made a link for a device of the first owner${owner.displayName === null ? "" : `, ${owner.displayName}`}. Whoever opens it pairs as them.`,
       };
     }
     if (Option.isNone(flags.person)) {

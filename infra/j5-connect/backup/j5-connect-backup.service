@@ -1,0 +1,16 @@
+[Unit]
+Description=Back up J5 Connect's Postgres, encrypted, to off-site storage
+Wants=network-online.target
+After=network-online.target docker.service
+OnFailure=j5-connect-backup-failed.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/j5-connect/backup/backup.env
+ExecStart=/usr/local/sbin/j5-connect-backup
+ExecStopPost=/bin/sh -c 'rm -rf /var/tmp/j5-connect-backup.*'
+SyslogIdentifier=j5-connect-backup
+UMask=0077
+TimeoutStartSec=1h
+Nice=10
+IOSchedulingClass=idle

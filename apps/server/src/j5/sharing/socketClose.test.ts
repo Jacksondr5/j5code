@@ -82,19 +82,6 @@ it.layer(layer)("J5 ends a device's session outside its own transaction", (it) =
     }),
   );
 
-  it.effect("when the device is claimed", () =>
-    Effect.gen(function* () {
-      const access = yield* Access.Access;
-      const unplaced = yield* device(null, LEVEL_PERMISSIONS.collaborator);
-
-      yield* access.claimDevice(
-        { ...unplaced.identity, scopes: LEVEL_PERMISSIONS.collaborator },
-        { kind: "new", displayName: "Claimed" },
-      );
-      assert.deepStrictEqual(inTransaction(unplaced.sessionId), [false]);
-    }),
-  );
-
   it.effect("when the server starts and it holds more than its level", () =>
     Effect.gen(function* () {
       const access = yield* Access.Access;

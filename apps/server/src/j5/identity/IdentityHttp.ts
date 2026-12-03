@@ -10,6 +10,7 @@ import {
   J5_SIGN_IN_APP_PARAM,
   isJ5AppLinkScheme,
   J5_JOIN_OUTCOME_PARAM,
+  J5_IDENTITY_SUSPENSION_PATH,
   J5_SIGN_IN_OUTCOME_PARAM,
   JoinConnectRequest,
   JoinedConnectJson,
@@ -24,6 +25,7 @@ import {
   J5_SIGN_IN_TICKET_FRAGMENT,
   SignInRequestQuery,
   SignInRequestStatusJson,
+  SuspensionAnswerJson,
 } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -32,6 +34,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
+import { isServerAuthCredentialError } from "../../auth/EnvironmentAuth.ts";
 import { annotateEnvironmentRequest } from "../../auth/http.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { requestUrl } from "../../requestUrl.ts";
@@ -46,6 +49,7 @@ import {
 import { CLI_SESSION_SUBJECT } from "../sharing/cliPairing.ts";
 import { PersonAccess } from "../sharing/PersonAccess.ts";
 import { Identity } from "./Identity.ts";
+import { SuspendedDevices } from "./SuspensionGate.ts";
 
 const NO_STORE = { "cache-control": "no-store", "referrer-policy": "no-referrer" } as const;
 const decodeJoin = Schema.decodeUnknownEffect(JoinConnectRequest);
@@ -54,6 +58,7 @@ const decodeStartJoin = Schema.decodeUnknownEffect(StartJoinRequest);
 const encodeJoined = Schema.encodeSync(JoinedConnectJson);
 const decodeRequestQuery = Schema.decodeUnknownEffect(SignInRequestQuery);
 const encodeRequestStatus = Schema.encodeSync(SignInRequestStatusJson);
+const encodeSuspension = Schema.encodeSync(SuspensionAnswerJson);
 
 const redirect = (location: string) => HttpServerResponse.redirect(location, { headers: NO_STORE });
 
@@ -375,6 +380,38 @@ export const identityHttpRouteLayer = Layer.unwrap(
       }).pipe(Effect.catchTags(respondableTags)),
     );
 
+    const suspendedDevices = yield* Effect.serviceOption(SuspendedDevices);
+    const suspensionRoute = HttpRouter.add(
+      "GET",
+      J5_IDENTITY_SUSPENSION_PATH,
+      Effect.gen(function* () {
+        if (Option.isNone(suspendedDevices)) {
+          return HttpServerResponse.jsonUnsafe({ suspended: null }, { headers: NO_STORE });
+        }
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const session = yield* suspendedDevices.value.authenticate(request);
+        const suspension = session === null ? null : yield* identity.suspensionOf(session);
+        // The name upstream's public descriptor already gives anyone who can reach the server.
+        const server = Option.isNone(environment)
+          ? ""
+          : (yield* environment.value.getDescriptor).label;
+        const suspended = suspension === null ? null : { ...suspension, server };
+        return HttpServerResponse.jsonUnsafe(encodeSuspension({ suspended }), {
+          headers: NO_STORE,
+        });
+      }).pipe(
+        Effect.catch((cause) =>
+          isServerAuthCredentialError(cause)
+            ? Effect.succeed(jsonError(401, "auth_invalid", "This device is not paired here."))
+            : Effect.logError("J5 could not tell a device whether it is suspended", {
+                cause,
+              }).pipe(
+                Effect.as(jsonError(500, "internal_error", "Could not read this device's access.")),
+              ),
+        ),
+      ),
+    );
+
     return Layer.mergeAll(
       describeRoute,
       requestRoute,
@@ -384,6 +421,7 @@ export const identityHttpRouteLayer = Layer.unwrap(
       cliStartJoinRoute,
       cliLeaveRoute,
       cliReturnUrlsRoute,
+      suspensionRoute,
     );
   }),
 );

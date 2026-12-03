@@ -267,6 +267,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   probeRemoteEditors: () => ipcRenderer.invoke(IpcChannels.PROBE_REMOTE_EDITORS_CHANNEL, undefined),
   pasteAsText: () => ipcRenderer.invoke(IpcChannels.PASTE_AS_TEXT_CHANNEL, undefined),
   setFindBar: (area) => ipcRenderer.invoke(IpcChannels.SET_FIND_BAR_CHANNEL, area),
+  j5ConnectAllowed: (issuer) => ipcRenderer.invoke(IpcChannels.J5_CONNECT_ALLOWED_CHANNEL, issuer),
   onMenuAction: (listener) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, action: unknown) => {
       if (typeof action !== "string") return;
