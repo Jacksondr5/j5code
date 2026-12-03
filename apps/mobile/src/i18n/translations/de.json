@@ -693,6 +693,7 @@
   "d28286d531575408": "{count, plural, one {{count} Frage geladen} other {{count} Fragen geladen}}",
   "5e8ec7d69e3a2011": "{count, plural, one {{count} Agentenanfrage} other {{count} Agentenanfragen}}",
   "db78999b98e9e672": "{count, plural, one {{count} Worktree-Bereinigung} other {{count} Worktree-Bereinigungen}}",
+  "e2fb3c4180ea4b81": "{count, plural, one {{count} person waiting to be let in} other {{count} people waiting to be let in}}",
   "333fc4147f8f40e7": "{count, plural, one {{count} person suspended} other {{count} people suspended}}",
   "2b4ffb8013624553": "Diese Umgebung hat keinen lesbaren Thread-Basisdatensatz.",
   "727ff17c7248a263": "Agent erstellt",

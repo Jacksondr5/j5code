@@ -693,6 +693,7 @@
   "d28286d531575408": "{count, plural, other {已加载 {count} 个问题}}",
   "5e8ec7d69e3a2011": "{count, plural, other {{count} 个智能体请求}}",
   "db78999b98e9e672": "{count, plural, other {{count} 个工作树清理请求}}",
+  "e2fb3c4180ea4b81": "{count, plural, one {{count} person waiting to be let in} other {{count} people waiting to be let in}}",
   "333fc4147f8f40e7": "{count, plural, one {{count} person suspended} other {{count} people suspended}}",
   "2b4ffb8013624553": "此环境没有可读取的会话概要。",
   "727ff17c7248a263": "智能体已创建",

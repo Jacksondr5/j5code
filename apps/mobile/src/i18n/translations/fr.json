@@ -693,6 +693,7 @@
   "d28286d531575408": "{count, plural, one {{count} question chargée} other {{count} questions chargées}}",
   "5e8ec7d69e3a2011": "{count, plural, one {{count} demande d’agent} other {{count} demandes d’agents}}",
   "db78999b98e9e672": "{count, plural, one {{count} nettoyage de worktrees} other {{count} nettoyages de worktrees}}",
+  "e2fb3c4180ea4b81": "{count, plural, one {{count} person waiting to be let in} other {{count} people waiting to be let in}}",
   "333fc4147f8f40e7": "{count, plural, one {{count} person suspended} other {{count} people suspended}}",
   "2b4ffb8013624553": "Cet environnement ne fournit aucune structure de fil lisible.",
   "727ff17c7248a263": "Agent créé",

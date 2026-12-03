@@ -693,6 +693,7 @@
   "d28286d531575408": "{count, plural, one {Загружен {count} вопрос} few {Загружено {count} вопроса} many {Загружено {count} вопросов} other {Загружено {count} вопроса}}",
   "5e8ec7d69e3a2011": "{count, plural, one {{count} запрос агента} few {{count} запроса агентов} many {{count} запросов агентов} other {{count} запроса агентов}}",
   "db78999b98e9e672": "{count, plural, one {{count} очистка рабочего дерева} few {{count} очистки рабочих деревьев} many {{count} очисток рабочих деревьев} other {{count} очистки рабочих деревьев}}",
+  "e2fb3c4180ea4b81": "{count, plural, one {{count} person waiting to be let in} other {{count} people waiting to be let in}}",
   "333fc4147f8f40e7": "{count, plural, one {{count} person suspended} other {{count} people suspended}}",
   "2b4ffb8013624553": "В этом окружении нет доступной для чтения оболочки треда.",
   "727ff17c7248a263": "Агент создан",

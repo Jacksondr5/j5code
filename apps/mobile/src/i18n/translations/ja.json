@@ -693,6 +693,7 @@
   "d28286d531575408": "{count, plural, other {読み込んだ質問 {count} 件}}",
   "5e8ec7d69e3a2011": "{count, plural, other {エージェントからの依頼 {count} 件}}",
   "db78999b98e9e672": "{count, plural, other {ワークツリーのクリーンアップ {count} 件}}",
+  "e2fb3c4180ea4b81": "{count, plural, one {{count} person waiting to be let in} other {{count} people waiting to be let in}}",
   "333fc4147f8f40e7": "{count, plural, one {{count} person suspended} other {{count} people suspended}}",
   "2b4ffb8013624553": "この環境には読み取り可能なスレッドの概要がありません。",
   "727ff17c7248a263": "エージェントを作成",

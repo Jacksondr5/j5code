@@ -693,6 +693,7 @@
   "d28286d531575408": "{count, plural, other {질문 {count}개 불러옴}}",
   "5e8ec7d69e3a2011": "{count, plural, other {에이전트 요청 {count}개}}",
   "db78999b98e9e672": "{count, plural, other {워크트리 정리 {count}개}}",
+  "e2fb3c4180ea4b81": "{count, plural, one {{count} person waiting to be let in} other {{count} people waiting to be let in}}",
   "333fc4147f8f40e7": "{count, plural, one {{count} person suspended} other {{count} people suspended}}",
   "2b4ffb8013624553": "이 환경에는 읽을 수 있는 스레드 셸이 없습니다.",
   "727ff17c7248a263": "에이전트 생성됨",
