@@ -92,42 +92,53 @@ sudo systemctl start j5-connect-backup.service
 sudo journalctl -u j5-connect-backup.service -n 20
 ```
 
-`start` returns when the run ends. A good run's last line is `Uploaded s3://… (N bytes), ETag …, VersionId ….` A failed one says `FAILED: <what failed>. Nothing was uploaded.` To list failures, run `sudo journalctl -p err -t j5-connect-backup-failed`.
+`start` returns when the run ends. A good run's last line is `Uploaded s3://… (N bytes), ETag …, VersionId ….` A failed one starts with `FAILED:` and says what failed. To list failures, run `sudo journalctl -p err -t j5-connect-backup-failed`.
 
 #### Run a failure drill
 
-The drill points the job at a database that doesn't exist, through a drop-in under `/run`, which is gone at the next reboot:
+The drill points the job at a database that doesn't exist. Its settings sit under `/run`, so they're gone at the next reboot, and systemd reads them after `backup.env`, so they win:
 
 ```bash
+printf 'J5_BACKUP_DB=j5_drill_no_such_db\nJ5_BACKUP_HEARTBEAT_URL_FILE=/dev/null\n' |
+  sudo tee /run/j5-connect-backup-drill.env
 sudo mkdir -p /run/systemd/system/j5-connect-backup.service.d
-printf '[Service]\nEnvironment=J5_BACKUP_DB=j5_drill_no_such_db\nInaccessiblePaths=-/etc/j5-connect/backup/healthcheck-url\n' |
+printf '[Service]\nEnvironmentFile=/run/j5-connect-backup-drill.env\n' |
   sudo tee /run/systemd/system/j5-connect-backup.service.d/zz-failure-drill.conf
 sudo systemctl daemon-reload
 sudo systemctl start j5-connect-backup.service
 sudo journalctl -u j5-connect-backup.service -n 5
 sudo journalctl -p err -t j5-connect-backup-failed -n 1
-sudo rm /run/systemd/system/j5-connect-backup.service.d/zz-failure-drill.conf
+sudo rm /run/systemd/system/j5-connect-backup.service.d/zz-failure-drill.conf /run/j5-connect-backup-drill.env
 sudo systemctl daemon-reload
 sudo systemctl reset-failed j5-connect-backup.service
 ```
 
-`start` fails, the job's journal says `FAILED: pg_dump exited 1. Nothing was uploaded.`, and the failure unit logs its error line. The `InaccessiblePaths=` line hides the heartbeat URL so the drill doesn't page anyone. Leave it out to test the alert too; the next good run clears it. Keep `J5_BACKUP_DB` out of `backup.env`, because a setting there wins over the drill's.
+`start` fails, the job's journal says `FAILED: pg_dump exited 1. Nothing was uploaded.`, and the failure unit logs its error line. The empty heartbeat URL keeps the drill from paging anyone. Leave that line out to test the alert too; the next good run clears it.
 
 #### Restore
 
 Restore into an empty `connect` database, before J5 Connect starts, on a new host or after replacing the Postgres volume:
 
-1. With a credential that can read the bucket, find the dump with `aws s3api list-object-versions --bucket <bucket> --prefix postgres/`, and download it with `aws s3api get-object --bucket <bucket> --key <key> backup.dump.age`.
-2. Put the private key in a file only you can read, such as `backup-key.txt` with mode 600, and decrypt with `age -d -i backup-key.txt -o backup.pgc backup.dump.age`.
-3. In `infra/j5-connect/`, start Postgres alone, load the dump, then start the rest:
+1. With a credential that can list and read the bucket's versions (`s3:ListBucketVersions` and `s3:GetObjectVersion`), find the dump and its version with `aws s3api list-object-versions --bucket <bucket> --prefix postgres/`. Then download that version with `aws s3api get-object --bucket <bucket> --key <key> --version-id <version> backup.dump.age`.
+2. Decrypt it in a folder only you can read, because the dump holds Dex's signing keys:
 
    ```bash
-   docker compose up -d --wait postgres
-   docker compose exec -T postgres pg_restore -U connect -d connect --no-owner < backup.pgc
-   docker compose up -d
+   umask 077
+   mkdir ~/restore
+   # save the private key as ~/restore/backup-key.txt
+   age -d -i ~/restore/backup-key.txt -o ~/restore/backup.pgc backup.dump.age
    ```
 
-4. Delete `backup-key.txt` and `backup.pgc`. Then check that `clients list` shows the servers you expect, and that someone can sign in.
+3. In `infra/j5-connect/`, start Postgres alone, load the dump in one transaction, and start the rest only if that worked:
+
+   ```bash
+   docker compose up -d --wait postgres &&
+     docker compose exec -T postgres pg_restore -U connect -d connect --no-owner \
+       --single-transaction --exit-on-error < ~/restore/backup.pgc &&
+     docker compose up -d
+   ```
+
+4. Delete the `~/restore` folder. Then check that `clients list` shows the servers you expect, and that someone can sign in.
 
 Rehearse a restore once, into a throwaway container from the same Postgres image, before you need one.
 
