@@ -113,32 +113,27 @@ sudo systemctl daemon-reload
 sudo systemctl reset-failed j5-connect-backup.service
 ```
 
-`start` fails, the job's journal says `FAILED: pg_dump exited 1. Nothing was uploaded.`, and the failure unit logs its error line. The empty heartbeat URL keeps the drill from paging anyone. Leave that line out to test the alert too; the next good run clears it.
+`start` fails, the job's journal says `FAILED: pg_dump exited 1. Nothing was uploaded.`, and the failure unit logs its error line. The empty heartbeat URL keeps the drill from paging anyone. Leave that line out to test the alert too; the next good run clears it. Run the drill well away from the timer's time, since a nightly run that starts while the drop-in is in place fails too, and [run the job by hand](#run-it-by-hand) afterwards to see a good run.
 
 #### Restore
 
-Restore into an empty `connect` database, before J5 Connect starts, on a new host or after replacing the Postgres volume:
+Restore into an empty `connect` database, before J5 Connect starts, on a new host or after replacing the Postgres volume. The private key stays on your own machine: you decrypt there and stream the dump to the host over SSH.
 
-1. With a credential that can list and read the bucket's versions (`s3:ListBucketVersions` and `s3:GetObjectVersion`), find the dump and its version with `aws s3api list-object-versions --bucket <bucket> --prefix postgres/`. Then download that version with `aws s3api get-object --bucket <bucket> --key <key> --version-id <version> backup.dump.age`.
-2. Decrypt it in a folder only you can read, because the dump holds Dex's signing keys:
+1. On your machine, with a credential that can list and read the bucket's versions (`s3:ListBucketVersions` and `s3:GetObjectVersion`), find the dump and its version with `aws s3api list-object-versions --bucket <bucket> --prefix postgres/`. Then download that version with `aws s3api get-object --bucket <bucket> --key <key> --version-id <version> backup.dump.age`. If the host's credentials file sets `AWS_ENDPOINT_URL`, set the same endpoint for these commands.
+2. On the host, in `infra/j5-connect/`, start Postgres alone with `docker compose up -d --wait postgres`.
+3. On your machine, save the private key in a file only you can read, decrypt, and load the dump in one transaction. Nothing decrypted is written to disk:
 
    ```bash
    umask 077
-   mkdir ~/restore
-   # save the private key as ~/restore/backup-key.txt
-   age -d -i ~/restore/backup-key.txt -o ~/restore/backup.pgc backup.dump.age
+   # save the private key as ~/backup-key.txt
+   age -d -i ~/backup-key.txt backup.dump.age |
+     ssh <host> 'cd <path>/infra/j5-connect && docker compose exec -T postgres \
+       pg_restore -U connect -d connect --no-owner --single-transaction --exit-on-error'
    ```
 
-3. In `infra/j5-connect/`, start Postgres alone, load the dump in one transaction, and start the rest only if that worked:
+   Then delete `~/backup-key.txt`.
 
-   ```bash
-   docker compose up -d --wait postgres &&
-     docker compose exec -T postgres pg_restore -U connect -d connect --no-owner \
-       --single-transaction --exit-on-error < ~/restore/backup.pgc &&
-     docker compose up -d
-   ```
-
-4. Delete the `~/restore` folder. Then check that `clients list` shows the servers you expect, and that someone can sign in.
+4. Only if step 3 succeeded, run `docker compose up -d` on the host. Then check that `clients list` shows the servers you expect, and that someone can sign in.
 
 Rehearse a restore once, into a throwaway container from the same Postgres image, before you need one.
 

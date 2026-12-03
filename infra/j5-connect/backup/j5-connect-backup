@@ -34,13 +34,13 @@ fail() {
 ping() {
   [ -n "$heartbeat" ] || return 0
   printf 'url = "%s%s"\n' "$heartbeat" "$1" |
-    curl -fs -g -m 10 --retry 3 -o /dev/null -K - ||
+    curl -q -fs -g -m 10 --retry 3 -o /dev/null -K - ||
     log "Warning: the heartbeat ping ${1:-(success)} failed."
 }
 
 finish() {
   local status=$?
-  if [ -n "$work" ]; then rm -rf -- "$work"; fi
+  if [ -n "$work" ]; then rm -rf -- "$work" || log "Warning: couldn't remove $work."; fi
   if [ "$status" -ne 0 ]; then
     if [ "$stage" = upload ]; then
       log "FAILED: the upload of $key exited $status, so it may or may not have landed."
@@ -59,8 +59,8 @@ if [ -r "$heartbeat_file" ]; then
   heartbeat=$(tr -d '[:space:]' <"$heartbeat_file")
   if [ -z "$heartbeat" ]; then
     log "$heartbeat_file is empty, so no heartbeat pings."
-  elif ! [[ $heartbeat =~ ^https?://[^\"\\?]+$ ]]; then
-    log "Warning: $heartbeat_file doesn't hold one http(s) URL without a query, so no heartbeat pings."
+  elif ! [[ $heartbeat =~ ^https?://[^\"\\?#]+$ ]]; then
+    log "Warning: $heartbeat_file doesn't hold one http(s) URL without a query or fragment, so no heartbeat pings."
     heartbeat=
   fi
 else
