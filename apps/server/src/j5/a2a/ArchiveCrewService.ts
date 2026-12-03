@@ -410,6 +410,7 @@ export const layer = Layer.effect(
           facts: none,
           delegating: false,
           answered: ended,
+          ...(ended ? { endedBy: read.failure.detail } : {}),
         };
       }
       return {
@@ -513,12 +514,15 @@ export const layer = Layer.effect(
       const delegatingElsewhere: Array<string> = [];
       // Seats elsewhere whose host gave no facts: asked again to archive, it would only wait again.
       const unansweredElsewhere = new Set<string>();
+      // Seats elsewhere whose host's answer ended them: no longer followed, and not asked again.
+      const endedElsewhere = new Map<string, string>();
       // A member the Captain replaced retires with the Crew its worktree was made for.
       for (const member of crewArchiveThreads(instance)) {
         const hosted = hostedMember(instance, member.threadId);
         if (hosted !== undefined) {
-          const { delegating, answered, ...remote } = yield* hostFacts(instance, hosted);
+          const { delegating, answered, endedBy, ...remote } = yield* hostFacts(instance, hosted);
           if (!answered) unansweredElsewhere.add(member.seatName);
+          if (endedBy !== undefined) endedElsewhere.set(member.seatName, endedBy);
           if (delegating) delegatingElsewhere.push(member.seatName);
           members.push({
             seatName: member.seatName,
@@ -558,6 +562,7 @@ export const layer = Layer.effect(
         facts: { members } satisfies ArchiveCrewConsequenceFacts,
         delegatingElsewhere,
         unansweredElsewhere,
+        endedElsewhere,
       };
     });
 
@@ -594,7 +599,16 @@ export const layer = Layer.effect(
         // Archiving a Crew ends its playbook run. Idempotent, and also on the already-archived
         // retry, so a crash between the cancel and the retired stamp is repaired.
         const cancelPlaybookRun = playbooks.cancelForCrew(instance.id).pipe(Effect.orDie);
-        const { facts, delegatingElsewhere, unansweredElsewhere } = yield* readFacts(instance);
+        const { facts, delegatingElsewhere, unansweredElsewhere, endedElsewhere } =
+          yield* readFacts(instance);
+        // A seat whose host's answer ended it is no longer followed from here on, and isn't asked again.
+        const endedAt = DateTime.formatIso(yield* DateTime.now);
+        yield* Effect.forEach(
+          endedElsewhere,
+          ([seatName, reason]) =>
+            crews.markHostGone(instance.id, seatName, { goneAt: endedAt, reason }),
+          { discard: true },
+        );
         if (
           instance.archivedAt !== null &&
           facts.members.every((member) => member.alreadyArchived || member.neverCreated)
@@ -604,7 +618,8 @@ export const layer = Layer.effect(
             status: "already_archived" as const,
             members: facts.members.map((member) => {
               const hosted = hostedMember(instance, member.threadId);
-              const notFollowed = hosted?.hostFollow?.goneAt != null;
+              const notFollowed =
+                hosted?.hostFollow?.goneAt != null || endedElsewhere.has(member.seatName);
               const owed = hosted?.hostOwed?.archive !== undefined && !notFollowed;
               return {
                 seatName: member.seatName,
@@ -678,6 +693,14 @@ export const layer = Layer.effect(
             continue;
           }
           const hosted = hostedMember(instance, member.threadId);
+          if (hosted !== undefined && endedElsewhere.has(member.seatName)) {
+            results.push({
+              seatName: member.seatName,
+              participantId: member.participantId,
+              result: "not_followed",
+            });
+            continue;
+          }
           if (hosted !== undefined) {
             results.push({
               seatName: member.seatName,
