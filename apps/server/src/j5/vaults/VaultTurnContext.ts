@@ -2,7 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import { CommandId, MessageId, type RunId, type ThreadId } from "@t3tools/contracts";
-import type { MemoryVaultAccessMode, MemoryVaultPreset } from "@t3tools/contracts/j5";
+import type { MemoryVaultPreset } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -10,7 +10,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 
-import { resolveThreadAncestry } from "../sharing/threadAncestry.ts";
+import { resolveEffectiveVaultsPure } from "./MemoryVaultService.ts";
 
 const VAULT_CONTEXT_OPEN = "<j5_memory_vault_context>\n";
 const VAULT_CONTEXT_CLOSE = "\n</j5_memory_vault_context>";
@@ -32,19 +32,31 @@ const VaultDigestPayload = Schema.fromJsonString(
 const encodeDigestPayload = Schema.encodeSync(VaultDigestPayload);
 
 const RecordIdInput = Schema.fromJsonString(
-  Schema.Tuple([Schema.String, Schema.String, Schema.String, Schema.String]),
+  Schema.Tuple([Schema.String, Schema.String, Schema.String, Schema.String, Schema.String]),
 );
 const encodeRecordIdInput = Schema.encodeSync(RecordIdInput);
 
+/**
+ * Deterministic notice IDs keyed by `(threadId, runId, conversation, boundaryKey, text)`:
+ * stable across retries of the same run, yet distinct when a vault is toggled off, back on,
+ * and off again in later runs within the same conversation and compaction boundary.
+ */
 const vaultContextRecordIds = (input: {
   readonly threadId: ThreadId;
+  readonly runId: RunId;
   readonly conversation: string;
   readonly boundaryKey: string;
   readonly text: string;
 }) => {
   const key = NodeCrypto.createHash("sha256")
     .update(
-      encodeRecordIdInput([input.threadId, input.conversation, input.boundaryKey, input.text]),
+      encodeRecordIdInput([
+        input.threadId,
+        input.runId,
+        input.conversation,
+        input.boundaryKey,
+        input.text,
+      ]),
     )
     .digest("hex")
     .slice(0, 24);
@@ -76,20 +88,35 @@ export interface PreparedVaultTurnContext {
 }
 
 /**
- * Cheap single-query hot-path check: returns `false` when no vault bindings exist anywhere on
- * this server and the thread has no prior vault delivery state (Memory Vaults AC24).
+ * Per-thread 0-vault fast path (Memory Vaults AC24):
+ * - If zero vault bindings exist on the server and this thread has no delivery row, returns false in 1 cheap check.
+ * - Otherwise checks whether THIS thread actually has active vaults or an existing non-empty delivery row,
+ *   so an unrelated thread with a single setup binding elsewhere never pays the slow path.
  */
 export const hasVaultTurnContextWork = Effect.fn("j5.vaults.turnContext.hasWork")(function* (
   sql: SqlClient.SqlClient,
   threadId: ThreadId,
 ) {
-  const rows = yield* sql<{ readonly active: number }>`
-    SELECT (
-      EXISTS(SELECT 1 FROM j5_memory_vault_binding LIMIT 1)
-      OR EXISTS(SELECT 1 FROM j5_memory_vault_delivery_state WHERE thread_id = ${threadId} LIMIT 1)
-    ) AS active
-  `.pipe(Effect.orElseSucceed(() => [{ active: 0 }]));
-  return (rows[0]?.active ?? 0) === 1;
+  const cheap = yield* sql<{ readonly any_binding: number; readonly has_delivery: number }>`
+    SELECT
+      EXISTS(SELECT 1 FROM j5_memory_vault_binding LIMIT 1) AS any_binding,
+      EXISTS(
+        SELECT 1 FROM j5_memory_vault_delivery_state
+        WHERE thread_id = ${threadId} AND delivered_digest <> ''
+        LIMIT 1
+      ) AS has_delivery
+  `.pipe(Effect.orElseSucceed(() => [{ any_binding: 0, has_delivery: 0 }]));
+
+  const row = cheap[0];
+  if (row === undefined) return false;
+  if (row.has_delivery === 1) return true;
+  if (row.any_binding === 0) return false;
+
+  const resolved = yield* resolveEffectiveVaultsPure(sql, { threadId }).pipe(
+    Effect.orElseSucceed(() => null),
+  );
+  if (resolved === null) return true;
+  return resolved.entries.some((entry) => entry.effectiveAccess !== "off");
 });
 
 /**
@@ -132,146 +159,48 @@ const readCompactionBoundaryKey = Effect.fn("j5.vaults.turnContext.readBoundaryK
   return `${boundaryOrdinal}:${compactionCount}`;
 });
 
-const resolveActiveVaultsForPreamble = Effect.fn("j5.vaults.turnContext.resolveActive")(function* (
-  sql: SqlClient.SqlClient,
-  fileSystem: Option.Option<FileSystem.FileSystem>,
-  threadId: ThreadId,
-) {
-  const vaultRows = yield* sql<{
-    readonly vault_id: string;
-    readonly name: string;
-    readonly description: string;
-    readonly root_path: string;
-    readonly preset: MemoryVaultPreset;
-  }>`SELECT vault_id, name, description, root_path, preset FROM j5_memory_vault ORDER BY vault_id ASC`;
-  if (vaultRows.length === 0) return [] as ReadonlyArray<ActiveVaultSummary>;
-
-  const ancestry = yield* resolveThreadAncestry(sql, threadId);
-  if (ancestry.truncated) return [] as ReadonlyArray<ActiveVaultSummary>;
-
-  const rootThreadId = ancestry.chain[ancestry.chain.length - 1]!;
-  const [threadRow, rootProjectRow] = yield* Effect.all([
-    sql<{
-      readonly interaction_mode: string | null;
-      readonly authority_policy: string | null;
-    }>`
-      SELECT
-        interaction_mode,
-        json_extract(payload_json, '$.agentPersonaAssignment.authorityPolicy') AS authority_policy
-      FROM orchestration_v2_projection_threads
-      WHERE thread_id = ${threadId}
-      LIMIT 1
-    `,
-    sql<{ readonly project_id: string }>`
-      SELECT project_id FROM orchestration_v2_projection_threads WHERE thread_id = ${rootThreadId} LIMIT 1
-    `,
-  ]);
-  const rootProjectId = rootProjectRow[0]?.project_id ?? null;
-  const readOnlySandbox =
-    threadRow[0]?.interaction_mode === "plan" || threadRow[0]?.authority_policy === "read-only";
-
-  const bindingRows = yield* sql<{
-    readonly vault_id: string;
-    readonly scope_kind: "server" | "project" | "thread";
-    readonly scope_id: string;
-    readonly access_mode: MemoryVaultAccessMode;
-  }>`
-    SELECT vault_id, scope_kind, scope_id, access_mode
-    FROM j5_memory_vault_binding
-    WHERE scope_kind = 'server'
-      OR (scope_kind = 'project' AND scope_id = ${rootProjectId ?? ""})
-      OR (scope_kind = 'thread' AND scope_id IN ${sql.in(ancestry.chain)})
-  `;
-
-  const byVault = new Map<
-    string,
-    Array<{
-      readonly scope_kind: "server" | "project" | "thread";
-      readonly scope_id: string;
-      readonly access_mode: MemoryVaultAccessMode;
-    }>
-  >();
-  for (const row of bindingRows) {
-    const list = byVault.get(row.vault_id) ?? [];
-    list.push(row);
-    byVault.set(row.vault_id, list);
-  }
-
-  const active: Array<ActiveVaultSummary> = [];
-  for (const vault of vaultRows) {
-    const bindings = byVault.get(vault.vault_id) ?? [];
-    const threadMap = new Map<string, MemoryVaultAccessMode>();
-    let projectMode: MemoryVaultAccessMode | undefined;
-    let serverMode: MemoryVaultAccessMode | undefined;
-    for (const b of bindings) {
-      if (b.scope_kind === "thread") threadMap.set(b.scope_id, b.access_mode);
-      else if (
-        b.scope_kind === "project" &&
-        rootProjectId !== null &&
-        b.scope_id === rootProjectId
-      ) {
-        projectMode = b.access_mode;
-      } else if (b.scope_kind === "server") {
-        serverMode = b.access_mode;
-      }
-    }
-
-    let current: MemoryVaultAccessMode =
-      threadMap.get(rootThreadId) ?? projectMode ?? serverMode ?? "off";
-    for (let idx = ancestry.chain.length - 2; idx >= 0; idx -= 1) {
-      const explicit = threadMap.get(ancestry.chain[idx]!);
-      if (explicit !== undefined) current = explicit;
-    }
-
-    if (current === "off") continue;
-    const effective: "read" | "read_write" =
-      readOnlySandbox && current === "read_write" ? "read" : current;
-
-    const missingOnDisk = Option.isSome(fileSystem)
-      ? !(yield* fileSystem.value.exists(vault.root_path).pipe(Effect.orElseSucceed(() => true)))
-      : false;
-
-    active.push({
-      vaultId: vault.vault_id,
-      name: vault.name,
-      description: vault.description,
-      access: effective,
-      preset: vault.preset,
-      missingOnDisk,
-    });
-  }
-
-  return active;
-});
-
-const formatVaultContextBlock = (
+function formatVaultContextBlock(
   kind: "active" | "updated" | "revoked" | "degraded",
   vaults: ReadonlyArray<ActiveVaultSummary>,
-  detail?: string,
-): string => {
-  if (kind === "revoked") {
-    return `${VAULT_CONTEXT_OPEN}status: revoked\nNo Memory Vaults are currently active on this thread. Earlier vault access has been removed.${VAULT_CONTEXT_CLOSE}`;
-  }
+  warningMessage?: string,
+): string {
+  const lines: Array<string> = [];
   if (kind === "degraded") {
-    return `${VAULT_CONTEXT_OPEN}status: warning\n${sanitizeLine(detail ?? "Memory Vault context could not be loaded.")}${VAULT_CONTEXT_CLOSE}`;
+    lines.push("status: degraded");
+    lines.push(
+      `warning: ${sanitizeLine(warningMessage ?? "Memory Vaults could not be resolved for this turn.")}`,
+    );
+  } else if (kind === "revoked") {
+    lines.push("status: revoked");
+    lines.push(
+      "Active Memory Vaults on this thread have been disabled. Do not attempt to read or write previously active vaults.",
+    );
+  } else {
+    lines.push(`status: ${kind}`);
+    lines.push(
+      "Active Memory Vaults for this thread (use j5_vault_list, j5_vault_search, j5_vault_read, j5_vault_write, j5_vault_validate):",
+    );
+    for (const v of vaults) {
+      const desc = v.description.trim() ? `: ${sanitizeLine(v.description)}` : "";
+      const warn = v.missingOnDisk ? " [WARNING: directory missing on disk]" : "";
+      lines.push(
+        `- ${sanitizeLine(v.name)} (vaultId=${sanitizeLine(v.vaultId)}, access=${v.access}, preset=${v.preset})${desc}${warn}`,
+      );
+    }
+    const missing = vaults.filter((v) => v.missingOnDisk);
+    if (missing.length > 0) {
+      lines.push(
+        `warning: ${missing.length} active vault director${missing.length === 1 ? "y is" : "ies are"} missing on disk; tell the user rather than guessing.`,
+      );
+    }
   }
-  const lines = vaults.map((vault) => {
-    const desc = vault.description.trim() ? `: ${sanitizeLine(vault.description)}` : "";
-    const missing = vault.missingOnDisk ? " [MISSING ON DISK]" : "";
-    return `- ${sanitizeLine(vault.name)} (vaultId=${vault.vaultId}, access=${vault.access}, preset=${vault.preset})${desc}${missing}`;
-  });
-  return [
-    VAULT_CONTEXT_OPEN.trimEnd(),
-    `status: ${kind}`,
-    "Active Memory Vaults for this thread (read AGENTS.md before updating; use j5_vault_list, j5_vault_search, j5_vault_read, j5_vault_write, j5_vault_validate):",
-    ...lines,
-    VAULT_CONTEXT_CLOSE.trimStart(),
-  ].join("\n");
-};
+  return `${VAULT_CONTEXT_OPEN}${lines.join("\n")}${VAULT_CONTEXT_CLOSE}`;
+}
 
 /**
- * Prepare cache-preserving, compaction-aware `<j5_memory_vault_context>` for one turn or steer.
- * Never throws: disk or query errors degrade to a visible warning notice (Memory Vaults AC27).
+ * Prepare the cache-preserving, compaction-aware `<j5_memory_vault_context>` preamble for a
+ * turn or steer (Memory Vaults AC24–AC27). Uses the exact shared `resolveEffectiveVaultsPure`
+ * resolver so preamble, UI, and MCP tools always agree on active vaults and read-only clamps.
  */
 export const prepareVaultTurnContext = Effect.fn("j5.vaults.turnContext.prepare")(
   function* (input: {
@@ -282,20 +211,37 @@ export const prepareVaultTurnContext = Effect.fn("j5.vaults.turnContext.prepare"
     readonly conversation: string;
   }): Effect.fn.Return<PreparedVaultTurnContext> {
     const { sql, fileSystem, threadId, runId, conversation } = input;
-
     return yield* Effect.gen(function* () {
-      const [active, priorRows, boundaryKey] = yield* Effect.all([
-        resolveActiveVaultsForPreamble(sql, fileSystem, threadId),
+      const [resolved, priorRows, boundaryKey] = yield* Effect.all([
+        resolveEffectiveVaultsPure(sql, { threadId }),
         sql<{
           readonly delivered_digest: string;
           readonly delivered_boundary_key: string;
         }>`
-        SELECT delivered_digest, delivered_boundary_key
-        FROM j5_memory_vault_delivery_state
-        WHERE thread_id = ${threadId} AND conversation_id = ${conversation}
-      `,
+          SELECT delivered_digest, delivered_boundary_key
+          FROM j5_memory_vault_delivery_state
+          WHERE thread_id = ${threadId} AND conversation_id = ${conversation}
+        `,
         readCompactionBoundaryKey(sql, threadId),
       ]);
+
+      const activeEntries = resolved.entries.filter((entry) => entry.effectiveAccess !== "off");
+      const active: Array<ActiveVaultSummary> = [];
+      for (const entry of activeEntries) {
+        const exists = Option.isSome(fileSystem)
+          ? yield* fileSystem.value
+              .exists(entry.row.root_path)
+              .pipe(Effect.orElseSucceed(() => false))
+          : true;
+        active.push({
+          vaultId: entry.row.vault_id,
+          name: entry.row.name,
+          description: entry.row.description,
+          access: entry.effectiveAccess === "read_write" ? "read_write" : "read",
+          preset: entry.row.preset,
+          missingOnDisk: !exists,
+        });
+      }
 
       const prior = priorRows[0];
       const priorDigest = prior?.delivered_digest ?? "";
@@ -326,6 +272,7 @@ export const prepareVaultTurnContext = Effect.fn("j5.vaults.turnContext.prepare"
       const block = formatVaultContextBlock(kind, active);
       const ids = vaultContextRecordIds({
         threadId,
+        runId,
         conversation,
         boundaryKey,
         text: block,
@@ -334,16 +281,16 @@ export const prepareVaultTurnContext = Effect.fn("j5.vaults.turnContext.prepare"
       const commit = Effect.gen(function* () {
         const now = DateTime.formatIso(yield* DateTime.now);
         yield* sql`
-        INSERT INTO j5_memory_vault_delivery_state (
-          thread_id, conversation_id, delivered_digest, delivered_boundary_key, updated_at
-        ) VALUES (
-          ${threadId}, ${conversation}, ${activeDigest}, ${boundaryKey}, ${now}
-        )
-        ON CONFLICT(thread_id, conversation_id) DO UPDATE SET
-          delivered_digest = excluded.delivered_digest,
-          delivered_boundary_key = excluded.delivered_boundary_key,
-          updated_at = excluded.updated_at
-      `;
+          INSERT INTO j5_memory_vault_delivery_state (
+            thread_id, conversation_id, delivered_digest, delivered_boundary_key, updated_at
+          ) VALUES (
+            ${threadId}, ${conversation}, ${activeDigest}, ${boundaryKey}, ${now}
+          )
+          ON CONFLICT(thread_id, conversation_id) DO UPDATE SET
+            delivered_digest = excluded.delivered_digest,
+            delivered_boundary_key = excluded.delivered_boundary_key,
+            updated_at = excluded.updated_at
+        `;
       }).pipe(
         Effect.catch((cause) =>
           Effect.logWarning("Failed to persist Memory Vault turn delivery state", {
@@ -375,6 +322,7 @@ export const prepareVaultTurnContext = Effect.fn("j5.vaults.turnContext.prepare"
             );
             const ids = vaultContextRecordIds({
               threadId,
+              runId,
               conversation,
               boundaryKey: "degraded",
               text: block,

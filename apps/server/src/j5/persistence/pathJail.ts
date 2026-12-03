@@ -1,7 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off - synchronous SHA-256 hashing for note digests.
 import * as NodeCrypto from "node:crypto";
-import * as Effect from "effect/Effect";
-import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 
 /** Shared path-containment and content-safety helpers reused by Artifacts and Memory Vaults. */
@@ -29,8 +27,9 @@ export const normalizeSafeRelativePath = (path: Path.Path, raw: string): string 
   return parts.join("/");
 };
 
+const FORBIDDEN_VAULT_SEGMENTS = new Set([".git", ".ssh", ".gnupg", ".aws", "node_modules"]);
 const SECRET_FILENAME_RE =
-  /^\.env(?:\..+)?$|api[_-]?key|secret|credential|^token\.json$|^id_rsa(?:\.pub)?$|^id_ed25519(?:\.pub)?$|\.(?:pem|key|p12|pfx)$/i;
+  /^\.env(?:\..+)?$|api[_-]?key|secret|credential|^token\.json$|^id_(?:rsa|ed25519|ecdsa|dsa)(?:\.pub)?$|\.(?:pem|key|p12|pfx|kdbx)$|^\.(?:npmrc|netrc)$/i;
 
 /**
  * Case-insensitive guard applied across every Memory Vault file operation (`list`, `search`,
@@ -40,38 +39,8 @@ const SECRET_FILENAME_RE =
 export const isForbiddenVaultRelativePath = (relativePath: string): boolean => {
   const parts = relativePath.replaceAll("\\", "/").split("/").filter(Boolean);
   for (const part of parts) {
-    const lower = part.toLowerCase();
-    if (lower === ".git" || lower === ".ssh" || lower === "node_modules") return true;
+    if (FORBIDDEN_VAULT_SEGMENTS.has(part.toLowerCase())) return true;
   }
   const base = parts.at(-1);
   return base !== undefined && SECRET_FILENAME_RE.test(base);
 };
-
-/**
- * Resolve the nearest existing ancestor of `candidate` within `boundary`, ensuring no existing
- * directory component symlinks outside `boundary` before a create/write operation.
- */
-export const resolveNearestExistingAncestor = Effect.fn(
-  "j5.pathJail.resolveNearestExistingAncestor",
-)(function* <E>(input: {
-  readonly fileSystem: FileSystem.FileSystem;
-  readonly path: Path.Path;
-  readonly candidate: string;
-  readonly boundary: string;
-  readonly onOutsideBoundary: () => E;
-  readonly onIoError: (cause: unknown) => E;
-}): Effect.fn.Return<string, E> {
-  let current = input.candidate;
-  while (!(yield* input.fileSystem.exists(current).pipe(Effect.mapError(input.onIoError)))) {
-    const parent = input.path.dirname(current);
-    if (parent === current || !isPathWithin(input.path, input.boundary, parent)) {
-      return yield* Effect.fail(input.onOutsideBoundary());
-    }
-    current = parent;
-  }
-  const real = yield* input.fileSystem.realPath(current).pipe(Effect.mapError(input.onIoError));
-  if (!isPathWithin(input.path, input.boundary, real)) {
-    return yield* Effect.fail(input.onOutsideBoundary());
-  }
-  return real;
-});

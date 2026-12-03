@@ -1,37 +1,41 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { LIBRARY_FOR_OWNERS } from "@t3tools/client-runtime/j5/sharing";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import type {
   MemoryVaultBindingMode,
   MemoryVaultGrantReachPreview,
   MemoryVaultPreset,
   MemoryVaultRecord,
+  MemoryVaultScopeKind,
 } from "@t3tools/contracts/j5";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import { FolderOpenIcon, PlusIcon, RefreshCwIcon, UnlinkIcon } from "lucide-react";
-import { T, useGT, Var } from "gt-react";
+import { FolderOpenIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UnlinkIcon } from "lucide-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import {
   SettingsPageContainer,
   SettingsRow,
   SettingsSection,
+  SettingsUnavailableGroup,
 } from "../../components/settings/settingsLayout";
+import { SettingsScopeNotice } from "../../components/settings/SettingsScopeNotice";
+import {
+  AlertDialog,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "../../components/ui/alert-dialog";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogPopup,
-  DialogTitle,
-} from "../../components/ui/dialog";
 import {
   Select,
   SelectItem,
@@ -39,40 +43,97 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select";
+import { Toggle } from "../../components/ui/toggle";
+import { ToggleGroup } from "../../components/ui/toggle-group";
 import { toastManager } from "../../components/ui/toast";
-import { isElectron } from "../../env";
 import { useComposerDraftStore } from "../../composerDraftStore";
+import { useOpenInPreferredEditor } from "../../editorPreferences";
 import { m } from "../../i18n/messages";
-import { readLocalApi } from "../../localApi";
+import { useServerConfigs } from "../../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { environmentProjects } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useConnectionAccess, useOwnedEnvironmentIds } from "../sharing/access";
+import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { useSettingsScopeEnvironments } from "../settingsScopeEnvironment";
+import {
+  useConnectionAccess,
+  useIsOwnerSomewhere,
+  useOwnedEnvironmentIds,
+} from "../sharing/access";
 import { j5Environment } from "../state";
 import { MemoryVaultCreateDialog } from "./MemoryVaultCreateDialog";
 
 export function MemoryVaultSettingsPage() {
   const gt = useGT();
+  const messages = useMessages();
+  if (!useIsOwnerSomewhere()) {
+    return (
+      <SettingsPageContainer>
+        <SettingsSection title={gt("Memory Vaults")} id="memory-vaults">
+          <SettingsUnavailableGroup message={messages(LIBRARY_FOR_OWNERS)}>
+            {null}
+          </SettingsUnavailableGroup>
+        </SettingsSection>
+      </SettingsPageContainer>
+    );
+  }
+  return <OwnerMemoryVaultSettings />;
+}
+
+function OwnerMemoryVaultSettings() {
+  const gt = useGT();
   const { environments: connected } = useEnvironments();
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const owned = useOwnedEnvironmentIds();
-  const ownedEnvs = connected.filter((env) => owned.has(env.environmentId));
-  const [selectedEnvId, setSelectedEnvId] = useState<EnvironmentId | null>(
-    () =>
-      ownedEnvs.find((e) => e.environmentId === primaryEnvironmentId)?.environmentId ??
-      ownedEnvs[0]?.environmentId ??
-      null,
+  const primaryEnvironmentId = usePrimaryEnvironmentId();
+  const ownedEnvironments = connected
+    .filter((env) => owned.has(env.environmentId))
+    .toSorted((left, right) => {
+      const leftPrimary = left.environmentId === primaryEnvironmentId;
+      const rightPrimary = right.environmentId === primaryEnvironmentId;
+      return Number(rightPrimary) - Number(leftPrimary) || left.label.localeCompare(right.label);
+    });
+
+  const { candidates, initialEnvironmentId } = useSettingsScopeEnvironments(
+    ownedEnvironments,
+    primaryEnvironmentId,
   );
+  const effectiveEnvironmentId =
+    candidates.length > 1
+      ? null
+      : ownedEnvironments.some((env) => env.environmentId === initialEnvironmentId)
+        ? initialEnvironmentId
+        : null;
   const activeEnv =
-    ownedEnvs.find((e) => e.environmentId === selectedEnvId) ?? ownedEnvs[0] ?? null;
+    ownedEnvironments.find((env) => env.environmentId === effectiveEnvironmentId) ?? null;
+
+  if (candidates.length > 1) {
+    return (
+      <SettingsPageContainer>
+        <div className="space-y-3" id="memory-vaults">
+          <SettingsSection title={gt("Memory Vaults")}>
+            <SettingsRow
+              title={gt("Choose an environment")}
+              description={gt("Each Memory Vault lives as plain Markdown and Git on one server.")}
+            />
+          </SettingsSection>
+          <SettingsScopeNotice
+            target="environment"
+            eligibleEnvironmentIds={candidates.map((env) => env.environmentId)}
+          >
+            {gt("Choose an environment to manage its Memory Vaults.")}
+          </SettingsScopeNotice>
+        </div>
+      </SettingsPageContainer>
+    );
+  }
 
   return (
     <SettingsPageContainer>
       {activeEnv === null ? (
         <SettingsSection title={gt("Memory Vaults")} id="memory-vaults">
           <SettingsRow
-            title={gt("Owner access required")}
+            title={gt("No owned environment connected")}
             description={gt(
               "Connect as a server Owner to create, import, or configure Memory Vaults.",
             )}
@@ -83,9 +144,6 @@ export function MemoryVaultSettingsPage() {
           key={activeEnv.environmentId}
           environmentId={activeEnv.environmentId}
           environmentLabel={activeEnv.label}
-          isLocalDesktopEnv={isElectron && activeEnv.environmentId === primaryEnvironmentId}
-          ownedEnvs={ownedEnvs}
-          onSelectEnv={setSelectedEnvId}
         />
       )}
     </SettingsPageContainer>
@@ -95,24 +153,27 @@ export function MemoryVaultSettingsPage() {
 function EnvironmentMemoryVaultSettings(props: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
-  readonly isLocalDesktopEnv: boolean;
-  readonly ownedEnvs: ReadonlyArray<{
-    readonly environmentId: EnvironmentId;
-    readonly label: string;
-  }>;
-  readonly onSelectEnv: (id: EnvironmentId) => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const access = useConnectionAccess(props.environmentId);
+  const availableEditors = useServerConfigs().get(props.environmentId)?.availableEditors ?? [];
+  const openInEditor = useOpenInPreferredEditor(props.environmentId, availableEditors);
+  const canManage = useAtomValue(
+    j5Environment.createMemoryVault.permissionAtom(props.environmentId),
+  );
+
   const [createOpen, setCreateOpen] = useState(false);
   const [detachTarget, setDetachTarget] = useState<MemoryVaultRecord | null>(null);
-  const [pendingProjectGrant, setPendingProjectGrant] = useState<{
+  const [busyVaultId, setBusyVaultId] = useState<string | null>(null);
+  const [pendingGrant, setPendingGrant] = useState<{
     readonly vaultId: string;
     readonly vaultName: string;
-    readonly projectId: string;
-    readonly projectName: string;
-    readonly mode: "read" | "read_write";
+    readonly scopeKind: MemoryVaultScopeKind;
+    readonly scopeId: string;
+    readonly scopeLabel: string;
+    readonly mode: MemoryVaultBindingMode;
     readonly preview: MemoryVaultGrantReachPreview;
   } | null>(null);
 
@@ -138,10 +199,12 @@ function EnvironmentMemoryVaultSettings(props: {
   const bindings = listQuery.data?.bindings ?? [];
 
   const handlePresetChange = async (vaultId: string, preset: MemoryVaultPreset) => {
+    setBusyVaultId(vaultId);
     const result = await updateVault({
       environmentId: props.environmentId,
       input: { vaultId, preset },
     });
+    setBusyVaultId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
@@ -154,14 +217,16 @@ function EnvironmentMemoryVaultSettings(props: {
 
   const applyBinding = async (
     vaultId: string,
-    scopeKind: "server" | "project",
+    scopeKind: MemoryVaultScopeKind,
     scopeId: string,
     mode: MemoryVaultBindingMode,
   ) => {
+    setBusyVaultId(vaultId);
     const result = await setBinding({
       environmentId: props.environmentId,
       input: { vaultId, scopeKind, scopeId, mode },
     });
+    setBusyVaultId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
@@ -170,45 +235,101 @@ function EnvironmentMemoryVaultSettings(props: {
           thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
       });
     }
-    setPendingProjectGrant(null);
+    setPendingGrant(null);
   };
 
-  const handleProjectBinding = async (
-    vault: MemoryVaultRecord,
-    projectId: string,
-    projectName: string,
-    mode: MemoryVaultBindingMode,
-  ) => {
-    if (mode === "read" || mode === "read_write") {
+  const requestScopeBinding = async (input: {
+    readonly vault: MemoryVaultRecord;
+    readonly scopeKind: "server" | "project";
+    readonly scopeId: string;
+    readonly scopeLabel: string;
+    readonly currentMode: MemoryVaultBindingMode;
+    readonly nextMode: MemoryVaultBindingMode;
+  }) => {
+    const increasesAccess =
+      (input.nextMode === "read" &&
+        (input.currentMode === "off" || input.currentMode === "inherit")) ||
+      (input.nextMode === "read_write" && input.currentMode !== "read_write");
+
+    if (increasesAccess) {
+      setBusyVaultId(input.vault.vaultId);
       const reach = await previewReach({
         environmentId: props.environmentId,
-        input: { scopeKind: "project", scopeId: projectId },
+        input: { scopeKind: input.scopeKind, scopeId: input.scopeId },
       });
-      if (reach._tag === "Success") {
-        const others = reach.value.affectedPeople.filter(
-          (p) => access?.kind !== "person" || p.personId !== access.personId,
-        );
-        if (others.length > 0) {
-          setPendingProjectGrant({
-            vaultId: vault.vaultId,
-            vaultName: vault.name,
-            projectId,
-            projectName,
-            mode,
-            preview: { ...reach.value, affectedPeople: others },
+      setBusyVaultId(null);
+      if (reach._tag === "Failure") {
+        if (!isAtomCommandInterrupted(reach)) {
+          toastManager.add({
+            type: "error",
+            title: gt("Could not check who reaches this scope"),
+            description:
+              thrownErrorMessage(squashAtomCommandFailure(reach), m) ??
+              gt("Grant canceled for safety."),
           });
-          return;
         }
+        return;
+      }
+      const others = reach.value.affectedPeople.filter(
+        (person) => access?.kind !== "person" || person.personId !== access.personId,
+      );
+      if (others.length > 0) {
+        setPendingGrant({
+          vaultId: input.vault.vaultId,
+          vaultName: input.vault.name,
+          scopeKind: input.scopeKind,
+          scopeId: input.scopeId,
+          scopeLabel: input.scopeLabel,
+          mode: input.nextMode,
+          preview: { ...reach.value, affectedPeople: others },
+        });
+        return;
       }
     }
-    await applyBinding(vault.vaultId, "project", projectId, mode);
+    await applyBinding(input.vault.vaultId, input.scopeKind, input.scopeId, input.nextMode);
+  };
+
+  const handleValidate = async (vaultId: string) => {
+    setBusyVaultId(vaultId);
+    const result = await validateVault({
+      environmentId: props.environmentId,
+      input: { vaultId },
+    });
+    setBusyVaultId(null);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      toastManager.add({
+        type: "error",
+        title: gt("Vault validation failed"),
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+      });
+    }
+  };
+
+  const handleSetupState = async (vaultId: string, action: "finish" | "dismiss") => {
+    setBusyVaultId(vaultId);
+    const result = await setSetupState({
+      environmentId: props.environmentId,
+      input: { vaultId, action },
+    });
+    setBusyVaultId(null);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      toastManager.add({
+        type: "error",
+        title: gt("Could not update setup state"),
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+      });
+    }
   };
 
   const handleDetach = async (vault: MemoryVaultRecord) => {
+    setBusyVaultId(vault.vaultId);
     const result = await detachVault({
       environmentId: props.environmentId,
       input: { vaultId: vault.vaultId },
     });
+    setBusyVaultId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
@@ -225,10 +346,16 @@ function EnvironmentMemoryVaultSettings(props: {
     setDetachTarget(null);
   };
 
-  const handleOpenFolder = (rootPath: string) => {
-    const api = readLocalApi();
-    if (!api) return;
-    void api.shell.openExternal(`file://${encodeURI(rootPath)}`);
+  const handleOpenFolder = async (rootPath: string) => {
+    const result = await openInEditor(rootPath);
+    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+      toastManager.add({
+        type: "error",
+        title: gt("Could not open vault folder"),
+        description:
+          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+      });
+    }
   };
 
   const handleResumeSetup = (setupThreadId: ThreadId) => {
@@ -251,44 +378,22 @@ function EnvironmentMemoryVaultSettings(props: {
 
   return (
     <>
-      <SettingsSection title={gt("Memory Vaults")} id="memory-vaults">
-        {props.ownedEnvs.length > 1 ? (
-          <SettingsRow
-            title={gt("Server")}
-            description={gt("Each Memory Vault lives on one server.")}
+      <SettingsSection
+        title={gt("Memory Vaults")}
+        id="memory-vaults"
+        headerAction={
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost-muted"
+            disabled={!canManage}
+            onClick={() => setCreateOpen(true)}
           >
-            <Select
-              value={props.environmentId}
-              onValueChange={(value) => {
-                if (value) props.onSelectEnv(value as EnvironmentId);
-              }}
-            >
-              <SelectTrigger>
-                <SelectValue>{props.environmentLabel}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup>
-                {props.ownedEnvs.map((env) => (
-                  <SelectItem key={env.environmentId} value={env.environmentId}>
-                    {env.label}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-          </SettingsRow>
-        ) : null}
-
-        <SettingsRow
-          title={gt("Add a Memory Vault")}
-          description={gt(
-            "Create a Structured PARA Vault, a Blank Vault, or import an existing folder (as-is or convert to PARA).",
-          )}
-        >
-          <Button type="button" size="sm" onClick={() => setCreateOpen(true)}>
-            <PlusIcon className="size-4" />
+            <PlusIcon className="size-3.5" />
             <T>New or import vault</T>
           </Button>
-        </SettingsRow>
-
+        }
+      >
         {listQuery.error ? (
           <SettingsRow title={gt("Unavailable")} description={listQuery.error} />
         ) : null}
@@ -297,22 +402,40 @@ function EnvironmentMemoryVaultSettings(props: {
           <SettingsRow
             title={gt("No Memory Vaults yet")}
             description={gt(
-              "Create or import a vault to give durable agents long-lived Markdown operating memory.",
+              "Create a Structured PARA Vault, a Blank Vault, or import an existing Markdown folder.",
             )}
+            control={
+              <Button
+                type="button"
+                size="sm"
+                disabled={!canManage}
+                onClick={() => setCreateOpen(true)}
+              >
+                <PlusIcon className="size-4" />
+                <T>New or import vault</T>
+              </Button>
+            }
           />
         ) : null}
 
         {vaults.map((vault) => {
+          const isBusy = !canManage || busyVaultId === vault.vaultId;
           const serverBinding = bindings.find(
             (b) => b.vaultId === vault.vaultId && b.scopeKind === "server",
           );
-          const serverMode: MemoryVaultBindingMode = serverBinding?.accessMode ?? "inherit";
+          const serverMode: MemoryVaultBindingMode = serverBinding?.accessMode ?? "off";
+          const projectBindings = bindings.filter(
+            (b) => b.vaultId === vault.vaultId && b.scopeKind === "project",
+          );
+          const boundProjectIds = new Set(projectBindings.map((b) => b.scopeId));
+          const unboundProjects = projects.filter((p) => !boundProjectIds.has(p.id));
+
           return (
-            <div key={vault.vaultId} className="flex flex-col gap-3 rounded-lg border p-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h4 className="text-sm font-semibold">{vault.name}</h4>
+            <div key={vault.vaultId} className="divide-y divide-border/60">
+              <SettingsRow
+                title={
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span>{vault.name}</span>
                     <Badge variant="outline" size="sm">
                       {vault.preset === "para" ? "PARA" : gt("Generic")}
                     </Badge>
@@ -326,60 +449,135 @@ function EnvironmentMemoryVaultSettings(props: {
                         <T>Setup open</T>
                       </Badge>
                     ) : null}
-                  </div>
-                  {vault.description ? (
-                    <p className="mt-0.5 text-xs text-muted-foreground">{vault.description}</p>
-                  ) : null}
-                  <p className="mt-1 font-mono text-xs text-muted-foreground">
-                    {props.environmentLabel}: {vault.rootPath}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {props.isLocalDesktopEnv ? (
+                  </span>
+                }
+                description={
+                  <span className="flex flex-col gap-1">
+                    {vault.description ? <span>{vault.description}</span> : null}
+                    <span className="font-mono text-xs">
+                      {props.environmentLabel}: {vault.rootPath}
+                    </span>
+                    <span className="flex flex-wrap items-center gap-3 text-xs">
+                      {vault.gitStatus.available && vault.gitStatus.uncommittedCount !== null ? (
+                        <span>
+                          <T>
+                            Git (<Var>{vault.gitStatus.branch ?? "HEAD"}</Var>):{" "}
+                            <Var>{vault.gitStatus.uncommittedCount}</Var> uncommitted
+                          </T>
+                        </span>
+                      ) : (
+                        <span>
+                          <T>Git: unavailable</T>
+                        </span>
+                      )}
+                      {vault.lastDoctorAt ? (
+                        <span>
+                          <T>
+                            Checked{" "}
+                            <Var>
+                              {formatRelativeTimeLabel(vault.lastDoctorAt, undefined, messages)}
+                            </Var>{" "}
+                            (<Var>{vault.lastDoctor?.errors.length ?? 0}</Var> errors,{" "}
+                            <Var>{vault.lastDoctor?.warnings.length ?? 0}</Var> warnings)
+                          </T>
+                        </span>
+                      ) : null}
+                    </span>
+                  </span>
+                }
+                control={
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {availableEditors.length > 0 ? (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={isBusy}
+                        onClick={() => void handleOpenFolder(vault.rootPath)}
+                      >
+                        <FolderOpenIcon className="size-3.5" />
+                        <T>Open folder</T>
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       size="xs"
                       variant="outline"
-                      onClick={() => handleOpenFolder(vault.rootPath)}
+                      disabled={isBusy}
+                      onClick={() => void handleValidate(vault.vaultId)}
                     >
-                      <FolderOpenIcon className="size-3.5" />
-                      <T>Open folder</T>
+                      <RefreshCwIcon className="size-3.5" />
+                      <T>Run doctor</T>
                     </Button>
-                  ) : null}
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={() =>
-                      void validateVault({
-                        environmentId: props.environmentId,
-                        input: { vaultId: vault.vaultId },
-                      })
-                    }
-                  >
-                    <RefreshCwIcon className="size-3.5" />
-                    <T>Run doctor</T>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    onClick={() => setDetachTarget(vault)}
-                  >
-                    <UnlinkIcon className="size-3.5" />
-                    <T>Detach</T>
-                  </Button>
-                </div>
-              </div>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      disabled={isBusy}
+                      onClick={() => setDetachTarget(vault)}
+                    >
+                      <UnlinkIcon className="size-3.5" />
+                      <T>Detach</T>
+                    </Button>
+                  </div>
+                }
+              >
+                {vault.setupThreadId ? (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={isBusy}
+                      onClick={() => handleResumeSetup(vault.setupThreadId!)}
+                    >
+                      <T>Resume setup</T>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={isBusy}
+                      onClick={() => void handleSetupState(vault.vaultId, "finish")}
+                    >
+                      <T>Finish setup</T>
+                    </Button>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      disabled={isBusy}
+                      onClick={() => void handleSetupState(vault.vaultId, "dismiss")}
+                    >
+                      <T>Dismiss</T>
+                    </Button>
+                  </div>
+                ) : null}
 
-              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                <div className="flex items-center gap-2">
-                  <span>
-                    <T>Preset:</T>
-                  </span>
+                {vault.lastDoctor && vault.lastDoctor.errors.length > 0 ? (
+                  <div className="mt-2 rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs">
+                    <div className="font-medium text-destructive">
+                      <T>Doctor errors</T>
+                    </div>
+                    <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
+                      {vault.lastDoctor.errors.slice(0, 8).map((issue, idx) => (
+                        // oxlint-disable-next-line react/no-array-index-key -- doctor issues may repeat file+check
+                        <li key={`${issue.check}:${issue.file}:${idx}`}>
+                          <code>{issue.file}</code>: {issue.message}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : null}
+              </SettingsRow>
+
+              <SettingsRow
+                title={gt("Preset")}
+                description={gt("Controls search ranking and doctor rules for this vault.")}
+                control={
                   <Select
                     value={vault.preset}
+                    disabled={isBusy}
                     onValueChange={(value) => {
                       if (value === "para" || value === "generic") {
                         void handlePresetChange(vault.vaultId, value);
@@ -388,171 +586,165 @@ function EnvironmentMemoryVaultSettings(props: {
                   >
                     <SelectTrigger>
                       <SelectValue>
-                        {vault.preset === "para" ? gt("PARA (fh-memory)") : gt("Generic Markdown")}
+                        {vault.preset === "para" ? gt("PARA") : gt("Generic Markdown")}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectPopup>
                       <SelectItem value="para">
-                        <T>PARA (fh-memory)</T>
+                        <T>PARA</T>
                       </SelectItem>
                       <SelectItem value="generic">
                         <T>Generic Markdown</T>
                       </SelectItem>
                     </SelectPopup>
                   </Select>
-                </div>
+                }
+              />
 
-                {vault.gitStatus.available && vault.gitStatus.uncommittedCount !== null ? (
-                  <span>
-                    <T>
-                      Git (<Var>{vault.gitStatus.branch ?? "HEAD"}</Var>):{" "}
-                      <Var>{vault.gitStatus.uncommittedCount}</Var> uncommitted
-                    </T>
-                  </span>
-                ) : (
-                  <span>
-                    <T>Git: unavailable</T>
-                  </span>
+              <SettingsRow
+                title={gt("Server default")}
+                description={gt(
+                  "Inherited by projects and threads on this server unless overridden.",
                 )}
-
-                {vault.lastDoctorAt ? (
-                  <span>
-                    <T>
-                      Last checked <Var>{vault.lastDoctorAt.slice(0, 16).replace("T", " ")}</Var> (
-                      <Var>{vault.lastDoctor?.errors.length ?? 0}</Var> errors,{" "}
-                      <Var>{vault.lastDoctor?.warnings.length ?? 0}</Var> warnings)
-                    </T>
-                  </span>
-                ) : null}
-
-                {vault.setupThreadId ? (
-                  <div className="flex items-center gap-1">
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() => handleResumeSetup(vault.setupThreadId!)}
-                    >
-                      <T>Resume</T>
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      onClick={() =>
-                        void setSetupState({
-                          environmentId: props.environmentId,
-                          input: { vaultId: vault.vaultId, action: "finish" },
-                        })
+                control={
+                  <ToggleGroup
+                    variant="segmented"
+                    size="xs"
+                    disabled={isBusy}
+                    value={[serverMode]}
+                    onValueChange={(values) => {
+                      const next = values[0];
+                      if (next === "off" || next === "read" || next === "read_write") {
+                        if (next !== serverMode) {
+                          void requestScopeBinding({
+                            vault,
+                            scopeKind: "server",
+                            scopeId: "server",
+                            scopeLabel: props.environmentLabel,
+                            currentMode: serverMode,
+                            nextMode: next === "off" ? "inherit" : next,
+                          });
+                        }
                       }
+                    }}
+                  >
+                    <Toggle value="off">
+                      <T>Off</T>
+                    </Toggle>
+                    <Toggle value="read">
+                      <T>Read</T>
+                    </Toggle>
+                    <Toggle value="read_write">
+                      <T>Read & write</T>
+                    </Toggle>
+                  </ToggleGroup>
+                }
+              />
+
+              <SettingsRow
+                title={gt("Project overrides")}
+                description={gt(
+                  "Override access for specific projects. Projects not listed inherit the server default.",
+                )}
+                control={
+                  unboundProjects.length > 0 ? (
+                    <Select
+                      value=""
+                      disabled={isBusy}
+                      onValueChange={(value) => {
+                        const targetProject = projects.find((p) => p.id === (value as ProjectId));
+                        if (!targetProject) return;
+                        void requestScopeBinding({
+                          vault,
+                          scopeKind: "project",
+                          scopeId: targetProject.id,
+                          scopeLabel: targetProject.title,
+                          currentMode: "inherit",
+                          nextMode: "read_write",
+                        });
+                      }}
                     >
-                      <T>Finish setup</T>
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      onClick={() =>
-                        void setSetupState({
-                          environmentId: props.environmentId,
-                          input: { vaultId: vault.vaultId, action: "dismiss" },
-                        })
-                      }
-                    >
-                      <T>Dismiss</T>
-                    </Button>
-                  </div>
-                ) : null}
-              </div>
-
-              {vault.lastDoctor && vault.lastDoctor.errors.length > 0 ? (
-                <div className="rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs">
-                  <div className="font-medium text-destructive">
-                    <T>Doctor errors</T>
-                  </div>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
-                    {vault.lastDoctor.errors.slice(0, 8).map((issue, idx) => (
-                      // oxlint-disable-next-line react/no-array-index-key -- doctor issues may repeat file+check
-                      <li key={`${issue.check}:${issue.file}:${idx}`}>
-                        <code>{issue.file}</code>: {issue.message}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-
-              <div className="flex flex-col gap-2 border-t pt-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="font-medium">
-                    <T>Server default</T>
-                  </span>
-                  <div className="flex gap-1">
-                    {(["inherit", "off", "read", "read_write"] as const).map((mode) => (
-                      <Button
-                        key={mode}
-                        type="button"
-                        size="xs"
-                        variant={serverMode === mode ? "default" : "outline"}
-                        onClick={() => void applyBinding(vault.vaultId, "server", "server", mode)}
-                      >
-                        {mode === "inherit"
-                          ? gt("Unset")
-                          : mode === "off"
-                            ? gt("Off")
-                            : mode === "read"
-                              ? gt("Read")
-                              : gt("R/W")}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-
-                {projects.length > 0 ? (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium text-muted-foreground">
-                      <T>Project defaults</T>
-                    </span>
-                    {projects.map((project) => {
-                      const projBinding = bindings.find(
-                        (b) =>
-                          b.vaultId === vault.vaultId &&
-                          b.scopeKind === "project" &&
-                          b.scopeId === project.id,
-                      );
-                      const projMode: MemoryVaultBindingMode = projBinding?.accessMode ?? "inherit";
+                      <SelectTrigger>
+                        <SelectValue>{gt("Add project override")}</SelectValue>
+                      </SelectTrigger>
+                      <SelectPopup>
+                        {unboundProjects.map((project) => (
+                          <SelectItem key={project.id} value={project.id}>
+                            {project.title}
+                          </SelectItem>
+                        ))}
+                      </SelectPopup>
+                    </Select>
+                  ) : null
+                }
+              >
+                {projectBindings.length > 0 ? (
+                  <div className="mt-2 flex flex-col gap-2">
+                    {projectBindings.map((binding) => {
+                      const project = projects.find((p) => p.id === binding.scopeId);
+                      const label = project?.title ?? binding.scopeId;
                       return (
                         <div
-                          key={project.id}
+                          key={binding.scopeId}
                           className="flex flex-wrap items-center justify-between gap-2 text-xs"
                         >
-                          <span className="truncate">{project.title}</span>
-                          <div className="flex gap-1">
-                            {(["inherit", "off", "read", "read_write"] as const).map((mode) => (
-                              <Button
-                                key={mode}
-                                type="button"
-                                size="xs"
-                                variant={projMode === mode ? "default" : "outline"}
-                                onClick={() =>
-                                  void handleProjectBinding(vault, project.id, project.title, mode)
+                          <span className="truncate font-medium">{label}</span>
+                          <div className="flex items-center gap-1.5">
+                            <ToggleGroup
+                              variant="segmented"
+                              size="xs"
+                              disabled={isBusy}
+                              value={[binding.accessMode]}
+                              onValueChange={(values) => {
+                                const next = values[0];
+                                if (next === "off" || next === "read" || next === "read_write") {
+                                  if (next !== binding.accessMode) {
+                                    void requestScopeBinding({
+                                      vault,
+                                      scopeKind: "project",
+                                      scopeId: binding.scopeId,
+                                      scopeLabel: label,
+                                      currentMode: binding.accessMode,
+                                      nextMode: next,
+                                    });
+                                  }
                                 }
-                              >
-                                {mode === "inherit"
-                                  ? gt("Inherit")
-                                  : mode === "off"
-                                    ? gt("Off")
-                                    : mode === "read"
-                                      ? gt("Read")
-                                      : gt("R/W")}
-                              </Button>
-                            ))}
+                              }}
+                            >
+                              <Toggle value="off">
+                                <T>Off</T>
+                              </Toggle>
+                              <Toggle value="read">
+                                <T>Read</T>
+                              </Toggle>
+                              <Toggle value="read_write">
+                                <T>Read & write</T>
+                              </Toggle>
+                            </ToggleGroup>
+                            <Button
+                              type="button"
+                              size="icon-xs"
+                              variant="ghost"
+                              disabled={isBusy}
+                              aria-label={gt("Remove override for {project}", { project: label })}
+                              onClick={() =>
+                                void applyBinding(
+                                  vault.vaultId,
+                                  "project",
+                                  binding.scopeId,
+                                  "inherit",
+                                )
+                              }
+                            >
+                              <Trash2Icon className="size-3.5" />
+                            </Button>
                           </div>
                         </div>
                       );
                     })}
                   </div>
                 ) : null}
-              </div>
+              </SettingsRow>
             </div>
           );
         })}
@@ -565,22 +757,25 @@ function EnvironmentMemoryVaultSettings(props: {
         onOpenChange={setCreateOpen}
       />
 
-      <Dialog open={detachTarget !== null} onOpenChange={(open) => !open && setDetachTarget(null)}>
-        <DialogPopup>
-          <DialogHeader>
-            <DialogTitle>
+      <AlertDialog
+        open={detachTarget !== null}
+        onOpenChange={(open) => !open && setDetachTarget(null)}
+      >
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
               <T>
                 Detach <Var>{detachTarget?.name ?? ""}</Var>?
               </T>
-            </DialogTitle>
-            <DialogDescription>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
               <T>
                 Detaching removes this vault and its bindings from J5 Code. Every file and Git
                 commit stays untouched on disk, and you can attach the folder again anytime.
               </T>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
             <Button type="button" variant="ghost" onClick={() => setDetachTarget(null)}>
               <T>Cancel</T>
             </Button>
@@ -591,56 +786,56 @@ function EnvironmentMemoryVaultSettings(props: {
             >
               <T>Detach vault</T>
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
 
-      <Dialog
-        open={pendingProjectGrant !== null}
-        onOpenChange={(open) => !open && setPendingProjectGrant(null)}
+      <AlertDialog
+        open={pendingGrant !== null}
+        onOpenChange={(open) => !open && setPendingGrant(null)}
       >
-        <DialogPopup>
-          <DialogHeader>
-            <DialogTitle>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
               <T>
-                Enable <Var>{pendingProjectGrant?.vaultName ?? ""}</Var> on{" "}
-                <Var>{pendingProjectGrant?.projectName ?? ""}</Var>?
+                Enable <Var>{pendingGrant?.vaultName ?? ""}</Var> on{" "}
+                <Var>{pendingGrant?.scopeLabel ?? ""}</Var>?
               </T>
-            </DialogTitle>
-            <DialogDescription>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
               <T>
-                Other people reach this project (including descendants):{" "}
+                Other people reach this scope (including live descendants):{" "}
                 <Var>
-                  {pendingProjectGrant?.preview.affectedPeople
+                  {pendingGrant?.preview.affectedPeople
                     .map((p) => `${p.displayName ?? p.personId} (${p.level})`)
                     .join(", ") ?? ""}
                 </Var>
                 . Future threads and children inherit access, and turning a vault off later stops
                 future tool calls without recalling already-shared chat text.
               </T>
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="ghost" onClick={() => setPendingProjectGrant(null)}>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setPendingGrant(null)}>
               <T>Cancel</T>
             </Button>
             <Button
               type="button"
               onClick={() =>
-                pendingProjectGrant &&
+                pendingGrant &&
                 void applyBinding(
-                  pendingProjectGrant.vaultId,
-                  "project",
-                  pendingProjectGrant.projectId,
-                  pendingProjectGrant.mode,
+                  pendingGrant.vaultId,
+                  pendingGrant.scopeKind,
+                  pendingGrant.scopeId,
+                  pendingGrant.mode,
                 )
               }
             >
               <T>Enable</T>
             </Button>
-          </DialogFooter>
-        </DialogPopup>
-      </Dialog>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
     </>
   );
 }

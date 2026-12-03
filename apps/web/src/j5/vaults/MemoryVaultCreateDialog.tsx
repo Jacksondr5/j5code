@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
+import { Radio, RadioGroup } from "../../components/ui/radio-group";
 import {
   Select,
   SelectItem,
@@ -45,6 +46,12 @@ import { j5Environment } from "../state";
 
 type CreateDoor = "para" | "blank" | "import";
 
+interface PendingSetupRetry {
+  readonly vaultId: string;
+  readonly vaultName: string;
+  readonly isConvert: boolean;
+}
+
 export function MemoryVaultCreateDialog(props: {
   readonly open: boolean;
   readonly environmentId: EnvironmentId;
@@ -58,18 +65,21 @@ export function MemoryVaultCreateDialog(props: {
   const [description, setDescription] = useState("");
   const [rootPath, setRootPath] = useState("");
   const [importMode, setImportMode] = useState<MemoryVaultAttachMode>("as_is");
-  const [importPreset, setImportPreset] = useState<MemoryVaultPreset>("para");
+  const [importPreset, setImportPreset] = useState<MemoryVaultPreset>("generic");
   const [startInterview, setStartInterview] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [pendingSetup, setPendingSetup] = useState<PendingSetupRetry | null>(null);
 
   const projects = useAtomValue(environmentProjects.projectsAtom).filter(
     (project) => project.environmentId === props.environmentId && project.archivedAt == null,
   );
-  const [selectedProjectId, setSelectedProjectId] = useState<ProjectId | null>(
-    props.fallbackProjectId ?? projects[0]?.id ?? null,
-  );
+  const [selectedProjectId, setSelectedProjectId] = useState<ProjectId | null>(null);
+  const effectiveProjectId =
+    selectedProjectId !== null && projects.some((project) => project.id === selectedProjectId)
+      ? selectedProjectId
+      : (props.fallbackProjectId ?? projects[0]?.id ?? null);
 
   const { scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
   const handleNewThread = useNewThreadHandler();
@@ -82,35 +92,98 @@ export function MemoryVaultCreateDialog(props: {
   const slugPreview = suggestMemoryVaultSlug(name.trim()) ?? "my-vault";
   const wantsInterview =
     door === "para" || door === "blank" ? startInterview : importMode === "convert_to_para";
-  const selectedProjectTitle =
-    projects.find((project) => project.id === selectedProjectId)?.title ?? projects[0]?.title;
+  const selectedProjectTitle = projects.find((project) => project.id === effectiveProjectId)?.title;
   const importPresetLabel =
     importPreset === "para"
-      ? gt("PARA (fh-memory rules and intent search)")
+      ? gt("PARA (structured folders, intent search, and doctor checks)")
       : gt("Generic Markdown (universal links and search)");
+  const scratchAvailable = scratchWorkspaceRootFor(props.environmentId) !== null;
 
   const resetForm = () => {
     setName("");
     setDescription("");
     setRootPath("");
     setErrorText(null);
+    setPendingSetup(null);
     setSubmitting(false);
   };
 
-  const resolveSetupProjectRef = async () => {
-    // Open scratch on the selected vault's server (never preferring primary server blindly).
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (!nextOpen) resetForm();
+    props.onOpenChange(nextOpen);
+  };
+
+  const launchSetupThread = async (target: PendingSetupRetry): Promise<boolean> => {
+    let projectRef = null;
     if (scratchWorkspaceRootFor(props.environmentId) !== null) {
       const scratch = await openScratchProject(
         props.environmentId,
         m(msg("Could not open setup workspace on this server")),
       );
-      if (scratch) return scopeProjectRef(scratch.environmentId, scratch.id);
+      if (scratch) projectRef = scopeProjectRef(scratch.environmentId, scratch.id);
     }
-    const fallback = selectedProjectId ?? props.fallbackProjectId ?? projects[0]?.id ?? null;
-    return fallback ? scopeProjectRef(props.environmentId, fallback) : null;
+    if (projectRef === null && effectiveProjectId !== null) {
+      projectRef = scopeProjectRef(props.environmentId, effectiveProjectId);
+    }
+    if (projectRef === null) {
+      setPendingSetup(target);
+      setErrorText(
+        gt(
+          "Vault was registered, but no project or scratch workspace is available on this server to open a setup thread.",
+        ),
+      );
+      return false;
+    }
+
+    const prompt = target.isConvert
+      ? `Read BOOTSTRAP.md in the imported Memory Vault "${target.vaultName}" using j5_vault_list and j5_vault_read, inventory the existing notes, and interview me one question per turn to reorganize it into PARA safely.`
+      : `Read BOOTSTRAP.md and AGENTS.md in the new Memory Vault "${target.vaultName}" using j5_vault_list and j5_vault_read, then interview me one question per turn to set it up for my needs.`;
+
+    const opened = await handleNewThread(projectRef, { prompt });
+    if (opened === null) {
+      setPendingSetup(target);
+      setErrorText(
+        gt("Vault was registered, but the setup thread could not be opened. Try again."),
+      );
+      return false;
+    }
+
+    const assigned = await setSetupState({
+      environmentId: props.environmentId,
+      input: {
+        vaultId: target.vaultId,
+        action: "assign",
+        setupThreadId: opened.threadId,
+      },
+    });
+    if (assigned._tag === "Failure") {
+      if (!isAtomCommandInterrupted(assigned)) {
+        const err = squashAtomCommandFailure(assigned);
+        setPendingSetup(target);
+        setErrorText(
+          thrownErrorMessage(err, m) ??
+            gt("Vault was registered, but binding the setup thread failed. Try again."),
+        );
+      }
+      return false;
+    }
+
+    return true;
   };
 
   const handleSubmit = async () => {
+    if (pendingSetup !== null) {
+      setSubmitting(true);
+      setErrorText(null);
+      const ok = await launchSetupThread(pendingSetup);
+      setSubmitting(false);
+      if (ok) {
+        resetForm();
+        props.onOpenChange(false);
+      }
+      return;
+    }
+
     const trimmedName = name.trim();
     if (!trimmedName) {
       setErrorText(gt("Enter a vault name."));
@@ -124,93 +197,78 @@ export function MemoryVaultCreateDialog(props: {
     setSubmitting(true);
     setErrorText(null);
 
-    try {
-      let createdVaultId: string;
-
-      if (door === "import") {
-        const result = await attachVault({
-          environmentId: props.environmentId,
-          input: {
-            name: trimmedName,
-            ...(description.trim() ? { description: description.trim() } : {}),
-            rootPath: rootPath.trim(),
-            preset: importMode === "convert_to_para" ? "para" : importPreset,
-            mode: importMode,
-          },
-        });
-        if (result._tag === "Failure") {
-          if (!isAtomCommandInterrupted(result)) {
-            const err = squashAtomCommandFailure(result);
-            setErrorText(thrownErrorMessage(err, m) ?? gt("Could not import Memory Vault."));
-          }
-          setSubmitting(false);
-          return;
+    let createdVaultId: string;
+    if (door === "import") {
+      const result = await attachVault({
+        environmentId: props.environmentId,
+        input: {
+          name: trimmedName,
+          ...(description.trim() ? { description: description.trim() } : {}),
+          rootPath: rootPath.trim(),
+          preset: importMode === "convert_to_para" ? "para" : importPreset,
+          mode: importMode,
+        },
+      });
+      if (result._tag === "Failure") {
+        if (!isAtomCommandInterrupted(result)) {
+          const err = squashAtomCommandFailure(result);
+          setErrorText(thrownErrorMessage(err, m) ?? gt("Could not import Memory Vault."));
         }
-        createdVaultId = result.value.vault.vaultId;
-        toastManager.add({
-          type: "success",
-          title:
-            importMode === "convert_to_para"
-              ? gt("Imported {name} for PARA migration", { name: trimmedName })
-              : gt("Attached Memory Vault {name}", { name: trimmedName }),
-        });
-      } else {
-        const result = await createVault({
-          environmentId: props.environmentId,
-          input: {
-            name: trimmedName,
-            ...(description.trim() ? { description: description.trim() } : {}),
-            starter: door,
-            ...(rootPath.trim() ? { rootPath: rootPath.trim() } : {}),
-          },
-        });
-        if (result._tag === "Failure") {
-          if (!isAtomCommandInterrupted(result)) {
-            const err = squashAtomCommandFailure(result);
-            setErrorText(thrownErrorMessage(err, m) ?? gt("Could not create Memory Vault."));
-          }
-          setSubmitting(false);
-          return;
-        }
-        createdVaultId = result.value.vault.vaultId;
-        toastManager.add({
-          type: "success",
-          title: gt("Created Memory Vault {name}", { name: trimmedName }),
-        });
+        setSubmitting(false);
+        return;
       }
-
-      resetForm();
-      props.onOpenChange(false);
-
-      if (wantsInterview) {
-        const projectRef = await resolveSetupProjectRef();
-        if (projectRef !== null) {
-          const prompt =
-            door === "import" && importMode === "convert_to_para"
-              ? `Read BOOTSTRAP.md in the imported Memory Vault "${trimmedName}" using j5_vault_list and j5_vault_read, inventory the existing notes, and interview me one question per turn to reorganize it into PARA (fh-memory structure) safely.`
-              : `Read BOOTSTRAP.md and AGENTS.md in the new Memory Vault "${trimmedName}" using j5_vault_list and j5_vault_read, then interview me one question per turn to set it up for my needs.`;
-          const opened = await handleNewThread(projectRef, { prompt });
-          if (opened) {
-            await setSetupState({
-              environmentId: props.environmentId,
-              input: {
-                vaultId: createdVaultId,
-                action: "assign",
-                setupThreadId: opened.threadId,
-              },
-            });
-          }
+      createdVaultId = result.value.vault.vaultId;
+      toastManager.add({
+        type: "success",
+        title:
+          importMode === "convert_to_para"
+            ? gt("Imported {name} for PARA migration", { name: trimmedName })
+            : gt("Attached Memory Vault {name}", { name: trimmedName }),
+      });
+    } else {
+      const result = await createVault({
+        environmentId: props.environmentId,
+        input: {
+          name: trimmedName,
+          ...(description.trim() ? { description: description.trim() } : {}),
+          starter: door,
+          ...(rootPath.trim() ? { rootPath: rootPath.trim() } : {}),
+        },
+      });
+      if (result._tag === "Failure") {
+        if (!isAtomCommandInterrupted(result)) {
+          const err = squashAtomCommandFailure(result);
+          setErrorText(thrownErrorMessage(err, m) ?? gt("Could not create Memory Vault."));
         }
+        setSubmitting(false);
+        return;
       }
-    } catch (error) {
-      setErrorText(thrownErrorMessage(error, m) ?? gt("Memory Vault operation failed."));
-      setSubmitting(false);
+      createdVaultId = result.value.vault.vaultId;
+      toastManager.add({
+        type: "success",
+        title: gt("Created Memory Vault {name}", { name: trimmedName }),
+      });
     }
+
+    if (wantsInterview) {
+      const ok = await launchSetupThread({
+        vaultId: createdVaultId,
+        vaultName: trimmedName,
+        isConvert: door === "import" && importMode === "convert_to_para",
+      });
+      if (!ok) {
+        setSubmitting(false);
+        return;
+      }
+    }
+
+    resetForm();
+    props.onOpenChange(false);
   };
 
   return (
     <>
-      <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      <Dialog open={props.open} onOpenChange={handleOpenChange}>
         <DialogPopup>
           <DialogHeader>
             <DialogTitle>
@@ -229,51 +287,58 @@ export function MemoryVaultCreateDialog(props: {
 
           <DialogPanel>
             <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={door === "para" ? "default" : "outline"}
-                  onClick={() => setDoor("para")}
-                >
-                  <T>Structured PARA Vault</T>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={door === "blank" ? "default" : "outline"}
-                  onClick={() => setDoor("blank")}
-                >
-                  <T>Blank Vault</T>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={door === "import" ? "default" : "outline"}
-                  onClick={() => setDoor("import")}
-                >
-                  <T>Import existing folder</T>
-                </Button>
-              </div>
+              <RadioGroup
+                value={door}
+                disabled={pendingSetup !== null}
+                onValueChange={(value) => {
+                  if (value === "para" || value === "blank" || value === "import") setDoor(value);
+                }}
+              >
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+                  <Radio value="para" />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-medium text-foreground">
+                      <T>Structured PARA Vault</T>
+                    </span>
+                    <span className="text-muted-foreground">
+                      <T>
+                        Recommended. Vendor-neutral PARA starter with ranked intent search,
+                        structural doctor checks, and an agent setup interview.
+                      </T>
+                    </span>
+                  </span>
+                </label>
 
-              <p className="text-xs text-muted-foreground">
-                {door === "para" ? (
-                  <T>
-                    Recommended. Creates a vendor-neutral PARA vault (fh-memory structure) with
-                    ranked intent search, structural doctor checks, and an agent setup interview.
-                  </T>
-                ) : door === "blank" ? (
-                  <T>
-                    Starts with a minimal AGENTS.md and BOOTSTRAP.md using universal Markdown search
-                    and link validation.
-                  </T>
-                ) : (
-                  <T>
-                    Attach an existing Markdown, Obsidian, or fh-memory folder as-is, or add missing
-                    PARA scaffolding non-destructively and let an agent help reorganize it.
-                  </T>
-                )}
-              </p>
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+                  <Radio value="blank" />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-medium text-foreground">
+                      <T>Blank Vault</T>
+                    </span>
+                    <span className="text-muted-foreground">
+                      <T>
+                        Minimal AGENTS.md and BOOTSTRAP.md with universal Markdown search and link
+                        checks.
+                      </T>
+                    </span>
+                  </span>
+                </label>
+
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+                  <Radio value="import" />
+                  <span className="flex flex-col gap-0.5">
+                    <span className="font-medium text-foreground">
+                      <T>Import existing folder</T>
+                    </span>
+                    <span className="text-muted-foreground">
+                      <T>
+                        Attach a Markdown or Obsidian folder as-is, or add missing PARA folders
+                        non-destructively and reorganize with an agent.
+                      </T>
+                    </span>
+                  </span>
+                </label>
+              </RadioGroup>
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-medium" htmlFor="j5-vault-name">
@@ -281,6 +346,7 @@ export function MemoryVaultCreateDialog(props: {
                 </label>
                 <Input
                   id="j5-vault-name"
+                  disabled={pendingSetup !== null}
                   value={name}
                   onChange={(event) => setName(event.currentTarget.value)}
                   placeholder={gt("Engineering Memory")}
@@ -293,6 +359,7 @@ export function MemoryVaultCreateDialog(props: {
                 </label>
                 <Input
                   id="j5-vault-desc"
+                  disabled={pendingSetup !== null}
                   value={description}
                   onChange={(event) => setDescription(event.currentTarget.value)}
                   placeholder={gt("Project synthesis, decisions, and daily focus")}
@@ -307,11 +374,12 @@ export function MemoryVaultCreateDialog(props: {
                   <div className="min-w-0 flex-1">
                     <Input
                       id="j5-vault-path"
+                      disabled={pendingSetup !== null}
                       value={rootPath}
                       onChange={(event) => setRootPath(event.currentTarget.value)}
                       placeholder={
                         door === "import"
-                          ? gt("~/fh-memory")
+                          ? gt("~/my-vault")
                           : gt("~/J5 Vaults/{slug}", { slug: slugPreview })
                       }
                     />
@@ -320,6 +388,7 @@ export function MemoryVaultCreateDialog(props: {
                     type="button"
                     size="sm"
                     variant="outline"
+                    disabled={pendingSetup !== null}
                     onClick={() => setPickerOpen(true)}
                   >
                     <FolderOpenIcon className="size-4" />
@@ -330,29 +399,39 @@ export function MemoryVaultCreateDialog(props: {
 
               {door === "import" ? (
                 <div className="flex flex-col gap-3 rounded-md border p-3">
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs font-medium">
-                      <T>Import mode</T>
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={importMode === "as_is" ? "default" : "outline"}
-                        onClick={() => setImportMode("as_is")}
-                      >
-                        <T>Attach as-is</T>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant={importMode === "convert_to_para" ? "default" : "outline"}
-                        onClick={() => setImportMode("convert_to_para")}
-                      >
-                        <T>Import and convert to PARA (fh-memory)</T>
-                      </Button>
-                    </div>
-                  </div>
+                  <RadioGroup
+                    value={importMode}
+                    disabled={pendingSetup !== null}
+                    onValueChange={(value) => {
+                      if (value === "as_is" || value === "convert_to_para") setImportMode(value);
+                    }}
+                  >
+                    <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+                      <Radio value="as_is" />
+                      <span className="flex flex-col gap-0.5">
+                        <span className="font-medium text-foreground">
+                          <T>Attach as-is</T>
+                        </span>
+                        <span className="text-muted-foreground">
+                          <T>Leaves every existing file and folder untouched.</T>
+                        </span>
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+                      <Radio value="convert_to_para" />
+                      <span className="flex flex-col gap-0.5">
+                        <span className="font-medium text-foreground">
+                          <T>Import and convert to PARA</T>
+                        </span>
+                        <span className="text-muted-foreground">
+                          <T>
+                            Never overwrites existing files. Adds missing PARA folders and a
+                            migration BOOTSTRAP.md, then opens a setup thread to help reorganize.
+                          </T>
+                        </span>
+                      </span>
+                    </label>
+                  </RadioGroup>
 
                   {importMode === "as_is" ? (
                     <div className="flex flex-col gap-1.5">
@@ -361,6 +440,7 @@ export function MemoryVaultCreateDialog(props: {
                       </span>
                       <Select
                         value={importPreset}
+                        disabled={pendingSetup !== null}
                         onValueChange={(value) => {
                           if (value === "para" || value === "generic") setImportPreset(value);
                         }}
@@ -369,28 +449,21 @@ export function MemoryVaultCreateDialog(props: {
                           <SelectValue>{importPresetLabel}</SelectValue>
                         </SelectTrigger>
                         <SelectPopup>
-                          <SelectItem value="para">
-                            <T>PARA (fh-memory rules and intent search)</T>
-                          </SelectItem>
                           <SelectItem value="generic">
                             <T>Generic Markdown (universal links and search)</T>
+                          </SelectItem>
+                          <SelectItem value="para">
+                            <T>PARA (structured folders, intent search, and doctor checks)</T>
                           </SelectItem>
                         </SelectPopup>
                       </Select>
                     </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      <T>
-                        Existing files are never overwritten. Missing PARA folders and a migration
-                        BOOTSTRAP.md are added, and an agent setup thread opens to help reorganize
-                        your notes.
-                      </T>
-                    </p>
-                  )}
+                  ) : null}
                 </div>
               ) : (
                 <label className="flex items-center gap-2 text-xs">
                   <Checkbox
+                    disabled={pendingSetup !== null}
                     checked={startInterview}
                     onCheckedChange={(checked) => setStartInterview(checked === true)}
                   />
@@ -400,15 +473,13 @@ export function MemoryVaultCreateDialog(props: {
                 </label>
               )}
 
-              {wantsInterview &&
-              scratchWorkspaceRootFor(props.environmentId) === null &&
-              projects.length > 0 ? (
+              {wantsInterview && !scratchAvailable && projects.length > 0 ? (
                 <div className="flex flex-col gap-1.5">
                   <span className="text-xs font-medium">
-                    <T>Project for setup thread (scratch unavailable on this server)</T>
+                    <T>Project for setup thread</T>
                   </span>
                   <Select
-                    value={selectedProjectId ?? ""}
+                    value={effectiveProjectId ?? ""}
                     onValueChange={(value) =>
                       setSelectedProjectId((value || null) as ProjectId | null)
                     }
@@ -440,13 +511,15 @@ export function MemoryVaultCreateDialog(props: {
               type="button"
               variant="ghost"
               disabled={submitting}
-              onClick={() => props.onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
             >
-              <T>Cancel</T>
+              {pendingSetup !== null ? <T>Done</T> : <T>Cancel</T>}
             </Button>
             <Button type="button" disabled={submitting} onClick={() => void handleSubmit()}>
               {submitting ? (
                 <T>Working...</T>
+              ) : pendingSetup !== null ? (
+                <T>Retry setup thread</T>
               ) : door === "import" ? (
                 importMode === "convert_to_para" ? (
                   <T>Import and start migration</T>

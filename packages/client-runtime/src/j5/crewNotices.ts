@@ -240,7 +240,7 @@ export const presentCrewContext = (
         ? resolve(msg("Memory vaults removed"))
         : firstLine === "status: updated"
           ? resolve(msg("Memory vaults updated"))
-          : firstLine === "status: warning"
+          : firstLine === "status: warning" || firstLine === "status: degraded"
             ? resolve(msg("Memory vaults warning"))
             : resolve(msg("Memory vaults active"));
     return { kind: "memory-vaults", title, text: body };

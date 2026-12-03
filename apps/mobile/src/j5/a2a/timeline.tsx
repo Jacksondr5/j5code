@@ -73,6 +73,7 @@ export function renderJ5TimelineNotice(input: {
         // What the model read, long and not written for the person, so it opens on request.
         <J5ContextNotice
           contextKind={notice.contextKind}
+          label={notice.label}
           text={notice.text}
           timestampLabel={input.timestampLabel}
         />
@@ -91,17 +92,21 @@ export function renderJ5TimelineNotice(input: {
 
 function J5ContextNotice(props: {
   readonly contextKind: CrewContextNotice["kind"];
+  readonly label: string;
   readonly text: string;
   readonly timestampLabel: string;
 }) {
   const gt = useGT();
+  const isVault = props.contextKind === "memory-vaults";
   return (
     <J5NoticeLine
-      icon="person.2"
+      icon={isVault ? "brain" : "person.2"}
       summary={
-        props.contextKind === "roster-changed"
-          ? gt("Roster changed from J5", { $context: "J5 told a Crew member its roster changed" })
-          : gt("Introduction from J5", { $context: "J5's introduction to a new Crew member" })
+        isVault
+          ? props.label
+          : props.contextKind === "roster-changed"
+            ? gt("Roster changed from J5", { $context: "J5 told a Crew member its roster changed" })
+            : gt("Introduction from J5", { $context: "J5's introduction to a new Crew member" })
       }
       timestampLabel={props.timestampLabel}
     >

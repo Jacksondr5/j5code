@@ -196,6 +196,7 @@ it("publishes every tool with a top-level object input schema", () => {
   for (const tool of [
     ...Object.values(J5Toolkit.tools),
     ...Object.values(J5OrchestratorSurface.tools),
+    ...Object.values(J5MemoryVaultToolkit.tools),
   ]) {
     const schema = Tool.getJsonSchema(tool) as {
       readonly type?: unknown;

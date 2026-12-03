@@ -216,16 +216,19 @@ const make = Effect.gen(function* () {
     delivery: CrewDelivery,
     send: (text: string) => Effect.Effect<boolean, E, R>,
   ) {
-    const [crewContext, vaultContext] = yield* Effect.all([
+    const [crewContext, hasVaultWork] = yield* Effect.all([
       prepare(delivery),
-      prepareVaultTurnContext({
-        sql,
-        fileSystem,
-        threadId: delivery.threadId,
-        runId: delivery.runId,
-        conversation: conversationOf(delivery.providerThread),
-      }),
+      hasVaultTurnContextWork(sql, delivery.threadId),
     ]);
+    const vaultContext = hasVaultWork
+      ? yield* prepareVaultTurnContext({
+          sql,
+          fileSystem,
+          threadId: delivery.threadId,
+          runId: delivery.runId,
+          conversation: conversationOf(delivery.providerThread),
+        })
+      : { prefix: "", record: null, commit: Effect.void };
     const combinedPrefix = `${crewContext?.prefix ?? ""}${vaultContext.prefix}`;
     if (combinedPrefix === "" && crewContext === null && vaultContext.record === null) {
       return yield* send(delivery.text);

@@ -1,20 +1,16 @@
-// @effect-diagnostics nodeBuiltinImport:off - os.homedir and git init operate on the local server's filesystem.
-import * as NodeChildProcess from "node:child_process";
+// @effect-diagnostics nodeBuiltinImport:off - random UUIDs and OS homedir for vault defaults.
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
-import * as NodeUtil from "node:util";
 
-import type { ProjectId, ThreadId } from "@t3tools/contracts";
 import {
-  MemoryVaultMcpFailure,
+  MemoryVaultDoctorReport,
   suggestMemoryVaultSlug,
   type MemoryVaultAccessMode,
   type MemoryVaultAttachRequest,
   type MemoryVaultBindingRecord,
-  type MemoryVaultChangesEvent,
   type MemoryVaultCreateRequest,
-  type MemoryVaultDoctorReport,
   type MemoryVaultEffectiveEntry,
+  type MemoryVaultGitStatus,
   type MemoryVaultGrantReachPreview,
   type MemoryVaultListResponse,
   type MemoryVaultMcpListInput,
@@ -23,19 +19,23 @@ import {
   type MemoryVaultMcpReadResult,
   type MemoryVaultMcpSearchInput,
   type MemoryVaultMcpSearchResult,
+  type MemoryVaultMcpValidateInput,
   type MemoryVaultMcpValidateResult,
   type MemoryVaultMcpWriteInput,
   type MemoryVaultMcpWriteResult,
   type MemoryVaultPreset,
   type MemoryVaultProvenance,
-  type MemoryVaultReachPerson,
   type MemoryVaultReadThreadResponse,
   type MemoryVaultRecord,
   type MemoryVaultScopeKind,
   type MemoryVaultSetBindingRequest,
   type MemoryVaultSetSetupStateRequest,
   type MemoryVaultUpdateRequest,
+  type MemoryVaultChangesEvent,
+  MemoryVaultMcpFailure,
 } from "@t3tools/contracts/j5";
+import type { ProjectId, ThreadId } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -43,33 +43,39 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PubSub from "effect/PubSub";
+import * as Ref from "effect/Ref";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as SqlClient from "effect/sql/SqlClient";
+import type { SqlError } from "effect/sql/SqlError";
 import * as Stream from "effect/Stream";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 
-import { ServerConfig } from "../../config.ts";
+import * as ServerConfig from "../../config.ts";
+import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
+import type { ParticipantId } from "../a2a/contracts.ts";
 import { isPathWithin } from "../persistence/pathJail.ts";
 import { PersonAccess } from "../sharing/PersonAccess.ts";
 import { listDescendantThreads, resolveThreadAncestry } from "../sharing/threadAncestry.ts";
+import { validateVaultDirectory, type VaultGitLinesRunner } from "./vaultDoctor.ts";
 import {
+  assertSafeVaultPath,
+  clearVaultCacheForVault,
   createVaultSearchCache,
   listVaultFiles,
   mutateVaultFile,
   readVaultFile,
-  readVaultGitStatus,
-  searchVaultFiles,
-  validateVaultDirectory,
-} from "./vaultEngine.ts";
+} from "./vaultFs.ts";
+import {
+  resolveThreadVaultPolicyFromRow,
+  type ThreadVaultPolicySnapshot,
+} from "./vaultRuntimePolicy.ts";
+import { searchVaults } from "./vaultSearch.ts";
 import {
   buildMemoryVaultConversionBootstrapMd,
   buildMemoryVaultStarterFiles,
 } from "./vaultStarter.ts";
-
-const execFileAsync = NodeUtil.promisify(NodeChildProcess.execFile);
-
-const SERVER_SCOPE_ID = "server";
 
 export class MemoryVaultServiceError extends Schema.TaggedError<MemoryVaultServiceError>()(
   "MemoryVaultServiceError",
@@ -77,8 +83,8 @@ export class MemoryVaultServiceError extends Schema.TaggedError<MemoryVaultServi
     code: Schema.Literals([
       "not_found",
       "invalid_path",
+      "protected_path",
       "overlapping_root",
-      "duplicate_slug",
       "invalid_request",
       "storage",
     ]),
@@ -86,6 +92,8 @@ export class MemoryVaultServiceError extends Schema.TaggedError<MemoryVaultServi
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
+
+const encodeDoctorReportJson = Schema.encodeSync(Schema.fromJsonString(MemoryVaultDoctorReport));
 
 interface VaultRow {
   readonly vault_id: string;
@@ -111,309 +119,558 @@ interface BindingRow {
   readonly updated_at: string;
 }
 
-interface ThreadMetaRow {
+interface ThreadProjectionRow {
   readonly thread_id: string;
-  readonly project_id: string;
-  readonly title: string | null;
-  readonly creation_source: string | null;
-  readonly relationship_to_parent: string | null;
+  readonly project_id: string | null;
+  readonly payload_json: string | null;
 }
 
-const DoctorReportJson = Schema.fromJsonString(
-  Schema.Struct({
-    ok: Schema.Boolean,
-    ranAt: Schema.String,
-    errors: Schema.Array(
-      Schema.Struct({ check: Schema.String, file: Schema.String, message: Schema.String }),
-    ),
-    warnings: Schema.Array(
-      Schema.Struct({ check: Schema.String, file: Schema.String, message: Schema.String }),
-    ),
-  }),
-);
-const decodeDoctorReport = Schema.decodeUnknownOption(DoctorReportJson);
-const encodeDoctorReport = Schema.encodeEffect(DoctorReportJson);
+export interface PureResolvedVaultEntry {
+  readonly row: VaultRow;
+  readonly effectiveAccess: MemoryVaultAccessMode;
+  readonly rawAccess: MemoryVaultAccessMode;
+  readonly clampedBySandbox: boolean;
+  readonly explicitThreadMode: MemoryVaultAccessMode | null;
+  readonly provenance: MemoryVaultProvenance;
+}
 
-const bindingFromRow = (row: BindingRow): MemoryVaultBindingRecord => ({
-  vaultId: row.vault_id,
-  scopeKind: row.scope_kind,
-  scopeId: row.scope_id,
-  accessMode: row.access_mode,
-  updatedByPersonId: row.updated_by_person_id,
-  updatedAt: row.updated_at,
-});
-
-export interface MemoryVaultCallerPolicy {
+export interface PureResolvedThreadVaults {
   readonly threadId: ThreadId;
-  /** True when the thread's platform RuntimePolicyV2 has a `readOnly` sandbox or plan mode. */
+  readonly followsParentSession: boolean;
   readonly readOnlySandbox: boolean;
-  /** True only for local non-sandboxed `read_write` sessions (allows returning `rootPath` in `j5_vault_list`). */
   readonly allowLocalRootPath: boolean;
+  readonly entries: ReadonlyArray<PureResolvedVaultEntry>;
 }
 
-export interface MemoryVaultServiceShape {
-  readonly changes: Stream.Stream<MemoryVaultChangesEvent>;
-  readonly listAll: () => Effect.Effect<MemoryVaultListResponse, MemoryVaultServiceError>;
-  readonly readForThread: (input: {
-    readonly threadId: ThreadId;
-    readonly readOnlySandbox: boolean;
-    readonly includeOffAndOwnerFields: boolean;
-  }) => Effect.Effect<MemoryVaultReadThreadResponse, MemoryVaultServiceError>;
-  readonly create: (
-    input: MemoryVaultCreateRequest,
-    actorPersonId: string,
-  ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
-  readonly attach: (
-    input: MemoryVaultAttachRequest,
-    actorPersonId: string,
-  ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
-  readonly detach: (vaultId: string) => Effect.Effect<void, MemoryVaultServiceError>;
-  readonly update: (
-    input: MemoryVaultUpdateRequest,
-  ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
-  readonly setBinding: (
-    input: MemoryVaultSetBindingRequest,
-    actorPersonId: string,
-  ) => Effect.Effect<MemoryVaultBindingRecord | null, MemoryVaultServiceError>;
-  readonly previewBindingReach: (input: {
-    readonly scopeKind: "project" | "thread";
-    readonly scopeId: string;
-  }) => Effect.Effect<MemoryVaultGrantReachPreview, MemoryVaultServiceError>;
-  readonly validateVault: (
-    vaultId: string,
-  ) => Effect.Effect<MemoryVaultDoctorReport, MemoryVaultServiceError>;
-  readonly setSetupState: (
-    input: MemoryVaultSetSetupStateRequest,
-    actorPersonId?: string,
-  ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
+const UNAVAILABLE_GIT_STATUS: MemoryVaultGitStatus = {
+  available: false,
+  uncommittedCount: null,
+  branch: null,
+};
 
-  // MCP tool operations (enforce `min(liveBinding, effectiveSandboxPolicy)` on every call)
-  readonly mcpList: (
-    caller: MemoryVaultCallerPolicy,
-    input: MemoryVaultMcpListInput,
-  ) => Effect.Effect<MemoryVaultMcpListResult, MemoryVaultMcpFailure>;
-  readonly mcpSearch: (
-    caller: MemoryVaultCallerPolicy,
-    input: MemoryVaultMcpSearchInput,
-  ) => Effect.Effect<MemoryVaultMcpSearchResult, MemoryVaultMcpFailure>;
-  readonly mcpRead: (
-    caller: MemoryVaultCallerPolicy,
-    input: MemoryVaultMcpReadInput,
-  ) => Effect.Effect<MemoryVaultMcpReadResult, MemoryVaultMcpFailure>;
-  readonly mcpWrite: (
-    caller: MemoryVaultCallerPolicy,
-    input: MemoryVaultMcpWriteInput,
-  ) => Effect.Effect<MemoryVaultMcpWriteResult, MemoryVaultMcpFailure>;
-  readonly mcpValidate: (
-    caller: MemoryVaultCallerPolicy,
-    vaultId: string,
-  ) => Effect.Effect<MemoryVaultMcpValidateResult, MemoryVaultMcpFailure>;
+const serviceError = (
+  code: MemoryVaultServiceError["code"],
+  message: string,
+  cause?: unknown,
+): MemoryVaultServiceError => new MemoryVaultServiceError({ code, message, cause });
+
+const mcpFail = (code: MemoryVaultMcpFailure["code"], message: string): MemoryVaultMcpFailure =>
+  new MemoryVaultMcpFailure({ code, message });
+
+function parseStoredDoctor(json: string | null): MemoryVaultDoctorReport | null {
+  if (json === null) return null;
+  try {
+    const parsed = JSON.parse(json) as MemoryVaultDoctorReport;
+    if (
+      typeof parsed === "object" &&
+      parsed !== null &&
+      typeof parsed.ok === "boolean" &&
+      typeof parsed.ranAt === "string" &&
+      Array.isArray(parsed.errors) &&
+      Array.isArray(parsed.warnings)
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function bindingFromRow(row: BindingRow): MemoryVaultBindingRecord {
+  return {
+    vaultId: row.vault_id,
+    scopeKind: row.scope_kind,
+    scopeId: row.scope_id,
+    accessMode: row.access_mode,
+    updatedByPersonId: row.updated_by_person_id,
+    updatedAt: row.updated_at,
+  };
+}
+
+function expandHomePath(path: Path.Path, rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (trimmed === "~") return NodeOS.homedir();
+  if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
+    return path.join(NodeOS.homedir(), trimmed.slice(2));
+  }
+  return trimmed;
+}
+
+function clampForSandbox(
+  mode: MemoryVaultAccessMode,
+  readOnlySandbox: boolean,
+): { readonly effective: MemoryVaultAccessMode; readonly clamped: boolean } {
+  if (readOnlySandbox && mode === "read_write") {
+    return { effective: "read", clamped: true };
+  }
+  return { effective: mode, clamped: false };
+}
+
+/**
+ * Pure SQLite single-source-of-truth resolver shared across MCP handlers, WebSocket RPCs,
+ * and `VaultTurnContext`. Executes zero disk I/O and zero Git subprocesses, applies each
+ * ancestor's sandbox clamp top-down so children never escalate past a clamped parent, and
+ * resolves draft threads cleanly when `draftProjectId` is supplied.
+ */
+export const resolveEffectiveVaultsPure = Effect.fn("j5.vaults.resolveEffectiveVaultsPure")(
+  function* (
+    sql: SqlClient.SqlClient,
+    input: {
+      readonly threadId: ThreadId;
+      readonly draftProjectId?: ProjectId | null | undefined;
+      readonly ignoreThreadBindingsIfDraft?: boolean | undefined;
+    },
+  ): Effect.fn.Return<PureResolvedThreadVaults, SqlError> {
+    const ancestry = yield* resolveThreadAncestry(sql, input.threadId);
+    const chain = ancestry.chain.length > 0 ? ancestry.chain : [input.threadId];
+
+    const projectionRows = yield* sql<ThreadProjectionRow>`
+      SELECT thread_id, project_id, payload_json
+      FROM orchestration_v2_projection_threads
+      WHERE ${sql.in("thread_id", chain)}
+    `;
+    const rowByThread = new Map<string, ThreadProjectionRow>();
+    for (const row of projectionRows) {
+      rowByThread.set(row.thread_id, row);
+    }
+
+    const policyByThread = new Map<string, ThreadVaultPolicySnapshot>();
+    for (const tid of chain) {
+      const row = rowByThread.get(tid);
+      policyByThread.set(
+        tid,
+        resolveThreadVaultPolicyFromRow({
+          projectId: row?.project_id ?? null,
+          payloadJson: row?.payload_json ?? null,
+        }),
+      );
+    }
+
+    const isPersistedThread = rowByThread.has(input.threadId);
+    const ignoreDraftThreadBindings =
+      !isPersistedThread && input.ignoreThreadBindingsIfDraft === true;
+    const selfPolicy = policyByThread.get(input.threadId)!;
+    const rootThreadId = chain[chain.length - 1]!;
+    const rootPolicy = policyByThread.get(rootThreadId)!;
+    const rootProjectId = rootPolicy.projectId ?? input.draftProjectId ?? null;
+
+    const [vaultRows, bindingRows] = yield* Effect.all([
+      sql<VaultRow>`SELECT * FROM j5_memory_vault ORDER BY name COLLATE NOCASE ASC`,
+      sql<BindingRow>`SELECT * FROM j5_memory_vault_binding`,
+    ]);
+
+    const byVault = new Map<string, Array<BindingRow>>();
+    for (const row of bindingRows) {
+      const list = byVault.get(row.vault_id) ?? [];
+      list.push(row);
+      byVault.set(row.vault_id, list);
+    }
+
+    const entries: Array<PureResolvedVaultEntry> = [];
+    for (const vault of vaultRows) {
+      const vaultBindings = byVault.get(vault.vault_id) ?? [];
+      const threadBindingMap = new Map<string, MemoryVaultAccessMode>();
+      let projectMode: MemoryVaultAccessMode | undefined;
+      let serverMode: MemoryVaultAccessMode | undefined;
+
+      for (const b of vaultBindings) {
+        if (b.scope_kind === "thread") {
+          if (!ignoreDraftThreadBindings) {
+            threadBindingMap.set(b.scope_id, b.access_mode);
+          }
+        } else if (
+          b.scope_kind === "project" &&
+          rootProjectId !== null &&
+          b.scope_id === rootProjectId
+        ) {
+          projectMode = b.access_mode;
+        } else if (b.scope_kind === "server") {
+          serverMode = b.access_mode;
+        }
+      }
+
+      if (ancestry.truncated) {
+        entries.push({
+          row: vault,
+          effectiveAccess: "off",
+          rawAccess: "off",
+          clampedBySandbox: false,
+          explicitThreadMode: null,
+          provenance: { kind: "walk_truncated" },
+        });
+        continue;
+      }
+
+      // Walk top-down from root to self so every ancestor's sandbox clamp limits what descendants inherit.
+      let currentEffective: MemoryVaultAccessMode = "off";
+      let currentRaw: MemoryVaultAccessMode = "off";
+      let currentClamped = false;
+      let currentProvenance: MemoryVaultProvenance = { kind: "default_off" };
+
+      for (let i = chain.length - 1; i >= 0; i -= 1) {
+        const tid = chain[i]!;
+        const policy = policyByThread.get(tid)!;
+        const isRoot = i === chain.length - 1;
+        const isSelf = i === 0;
+        const explicitMode = threadBindingMap.get(tid);
+
+        if (isRoot) {
+          if (explicitMode !== undefined) {
+            currentRaw = explicitMode;
+            currentProvenance = isSelf
+              ? { kind: "thread_override" }
+              : { kind: "inherited_from_parent", parentThreadId: tid, parentTitle: policy.title };
+          } else if (projectMode !== undefined && rootProjectId !== null) {
+            currentRaw = projectMode;
+            currentProvenance = { kind: "inherited_from_project", projectId: rootProjectId };
+          } else if (serverMode !== undefined) {
+            currentRaw = serverMode;
+            currentProvenance = { kind: "inherited_from_server" };
+          } else {
+            currentRaw = "off";
+            currentProvenance = { kind: "default_off" };
+          }
+          const clamped = clampForSandbox(currentRaw, policy.readOnlySandbox);
+          currentEffective = clamped.effective;
+          currentClamped = clamped.clamped;
+        } else {
+          const parentId = chain[i + 1]!;
+          const parentTitle = policyByThread.get(parentId)?.title ?? null;
+
+          if (policy.followsParentSession || explicitMode === undefined) {
+            currentRaw = currentEffective;
+            if (currentProvenance.kind !== "default_off") {
+              currentProvenance = {
+                kind: "inherited_from_parent",
+                parentThreadId: parentId,
+                parentTitle,
+              };
+            }
+            const clamped = clampForSandbox(currentRaw, policy.readOnlySandbox);
+            currentEffective = clamped.effective;
+            currentClamped = clamped.clamped || currentClamped;
+          } else {
+            currentRaw = explicitMode;
+            currentProvenance = isSelf
+              ? { kind: "thread_override" }
+              : { kind: "inherited_from_parent", parentThreadId: tid, parentTitle: policy.title };
+            const clamped = clampForSandbox(currentRaw, policy.readOnlySandbox);
+            currentEffective = clamped.effective;
+            currentClamped = clamped.clamped;
+          }
+        }
+      }
+
+      entries.push({
+        row: vault,
+        effectiveAccess: currentEffective,
+        rawAccess: currentRaw,
+        clampedBySandbox: currentClamped,
+        explicitThreadMode: selfPolicy.followsParentSession
+          ? null
+          : (threadBindingMap.get(input.threadId) ?? null),
+        provenance: currentProvenance,
+      });
+    }
+
+    return {
+      threadId: input.threadId,
+      followsParentSession: selfPolicy.followsParentSession,
+      readOnlySandbox: selfPolicy.readOnlySandbox,
+      allowLocalRootPath: selfPolicy.allowLocalRootPath,
+      entries,
+    };
+  },
+);
+
+function parsePorcelainWithBranch(stdout: string): MemoryVaultGitStatus {
+  const rawLines = stdout.split(/\r?\n/);
+  let branch: string | null = null;
+  let uncommittedCount = 0;
+  for (const line of rawLines) {
+    if (line.length === 0) continue;
+    if (line.startsWith("## ")) {
+      const header = line.slice(3).trim();
+      const withoutAhead = header.split("...")[0]!.trim();
+      const cleaned = withoutAhead.replace(/^No commits yet on\s+/i, "").trim();
+      if (cleaned.length > 0 && cleaned !== "HEAD (no branch)") {
+        branch = cleaned;
+      }
+      continue;
+    }
+    uncommittedCount += 1;
+  }
+  return {
+    available: true,
+    uncommittedCount,
+    branch,
+  };
 }
 
 export class MemoryVaultService extends Context.Service<
   MemoryVaultService,
-  MemoryVaultServiceShape
+  {
+    readonly changes: Stream.Stream<MemoryVaultChangesEvent>;
+    readonly listAll: () => Effect.Effect<MemoryVaultListResponse, MemoryVaultServiceError>;
+    readonly readForThread: (input: {
+      readonly threadId: ThreadId;
+      readonly draftProjectId?: ProjectId | null | undefined;
+      readonly includeOffAndOwnerFields: boolean;
+      readonly viewerPersonId?: ParticipantId | null | undefined;
+    }) => Effect.Effect<MemoryVaultReadThreadResponse, MemoryVaultServiceError>;
+    readonly create: (
+      input: MemoryVaultCreateRequest,
+      actorPersonId: string,
+    ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
+    readonly attach: (
+      input: MemoryVaultAttachRequest,
+      actorPersonId: string,
+    ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
+    readonly detach: (vaultId: string) => Effect.Effect<void, MemoryVaultServiceError>;
+    readonly update: (
+      input: MemoryVaultUpdateRequest,
+    ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
+    readonly setBinding: (
+      input: MemoryVaultSetBindingRequest,
+      actorPersonId: string,
+    ) => Effect.Effect<MemoryVaultBindingRecord | null, MemoryVaultServiceError>;
+    readonly previewBindingReach: (input: {
+      readonly scopeKind: MemoryVaultScopeKind;
+      readonly scopeId: string;
+    }) => Effect.Effect<MemoryVaultGrantReachPreview, MemoryVaultServiceError>;
+    readonly validateVault: (
+      vaultId: string,
+    ) => Effect.Effect<MemoryVaultDoctorReport, MemoryVaultServiceError>;
+    readonly setSetupState: (
+      input: MemoryVaultSetSetupStateRequest,
+      actorPersonId: string,
+    ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
+
+    readonly mcpList: (
+      threadId: ThreadId,
+      input: MemoryVaultMcpListInput,
+    ) => Effect.Effect<MemoryVaultMcpListResult, MemoryVaultMcpFailure>;
+    readonly mcpSearch: (
+      threadId: ThreadId,
+      input: MemoryVaultMcpSearchInput,
+    ) => Effect.Effect<MemoryVaultMcpSearchResult, MemoryVaultMcpFailure>;
+    readonly mcpRead: (
+      threadId: ThreadId,
+      input: MemoryVaultMcpReadInput,
+    ) => Effect.Effect<MemoryVaultMcpReadResult, MemoryVaultMcpFailure>;
+    readonly mcpWrite: (
+      threadId: ThreadId,
+      input: MemoryVaultMcpWriteInput,
+    ) => Effect.Effect<MemoryVaultMcpWriteResult, MemoryVaultMcpFailure>;
+    readonly mcpValidate: (
+      threadId: ThreadId,
+      input: MemoryVaultMcpValidateInput,
+    ) => Effect.Effect<MemoryVaultMcpValidateResult, MemoryVaultMcpFailure>;
+  }
 >()("t3/j5/vaults/MemoryVaultService") {}
-
-const serviceError = (code: MemoryVaultServiceError["code"], message: string, cause?: unknown) =>
-  new MemoryVaultServiceError({ code, message, ...(cause === undefined ? {} : { cause }) });
-
-const mcpFail = (code: MemoryVaultMcpFailure["code"], message: string) =>
-  new MemoryVaultMcpFailure({ code, message });
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const serverConfig = yield* Effect.serviceOption(ServerConfig);
-  const peopleOption = yield* Effect.serviceOption(PersonAccess);
+  const config = yield* ServerConfig.ServerConfig;
+  const personAccess = yield* Effect.serviceOption(PersonAccess);
+  const gitDriver = yield* Effect.serviceOption(GitVcsDriver.GitVcsDriver);
 
-  const revisionRef = yield* SubscriptionRef.make(0);
-  const bumpRevision = SubscriptionRef.update(revisionRef, (n) => n + 1);
   const searchCache = createVaultSearchCache();
-  const writeLocks = new Map<string, Semaphore.Semaphore>();
+  const vaultWriteLocks = new Map<string, Semaphore.Semaphore>();
+  const registryWriteLock = Semaphore.makeUnsafe(1);
+  const revisionRef = yield* Ref.make(0);
+  const changesPubSub = yield* PubSub.unbounded<MemoryVaultChangesEvent>();
+
+  const bumpRevision = Ref.updateAndGet(revisionRef, (n) => n + 1).pipe(
+    Effect.flatMap((revision) => PubSub.publish(changesPubSub, { revision })),
+    Effect.asVoid,
+  );
 
   const withVaultWriteLock = <A, E, R>(
     vaultId: string,
     effect: Effect.Effect<A, E, R>,
-  ): Effect.Effect<A, E, R> =>
-    Effect.suspend(() => {
-      let lock = writeLocks.get(vaultId);
-      if (lock === undefined) {
-        lock = Semaphore.makeUnsafe(1);
-        writeLocks.set(vaultId, lock);
-      }
-      return lock.withPermits(1)(effect);
-    });
-
-  const nowIso = () => Effect.map(DateTime.now, DateTime.formatIso);
-
-  const canonicalProtectedRoots = Effect.gen(function* () {
-    const home = NodeOS.homedir();
-    const candidates = [
-      path.parse(home).root || "/",
-      path.join(home, ".j5code"),
-      path.join(home, ".ssh"),
-      ...(Option.isSome(serverConfig)
-        ? [serverConfig.value.stateDir, serverConfig.value.baseDir]
-        : []),
-    ];
-    const resolved: Array<string> = [];
-    for (const candidate of candidates) {
-      const normalized = path.resolve(candidate);
-      const real = yield* fileSystem
-        .realPath(normalized)
-        .pipe(Effect.orElseSucceed(() => normalized));
-      resolved.push(real);
+  ): Effect.Effect<A, E, R> => {
+    let lock = vaultWriteLocks.get(vaultId);
+    if (lock === undefined) {
+      lock = Semaphore.makeUnsafe(1);
+      vaultWriteLocks.set(vaultId, lock);
     }
-    return [...new Set(resolved)];
-  });
-
-  const expandHome = (rawPath: string): string => {
-    const trimmed = rawPath.trim();
-    if (trimmed === "~") return NodeOS.homedir();
-    if (trimmed.startsWith("~/") || trimmed.startsWith("~\\")) {
-      return path.join(NodeOS.homedir(), trimmed.slice(2));
-    }
-    return trimmed;
+    return lock.withPermits(1)(effect);
   };
 
-  /** Canonicalize a candidate root path and enforce AC2 protected-root and overlap rules. */
-  const canonicalizeAndCheckRoot = Effect.fn("j5.vaults.canonicalizeAndCheckRoot")(function* (
-    rawPath: string,
-    requireExists: boolean,
-  ) {
-    const expanded = path.resolve(expandHome(rawPath));
-    if (expanded.includes("\0")) {
-      return yield* serviceError("invalid_path", "Vault path contains invalid characters.");
-    }
+  const nowIso = (): Effect.Effect<string> =>
+    Clock.currentTimeMillis.pipe(Effect.map((ms) => DateTime.formatIso(DateTime.makeUnsafe(ms))));
 
-    let canonical: string;
-    const exists = yield* fileSystem
-      .exists(expanded)
+  const runGitLines: VaultGitLinesRunner = (cwd, args) => {
+    if (Option.isNone(gitDriver)) return Effect.succeed(null);
+    return gitDriver.value
+      .execute({
+        operation: "j5-vault-git",
+        cwd,
+        args,
+        allowNonZeroExit: true,
+        timeoutMs: 5_000,
+      })
       .pipe(
-        Effect.mapError((cause) => serviceError("storage", "Could not inspect vault path.", cause)),
+        Effect.map((res) =>
+          res.exitCode === 0
+            ? res.stdout
+                .split(/\r?\n/)
+                .map((line) => line.trim())
+                .filter(Boolean)
+            : null,
+        ),
+        Effect.orElseSucceed(() => null),
       );
-    if (requireExists) {
-      if (!exists) {
-        return yield* serviceError("invalid_path", `Directory does not exist: ${expanded}`);
-      }
-      canonical = yield* fileSystem
-        .realPath(expanded)
+  };
+
+  const readGitStatus = (cwd: string): Effect.Effect<MemoryVaultGitStatus> => {
+    if (Option.isNone(gitDriver)) return Effect.succeed(UNAVAILABLE_GIT_STATUS);
+    return gitDriver.value
+      .execute({
+        operation: "j5-vault-git-status",
+        cwd,
+        args: ["status", "--porcelain=v1", "-b"],
+        allowNonZeroExit: true,
+        timeoutMs: 5_000,
+      })
+      .pipe(
+        Effect.map((res) =>
+          res.exitCode === 0 ? parsePorcelainWithBranch(res.stdout) : UNAVAILABLE_GIT_STATUS,
+        ),
+        Effect.orElseSucceed(() => UNAVAILABLE_GIT_STATUS),
+      );
+  };
+
+  const protectedRoots = (): ReadonlyArray<string> => {
+    const home = NodeOS.homedir();
+    const candidates = [
+      path.parse(home).root,
+      config.baseDir,
+      config.stateDir,
+      path.join(home, ".j5code"),
+      path.join(home, ".t3"),
+      path.join(home, ".ssh"),
+      path.join(home, ".gnupg"),
+      path.join(home, ".aws"),
+    ];
+    return Array.from(new Set(candidates.map((p) => path.resolve(p))));
+  };
+
+  const canonicalizeExistingPrefix = Effect.fn("j5.vaults.canonicalizeExistingPrefix")(function* (
+    targetPath: string,
+  ): Effect.fn.Return<string, MemoryVaultServiceError> {
+    const resolved = path.resolve(targetPath);
+    const exists = yield* fileSystem.exists(resolved).pipe(Effect.orElseSucceed(() => false));
+    if (exists) {
+      return yield* fileSystem
+        .realPath(resolved)
         .pipe(
           Effect.mapError((cause) =>
-            serviceError("invalid_path", `Could not resolve vault path: ${expanded}`, cause),
+            serviceError("invalid_path", `Could not resolve path: ${resolved}`, cause),
           ),
         );
-      const stat = yield* fileSystem
-        .stat(canonical)
-        .pipe(
-          Effect.mapError((cause) =>
-            serviceError("invalid_path", `Could not stat vault path: ${canonical}`, cause),
-          ),
-        );
-      if (stat.type !== "Directory") {
-        return yield* serviceError("invalid_path", `Vault path is not a directory: ${canonical}`);
-      }
-    } else if (exists) {
-      canonical = yield* fileSystem
-        .realPath(expanded)
-        .pipe(
-          Effect.mapError((cause) =>
-            serviceError("invalid_path", `Could not resolve vault path: ${expanded}`, cause),
-          ),
-        );
-      const stat = yield* fileSystem
-        .stat(canonical)
-        .pipe(
-          Effect.mapError((cause) =>
-            serviceError("invalid_path", `Could not stat vault path: ${canonical}`, cause),
-          ),
-        );
-      if (stat.type !== "Directory") {
-        return yield* serviceError(
-          "invalid_path",
-          `Vault path exists and is not a directory: ${canonical}`,
-        );
-      }
-      const entries = yield* fileSystem
-        .readDirectory(canonical)
-        .pipe(
-          Effect.mapError((cause) =>
-            serviceError("storage", `Could not read target directory: ${canonical}`, cause),
-          ),
-        );
-      if (entries.length > 0) {
-        return yield* serviceError(
-          "invalid_path",
-          `Target directory is not empty: ${canonical}. Use Attach Existing Folder instead.`,
-        );
-      }
-    } else {
-      // Resolve nearest existing ancestor so symlinks above a new directory are canonicalized.
-      let cursor = expanded;
-      const suffix: Array<string> = [];
-      while (
-        !(yield* fileSystem
-          .exists(cursor)
+    }
+    const pending: Array<string> = [];
+    let cursor = resolved;
+    while (true) {
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return resolved;
+      pending.unshift(path.basename(cursor));
+      cursor = parent;
+      const parentExists = yield* fileSystem.exists(cursor).pipe(Effect.orElseSucceed(() => false));
+      if (parentExists) {
+        const realParent = yield* fileSystem
+          .realPath(cursor)
           .pipe(
             Effect.mapError((cause) =>
-              serviceError("storage", "Could not inspect parent directory.", cause),
+              serviceError("invalid_path", `Could not resolve parent directory: ${cursor}`, cause),
             ),
-          ))
-      ) {
-        const parent = path.dirname(cursor);
-        if (parent === cursor) break;
-        suffix.unshift(path.basename(cursor));
-        cursor = parent;
+          );
+        return path.join(realParent, ...pending);
       }
-      const realAncestor = yield* fileSystem
-        .realPath(cursor)
-        .pipe(Effect.orElseSucceed(() => cursor));
-      canonical = path.join(realAncestor, ...suffix);
+    }
+  });
+
+  const validateCandidateRoot = Effect.fn("j5.vaults.validateCandidateRoot")(function* (
+    rawRootPath: string,
+    mustExist: boolean,
+  ): Effect.fn.Return<string, MemoryVaultServiceError> {
+    const expanded = expandHomePath(path, rawRootPath);
+    if (!path.isAbsolute(expanded)) {
+      return yield* serviceError(
+        "invalid_path",
+        "Memory Vault folder path must be an absolute path (or start with ~/ ).",
+      );
+    }
+    const exists = yield* fileSystem.exists(expanded).pipe(Effect.orElseSucceed(() => false));
+    if (mustExist && !exists) {
+      return yield* serviceError("invalid_path", `Directory does not exist: ${expanded}`);
+    }
+    if (exists) {
+      const stat = yield* fileSystem
+        .stat(expanded)
+        .pipe(
+          Effect.mapError((cause) =>
+            serviceError("invalid_path", `Could not inspect path: ${expanded}`, cause),
+          ),
+        );
+      if (stat.type !== "Directory") {
+        return yield* serviceError("invalid_path", `Path is not a directory: ${expanded}`);
+      }
     }
 
-    const protectedRoots = yield* canonicalProtectedRoots;
-    for (const protectedRoot of protectedRoots) {
-      const fsRoot = path.parse(protectedRoot).root || "/";
-      if (canonical === fsRoot) {
-        return yield* serviceError(
-          "invalid_path",
-          "Refusing to register the filesystem root as a Memory Vault.",
-        );
-      }
-      if (protectedRoot === fsRoot) continue;
+    const canonical = yield* canonicalizeExistingPrefix(expanded);
+    const fsRoot = path.parse(canonical).root;
+    if (canonical === fsRoot) {
+      return yield* serviceError(
+        "protected_path",
+        "Cannot register the filesystem root as a Memory Vault.",
+      );
+    }
+
+    const home = path.resolve(NodeOS.homedir());
+    if (canonical === home) {
+      return yield* serviceError(
+        "protected_path",
+        "Cannot register your home directory directly as a Memory Vault; choose a dedicated folder.",
+      );
+    }
+
+    for (const prot of protectedRoots()) {
+      if (prot === fsRoot) continue;
+      const canonicalProt = yield* canonicalizeExistingPrefix(prot).pipe(
+        Effect.orElseSucceed(() => prot),
+      );
       if (
-        isPathWithin(path, protectedRoot, canonical) ||
-        isPathWithin(path, canonical, protectedRoot)
+        isPathWithin(path, canonicalProt, canonical) ||
+        isPathWithin(path, canonical, canonicalProt)
       ) {
         return yield* serviceError(
-          "invalid_path",
-          `Vault path '${canonical}' cannot sit inside or enclose protected directory '${protectedRoot}'.`,
+          "protected_path",
+          `Cannot register a Memory Vault inside or enclosing protected directory '${canonicalProt}'.`,
         );
       }
     }
 
-    const existingRows = yield* sql<{
-      readonly vault_id: string;
-      readonly name: string;
-      readonly root_path: string;
-    }>`
-        SELECT vault_id, name, root_path FROM j5_memory_vault
-      `.pipe(
-      Effect.mapError((cause) => serviceError("storage", "Could not read existing vaults.", cause)),
+    const existingRows = yield* sql<{ readonly name: string; readonly root_path: string }>`
+      SELECT name, root_path FROM j5_memory_vault
+    `.pipe(
+      Effect.mapError((cause) =>
+        serviceError("storage", "Could not check existing vaults.", cause),
+      ),
     );
-    for (const existing of existingRows) {
-      const realExisting = yield* fileSystem
-        .realPath(existing.root_path)
-        .pipe(Effect.orElseSucceed(() => path.resolve(existing.root_path)));
+    for (const row of existingRows) {
       if (
-        isPathWithin(path, realExisting, canonical) ||
-        isPathWithin(path, canonical, realExisting)
+        isPathWithin(path, row.root_path, canonical) ||
+        isPathWithin(path, canonical, row.root_path)
       ) {
         return yield* serviceError(
           "overlapping_root",
-          `Vault path '${canonical}' overlaps existing Memory Vault '${existing.name}' (${realExisting}).`,
+          `Folder overlaps with existing Memory Vault '${row.name}' (${row.root_path}).`,
         );
       }
     }
@@ -421,17 +678,27 @@ const make = Effect.gen(function* () {
     return canonical;
   });
 
+  const allocateUniqueSlug = Effect.fn("j5.vaults.allocateUniqueSlug")(function* (
+    name: string,
+  ): Effect.fn.Return<string, MemoryVaultServiceError> {
+    const base = suggestMemoryVaultSlug(name) ?? "vault";
+    const rows = yield* sql<{ readonly slug: string }>`SELECT slug FROM j5_memory_vault`.pipe(
+      Effect.mapError((cause) => serviceError("storage", "Could not query vault slugs.", cause)),
+    );
+    const taken = new Set(rows.map((r) => r.slug));
+    if (!taken.has(base)) return base;
+    for (let suffix = 2; suffix < 10_000; suffix += 1) {
+      const candidate = `${base}-${suffix}`;
+      if (!taken.has(candidate)) return candidate;
+    }
+    return `${base.slice(0, 48)}-${NodeCrypto.randomBytes(3).toString("hex")}`;
+  });
+
   const hydrateVaultRecord = Effect.fn("j5.vaults.hydrateVaultRecord")(function* (
     row: VaultRow,
-  ): Effect.fn.Return<MemoryVaultRecord> {
+  ): Effect.fn.Return<MemoryVaultRecord, MemoryVaultServiceError> {
     const exists = yield* fileSystem.exists(row.root_path).pipe(Effect.orElseSucceed(() => false));
-    const gitStatus = exists
-      ? yield* readVaultGitStatus(row.root_path)
-      : { available: false, uncommittedCount: null, branch: null };
-    const parsedDoctor =
-      row.last_doctor_json !== null
-        ? Option.getOrNull(decodeDoctorReport(row.last_doctor_json))
-        : null;
+    const gitStatus = exists ? yield* readGitStatus(row.root_path) : UNAVAILABLE_GIT_STATUS;
     return {
       vaultId: row.vault_id,
       slug: row.slug,
@@ -439,9 +706,9 @@ const make = Effect.gen(function* () {
       description: row.description,
       rootPath: row.root_path,
       preset: row.preset,
-      setupThreadId: row.setup_thread_id as ThreadId | null,
+      setupThreadId: row.setup_thread_id === null ? null : (row.setup_thread_id as ThreadId),
       createdByPersonId: row.created_by_person_id,
-      lastDoctor: parsedDoctor,
+      lastDoctor: parseStoredDoctor(row.last_doctor_json),
       lastDoctorAt: row.last_doctor_at,
       missingOnDisk: !exists,
       gitStatus,
@@ -450,490 +717,425 @@ const make = Effect.gen(function* () {
     };
   });
 
-  const allocateUniqueSlug = Effect.fn("j5.vaults.allocateUniqueSlug")(function* (name: string) {
-    const base = suggestMemoryVaultSlug(name) ?? "vault";
-    const existing = yield* sql<{ readonly slug: string }>`
-        SELECT slug FROM j5_memory_vault
-      `.pipe(
-      Effect.mapError((cause) => serviceError("storage", "Could not read vault slugs.", cause)),
-    );
-    const used = new Set(existing.map((row) => row.slug));
-    if (!used.has(base)) return base;
-    for (let i = 2; i < 1000; i += 1) {
-      const candidate = `${base}-${i}`;
-      if (!used.has(candidate)) return candidate;
-    }
-    return `${base}-${NodeCrypto.randomBytes(3).toString("hex")}`;
-  });
-
-  const listAll: MemoryVaultServiceShape["listAll"] = Effect.fn("j5.vaults.listAll")(function* () {
-    const vaultRows = yield* sql<VaultRow>`
-      SELECT * FROM j5_memory_vault ORDER BY created_at ASC, name ASC
-    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not list vaults.", cause)));
-    const bindingRows = yield* sql<BindingRow>`
-      SELECT * FROM j5_memory_vault_binding ORDER BY vault_id, scope_kind, scope_id
-    `.pipe(
-      Effect.mapError((cause) => serviceError("storage", "Could not list vault bindings.", cause)),
-    );
-    const vaults = yield* Effect.forEach(vaultRows, hydrateVaultRecord, { concurrency: 8 });
-    return {
-      vaults,
-      bindings: bindingRows.map(bindingFromRow),
-    };
-  });
-
-  const readThreadMeta = Effect.fn("j5.vaults.readThreadMeta")(function* (
-    threadIds: ReadonlyArray<ThreadId>,
-  ) {
-    if (threadIds.length === 0) return new Map<string, ThreadMetaRow>();
-    const rows = yield* sql<ThreadMetaRow>`
-        SELECT
-          thread_id,
-          project_id,
-          COALESCE(title, json_extract(payload_json, '$.title')) AS title,
-          json_extract(payload_json, '$.creationSource') AS creation_source,
-          json_extract(payload_json, '$.lineage.relationshipToParent') AS relationship_to_parent
-        FROM orchestration_v2_projection_threads
-        WHERE thread_id IN ${sql.in(threadIds)}
-      `.pipe(
-      Effect.mapError((cause) => serviceError("storage", "Could not read thread metadata.", cause)),
-    );
-    return new Map(rows.map((row) => [row.thread_id, row]));
-  });
-
-  /** Resolve effective vault access recursively across Server, Project, and Thread scopes (AC6–AC11). */
-  const resolveForThreadInternal = Effect.fn("j5.vaults.resolveForThreadInternal")(
-    function* (input: {
-      readonly threadId: ThreadId;
-      readonly readOnlySandbox: boolean;
-      readonly includeOffAndOwnerFields: boolean;
-    }) {
-      const vaultRows = yield* sql<VaultRow>`
-      SELECT * FROM j5_memory_vault ORDER BY created_at ASC, name ASC
-    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not list vaults.", cause)));
-
-      const ancestry = yield* resolveThreadAncestry(sql, input.threadId).pipe(
-        Effect.mapError((cause) =>
-          serviceError("storage", "Could not resolve thread ancestry.", cause),
-        ),
-      );
-      const metaById = yield* readThreadMeta(ancestry.chain);
-      const currentMeta = metaById.get(input.threadId);
-      const followsParentSession =
-        currentMeta?.creation_source === "provider" &&
-        currentMeta?.relationship_to_parent === "subagent";
-
-      if (vaultRows.length === 0) {
-        return {
-          threadId: input.threadId,
-          followsParentSession,
-          vaults: [] as ReadonlyArray<MemoryVaultEffectiveEntry>,
-        };
-      }
-
-      const rootThreadId = ancestry.chain[ancestry.chain.length - 1]!;
-      const rootProjectId = metaById.get(rootThreadId)?.project_id ?? null;
-
-      const bindingRows = yield* sql<BindingRow>`
-      SELECT * FROM j5_memory_vault_binding
-      WHERE scope_kind = 'server'
-        OR (scope_kind = 'project' AND scope_id = ${rootProjectId ?? ""})
-        OR (scope_kind = 'thread' AND scope_id IN ${sql.in(ancestry.chain)})
-    `.pipe(
-        Effect.mapError((cause) =>
-          serviceError("storage", "Could not read vault bindings.", cause),
-        ),
-      );
-
-      const byVault = new Map<string, Array<MemoryVaultBindingRecord>>();
-      for (const row of bindingRows) {
-        const binding = bindingFromRow(row);
-        const list = byVault.get(binding.vaultId) ?? [];
-        list.push(binding);
-        byVault.set(binding.vaultId, list);
-      }
-
-      const hydrated = yield* Effect.forEach(vaultRows, hydrateVaultRecord, { concurrency: 8 });
-      const entries: Array<MemoryVaultEffectiveEntry> = [];
-
-      for (const vault of hydrated) {
-        const vaultBindings = byVault.get(vault.vaultId) ?? [];
-        const threadBindingMap = new Map<string, MemoryVaultAccessMode>();
-        let projectMode: MemoryVaultAccessMode | undefined;
-        let serverMode: MemoryVaultAccessMode | undefined;
-        for (const b of vaultBindings) {
-          if (b.scopeKind === "thread") threadBindingMap.set(b.scopeId, b.accessMode);
-          else if (
-            b.scopeKind === "project" &&
-            rootProjectId !== null &&
-            b.scopeId === rootProjectId
-          ) {
-            projectMode = b.accessMode;
-          } else if (b.scopeKind === "server") {
-            serverMode = b.accessMode;
+  const persistNewVault = Effect.fn("j5.vaults.persistNewVault")(function* (input: {
+    readonly vaultId: string;
+    readonly slug: string;
+    readonly name: string;
+    readonly description: string;
+    readonly rootPath: string;
+    readonly preset: MemoryVaultPreset;
+    readonly setupThreadId: ThreadId | null;
+    readonly actorPersonId: string;
+    readonly now: string;
+  }): Effect.fn.Return<MemoryVaultRecord, MemoryVaultServiceError> {
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          yield* sql`
+            INSERT INTO j5_memory_vault (
+              vault_id, slug, name, description, root_path, preset,
+              setup_thread_id, created_by_person_id, last_doctor_json, last_doctor_at,
+              created_at, updated_at
+            ) VALUES (
+              ${input.vaultId}, ${input.slug}, ${input.name}, ${input.description}, ${input.rootPath}, ${input.preset},
+              ${input.setupThreadId}, ${input.actorPersonId}, NULL, NULL,
+              ${input.now}, ${input.now}
+            )
+          `;
+          if (input.setupThreadId !== null) {
+            yield* sql`
+              INSERT INTO j5_memory_vault_binding (
+                vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
+              ) VALUES (
+                ${input.vaultId}, 'thread', ${input.setupThreadId}, 'read_write', ${input.actorPersonId}, ${input.now}
+              )
+              ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
+                access_mode = excluded.access_mode,
+                updated_by_person_id = excluded.updated_by_person_id,
+                updated_at = excluded.updated_at
+            `;
           }
-        }
-
-        const explicitThreadMode = threadBindingMap.get(input.threadId) ?? null;
-
-        let rawAccess: MemoryVaultAccessMode;
-        let provenance: MemoryVaultProvenance;
-
-        if (ancestry.truncated) {
-          // AC8: fail closed on cyclic or truncated ancestry walk.
-          rawAccess = "off";
-          provenance = { kind: "walk_truncated" };
-        } else {
-          // Evaluate root first: thread > project > server > off.
-          const rootThreadMode = threadBindingMap.get(rootThreadId);
-          let currentAccess: MemoryVaultAccessMode;
-          let currentProvenance: MemoryVaultProvenance;
-
-          if (rootThreadMode !== undefined) {
-            currentAccess = rootThreadMode;
-            currentProvenance = { kind: "thread_override" };
-          } else if (projectMode !== undefined && rootProjectId !== null) {
-            currentAccess = projectMode;
-            currentProvenance = {
-              kind: "inherited_from_project",
-              projectId: rootProjectId as ProjectId,
-            };
-          } else if (serverMode !== undefined) {
-            currentAccess = serverMode;
-            currentProvenance = { kind: "inherited_from_server" };
-          } else {
-            currentAccess = "off";
-            currentProvenance = { kind: "default_off" };
-          }
-
-          // Walk recursively from root down to `input.threadId` (chain is child-first).
-          for (let idx = ancestry.chain.length - 2; idx >= 0; idx -= 1) {
-            const childId = ancestry.chain[idx]!;
-            const parentId = ancestry.chain[idx + 1]!;
-            const childExplicit = threadBindingMap.get(childId);
-            if (childExplicit !== undefined) {
-              currentAccess = childExplicit;
-              currentProvenance = { kind: "thread_override" };
-            } else {
-              const parentTitle = input.includeOffAndOwnerFields
-                ? (metaById.get(parentId)?.title ?? null)
-                : null;
-              currentProvenance = {
-                kind: "inherited_from_parent",
-                parentThreadId: parentId,
-                parentTitle,
-              };
-            }
-          }
-
-          rawAccess = currentAccess;
-          provenance = currentProvenance;
-        }
-
-        const clampedBySandbox = input.readOnlySandbox && rawAccess === "read_write";
-        const effectiveAccess: MemoryVaultAccessMode = clampedBySandbox ? "read" : rawAccess;
-
-        if (!input.includeOffAndOwnerFields && effectiveAccess === "off") {
-          continue;
-        }
-
-        entries.push({
-          vaultId: vault.vaultId,
-          slug: vault.slug,
-          name: vault.name,
-          description: vault.description,
-          preset: vault.preset,
-          effectiveAccess,
-          rawAccess,
-          clampedBySandbox,
-          explicitThreadMode,
-          provenance:
-            !input.includeOffAndOwnerFields && provenance.kind === "inherited_from_parent"
-              ? {
-                  kind: "inherited_from_parent",
-                  parentThreadId: provenance.parentThreadId,
-                  parentTitle: null,
-                }
-              : provenance,
-          missingOnDisk: vault.missingOnDisk,
-          setupInProgress: vault.setupThreadId !== null,
-          setupThreadId: input.includeOffAndOwnerFields ? vault.setupThreadId : null,
-          lastDoctor: input.includeOffAndOwnerFields ? vault.lastDoctor : null,
-          lastDoctorAt: vault.lastDoctorAt,
-          gitStatus: vault.gitStatus,
-          ...(input.includeOffAndOwnerFields ? { rootPath: vault.rootPath } : {}),
-        });
-      }
-
-      return {
-        threadId: input.threadId,
-        followsParentSession,
-        vaults: entries,
-      };
-    },
-  );
-
-  const readForThread: MemoryVaultServiceShape["readForThread"] = (input) =>
-    resolveForThreadInternal(input);
-
-  const create: MemoryVaultServiceShape["create"] = Effect.fn("j5.vaults.create")(
-    function* (input, actorPersonId) {
-      const slug = yield* allocateUniqueSlug(input.name);
-      const defaultRoot = path.join(NodeOS.homedir(), "J5 Vaults", slug);
-      const canonicalRoot = yield* canonicalizeAndCheckRoot(input.rootPath ?? defaultRoot, false);
-
-      yield* fileSystem
-        .makeDirectory(canonicalRoot, { recursive: true })
-        .pipe(
-          Effect.mapError((cause) =>
-            serviceError("storage", `Could not create vault directory: ${canonicalRoot}`, cause),
-          ),
-        );
-
-      const starterFiles = buildMemoryVaultStarterFiles({
-        name: input.name,
-        starter: input.starter,
-      });
-      for (const file of starterFiles) {
-        const target = path.join(canonicalRoot, file.relativePath);
-        yield* fileSystem
-          .makeDirectory(path.dirname(target), { recursive: true })
-          .pipe(
-            Effect.mapError((cause) =>
-              serviceError("storage", `Could not scaffold folder for ${file.relativePath}.`, cause),
-            ),
-          );
-        yield* fileSystem
-          .writeFileString(target, file.content)
-          .pipe(
-            Effect.mapError((cause) =>
-              serviceError("storage", `Could not scaffold file ${file.relativePath}.`, cause),
-            ),
-          );
-      }
-
-      // Best-effort fresh `git init` so Git status works from day 1 without pushing or configuring remotes.
-      yield* Effect.tryPromise({
-        try: () => execFileAsync("git", ["init"], { cwd: canonicalRoot, timeout: 10_000 }),
-        catch: () => undefined,
-      }).pipe(Effect.ignore);
-
-      const vaultId = `vault:${NodeCrypto.randomUUID()}`;
-      const preset: MemoryVaultPreset = input.starter === "para" ? "para" : "generic";
-      const now = yield* nowIso();
-
-      yield* sql`
-      INSERT INTO j5_memory_vault (
-        vault_id, slug, name, description, root_path, preset,
-        setup_thread_id, created_by_person_id, last_doctor_json, last_doctor_at,
-        created_at, updated_at
-      ) VALUES (
-        ${vaultId}, ${slug}, ${input.name}, ${input.description ?? ""}, ${canonicalRoot}, ${preset},
-        ${input.setupThreadId ?? null}, ${actorPersonId}, NULL, NULL,
-        ${now}, ${now}
+        }),
       )
-    `.pipe(
+      .pipe(
         Effect.mapError((cause) =>
           serviceError("storage", "Could not persist Memory Vault.", cause),
         ),
       );
 
-      if (input.setupThreadId !== undefined) {
-        yield* sql`
-        INSERT INTO j5_memory_vault_binding (
-          vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
-        ) VALUES (
-          ${vaultId}, 'thread', ${input.setupThreadId}, 'read_write', ${actorPersonId}, ${now}
-        )
-        ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
-          access_mode = excluded.access_mode,
-          updated_by_person_id = excluded.updated_by_person_id,
-          updated_at = excluded.updated_at
-      `.pipe(
-          Effect.mapError((cause) =>
-            serviceError("storage", "Could not bind setup thread to Memory Vault.", cause),
-          ),
-        );
-      }
+    yield* bumpRevision;
+    const rows = yield* sql<VaultRow>`
+      SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
+    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not reload vault.", cause)));
+    return yield* hydrateVaultRecord(rows[0]!);
+  });
 
-      yield* bumpRevision;
-      const rows = yield* sql<VaultRow>`
-      SELECT * FROM j5_memory_vault WHERE vault_id = ${vaultId}
-    `.pipe(
-        Effect.mapError((cause) => serviceError("storage", "Could not load created vault.", cause)),
+  const listAll: MemoryVaultService["Service"]["listAll"] = Effect.fn("j5.vaults.listAll")(
+    function* () {
+      const [vaultRows, bindingRows] = yield* Effect.all([
+        sql<VaultRow>`SELECT * FROM j5_memory_vault ORDER BY name COLLATE NOCASE ASC`,
+        sql<BindingRow>`SELECT * FROM j5_memory_vault_binding`,
+      ]).pipe(
+        Effect.mapError((cause) => serviceError("storage", "Could not list Memory Vaults.", cause)),
       );
-      return yield* hydrateVaultRecord(rows[0]!);
+
+      const vaults = yield* Effect.forEach(vaultRows, hydrateVaultRecord, { concurrency: 6 });
+      return {
+        vaults,
+        bindings: bindingRows.map(bindingFromRow),
+      };
     },
   );
 
-  const attach: MemoryVaultServiceShape["attach"] = Effect.fn("j5.vaults.attach")(
-    function* (input, actorPersonId) {
-      const canonicalRoot = yield* canonicalizeAndCheckRoot(input.rootPath, true);
-      const slug = yield* allocateUniqueSlug(input.name);
-      const vaultId = `vault:${NodeCrypto.randomUUID()}`;
-      const now = yield* nowIso();
-      const convertToPara = input.mode === "convert_to_para";
-      const preset: MemoryVaultPreset = convertToPara ? "para" : input.preset;
-
-      if (convertToPara) {
-        const starterFiles = buildMemoryVaultStarterFiles({
-          name: input.name,
-          starter: "para",
-        });
-        for (const file of starterFiles) {
-          const target = path.join(canonicalRoot, file.relativePath);
-          const alreadyExists = yield* fileSystem
-            .exists(target)
-            .pipe(
-              Effect.mapError((cause) =>
-                serviceError("storage", `Could not inspect ${file.relativePath}.`, cause),
-              ),
-            );
-          if (alreadyExists) continue;
-          yield* fileSystem
-            .makeDirectory(path.dirname(target), { recursive: true })
-            .pipe(
-              Effect.mapError((cause) =>
-                serviceError("storage", `Could not create folder for ${file.relativePath}.`, cause),
-              ),
-            );
-          const content =
-            file.relativePath === "BOOTSTRAP.md"
-              ? buildMemoryVaultConversionBootstrapMd(input.name)
-              : file.content;
-          yield* fileSystem
-            .writeFileString(target, content)
-            .pipe(
-              Effect.mapError((cause) =>
-                serviceError(
-                  "storage",
-                  `Could not write starter file ${file.relativePath}.`,
-                  cause,
-                ),
-              ),
-            );
+  const redactProvenanceForCollaborator = Effect.fn("j5.vaults.redactProvenance")(function* (
+    provenance: MemoryVaultProvenance,
+    viewerPersonId: ParticipantId | null | undefined,
+  ): Effect.fn.Return<MemoryVaultProvenance> {
+    if (provenance.kind === "inherited_from_project") {
+      return { kind: "inherited_from_project" };
+    }
+    if (provenance.kind === "inherited_from_parent") {
+      let visibleParentTitle: string | null = null;
+      if (
+        provenance.parentThreadId !== undefined &&
+        provenance.parentTitle !== null &&
+        viewerPersonId !== undefined &&
+        viewerPersonId !== null &&
+        Option.isSome(personAccess)
+      ) {
+        const level = yield* personAccess.value
+          .threadLevel(viewerPersonId, provenance.parentThreadId)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (level !== null) {
+          visibleParentTitle = provenance.parentTitle;
         }
       }
+      return {
+        kind: "inherited_from_parent",
+        parentTitle: visibleParentTitle,
+      };
+    }
+    return provenance;
+  });
 
-      yield* sql`
-      INSERT INTO j5_memory_vault (
-        vault_id, slug, name, description, root_path, preset,
-        setup_thread_id, created_by_person_id, last_doctor_json, last_doctor_at,
-        created_at, updated_at
-      ) VALUES (
-        ${vaultId}, ${slug}, ${input.name}, ${input.description ?? ""}, ${canonicalRoot}, ${preset},
-        ${input.setupThreadId ?? null}, ${actorPersonId}, NULL, NULL,
-        ${now}, ${now}
-      )
-    `.pipe(
-        Effect.mapError((cause) =>
-          serviceError("storage", "Could not attach Memory Vault.", cause),
-        ),
+  const readForThread: MemoryVaultService["Service"]["readForThread"] = Effect.fn(
+    "j5.vaults.readForThread",
+  )(function* (input) {
+    const resolved = yield* resolveEffectiveVaultsPure(sql, {
+      threadId: input.threadId,
+      draftProjectId: input.draftProjectId,
+      ignoreThreadBindingsIfDraft: !input.includeOffAndOwnerFields,
+    }).pipe(
+      Effect.mapError((cause) =>
+        serviceError("storage", "Could not resolve Memory Vault access.", cause),
+      ),
+    );
+
+    // Filter out off vaults for Collaborators BEFORE touching disk or Git.
+    const visible = input.includeOffAndOwnerFields
+      ? resolved.entries
+      : resolved.entries.filter((entry) => entry.effectiveAccess !== "off");
+
+    const vaults = yield* Effect.forEach(
+      visible,
+      (entry) =>
+        Effect.gen(function* () {
+          const exists = yield* fileSystem
+            .exists(entry.row.root_path)
+            .pipe(Effect.orElseSucceed(() => false));
+          const gitStatus = exists
+            ? yield* readGitStatus(entry.row.root_path)
+            : UNAVAILABLE_GIT_STATUS;
+          const lastDoctor = parseStoredDoctor(entry.row.last_doctor_json);
+
+          if (input.includeOffAndOwnerFields) {
+            return {
+              vaultId: entry.row.vault_id,
+              slug: entry.row.slug,
+              name: entry.row.name,
+              description: entry.row.description,
+              preset: entry.row.preset,
+              effectiveAccess: entry.effectiveAccess,
+              rawAccess: entry.rawAccess,
+              clampedBySandbox: entry.clampedBySandbox,
+              explicitThreadMode: entry.explicitThreadMode,
+              provenance: entry.provenance,
+              missingOnDisk: !exists,
+              setupInProgress: entry.row.setup_thread_id !== null,
+              setupThreadId:
+                entry.row.setup_thread_id === null ? null : (entry.row.setup_thread_id as ThreadId),
+              lastDoctor,
+              lastDoctorAt: entry.row.last_doctor_at,
+              gitStatus,
+              rootPath: entry.row.root_path,
+            } satisfies MemoryVaultEffectiveEntry;
+          }
+
+          const safeProvenance = yield* redactProvenanceForCollaborator(
+            entry.provenance,
+            input.viewerPersonId,
+          );
+          return {
+            vaultId: entry.row.vault_id,
+            slug: entry.row.slug,
+            name: entry.row.name,
+            description: entry.row.description,
+            preset: entry.row.preset,
+            effectiveAccess: entry.effectiveAccess,
+            rawAccess: entry.rawAccess,
+            clampedBySandbox: entry.clampedBySandbox,
+            explicitThreadMode: null,
+            provenance: safeProvenance,
+            missingOnDisk: !exists,
+            setupInProgress: entry.row.setup_thread_id !== null,
+            setupThreadId: null,
+            lastDoctor: null,
+            lastDoctorAt: entry.row.last_doctor_at,
+            gitStatus: {
+              available: gitStatus.available,
+              uncommittedCount: gitStatus.uncommittedCount,
+              branch: null,
+            },
+          } satisfies MemoryVaultEffectiveEntry;
+        }),
+      { concurrency: 6 },
+    );
+
+    return {
+      threadId: input.threadId,
+      followsParentSession: resolved.followsParentSession,
+      vaults,
+    };
+  });
+
+  const create: MemoryVaultService["Service"]["create"] = Effect.fn("j5.vaults.create")(
+    function* (input, actorPersonId) {
+      return yield* registryWriteLock.withPermits(1)(
+        Effect.gen(function* () {
+          const slug = yield* allocateUniqueSlug(input.name);
+          const defaultRoot = path.join(NodeOS.homedir(), "J5 Vaults", slug);
+          const requestedRoot = input.rootPath ?? defaultRoot;
+          const canonicalRoot = yield* validateCandidateRoot(requestedRoot, false);
+
+          const alreadyExists = yield* fileSystem
+            .exists(canonicalRoot)
+            .pipe(Effect.orElseSucceed(() => false));
+          if (alreadyExists) {
+            const entries = yield* fileSystem
+              .readDirectory(canonicalRoot)
+              .pipe(
+                Effect.mapError((cause) =>
+                  serviceError("invalid_path", `Could not inspect ${canonicalRoot}.`, cause),
+                ),
+              );
+            if (entries.length > 0) {
+              return yield* serviceError(
+                "invalid_path",
+                `Folder '${canonicalRoot}' is not empty. Use Import Existing Folder to attach it instead.`,
+              );
+            }
+          } else {
+            yield* fileSystem
+              .makeDirectory(canonicalRoot, { recursive: true })
+              .pipe(
+                Effect.mapError((cause) =>
+                  serviceError("invalid_path", `Could not create folder ${canonicalRoot}.`, cause),
+                ),
+              );
+          }
+
+          const realRoot = yield* fileSystem
+            .realPath(canonicalRoot)
+            .pipe(
+              Effect.mapError((cause) =>
+                serviceError("invalid_path", `Could not resolve ${canonicalRoot}.`, cause),
+              ),
+            );
+
+          const starterFiles = buildMemoryVaultStarterFiles({
+            name: input.name,
+            starter: input.starter,
+          });
+          for (const file of starterFiles) {
+            const checked = yield* assertSafeVaultPath({
+              path,
+              registeredRoot: realRoot,
+              relativePath: file.relativePath,
+            }).pipe(Effect.mapError((err) => serviceError("invalid_path", err.message, err)));
+            yield* fileSystem
+              .makeDirectory(path.dirname(checked.resolvedPath), { recursive: true })
+              .pipe(
+                Effect.mapError((cause) =>
+                  serviceError(
+                    "storage",
+                    `Could not create folder for ${file.relativePath}.`,
+                    cause,
+                  ),
+                ),
+              );
+            yield* fileSystem
+              .writeFileString(checked.resolvedPath, file.content)
+              .pipe(
+                Effect.mapError((cause) =>
+                  serviceError(
+                    "storage",
+                    `Could not write starter file ${file.relativePath}.`,
+                    cause,
+                  ),
+                ),
+              );
+          }
+
+          if (Option.isSome(gitDriver)) {
+            yield* gitDriver.value.initRepo({ cwd: realRoot }).pipe(Effect.ignore);
+          }
+
+          return yield* persistNewVault({
+            vaultId: `vault:${NodeCrypto.randomUUID()}`,
+            slug,
+            name: input.name,
+            description: input.description ?? "",
+            rootPath: realRoot,
+            preset: input.starter === "para" ? "para" : "generic",
+            setupThreadId: input.setupThreadId ?? null,
+            actorPersonId,
+            now: yield* nowIso(),
+          });
+        }),
       );
-
-      if (input.setupThreadId !== undefined) {
-        yield* sql`
-          INSERT INTO j5_memory_vault_binding (
-            vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
-          ) VALUES (
-            ${vaultId}, 'thread', ${input.setupThreadId}, 'read_write', ${actorPersonId}, ${now}
-          )
-          ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
-            access_mode = excluded.access_mode,
-            updated_by_person_id = excluded.updated_by_person_id,
-            updated_at = excluded.updated_at
-        `.pipe(
-          Effect.mapError((cause) =>
-            serviceError("storage", "Could not bind setup thread to imported Memory Vault.", cause),
-          ),
-        );
-      }
-
-      yield* bumpRevision;
-      const rows = yield* sql<VaultRow>`
-      SELECT * FROM j5_memory_vault WHERE vault_id = ${vaultId}
-    `.pipe(
-        Effect.mapError((cause) =>
-          serviceError("storage", "Could not load attached vault.", cause),
-        ),
-      );
-      return yield* hydrateVaultRecord(rows[0]!);
     },
   );
 
-  const detach: MemoryVaultServiceShape["detach"] = Effect.fn("j5.vaults.detach")(
+  const attach: MemoryVaultService["Service"]["attach"] = Effect.fn("j5.vaults.attach")(
+    function* (input, actorPersonId) {
+      return yield* registryWriteLock.withPermits(1)(
+        Effect.gen(function* () {
+          const canonicalRoot = yield* validateCandidateRoot(input.rootPath, true);
+          const slug = yield* allocateUniqueSlug(input.name);
+          const convertToPara = input.mode === "convert_to_para";
+          const preset: MemoryVaultPreset = convertToPara ? "para" : input.preset;
+
+          if (convertToPara) {
+            const starterFiles = buildMemoryVaultStarterFiles({
+              name: input.name,
+              starter: "para",
+            });
+            for (const file of starterFiles) {
+              // Enforce registered-root symlink boundary on every scaffolded conversion path (Sol #1).
+              const checked = yield* assertSafeVaultPath({
+                path,
+                registeredRoot: canonicalRoot,
+                relativePath: file.relativePath,
+              }).pipe(Effect.mapError((err) => serviceError("invalid_path", err.message, err)));
+              if (checked.exists) continue;
+              yield* fileSystem
+                .makeDirectory(path.dirname(checked.resolvedPath), { recursive: true })
+                .pipe(
+                  Effect.mapError((cause) =>
+                    serviceError(
+                      "storage",
+                      `Could not create folder for ${file.relativePath}.`,
+                      cause,
+                    ),
+                  ),
+                );
+              const content =
+                file.relativePath === "BOOTSTRAP.md"
+                  ? buildMemoryVaultConversionBootstrapMd(input.name)
+                  : file.content;
+              yield* fileSystem
+                .writeFileString(checked.resolvedPath, content)
+                .pipe(
+                  Effect.mapError((cause) =>
+                    serviceError(
+                      "storage",
+                      `Could not write starter file ${file.relativePath}.`,
+                      cause,
+                    ),
+                  ),
+                );
+            }
+          }
+
+          return yield* persistNewVault({
+            vaultId: `vault:${NodeCrypto.randomUUID()}`,
+            slug,
+            name: input.name,
+            description: input.description ?? "",
+            rootPath: canonicalRoot,
+            preset,
+            setupThreadId: input.setupThreadId ?? null,
+            actorPersonId,
+            now: yield* nowIso(),
+          });
+        }),
+      );
+    },
+  );
+
+  const detach: MemoryVaultService["Service"]["detach"] = Effect.fn("j5.vaults.detach")(
     function* (vaultId) {
-      const existing = yield* sql<{ readonly vault_id: string }>`
-      SELECT vault_id FROM j5_memory_vault WHERE vault_id = ${vaultId}
-    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not inspect vault.", cause)));
-      if (existing.length === 0) {
+      const rows = yield* sql<{ readonly vault_id: string }>`
+        SELECT vault_id FROM j5_memory_vault WHERE vault_id = ${vaultId}
+      `.pipe(
+        Effect.mapError((cause) => serviceError("storage", "Could not inspect vault.", cause)),
+      );
+      if (rows.length === 0) {
         return yield* serviceError("not_found", `Memory Vault '${vaultId}' was not found.`);
       }
-      yield* sql`DELETE FROM j5_memory_vault_binding WHERE vault_id = ${vaultId}`.pipe(
-        Effect.mapError((cause) =>
-          serviceError("storage", "Could not delete vault bindings.", cause),
-        ),
-      );
-      yield* sql`DELETE FROM j5_memory_vault WHERE vault_id = ${vaultId}`.pipe(
-        Effect.mapError((cause) =>
-          serviceError("storage", "Could not detach Memory Vault.", cause),
-        ),
-      );
-      writeLocks.delete(vaultId);
-      for (const key of searchCache.entries.keys()) {
-        if (key.startsWith(`${vaultId}\0`)) searchCache.entries.delete(key);
-      }
+      yield* sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* sql`DELETE FROM j5_memory_vault_binding WHERE vault_id = ${vaultId}`;
+            yield* sql`DELETE FROM j5_memory_vault WHERE vault_id = ${vaultId}`;
+          }),
+        )
+        .pipe(
+          Effect.mapError((cause) => serviceError("storage", "Could not detach vault.", cause)),
+        );
+      clearVaultCacheForVault(searchCache, vaultId);
+      vaultWriteLocks.delete(vaultId);
       yield* bumpRevision;
     },
   );
 
-  const update: MemoryVaultServiceShape["update"] = Effect.fn("j5.vaults.update")(
+  const update: MemoryVaultService["Service"]["update"] = Effect.fn("j5.vaults.update")(
     function* (input) {
-      const existingRows = yield* sql<VaultRow>`
-      SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
-    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not read vault.", cause)));
-      const existing = existingRows[0];
+      const rows = yield* sql<VaultRow>`
+        SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
+      `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not load vault.", cause)));
+      const existing = rows[0];
       if (existing === undefined) {
         return yield* serviceError("not_found", `Memory Vault '${input.vaultId}' was not found.`);
       }
+      const nextName = input.name ?? existing.name;
+      const nextDescription = input.description ?? existing.description;
+      const nextPreset = input.preset ?? existing.preset;
       const now = yield* nowIso();
       yield* sql`
-      UPDATE j5_memory_vault
-      SET
-        name = ${input.name ?? existing.name},
-        description = ${input.description ?? existing.description},
-        preset = ${input.preset ?? existing.preset},
-        updated_at = ${now}
-      WHERE vault_id = ${input.vaultId}
-    `.pipe(
-        Effect.mapError((cause) =>
-          serviceError("storage", "Could not update Memory Vault.", cause),
-        ),
-      );
+        UPDATE j5_memory_vault
+        SET name = ${nextName}, description = ${nextDescription}, preset = ${nextPreset}, updated_at = ${now}
+        WHERE vault_id = ${input.vaultId}
+      `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not update vault.", cause)));
       yield* bumpRevision;
       const updatedRows = yield* sql<VaultRow>`
-      SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
-    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not reload vault.", cause)));
+        SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
+      `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not reload vault.", cause)));
       return yield* hydrateVaultRecord(updatedRows[0]!);
     },
   );
 
-  const setBinding: MemoryVaultServiceShape["setBinding"] = Effect.fn("j5.vaults.setBinding")(
+  const setBinding: MemoryVaultService["Service"]["setBinding"] = Effect.fn("j5.vaults.setBinding")(
     function* (input, actorPersonId) {
-      const existing = yield* sql<{ readonly vault_id: string }>`
+      const vaultRows = yield* sql<{ readonly vault_id: string }>`
         SELECT vault_id FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
-      `.pipe(
-        Effect.mapError((cause) => serviceError("storage", "Could not inspect vault.", cause)),
-      );
-      if (existing.length === 0) {
+      `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not check vault.", cause)));
+      if (vaultRows.length === 0) {
         return yield* serviceError("not_found", `Memory Vault '${input.vaultId}' was not found.`);
       }
-      const scopeId = input.scopeKind === "server" ? SERVER_SCOPE_ID : input.scopeId.trim();
+      const scopeId = input.scopeKind === "server" ? "server" : input.scopeId.trim();
       if (scopeId.length === 0) {
-        return yield* serviceError(
-          "invalid_request",
-          `scopeId is required for ${input.scopeKind} scope.`,
-        );
+        return yield* serviceError("invalid_request", "scopeId must be non-empty.");
       }
       if (input.mode === "inherit") {
         yield* sql`
@@ -943,12 +1145,13 @@ const make = Effect.gen(function* () {
             AND scope_id = ${scopeId}
         `.pipe(
           Effect.mapError((cause) =>
-            serviceError("storage", "Could not clear vault binding.", cause),
+            serviceError("storage", "Could not remove vault binding.", cause),
           ),
         );
         yield* bumpRevision;
         return null;
       }
+
       const now = yield* nowIso();
       yield* sql`
         INSERT INTO j5_memory_vault_binding (
@@ -975,148 +1178,171 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const previewBindingReach: MemoryVaultServiceShape["previewBindingReach"] = Effect.fn(
+  const previewBindingReach: MemoryVaultService["Service"]["previewBindingReach"] = Effect.fn(
     "j5.vaults.previewBindingReach",
   )(function* (input) {
-    if (Option.isNone(peopleOption)) {
-      return { affectedPeople: [], descendantCount: 0 };
+    if (Option.isNone(personAccess)) {
+      return {
+        affectedPeople: [],
+        descendantCount: 0,
+      };
     }
-    const people = peopleOption.value;
-    const allPeople = yield* people.listPeople.pipe(
+
+    const access = personAccess.value;
+    const people = yield* access.listPeople.pipe(
       Effect.mapError((cause) => serviceError("storage", "Could not list people.", cause)),
     );
 
-    let rootThreads: ReadonlyArray<ThreadId>;
+    if (input.scopeKind === "server") {
+      const affectedPeople: Array<{
+        readonly personId: string;
+        readonly displayName: string | null;
+        readonly level: "owner" | "collaborator" | "viewer";
+        readonly via: "scope" | "descendant";
+      }> = [];
+      for (const entry of people) {
+        let best: "owner" | "collaborator" | "viewer" | null = null;
+        for (const held of entry.levels) {
+          if (held.level === "owner") best = "owner";
+          else if (held.level === "collaborator" && best !== "owner") best = "collaborator";
+          else if (held.level === "viewer" && best === null) best = "viewer";
+        }
+        if (best !== null) {
+          affectedPeople.push({
+            personId: entry.person.personId,
+            displayName: entry.person.displayName,
+            level: best,
+            via: "scope",
+          });
+        }
+      }
+      return {
+        affectedPeople,
+        descendantCount: 0,
+      };
+    }
+
+    let rootThreads: Array<ThreadId> = [];
     if (input.scopeKind === "thread") {
       rootThreads = [input.scopeId as ThreadId];
     } else {
-      const projectThreads = yield* sql<{ readonly thread_id: string }>`
+      const rows = yield* sql<{ readonly thread_id: string }>`
         SELECT thread_id FROM orchestration_v2_projection_threads
-        WHERE project_id = ${input.scopeId} AND deleted_at IS NULL
+        WHERE project_id = ${input.scopeId}
       `.pipe(
         Effect.mapError((cause) =>
-          serviceError("storage", "Could not list project threads.", cause),
+          serviceError("storage", "Could not list threads in project.", cause),
         ),
       );
-      rootThreads = projectThreads.map((row) => row.thread_id as ThreadId);
+      rootThreads = rows.map((r) => r.thread_id as ThreadId);
     }
 
     const descendants = yield* listDescendantThreads(sql, rootThreads).pipe(
       Effect.mapError((cause) =>
-        serviceError("storage", "Could not list descendant threads.", cause),
+        serviceError("storage", "Could not walk descendant threads.", cause),
       ),
     );
 
-    const affected: Array<MemoryVaultReachPerson> = [];
-    for (const record of allPeople) {
-      const personId = record.person.personId;
-      const directLevel =
-        input.scopeKind === "thread"
-          ? yield* people
-              .threadLevel(personId, input.scopeId as ThreadId)
-              .pipe(
-                Effect.mapError((cause) =>
-                  serviceError("storage", "Could not evaluate thread reach.", cause),
-                ),
-              )
-          : yield* people
-              .projectLevel(personId, input.scopeId as ProjectId)
-              .pipe(
-                Effect.mapError((cause) =>
-                  serviceError("storage", "Could not evaluate project reach.", cause),
-                ),
-              );
+    const affectedPeople: Array<{
+      readonly personId: string;
+      readonly displayName: string | null;
+      readonly level: "owner" | "collaborator" | "viewer";
+      readonly via: "scope" | "descendant";
+    }> = [];
 
-      if (directLevel !== null) {
-        affected.push({
-          personId,
-          displayName: record.person.displayName,
-          level: directLevel,
-          via: "scope",
-        });
-        continue;
+    for (const entry of people) {
+      const personId = entry.person.personId;
+      let directLevel: "owner" | "collaborator" | "viewer" | null = null;
+      if (input.scopeKind === "project") {
+        directLevel = yield* access
+          .projectLevel(personId, input.scopeId as ProjectId)
+          .pipe(Effect.orElseSucceed(() => null));
+      } else {
+        directLevel = yield* access
+          .threadLevel(personId, input.scopeId as ThreadId)
+          .pipe(Effect.orElseSucceed(() => null));
       }
 
-      // Check whether this person reaches any live descendant thread (e.g. a Peer Agent in another project).
-      let highestDescendant: "viewer" | "collaborator" | "owner" | null = null;
-      for (const descendantId of descendants) {
-        const level = yield* people
-          .threadLevel(personId, descendantId)
-          .pipe(
-            Effect.mapError((cause) =>
-              serviceError("storage", "Could not evaluate descendant reach.", cause),
-            ),
-          );
-        if (level === "owner") {
-          highestDescendant = "owner";
-          break;
+      let bestLevel = directLevel;
+      let via: "scope" | "descendant" = "scope";
+
+      for (const tid of [...rootThreads, ...descendants]) {
+        const level = yield* access
+          .threadLevel(personId, tid)
+          .pipe(Effect.orElseSucceed(() => null));
+        if (level === null) continue;
+        if (bestLevel === null) {
+          bestLevel = level;
+          via = descendants.includes(tid) ? "descendant" : "scope";
+        } else if (level === "owner") {
+          bestLevel = "owner";
+        } else if (level === "collaborator" && bestLevel === "viewer") {
+          bestLevel = "collaborator";
         }
-        if (level === "collaborator") highestDescendant = "collaborator";
-        else if (level === "viewer" && highestDescendant === null) highestDescendant = "viewer";
       }
-      if (highestDescendant !== null) {
-        affected.push({
+      if (bestLevel !== null) {
+        affectedPeople.push({
           personId,
-          displayName: record.person.displayName,
-          level: highestDescendant,
-          via: "descendant",
+          displayName: entry.person.displayName,
+          level: bestLevel,
+          via,
         });
       }
     }
 
     return {
-      affectedPeople: affected,
+      affectedPeople,
       descendantCount: descendants.length,
     };
   });
 
-  const runAndPersistValidation = Effect.fn("j5.vaults.runAndPersistValidation")(function* (
-    vault: VaultRow,
+  const persistDoctorReport = Effect.fn("j5.vaults.persistDoctorReport")(function* (
+    vaultId: string,
+    report: MemoryVaultDoctorReport,
   ) {
-    const now = yield* nowIso();
-    const report = yield* validateVaultDirectory({
-      fileSystem,
-      path,
-      rootPath: vault.root_path,
-      preset: vault.preset,
-      nowIso: now,
-    });
-    const encoded = yield* encodeDoctorReport(report).pipe(Effect.orElseSucceed(() => null));
-    if (encoded !== null) {
-      yield* sql`
-        UPDATE j5_memory_vault
-        SET last_doctor_json = ${encoded},
-            last_doctor_at = ${report.ranAt},
-            updated_at = ${now}
-        WHERE vault_id = ${vault.vault_id}
-      `.pipe(Effect.ignore);
-    }
+    yield* sql`
+      UPDATE j5_memory_vault
+      SET last_doctor_json = ${encodeDoctorReportJson(report)}, last_doctor_at = ${report.ranAt}, updated_at = ${report.ranAt}
+      WHERE vault_id = ${vaultId}
+    `.pipe(
+      Effect.mapError((cause) =>
+        serviceError("storage", "Could not save validation report.", cause),
+      ),
+    );
     yield* bumpRevision;
-    return report;
   });
 
-  const validateVault: MemoryVaultServiceShape["validateVault"] = Effect.fn(
+  const validateVault: MemoryVaultService["Service"]["validateVault"] = Effect.fn(
     "j5.vaults.validateVault",
   )(function* (vaultId) {
     const rows = yield* sql<VaultRow>`
       SELECT * FROM j5_memory_vault WHERE vault_id = ${vaultId}
-    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not read vault.", cause)));
+    `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not load vault.", cause)));
     const vault = rows[0];
     if (vault === undefined) {
       return yield* serviceError("not_found", `Memory Vault '${vaultId}' was not found.`);
     }
-    return yield* runAndPersistValidation(vault).pipe(
-      Effect.mapError((failure) => serviceError("invalid_path", failure.message, failure)),
-    );
+    const now = yield* nowIso();
+    const report = yield* validateVaultDirectory({
+      fileSystem,
+      path,
+      registeredRoot: vault.root_path,
+      preset: vault.preset,
+      nowIso: now,
+      runGitLines,
+    }).pipe(Effect.mapError((failure) => serviceError("invalid_path", failure.message, failure)));
+    yield* persistDoctorReport(vaultId, report);
+    return report;
   });
 
-  const setSetupState: MemoryVaultServiceShape["setSetupState"] = Effect.fn(
+  const setSetupState: MemoryVaultService["Service"]["setSetupState"] = Effect.fn(
     "j5.vaults.setSetupState",
-  )(function* (input, actorPersonId = "owner") {
+  )(function* (input, actorPersonId) {
     const rows = yield* sql<VaultRow>`
       SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
     `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not read vault.", cause)));
-    if (rows.length === 0) {
+    const existing = rows[0];
+    if (existing === undefined) {
       return yield* serviceError("not_found", `Memory Vault '${input.vaultId}' was not found.`);
     }
     const nextSetupThreadId = input.action === "assign" ? (input.setupThreadId ?? null) : null;
@@ -1127,30 +1353,40 @@ const make = Effect.gen(function* () {
       );
     }
     const now = yield* nowIso();
-    yield* sql`
-      UPDATE j5_memory_vault
-      SET setup_thread_id = ${nextSetupThreadId}, updated_at = ${now}
-      WHERE vault_id = ${input.vaultId}
-    `.pipe(
-      Effect.mapError((cause) => serviceError("storage", "Could not update setup state.", cause)),
-    );
-    if (nextSetupThreadId !== null) {
-      yield* sql`
-        INSERT INTO j5_memory_vault_binding (
-          vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
-        ) VALUES (
-          ${input.vaultId}, 'thread', ${nextSetupThreadId}, 'read_write', ${actorPersonId}, ${now}
-        )
-        ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
-          access_mode = excluded.access_mode,
-          updated_by_person_id = excluded.updated_by_person_id,
-          updated_at = excluded.updated_at
-      `.pipe(
-        Effect.mapError((cause) =>
-          serviceError("storage", "Could not bind setup thread to Memory Vault.", cause),
-        ),
+    yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          yield* sql`
+            UPDATE j5_memory_vault
+            SET setup_thread_id = ${nextSetupThreadId}, updated_at = ${now}
+            WHERE vault_id = ${input.vaultId}
+          `;
+          if (nextSetupThreadId !== null) {
+            yield* sql`
+              INSERT INTO j5_memory_vault_binding (
+                vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
+              ) VALUES (
+                ${input.vaultId}, 'thread', ${nextSetupThreadId}, 'read_write', ${actorPersonId}, ${now}
+              )
+              ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
+                access_mode = excluded.access_mode,
+                updated_by_person_id = excluded.updated_by_person_id,
+                updated_at = excluded.updated_at
+            `;
+          } else if (existing.setup_thread_id !== null) {
+            // Finish and Dismiss both end the temporary setup-thread grant cleanly.
+            yield* sql`
+              DELETE FROM j5_memory_vault_binding
+              WHERE vault_id = ${input.vaultId}
+                AND scope_kind = 'thread'
+                AND scope_id = ${existing.setup_thread_id}
+            `;
+          }
+        }),
+      )
+      .pipe(
+        Effect.mapError((cause) => serviceError("storage", "Could not update setup state.", cause)),
       );
-    }
     yield* bumpRevision;
     const updatedRows = yield* sql<VaultRow>`
       SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
@@ -1158,86 +1394,93 @@ const make = Effect.gen(function* () {
     return yield* hydrateVaultRecord(updatedRows[0]!);
   });
 
-  const resolveActiveVaultsForCaller = (caller: MemoryVaultCallerPolicy) =>
-    resolveForThreadInternal({
-      threadId: caller.threadId,
-      readOnlySandbox: caller.readOnlySandbox,
-      includeOffAndOwnerFields: true,
-    }).pipe(
-      Effect.mapError((error) => mcpFail("operation_failed", error.message)),
-      Effect.map((res) => res.vaults.filter((entry) => entry.effectiveAccess !== "off")),
+  const resolveActiveForMcp = (threadId: ThreadId) =>
+    resolveEffectiveVaultsPure(sql, { threadId }).pipe(
+      Effect.mapError(() => mcpFail("operation_failed", "Could not resolve active Memory Vaults.")),
+      Effect.map((resolved) => ({
+        allowLocalRootPath: resolved.allowLocalRootPath,
+        active: resolved.entries.filter((entry) => entry.effectiveAccess !== "off"),
+      })),
     );
 
   const requireActiveVault = Effect.fn("j5.vaults.requireActiveVault")(function* (
-    caller: MemoryVaultCallerPolicy,
+    threadId: ThreadId,
     vaultId: string,
     requiresWrite: boolean,
   ) {
-    const active = yield* resolveActiveVaultsForCaller(caller);
-    const match = active.find((entry) => entry.vaultId === vaultId);
+    const { active } = yield* resolveActiveForMcp(threadId);
+    const match = active.find((entry) => entry.row.vault_id === vaultId);
     if (match === undefined) {
       return yield* mcpFail(
         "access_denied",
-        `Memory Vault '${vaultId}' is not active on this thread. Call j5_vault_list to see active vaults.`,
+        `Memory Vault '${vaultId}' is not active on this thread.`,
       );
     }
     if (requiresWrite && match.effectiveAccess !== "read_write") {
       return yield* mcpFail(
         "read_only",
         match.clampedBySandbox
-          ? `Memory Vault '${match.name}' is clamped to read-only by this thread's sandbox policy.`
-          : `Memory Vault '${match.name}' is bound read-only on this thread.`,
+          ? `Memory Vault '${match.row.name}' is clamped to read-only by this thread's sandbox or plan mode.`
+          : `Memory Vault '${match.row.name}' is mounted read-only on this thread.`,
       );
     }
     return match;
   });
 
-  const mcpList: MemoryVaultServiceShape["mcpList"] = Effect.fn("j5.vaults.mcpList")(
-    function* (caller, input) {
+  const mcpList: MemoryVaultService["Service"]["mcpList"] = Effect.fn("j5.vaults.mcpList")(
+    function* (threadId, input) {
+      const { active, allowLocalRootPath } = yield* resolveActiveForMcp(threadId);
       if (input.vaultId === undefined) {
-        const active = yield* resolveActiveVaultsForCaller(caller);
-        return {
-          kind: "vaults" as const,
-          vaults: active.map((entry) => ({
-            vaultId: entry.vaultId,
-            slug: entry.slug,
-            name: entry.name,
-            description: entry.description,
-            access:
-              entry.effectiveAccess === "read_write" ? ("read_write" as const) : ("read" as const),
-            preset: entry.preset,
-            entryFile: "AGENTS.md",
-            setupInProgress: entry.setupInProgress,
-            missingOnDisk: entry.missingOnDisk,
-            healthSummary:
-              entry.lastDoctor !== null
-                ? {
-                    ok: entry.lastDoctor.ok,
-                    errorCount: entry.lastDoctor.errors.length,
-                    warningCount: entry.lastDoctor.warnings.length,
-                    ranAt: entry.lastDoctor.ranAt,
-                  }
-                : null,
-            ...(caller.allowLocalRootPath &&
-            entry.effectiveAccess === "read_write" &&
-            entry.rootPath !== undefined
-              ? { rootPath: entry.rootPath }
-              : {}),
-          })),
-        };
+        const summaries = yield* Effect.forEach(
+          active,
+          (entry) =>
+            Effect.gen(function* () {
+              const exists = yield* fileSystem
+                .exists(entry.row.root_path)
+                .pipe(Effect.orElseSucceed(() => false));
+              const doctor = parseStoredDoctor(entry.row.last_doctor_json);
+              return {
+                vaultId: entry.row.vault_id,
+                slug: entry.row.slug,
+                name: entry.row.name,
+                description: entry.row.description,
+                access:
+                  entry.effectiveAccess === "read_write"
+                    ? ("read_write" as const)
+                    : ("read" as const),
+                preset: entry.row.preset,
+                entryFile: "AGENTS.md",
+                setupInProgress: entry.row.setup_thread_id !== null,
+                missingOnDisk: !exists,
+                healthSummary:
+                  doctor === null
+                    ? null
+                    : {
+                        ok: doctor.ok,
+                        errorCount: doctor.errors.length,
+                        warningCount: doctor.warnings.length,
+                        ranAt: doctor.ranAt,
+                      },
+                ...(allowLocalRootPath && entry.effectiveAccess === "read_write"
+                  ? { rootPath: entry.row.root_path }
+                  : {}),
+              };
+            }),
+          { concurrency: 6 },
+        );
+        return { kind: "vaults" as const, vaults: summaries };
       }
-
-      const vault = yield* requireActiveVault(caller, input.vaultId, false);
+      const target = yield* requireActiveVault(threadId, input.vaultId, false);
       const listed = yield* listVaultFiles({
         fileSystem,
         path,
-        rootPath: vault.rootPath!,
+        registeredRoot: target.row.root_path,
         prefix: input.prefix,
         glob: input.glob,
       });
       return {
         kind: "files" as const,
-        vaultId: vault.vaultId,
+        vaultId: target.row.vault_id,
         files: listed.files,
         truncated: listed.truncated,
         ...(listed.warning !== undefined ? { warning: listed.warning } : {}),
@@ -1245,65 +1488,52 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const mcpSearch: MemoryVaultServiceShape["mcpSearch"] = Effect.fn("j5.vaults.mcpSearch")(
-    function* (caller, input) {
-      const active = yield* resolveActiveVaultsForCaller(caller);
+  const mcpSearch: MemoryVaultService["Service"]["mcpSearch"] = Effect.fn("j5.vaults.mcpSearch")(
+    function* (threadId, input) {
+      const { active } = yield* resolveActiveForMcp(threadId);
       const targets =
         input.vaultId !== undefined
-          ? active.filter((entry) => entry.vaultId === input.vaultId)
+          ? [yield* requireActiveVault(threadId, input.vaultId, false)]
           : active;
-      if (input.vaultId !== undefined && targets.length === 0) {
-        return yield* mcpFail(
-          "access_denied",
-          `Memory Vault '${input.vaultId}' is not active on this thread.`,
-        );
-      }
-      const mode = input.mode ?? "find";
-      const limit = input.limit ?? 12;
-      const searchedAt = yield* nowIso();
+      const now = yield* nowIso();
+
       if (targets.length === 0) {
         return {
-          query: input.query,
-          mode,
-          searchedAt,
+          query: input.query.trim(),
+          mode: input.mode ?? "find",
+          searchedAt: now,
           hits: [],
           truncated: false,
-          warnings: ["No Memory Vaults are active on this thread."],
+          warnings: [],
         };
       }
-      const searched = yield* searchVaultFiles({
+
+      return yield* searchVaults({
         fileSystem,
         path,
-        cache: searchCache,
-        vaults: targets.map((entry) => ({
-          vaultId: entry.vaultId,
-          name: entry.name,
-          rootPath: entry.rootPath!,
-          preset: entry.preset,
+        vaults: targets.map((t) => ({
+          vaultId: t.row.vault_id,
+          name: t.row.name,
+          rootPath: t.row.root_path,
+          preset: t.row.preset,
         })),
         query: input.query,
-        mode,
-        limit,
+        mode: input.mode ?? "find",
+        nowIso: now,
+        limit: input.limit,
+        cache: searchCache,
       });
-      return {
-        query: input.query,
-        mode,
-        searchedAt,
-        hits: searched.hits,
-        truncated: searched.truncated,
-        warnings: searched.warnings,
-      };
     },
   );
 
-  const mcpRead: MemoryVaultServiceShape["mcpRead"] = Effect.fn("j5.vaults.mcpRead")(
-    function* (caller, input) {
-      const vault = yield* requireActiveVault(caller, input.vaultId, false);
+  const mcpRead: MemoryVaultService["Service"]["mcpRead"] = Effect.fn("j5.vaults.mcpRead")(
+    function* (threadId, input) {
+      const target = yield* requireActiveVault(threadId, input.vaultId, false);
       return yield* readVaultFile({
         fileSystem,
         path,
-        vaultId: vault.vaultId,
-        rootPath: vault.rootPath!,
+        vaultId: target.row.vault_id,
+        registeredRoot: target.row.root_path,
         relativePath: input.path,
         startLine: input.startLine,
         maxLines: input.maxLines,
@@ -1311,48 +1541,50 @@ const make = Effect.gen(function* () {
     },
   );
 
-  const mcpWrite: MemoryVaultServiceShape["mcpWrite"] = Effect.fn("j5.vaults.mcpWrite")(
-    function* (caller, input) {
-      const vault = yield* requireActiveVault(caller, input.vaultId, true);
+  const mcpWrite: MemoryVaultService["Service"]["mcpWrite"] = Effect.fn("j5.vaults.mcpWrite")(
+    function* (threadId, input) {
+      const target = yield* requireActiveVault(threadId, input.vaultId, true);
       return yield* withVaultWriteLock(
-        vault.vaultId,
+        target.row.vault_id,
         mutateVaultFile({
           fileSystem,
           path,
-          vaultId: vault.vaultId,
-          rootPath: vault.rootPath!,
-          preset: vault.preset,
+          vaultId: target.row.vault_id,
+          registeredRoot: target.row.root_path,
+          preset: target.row.preset,
           op: input.op,
           relativePath: input.path,
-          content: input.content,
-          destination: input.destination,
           expectedDigest: input.expectedDigest,
+          content: input.content,
+          destinationRelativePath: input.destination,
+          cache: searchCache,
         }),
       );
     },
   );
 
-  const mcpValidate: MemoryVaultServiceShape["mcpValidate"] = Effect.fn("j5.vaults.mcpValidate")(
-    function* (caller, vaultId) {
-      const vault = yield* requireActiveVault(caller, vaultId, false);
-      const rows = yield* sql<VaultRow>`
-        SELECT * FROM j5_memory_vault WHERE vault_id = ${vault.vaultId}
-      `.pipe(Effect.mapError((cause) => mcpFail("operation_failed", String(cause))));
-      const row = rows[0];
-      if (row === undefined) {
-        return yield* mcpFail("vault_not_found", `Memory Vault '${vaultId}' was not found.`);
-      }
-      const report = yield* runAndPersistValidation(row);
-      return {
-        vaultId: row.vault_id,
-        preset: row.preset,
-        report,
-      };
-    },
-  );
+  const mcpValidate: MemoryVaultService["Service"]["mcpValidate"] = Effect.fn(
+    "j5.vaults.mcpValidate",
+  )(function* (threadId, input) {
+    const target = yield* requireActiveVault(threadId, input.vaultId, false);
+    const now = yield* nowIso();
+    const report = yield* validateVaultDirectory({
+      fileSystem,
+      path,
+      registeredRoot: target.row.root_path,
+      preset: target.row.preset,
+      nowIso: now,
+      runGitLines,
+    });
+    const saveResult = yield* Effect.result(persistDoctorReport(target.row.vault_id, report));
+    if (Result.isFailure(saveResult)) {
+      return yield* mcpFail("operation_failed", "Could not save Memory Vault validation report.");
+    }
+    return { vaultId: target.row.vault_id, preset: target.row.preset, report };
+  });
 
   return MemoryVaultService.of({
-    changes: SubscriptionRef.changes(revisionRef).pipe(Stream.map((revision) => ({ revision }))),
+    changes: Stream.fromPubSub(changesPubSub),
     listAll,
     readForThread,
     create,
@@ -1371,4 +1603,8 @@ const make = Effect.gen(function* () {
   });
 });
 
-export const layer = Layer.effect(MemoryVaultService, make);
+export const layer: Layer.Layer<
+  MemoryVaultService,
+  never,
+  SqlClient.SqlClient | FileSystem.FileSystem | Path.Path | ServerConfig.ServerConfig
+> = Layer.effect(MemoryVaultService, make);

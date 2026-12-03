@@ -74,7 +74,7 @@ Letter codes in the Decided lines (SC2, QS1, AR3, and so on) are rulings recorde
 
 **Upstream:** on Claude, upstream pre-approves all of T3's own MCP tools, except in a read-only sandbox, where only its read-only tools are allowed. Codex refuses every non-read-only MCP tool under approval policy `never`, which is the policy full-access mode sends.
 
-**J5:** on Codex, J5 approves its own coordination tools one at a time, Playbook tools included. On Claude, it adds them to the read-only allowance. On every other harness, the provider may show its own MCP prompt once before the Crew roster card, and a read-only persona there can't propose a Crew.
+**J5:** on Codex, J5 approves its own coordination tools one at a time, Playbook tools and read-only Memory Vault tools (`j5_vault_list`, `j5_vault_search`, `j5_vault_read`, `j5_vault_validate`) included; `j5_vault_write` is approved on Codex only under `approvalPolicy: "never"` with a non-`readOnly` sandbox. On Claude, it adds them (including read-only Memory Vault tools, never `j5_vault_write`) to the read-only allowance. On every other harness, the provider may show its own MCP prompt once before the Crew roster card, and a read-only persona there can't propose a Crew.
 
 **Why:** without the Codex approvals, `j5_send_message`, `j5_spawn_agent` and `j5_propose_crew` all fail in full-access mode. The approvals are per tool, never server-wide, so worktree handoff, preview and scheduling keep Codex's own verdict. Making other harnesses skip their native prompt is adapter work, and adapters are upstream's. ACP has no trustworthy server identity in its permission request, and Cursor's SDK doesn't expose MCP approval at all. A read-only persona being blocked from proposing is acceptable, because proposing a Crew is enough of a write.
 
@@ -110,7 +110,7 @@ Letter codes in the Decided lines (SC2, QS1, AR3, and so on) are rulings recorde
 
 **Upstream:** a message in a thread's history is a turn: dispatching one always starts a run, queues one behind the running turn, or steers the running one. There is no way to add something to the history that the agent is not asked to answer.
 
-**J5:** an internal command records a platform-authored message in a thread, as a user-role message from the platform, without starting, queuing or counting a run. J5 uses it for one thing: after the provider takes a prompt that carried a Crew member's introduction or a roster change, the member's thread records exactly what the model read, without the assignment, as a notice line that opens to it. It sits with the run it was told in and is recorded once however often the delivery is retried.
+**J5:** an internal command records a platform-authored message in a thread, as a user-role message from the platform, without starting, queuing or counting a run. J5 uses it after the provider accepts a prompt that carried a Crew member's introduction, a roster change, or a Memory Vault `<j5_memory_vault_context>` update, so the thread records what the model read, without the assignment, as a collapsed notice line that opens to it. It sits with the run it was told in and is recorded once however often that run's delivery is retried.
 
 **Why:** since the Crew member's introduction began riding with its first assignment for the model only, the person reading the member's thread could not see what the member had been told (Jackson, review of the first-assignment change). Posting it with `message.dispatch` would have started a run on a member that should only be told something.
 

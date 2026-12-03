@@ -13,30 +13,25 @@ import type {
 } from "@t3tools/contracts/j5";
 import { useNavigate } from "@tanstack/react-router";
 import { BrainIcon, PlusIcon, RefreshCwIcon, Settings2Icon } from "lucide-react";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
-import {
-  Popover,
-  PopoverCreateHandle,
-  PopoverPopup,
-  PopoverTrigger,
-} from "../../components/ui/popover";
+import { Popover, PopoverPopup, PopoverTrigger } from "../../components/ui/popover";
 import { Toggle } from "../../components/ui/toggle";
+import { ToggleGroup } from "../../components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { toastManager } from "../../components/ui/toast";
-import { m } from "../../i18n/messages";
 import { useComposerDraftStore } from "../../composerDraftStore";
+import { m } from "../../i18n/messages";
 import { useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { useCanOperateThread, useConnectionAccess } from "../sharing/access";
 import { j5Environment } from "../state";
 import { MemoryVaultCreateDialog } from "./MemoryVaultCreateDialog";
-
-const vaultPopoverHandle = PopoverCreateHandle();
 
 function formatProvenance(entry: MemoryVaultEffectiveEntry, gt: ReturnType<typeof useGT>): string {
   if (entry.clampedBySandbox) return gt("Clamped to read-only by sandbox");
@@ -67,8 +62,19 @@ function formatModeLabel(mode: MemoryVaultBindingMode, gt: ReturnType<typeof use
     case "read":
       return gt("Read");
     case "read_write":
-      return gt("R/W");
+      return gt("Read & write");
   }
+}
+
+function isUnsupportedVaultError(error: string | null): boolean {
+  if (error === null) return false;
+  const lower = error.toLowerCase();
+  return (
+    lower.includes("needs a newer") ||
+    lower.includes("update") ||
+    lower.includes("unknown request tag") ||
+    lower.includes("not supported")
+  );
 }
 
 export function MemoryVaultHeaderControl(props: {
@@ -78,6 +84,7 @@ export function MemoryVaultHeaderControl(props: {
   readonly isServerThread: boolean;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const { environments } = useEnvironments();
   const access = useConnectionAccess(props.environmentId);
@@ -86,29 +93,28 @@ export function MemoryVaultHeaderControl(props: {
 
   const [open, setOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [busyVaultId, setBusyVaultId] = useState<string | null>(null);
   const [pendingGrant, setPendingGrant] = useState<{
     readonly vaultId: string;
     readonly vaultName: string;
-    readonly mode: "read" | "read_write";
+    readonly mode: MemoryVaultBindingMode;
     readonly preview: MemoryVaultGrantReachPreview;
   } | null>(null);
 
-  const threadQuery = useEnvironmentQuery(
-    props.isServerThread && (isOwner || canOperate)
+  const queryTarget =
+    isOwner || canOperate
       ? j5Environment.threadMemoryVaults({
           environmentId: props.environmentId,
-          input: { threadId: props.threadId },
+          input: {
+            threadId: props.threadId,
+            ...(!props.isServerThread && props.projectId !== null
+              ? { projectId: props.projectId }
+              : {}),
+          },
         })
-      : null,
-  );
-  const ownerListQuery = useEnvironmentQuery(
-    !props.isServerThread && isOwner
-      ? j5Environment.memoryVaultsList({
-          environmentId: props.environmentId,
-          input: {},
-        })
-      : null,
-  );
+      : null;
+
+  const threadQuery = useEnvironmentQuery(queryTarget);
 
   const setBinding = useAtomCommand(j5Environment.setMemoryVaultBinding, { reportFailure: false });
   const previewReach = useAtomCommand(j5Environment.previewMemoryVaultReach, {
@@ -129,88 +135,49 @@ export function MemoryVaultHeaderControl(props: {
       ? environments.find((entry) => entry.environmentId === props.environmentId)?.label
       : undefined;
 
-  // Draft threads show inherited Project/Server defaults plus any setup-thread binding before Turn 1 (AC33).
-  const draftEntries: ReadonlyArray<MemoryVaultEffectiveEntry> =
-    !props.isServerThread && ownerListQuery.data
-      ? ownerListQuery.data.vaults.map((vault) => {
-          const threadBinding = ownerListQuery.data!.bindings.find(
-            (b) =>
-              b.vaultId === vault.vaultId &&
-              b.scopeKind === "thread" &&
-              b.scopeId === props.threadId,
-          );
-          const projectBinding =
-            props.projectId !== null
-              ? ownerListQuery.data!.bindings.find(
-                  (b) =>
-                    b.vaultId === vault.vaultId &&
-                    b.scopeKind === "project" &&
-                    b.scopeId === props.projectId,
-                )
-              : undefined;
-          const serverBinding = ownerListQuery.data!.bindings.find(
-            (b) => b.vaultId === vault.vaultId && b.scopeKind === "server",
-          );
-          const effectiveAccess =
-            threadBinding?.accessMode ??
-            projectBinding?.accessMode ??
-            serverBinding?.accessMode ??
-            ("off" as const);
-          return {
-            vaultId: vault.vaultId,
-            slug: vault.slug,
-            name: vault.name,
-            description: vault.description,
-            preset: vault.preset,
-            effectiveAccess,
-            rawAccess: effectiveAccess,
-            clampedBySandbox: false,
-            explicitThreadMode: threadBinding?.accessMode ?? null,
-            provenance: threadBinding
-              ? { kind: "thread_override" as const }
-              : projectBinding
-                ? { kind: "inherited_from_project" as const, projectId: props.projectId! }
-                : serverBinding
-                  ? { kind: "inherited_from_server" as const }
-                  : { kind: "default_off" as const },
-            missingOnDisk: vault.missingOnDisk,
-            setupInProgress: vault.setupThreadId !== null,
-            setupThreadId: vault.setupThreadId,
-            lastDoctor: vault.lastDoctor,
-            lastDoctorAt: vault.lastDoctorAt,
-            gitStatus: vault.gitStatus,
-            rootPath: vault.rootPath,
-          };
-        })
-      : [];
-
-  const entries = props.isServerThread ? (threadQuery.data?.vaults ?? []) : draftEntries;
-  const followsParentSession = props.isServerThread
-    ? (threadQuery.data?.followsParentSession ?? false)
-    : false;
+  const entries = threadQuery.data?.vaults ?? [];
+  const followsParentSession = threadQuery.data?.followsParentSession ?? false;
   const activeEntries = entries.filter((entry) => entry.effectiveAccess !== "off");
-  const hasAttention = entries.some(
-    (entry) =>
-      (entry.effectiveAccess !== "off" &&
-        (entry.missingOnDisk || (entry.lastDoctor !== null && !entry.lastDoctor.ok))) ||
-      entry.setupInProgress,
-  );
-  const queryError = props.isServerThread ? threadQuery.error : ownerListQuery.error;
+  const queryError = threadQuery.error;
+  const unsupportedServer = isUnsupportedVaultError(queryError);
+  const degradedServer = queryError !== null;
 
-  const tooltipText =
-    activeEntries.length === 0
-      ? gt("Memory Vaults (none active)")
-      : gt("Memory Vaults: {summary}", {
-          summary: activeEntries
-            .map((entry) =>
-              entry.effectiveAccess === "read_write"
-                ? `${entry.name} (R/W)`
-                : `${entry.name} (Read)`,
-            )
-            .join(", "),
-        });
+  const hasAttention =
+    degradedServer ||
+    entries.some(
+      (entry) =>
+        (entry.effectiveAccess !== "off" &&
+          (entry.missingOnDisk || (entry.lastDoctor !== null && !entry.lastDoctor.ok))) ||
+        entry.setupInProgress,
+    );
+
+  const tooltipText = unsupportedServer
+    ? gt("Memory Vaults: unsupported on this server")
+    : degradedServer
+      ? gt("Memory Vaults: server unreachable")
+      : activeEntries.length === 0
+        ? gt("Memory Vaults (none active)")
+        : gt("Memory Vaults: {summary}", {
+            summary: activeEntries
+              .map((entry) =>
+                entry.effectiveAccess === "read_write"
+                  ? `${entry.name} (${gt("Read & write")})`
+                  : `${entry.name} (${gt("Read")})`,
+              )
+              .join(", "),
+          });
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (nextOpen) {
+      threadQuery.refresh();
+    } else {
+      setPendingGrant(null);
+    }
+  };
 
   const applyThreadMode = async (vaultId: string, mode: MemoryVaultBindingMode) => {
+    setBusyVaultId(vaultId);
     const result = await setBinding({
       environmentId: props.environmentId,
       input: {
@@ -220,6 +187,7 @@ export function MemoryVaultHeaderControl(props: {
         mode,
       },
     });
+    setBusyVaultId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const err = squashAtomCommandFailure(result);
       toastManager.add({
@@ -235,34 +203,54 @@ export function MemoryVaultHeaderControl(props: {
     entry: MemoryVaultEffectiveEntry,
     mode: MemoryVaultBindingMode,
   ) => {
-    if ((mode === "read" || mode === "read_write") && entry.effectiveAccess === "off") {
+    // Any transition that grants or escalates access (including removing an explicit Off override
+    // via Inherit) must disclose everyone reaching this thread and its live descendants (AC12).
+    const increasesAccess =
+      (mode === "read" && entry.effectiveAccess === "off") ||
+      (mode === "read_write" && entry.effectiveAccess !== "read_write") ||
+      (mode === "inherit" && entry.explicitThreadMode === "off");
+
+    if (increasesAccess) {
+      setBusyVaultId(entry.vaultId);
       const reach = await previewReach({
         environmentId: props.environmentId,
         input: { scopeKind: "thread", scopeId: props.threadId },
       });
-      if (reach._tag === "Success") {
-        const others = reach.value.affectedPeople.filter(
-          (person) => access?.kind !== "person" || person.personId !== access.personId,
-        );
-        if (others.length > 0) {
-          setPendingGrant({
-            vaultId: entry.vaultId,
-            vaultName: entry.name,
-            mode,
-            preview: { ...reach.value, affectedPeople: others },
+      setBusyVaultId(null);
+      if (reach._tag === "Failure") {
+        if (!isAtomCommandInterrupted(reach)) {
+          const err = squashAtomCommandFailure(reach);
+          toastManager.add({
+            type: "error",
+            title: gt("Could not check who reaches this thread"),
+            description: thrownErrorMessage(err, m) ?? gt("Grant canceled for safety."),
           });
-          return;
         }
+        return;
+      }
+      const others = reach.value.affectedPeople.filter(
+        (person) => access?.kind !== "person" || person.personId !== access.personId,
+      );
+      if (others.length > 0) {
+        setPendingGrant({
+          vaultId: entry.vaultId,
+          vaultName: entry.name,
+          mode,
+          preview: { ...reach.value, affectedPeople: others },
+        });
+        return;
       }
     }
     await applyThreadMode(entry.vaultId, mode);
   };
 
   const handleRunDoctor = async (vaultId: string) => {
+    setBusyVaultId(vaultId);
     const result = await validateVault({
       environmentId: props.environmentId,
       input: { vaultId },
     });
+    setBusyVaultId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const err = squashAtomCommandFailure(result);
       toastManager.add({
@@ -274,16 +262,37 @@ export function MemoryVaultHeaderControl(props: {
   };
 
   const handleSetupAction = async (vaultId: string, action: "finish" | "dismiss") => {
+    setBusyVaultId(vaultId);
     const result = await setSetupState({
       environmentId: props.environmentId,
       input: { vaultId, action },
     });
+    setBusyVaultId(null);
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       const err = squashAtomCommandFailure(result);
       toastManager.add({
         type: "error",
         title: gt("Could not update setup state"),
         description: thrownErrorMessage(err, m) ?? gt("An error occurred."),
+      });
+    }
+  };
+
+  const handleResumeSetup = (setupThreadId: ThreadId) => {
+    setOpen(false);
+    const threadRef = scopeThreadRef(props.environmentId, setupThreadId);
+    const store = useComposerDraftStore.getState();
+    const draft = store.getDraftSessionByRef(threadRef);
+    const draftId = store.getDraftIdByRef(threadRef);
+    if (draft && draft.promotedTo == null && draftId !== null) {
+      void navigate({
+        to: "/draft/$draftId",
+        params: { draftId },
+      });
+    } else {
+      void navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId: props.environmentId, threadId: setupThreadId },
       });
     }
   };
@@ -298,7 +307,7 @@ export function MemoryVaultHeaderControl(props: {
       size="sm"
     >
       <BrainIcon className="size-4" />
-      {activeEntries.length > 1 ? (
+      {!degradedServer && activeEntries.length > 1 ? (
         <span className="ml-0.5 text-3xs font-medium tabular-nums">{activeEntries.length}</span>
       ) : null}
       {hasAttention ? (
@@ -312,16 +321,16 @@ export function MemoryVaultHeaderControl(props: {
 
   return (
     <>
-      <Popover handle={vaultPopoverHandle} open={open} onOpenChange={setOpen}>
+      <Popover open={open} onOpenChange={handleOpenChange}>
         <Tooltip>
           <TooltipTrigger render={<span className="flex shrink-0" />}>
-            <PopoverTrigger handle={vaultPopoverHandle} render={brainToggle} />
+            <PopoverTrigger render={brainToggle} />
           </TooltipTrigger>
           <TooltipPopup side="bottom">{tooltipText}</TooltipPopup>
         </Tooltip>
 
         <PopoverPopup side="bottom" align="end">
-          <div className="flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 p-1">
+          <div className="flex w-88 max-w-[calc(100vw-2rem)] flex-col gap-3 p-1">
             <div className="flex items-center justify-between gap-2 border-b pb-2">
               <div className="min-w-0">
                 <div className="text-sm font-medium">
@@ -337,6 +346,7 @@ export function MemoryVaultHeaderControl(props: {
                     type="button"
                     size="xs"
                     variant="outline"
+                    disabled={unsupportedServer}
                     onClick={() => {
                       setOpen(false);
                       setCreateOpen(true);
@@ -361,13 +371,32 @@ export function MemoryVaultHeaderControl(props: {
               ) : null}
             </div>
 
-            {queryError ? <p className="text-xs text-destructive">{queryError}</p> : null}
+            {unsupportedServer ? (
+              <p className="text-xs text-muted-foreground">
+                <T>
+                  This server runs an older version of J5 Code that does not support Memory Vaults.
+                  Update the server to manage vaults here.
+                </T>
+              </p>
+            ) : degradedServer ? (
+              <div className="flex flex-col gap-1.5 rounded-md border border-warning/40 bg-warning/10 p-2 text-xs">
+                <div className="font-medium">
+                  <T>Vault status unavailable</T>
+                </div>
+                <p className="text-muted-foreground">{queryError}</p>
+                {entries.length > 0 ? (
+                  <p className="text-2xs text-muted-foreground">
+                    <T>Showing last known state; reconnect to verify live access.</T>
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
 
-            {!props.isServerThread ? (
+            {!unsupportedServer && !props.isServerThread ? (
               <p className="text-xs text-muted-foreground">
                 <T>Showing inherited defaults. Thread overrides unlock after the first message.</T>
               </p>
-            ) : followsParentSession ? (
+            ) : !unsupportedServer && followsParentSession ? (
               <p className="text-xs text-muted-foreground">
                 <T>Follows parent session's vault access.</T>
               </p>
@@ -404,6 +433,7 @@ export function MemoryVaultHeaderControl(props: {
                   <Button
                     type="button"
                     size="xs"
+                    disabled={busyVaultId !== null}
                     onClick={() => void applyThreadMode(pendingGrant.vaultId, pendingGrant.mode)}
                   >
                     <T>Enable</T>
@@ -412,7 +442,7 @@ export function MemoryVaultHeaderControl(props: {
               </div>
             ) : null}
 
-            {entries.length === 0 && !queryError ? (
+            {!unsupportedServer && entries.length === 0 && !degradedServer ? (
               <div className="flex flex-col gap-2 py-2 text-xs text-muted-foreground">
                 <p>
                   {isOwner ? (
@@ -436,16 +466,17 @@ export function MemoryVaultHeaderControl(props: {
                   </Button>
                 ) : null}
               </div>
-            ) : (
+            ) : !unsupportedServer ? (
               <div className="flex max-h-96 flex-col gap-2.5 overflow-y-auto">
                 {entries.map((entry) => {
                   const selectedMode: MemoryVaultBindingMode =
                     entry.explicitThreadMode ?? "inherit";
                   const doctorOk = entry.lastDoctor?.ok;
+                  const isBusy = busyVaultId === entry.vaultId;
                   return (
                     <div
                       key={entry.vaultId}
-                      className="flex flex-col gap-1.5 rounded-md border p-2.5"
+                      className="flex flex-col gap-2 rounded-md border p-2.5"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -470,7 +501,7 @@ export function MemoryVaultHeaderControl(props: {
                           size="sm"
                         >
                           {entry.effectiveAccess === "read_write"
-                            ? gt("R/W")
+                            ? gt("Read & write")
                             : entry.effectiveAccess === "read"
                               ? gt("Read")
                               : gt("Off")}
@@ -478,19 +509,29 @@ export function MemoryVaultHeaderControl(props: {
                       </div>
 
                       {isOwner && props.isServerThread && !followsParentSession ? (
-                        <div className="flex flex-wrap gap-1">
+                        <ToggleGroup
+                          variant="segmented"
+                          size="xs"
+                          disabled={isBusy}
+                          value={[selectedMode]}
+                          onValueChange={(values) => {
+                            const next = values[0];
+                            if (
+                              next === "inherit" ||
+                              next === "off" ||
+                              next === "read" ||
+                              next === "read_write"
+                            ) {
+                              if (next !== selectedMode) void requestThreadMode(entry, next);
+                            }
+                          }}
+                        >
                           {(["inherit", "off", "read", "read_write"] as const).map((mode) => (
-                            <Button
-                              key={mode}
-                              type="button"
-                              size="xs"
-                              variant={selectedMode === mode ? "default" : "outline"}
-                              onClick={() => void requestThreadMode(entry, mode)}
-                            >
+                            <Toggle key={mode} value={mode}>
                               {formatModeLabel(mode, gt)}
-                            </Button>
+                            </Toggle>
                           ))}
-                        </div>
+                        </ToggleGroup>
                       ) : null}
 
                       <div className="flex flex-wrap items-center gap-2 text-2xs text-muted-foreground">
@@ -498,26 +539,35 @@ export function MemoryVaultHeaderControl(props: {
                           <span className="text-destructive">
                             <T>Missing on disk</T>
                           </span>
-                        ) : null}
-                        {entry.gitStatus.available && entry.gitStatus.uncommittedCount !== null ? (
+                        ) : entry.gitStatus.available &&
+                          entry.gitStatus.uncommittedCount !== null ? (
                           <span>
                             <T>
                               Git: <Var>{entry.gitStatus.uncommittedCount}</Var> uncommitted
                             </T>
                           </span>
-                        ) : null}
+                        ) : (
+                          <span>
+                            <T>Git: unavailable</T>
+                          </span>
+                        )}
                         {entry.lastDoctorAt ? (
                           <span>
                             {doctorOk ? (
                               <T>
-                                Last checked{" "}
-                                <Var>{entry.lastDoctorAt.slice(0, 16).replace("T", " ")}</Var> (OK)
+                                Checked{" "}
+                                <Var>
+                                  {formatRelativeTimeLabel(entry.lastDoctorAt, undefined, messages)}
+                                </Var>{" "}
+                                (OK)
                               </T>
                             ) : (
                               <T>
-                                Last checked{" "}
-                                <Var>{entry.lastDoctorAt.slice(0, 16).replace("T", " ")}</Var> (
-                                <Var>{entry.lastDoctor?.errors.length ?? 0}</Var> errors)
+                                Checked{" "}
+                                <Var>
+                                  {formatRelativeTimeLabel(entry.lastDoctorAt, undefined, messages)}
+                                </Var>{" "}
+                                (<Var>{entry.lastDoctor?.errors.length ?? 0}</Var> errors)
                               </T>
                             )}
                           </span>
@@ -527,6 +577,7 @@ export function MemoryVaultHeaderControl(props: {
                             type="button"
                             size="xs"
                             variant="ghost"
+                            disabled={isBusy}
                             onClick={() => void handleRunDoctor(entry.vaultId)}
                           >
                             <RefreshCwIcon className="size-3" />
@@ -545,30 +596,8 @@ export function MemoryVaultHeaderControl(props: {
                               type="button"
                               size="xs"
                               variant="outline"
-                              onClick={() => {
-                                setOpen(false);
-                                const threadRef = scopeThreadRef(
-                                  props.environmentId,
-                                  entry.setupThreadId!,
-                                );
-                                const store = useComposerDraftStore.getState();
-                                const draft = store.getDraftSessionByRef(threadRef);
-                                const draftId = store.getDraftIdByRef(threadRef);
-                                if (draft && draft.promotedTo == null && draftId !== null) {
-                                  void navigate({
-                                    to: "/draft/$draftId",
-                                    params: { draftId },
-                                  });
-                                } else {
-                                  void navigate({
-                                    to: "/$environmentId/$threadId",
-                                    params: {
-                                      environmentId: props.environmentId,
-                                      threadId: entry.setupThreadId!,
-                                    },
-                                  });
-                                }
-                              }}
+                              disabled={isBusy}
+                              onClick={() => handleResumeSetup(entry.setupThreadId!)}
                             >
                               <T>Resume</T>
                             </Button>
@@ -577,6 +606,7 @@ export function MemoryVaultHeaderControl(props: {
                             type="button"
                             size="xs"
                             variant="ghost"
+                            disabled={isBusy}
                             onClick={() => void handleSetupAction(entry.vaultId, "finish")}
                           >
                             <T>Finish</T>
@@ -585,6 +615,7 @@ export function MemoryVaultHeaderControl(props: {
                             type="button"
                             size="xs"
                             variant="ghost"
+                            disabled={isBusy}
                             onClick={() => void handleSetupAction(entry.vaultId, "dismiss")}
                           >
                             <T>Dismiss</T>
@@ -595,7 +626,7 @@ export function MemoryVaultHeaderControl(props: {
                   );
                 })}
               </div>
-            )}
+            ) : null}
           </div>
         </PopoverPopup>
       </Popover>

@@ -131,6 +131,7 @@ export function presentJ5TimelineNotice(
   | {
       readonly kind: "context";
       readonly contextKind: CrewContextNotice["kind"];
+      readonly label: string;
       readonly text: string;
     }
   | { readonly kind: "crew"; readonly notice: CrewNoticePresentation }
@@ -143,7 +144,14 @@ export function presentJ5TimelineNotice(
   | null {
   if (message.role !== "user" || message.createdBy !== "system") return null;
   const context = presentCrewContext(message, resolve);
-  if (context !== null) return { kind: "context", contextKind: context.kind, text: context.text };
+  if (context !== null) {
+    return {
+      kind: "context",
+      contextKind: context.kind,
+      label: context.title,
+      text: context.text,
+    };
+  }
   const crew = presentCrewNotice(message);
   if (crew !== null) return { kind: "crew", notice: crew };
   const notice = presentJ5UserMessage(message, { resolve });

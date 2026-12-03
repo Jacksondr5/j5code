@@ -16,7 +16,7 @@ import * as Effect from "effect/Effect";
 import { failAsJ5ActionError } from "../rpcActionError.ts";
 import { isOwner } from "../sharing/connectionWriter.ts";
 import { PersonAccess, type SessionIdentity } from "../sharing/PersonAccess.ts";
-import { MemoryVaultService } from "./MemoryVaultService.ts";
+import { MemoryVaultService, MemoryVaultServiceError } from "./MemoryVaultService.ts";
 
 const METHODS = J5_MEMORY_VAULT_WS_METHODS;
 
@@ -52,25 +52,52 @@ export const makeMemoryVaultRpcHandlers = Effect.fn("makeMemoryVaultRpcHandlers"
   const people = yield* PersonAccess;
 
   const actorPersonId = Effect.gen(function* () {
-    const reach = yield* people
-      .sessionReach(session)
-      .pipe(Effect.orElseSucceed(() => ({ kind: "service" as const })));
-    if (reach.kind === "person") return reach.person.personId;
-    return yield* people.firstOwner.pipe(
-      Effect.map((owner) => owner.personId),
-      Effect.orElseSucceed(() => "human:local" as const),
+    const reach = yield* people.sessionReach(session).pipe(
+      Effect.mapError(
+        (cause) =>
+          new MemoryVaultServiceError({
+            code: "storage",
+            message: "Could not verify the signed-in person for this Memory Vault action.",
+            cause,
+          }),
+      ),
     );
+    if (reach.kind === "person") return reach.person.personId;
+    if (reach.kind === "service") {
+      return yield* people.firstOwner.pipe(
+        Effect.map((owner) => owner.personId),
+        Effect.mapError(
+          (cause) =>
+            new MemoryVaultServiceError({
+              code: "storage",
+              message: "No server Owner record is available for this Memory Vault action.",
+              cause,
+            }),
+        ),
+      );
+    }
+    return yield* new MemoryVaultServiceError({
+      code: "invalid_request",
+      message: "An authenticated Owner identity is required for this Memory Vault action.",
+    });
   });
 
   const readThreadVaults = Effect.fn("j5.vaults.rpc.readThreadVaults")(function* (
     input: MemoryVaultReadThreadRequest,
   ) {
     const owner = yield* isOwner(session);
+    const viewerPersonId = owner
+      ? null
+      : yield* people.sessionReach(session).pipe(
+          Effect.map((reach) => (reach.kind === "person" ? reach.person.personId : null)),
+          Effect.orElseSucceed(() => null),
+        );
     return yield* vaults
       .readForThread({
         threadId: input.threadId,
-        readOnlySandbox: false,
+        draftProjectId: input.projectId,
         includeOffAndOwnerFields: owner,
+        viewerPersonId,
       })
       .pipe(Effect.catch(mapVaultError));
   });

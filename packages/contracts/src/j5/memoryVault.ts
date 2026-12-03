@@ -14,6 +14,8 @@ export const MEMORY_VAULT_MAX_NOTE_BYTES = 2 * 1024 * 1024;
 /** Canonical vault slug format: lowercase words joined by hyphens. */
 const MEMORY_VAULT_SLUG_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
+const MAX_SLUG_BASE_LENGTH = 56;
+
 export function suggestMemoryVaultSlug(text: string): string | null {
   const slug = text
     .normalize("NFKD")
@@ -22,7 +24,8 @@ export function suggestMemoryVaultSlug(text: string): string | null {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   if (!slug) return null;
-  return /^[a-z]/.test(slug) ? slug : `vault-${slug}`;
+  const prefixed = /^[a-z]/.test(slug) ? slug : `vault-${slug}`;
+  return prefixed.slice(0, MAX_SLUG_BASE_LENGTH).replace(/-+$/g, "") || "vault";
 }
 
 export const MemoryVaultId = TrimmedNonEmptyString.check(Schema.isMaxLength(128));
@@ -68,10 +71,13 @@ export const MemoryVaultProvenance = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("thread_override") }),
   Schema.Struct({
     kind: Schema.Literal("inherited_from_parent"),
-    parentThreadId: ThreadId,
+    parentThreadId: Schema.optionalKey(ThreadId),
     parentTitle: Schema.NullOr(Schema.String),
   }),
-  Schema.Struct({ kind: Schema.Literal("inherited_from_project"), projectId: ProjectId }),
+  Schema.Struct({
+    kind: Schema.Literal("inherited_from_project"),
+    projectId: Schema.optionalKey(ProjectId),
+  }),
   Schema.Struct({ kind: Schema.Literal("inherited_from_server") }),
   Schema.Struct({ kind: Schema.Literal("default_off") }),
   Schema.Struct({ kind: Schema.Literal("walk_truncated") }),
@@ -191,6 +197,8 @@ export type MemoryVaultListResponse = typeof MemoryVaultListResponse.Type;
 
 export const MemoryVaultReadThreadRequest = Schema.Struct({
   threadId: ThreadId,
+  /** Supplied for local drafts not yet persisted to the server so inherited defaults resolve server-side. */
+  projectId: Schema.optionalKey(ProjectId),
 });
 export type MemoryVaultReadThreadRequest = typeof MemoryVaultReadThreadRequest.Type;
 
@@ -248,8 +256,8 @@ export const MemoryVaultSetBindingRequest = Schema.Struct({
 export type MemoryVaultSetBindingRequest = typeof MemoryVaultSetBindingRequest.Type;
 
 export const MemoryVaultPreviewReachRequest = Schema.Struct({
-  scopeKind: Schema.Literals(["project", "thread"]),
-  scopeId: TrimmedNonEmptyString.check(Schema.isMaxLength(256)),
+  scopeKind: MemoryVaultScopeKind,
+  scopeId: Schema.String.check(Schema.isMaxLength(256)),
 });
 export type MemoryVaultPreviewReachRequest = typeof MemoryVaultPreviewReachRequest.Type;
 

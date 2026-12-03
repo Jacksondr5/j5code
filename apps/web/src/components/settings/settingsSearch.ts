@@ -1081,7 +1081,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/memory-vaults",
     searchTerms: [
       msg(
-        "memory vault para fh-memory obsidian markdown durable agent knowledge context import attach detach doctor",
+        "memory vault para obsidian markdown durable agent knowledge context import attach detach doctor",
       ),
     ],
   },

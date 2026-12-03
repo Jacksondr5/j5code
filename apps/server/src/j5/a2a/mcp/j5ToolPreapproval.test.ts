@@ -128,4 +128,9 @@ it("pre-approves j5_vault_write on Codex only under never with a non-readOnly sa
     j5CodexPreapprovedTools({ runtimeMode: "auto-accept-edits" }),
     "j5_vault_write",
   );
+  // Safe read-only vault lookups are pre-approved on interactive Codex threads too (no write).
+  for (const name of J5_VAULT_READ_TOOLS) {
+    assert.include(j5CodexPreapprovedTools({ runtimeMode: "approval-required" }), name);
+    assert.include(j5CodexPreapprovedTools({ runtimeMode: "auto-accept-edits" }), name);
+  }
 });

@@ -19,28 +19,24 @@ import { McpSchema, Tool, Toolkit } from "effect/ai";
 import * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
 import * as McpToolAccess from "../../mcp/McpToolAccess.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
-import { makeAgentPersonaLibrary } from "../agents/agentPersonaLibrary.ts";
-import { resolveAgentPersonaRuntime } from "../agents/agentPersonaRuntime.ts";
-import { MemoryVaultService, type MemoryVaultCallerPolicy } from "./MemoryVaultService.ts";
+import { MemoryVaultService } from "./MemoryVaultService.ts";
 
 const dependencies = [
   McpInvocationContext.McpInvocationContext,
   ThreadManagementService,
   MemoryVaultService,
 ];
-
-const failure = Schema.Union([MemoryVaultMcpFailure, OrchestratorMcpFailure]);
+const toolFailure = Schema.Union([MemoryVaultMcpFailure, OrchestratorMcpFailure]);
 
 const VaultListTool = Tool.make("j5_vault_list", {
   description:
-    "List active Memory Vaults for this thread (omit vaultId), or list files inside one active vault (pass vaultId with optional prefix/glob).",
+    "List Memory Vaults active on this thread, or list files inside one active vault when `vaultId` is given. Returns `rootPath` only on local full-access read-write sessions.",
   parameters: MemoryVaultMcpListInput,
   success: MemoryVaultMcpListResult,
-  failure,
-  failureMode: "return",
+  failure: toolFailure,
   dependencies,
 })
-  .annotate(Tool.Title, "List Memory Vaults or files")
+  .annotate(Tool.Title, "List Memory Vaults or vault files")
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -49,14 +45,13 @@ const VaultListTool = Tool.make("j5_vault_list", {
 
 const VaultSearchTool = Tool.make("j5_vault_search", {
   description:
-    "Search Markdown notes across one or all active Memory Vaults with frontmatter-aware ranking, returning vaultId, relativePath, digest, lastVerified separately from modifiedAt, and snippets.",
+    "Search durable notes across all active Memory Vaults on this thread (or one `vaultId`) using preset-aware ranking (`para` intent modes or `generic` Markdown). Returns `vaultId`, `relativePath`, `digest`, `lastVerified`, `modifiedAt`, and bounded snippets.",
   parameters: MemoryVaultMcpSearchInput,
   success: MemoryVaultMcpSearchResult,
-  failure,
-  failureMode: "return",
+  failure: toolFailure,
   dependencies,
 })
-  .annotate(Tool.Title, "Search Memory Vaults")
+  .annotate(Tool.Title, "Search active Memory Vaults")
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
@@ -65,11 +60,10 @@ const VaultSearchTool = Tool.make("j5_vault_search", {
 
 const VaultReadTool = Tool.make("j5_vault_read", {
   description:
-    "Read a UTF-8 note inside an active Memory Vault by relative path, returning bounded text, truncation metadata, and its SHA-256 digest for compare-and-swap writes.",
+    "Read a UTF-8 Markdown or text note from an active Memory Vault with optional line bounds and return its SHA-256 `digest` for safe compare-and-swap updates.",
   parameters: MemoryVaultMcpReadInput,
   success: MemoryVaultMcpReadResult,
-  failure,
-  failureMode: "return",
+  failure: toolFailure,
   dependencies,
 })
   .annotate(Tool.Title, "Read a Memory Vault note")
@@ -81,26 +75,25 @@ const VaultReadTool = Tool.make("j5_vault_read", {
 
 const VaultWriteTool = Tool.make("j5_vault_write", {
   description:
-    "Write, move, or delete a note in an active read_write Memory Vault using compare-and-swap expectedDigest (null for create-only). Refuses immutable notes, occupied move destinations, directories, and restricted paths.",
+    "Create, update, move, or delete a UTF-8 text note in an active read-write Memory Vault. Pass `expectedDigest: null` to create a new file, or the exact `digest` from `j5_vault_read` to update, move, or delete. Refuses immutable notes and occupied move destinations.",
   parameters: MemoryVaultMcpWriteInput,
   success: MemoryVaultMcpWriteResult,
-  failure,
-  failureMode: "return",
+  failure: toolFailure,
   dependencies,
 })
-  .annotate(Tool.Title, "Mutate a Memory Vault note")
+  .annotate(Tool.Title, "Write, move, or delete a Memory Vault note")
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
+  .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 const VaultValidateTool = Tool.make("j5_vault_validate", {
   description:
-    "Run on-demand structural, frontmatter, link, and Git hygiene validation on an active Memory Vault according to its preset.",
+    "Run on-demand structural, frontmatter, link, and Git hygiene validation (`vault-doctor`) on an active Memory Vault matching its preset (`para` or `generic`), and update its stored last-checked status.",
   parameters: MemoryVaultMcpValidateInput,
   success: MemoryVaultMcpValidateResult,
-  failure,
-  failureMode: "return",
+  failure: toolFailure,
   dependencies,
 })
   .annotate(Tool.Title, "Validate a Memory Vault")
@@ -118,93 +111,45 @@ export const J5MemoryVaultToolkit = Toolkit.make(
   VaultValidateTool,
 );
 
-const callerScope = McpInvocationContext.McpInvocationContext.pipe(
+const callerThreadId = McpInvocationContext.McpInvocationContext.pipe(
   Effect.flatMap((scope) => McpInvocationContext.requireThreadScope(scope, "A Memory Vault tool")),
+  Effect.map((scope) => scope.thread.threadId),
 );
-
-/**
- * Resolve the calling thread's effective platform sandbox policy (Memory Vaults AC10 & AC17).
- * Clamps on explicit `RuntimePolicyV2` `readOnly` sandbox or plan mode — never on Codex's
- * `approval-required` adapter fallback so ordinary Supervised threads keep `read_write`.
- */
-const resolveCallerPolicy = Effect.fn("j5.vaults.mcp.resolveCallerPolicy")(function* () {
-  const scope = yield* callerScope;
-  const threadManagement = yield* ThreadManagementService;
-  const projection = yield* threadManagement.getThreadProjection(scope.thread.threadId).pipe(
-    Effect.mapError(
-      (error) =>
-        new MemoryVaultMcpFailure({
-          code: "operation_failed",
-          message: `Could not load calling thread '${scope.thread.threadId}': ${error.message}`,
-        }),
-    ),
-  );
-  const thread = projection.thread;
-  let sandboxType: string | undefined;
-  if (thread.agentPersonaAssignment !== undefined) {
-    const libraryResult = yield* Effect.result(makeAgentPersonaLibrary);
-    if (libraryResult._tag === "Success") {
-      const runtimeResult = yield* Effect.result(
-        resolveAgentPersonaRuntime(thread, libraryResult.success),
-      );
-      if (runtimeResult._tag === "Success") {
-        const policy = runtimeResult.success as {
-          readonly sandboxPolicy?: { readonly type?: string };
-        };
-        sandboxType = policy.sandboxPolicy?.type;
-      } else {
-        // Fail closed to read-only if the persona's snapshot cannot be resolved.
-        sandboxType = "readOnly";
-      }
-    } else {
-      sandboxType = "readOnly";
-    }
-  }
-  const readOnlySandbox = sandboxType === "readOnly" || thread.interactionMode === "plan";
-  const allowLocalRootPath =
-    !readOnlySandbox && sandboxType === undefined && thread.runtimeMode === "full-access";
-
-  return {
-    threadId: scope.thread.threadId,
-    readOnlySandbox,
-    allowLocalRootPath,
-  } satisfies MemoryVaultCallerPolicy;
-});
 
 const handlers = {
   j5_vault_list: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
-      const caller = yield* resolveCallerPolicy();
+      const threadId = yield* callerThreadId;
       const vaults = yield* MemoryVaultService;
-      return yield* vaults.mcpList(caller, input);
+      return yield* vaults.mcpList(threadId, input);
     }),
   ),
   j5_vault_search: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
-      const caller = yield* resolveCallerPolicy();
+      const threadId = yield* callerThreadId;
       const vaults = yield* MemoryVaultService;
-      return yield* vaults.mcpSearch(caller, input);
+      return yield* vaults.mcpSearch(threadId, input);
     }),
   ),
   j5_vault_read: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
-      const caller = yield* resolveCallerPolicy();
+      const threadId = yield* callerThreadId;
       const vaults = yield* MemoryVaultService;
-      return yield* vaults.mcpRead(caller, input);
+      return yield* vaults.mcpRead(threadId, input);
     }),
   ),
   j5_vault_write: McpToolAccess.actsAsCaller((input) =>
     Effect.gen(function* () {
-      const caller = yield* resolveCallerPolicy();
+      const threadId = yield* callerThreadId;
       const vaults = yield* MemoryVaultService;
-      return yield* vaults.mcpWrite(caller, input);
+      return yield* vaults.mcpWrite(threadId, input);
     }),
   ),
-  j5_vault_validate: McpToolAccess.readsAsCaller(({ vaultId }) =>
+  j5_vault_validate: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
-      const caller = yield* resolveCallerPolicy();
+      const threadId = yield* callerThreadId;
       const vaults = yield* MemoryVaultService;
-      return yield* vaults.mcpValidate(caller, vaultId);
+      return yield* vaults.mcpValidate(threadId, input);
     }),
   ),
 } satisfies McpToolAccess.Handlers<typeof J5MemoryVaultToolkit.tools>;

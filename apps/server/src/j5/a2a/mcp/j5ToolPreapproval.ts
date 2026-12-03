@@ -106,14 +106,15 @@ export const j5PreapprovedTools = (
   j5ApprovalPolicyIsNever(runtimePolicy) ? J5_PREAPPROVED_TOOLS : J5_COORDINATION_TOOLS;
 
 /**
- * Codex-specific pre-approval list: adds `j5_vault_write` only when the approval policy is `never`
- * AND the sandbox is not `readOnly` (covers full-access and saved `workspaceWrite` personas while
- * keeping interactive Codex prompting and blocking `readOnly` personas).
+ * Codex pre-approval: read-only vault tools stay approved on every policy, while `j5_vault_write`
+ * is approved only under `approvalPolicy: "never"` with a non-`readOnly` sandbox.
  */
 export const j5CodexPreapprovedTools = (
   runtimePolicy: J5RuntimePolicy | undefined,
 ): ReadonlyArray<string> => {
-  if (!j5ApprovalPolicyIsNever(runtimePolicy)) return J5_COORDINATION_TOOLS;
+  if (!j5ApprovalPolicyIsNever(runtimePolicy)) {
+    return [...J5_COORDINATION_TOOLS, ...J5_VAULT_READ_TOOLS];
+  }
   return j5SandboxPolicyIsReadOnly(runtimePolicy)
     ? J5_PREAPPROVED_TOOLS
     : [...J5_PREAPPROVED_TOOLS, ...J5_VAULT_WRITE_TOOLS];

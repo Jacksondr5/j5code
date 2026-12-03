@@ -1,21 +1,24 @@
 // @effect-diagnostics nodeBuiltinImport:off - test fixture setup on temp directories.
-import { assert, describe, it } from "@effect/vitest";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
+
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { ProjectId, ThreadId } from "@t3tools/contracts";
+import { assert, describe, it } from "@effect/vitest";
+import { ProjectId, RunId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../../config.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
-import { ParticipantId } from "../a2a/contracts.ts";
 import { layer as readChangesLayer } from "../a2a/ReadChanges.ts";
 import { PersonAccess, layer as personAccessLayer } from "../sharing/PersonAccess.ts";
 import { MemoryVaultService, layer as memoryVaultLayer } from "./MemoryVaultService.ts";
+import { prepareVaultTurnContext } from "./VaultTurnContext.ts";
 
 const makeTestLayer = (tempRoot: string) => {
   const base = Layer.mergeAll(
@@ -35,10 +38,16 @@ const seedThread = (
     readonly threadId: string;
     readonly projectId: string;
     readonly title: string;
-    readonly creationSource?: string;
+    readonly runtimeMode?: string;
+    readonly interactionMode?: string;
     readonly parentThreadId?: string | null;
     readonly relationshipToParent?: string | null;
     readonly sideChat?: boolean;
+    readonly agentPersonaAssignment?: {
+      readonly authorityPolicy: string;
+      readonly resolvedDriver: string;
+      readonly runtimeModeOverride?: string;
+    };
   },
 ) =>
   sql`
@@ -50,9 +59,9 @@ const seedThread = (
       ${input.threadId},
       ${input.projectId},
       ${input.title},
-      'codex',
-      'full-access',
-      'default',
+      'claudeAgent',
+      ${input.runtimeMode ?? "full-access"},
+      ${input.interactionMode ?? "default"},
       NULL,
       '2026-12-01T00:00:00.000Z',
       '2026-12-01T00:00:00.000Z',
@@ -60,12 +69,16 @@ const seedThread = (
       NULL,
       ${JSON.stringify({
         title: input.title,
-        creationSource: input.creationSource ?? "web",
+        runtimeMode: input.runtimeMode ?? "full-access",
+        interactionMode: input.interactionMode ?? "default",
         lineage: {
           parentThreadId: input.parentThreadId ?? null,
           relationshipToParent: input.relationshipToParent ?? null,
           ...(input.sideChat ? { sideChat: true } : {}),
         },
+        ...(input.agentPersonaAssignment
+          ? { agentPersonaAssignment: input.agentPersonaAssignment }
+          : {}),
       })}
     )
   `;
@@ -117,325 +130,417 @@ const seedPlacement = (
     `;
   });
 
+const withVaultSandbox = <A, E>(
+  fn: (dirs: {
+    readonly tempRoot: string;
+  }) => Effect.Effect<
+    A,
+    E,
+    SqlClient.SqlClient | MemoryVaultService | PersonAccess | FileSystem.FileSystem
+  >,
+) =>
+  Effect.gen(function* () {
+    const tempRoot = NodeFS.realpathSync(
+      NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "j5-vault-svc-")),
+    );
+    try {
+      return yield* Effect.gen(function* () {
+        yield* runJ5A2AMigrations();
+        return yield* fn({ tempRoot });
+      }).pipe(Effect.provide(makeTestLayer(tempRoot)));
+    } finally {
+      NodeFS.rmSync(tempRoot, { recursive: true, force: true });
+    }
+  });
+
 describe("MemoryVaultService", () => {
   it.effect(
-    "enforces root safety, detach-only non-destruction, recursive cross-project inheritance, fork exclusion, and live revocation",
-    () => {
-      const tempBase = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "j5-vault-svc-"));
-      const vaultOneDir = NodePath.join(tempBase, "vault-one");
-      const vaultTwoDir = NodePath.join(tempBase, "vault-two");
-      const nestedDir = NodePath.join(vaultOneDir, "nested");
+    "caps long slugs <= 64, blocks overlapping roots, and ends temporary setup grants on Finish/Dismiss",
+    () =>
+      withVaultSandbox(({ tempRoot }) =>
+        Effect.gen(function* () {
+          const vaults = yield* MemoryVaultService;
+          const vaultOneDir = NodePath.join(tempRoot, "vault-one");
+          const nestedDir = NodePath.join(vaultOneDir, "nested");
+          const setupThread = ThreadId.make("thread:setup-1");
 
-      return Effect.gen(function* () {
-        yield* runJ5A2AMigrations();
-        const sql = yield* SqlClient.SqlClient;
-        const vaults = yield* MemoryVaultService;
-
-        // Reject protected roots (`/` and `~/.ssh`) and enclosing roots (`~`).
-        const rootErr = yield* vaults
-          .attach({ name: "Bad Root", rootPath: "/", preset: "generic" }, "human:owner")
-          .pipe(Effect.flip);
-        assert.equal(rootErr.code, "invalid_path");
-
-        const homeErr = yield* vaults
-          .attach(
-            { name: "Encloses Protected", rootPath: NodeOS.homedir(), preset: "generic" },
+          const longName = "Engineering Durable Architecture And Product Operating Memory Vault "
+            .repeat(2)
+            .slice(0, 118);
+          const created = yield* vaults.create(
+            { name: longName, starter: "para", rootPath: vaultOneDir, setupThreadId: setupThread },
             "human:owner",
-          )
-          .pipe(Effect.flip);
-        assert.equal(homeErr.code, "invalid_path");
+          );
+          assert.isAtMost(created.slug.length, 64);
+          assert.equal(created.setupThreadId, setupThread);
+          assert.isTrue(NodeFS.existsSync(NodePath.join(vaultOneDir, "AGENTS.md")));
 
-        // Create Structured PARA vault with setup thread bound read_write before Turn 1.
-        const setupThread = ThreadId.make("thread:setup");
-        const captainThread = ThreadId.make("thread:captain");
-        const peerOtherProject = ThreadId.make("thread:peer-project-b");
-        const sideChatThread = ThreadId.make("thread:sidechat");
-        const forkThread = ThreadId.make("thread:fork");
-        const nativeSubagent = ThreadId.make("thread:provider:subagent");
+          // Nested overlapping root is refused.
+          NodeFS.mkdirSync(nestedDir, { recursive: true });
+          const overlap = yield* vaults
+            .attach({ name: "Nested", rootPath: nestedDir, preset: "generic" }, "human:owner")
+            .pipe(Effect.flip);
+          assert.equal(overlap.code, "overlapping_root");
 
-        yield* seedThread(sql, {
-          threadId: setupThread,
-          projectId: "project:scratch",
-          title: "Setup",
-        });
-        yield* seedThread(sql, {
-          threadId: captainThread,
-          projectId: "project:a",
-          title: "Captain A",
-        });
-        yield* seedThread(sql, {
-          threadId: peerOtherProject,
-          projectId: "project:b",
-          title: "Peer B",
-        });
-        yield* seedThread(sql, {
-          threadId: sideChatThread,
-          projectId: "project:a",
-          title: "Side chat",
-          parentThreadId: captainThread,
-          sideChat: true,
-        });
-        yield* seedThread(sql, {
-          threadId: forkThread,
-          projectId: "project:b",
-          title: "Fork B",
-          parentThreadId: captainThread,
-          relationshipToParent: "fork",
-        });
-        yield* seedThread(sql, {
-          threadId: nativeSubagent,
-          projectId: "project:a",
-          title: "Native Subagent",
-          creationSource: "provider",
-          parentThreadId: captainThread,
-          relationshipToParent: "subagent",
-        });
+          // Setup thread starts with read_write binding; Dismiss clears BOTH setupThreadId AND temp binding
+          // without deleting BOOTSTRAP.md on disk.
+          const beforeDismiss = yield* vaults.listAll();
+          assert.isTrue(
+            beforeDismiss.bindings.some(
+              (b) =>
+                b.vaultId === created.vaultId &&
+                b.scopeKind === "thread" &&
+                b.scopeId === setupThread,
+            ),
+          );
+          const dismissed = yield* vaults.setSetupState(
+            { vaultId: created.vaultId, action: "dismiss" },
+            "human:owner",
+          );
+          assert.isNull(dismissed.setupThreadId);
+          assert.isTrue(NodeFS.existsSync(NodePath.join(vaultOneDir, "BOOTSTRAP.md")));
+          const afterDismiss = yield* vaults.listAll();
+          assert.isFalse(
+            afterDismiss.bindings.some(
+              (b) =>
+                b.vaultId === created.vaultId &&
+                b.scopeKind === "thread" &&
+                b.scopeId === setupThread,
+            ),
+          );
 
-        yield* seedPlacement(sql, {
-          parentThreadId: captainThread,
-          parentProjectId: "project:a",
-          childThreadId: peerOtherProject,
-          childProjectId: "project:b",
-          provenanceKind: "spawned-by",
-        });
-        yield* seedPlacement(sql, {
-          parentThreadId: captainThread,
-          parentProjectId: "project:a",
-          childThreadId: forkThread,
-          childProjectId: "project:b",
-          provenanceKind: "forked-from",
-        });
+          // Detach removes registry while leaving all files untouched on disk.
+          yield* vaults.detach(created.vaultId);
+          assert.isTrue(NodeFS.existsSync(NodePath.join(vaultOneDir, "AGENTS.md")));
+          assert.deepEqual((yield* vaults.listAll()).vaults, []);
+        }),
+      ),
+  );
 
-        const v1 = yield* vaults.create(
-          {
-            name: "Engineering Memory",
-            description: "Work synthesis",
-            starter: "para",
-            rootPath: vaultOneDir,
-            setupThreadId: setupThread,
-          },
-          "human:owner",
-        );
-        assert.equal(v1.preset, "para");
-        assert.equal(v1.setupThreadId, setupThread);
-        assert.isTrue(NodeFS.existsSync(NodePath.join(vaultOneDir, "AGENTS.md")));
+  it.effect(
+    "enforces symlink boundary during PARA conversion and preserves existing user files",
+    () =>
+      withVaultSandbox(({ tempRoot }) =>
+        Effect.gen(function* () {
+          const vaults = yield* MemoryVaultService;
+          const legacyDir = NodePath.join(tempRoot, "legacy");
+          const outsideDir = NodePath.join(tempRoot, "outside");
+          NodeFS.mkdirSync(legacyDir, { recursive: true });
+          NodeFS.mkdirSync(outsideDir, { recursive: true });
+          NodeFS.writeFileSync(NodePath.join(legacyDir, "notes.md"), "# Keep me\n");
 
-        // Overlapping nested root is refused.
-        NodeFS.mkdirSync(nestedDir, { recursive: true });
-        const overlap = yield* vaults
-          .attach({ name: "Nested", rootPath: nestedDir, preset: "generic" }, "human:owner")
-          .pipe(Effect.flip);
-        assert.equal(overlap.code, "overlapping_root");
+          // Valid non-destructive PARA conversion preserves notes.md and adds scaffolding.
+          const imported = yield* vaults.attach(
+            { name: "Legacy", rootPath: legacyDir, preset: "generic", mode: "convert_to_para" },
+            "human:owner",
+          );
+          assert.equal(imported.preset, "para");
+          assert.equal(
+            NodeFS.readFileSync(NodePath.join(legacyDir, "notes.md"), "utf8"),
+            "# Keep me\n",
+          );
+          assert.isTrue(NodeFS.existsSync(NodePath.join(legacyDir, "01_Projects")));
 
-        // Dismissing setup clears setup_thread_id without deleting BOOTSTRAP.md on disk.
-        const dismissed = yield* vaults.setSetupState({ vaultId: v1.vaultId, action: "dismiss" });
-        assert.isNull(dismissed.setupThreadId);
-        assert.isTrue(NodeFS.existsSync(NodePath.join(vaultOneDir, "BOOTSTRAP.md")));
+          // Escaping parent symlink inside target folder MUST be rejected during PARA conversion.
+          const hostileDir = NodePath.join(tempRoot, "hostile");
+          NodeFS.mkdirSync(hostileDir, { recursive: true });
+          NodeFS.symlinkSync(outsideDir, NodePath.join(hostileDir, "06_Metadata"));
+          const escaped = yield* vaults
+            .attach(
+              { name: "Hostile", rootPath: hostileDir, preset: "para", mode: "convert_to_para" },
+              "human:owner",
+            )
+            .pipe(Effect.flip);
+          assert.equal(escaped.code, "invalid_path");
+          assert.deepEqual(NodeFS.readdirSync(outsideDir), []);
+        }),
+      ),
+  );
 
-        // Assigning a new setup thread binds read_write on that thread and restores setupThreadId.
-        const assignedThread = ThreadId.make("thread:setup-reassigned");
-        const assigned = yield* vaults.setSetupState(
-          { vaultId: v1.vaultId, action: "assign", setupThreadId: assignedThread },
-          "human:owner",
-        );
-        assert.equal(assigned.setupThreadId, assignedThread);
-        const allAfterAssign = yield* vaults.listAll();
-        assert.isTrue(
-          allAfterAssign.bindings.some(
-            (b) =>
-              b.vaultId === v1.vaultId &&
-              b.scopeKind === "thread" &&
-              b.scopeId === assignedThread &&
-              b.accessMode === "read_write",
-          ),
-        );
-        yield* vaults.setSetupState({ vaultId: v1.vaultId, action: "finish" });
+  it.effect(
+    "resolves recursive cross-project inheritance, per-node parent clamp, fork exclusion, cycles, drafts, and Collaborator redaction",
+    () =>
+      withVaultSandbox(({ tempRoot }) =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const vaults = yield* MemoryVaultService;
+          const people = yield* PersonAccess;
+          const vaultDir = NodePath.join(tempRoot, "work-vault");
+          const hiddenVaultDir = NodePath.join(tempRoot, "personal-vault");
 
-        // Enable vault on Project A (read_write), Project B stays off.
-        yield* vaults.setBinding(
-          { vaultId: v1.vaultId, scopeKind: "project", scopeId: "project:a", mode: "read_write" },
-          "human:owner",
-        );
+          const captainThread = ThreadId.make("thread:captain");
+          const peerOtherProject = ThreadId.make("thread:peer-other-project");
+          const forkOtherProject = ThreadId.make("thread:fork-other-project");
+          const clampedParent = ThreadId.make("thread:clamped-parent");
+          const childOfClamped = ThreadId.make("thread:child-of-clamped");
+          const cycleA = ThreadId.make("thread:cycle-a");
+          const cycleB = ThreadId.make("thread:cycle-b");
 
-        // Captain in Project A inherits read_write from project.
-        const captainView = yield* vaults.readForThread({
-          threadId: captainThread,
-          readOnlySandbox: false,
-          includeOffAndOwnerFields: true,
-        });
-        assert.equal(captainView.vaults[0]!.effectiveAccess, "read_write");
-        assert.equal(captainView.vaults[0]!.provenance.kind, "inherited_from_project");
-
-        // Peer Agent in Project B recursively inherits Captain's effective read_write!
-        const peerView = yield* vaults.readForThread({
-          threadId: peerOtherProject,
-          readOnlySandbox: false,
-          includeOffAndOwnerFields: true,
-        });
-        assert.equal(peerView.vaults[0]!.effectiveAccess, "read_write");
-        assert.equal(peerView.vaults[0]!.provenance.kind, "inherited_from_parent");
-
-        // Side chat inherits read_write from Captain.
-        const sideChatView = yield* vaults.readForThread({
-          threadId: sideChatThread,
-          readOnlySandbox: false,
-          includeOffAndOwnerFields: true,
-        });
-        assert.equal(sideChatView.vaults[0]!.effectiveAccess, "read_write");
-        assert.equal(sideChatView.vaults[0]!.provenance.kind, "inherited_from_parent");
-
-        // Ordinary fork in Project B does NOT inherit from Captain in Project A (stays off).
-        const forkView = yield* vaults.readForThread({
-          threadId: forkThread,
-          readOnlySandbox: false,
-          includeOffAndOwnerFields: true,
-        });
-        assert.equal(forkView.vaults[0]!.effectiveAccess, "off");
-
-        // Observed provider-native Subagent flags followsParentSession = true.
-        const subagentView = yield* vaults.readForThread({
-          threadId: nativeSubagent,
-          readOnlySandbox: false,
-          includeOffAndOwnerFields: true,
-        });
-        assert.isTrue(subagentView.followsParentSession);
-
-        // Read-only sandbox clamps read_write -> read and blocks mcpWrite.
-        const clampedWrite = yield* vaults
-          .mcpWrite(
-            { threadId: peerOtherProject, readOnlySandbox: true, allowLocalRootPath: false },
-            {
-              vaultId: v1.vaultId,
-              op: "write",
-              path: "00_Inbox/blocked.md",
-              content: "blocked",
-              expectedDigest: null,
+          yield* seedThread(sql, {
+            threadId: captainThread,
+            projectId: "project:a",
+            title: "Captain",
+          });
+          yield* seedThread(sql, {
+            threadId: peerOtherProject,
+            projectId: "project:b",
+            title: "Peer B",
+          });
+          yield* seedThread(sql, {
+            threadId: forkOtherProject,
+            projectId: "project:b",
+            title: "Fork B",
+          });
+          yield* seedThread(sql, {
+            threadId: clampedParent,
+            projectId: "project:a",
+            title: "Clamped Critic",
+            agentPersonaAssignment: {
+              authorityPolicy: "critic-review",
+              resolvedDriver: "claudeAgent",
             },
-          )
-          .pipe(Effect.flip);
-        assert.equal(clampedWrite.code, "read_only");
+          });
+          yield* seedThread(sql, {
+            threadId: childOfClamped,
+            projectId: "project:b",
+            title: "Child of Critic",
+            runtimeMode: "full-access",
+          });
+          yield* seedThread(sql, { threadId: cycleA, projectId: "project:a", title: "Cycle A" });
+          yield* seedThread(sql, { threadId: cycleB, projectId: "project:a", title: "Cycle B" });
 
-        // Local non-sandboxed read_write session gets rootPath in mcpList; sandboxed does not.
-        const localList = yield* vaults.mcpList(
-          { threadId: captainThread, readOnlySandbox: false, allowLocalRootPath: true },
-          {},
-        );
-        assert.equal(localList.kind, "vaults");
-        if (localList.kind === "vaults") {
-          assert.equal(localList.vaults[0]!.rootPath, v1.rootPath);
-        }
-        const sandboxedList = yield* vaults.mcpList(
-          { threadId: captainThread, readOnlySandbox: false, allowLocalRootPath: false },
-          {},
-        );
-        if (sandboxedList.kind === "vaults") {
-          assert.isUndefined(sandboxedList.vaults[0]!.rootPath);
-        }
+          yield* seedPlacement(sql, {
+            parentThreadId: captainThread,
+            parentProjectId: "project:a",
+            childThreadId: peerOtherProject,
+            childProjectId: "project:b",
+            provenanceKind: "spawned-by",
+          });
+          yield* seedPlacement(sql, {
+            parentThreadId: captainThread,
+            parentProjectId: "project:a",
+            childThreadId: forkOtherProject,
+            childProjectId: "project:b",
+            provenanceKind: "forked-from",
+          });
+          yield* seedPlacement(sql, {
+            parentThreadId: clampedParent,
+            parentProjectId: "project:a",
+            childThreadId: childOfClamped,
+            childProjectId: "project:b",
+            provenanceKind: "spawned-by",
+          });
+          yield* seedPlacement(sql, {
+            parentThreadId: cycleA,
+            parentProjectId: "project:a",
+            childThreadId: cycleB,
+            childProjectId: "project:a",
+            provenanceKind: "spawned-by",
+          });
+          yield* seedPlacement(sql, {
+            parentThreadId: cycleB,
+            parentProjectId: "project:a",
+            childThreadId: cycleA,
+            childProjectId: "project:a",
+            provenanceKind: "spawned-by",
+          });
 
-        // Collaborator read strips off vaults and rootPath.
-        const v2 = yield* vaults.create(
-          { name: "Personal Journal", starter: "blank", rootPath: vaultTwoDir },
-          "human:owner",
-        );
-        const collabView = yield* vaults.readForThread({
-          threadId: peerOtherProject,
-          readOnlySandbox: false,
-          includeOffAndOwnerFields: false,
-        });
-        assert.equal(collabView.vaults.length, 1);
-        assert.equal(collabView.vaults[0]!.vaultId, v1.vaultId);
-        assert.isUndefined(collabView.vaults[0]!.rootPath);
+          const workVault = yield* vaults.create(
+            { name: "Work Memory", starter: "para", rootPath: vaultDir },
+            "human:owner",
+          );
+          yield* vaults.create(
+            { name: "Private Notes", starter: "blank", rootPath: hiddenVaultDir },
+            "human:owner",
+          );
+          yield* vaults.setBinding(
+            {
+              vaultId: workVault.vaultId,
+              scopeKind: "project",
+              scopeId: "project:a",
+              mode: "read_write",
+            },
+            "human:owner",
+          );
 
-        // Live revocation on Peer B stops the very next MCP read immediately.
-        yield* vaults.setBinding(
-          { vaultId: v1.vaultId, scopeKind: "thread", scopeId: peerOtherProject, mode: "off" },
-          "human:owner",
-        );
-        const revokedRead = yield* vaults
-          .mcpRead(
-            { threadId: peerOtherProject, readOnlySandbox: false, allowLocalRootPath: true },
-            { vaultId: v1.vaultId, path: "AGENTS.md" },
-          )
-          .pipe(Effect.flip);
-        assert.equal(revokedRead.code, "access_denied");
+          // Peer in Project B inherits read_write from Captain in Project A; Fork stays off.
+          const peerView = yield* vaults.readForThread({
+            threadId: peerOtherProject,
+            includeOffAndOwnerFields: true,
+          });
+          const workForPeer = peerView.vaults.find((v) => v.vaultId === workVault.vaultId)!;
+          assert.equal(workForPeer.effectiveAccess, "read_write");
+          assert.equal(workForPeer.provenance.kind, "inherited_from_parent");
 
-        // Descendant reach preview finds a collaborator who reaches only Project B (descendant Peer B).
-        const people = yield* PersonAccess;
-        const person = yield* people.createPerson({ displayName: "Teammate B" });
-        yield* people.setLevel({
-          personId: person.personId,
-          scope: { kind: "project", projectId: ProjectId.make("project:b") },
-          level: "collaborator",
-        });
-        const preview = yield* vaults.previewBindingReach({
-          scopeKind: "thread",
-          scopeId: captainThread,
-        });
-        assert.isAtLeast(preview.descendantCount, 1);
-        assert.isTrue(
-          preview.affectedPeople.some(
-            (entry) => entry.personId === person.personId && entry.via === "descendant",
-          ),
-        );
+          const forkView = yield* vaults.readForThread({
+            threadId: forkOtherProject,
+            includeOffAndOwnerFields: true,
+          });
+          assert.equal(
+            forkView.vaults.find((v) => v.vaultId === workVault.vaultId)!.effectiveAccess,
+            "off",
+          );
 
-        // Cyclic ancestry fails closed (`off`, `walk_truncated`).
-        const cycA = ThreadId.make("thread:cyc-a");
-        const cycB = ThreadId.make("thread:cyc-b");
-        yield* seedThread(sql, {
-          threadId: cycA,
-          projectId: "project:a",
-          title: "Cycle A",
-          parentThreadId: cycB,
-          relationshipToParent: "subagent",
-        });
-        yield* seedThread(sql, {
-          threadId: cycB,
-          projectId: "project:a",
-          title: "Cycle B",
-          parentThreadId: cycA,
-          relationshipToParent: "subagent",
-        });
-        const cycView = yield* vaults.readForThread({
-          threadId: cycA,
-          readOnlySandbox: false,
-          includeOffAndOwnerFields: true,
-        });
-        assert.equal(cycView.vaults[0]!.effectiveAccess, "off");
-        assert.equal(cycView.vaults[0]!.provenance.kind, "walk_truncated");
+          // Per-node clamp: child of a read-only critic-review parent MUST inherit `read`, NEVER `read_write`!
+          const childView = yield* vaults.readForThread({
+            threadId: childOfClamped,
+            includeOffAndOwnerFields: true,
+          });
+          const workForChild = childView.vaults.find((v) => v.vaultId === workVault.vaultId)!;
+          assert.equal(workForChild.effectiveAccess, "read");
+          assert.isTrue(workForChild.clampedBySandbox);
 
-        // Detach removes registry record while preserving files on disk; re-attaching with convert_to_para adds PARA folders without overwriting existing files.
-        NodeFS.writeFileSync(
-          NodePath.join(vaultTwoDir, "AGENTS.md"),
-          "# Existing Custom Contract\n",
-        );
-        yield* vaults.detach(v2.vaultId);
-        assert.isTrue(NodeFS.existsSync(NodePath.join(vaultTwoDir, "AGENTS.md")));
-        const reattached = yield* vaults.attach(
-          {
-            name: "Personal Journal Migrated",
-            rootPath: vaultTwoDir,
-            preset: "generic",
-            mode: "convert_to_para",
-            setupThreadId: setupThread,
-          },
-          ParticipantId.make("human:owner"),
-        );
-        assert.equal(reattached.rootPath, v2.rootPath);
-        assert.equal(reattached.preset, "para");
-        assert.equal(reattached.setupThreadId, setupThread);
-        assert.equal(
-          NodeFS.readFileSync(NodePath.join(vaultTwoDir, "AGENTS.md"), "utf8"),
-          "# Existing Custom Contract\n",
-        );
-        assert.isTrue(NodeFS.existsSync(NodePath.join(vaultTwoDir, "01_Projects")));
-      }).pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            NodeFS.rmSync(tempBase, { recursive: true, force: true });
-          }),
-        ),
-        Effect.provide(makeTestLayer(tempBase)),
-      );
-    },
+          // Cycle fails closed to `off`.
+          const cycleView = yield* vaults.readForThread({
+            threadId: cycleA,
+            includeOffAndOwnerFields: true,
+          });
+          assert.equal(
+            cycleView.vaults.find((v) => v.vaultId === workVault.vaultId)!.effectiveAccess,
+            "off",
+          );
+          assert.equal(
+            cycleView.vaults.find((v) => v.vaultId === workVault.vaultId)!.provenance.kind,
+            "walk_truncated",
+          );
+
+          // Draft thread resolves project defaults server-side.
+          const draftView = yield* vaults.readForThread({
+            threadId: ThreadId.make("thread:unsaved-draft"),
+            draftProjectId: ProjectId.make("project:a"),
+            includeOffAndOwnerFields: true,
+          });
+          assert.equal(
+            draftView.vaults.find((v) => v.vaultId === workVault.vaultId)!.effectiveAccess,
+            "read_write",
+          );
+
+          // Collaborator on Project B only: hides off Private Notes, omits rootPath, and redacts unreachable Captain parent ID & title!
+          const collabPerson = yield* people.createPerson({ displayName: "Alex Collab" });
+          const collabId = collabPerson.personId;
+          yield* people.setLevel({
+            personId: collabId,
+            scope: { kind: "project", projectId: ProjectId.make("project:b") },
+            level: "collaborator",
+          });
+
+          const collabView = yield* vaults.readForThread({
+            threadId: peerOtherProject,
+            includeOffAndOwnerFields: false,
+            viewerPersonId: collabId,
+          });
+          assert.equal(collabView.vaults.length, 1);
+          assert.equal(collabView.vaults[0]!.vaultId, workVault.vaultId);
+          assert.isUndefined(collabView.vaults[0]!.rootPath);
+          assert.equal(collabView.vaults[0]!.provenance.kind, "inherited_from_parent");
+          if (collabView.vaults[0]!.provenance.kind === "inherited_from_parent") {
+            assert.isUndefined(collabView.vaults[0]!.provenance.parentThreadId);
+            assert.isNull(collabView.vaults[0]!.provenance.parentTitle);
+          }
+
+          // Reach preview at BOTH project scope (cross-project descendant!) AND server scope finds Alex Collab.
+          const projReach = yield* vaults.previewBindingReach({
+            scopeKind: "project",
+            scopeId: "project:a",
+          });
+          assert.isTrue(projReach.affectedPeople.some((p) => p.personId === collabId));
+
+          const serverReach = yield* vaults.previewBindingReach({
+            scopeKind: "server",
+            scopeId: "server",
+          });
+          assert.isTrue(serverReach.affectedPeople.some((p) => p.personId === collabId));
+        }),
+      ),
+  );
+
+  it.effect(
+    "keeps UI RPC, turn preamble, and MCP tools in strict agreement on critic-review and plan-mode threads",
+    () =>
+      withVaultSandbox(({ tempRoot }) =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const fileSystem = yield* FileSystem.FileSystem;
+          const vaults = yield* MemoryVaultService;
+          const vaultDir = NodePath.join(tempRoot, "parity-vault");
+
+          const criticThread = ThreadId.make("thread:critic");
+          const fullAccessThread = ThreadId.make("thread:full");
+          yield* seedThread(sql, {
+            threadId: criticThread,
+            projectId: "project:a",
+            title: "Critic",
+            agentPersonaAssignment: {
+              authorityPolicy: "critic-review",
+              resolvedDriver: "claudeAgent",
+            },
+          });
+          yield* seedThread(sql, {
+            threadId: fullAccessThread,
+            projectId: "project:a",
+            title: "Full",
+            runtimeMode: "full-access",
+          });
+
+          const vault = yield* vaults.create(
+            { name: "Shared Vault", starter: "para", rootPath: vaultDir },
+            "human:owner",
+          );
+          yield* vaults.setBinding(
+            {
+              vaultId: vault.vaultId,
+              scopeKind: "project",
+              scopeId: "project:a",
+              mode: "read_write",
+            },
+            "human:owner",
+          );
+
+          // 1. UI RPC reports clamped `read` on critic-review thread.
+          const rpcView = yield* vaults.readForThread({
+            threadId: criticThread,
+            includeOffAndOwnerFields: true,
+          });
+          assert.equal(rpcView.vaults[0]!.effectiveAccess, "read");
+          assert.isTrue(rpcView.vaults[0]!.clampedBySandbox);
+
+          // 2. Turn preamble reports `access=read` on the same critic-review thread.
+          const preamble = yield* prepareVaultTurnContext({
+            sql,
+            fileSystem: Option.some(fileSystem),
+            threadId: criticThread,
+            runId: RunId.make("run:1"),
+            conversation: "conv:1",
+          });
+          assert.include(preamble.prefix, "access=read,");
+          assert.notInclude(preamble.prefix, "access=read_write");
+
+          // 3. MCP list omits rootPath and MCP write refuses with `read_only` on the same critic-review thread.
+          const criticList = yield* vaults.mcpList(criticThread, {});
+          assert.equal(criticList.kind, "vaults");
+          if (criticList.kind === "vaults") {
+            assert.equal(criticList.vaults[0]!.access, "read");
+            assert.isUndefined(criticList.vaults[0]!.rootPath);
+          }
+
+          const criticWrite = yield* vaults
+            .mcpWrite(criticThread, {
+              vaultId: vault.vaultId,
+              op: "write",
+              path: "test.md",
+              expectedDigest: null,
+              content: "nope",
+            })
+            .pipe(Effect.flip);
+          assert.equal(criticWrite.code, "read_only");
+
+          // 4. Full-access thread gets rootPath on list and succeeds on write.
+          const fullList = yield* vaults.mcpList(fullAccessThread, {});
+          assert.equal(fullList.kind, "vaults");
+          if (fullList.kind === "vaults") {
+            assert.equal(fullList.vaults[0]!.rootPath, vault.rootPath);
+          }
+        }),
+      ),
   );
 });

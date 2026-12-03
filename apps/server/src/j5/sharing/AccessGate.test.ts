@@ -13,6 +13,7 @@ import {
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
+  J5_MEMORY_VAULT_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
   LEVEL_PERMISSIONS,
 } from "@t3tools/contracts/j5";
@@ -891,5 +892,59 @@ it.layer(testLayer)("access gate", (it) => {
       yield* auth.createBrowserSession("for-priya", metadata, token);
       yield* auth.createBrowserSession("for-marco", metadata, undefined);
     }),
+  );
+
+  it.effect(
+    "refuses Viewers all Memory Vault RPCs while admitting Collaborators only to thread reads and changes",
+    () =>
+      Effect.gen(function* () {
+        const mine = yield* thread("thread:vault-shared", PROJECT);
+        const other = yield* thread("thread:vault-other", OTHER_PROJECT);
+        const { session: viewer } = yield* signed(
+          "Sam Viewer",
+          [{ scope: { kind: "project", projectId: PROJECT }, level: "viewer" }],
+          LEVEL_PERMISSIONS.viewer,
+        );
+        const { session: collab } = yield* signed(
+          "Alex Collab",
+          [{ scope: { kind: "project", projectId: PROJECT }, level: "collaborator" }],
+          LEVEL_PERMISSIONS.collaborator,
+        );
+
+        // Viewer is refused every Memory Vault RPC (AC14).
+        assert.match(
+          yield* call(viewer, J5_MEMORY_VAULT_WS_METHODS.readThreadVaults, { threadId: mine }),
+          /^refused/,
+        );
+        assert.match(yield* call(viewer, J5_MEMORY_VAULT_WS_METHODS.listVaults, {}), /^refused/);
+
+        // Collaborator is admitted to readThreadVaults on reachable threads (and drafts in their project),
+        // refused on unreachable threads, and refused Owner CRUD RPCs (AC12, AC13).
+        assert.strictEqual(
+          yield* call(collab, J5_MEMORY_VAULT_WS_METHODS.readThreadVaults, { threadId: mine }),
+          "ran",
+        );
+        assert.strictEqual(
+          yield* call(collab, J5_MEMORY_VAULT_WS_METHODS.readThreadVaults, {
+            threadId: ThreadId.make("draft:unsaved"),
+            projectId: PROJECT,
+          }),
+          "ran",
+        );
+        assert.match(
+          yield* call(collab, J5_MEMORY_VAULT_WS_METHODS.readThreadVaults, { threadId: other }),
+          /^refused/,
+        );
+        assert.match(yield* call(collab, J5_MEMORY_VAULT_WS_METHODS.listVaults, {}), /^refused/);
+        assert.match(
+          yield* call(collab, J5_MEMORY_VAULT_WS_METHODS.setBinding, {
+            vaultId: "vault:1",
+            scopeKind: "thread",
+            scopeId: mine,
+            mode: "off",
+          }),
+          /^refused/,
+        );
+      }),
   );
 });

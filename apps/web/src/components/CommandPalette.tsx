@@ -1,6 +1,7 @@
 import { useFleetPaletteItems } from "../j5/fleet/fleetPalette";
 import { useHighlightsPaletteItems } from "../j5/highlights/highlightsPalette";
 import { useSharingPaletteItems } from "../j5/sharing/sharingPalette";
+import { useMemoryVaultPaletteItems } from "../j5/vaults/vaultPalette";
 import { useCommandPaletteSourcePicker } from "../j5/skills/commandPaletteSourcePicker";
 import { useCanAddProject, useCanStartIn } from "../j5/sharing/access";
 import {
@@ -1402,6 +1403,7 @@ function OpenCommandPaletteDialog(props: {
   });
   const fleetPaletteItems = useFleetPaletteItems();
   const highlightsPaletteItems = useHighlightsPaletteItems();
+  const memoryVaultPaletteItems = useMemoryVaultPaletteItems();
   const actionItems: Array<CommandPaletteActionItem | CommandPaletteSubmenuItem> = [];
   if (projects.length > 0 && projectThreadItems.length > 0) {
     const activeProjectTitle =
@@ -1860,7 +1862,12 @@ function OpenCommandPaletteDialog(props: {
     },
   });
 
-  actionItems.push(...sharingPaletteItems, ...highlightsPaletteItems, ...fleetPaletteItems);
+  actionItems.push(
+    ...sharingPaletteItems,
+    ...highlightsPaletteItems,
+    ...fleetPaletteItems,
+    ...memoryVaultPaletteItems,
+  );
 
   // Every group, so an archived project's thread still opens its own settings.
   const currentProjectGroup =

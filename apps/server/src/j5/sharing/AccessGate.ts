@@ -93,6 +93,7 @@ type AccessRpcRule = (
       readonly kind: "thread";
       readonly level: PersonLevel;
       readonly threadId: (payload: unknown) => string | undefined;
+      readonly fallbackProjectId?: (payload: unknown) => string | undefined;
     }
   | {
       readonly kind: "project";
@@ -344,7 +345,12 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   // Memory Vaults (AC12–AC14): Collaborators read active vault summaries on threads they write to
   // and receive revision ticks; Viewers are refused by default, and Owner-only CRUD/grants stay
   // outside ACCESS_RPC_RULES (enforced by AuthSettingsWriteScope).
-  [J5_MEMORY_VAULT_WS_METHODS.readThreadVaults]: onThread("collaborator"),
+  [J5_MEMORY_VAULT_WS_METHODS.readThreadVaults]: {
+    kind: "thread",
+    level: "collaborator",
+    threadId: payloadThreadId,
+    fallbackProjectId: payloadProjectId,
+  },
   [J5_MEMORY_VAULT_WS_METHODS.subscribeChanges]: collaborator,
 
   // The server's own surfaces (AC23), read by someone who holds a level at server scope.
@@ -914,7 +920,17 @@ export const layerRpcAuthorization = (
                 const threadId = rule.threadId(payload);
                 if (threadId === undefined) return Effect.succeed(false);
                 return access.threadLevel(personId, ThreadId.make(threadId)).pipe(
-                  Effect.map((held) => levelReaches(held, rule.level)),
+                  Effect.flatMap((held) => {
+                    if (levelReaches(held, rule.level)) return Effect.succeed(true);
+                    if (held !== null || rule.fallbackProjectId === undefined) {
+                      return Effect.succeed(false);
+                    }
+                    const fallbackProject = rule.fallbackProjectId(payload);
+                    if (fallbackProject === undefined) return Effect.succeed(false);
+                    return access
+                      .projectLevel(personId, ProjectId.make(fallbackProject))
+                      .pipe(Effect.map((projHeld) => levelReaches(projHeld, rule.level)));
+                  }),
                   Effect.catch(refuseUnreadable),
                 );
               }

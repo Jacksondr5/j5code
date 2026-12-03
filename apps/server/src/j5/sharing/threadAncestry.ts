@@ -44,56 +44,44 @@ export interface ThreadAncestryChain {
 }
 
 /**
- * Walk from `threadId` up to the root of its agent tree using the exact `PersonAccess` rule,
- * reporting cycles and depth exhaustion explicitly so callers like Memory Vaults can fail closed.
+ * Walk from `threadId` up to the root of its agent tree in one recursive CTE using the exact
+ * `parentInChainSql` rule shared with `PersonAccess`, reporting cycles and depth exhaustion
+ * explicitly so callers like Memory Vaults can fail closed.
  */
 export const resolveThreadAncestry = Effect.fn("j5.sharing.resolveThreadAncestry")(function* (
   sql: SqlClient.SqlClient,
   threadId: ThreadId,
 ): Effect.fn.Return<ThreadAncestryChain, SqlError> {
-  const chain: Array<ThreadId> = [threadId];
-  const visited = new Set<string>([threadId]);
-  let current: ThreadId = threadId;
+  const parentInChain = parentInChainSql(sql);
+  const rows = yield* sql<{
+    readonly thread_id: string | null;
+    readonly depth: number;
+  }>`
+    WITH RECURSIVE chain(thread_id, depth) AS (
+      SELECT ${threadId}, 0
+      UNION ALL
+      SELECT ${parentInChain}, chain.depth + 1
+      FROM chain
+      WHERE chain.thread_id IS NOT NULL AND chain.depth <= ${MAX_ANCESTOR_DEPTH}
+    )
+    SELECT thread_id, depth
+    FROM chain
+    WHERE thread_id IS NOT NULL
+    ORDER BY depth ASC
+  `;
 
-  for (let depth = 0; depth <= MAX_ANCESTOR_DEPTH; depth += 1) {
-    const rows = yield* sql<{ readonly parent_thread_id: string | null }>`
-        SELECT COALESCE(
-          (
-            SELECT json_extract(thread.payload_json, '$.lineage.parentThreadId')
-            FROM orchestration_v2_projection_threads AS thread
-            WHERE thread.thread_id = ${current}
-              AND (
-                json_extract(thread.payload_json, '$.lineage.relationshipToParent') = 'subagent'
-                OR json_extract(thread.payload_json, '$.lineage.sideChat') = 1
-              )
-          ),
-          (
-            SELECT parent.thread_id
-            FROM j5_a2a_membership AS child
-            JOIN j5_a2a_participant_placement AS placement
-              ON placement.participant_id = child.participant_id
-            JOIN j5_a2a_membership AS parent
-              ON parent.participant_id = placement.placement_parent_id
-            WHERE child.thread_id = ${current}
-              AND placement.provenance_kind <> 'forked-from'
-            LIMIT 1
-          )
-        ) AS parent_thread_id
-      `;
-    const next = rows[0]?.parent_thread_id ?? null;
-    if (next === null || next.length === 0) {
-      return { chain, truncated: false };
-    }
-    if (visited.has(next) || depth === MAX_ANCESTOR_DEPTH) {
+  const chain: Array<ThreadId> = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const id = row.thread_id;
+    if (id === null || id.length === 0) continue;
+    if (row.depth > MAX_ANCESTOR_DEPTH || seen.has(id)) {
       return { chain, truncated: true };
     }
-    const nextId = next as ThreadId;
-    visited.add(nextId);
-    chain.push(nextId);
-    current = nextId;
+    seen.add(id);
+    chain.push(id as ThreadId);
   }
-
-  return { chain, truncated: true };
+  return { chain, truncated: false };
 });
 
 /**

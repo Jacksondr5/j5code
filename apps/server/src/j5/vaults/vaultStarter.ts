@@ -217,13 +217,13 @@ sensitivity: internal
 
 /**
  * Migration interview guide written (only if no BOOTSTRAP.md exists) when importing an existing
- * folder with `mode: "convert_to_para"` so the agent reorganizes notes into fh-memory PARA safely.
+ * folder with `mode: "convert_to_para"` so the agent reorganizes notes into PARA safely.
  */
 export function buildMemoryVaultConversionBootstrapMd(vaultName: string): string {
-  return `# Import & Convert ${vaultName} to PARA (fh-memory structure)
+  return `# Import & Convert ${vaultName} to PARA
 
 You are helping the user migrate an existing folder of notes into a structured PARA Memory Vault
-compatible with fh-memory conventions, without losing or overwriting existing content.
+without losing or overwriting existing content.
 
 Before asking your first question, call \`j5_vault_list\` (with this vault's \`vaultId\`) to survey
 the existing files and folders, and read \`AGENTS.md\` and \`06_Metadata/Reference/Lessons Learned.md\`.

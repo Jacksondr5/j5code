@@ -404,6 +404,12 @@ const SEAMS: ReadonlyArray<Seam> = [
     ],
   },
   {
+    file: "features/threads/ThreadHeader.tsx",
+    record: "case 134: thread-level Memory Vaults Brain sheet",
+    from: "../../j5/vaults/MemoryVaultsSheet",
+    reaches: ["useThreadMemoryVaultControl", "memoryVaultControl.sheet"],
+  },
+  {
     file: "features/layout/workspace/AndroidWorkspaceNavigation.android.tsx",
     record: "case 90: the rail's New button follows the person's level",
     from: "../../../j5/sharing/startAccess",
