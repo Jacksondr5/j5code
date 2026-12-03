@@ -37,6 +37,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import {
   PAIRED_AS_SOMEONE_ELSE_REFUSAL,
   isPairedAsSomeoneElse,
+  isConnectionsLinkRefusal,
   recordConnectionsLinkCreator,
 } from "../j5/sharing/PairingIntents.ts";
 
@@ -522,14 +523,18 @@ export const layer = HttpApiBuilder.group(
               link: issued,
               scopes: delegatedScopes,
             }).pipe(
-              Effect.provideService(SessionStore.SessionStore, sessions),
               // A link whose maker is not recorded would pair a device no one owns: revoked.
               Effect.catch((error) =>
-                Effect.ignore(serverAuth.revokePairingLink(issued.id)).pipe(
-                  Effect.andThen(
-                    failEnvironmentInternal("pairing_credential_issuance_failed", error),
-                  ),
-                ),
+                Effect.gen(function* () {
+                  yield* Effect.ignore(serverAuth.revokePairingLink(issued.id));
+                  if (isConnectionsLinkRefusal(error)) {
+                    return yield* new EnvironmentHttpForbiddenError({ message: error.message });
+                  }
+                  return yield* failEnvironmentInternal(
+                    "pairing_credential_issuance_failed",
+                    error,
+                  );
+                }),
               ),
             );
             return issued;

@@ -87,7 +87,7 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
  * `thread`/`project`: the named one at the level or higher. `collaborator`: Collaborator anywhere,
  * any folder. `anyone`: reads nothing of anyone's work. `server`: a server-scope level, read only.
  * `narrowed`: the handler reduces its own answer. `messageAsset`: an asset of a thread in reach.
- * `unknownToo` also admits an unplaced device, so it can say whose it is (AC5).
+ * `unknownToo` also admits an unplaced device, so it can read that it reaches nothing (AC5).
  */
 type AccessRpcRule = (
   | {
@@ -372,12 +372,10 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [J5_CLIENT_READ_WS_METHODS.readParticipantIdentities]: { kind: "identities" },
   [J5_CLIENT_READ_WS_METHODS.subscribeReadChanges]: anyone,
 
-  // A connection asking what it holds, answered for its own session; saying whose a device is;
-  // leaving what it holds (AC5, AC6, AC48).
+  // A connection asking what it holds, answered for its own session; the first owner naming
+  // themselves; leaving what it holds (AC5, AC6, AC48).
   [J5_ACCESS_WS_METHODS.getConnectionAccess]: narrowedForAll,
   [J5_ACCESS_WS_METHODS.subscribeThreadLevel]: narrowedForAll,
-  [J5_ACCESS_WS_METHODS.listClaimablePeople]: narrowedForAll,
-  [J5_ACCESS_WS_METHODS.claimDevice]: narrowedForAll,
   [J5_ACCESS_WS_METHODS.setFirstOwnerName]: narrowed,
   [J5_ACCESS_WS_METHODS.leave]: narrowed,
   // Renaming oneself (AC46); who reaches a thread or project, by name and level (AC26); who

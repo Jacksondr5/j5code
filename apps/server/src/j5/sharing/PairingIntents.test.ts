@@ -15,6 +15,7 @@ import * as AccessGate from "./AccessGate.ts";
 import {
   J5_LINK_PAIRING_SUBJECT,
   PairingIntents,
+  isConnectionsLinkRefusal,
   recordConnectionsLinkCreator,
 } from "./PairingIntents.ts";
 import * as PersonAccess from "./PersonAccess.ts";
@@ -272,32 +273,48 @@ it.layer(accessLayer)("PairingIntents", (it) => {
     }),
   );
 
-  it.effect("records a Connections link as its maker's, and records nothing for a service", () =>
-    Effect.gen(function* () {
-      const intents = yield* PairingIntents;
-      const maker = yield* person("Maker", [{ scope: { kind: "server" }, level: "owner" }]);
-      const laptop = yield* device(maker.personId, LEVEL_PERMISSIONS.owner);
-      yield* intents.recordForCreator({
-        creator: laptop.identity,
-        pairingLinkId: "pairing:connections",
-        credential: "credential-connections",
-        scopes: [AuthOrchestrationReadScope],
-        creatorLive: Effect.succeed(true),
-      });
-      const intent = yield* intents.intentOf("credential-connections");
-      assert.strictEqual(intent?.personId, maker.personId);
-      assert.deepStrictEqual(intent?.ceiling, [AuthOrchestrationReadScope]);
+  it.effect(
+    "records a Connections link as its Owner's, and refuses one from anyone else (People and access AC5)",
+    () =>
+      Effect.gen(function* () {
+        const intents = yield* PairingIntents;
+        const maker = yield* person("Maker", [{ scope: { kind: "server" }, level: "owner" }]);
+        const laptop = yield* device(maker.personId, LEVEL_PERMISSIONS.owner);
+        yield* intents.recordForCreator({
+          creator: laptop.identity,
+          pairingLinkId: "pairing:connections",
+          credential: "credential-connections",
+          scopes: [AuthOrchestrationReadScope],
+        });
+        const intent = yield* intents.intentOf("credential-connections");
+        assert.strictEqual(intent?.personId, maker.personId);
+        assert.deepStrictEqual(intent?.ceiling, [AuthOrchestrationReadScope]);
+        assert.isFalse(intent?.pairedOnMachine);
 
-      const peer = yield* device(null, [AuthOrchestrationReadScope], { subject: "peer:home" });
-      yield* intents.recordForCreator({
-        creator: peer.identity,
-        pairingLinkId: "pairing:peer",
-        credential: "credential-peer",
-        scopes: [AuthOrchestrationReadScope],
-        creatorLive: Effect.succeed(true),
-      });
-      assert.isNull(yield* intents.intentOf("credential-peer"));
-    }),
+        // A session that is no person's: a peer server's, the CLI's own, a device no one placed.
+        // And a person's below Owner, even one whose device holds the permission to make links.
+        const collaborator = yield* person("Below", [
+          { scope: { kind: "server" }, level: "collaborator" },
+        ]);
+        const makers = [
+          yield* device(null, [AuthOrchestrationReadScope], { subject: "peer:home" }),
+          yield* device(null, LEVEL_PERMISSIONS.owner, { subject: "cli-issued-session" }),
+          yield* device(null, LEVEL_PERMISSIONS.owner),
+          yield* device(collaborator.personId, LEVEL_PERMISSIONS.owner),
+        ];
+        for (const [index, made] of makers.entries()) {
+          const refused = yield* intents
+            .recordForCreator({
+              creator: made.identity,
+              pairingLinkId: `pairing:refused-${String(index)}`,
+              credential: `credential-refused-${String(index)}`,
+              scopes: [AuthOrchestrationReadScope],
+            })
+            .pipe(Effect.flip);
+          assert.strictEqual(refused.reason, "not_an_owner");
+          assert.isNull(yield* intents.intentOf(`credential-refused-${String(index)}`));
+        }
+      }),
   );
 
   it.effect("refuses a Connections link whose maker was removed while it was made", () =>
@@ -313,18 +330,9 @@ it.layer(accessLayer)("PairingIntents", (it) => {
         link: { id: "pairing:late", credential: "credential-late" },
         scopes: LEVEL_PERMISSIONS.owner,
       }).pipe(Effect.flip);
-      // Upstream's handler revokes a link whose maker is not recorded.
-      assert.strictEqual(refused.reason, "no_person");
+      // Upstream's handler revokes a link whose maker is not recorded, and tells the maker why.
+      assert.isTrue(isConnectionsLinkRefusal(refused));
       assert.isNull(yield* intents.intentOf("credential-late"));
-
-      // A device no one has claimed still makes links, recorded as no one's.
-      const unclaimed = yield* device(null, LEVEL_PERMISSIONS.owner);
-      yield* recordConnectionsLinkCreator({
-        creator: unclaimed.identity,
-        link: { id: "pairing:unclaimed", credential: "credential-unclaimed" },
-        scopes: LEVEL_PERMISSIONS.owner,
-      });
-      assert.isNull(yield* intents.intentOf("credential-unclaimed"));
     }),
   );
 

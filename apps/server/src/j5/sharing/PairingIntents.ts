@@ -17,7 +17,6 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { PAIRING_TOKEN_PATTERN } from "../../auth/PairingGrantStore.ts";
-import * as SessionStore from "../../auth/SessionStore.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { ReadChanges, layer as readChangesLayer } from "../a2a/ReadChanges.ts";
 import { signInLive } from "../identity/signInLive.ts";
@@ -72,6 +71,7 @@ export class PairingIntentError extends Schema.TaggedError<PairingIntentError>()
       "no_person",
       "link_revoked",
       "sign_in_ended",
+      "not_an_owner",
       "storage",
     ]),
     cause: Schema.optional(Schema.Defect()),
@@ -91,6 +91,8 @@ export class PairingIntentError extends Schema.TaggedError<PairingIntentError>()
         return "This link was revoked before the device paired.";
       case "sign_in_ended":
         return "This sign-in ended before the device paired. Sign in again.";
+      case "not_an_owner":
+        return "Only an Owner's device can make a pairing link.";
       case "storage":
         return "Could not record whose device this is.";
     }
@@ -111,6 +113,8 @@ export interface PairingIntent {
   /** The J5 Connect account whose sign-in it was minted for, when it was. */
   readonly signInAccountId: string | null;
   readonly ceiling: ReadonlyArray<string> | null;
+  /** Made with no person on the server's own machine: its device is the first owner's (AC5). */
+  readonly pairedOnMachine: boolean;
 }
 
 /** Upstream's own failure to issue, carried out of the transaction unchanged. */
@@ -144,17 +148,24 @@ export interface PairingIntentsShape {
     readonly ceiling: ReadonlyArray<string> | null;
   }) => Effect.Effect<void, PairingIntentError>;
   /**
+   * Records that a link `j5 auth pairing create` made with no person, on the server's own machine,
+   * pairs a device for the first owner (AC5). Only this marks the device as paired there.
+   */
+  readonly recordForFirstOwner: (input: {
+    readonly pairingLinkId: string;
+    readonly credential: string;
+    readonly ceiling: ReadonlyArray<string> | null;
+  }) => Effect.Effect<void, PairingIntentError>;
+  /**
    * Records that a Connections-settings link pairs a device for the creator's person, under the
-   * permissions chosen there (AC3, AC18). A link from a session that is no longer live is refused,
-   * since its person was removed meanwhile and the link would approve an MCP client as no one.
+   * permissions chosen there (AC3, AC18). Only an Owner's device makes one (AC5): a session that
+   * is no person's, or a person's below Owner, is refused.
    */
   readonly recordForCreator: (input: {
     readonly creator: SessionIdentity;
     readonly pairingLinkId: string;
     readonly credential: string;
     readonly scopes: ReadonlyArray<string>;
-    /** Whether the maker's session is still live, read only when it is no person's. */
-    readonly creatorLive: Effect.Effect<boolean, unknown>;
   }) => Effect.Effect<void, PairingIntentError>;
   /** The intent a credential carries, read without using it; `null` for none. */
   readonly intentOf: (
@@ -200,6 +211,7 @@ interface IntentRow {
   readonly link_id: string | null;
   readonly sign_in_account_id: string | null;
   readonly ceiling_scopes: string | null;
+  readonly paired_on_machine: number;
 }
 
 const toIntent = (row: IntentRow): PairingIntent => ({
@@ -211,6 +223,7 @@ const toIntent = (row: IntentRow): PairingIntent => ({
     row.ceiling_scopes === null
       ? null
       : Option.getOrElse(decodeCeiling(row.ceiling_scopes), () => []),
+  pairedOnMachine: row.paired_on_machine === 1,
 });
 
 const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges | PersonAccess> =
@@ -223,29 +236,33 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
       const peopleChanged = (yield* ReadChanges).notify("sharing");
       const storage = (cause: unknown) => new PairingIntentError({ reason: "storage", cause });
 
-      const record: PairingIntentsShape["record"] = Effect.fn("j5.sharing.pairingIntents.record")(
-        function* (input) {
-          const createdAt = DateTime.formatIso(yield* DateTime.now);
-          const ceiling = input.ceiling === null ? null : encodeCeiling(input.ceiling);
-          const rows = yield* sql`
+      const writeIntent = Effect.fn("j5.sharing.pairingIntents.record")(function* (
+        input: Parameters<PairingIntentsShape["record"]>[0],
+        pairedOnMachine: boolean,
+      ) {
+        const createdAt = DateTime.formatIso(yield* DateTime.now);
+        const ceiling = input.ceiling === null ? null : encodeCeiling(input.ceiling);
+        const rows = yield* sql`
           INSERT INTO j5_a2a_pairing_intent (
             pairing_link_id, credential_hash, person_id, link_id, sign_in_account_id,
-            ceiling_scopes, created_at
+            ceiling_scopes, paired_on_machine, created_at
           )
           SELECT ${input.pairingLinkId}, ${hashCredential(input.credential)}, person_id,
-            ${input.linkId}, ${input.signInAccountId ?? null}, ${ceiling}, ${createdAt}
+            ${input.linkId}, ${input.signInAccountId ?? null}, ${ceiling},
+            ${pairedOnMachine ? 1 : 0}, ${createdAt}
           FROM j5_a2a_human_person
           WHERE person_id = ${input.personId} AND removed_at IS NULL
           RETURNING pairing_link_id
         `.pipe(Effect.mapError(storage));
-          if (rows.length !== 1) return yield* new PairingIntentError({ reason: "no_person" });
-          yield* peopleChanged;
-        },
-      );
+        if (rows.length !== 1) return yield* new PairingIntentError({ reason: "no_person" });
+        yield* peopleChanged;
+      });
+      const record: PairingIntentsShape["record"] = (input) => writeIntent(input, false);
 
       const intentOf: PairingIntentsShape["intentOf"] = (credential) =>
         sql<IntentRow>`
-        SELECT pairing_link_id, person_id, link_id, sign_in_account_id, ceiling_scopes
+        SELECT pairing_link_id, person_id, link_id, sign_in_account_id, ceiling_scopes,
+          paired_on_machine
         FROM j5_a2a_pairing_intent
         WHERE credential_hash = ${hashCredential(credential)}
       `.pipe(
@@ -257,17 +274,27 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
       return PairingIntents.of({
         record,
 
+        recordForFirstOwner: Effect.fn("j5.sharing.pairingIntents.recordForFirstOwner")(
+          function* (input) {
+            const owner = yield* people.firstOwner.pipe(Effect.mapError(storage));
+            yield* writeIntent(
+              {
+                pairingLinkId: input.pairingLinkId,
+                credential: input.credential,
+                personId: owner.personId,
+                linkId: null,
+                ceiling: input.ceiling,
+              },
+              true,
+            );
+          },
+        ),
+
         recordForCreator: Effect.fn("j5.sharing.pairingIntents.recordForCreator")(
           function* (input) {
             const reach = yield* people.sessionReach(input.creator).pipe(Effect.mapError(storage));
-            if (reach.kind === "service") return;
-            if (reach.kind === "unknown") {
-              // J5 unbinds a session only after upstream has revoked it, and only revoked ones,
-              // so a session found unbound here and still live was never anyone's (a device no
-              // one has claimed).
-              const live = yield* input.creatorLive.pipe(Effect.mapError(storage));
-              if (!live) return yield* new PairingIntentError({ reason: "no_person" });
-              return;
+            if (reach.kind !== "person") {
+              return yield* new PairingIntentError({ reason: "not_an_owner" });
             }
             // The person and the sign-in come from one read of the maker's binding, recorded only
             // while it holds: a device paired from a signed-in one is that sign-in's too, so
@@ -286,13 +313,23 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
                   if (binding === undefined && !FIRST_OWNER_SUBJECTS.has(input.creator.subject)) {
                     return yield* new PairingIntentError({ reason: "no_person" });
                   }
+                  const personId =
+                    binding === undefined
+                      ? reach.person.personId
+                      : ParticipantId.make(binding.person_id);
+                  // Read under the same lock as a change of level, so one lowered just before is seen.
+                  const levels = yield* people.listLevels(personId);
+                  if (
+                    !levels.some(
+                      (held) => held.scope.kind === "server" && levelReaches(held.level, "owner"),
+                    )
+                  ) {
+                    return yield* new PairingIntentError({ reason: "not_an_owner" });
+                  }
                   yield* record({
                     pairingLinkId: input.pairingLinkId,
                     credential: input.credential,
-                    personId:
-                      binding === undefined
-                        ? reach.person.personId
-                        : ParticipantId.make(binding.person_id),
+                    personId,
                     linkId: null,
                     signInAccountId: binding?.sign_in_account_id ?? null,
                     ceiling: input.scopes,
@@ -406,10 +443,12 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
                 const boundAt = DateTime.formatIso(yield* DateTime.now);
                 yield* sql`
                   INSERT INTO j5_a2a_person_session (
-                    session_id, person_id, bound_at, ceiling_scopes, sign_in_account_id
+                    session_id, person_id, bound_at, ceiling_scopes, sign_in_account_id,
+                    paired_on_machine
                   ) VALUES (
                     ${session.sessionId}, ${intent.personId}, ${boundAt},
-                    ${ceiling === null ? null : encodeCeiling(ceiling)}, ${intent.signInAccountId}
+                    ${ceiling === null ? null : encodeCeiling(ceiling)}, ${intent.signInAccountId},
+                    ${intent.pairedOnMachine ? 1 : 0}
                   )
                 `;
                 yield* sql`
@@ -511,18 +550,14 @@ export const recordConnectionsLinkCreator = Effect.fn(
 }) {
   const intents = yield* Effect.serviceOption(PairingIntents);
   if (Option.isNone(intents)) return;
-  const sessions = yield* SessionStore.SessionStore;
   yield* intents.value.recordForCreator({
     creator: input.creator,
     pairingLinkId: input.link.id,
     credential: input.link.credential,
     scopes: input.scopes,
-    creatorLive: sessions
-      .listActive()
-      .pipe(
-        Effect.map((active) =>
-          active.some((session) => session.sessionId === input.creator.sessionId),
-        ),
-      ),
   });
 });
+
+/** Whether a refusal from `recordConnectionsLinkCreator` is the maker's, not the server's. */
+export const isConnectionsLinkRefusal = (error: unknown) =>
+  isPairingIntentError(error) && (error.reason === "not_an_owner" || error.reason === "no_person");

@@ -215,7 +215,7 @@ function ServerPeople({
         <SettingsSection title={title} titleAction={picker}>
           <p className={ROW_NOTE_CLASSNAME}>
             {access.kind === "unknown"
-              ? gt("This device has not said whose it is yet.")
+              ? gt("This server doesn't know whose device this is. Pair it again.")
               : gt("This connection is not a person's.")}
           </p>
         </SettingsSection>
