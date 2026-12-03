@@ -75,7 +75,7 @@ phone.
 A device paired before every link belonged to someone may be one the server cannot place. It shows
 nothing there, and asks to be paired again: open a new pairing link on it, made on the server's own
 machine or in an Owner's Connections settings. **Not now** puts this off until the page reloads or
-the app next opens.
+the app next starts.
 
 ## What changes for people who are not Owners
 

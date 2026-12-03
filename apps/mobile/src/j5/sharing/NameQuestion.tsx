@@ -205,10 +205,10 @@ function NameQuestion({
                         accessibilityHint={
                           serverName === null
                             ? gt(
-                                "Shows this again the next time the app opens. Until then, this server shows nothing.",
+                                "Shows this again the next time the app starts. Until then, this server shows nothing.",
                               )
                             : gt(
-                                "Shows this again the next time the app opens. Until then, {serverName} shows nothing.",
+                                "Shows this again the next time the app starts. Until then, {serverName} shows nothing.",
                                 { serverName },
                               )
                         }
