@@ -346,7 +346,7 @@ const DEV_STARTUP_TTL_HOURS = Duration.hours(24);
 const PAIRING_TOKEN_REJECTION_LIMIT =
   Math.floor(256 / PAIRING_CODE_ALPHABET.length) * PAIRING_CODE_ALPHABET.length;
 
-const PAIRING_TOKEN_PATTERN = new RegExp(
+export const PAIRING_TOKEN_PATTERN = new RegExp(
   `^[${PAIRING_CODE_ALPHABET}]{${PAIRING_CODE_LENGTH}}$`,
   "i",
 );

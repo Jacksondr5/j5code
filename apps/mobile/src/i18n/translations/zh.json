@@ -693,6 +693,8 @@
   "d28286d531575408": "{count, plural, other {已加载 {count} 个问题}}",
   "5e8ec7d69e3a2011": "{count, plural, other {{count} 个智能体请求}}",
   "db78999b98e9e672": "{count, plural, other {{count} 个工作树清理请求}}",
+  "e2fb3c4180ea4b81": "{count, plural, one {{count} person waiting to be let in} other {{count} people waiting to be let in}}",
+  "333fc4147f8f40e7": "{count, plural, one {{count} person suspended} other {{count} people suspended}}",
   "2b4ffb8013624553": "此环境没有可读取的会话概要。",
   "727ff17c7248a263": "智能体已创建",
   "61f55eacbefcc5d8": "已请求轮次",
@@ -846,6 +848,26 @@
   "d8acd3ea835a5c11": "此操作需要较新版本的服务器。请更新托管此环境的服务器，然后重试。",
   "04200dc6aca3018b": "此视图需要较新版本的服务器。请更新托管此环境的服务器，然后重试。",
   "ed7a52ce2482a7cf": "此内容未在此服务器上与你共享。",
+  "55009ddb0a42e806": "Someone without a name yet",
+  "33d662fbabe079e6": "{name}'s account couldn't be confirmed. Remove them?",
+  "3eb5dc2684094627": "{count, plural, one {{count} account couldn't be confirmed. Remove this person?} other {{count} accounts couldn't be confirmed. Remove these people?}}",
+  "be6223c6307f0af6": "This account hasn't been confirmed.",
+  "6b0eeeabd310fe68": "This account hasn't been confirmed since {date}.",
+  "1d5b020f4d7501e3": "{host} hasn't confirmed {account}.",
+  "e83e2677c66a992d": "{host} hasn't confirmed {account} since {date}.",
+  "c077c82e96253807": "{name} is suspended and can't reach {server}. You don't have to decide now. If the account is confirmed again, {name} gets access back and this goes away.",
+  "3d35bd0ebf2b0c18": "These people are suspended and can't reach {server}. You don't have to decide now. Anyone whose account is confirmed again gets access back.",
+  "22c02157265fc212": "never confirmed",
+  "8fbeee96e06fb106": "not confirmed since {date}",
+  "5703cddec12d5ca5": "Remove {name}…",
+  "6a7318efb5ede15e": "{count, plural, one {Remove {count} person…} other {Remove {count} people…}}",
+  "dfe0d8f4725e0432": "{count, plural, one {Remove {count} person? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.} other {Remove {count} people? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their names.}}",
+  "30190dadcfafa988": "Your account couldn't be confirmed, so you can't reach {server} for now.",
+  "bd5ca935a5391a84": "{host} hasn't confirmed {account}, so you can't reach {server} for now.",
+  "c159b93808e2e35d": "{host} hasn't confirmed {account} since {date}, so you can't reach {server} for now.",
+  "157cce583317edfe": "{server} couldn't confirm your account",
+  "5e304d7c68c3c67c": "Sign in again to confirm it. If that doesn't work, talk to an owner.",
+  "2cf284a7b130b411": "Sign in again",
   "91bc2702b2a269e8": "自动化",
   "3c4391a7f6421455": "{host} 在 60 秒内未确认该消息。",
   "204ac030de627c0a": "Git URL",
@@ -5549,7 +5571,7 @@
     "上的文件夹。打开文件夹浏览其内容，然后选中该文件夹。"
   ],
   "b6f300b3f5e30598": [
-    "Couldn't load the library's folders: ",
+    "无法加载库文件夹：",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -5915,20 +5937,20 @@
   "676b37c3ab8d455c": "在此设备上忘记 {serverName} 及其缓存的会话。你的其他服务器保持不变。",
   "7291559019b15af1": "移除",
   "72fcd24abd213e79": "你的名字",
-  "df4df52fcc5946c3": "新人员",
-  "b3bc3e28278760fb": "下次打开应用时会再次询问。在此之前，此服务器不显示任何内容。",
-  "f120368d0190931a": "下次打开应用时会再次询问。在此之前，{serverName} 不显示任何内容。",
+  "067be501dc91a72b": "Shows this again the next time the app starts. Until then, this server shows nothing.",
+  "71ce29de83e3f537": "Shows this again the next time the app starts. Until then, {serverName} shows nothing.",
   "64ca2f7c3c13485c": "移除此服务器",
   "d50486574f1167d0": "我们该怎么称呼你？",
   "bc14ffd4c2a61df5": "在此服务器上",
-  "d2c52d3f9f490169": "此设备已配对，但服务器不知道它属于谁。",
-  "61f7720abc41443f": [
-    "无法列出此服务器上的人员：",
+  "26781591ae766a11": "Pair this device again",
+  "de2adffa5a3284d5": "This server doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings.",
+  "9dd2663ddd237102": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    " doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings."
   ],
   "6a13e5e24bc8085f": [
     "已随下一条消息向智能体附上说明 · ",

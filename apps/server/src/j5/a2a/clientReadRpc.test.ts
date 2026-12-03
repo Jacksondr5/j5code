@@ -36,6 +36,7 @@ import { ParticipantPlacementService } from "./PlacementService.ts";
 import { COALESCE_WINDOW, ReadChanges, layer as readChangesLayer } from "./ReadChanges.ts";
 import { A2AParticipantNotFoundError } from "./SendService.ts";
 import { ParticipantId, LedgerProjectId } from "./contracts.ts";
+import { Identity } from "../identity/Identity.ts";
 import { PersonAccess } from "../sharing/PersonAccess.ts";
 import { SharedThreads } from "../sharing/SharedThreads.ts";
 
@@ -46,6 +47,7 @@ const LOCAL_PERSON = ParticipantId.make("human:local-operator");
 const SESSION = {
   sessionId: AuthSessionId.make("session:client-reads"),
   subject: "one-time-token",
+  scopes: [AuthAccessReadScope],
 };
 
 /** A connection that is the given person's device at a level of the server, or no one's. */
@@ -74,8 +76,9 @@ const handlersOver = (
   reads: Layer.Layer<ClientReadsService, SqlError>,
   personId: ParticipantId | null = LOCAL_PERSON,
   level: "owner" | "collaborator" = "owner",
+  session: typeof SESSION = SESSION,
 ) =>
-  makeClientReadRpcHandlers(SESSION).pipe(
+  makeClientReadRpcHandlers(session).pipe(
     Effect.provide(
       Layer.mergeAll(
         reads,
@@ -83,6 +86,9 @@ const handlersOver = (
         readChangesLayer,
         connectionOf(personId, level),
         writesEverywhere,
+        Layer.mock(Identity)({
+          suspended: Effect.succeed({ host: null, people: [] }),
+        }),
       ),
     ),
   );
@@ -262,6 +268,40 @@ it.effect("neither counts nor lists a worktree cleanup for someone who cannot an
     assert.deepStrictEqual(yield* handlers[METHODS.listCrewWorktreeCleanups]({ status: "open" }), {
       items: [],
     });
+  }),
+);
+
+// Inbox AC28, AC29.
+it.effect("lists who is suspended only to an Owner who may read access", () =>
+  Effect.gen(function* () {
+    const people = [
+      { personId: "human:a", personName: "A", email: null, lastConfirmedAt: null },
+      { personId: "human:b", personName: "B", email: null, lastConfirmedAt: null },
+    ];
+    const suspended = Layer.mock(Identity)({
+      suspended: Effect.succeed({ host: "connect.example.test", people }),
+    });
+    const readsFor = Effect.fn("test.readsFor")(function* (
+      level: "owner" | "collaborator",
+      scopes: ReadonlyArray<string>,
+    ) {
+      const handlers = yield* makeClientReadRpcHandlers({ ...SESSION, scopes }).pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            cleanupReads,
+            Layer.mock(PeerAdminService)({}),
+            readChangesLayer,
+            connectionOf(LOCAL_PERSON, level),
+            writesEverywhere,
+            suspended,
+          ),
+        ),
+      );
+      return (yield* handlers[METHODS.listSuspendedPeople]()).people.length;
+    });
+    assert.strictEqual(yield* readsFor("owner", [AuthAccessReadScope]), 2);
+    assert.strictEqual(yield* readsFor("owner", []), 0);
+    assert.strictEqual(yield* readsFor("collaborator", [AuthAccessReadScope]), 0);
   }),
 );
 
