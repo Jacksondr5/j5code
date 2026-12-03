@@ -39,6 +39,8 @@ const route = Effect.gen(function* () {
   yield* annotateEnvironmentRequest("j5.sharing.cliPairing");
   const session = yield* authenticate;
   yield* requireScope(session, AuthAccessWriteScope);
+  // `j5 auth session issue` mints this subject too. Its Manage access already gives any level to
+  // anyone, so a first owner's link from here hands it nothing more: it is the machine's trust.
   if (session.subject !== CLI_SESSION_SUBJECT) {
     return jsonError(403, "cli_session_required", "Only the j5 CLI makes links here.");
   }

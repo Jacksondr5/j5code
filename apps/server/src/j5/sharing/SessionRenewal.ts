@@ -122,10 +122,11 @@ export const makeSessionRenewal = (services: {
       readonly person_id: string;
       readonly ceiling_scopes: string | null;
       readonly sign_in_account_id: string | null;
+      readonly paired_on_machine: number;
     }>`
       DELETE FROM j5_a2a_person_session
       WHERE session_id = ${sessionId} AND renew_pending_since IS NOT NULL
-      RETURNING person_id, ceiling_scopes, sign_in_account_id
+      RETURNING person_id, ceiling_scopes, sign_in_account_id, paired_on_machine
     `;
     const binding = consumed[0];
     if (binding === undefined) return yield* new NotRenewableError({});
@@ -142,11 +143,12 @@ export const makeSessionRenewal = (services: {
     if (signInAccountId !== null && !(yield* signInLive(sql, signInAccountId, personId))) {
       return yield* new NotRenewableError({});
     }
-    return { old, remaining, personId, ceiling, scopes, signInAccountId };
+    const pairedOnMachine = binding.paired_on_machine === 1;
+    return { old, remaining, personId, ceiling, scopes, signInAccountId, pairedOnMachine };
   });
 
   const renew = Effect.fn("j5.sharing.sessionRenewal.renew")(function* (sessionId: AuthSessionId) {
-    const { old, remaining, personId, ceiling, scopes, signInAccountId } =
+    const { old, remaining, personId, ceiling, scopes, signInAccountId, pairedOnMachine } =
       yield* takeMark(sessionId);
     if (old.method === "dpop-access-token") return yield* new NotRenewableError({});
     const issued = yield* store.issue({
@@ -156,7 +158,13 @@ export const makeSessionRenewal = (services: {
       scopes,
       client: clientOf(old.client),
     });
-    yield* people.bindSession({ sessionId: issued.sessionId, personId, ceiling, signInAccountId });
+    yield* people.bindSession({
+      sessionId: issued.sessionId,
+      personId,
+      ceiling,
+      signInAccountId,
+      pairedOnMachine,
+    });
     return issued;
   });
 
@@ -173,7 +181,7 @@ export const makeSessionRenewal = (services: {
     if (Option.getOrUndefined(key) !== proofKeyThumbprint) {
       return yield* new NotRenewableError({});
     }
-    const { old, remaining, personId, ceiling, scopes, signInAccountId } =
+    const { old, remaining, personId, ceiling, scopes, signInAccountId, pairedOnMachine } =
       yield* takeMark(sessionId);
     if (old.method !== "dpop-access-token") return yield* new NotRenewableError({});
     const issued = yield* store.issue({
@@ -185,7 +193,13 @@ export const makeSessionRenewal = (services: {
       proofKeyThumbprint,
       renewalWindow: remaining,
     });
-    yield* people.bindSession({ sessionId: issued.sessionId, personId, ceiling, signInAccountId });
+    yield* people.bindSession({
+      sessionId: issued.sessionId,
+      personId,
+      ceiling,
+      signInAccountId,
+      pairedOnMachine,
+    });
     return issued;
   });
 
