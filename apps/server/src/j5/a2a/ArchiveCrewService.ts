@@ -397,6 +397,7 @@ export const layer = Layer.effect(
           facts: none,
           delegating: false,
           answered: true,
+          endedBy: undefined,
         };
       const read = yield* onHost(instance, member, "facts", {}, CrewSeatFactsResult).pipe(
         Effect.result,
@@ -410,7 +411,7 @@ export const layer = Layer.effect(
           facts: none,
           delegating: false,
           answered: ended,
-          ...(ended ? { endedBy: read.failure.detail } : {}),
+          endedBy: ended ? read.failure.detail : undefined,
         };
       }
       return {
@@ -419,6 +420,7 @@ export const layer = Layer.effect(
         facts: read.success.facts,
         delegating: read.success.delegating,
         answered: true,
+        endedBy: undefined,
       };
     });
 
@@ -606,7 +608,9 @@ export const layer = Layer.effect(
         yield* Effect.forEach(
           endedElsewhere,
           ([seatName, reason]) =>
-            crews.markHostGone(instance.id, seatName, { goneAt: endedAt, reason }),
+            crews
+              .markHostGone(instance.id, seatName, { goneAt: endedAt, reason })
+              .pipe(Effect.orDie),
           { discard: true },
         );
         if (
