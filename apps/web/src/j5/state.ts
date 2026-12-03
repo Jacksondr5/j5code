@@ -88,6 +88,16 @@ export const decidedWorktreeCleanupSourcesAtom = createJ5ReadSourcesAtom({
   capability: "j5ProjectLedger",
   queryAtom: worktreeCleanupQueryAtom("decided"),
 });
+// Who is suspended on each server, for its Owners; a device that reaches less than the whole
+// server is never an Owner's, so it isn't sent (Inbox AC28).
+export const suspendedPeopleQueryAtom = (environmentId: EnvironmentId) =>
+  j5Environment.suspendedPeople({ environmentId, input: {} });
+export const suspendedPeopleSourcesAtom = createJ5ReadSourcesAtom({
+  ...sourcesInput,
+  label: "web-j5:suspended-people-sources",
+  capability: "j5ProjectLedger",
+  queryAtom: suspendedPeopleQueryAtom,
+});
 export const crewProposalSourcesAtom = createJ5ReadSourcesAtom({
   ...inboxSourcesInput,
   label: "web-j5:crew-proposal-sources",
