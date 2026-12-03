@@ -878,53 +878,35 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect(
-  "cancels deleted and missing owners before reads or deletion, while archived owners remain active",
-  () =>
-    Effect.gen(function* () {
-      const { store, workspaceRoot, write, fs, filename } = yield* makeFixture;
-      const sql = yield* SqlClient.SqlClient;
-      yield* write("archived");
-      const archived = yield* store.start(otherOwner, workspaceRoot, "archived", "archived");
-      yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at = '2026-09-23' WHERE thread_id = ${otherOwner}`;
-      for (const entry of ["current", "thread", "active", "delete"] as const) {
-        for (const missing of [false, true]) {
-          yield* seedPlaybookOwners([owner]);
-          yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = NULL WHERE thread_id = ${owner}`;
-          yield* write("demo");
-          const run = yield* store.start(owner, workspaceRoot, "demo", `${entry}-${missing}`);
-          if (missing)
-            yield* sql`DELETE FROM orchestration_v2_projection_threads WHERE thread_id = ${owner}`;
-          else
-            yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-09-23' WHERE thread_id = ${owner}`;
-          if (entry === "current")
-            assert.equal((yield* store.current(owner, run.runId)).status, "cancelled");
-          if (entry === "thread")
-            assert.equal((yield* store.listForThread(owner)).runs[0]?.status, "cancelled");
-          if (entry === "active")
-            assert.deepStrictEqual(
-              (yield* store.listAll({ status: "active" })).runs.map((run) => run.runId),
-              [archived.runId],
-            );
-          yield* store.removeDefinition(workspaceRoot, "demo");
-          assert.isFalse(yield* fs.exists(filename("demo")));
-          const history = yield* store.current(owner, run.runId);
-          assert.equal(history.status, "cancelled");
+it.effect("preserves orphaned runs until the startup sweep records cancellation", () =>
+  Effect.gen(function* () {
+    const { store, workspaceRoot, write } = yield* makeFixture;
+    const sql = yield* SqlClient.SqlClient;
+    yield* write("demo");
+    for (const cause of ["archived", "deleted", "missing"] as const) {
+      const run = yield* store.start(owner, workspaceRoot, "demo", cause);
+      if (cause === "missing")
+        yield* sql`DELETE FROM orchestration_v2_projection_threads WHERE thread_id = ${owner}`;
+      else if (cause === "archived")
+        yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at = '2026-09-23' WHERE thread_id = ${owner}`;
+      else
+        yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-09-23' WHERE thread_id = ${owner}`;
 
-          yield* write("demo");
-          assert.equal(
-            (yield* Effect.flip(
-              store.start(owner, workspaceRoot, "demo", `deleted-${entry}-${missing}`),
-            )).code,
-            "thread_not_found",
-          );
-        }
-      }
-      assert.equal((yield* store.current(otherOwner, archived.runId)).status, "active");
-      assert.deepStrictEqual(yield* store.removeDefinition(workspaceRoot, "archived"), {
-        deleted: true,
-      });
-    }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+      assert.equal((yield* store.listForThread(owner)).runs[0]?.status, "active");
+      assert.deepStrictEqual(
+        (yield* store.listAll({ status: "active" })).runs.map((item) => item.runId),
+        [run.runId],
+      );
+      yield* store.reconcileOwners();
+      const ended = yield* store.current(owner, run.runId);
+      assert.equal(ended.status, "cancelled");
+      assert.equal(ended.cancelReason, cause === "archived" ? "owner_archived" : "owner_deleted");
+      assert.equal(ended.holderStop?.status, "not_stopped");
+
+      yield* seedPlaybookOwners([owner]);
+      yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at = NULL, deleted_at = NULL WHERE thread_id = ${owner}`;
+    }
+  }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
 );
 
 it.effect(
@@ -1436,13 +1418,13 @@ it.effect(
       assert.equal(yield* moved(store.resolveLanding(run.runId, "start", "captain")), 1);
       assert.equal(yield* moved(store.resolveLanding(run.runId, "start", "captain")), 0);
 
-      // Reads cancel a run whose owner is gone. One that cancelled nothing moves nothing, or every
-      // read would cause the next.
+      // Reads preserve the revision until startup recovery cancels the orphan.
       assert.equal(yield* moved(store.listAll({})), 0);
       assert.equal(yield* moved(store.listForThread(owner)), 0);
       yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-09-23' WHERE thread_id = ${owner}`;
-      assert.equal(yield* moved(store.listAll({})), 1);
       assert.equal(yield* moved(store.listAll({})), 0);
+      assert.equal(yield* moved(store.reconcileOwners()), 1);
+      assert.equal(yield* moved(store.reconcileOwners()), 0);
     }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
 );
 
