@@ -115,7 +115,7 @@ On the Captain's machine, Fleet shows where the member is and when its state was
 
 If the other machine is asleep, stopping or archiving the crew still works, but it may take up to 30 seconds for each member there. Those members are stopped or archived soon after their machine wakes. Settling the Captain, or bringing it back, isn't tried again later. The archive dialog and result don't list worktrees on other machines.
 
-If you remove the link, it runs out after 30 days without use, you set it below **Full access**, or J5 Connect suspends the person who made it, the members there keep working. Stopping or archiving the crew can't reach them any more, and the crew carries on without them. Each one still works as a crew member there: it can't start other agents or crews, and its questions to the Captain don't arrive. Someone on that machine can stop or archive it.
+If you remove the link, it runs out after 30 days without use, you set it below **Full access**, or J5 Connect suspends the person who made it, the members there keep working. Stopping or archiving the crew can't reach them any more, and the crew carries on without them. Each one still works as a crew member there, so it can't start other agents or crews, and once the link is removed its messages to the Captain stop too. Someone on that machine can stop or archive it.
 
 A conversation on any harness can propose a crew. On **Codex** and **Claude**, the roster is the only Crew approval when auto-approval is off. With auto-approval on, it launches directly. Other harnesses may show their own approval prompt once before the roster, and a conversation running as a saved persona with read-only access can't propose a crew on them. Two cases differ:
 
