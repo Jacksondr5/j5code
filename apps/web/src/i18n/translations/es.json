@@ -14164,7 +14164,7 @@
   "401825dfee825231": "Conéctate a un servidor para ver quién está en él.",
   "d21d3f514e315917": "Consultando quién está en este servidor…",
   "b7b110561b748882": "Servidor",
-  "548fcf9fa69e9e44": "Aún no se ha indicado a quién pertenece este dispositivo.",
+  "1679c650936ab9b8": "This server doesn't know whose device this is. Pair it again.",
   "ea50ed7c7f8c00b2": "Esta conexión no pertenece a una persona.",
   "499b2d6a7652c0f5": "{shown} de {count, plural, one {{count} persona} other {{count} personas}}",
   "0e25f60da6d4d565": "Nadie coincide con tu búsqueda.",

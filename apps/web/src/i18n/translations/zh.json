@@ -14196,7 +14196,7 @@
   "401825dfee825231": "连接到服务器以查看其人员。",
   "d21d3f514e315917": "正在读取此服务器上的人员…",
   "b7b110561b748882": "服务器",
-  "548fcf9fa69e9e44": "此设备尚未声明归属。",
+  "1679c650936ab9b8": "This server doesn't know whose device this is. Pair it again.",
   "ea50ed7c7f8c00b2": "此连接不属于任何人员。",
   "499b2d6a7652c0f5": "显示 {shown} 人，共 {count, plural, other {{count} 人}}",
   "0e25f60da6d4d565": "没有符合搜索条件的人员。",

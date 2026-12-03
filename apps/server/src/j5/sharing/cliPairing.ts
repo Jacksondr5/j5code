@@ -142,7 +142,7 @@ export const pairingLinkForPerson = Effect.fn("j5.sharing.cliPairing.pairingLink
     readonly scopes: PairingScopes;
     readonly mint: (scopes: ReadonlyArray<AuthEnvironmentScope>) => Effect.Effect<L, E, R>;
     /** What a link without `--person` is: refused, or one for a device of the first owner's. */
-    readonly withoutPerson: "refuse" | "first-owner";
+    readonly withoutPerson: "refuse" | "ask";
   }) {
     const sql = yield* SqlClient.SqlClient;
     const people = yield* PersonAccess;
@@ -175,7 +175,7 @@ export const pairingLinkForPerson = Effect.fn("j5.sharing.cliPairing.pairingLink
     const { flags } = input;
     if (
       Option.isNone(flags.person) &&
-      input.withoutPerson === "first-owner" &&
+      input.withoutPerson === "ask" &&
       Option.isNone(flags.level) &&
       Option.isNone(flags.project) &&
       Option.isNone(flags.thread)
@@ -471,7 +471,7 @@ export const pairingLinkFromCli = Effect.fn("j5.sharing.cliPairing.pairingLinkFr
     readonly scopes: PairingScopes;
     readonly ttl: Option.Option<Duration.Duration>;
     readonly label: Option.Option<string>;
-    readonly withoutPerson: "refuse" | "first-owner";
+    readonly withoutPerson: "refuse" | "ask";
   }) {
     const { config } = input;
     const runtime = <A, E, R>(layer: Layer.Layer<A, E, R>) =>

@@ -31,7 +31,7 @@ const flags = (
 const pair = (
   given: Parameters<typeof flags>[0],
   scopes?: ReadonlyArray<(typeof AuthStandardClientScopes)[number]>,
-  withoutPerson: "refuse" | "first-owner" = "refuse",
+  withoutPerson: "refuse" | "ask" = "refuse",
 ) =>
   Effect.gen(function* () {
     const grants = yield* PairingGrantStore.PairingGrantStore;
@@ -68,7 +68,7 @@ it.layer(accessLayer)("j5 pair --person", (it) => {
         const sessions = yield* SessionStore.SessionStore;
         const sql = yield* SqlClient.SqlClient;
         const owner = yield* people.firstOwner;
-        const made = yield* pair({}, undefined, "first-owner");
+        const made = yield* pair({}, undefined, "ask");
         assert.include(made.said, "first owner");
         const intent = yield* intents.intentOf(made.link.credential);
         assert.strictEqual(intent?.personId, owner.personId);
@@ -93,17 +93,14 @@ it.layer(accessLayer)("j5 pair --person", (it) => {
         assert.strictEqual(bound?.paired_on_machine, 1);
 
         // `--scope` caps it, as for anyone's link.
-        const capped = yield* pair({}, [AuthOrchestrationReadScope], "first-owner");
+        const capped = yield* pair({}, [AuthOrchestrationReadScope], "ask");
         assert.deepStrictEqual(
           [...((yield* intents.intentOf(capped.link.credential))?.ceiling ?? [])],
           [AuthOrchestrationReadScope],
         );
 
         // A level or scope without a person is still refused: there is no one to give it to.
-        assert.include(
-          yield* refusal(pair({ level: "viewer" }, undefined, "first-owner")),
-          "--person",
-        );
+        assert.include(yield* refusal(pair({ level: "viewer" }, undefined, "ask")), "--person");
       }),
   );
 

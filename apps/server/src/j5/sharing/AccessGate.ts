@@ -86,7 +86,7 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
  * `thread`/`project`: the named one at the level or higher. `collaborator`: Collaborator anywhere,
  * any folder. `anyone`: reads nothing of anyone's work. `server`: a server-scope level, read only.
  * `narrowed`: the handler reduces its own answer. `messageAsset`: an asset of a thread in reach.
- * `unknownToo` also admits an unplaced device, so it can say whose it is (AC5).
+ * `unknownToo` also admits an unplaced device, so it can read that it reaches nothing (AC5).
  */
 type AccessRpcRule = (
   | {

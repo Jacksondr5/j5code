@@ -77,6 +77,37 @@ it.layer(accessLayer)("Access", (it) => {
       }),
   );
 
+  it.effect("keeps a device paired on the server's machine marked so through a renewal", () =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionStore.SessionStore;
+      const people = yield* PersonAccess.PersonAccess;
+      const sql = yield* SqlClient.SqlClient;
+      const { renewToken } = yield* renewal;
+      const owner = yield* people.firstOwner;
+      const desk = yield* device(null, LEVEL_PERMISSIONS.owner);
+      yield* people.bindSession({
+        sessionId: desk.sessionId,
+        personId: owner.personId,
+        ceiling: null,
+        pairedOnMachine: true,
+      });
+      // Ended for renewal, as `Access` ends a device whose level changed.
+      yield* sql`
+        UPDATE j5_a2a_person_session SET renew_pending_since = ${"2026-12-01T00:00:00.000Z"}
+        WHERE session_id = ${desk.sessionId}
+      `;
+      yield* sessions.revoke(desk.sessionId);
+
+      const renewed = yield* renewToken(desk.token);
+      assert.notStrictEqual(renewed, "live");
+      if (renewed === "live") return;
+      const [bound] = yield* sql<{ readonly paired_on_machine: number }>`
+        SELECT paired_on_machine FROM j5_a2a_person_session WHERE session_id = ${renewed.sessionId}
+      `;
+      assert.strictEqual(bound?.paired_on_machine, 1);
+    }),
+  );
+
   it.effect("renews a device whose permissions stay the same when its reach narrows", () =>
     Effect.gen(function* () {
       const access = yield* Access;
