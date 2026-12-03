@@ -117,23 +117,30 @@ sudo systemctl reset-failed j5-connect-backup.service
 
 #### Restore
 
-Restore into an empty `connect` database, before J5 Connect starts, on a new host or after replacing the Postgres volume. The private key stays on your own machine: you decrypt there and stream the dump to the host over SSH.
+Restore into an empty `connect` database, before J5 Connect starts, on a new host or after replacing the Postgres volume. The private key stays on your own machine: you decrypt there and send the dump to the host over SSH.
 
 1. On your machine, with a credential that can list and read the bucket's versions (`s3:ListBucketVersions` and `s3:GetObjectVersion`), find the dump and its version with `aws s3api list-object-versions --bucket <bucket> --prefix postgres/`. Then download that version with `aws s3api get-object --bucket <bucket> --key <key> --version-id <version> backup.dump.age`. If the host's credentials file sets `AWS_ENDPOINT_URL`, set the same endpoint for these commands.
-2. On the host, in `infra/j5-connect/`, start Postgres alone with `docker compose up -d --wait postgres`.
-3. On your machine, save the private key in a file only you can read, decrypt, and load the dump in one transaction. Nothing decrypted is written to disk:
+2. On your machine, save the private key in a file only you can read, then decrypt the dump straight into a file on the host that only your SSH user can read:
 
    ```bash
+   set -o pipefail
    umask 077
    # save the private key as ~/backup-key.txt
-   age -d -i ~/backup-key.txt backup.dump.age |
-     ssh <host> 'cd <path>/infra/j5-connect && docker compose exec -T postgres \
-       pg_restore -U connect -d connect --no-owner --single-transaction --exit-on-error'
+   age -d -i ~/backup-key.txt backup.dump.age | ssh <host> 'umask 077 && cat > restore.pgc'
    ```
 
-   Then delete `~/backup-key.txt`.
+   Then delete `~/backup-key.txt`. If the command fails, run it again.
 
-4. Only if step 3 succeeded, run `docker compose up -d` on the host. Then check that `clients list` shows the servers you expect, and that someone can sign in.
+3. On the host, in `infra/j5-connect/`, start Postgres alone, load the dump in one transaction, and start the rest only if that worked. Run Compose as you do for the stack, with `sudo` if `.env` is root's:
+
+   ```bash
+   docker compose up -d --wait postgres &&
+     docker compose exec -T postgres pg_restore -U connect -d connect --no-owner \
+       --single-transaction --exit-on-error < ~/restore.pgc &&
+     docker compose up -d
+   ```
+
+4. Once J5 Connect is up, delete `~/restore.pgc`, which holds the same signing keys as the database. Then check that `clients list` shows the servers you expect, and that someone can sign in.
 
 Rehearse a restore once, into a throwaway container from the same Postgres image, before you need one.
 
