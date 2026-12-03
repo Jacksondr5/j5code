@@ -16,9 +16,6 @@ export const J5_ACCESS_WS_METHODS = {
   getConnectionAccess: "j5.access.getConnectionAccess",
   /** The level the connection's person holds over one thread, then again each time it changes. */
   subscribeThreadLevel: "j5.access.subscribeThreadLevel",
-  /** For a device the server cannot place: everyone it could be, with their levels (AC5). */
-  listClaimablePeople: "j5.access.listClaimablePeople",
-  claimDevice: "j5.access.claimDevice",
   /** The first owner gives their name on their first device (AC6). */
   setFirstOwnerName: "j5.access.setFirstOwnerName",
   /** A person leaves a scope they hold (AC48). */
@@ -50,7 +47,7 @@ export const ConnectionAccess = Schema.Union([
      */
     retiredLinks: Schema.NullOr(Schema.Number),
   }),
-  /** A paired device the server cannot place, which says whose it is before anything else. */
+  /** A paired device the server cannot place, which reaches nothing until it is paired again. */
   Schema.Struct({ kind: Schema.Literal("unknown") }),
   /** A session that is no person's, such as a peer server's. */
   Schema.Struct({ kind: Schema.Literal("service") }),
@@ -62,22 +59,6 @@ export type ThreadLevelRequest = typeof ThreadLevelRequest.Type;
 
 export const ThreadLevel = Schema.Struct({ level: Schema.NullOr(PersonLevel) });
 export type ThreadLevel = typeof ThreadLevel.Type;
-
-export const ClaimablePerson = Schema.Struct({
-  personId: TrimmedNonEmptyString,
-  name: Schema.String,
-  levels: Schema.Array(HeldPersonLevel),
-});
-export type ClaimablePerson = typeof ClaimablePerson.Type;
-
-export const ClaimablePeople = Schema.Struct({ people: Schema.Array(ClaimablePerson) });
-export type ClaimablePeople = typeof ClaimablePeople.Type;
-
-export const ClaimDeviceRequest = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("person"), personId: TrimmedNonEmptyString }),
-  Schema.Struct({ kind: Schema.Literal("new"), name: SharingPersonName }),
-]);
-export type ClaimDeviceRequest = typeof ClaimDeviceRequest.Type;
 
 export const FirstOwnerNameRequest = Schema.Struct({ name: SharingPersonName });
 export type FirstOwnerNameRequest = typeof FirstOwnerNameRequest.Type;
@@ -111,17 +92,6 @@ export const J5AccessRpcGroup = RpcGroup.make(
     success: ThreadLevel,
     error: AccessError,
     stream: true,
-  }),
-  Rpc.make(J5_ACCESS_WS_METHODS.listClaimablePeople, {
-    payload: Schema.Struct({}),
-    success: ClaimablePeople,
-    error: AccessError,
-  }),
-  // Ends this device's session for renewal once it is claimed: the client renews and reconnects.
-  Rpc.make(J5_ACCESS_WS_METHODS.claimDevice, {
-    payload: ClaimDeviceRequest,
-    success: Done,
-    error: AccessError,
   }),
   Rpc.make(J5_ACCESS_WS_METHODS.setFirstOwnerName, {
     payload: FirstOwnerNameRequest,

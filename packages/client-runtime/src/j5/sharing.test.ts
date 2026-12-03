@@ -557,10 +557,10 @@ const firstOwner = (name: string | null): ConnectionAccess => ({
 });
 
 describe("which server asks a person their name", () => {
-  it("asks a device the server cannot place to say whose it is", () => {
+  it("stops a device the server cannot place, to be paired again", () => {
     expect(serverToAskNameFor([{ id: "a", access: { kind: "unknown" } }])).toEqual({
       id: "a",
-      kind: "claim",
+      kind: "unplaced",
     });
   });
 
@@ -579,7 +579,16 @@ describe("which server asks a person their name", () => {
         { id: "b", access: firstOwner("Jackson") },
         { id: "c", access: { kind: "unknown" } },
       ]),
-    ).toEqual({ id: "c", kind: "claim" });
+    ).toEqual({ id: "c", kind: "unplaced" });
+  });
+
+  it("skips an unplaced server put off with Not now, but still asks it once it pairs again", () => {
+    const putOff = new Set(["a"]);
+    expect(serverToAskNameFor([{ id: "a", access: { kind: "unknown" } }], putOff)).toBeNull();
+    expect(serverToAskNameFor([{ id: "a", access: firstOwner(null) }], putOff)).toEqual({
+      id: "a",
+      kind: "first-owner",
+    });
   });
 });
 
@@ -599,7 +608,7 @@ describe("upstream's notice to pair again", () => {
     expect(permissionNoticeApplies(AsyncResult.success(noticePerson))).toBe(false);
   });
 
-  it("is not shown to a device the server will ask about", () => {
+  it("is not shown to a device the server cannot place", () => {
     expect(permissionNoticeApplies(AsyncResult.success({ kind: "unknown" as const }))).toBe(false);
   });
 

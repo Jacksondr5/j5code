@@ -19,6 +19,7 @@ import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as TestClock from "effect/testing/TestClock";
 
 import { makeDpopKey } from "../../auth/dpop.testkit.ts";
@@ -38,6 +39,7 @@ import { makeSessionRenewal } from "../sharing/SessionRenewal.ts";
 import { People } from "../sharing/People.ts";
 import { device, peopleLayer, person } from "../sharing/test-support/accessHarness.ts";
 import * as Identity from "./Identity.ts";
+import { layerSuspensionGate } from "./SuspensionGate.ts";
 import * as FakeConnect from "./test-support/fakeConnect.ts";
 
 /** Holds the gate's one-session revoke at a gate, for the interleaving tests. */
@@ -74,6 +76,7 @@ const makeLayer = (policy?: ManagedPolicyDocument) =>
     Layer.provideMerge(ManagedPolicy.layerTest(policy)),
     Layer.provideMerge(gatedRevokes),
     Layer.provideMerge(AccessGate.layerGatedEnvironmentAuth),
+    Layer.provideMerge(layerSuspensionGate),
     Layer.provideMerge(
       EnvironmentAuth.layer.pipe(
         Layer.provideMerge(peopleLayer),
@@ -191,6 +194,34 @@ const countSignIns = Effect.gen(function* () {
     SELECT COUNT(*) AS n FROM j5_identity_account WHERE person_id IS NOT NULL
   `;
   return rows[0]!.n;
+});
+
+/** A request carrying a session's token, as a browser's cookie or as a bearer token. */
+const requestWith = Effect.fn("test.requestWith")(function* (
+  token: string,
+  as: "cookie" | "bearer" = "cookie",
+) {
+  const sessions = yield* SessionStore.SessionStore;
+  return HttpServerRequest.fromWeb(
+    new Request("http://localhost:3773/api/orchestration/snapshot", {
+      headers:
+        as === "cookie"
+          ? { cookie: `${sessions.cookieName}=${token}` }
+          : { authorization: `Bearer ${token}` },
+    }),
+  );
+});
+
+/** Whether the server lets a browser's session in at all. */
+const admitted = Effect.fn("test.admitted")(function* (token: string) {
+  const auth = yield* EnvironmentAuth.EnvironmentAuth;
+  const request = yield* requestWith(token);
+  return Exit.isSuccess(yield* Effect.exit(auth.authenticateHttpRequest(request)));
+});
+
+const isSuspended = Effect.fn("test.isSuspended")(function* (sessionId: AuthSessionId) {
+  const identity = yield* Identity.Identity;
+  return (yield* identity.suspensionOf({ sessionId, subject: "j5:link" })) !== null;
 });
 
 const countPeople = Effect.gen(function* () {
@@ -939,13 +970,13 @@ it.effect("nothing from an account pairs or renews once its sign-in removal has 
   }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("an account J5 Connect keeps confirming keeps its sign-in past a day", () =>
+it.effect("an account J5 Connect keeps confirming keeps its person's access past a day", () =>
   Effect.gen(function* () {
     yield* joined;
     yield* grantAda;
-    const { sessionId } = yield* pairedBrowser("ada");
+    const { token } = yield* pairedBrowser("ada");
     yield* passes(30);
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -954,22 +985,26 @@ it.effect("an outage shorter than a day changes nothing", () =>
     const connect = yield* FakeConnect.FakeConnect;
     yield* joined;
     yield* grantAda;
-    const { sessionId } = yield* pairedBrowser("ada");
+    const { token } = yield* pairedBrowser("ada");
     connect.outage = true;
     yield* passes(23);
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
     connect.outage = false;
     yield* passes(24);
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
   }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("a disabled account's sign-in lapses after a day, closing its open socket", () =>
+// J5 Connect AC27, AC31, AC52; People and access AC52.
+it.effect("a disabled account suspends its person after a day, and confirming lifts it", () =>
   Effect.gen(function* () {
     const sessions = yield* SessionStore.SessionStore;
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const links = yield* Links;
+    const identity = yield* Identity.Identity;
+    const connect = yield* FakeConnect.FakeConnect;
     yield* joined;
-    yield* grantAda;
+    const adaId = yield* grantAda;
     const browser = yield* pairedBrowser("ada");
     const key = makeDpopKey();
     const phone = yield* auth.exchangeBootstrapCredentialForAccessToken(
@@ -979,20 +1014,150 @@ it.effect("a disabled account's sign-in lapses after a day, closing its open soc
       { proofKeyThumbprint: key.thumbprint },
     );
     const phoneSession = (yield* sessions.verify(phone.access_token)).sessionId;
+    // A device paired from a link, with no sign-in of its own.
+    const deviceLink = yield* links.create(
+      { sessionId: browser.sessionId, subject: "j5:link" },
+      { kind: "device", personId: adaId },
+    );
+    const joinedLink = yield* links.join({
+      token: deviceLink.token,
+      name: undefined,
+      session: null,
+    });
+    if (joinedLink.kind !== "pair") return assert.fail(joinedLink.kind);
+    const linked = yield* auth.createBrowserSession(joinedLink.credential, requestMetadata);
     const socket = yield* Effect.forkChild(sessions.awaitInvalidation(browser.sessionId));
 
     yield* disable("ada");
     yield* passes(23);
-    assert.isTrue(yield* isLive(browser.sessionId));
+    assert.isTrue(yield* admitted(browser.token));
+    assert.deepStrictEqual((yield* identity.suspended).people, []);
     yield* passes(1);
-    assert.isFalse(yield* isLive(browser.sessionId));
-    assert.isFalse(yield* isLive(phoneSession));
-    assert.isTrue(Exit.isSuccess(yield* Fiber.await(socket)));
 
-    // Signing in again works only once the company account is active again.
-    assert.strictEqual((yield* Effect.flip(signIn("ada")))._tag, "OidcError");
+    // Refused everywhere, its open socket closed, and nothing ended.
+    assert.isFalse(yield* admitted(browser.token));
+    assert.isFalse(yield* admitted(linked.sessionToken));
+    assert.isTrue(yield* isSuspended(phoneSession));
+    assert.isTrue(Exit.isSuccess(yield* Fiber.await(socket)));
+    for (const sessionId of [browser.sessionId, phoneSession]) {
+      assert.isTrue(yield* isLive(sessionId));
+    }
+    const state = yield* auth.getSessionState(yield* requestWith(browser.token));
+    assert.isFalse(state.authenticated);
+    const suspended = yield* identity.suspended;
+    assert.strictEqual(suspended.host, new URL(FakeConnect.ISSUER).host);
+    assert.deepStrictEqual(
+      suspended.people.map((entry) => [entry.personId, entry.personName, entry.email]),
+      [[adaId, "Ada", "ada@example.test"]],
+    );
+    const told = yield* identity.suspensionOf({ sessionId: browser.sessionId, subject: "j5:link" });
+    assert.strictEqual(told?.email, "ada@example.test");
+    assert.isNotNull(told?.lastConfirmedAt);
+    // The People page shows them suspended (AC30).
+    const adaEntry = Effect.gen(function* () {
+      const owner = { sessionId: "session:owner" as AuthSessionId, subject: "desktop-bootstrap" };
+      const listed = yield* (yield* People).list(owner);
+      return listed.find((entry) => entry.personId === adaId);
+    });
+    assert.isNotNull((yield* adaEntry)?.signIn?.suspendedAt ?? null);
+
+    // An outage while suspended keeps the suspension; the first confirmation lifts it.
+    connect.down = true;
+    yield* passes(2);
+    assert.isFalse(yield* admitted(browser.token));
+    connect.down = false;
+    (yield* FakeConnect.FakeConnect).users.get("ada")!.active = true;
+    yield* passes(1);
+    assert.isTrue(yield* admitted(browser.token));
+    assert.isTrue(yield* admitted(linked.sessionToken));
+    assert.isFalse(yield* isSuspended(phoneSession));
+    assert.isNull((yield* adaEntry)?.signIn?.suspendedAt ?? null);
+    assert.deepStrictEqual((yield* identity.suspended).people, []);
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect("signing in again, or removing the sign-in, lifts a suspension", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const links = yield* Links;
+    yield* joined;
+    const adaId = yield* grantAda;
+    const browser = yield* pairedBrowser("ada");
+    yield* disable("ada");
+    yield* passes(25);
+    assert.isFalse(yield* admitted(browser.token));
     (yield* FakeConnect.FakeConnect).users.get("ada")!.active = true;
     assert.strictEqual((yield* signIn("ada")).kind, "pair");
+    assert.isTrue(yield* admitted(browser.token));
+
+    const deviceLink = yield* links.create(
+      { sessionId: browser.sessionId, subject: "j5:link" },
+      { kind: "device", personId: adaId },
+    );
+    const joinedLink = yield* links.join({
+      token: deviceLink.token,
+      name: undefined,
+      session: null,
+    });
+    if (joinedLink.kind !== "pair") return assert.fail(joinedLink.kind);
+    const linked = yield* auth.createBrowserSession(joinedLink.credential, requestMetadata);
+    yield* disable("ada");
+    yield* passes(25);
+    assert.isFalse(yield* admitted(linked.sessionToken));
+    // Ada becomes a person with no account: the link's device works again.
+    yield* identity.removeSignIn(adaId);
+    assert.isTrue(yield* admitted(linked.sessionToken));
+    assert.deepStrictEqual((yield* identity.suspended).people, []);
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+// J5 Connect AC56.
+it.effect("the first owner's devices from the server's own machine are never suspended", () =>
+  Effect.gen(function* () {
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const sessions = yield* SessionStore.SessionStore;
+    const intents = yield* PairingIntents;
+    yield* joined;
+    yield* addUser("root", "Root");
+    const startup = yield* auth.issueStartupPairingCredential();
+    const onMachine = yield* auth.createBrowserSession(startup.credential, requestMetadata);
+    const machineSession = {
+      sessionId: (yield* sessions.verify(onMachine.sessionToken)).sessionId,
+      subject: "administrative-bootstrap",
+    };
+    assert.strictEqual((yield* addSignInAs(machineSession, "root")).kind, "added");
+    // A Connections link the first owner made for a phone: theirs, but not the machine's.
+    const link = yield* auth.createPairingLink({
+      scopes: [...LEVEL_PERMISSIONS.owner],
+      subject: "one-time-token",
+    });
+    yield* intents.recordForCreator({
+      creator: machineSession,
+      pairingLinkId: link.id,
+      credential: link.credential,
+      scopes: [...LEVEL_PERMISSIONS.owner],
+    });
+    const phone = yield* auth.createBrowserSession(link.credential, phoneMetadata);
+    // A bare `j5 auth pairing create` link, made on the server's machine.
+    const bare = yield* auth.createPairingLink({
+      scopes: [...LEVEL_PERMISSIONS.owner],
+      subject: "one-time-token",
+    });
+    yield* intents.recordForFirstOwner({
+      pairingLinkId: bare.id,
+      credential: bare.credential,
+      ceiling: null,
+    });
+    const desk = yield* auth.createBrowserSession(bare.credential, requestMetadata);
+
+    yield* disable("root");
+    yield* passes(25);
+    assert.isTrue(yield* admitted(onMachine.sessionToken));
+    assert.isTrue(yield* admitted(desk.sessionToken));
+    assert.isFalse(yield* admitted(phone.sessionToken));
+    // The first owner can't be removed, so Owners are not asked to (People and access AC51).
+    assert.deepStrictEqual((yield* (yield* Identity.Identity).suspended).people, []);
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -1001,15 +1166,15 @@ it.effect("a refresh that carries no ID token confirms nothing", () =>
     const connect = yield* FakeConnect.FakeConnect;
     yield* joined;
     yield* grantAda;
-    const { sessionId } = yield* pairedBrowser("ada");
+    const { token } = yield* pairedBrowser("ada");
     connect.refreshWithoutIdToken = true;
     yield* passes(24);
     // The first refresh spent the token without confirming; later ones meet J5 Connect's
-    // refusal of a spent token, which looks like an outage, so the lapse comes from the count
-    // of passes with no answer.
-    assert.isTrue(yield* isLive(sessionId));
+    // refusal of a spent token, which looks like an outage, so the suspension comes from the
+    // count of passes with no answer.
+    assert.isTrue(yield* admitted(token));
     yield* passes(1);
-    assert.isFalse(yield* isLive(sessionId));
+    assert.isFalse(yield* admitted(token));
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -1033,7 +1198,6 @@ it.effect("a phone paired from a signed-in browser is that sign-in's; a link's d
       pairingLinkId: link.id,
       credential: link.credential,
       scopes: [...LEVEL_PERMISSIONS.owner],
-      creatorLive: Effect.succeed(true),
     });
     const key = makeDpopKey();
     const phone = yield* auth.exchangeBootstrapCredentialForAccessToken(
@@ -1080,10 +1244,11 @@ it.effect("a phone paired from a signed-in browser is that sign-in's; a link's d
 );
 
 it.effect(
-  "an Owner with a sign-in who never signs in again is confirmed, and lapses when disabled",
+  "an Owner with a sign-in who never signs in again is confirmed, and suspended when disabled",
   () =>
     Effect.gen(function* () {
       const sessions = yield* SessionStore.SessionStore;
+      const auth = yield* EnvironmentAuth.EnvironmentAuth;
       const sql = yield* SqlClient.SqlClient;
       yield* joined;
       const owner = yield* person("Bea", [{ scope: { kind: "server" }, level: "owner" }]);
@@ -1099,23 +1264,32 @@ it.effect(
       INSERT INTO j5_a2a_mcp_client_approver (session_id, person_id, expires_at)
       VALUES (${mcp.sessionId}, ${owner.personId}, '2999-01-01T00:00:00.000Z')
     `;
+      const mcpAdmitted = Effect.gen(function* () {
+        const request = yield* requestWith(mcp.token, "bearer");
+        return Exit.isSuccess(yield* Effect.exit(auth.authenticateMcpClient(request)));
+      });
       // Confirmed from adding it on, though Bea never signs in again.
       yield* passes(30);
-      assert.isTrue(yield* isLive(mcp.sessionId));
+      assert.isTrue(yield* mcpAdmitted);
       const [confirmed] = yield* sql<{ readonly last_confirmed_at: string | null }>`
       SELECT last_confirmed_at FROM j5_identity_account WHERE person_id = ${owner.personId}
     `;
       assert.isNotNull(confirmed?.last_confirmed_at ?? null);
 
+      // The MCP client Bea approved is refused while Bea is suspended, and not revoked.
       yield* disable("bea");
       yield* passes(24);
-      assert.isFalse(yield* isLive(mcp.sessionId));
+      assert.isFalse(yield* mcpAdmitted);
+      assert.isTrue(yield* isLive(mcp.sessionId));
+      (yield* FakeConnect.FakeConnect).users.get("bea")!.active = true;
+      yield* passes(1);
+      assert.isTrue(yield* mcpAdmitted);
       // Still on the server: an Owner removing them is a separate decision.
       assert.isNotNull(yield* (yield* PersonAccess.PersonAccess).readPerson(owner.personId));
     }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("one stalled refresh does not keep another account's sign-in alive", () =>
+it.effect("one stalled refresh does not keep another account from being suspended", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     const connect = yield* FakeConnect.FakeConnect;
@@ -1135,58 +1309,58 @@ it.effect("one stalled refresh does not keep another account's sign-in alive", (
     yield* Deferred.await(connect.stalled);
     yield* TestClock.adjust("16 seconds");
     yield* Fiber.join(pass);
-    assert.isFalse(yield* isLive(bob.sessionId));
-    assert.isTrue(yield* isLive(carol.sessionId));
+    assert.isFalse(yield* admitted(bob.token));
+    assert.isTrue(yield* admitted(carol.token));
   }).pipe(Effect.provide(makeLayer())),
 );
 
-it.effect("waking with no network lapses no one; a day of passes with no answer does", () =>
+it.effect("waking with no network suspends no one; a day of passes with no answer does", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     const connect = yield* FakeConnect.FakeConnect;
     yield* joined;
     yield* grantAda;
-    const { sessionId } = yield* pairedBrowser("ada");
+    const { token } = yield* pairedBrowser("ada");
 
     // Asleep for 30 hours, then passes before the network is up, or while J5 Connect only
     // answers with a server error, then one once it answers.
     yield* TestClock.adjust("30 hours");
     connect.down = true;
     yield* identity.confirmAll;
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
     connect.down = false;
     // A failed discovery is no answer, whatever its status.
     for (const status of [500, 404]) {
       connect.discoveryStatus = status;
       yield* identity.confirmAll;
-      assert.isTrue(yield* isLive(sessionId), String(status));
+      assert.isTrue(yield* admitted(token), String(status));
     }
     connect.discoveryStatus = null;
     // Discovery answers, but every refresh meets an outage or a redirect: still no answer.
     connect.outage = true;
     yield* identity.confirmAll;
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
     connect.outage = false;
     connect.refreshStatus = 302;
     yield* identity.confirmAll;
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
     connect.refreshStatus = null;
     // Nor is a pass without the client's secret to refresh with.
     const secrets = yield* ServerSecretStore.ServerSecretStore;
     const secret = yield* secrets.get("j5-connect-client-secret");
     yield* secrets.remove("j5-connect-client-secret");
     yield* identity.confirmAll;
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
     if (Option.isSome(secret)) yield* secrets.set("j5-connect-client-secret", secret.value);
     yield* passes(1);
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
 
     // Unreachable for a day of hourly passes: it fails closed on the 24th.
     connect.down = true;
     yield* passes(23);
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
     yield* passes(1);
-    assert.isFalse(yield* isLive(sessionId));
+    assert.isFalse(yield* admitted(token));
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -1195,7 +1369,7 @@ it.effect("a restart in the middle of an outage keeps counting the passes with n
     const connect = yield* FakeConnect.FakeConnect;
     yield* joined;
     yield* grantAda;
-    const { sessionId } = yield* pairedBrowser("ada");
+    const { token } = yield* pairedBrowser("ada");
     connect.down = true;
     yield* passes(12);
     // The server restarts: a new Identity over the same database.
@@ -1204,11 +1378,11 @@ it.effect("a restart in the middle of an outage keeps counting the passes with n
       yield* TestClock.adjust("1 hour");
       yield* restarted.confirmAll;
     }
-    assert.isTrue(yield* isLive(sessionId));
+    assert.isTrue(yield* admitted(token));
     // The 24th pass with no answer, counting those before the restart.
     yield* TestClock.adjust("1 hour");
     yield* restarted.confirmAll;
-    assert.isFalse(yield* isLive(sessionId));
+    assert.isFalse(yield* admitted(token));
   }).pipe(Effect.scoped, Effect.provide(makeLayer())),
 );
 

@@ -9,7 +9,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/toolt
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentQuery } from "../../state/query";
 import { PersonAvatar } from "./PersonAvatar";
-import { placeLinks } from "./people.logic";
+import { minuteMs, placeLinks } from "./people.logic";
 import { useAccessRows } from "./scopeAccess";
 import { AccessRowLine, LinkLine } from "./ShareDialog";
 import { openSharingDialog } from "./sharingDialogs";
@@ -90,7 +90,7 @@ export function ThreadPeopleSection({
   const { rows, error } = useAccessRows(environmentId, scope);
   const canManage = useAtomValue(sharingManage.createLink.permissionAtom(environmentId));
   const links = useEnvironmentQuery(canManage ? linksQuery(environmentId) : null);
-  const nowMs = Date.parse(useNowMinute());
+  const nowMs = minuteMs(useNowMinute());
   // The same places for links as the Share dialog's list.
   const placed = placeLinks({
     links: links.data?.links ?? [],

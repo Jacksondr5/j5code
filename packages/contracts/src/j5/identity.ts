@@ -37,6 +37,11 @@ export const J5_IDENTITY_SIGN_IN_PATH = "/api/j5/identity/sign-in";
 export const J5_IDENTITY_CALLBACK_PATH = "/api/j5/identity/callback";
 /** Whether this server offers sign-in, for the pairing page. Takes no sign-in. */
 export const J5_IDENTITY_DESCRIBE_PATH = "/api/j5/identity/describe";
+/**
+ * What a device is told when its person is suspended (J5 Connect AC31). Answers only the device
+ * asking, with the sign-in that every other route refuses it.
+ */
+export const J5_IDENTITY_SUSPENSION_PATH = "/api/j5/identity/suspension";
 /** The `j5 auth connect` commands, through a running server. */
 export const J5_IDENTITY_CLI_JOIN_PATH = "/api/j5/identity/cli/join";
 export const J5_IDENTITY_CLI_LEAVE_PATH = "/api/j5/identity/cli/leave";
@@ -240,6 +245,39 @@ export type GrantAccountRequest = typeof GrantAccountRequest.Type;
 
 export const RemoveSignInRequest = Schema.Struct({ personId: TrimmedNonEmptyString });
 export type RemoveSignInRequest = typeof RemoveSignInRequest.Type;
+
+/** A person suspended because their J5 Connect has not confirmed their account for a day. */
+export const SuspendedPerson = Schema.Struct({
+  personId: Schema.String,
+  personName: Schema.NullOr(Schema.String),
+  /** Shown only when the J5 Connect verified it. */
+  email: Schema.NullOr(Schema.String),
+  /** "Not confirmed since": `null` for an account never confirmed. */
+  lastConfirmedAt: Schema.NullOr(Schema.DateTimeUtc),
+});
+export type SuspendedPerson = typeof SuspendedPerson.Type;
+
+export const SuspendedPeople = Schema.Struct({
+  /** The J5 Connect's host; `null` once the server has left it. */
+  host: Schema.NullOr(Schema.String),
+  people: Schema.Array(SuspendedPerson),
+});
+export type SuspendedPeople = typeof SuspendedPeople.Type;
+
+/** The answer at `J5_IDENTITY_SUSPENSION_PATH`; `suspended` is `null` for a device not suspended. */
+export const SuspensionAnswer = Schema.Struct({
+  suspended: Schema.NullOr(
+    Schema.Struct({
+      /** The server's label, as upstream's public descriptor gives it. */
+      server: Schema.String,
+      host: Schema.NullOr(Schema.String),
+      email: Schema.NullOr(Schema.String),
+      lastConfirmedAt: Schema.NullOr(Schema.DateTimeUtc),
+    }),
+  ),
+});
+export type SuspensionAnswer = typeof SuspensionAnswer.Type;
+export const SuspensionAnswerJson = Schema.toCodecJson(SuspensionAnswer);
 
 const IdentityError = Schema.Union([J5ActionError, EnvironmentAuthorizationError]);
 const Done = Schema.Struct({});

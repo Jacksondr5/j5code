@@ -157,9 +157,11 @@ it.effect("tracks J5 A2A migrations independently from upstream migrations", () 
       { migration_id: 63, name: "IdentityRequests" },
       { migration_id: 65, name: "IdentityJoin" },
       { migration_id: 66, name: "IdentityPolicyLeave" },
-      { migration_id: 67, name: "PlaybookRunSnapshots" },
-      { migration_id: 68, name: "PlaybookRunRevisions" },
-      { migration_id: 69, name: "PlaybookRuntimeHolders" },
+      { migration_id: 67, name: "Suspension" },
+      { migration_id: 68, name: "PairedOnMachine" },
+      { migration_id: 69, name: "PlaybookRunSnapshots" },
+      { migration_id: 70, name: "PlaybookRunRevisions" },
+      { migration_id: 71, name: "PlaybookRuntimeHolders" },
     ]);
     assert.deepStrictEqual(
       migrationEntries.map(([id, name]) => [id, name]),
@@ -229,9 +231,11 @@ it.effect("tracks J5 A2A migrations independently from upstream migrations", () 
         [63, "IdentityRequests"],
         [65, "IdentityJoin"],
         [66, "IdentityPolicyLeave"],
-        [67, "PlaybookRunSnapshots"],
-        [68, "PlaybookRunRevisions"],
-        [69, "PlaybookRuntimeHolders"],
+        [67, "Suspension"],
+        [68, "PairedOnMachine"],
+        [69, "PlaybookRunSnapshots"],
+        [70, "PlaybookRunRevisions"],
+        [71, "PlaybookRuntimeHolders"],
       ],
     );
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -1481,7 +1485,7 @@ it.effect("recreates earlier-shaped crews tables when 14 runs over them", () =>
       [
         13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
         36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58,
-        59, 60, 61, 62, 63, 65, 66, 67, 68, 69,
+        59, 60, 61, 62, 63, 65, 66, 67, 68, 69, 70, 71,
       ],
     );
     const memberColumns = yield* sql<{ readonly name: string }>`
@@ -1702,7 +1706,7 @@ it.effect("cancels only active pre-copy playbook runs when adding snapshots", ()
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* runMigrations();
-    yield* runJ5A2AMigrations({ toMigrationInclusive: 66 });
+    yield* runJ5A2AMigrations({ toMigrationInclusive: 68 });
     for (const status of ["active", "completed", "cancelled"] as const) {
       yield* sql`INSERT INTO j5_playbook_run
         (run_id, owner_thread_id, definition_path, current_step_id, status, created_at, updated_at)
