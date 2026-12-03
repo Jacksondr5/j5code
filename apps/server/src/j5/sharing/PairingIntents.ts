@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - hashes the credential an intent is found by.
 import * as NodeCrypto from "node:crypto";
 
-import type { AuthSessionId } from "@t3tools/contracts";
+import { type AuthSessionId, parseMcpApprovalCode } from "@t3tools/contracts";
 import {
   devicePermissions,
   highestLevel,
@@ -16,6 +16,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import { PAIRING_TOKEN_PATTERN } from "../../auth/PairingGrantStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { ReadChanges, layer as readChangesLayer } from "../a2a/ReadChanges.ts";
@@ -122,8 +123,14 @@ class IssueFailed {
 const issueFailed = (error: unknown) => new IssueFailed(error);
 const isPairingIntentError = Schema.is(PairingIntentError);
 
-const hashCredential = (credential: string) =>
-  NodeCrypto.createHash("sha256").update(credential).digest("hex");
+/** Hashes a credential as upstream reads it when it spends one, however it was typed. */
+const hashCredential = (credential: string) => {
+  const compact = credential.replace(/[\s-]/g, "");
+  const canonical = PAIRING_TOKEN_PATTERN.test(compact)
+    ? compact.toUpperCase()
+    : (parseMcpApprovalCode(credential)?.code ?? credential);
+  return NodeCrypto.createHash("sha256").update(canonical).digest("hex");
+};
 
 export interface PairingIntentsShape {
   /** Records the person a pairing credential pairs a device for. */
