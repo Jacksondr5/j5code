@@ -319,7 +319,10 @@ export const CliPairingRequest = Schema.Struct({
   scopesGiven: Schema.Boolean,
   ttlMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   label: Schema.optionalKey(Schema.String),
-  /** What a link without `--person` is: refused, or one for a device the server will ask about. */
+  /**
+   * What a link without `--person` is: refused, or one for a device of the first owner's. `ask`
+   * keeps its older wire name, so a CLI and a running server of different builds still agree.
+   */
   withoutPerson: Schema.Literals(["refuse", "ask"]),
 });
 export type CliPairingRequest = typeof CliPairingRequest.Type;

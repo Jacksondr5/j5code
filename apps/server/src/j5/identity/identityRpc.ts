@@ -20,8 +20,8 @@ import type { Identity } from "./Identity.ts";
 /**
  * Reading who signed in needs upstream's permission to see who has access; joining, leaving and
  * deciding who an account is need its Manage access, which only an Owner's devices hold. A person
- * reads and adds their own sign-in with what every device holds. None is on the access gate's
- * list, so a narrowed connection is refused all of them.
+ * reads and adds their own sign-in with what every device holds, the only two the access gate
+ * lets a narrowed connection reach.
  */
 export const IDENTITY_RPC_SCOPES = {
   [J5_IDENTITY_WS_METHODS.getIdentity]: AuthAccessReadScope,

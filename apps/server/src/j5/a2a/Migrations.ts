@@ -67,12 +67,14 @@ import Migration0062 from "./migrations/062_IdentityAppReturn.ts";
 import Migration0063 from "./migrations/063_IdentityRequests.ts";
 import Migration0065 from "./migrations/065_IdentityJoin.ts";
 import Migration0066 from "./migrations/066_IdentityPolicyLeave.ts";
-import Migration0067 from "./migrations/067_PlaybookRunSnapshots.ts";
-import Migration0068 from "./migrations/068_PlaybookRunRevisions.ts";
-import Migration0069 from "./migrations/069_PlaybookRuntimeHolders.ts";
-import Migration0070 from "./migrations/070_PlaybookCancellation.ts";
-import Migration0071 from "./migrations/071_PlaybookCheckpoints.ts";
-import Migration0072 from "./migrations/072_PlaybookRequiredPersonas.ts";
+import Migration0067 from "./migrations/067_Suspension.ts";
+import Migration0068 from "./migrations/068_PairedOnMachine.ts";
+import Migration0069 from "./migrations/069_PlaybookRunSnapshots.ts";
+import Migration0070 from "./migrations/070_PlaybookRunRevisions.ts";
+import Migration0071 from "./migrations/071_PlaybookRuntimeHolders.ts";
+import Migration0072 from "./migrations/072_PlaybookCancellation.ts";
+import Migration0073 from "./migrations/073_PlaybookCheckpoints.ts";
+import Migration0074 from "./migrations/074_PlaybookRequiredPersonas.ts";
 
 export const J5_A2A_MIGRATIONS_TABLE = "j5_a2a_migrations";
 
@@ -149,12 +151,14 @@ export const migrationEntries = [
   [63, "IdentityRequests", Migration0063],
   [65, "IdentityJoin", Migration0065],
   [66, "IdentityPolicyLeave", Migration0066],
-  [67, "PlaybookRunSnapshots", Migration0067],
-  [68, "PlaybookRunRevisions", Migration0068],
-  [69, "PlaybookRuntimeHolders", Migration0069],
-  [70, "PlaybookCancellation", Migration0070],
-  [71, "PlaybookCheckpoints", Migration0071],
-  [72, "PlaybookRequiredPersonas", Migration0072],
+  [67, "Suspension", Migration0067],
+  [68, "PairedOnMachine", Migration0068],
+  [69, "PlaybookRunSnapshots", Migration0069],
+  [70, "PlaybookRunRevisions", Migration0070],
+  [71, "PlaybookRuntimeHolders", Migration0071],
+  [72, "PlaybookCancellation", Migration0072],
+  [73, "PlaybookCheckpoints", Migration0073],
+  [74, "PlaybookRequiredPersonas", Migration0074],
 ] as const;
 
 const makeMigrationLoader = (throughId?: number) =>

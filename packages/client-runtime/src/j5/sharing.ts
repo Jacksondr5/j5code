@@ -1,7 +1,6 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   type ConnectionAccess,
-  type HeldPersonLevel,
   J5_ACCESS_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   J5_SHARED_CONVERSATION_WS_METHODS,
@@ -164,16 +163,19 @@ export const someServerAllowsStart = (
 };
 
 /**
- * Which server, if any, is asked "What should people and agents on <server> call you?" now:
- * a device the server cannot place (People and access AC5), or the first owner with no name yet
- * (AC6). One server at a time, in the order they are listed. Neither can be put off: each is
- * asked before the device uses that server.
+ * The first listed server that stops the device: one that cannot place it (People and access
+ * AC5), or one whose unnamed first owner is asked their name (AC6). "Not now" (`putOff`) skips a
+ * server only while it cannot place the device, so an unnamed first owner there is still asked.
  */
 export function serverToAskNameFor<Id>(
   servers: ReadonlyArray<{ readonly id: Id; readonly access: KnownConnectionAccess }>,
-): { readonly id: Id; readonly kind: "claim" | "first-owner" } | null {
+  putOff: ReadonlySet<Id> = new Set(),
+): { readonly id: Id; readonly kind: "unplaced" | "first-owner" } | null {
   for (const server of servers) {
-    if (server.access?.kind === "unknown") return { id: server.id, kind: "claim" };
+    if (server.access?.kind === "unknown") {
+      if (putOff.has(server.id)) continue;
+      return { id: server.id, kind: "unplaced" };
+    }
     if (
       server.access?.kind === "person" &&
       server.access.firstOwner &&
@@ -184,10 +186,6 @@ export function serverToAskNameFor<Id>(
   }
   return null;
 }
-
-/** The level a person is offered by, in the list of people a device could be: their highest. */
-export const offeredLevel = (levels: ReadonlyArray<HeldPersonLevel>): PersonLevel | null =>
-  highestLevel(levels.map((held) => held.level));
 
 const LEVEL_LABELS: Record<PersonLevel, string> = {
   viewer: msg("Viewer", { $context: "access level a person holds" }),

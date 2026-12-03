@@ -51,6 +51,7 @@ import {
   levelsAt,
   makeLevelLabel,
   linkMeta,
+  minuteMs,
   placeLinks,
   peopleMatching,
   personNamed,
@@ -104,7 +105,7 @@ export function ShareDialog({
   const links = useEnvironmentQuery(canManage ? linksQuery(environmentId) : null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- people join and links are used without this client, so each opening reads again.
   useEffect(() => refreshSharing(environmentId), [environmentId]);
-  const nowMs = Date.parse(useNowMinute());
+  const nowMs = minuteMs(useNowMinute());
   const [made, setMade] = useState<PeopleLink | null>(null);
 
   const placed =

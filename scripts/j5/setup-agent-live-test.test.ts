@@ -547,7 +547,7 @@ describe("tailnet mappings", () => {
 });
 
 describe("liveTestEnvironment", () => {
-  it("drops what the live server exports, stops the dev server adopting its cwd and naming the owner, and names the server after its worktree", () => {
+  it("drops what the live server exports, stops the dev server adopting its cwd and naming the owner, and names the server after its worktree unless a capture asks for a name", () => {
     const environment = liveTestEnvironment(
       {
         T3CODE_PORT: "5773",
@@ -568,6 +568,13 @@ describe("liveTestEnvironment", () => {
       NODE_OPTIONS: "--disable-warning=ExperimentalWarning",
       PATH: `/work/tree/node_modules/.bin${NodePath.delimiter}/usr/bin`,
     });
+    assert.equal(
+      liveTestEnvironment(
+        { J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        "/work/tree",
+      ).J5CODE_SERVER_NAME,
+      "Acme build",
+    );
   });
 
   it("starts every Codex a test server runs with ChatGPT apps and plugins off, so no connector reaches the live install", () => {
@@ -1387,7 +1394,7 @@ describe("formatInstructions", () => {
       pairingUrl: undefined,
     });
     assert.deepEqual(ownerLines(fresh), []);
-    assert.include(fresh, "guest --unknown");
+    assert.include(fresh, 'guest "<name>"');
   });
 });
 
@@ -1414,17 +1421,6 @@ describe("parseGuest", () => {
       level: "owner",
       scope: { kind: "server" },
     });
-  });
-
-  it("takes a device the server does not know, with nothing else", () => {
-    assert.deepEqual(parseGuest(["--unknown"]), { kind: "unknown" });
-    for (const args of [
-      ["--unknown", "Priya"],
-      ["--unknown", "--server"],
-      ["--unknown", "--level", "viewer"],
-    ]) {
-      assert.throws(() => parseGuest(args), LiveTestRefusal, /Usage: .* guest "<name>"/);
-    }
   });
 
   it("gives Owner only at the server, in the server's words", () => {
@@ -1548,12 +1544,6 @@ Open it in a new tab.
     });
     assert.include(output, "Made a link for a new device of someone already on");
     assert.notInclude(output, "Added a new person");
-  });
-
-  it("says a device the server does not know names itself on first open", () => {
-    const output = formatGuest({ peer: false, outcome: { kind: "unknown" }, pairingUrl });
-    assert.include(output, "does not know");
-    assert.include(output, "asked who it belongs to");
   });
 
   it("in a peer build says the person went to Local, and that Remote is not reached", () => {

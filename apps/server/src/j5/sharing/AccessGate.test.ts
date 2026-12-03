@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import {
   J5_ACCESS_WS_METHODS,
+  J5_IDENTITY_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
@@ -330,6 +331,13 @@ it.layer(testLayer)("access gate", (it) => {
         }),
         "ran",
       );
+      // Their own sign-in, read and added from their own row (J5 Connect AC50).
+      for (const method of [
+        J5_IDENTITY_WS_METHODS.getOwnSignIn,
+        J5_IDENTITY_WS_METHODS.startAddSignIn,
+      ]) {
+        assert.strictEqual(yield* call(session, method, {}), "ran", method);
+      }
     }),
   );
 
@@ -394,7 +402,7 @@ it.layer(testLayer)("access gate", (it) => {
     }),
   );
 
-  it.effect("lets a device no one claimed do no more than connect and say whose it is", () =>
+  it.effect("lets a device no one placed do no more than connect and read what it holds", () =>
     Effect.gen(function* () {
       const anywhere = yield* thread("thread:rpc-unknown");
       const issued = yield* device(null, LEVEL_PERMISSIONS.owner, { subject: "one-time-token" });
@@ -404,12 +412,7 @@ it.layer(testLayer)("access gate", (it) => {
         method: "browser-session-cookie",
         scopes: LEVEL_PERMISSIONS.owner,
       };
-      for (const method of [
-        WS_METHODS.serverGetConfig,
-        J5_ACCESS_WS_METHODS.getConnectionAccess,
-        J5_ACCESS_WS_METHODS.listClaimablePeople,
-        J5_ACCESS_WS_METHODS.claimDevice,
-      ]) {
+      for (const method of [WS_METHODS.serverGetConfig, J5_ACCESS_WS_METHODS.getConnectionAccess]) {
         assert.strictEqual(yield* call(session, method, {}), "ran", method);
       }
       for (const method of [
