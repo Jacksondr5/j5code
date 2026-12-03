@@ -18,6 +18,7 @@ import {
 import {
   type ParticipantIdentitiesResponse,
   J5_ACCESS_WS_METHODS,
+  J5_IDENTITY_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
@@ -382,6 +383,9 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   // Renaming oneself (AC46); who reaches a thread or project, by name and level (AC26); who
   // wrote what in a thread one reads.
   [J5_PEOPLE_WS_METHODS.renameSelf]: narrowed,
+  // One's own sign-in, read and added from one's own row (J5 Connect AC50).
+  [J5_IDENTITY_WS_METHODS.getOwnSignIn]: narrowed,
+  [J5_IDENTITY_WS_METHODS.startAddSignIn]: narrowed,
   [J5_PEOPLE_WS_METHODS.listScopePeople]: { kind: "scope", level: "viewer" },
   [J5_PEOPLE_WS_METHODS.subscribeScopePeopleChanges]: { kind: "scope", level: "viewer" },
   [J5_SHARED_CONVERSATION_WS_METHODS.listThreadAuthors]: onThread("viewer"),
