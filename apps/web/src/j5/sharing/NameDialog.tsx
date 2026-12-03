@@ -1,13 +1,12 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { isPersonName } from "@t3tools/contracts/j5";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, Var } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "../../components/ui/button";
 import {
   Dialog,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogPanel,
@@ -15,71 +14,37 @@ import {
   DialogTitle,
 } from "../../components/ui/dialog";
 import { Input } from "../../components/ui/input";
-import { Radio, RadioGroup } from "../../components/ui/radio-group";
 import { m } from "../../i18n/messages";
 import { useEnvironment } from "../../state/environments";
-import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { PersonAvatar } from "./PersonAvatar";
 import { refreshSharing, refusalMessage, sharingManage } from "./sharingManage";
-import {
-  NAME_NOT_USABLE,
-  levelLabel,
-  nameIsInUse,
-  offeredLevel,
-} from "@t3tools/client-runtime/j5/sharing";
+import { NAME_NOT_USABLE, nameIsInUse } from "@t3tools/client-runtime/j5/sharing";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 
-const SOMEONE_NEW = "new";
-
 /**
- * "What should people and agents on <server> call you?", asked before a device uses the server
- * (People and access AC5, AC6). The first owner gives a name. A device the server cannot place
- * picks who it belongs to from everyone on the server, or names someone new. There is no way to
- * put it off: until it is answered the device reaches nothing there.
+ * "What should people and agents on <server> call you?", asked of the first owner before a device
+ * of theirs uses the server (People and access AC6). There is no way to put it off: the first
+ * owner already holds the server, so naming themselves is the way on.
  */
-export function NameDialog({
-  environmentId,
-  kind,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly kind: "claim" | "first-owner";
-}) {
+export function NameDialog({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
-  const messages = useMessages();
   const serverName = useEnvironment(environmentId)?.label ?? null;
-  const claimable = useEnvironmentQuery(
-    kind === "claim" ? sharingManage.claimablePeople({ environmentId, input: {} }) : null,
-  );
-  const claimDevice = useAtomCommand(sharingManage.claimDevice, { reportFailure: false });
   const setFirstOwnerName = useAtomCommand(sharingManage.setFirstOwnerName, {
     reportFailure: false,
   });
-  const people = claimable.data?.people ?? [];
-  const [choice, setChoice] = useState<string>(SOMEONE_NEW);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const naming = kind === "first-owner" || choice === SOMEONE_NEW;
 
   const save = async () => {
     const typed = name.trim();
-    if (naming && !isPersonName(typed)) {
+    if (!isPersonName(typed)) {
       setError(m(NAME_NOT_USABLE));
       return;
     }
     setBusy(true);
     setError(null);
-    const result =
-      kind === "first-owner"
-        ? await setFirstOwnerName({ environmentId, input: { name: typed } })
-        : await claimDevice({
-            environmentId,
-            input:
-              choice === SOMEONE_NEW
-                ? { kind: "new", name: typed }
-                : { kind: "person", personId: choice },
-          });
+    const result = await setFirstOwnerName({ environmentId, input: { name: typed } });
     setBusy(false);
     if (result._tag === "Failure") {
       setError(
@@ -91,8 +56,7 @@ export function NameDialog({
       );
       return;
     }
-    // A claimed device's session is ended for renewal; the renewal watcher reconnects it. The
-    // first owner's own access is read again, which closes this dialog.
+    // The first owner's own access is read again, which closes this dialog.
     refreshSharing(environmentId);
   };
 
@@ -116,84 +80,24 @@ export function NameDialog({
                 </T>
               )}
             </DialogTitle>
-            {kind === "claim" ? (
-              <DialogDescription>
-                <T>This device is paired but the server does not know who it belongs to.</T>
-              </DialogDescription>
-            ) : null}
           </DialogHeader>
           <DialogPanel>
-            {kind === "claim" && people.length > 0 ? (
-              <div className="overflow-hidden rounded-lg border border-input">
-                <RadioGroup
-                  value={choice}
-                  disabled={busy}
-                  onValueChange={(value) => {
-                    setChoice(value as string);
-                    setError(null);
-                  }}
-                >
-                  {people.map((person) => {
-                    const level = offeredLevel(person.levels);
-                    return (
-                      <label
-                        key={person.personId}
-                        className="flex cursor-pointer items-center gap-2.5 border-b border-border px-3 py-2 text-sm"
-                      >
-                        <Radio value={person.personId} />
-                        <PersonAvatar name={person.name} size="xs" />
-                        <span className="min-w-0 truncate">{person.name}</span>
-                        {level === null ? null : (
-                          <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                            {levelLabel(level, messages)}
-                          </span>
-                        )}
-                      </label>
-                    );
-                  })}
-                  <label className="flex items-center gap-2.5 px-3 py-2">
-                    <Radio value={SOMEONE_NEW} />
-                    <Input
-                      aria-label={gt("Someone new")}
-                      placeholder={gt("Someone new")}
-                      value={name}
-                      disabled={busy}
-                      maxLength={80}
-                      onFocus={() => setChoice(SOMEONE_NEW)}
-                      onChange={(event) => {
-                        setName(event.target.value);
-                        setChoice(SOMEONE_NEW);
-                        setError(null);
-                      }}
-                    />
-                  </label>
-                </RadioGroup>
-              </div>
-            ) : (
-              <Input
-                aria-label={gt("Your name")}
-                placeholder={gt("Your name")}
-                autoFocus
-                value={name}
-                disabled={busy}
-                maxLength={80}
-                onChange={(event) => {
-                  setName(event.target.value);
-                  setError(null);
-                }}
-              />
-            )}
-            {claimable.error === null ? null : (
-              <p className="text-xs text-muted-foreground">
-                <T>
-                  The people on this server could not be listed: <Var>{claimable.error}</Var>
-                </T>
-              </p>
-            )}
+            <Input
+              aria-label={gt("Your name")}
+              placeholder={gt("Your name")}
+              autoFocus
+              value={name}
+              disabled={busy}
+              maxLength={80}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError(null);
+              }}
+            />
             {error === null ? null : <p className="text-xs text-destructive">{error}</p>}
           </DialogPanel>
           <DialogFooter variant="bare">
-            <Button type="submit" disabled={busy || (naming && name.trim() === "")}>
+            <Button type="submit" disabled={busy || name.trim() === ""}>
               {busy ? gt("Saving…") : gt("Continue")}
               {busy ? null : <ArrowRightIcon className="size-3.5" />}
             </Button>

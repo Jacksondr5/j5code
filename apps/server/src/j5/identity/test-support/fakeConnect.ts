@@ -262,11 +262,12 @@ const make = Effect.promise(async () => {
           headers: { location: `${ISSUER}/elsewhere` },
         });
       }
-      refreshTokens.delete(presented);
-      // Dex refuses a disabled account's refresh with the same answer as an outage.
+      // Dex refuses a disabled account's refresh with the same answer as an outage, and keeps
+      // its token, which works again once the account is enabled; only a success rotates it.
       if (subject === undefined || fake.users.get(subject)?.active !== true) {
         return json({ error: "invalid_request" }, 500);
       }
+      refreshTokens.delete(presented);
       return tokens(basic[0]!, subject, undefined, !fake.refreshWithoutIdToken);
     }
     return json({ error: "unsupported_grant_type" }, 400);
