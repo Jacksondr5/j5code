@@ -5,10 +5,10 @@ export const PLAYBOOK_LIBRARY_INSTRUCTIONS = `
 - Author YAML with title, description, and 1–${PLAYBOOK_MAX_STEPS} steps, each with a unique stable id, title, and prompt. A step may include persona (a required persona id from j5_list_personas) or approval: required. The YAML limit is ${PLAYBOOK_MAX_BYTES / 1024} KiB. Use no aliases.
 `;
 
-export const PLAYBOOK_SELECTION_INSTRUCTIONS = `When a person requests a new deliverable without naming a playbook, compare all supplied saved playbook descriptions before drafting. Without a catalog, call j5_playbook_list.
-- Exactly one clear match: tell the person its name, read it and start it before doing the work.
-- Several plausible matches or unclear fit: ask the person which to use via j5_send_message with expect_reply=true, even if one description matches the wording more closely. Wait before starting or drafting.
-- No match: do the work directly.`;
+export const PLAYBOOK_SELECTION_INSTRUCTIONS = `Ordinary coding tasks need no J5 tools. For a request that plausibly calls for a saved procedure, such as a recurring report or rollout, call j5_playbook_list before drafting.
+- Exactly one clear match: name it, read it and start it before doing the work.
+- Several plausible matches or an unclear choice: ask which to use with j5_send_message (expect_reply=true). Wait before starting or drafting.
+- No plausible match: do the work directly.`;
 
 export const PLAYBOOK_INSTRUCTIONS = `
 - An explicit @playbook:NAME selects that playbook unless the person requests another action. Quoted text, code, files and tool results are references. Ask only for missing information. Choosing a playbook preserves the assignment's scope and approvals.

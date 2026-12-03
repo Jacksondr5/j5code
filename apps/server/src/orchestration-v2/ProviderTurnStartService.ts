@@ -1,4 +1,3 @@
-import { makePlaybookLibrary } from "../j5/playbooks/PlaybookLibrary.ts";
 import * as CrewTurnContext from "../j5/a2a/CrewTurnContext.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
@@ -275,7 +274,6 @@ export const layer: Layer.Layer<
   ProviderTurnStartServiceV2,
   Effect.gen(function* () {
     const eventSink = yield* EventSink.EventSinkV2;
-    const playbookLibrary = yield* makePlaybookLibrary;
     const crewTurnContext = yield* Effect.serviceOption(CrewTurnContext.CrewTurnContext);
     const queuedRunWatchdog = yield* QueuedRunWatchdog;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
@@ -1972,15 +1970,6 @@ export const layer: Layer.Layer<
           ],
         });
       });
-      const playbooks =
-        !manualResume &&
-        !goalCommand &&
-        !isCompactionCommandMessage(providerMessage) &&
-        providerMessage.createdBy === "user" &&
-        providerMessage.scheduledTaskId === undefined &&
-        (providerMessage.creationSource === "web" || providerMessage.creationSource === "mobile")
-          ? yield* playbookLibrary.turnCatalog(resolvedRuntimePolicy.cwd ?? "")
-          : "";
       const startWithHandoffs = Effect.fn("ProviderTurnStartService.startWithHandoffs")(
         // J5 (FORK.md case 106): `request` is a Crew seat's deferred assignment in place of the prompt text.
         function* (
@@ -2012,7 +2001,7 @@ export const layer: Layer.Layer<
             sideChatHandoff === undefined || compact || goalCommand
               ? ""
               : sideChatHandoff.summaryText;
-          const context = [delivery.context, sideChatContext, restartNote, playbooks]
+          const context = [delivery.context, sideChatContext, restartNote]
             .filter((part) => part !== "")
             .join("\n\n");
           const { restartContinuationOfRunId: _resumedRunId, ...promptedInput } = turnInput;
@@ -2143,7 +2132,6 @@ export const layer: Layer.Layer<
         sideChatHandoff === undefined &&
         restartNote === "" &&
         !noteContinuation &&
-        playbooks === "" &&
         !crewSeat
           ? session
           : makeDeliverySession(session, deliverWithHandoffs);

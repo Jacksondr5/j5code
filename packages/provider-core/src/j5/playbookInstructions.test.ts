@@ -8,7 +8,8 @@ import { PLAYBOOK_INSTRUCTIONS } from "./playbookInstructions.ts";
 
 it("puts playbook discovery and disambiguation before staffing in the first provider section", () => {
   const first = J5_ORCHESTRATION_SECTIONS[0];
-  assert.include(first, "Without a catalog, call j5_playbook_list");
+  assert.include(first, "Ordinary coding tasks need no J5 tools");
+  assert.include(first, "call j5_playbook_list");
   assert.include(first, "Exactly one clear match");
   assert.include(first, "Several plausible matches");
   assert.include(first, "Wait before starting or drafting");

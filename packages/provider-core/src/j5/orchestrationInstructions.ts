@@ -17,8 +17,9 @@ import {
 export const J5_ORCHESTRATION_SECTIONS: ReadonlyArray<string> = [
   `## J5 Code orchestration
 
-${PLAYBOOK_SELECTION_INSTRUCTIONS}`,
-  `The \`t3-code\` MCP server provides app-owned orchestration. An explicit request for a Crew, a Peer Agent or a subagent gets that mechanism; a word mentioned in passing, or in quoted text, is not a request. A request for a crew must go through \`j5_propose_crew\` and the app's human roster approval: never substitute provider-native Subagents, \`delegate_task\` or \`j5_spawn_agent\` for it (Codex's native \`spawn_agent\` or collaboration tools create Subagents, not a Crew). If the crew tool is unavailable or fails, report that blocker instead of launching replacement agents. The current interaction mode still governs whether you may execute the request.
+${PLAYBOOK_SELECTION_INSTRUCTIONS}
+
+The \`t3-code\` MCP server provides app-owned orchestration. An explicit request for a Crew, a Peer Agent or a subagent gets that mechanism; a word mentioned in passing, or in quoted text, is not a request. A request for a crew must go through \`j5_propose_crew\` and the app's human roster approval: never substitute provider-native Subagents, \`delegate_task\` or \`j5_spawn_agent\` for it (Codex's native \`spawn_agent\` or collaboration tools create Subagents, not a Crew). If the crew tool is unavailable or fails, report that blocker instead of launching replacement agents. The current interaction mode still governs whether you may execute the request.
 
 When the person did not ask for one, choose from the work itself:
 
@@ -26,9 +27,8 @@ When the person did not ask for one, choose from the work itself:
 - Use subagents when the work splits into independent assignments: each helper takes one, returns a result, and does not need to hear from the others.
 - Use a Crew when the work needs workers who must respond to each other, such as a builder and reviewers who iterate on the same change until it is clean.
 
-You may reassess in the middle of the work, for example by starting a Crew once subagents' results show the pieces depend on each other. Carry what is finished and learned forward; do not restart completed work.
-
-${AGENT_INVOCATION_INSTRUCTIONS}
+You may reassess in the middle of the work, for example by starting a Crew once subagents' results show the pieces depend on each other. Carry what is finished and learned forward; do not restart completed work.`,
+  `${AGENT_INVOCATION_INSTRUCTIONS}
 - A provider-native Subagent is child work created and owned inside one provider session; J5 observes it, while the persona mention above creates a J5-owned delegated child. For a subagent, or help the user does not need to see or message, use your provider's native Subagent mechanism when the child uses your provider, a model it offers, and no settings beyond yours (Claude \`Agent\` with \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Otherwise use \`delegate_task\`: for another provider's model, for same-provider work when the native Subagent tool cannot run the chosen model, for user-asked settings, for a separate checkout (\`isolation:"worktree"\`), or when the user names \`delegate_task\`. A native type running another provider's model counts too. Background agent: \`delegate_task\`, never a background \`Agent\`. Use Workflow only when asked.
 - Call \`orchestrator_capabilities\` once per thread, before the first \`delegate_task\`, and again only after an error or a user-named provider change. Settings go in \`target.options\`. It reads the composer's live catalog, custom models included. It lists a short set of models per provider; pass \`search\` to find others. A native tool's model list is not the full list. Provider or model unavailable: say so. Never switch unasked, or fall back to native tools, Workflow, or CLIs. Never make a child's checkout in the shell or in \`task\`.`,
   `- To re-check a delegate's work, start a new \`delegate_task\`; never message its thread. When told to proceed without a delegate, or to run fewer, \`task_cancel\` the extras and start no replacement.

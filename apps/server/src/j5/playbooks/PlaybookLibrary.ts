@@ -1,14 +1,9 @@
-import { formatPlaybookCatalog } from "./turnCatalog.ts";
 import {
   PLAYBOOK_NAME_PATTERN,
   PlaybookFoldersInput,
   type PlaybookSaveRequest,
   type PlaybookSource,
-  PlaybookError,
-  PLAYBOOK_MAX_BYTES,
-  type PlaybookStep,
-  type PlaybookWarning,
-  suggestPlaybookName,
+  type PlaybookError,
 } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -24,30 +19,13 @@ import {
   storageError,
 } from "./definition.ts";
 
-const invalidNameIssue = (file: string) => {
-  const suggestion = suggestPlaybookName(file.slice(0, -5));
-  return playbookError(
-    "invalid_name",
-    suggestion
-      ? `Rename ${file} to ${suggestion}.yaml. Playbook names use lowercase letters, digits, and hyphens.`
-      : `Rename ${file} using lowercase letters, digits, and hyphens.`,
-  );
-};
-const stepSummary = ({ id, title, persona, approval }: PlaybookStep) => ({
-  id,
-  title,
-  ...(persona === undefined ? {} : { persona }),
-  ...(approval === undefined ? {} : { approval }),
-});
-
-const isPlaybookError = Schema.is(PlaybookError);
 const FileStem = /^[^/\\\p{Cc}]+$/u;
 const FolderConfig = Schema.fromJsonString(PlaybookFoldersInput);
 const decodeFolders = Schema.decodeUnknownEffect(FolderConfig);
 const encodeFolders = Schema.encodeEffect(FolderConfig);
 
 /** Discovery and name lookup must choose the same file, including a broken local override. */
-const selectPlaybookSource = (
+export const selectPlaybookSource = (
   inventory: ReadonlyArray<{
     source: PlaybookSource;
     path: string;
@@ -287,156 +265,5 @@ export const makePlaybookLibrary = Effect.gen(function* () {
       }),
     );
   }, Effect.mapError(storageError));
-  /** `unreadable` replaces the default read-failure message, which names the file's absolute path. */
-  const readDefinitionText = Effect.fn("PlaybookStore.readDefinitionText")(
-    function* (definitionPath: string, _unreadable?: string) {
-      const root = path.resolve(definitionPath, "../../..");
-      const realRoot = yield* fs.realPath(root);
-      const realFile = yield* fs.realPath(definitionPath);
-      const relative = path.relative(realRoot, realFile);
-      if (
-        path.basename(path.dirname(path.dirname(definitionPath))) === ".j5" &&
-        (relative.startsWith("..") || path.isAbsolute(relative))
-      ) {
-        return yield* playbookError(
-          "invalid_path",
-          "Playbook definitions must remain inside the thread workspace.",
-        );
-      }
-      const info = yield* fs.stat(realFile);
-      if (info.type !== "File" || info.size > BigInt(PLAYBOOK_MAX_BYTES)) {
-        return yield* playbookError(
-          "invalid_definition",
-          `Use a YAML file no larger than ${PLAYBOOK_MAX_BYTES / 1024} KiB.`,
-        );
-      }
-      const realDirectory = yield* fs.realPath(path.dirname(definitionPath));
-      if (path.dirname(realFile) !== realDirectory)
-        return yield* playbookError(
-          "invalid_path",
-          "Playbook files must stay inside their source folder.",
-        );
-      return yield* fs.readFileString(realFile);
-    },
-    (effect, _definitionPath: string, unreadable?: string) =>
-      Effect.mapError(effect, (error) =>
-        isPlaybookError(error)
-          ? error
-          : playbookError(
-              "invalid_definition",
-              unreadable ??
-                `Cannot read this playbook. Fix its YAML and retry. ${error instanceof Error ? error.message : String(error)}`,
-            ),
-      ),
-  );
-  const parseDefinitionText = (text: string, unreadable?: string) =>
-    decodePlaybookDocument(text).pipe(
-      Effect.mapError((error) =>
-        playbookError(
-          error.code,
-          unreadable ?? `Cannot read this playbook. Fix its YAML and retry. ${error.message}`,
-          error.availableStepIds,
-        ),
-      ),
-    );
-  const readDefinitionDocument = Effect.fn("PlaybookStore.readDefinitionDocument")(function* (
-    definitionPath: string,
-    unreadable?: string,
-  ) {
-    return yield* parseDefinitionText(
-      yield* readDefinitionText(definitionPath, unreadable),
-      unreadable,
-    );
-  });
-  const readDefinition = Effect.fn("PlaybookStore.readDefinition")(function* (
-    definitionPath: string,
-  ) {
-    return (yield* readDefinitionDocument(definitionPath)).definition;
-  });
-
-  const discover = Effect.fn("PlaybookLibrary.discover")(function* (
-    workspaceRoot: string,
-    selectedSource?: PlaybookSource,
-    warningsFor: (
-      steps: ReadonlyArray<PlaybookStep>,
-    ) => Effect.Effect<Array<PlaybookWarning>> = () => Effect.succeed([]),
-  ) {
-    const inventory = yield* sources(workspaceRoot);
-    const selected =
-      selectedSource === undefined
-        ? inventory
-        : inventory.filter(
-            (entry) =>
-              entry.source.kind === selectedSource.kind &&
-              (entry.source.kind !== "folder" ||
-                (selectedSource.kind === "folder" && entry.source.path === selectedSource.path)),
-          );
-    const names = [...new Set(selected.flatMap((entry) => entry.names))].sort();
-    const playbooks = yield* Effect.forEach(names, (name) =>
-      Effect.gen(function* () {
-        const selection = selectPlaybookSource(selected, name, selectedSource !== undefined);
-        const source = selection.entry!;
-        const base = {
-          name,
-          source: source.source,
-          overridesLibrary: selection.overridesLibrary,
-          overridesFolder: selection.overridesFolder,
-        };
-        const issue = selection.issue;
-        const read =
-          issue === null
-            ? readDefinition(path.join(source.path, `${name}.yaml`))
-            : Effect.fail(issue);
-        return yield* read.pipe(
-          Effect.flatMap((definition) =>
-            warningsFor(definition.steps).pipe(
-              Effect.map((warnings) => ({
-                ...base,
-                title: definition.title,
-                description: definition.description,
-                stepCount: definition.steps.length,
-                steps: definition.steps.map(stepSummary),
-                issue: PLAYBOOK_NAME_PATTERN.test(name) ? null : invalidNameIssue(`${name}.yaml`),
-                warnings,
-              })),
-            ),
-          ),
-          Effect.catch((issue) =>
-            Effect.succeed({
-              ...base,
-              title: `${name}.yaml`,
-              description: "",
-              stepCount: 0,
-              steps: [],
-              issue,
-              warnings: [],
-            }),
-          ),
-        );
-      }),
-    );
-    return {
-      playbooks,
-      sources: inventory.map(({ source, path, issue }) => ({ source, path, issue })),
-    };
-  }, Effect.mapError(storageError));
-
-  const turnCatalog = Effect.fn("PlaybookLibrary.turnCatalog")(
-    function* (root: string) {
-      const { playbooks } = yield* discover(root);
-      return formatPlaybookCatalog(playbooks.filter((entry) => entry.issue === null));
-    },
-    Effect.orElseSucceed(() => ""),
-  );
-  return {
-    sources,
-    resolve,
-    directoryFor,
-    save,
-    setFolders,
-    readDefinitionDocument,
-    readDefinition,
-    discover,
-    turnCatalog,
-  };
+  return { sources, resolve, directoryFor, save, setFolders };
 });
