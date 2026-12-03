@@ -4,7 +4,7 @@ import { useState } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
-import { Button } from "../../components/ui/Button";
+import { ListRow } from "../../components/ui/ListRow";
 import { appScheme, signInThroughBrowser } from "./signInThroughBrowser";
 
 /**
@@ -35,25 +35,28 @@ export function SignInToAddServer(props: {
     else setNote(outcome.note);
   };
 
+  // Laid out like upstream's T3 Connect section below it.
   return (
     <View collapsable={false} className="gap-2">
-      <Button
-        label={gt("Sign in instead", { $context: "button, adds a server by signing in" })}
-        icon="person.crop.circle"
-        tone="secondary"
-        fullWidth
-        loading={busy}
-        disabled={props.disabled || base === null}
-        accessibilityHint={gt("Opens the server's sign-in in your browser.")}
+      <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
+        {gt("Or sign in through J5 Connect")}
+      </Text>
+      <ListRow
+        label={gt("Sign in to {product}", { product: "J5 Connect" })}
+        description={
+          busy ? gt("Signing in…") : gt("If this server has joined one, sign in from your browser.")
+        }
+        disabled={props.disabled || base === null || busy}
         onPress={() => void signIn()}
       />
-      <Text
-        accessibilityLiveRegion="polite"
-        className="px-4 text-sm leading-normal text-foreground-muted"
-      >
-        {note ??
-          gt("If the server has joined a J5 Connect, you can sign in from your browser instead.")}
-      </Text>
+      {note === null ? null : (
+        <Text
+          accessibilityLiveRegion="polite"
+          className="px-4 text-sm leading-normal text-foreground-muted"
+        >
+          {note}
+        </Text>
+      )}
     </View>
   );
 }
