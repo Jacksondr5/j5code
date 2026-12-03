@@ -351,6 +351,7 @@ function AccessRequestCard(props: {
             />
             <J5CompactButton
               label={gt("Let in", { $context: "verb, lets a waiting person in" })}
+              tone="primary"
               disabled={!canDecide || !isPersonNameHere(name)}
               loading={sending === "let-in"}
               inactive={sending !== null}
