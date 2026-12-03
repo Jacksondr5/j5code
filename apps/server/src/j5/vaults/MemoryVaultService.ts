@@ -510,24 +510,37 @@ const make = Effect.gen(function* () {
 
   // Disable repository-configured fsmonitor and hooks before inspecting attached vault folders.
   const SAFE_GIT_FLAGS = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] as const;
-  // Repository-local config keys that can execute arbitrary commands during read-only git inspection.
+  // Reject any section or key in `.git/config` that can load external config or execute commands.
   const UNSAFE_GIT_CONFIG_RE =
-    /^\s*(?:clean|smudge|process|textconv|fsmonitor|sshcommand|external)\s*=/im;
+    /\[\s*(?:include|includeif|filter|diff|credential)\b|(?:^|\]|\s)(?:clean|smudge|process|textconv|fsmonitor|sshcommand|external|hookspath)\s*=/im;
 
+  /**
+   * Fail closed unless `cwd` has its own local `.git` directory (never discovering a parent repo)
+   * whose `.git/config` contains no includes, filters, or command-executing keys.
+   */
   const hasUnsafeLocalGitConfig = Effect.fn("j5.vaults.hasUnsafeLocalGitConfig")(
     function* (cwd: string) {
       const dotGitPath = path.join(cwd, ".git");
+      const dotGitReal = yield* Effect.result(fileSystem.realPath(dotGitPath));
+      if (Result.isFailure(dotGitReal) || dotGitReal.success !== dotGitPath) return true;
       const dotGitStat = yield* Effect.result(fileSystem.stat(dotGitPath));
-      if (Result.isFailure(dotGitStat)) return false;
-      // Only inspect standard `.git/config`; a `.git` file/worktree pointer returns unknown safely.
-      if (dotGitStat.success.type !== "Directory") return true;
+      if (Result.isFailure(dotGitStat) || dotGitStat.success.type !== "Directory") return true;
       const cfgPath = path.join(dotGitPath, "config");
+      const cfgReal = yield* Effect.result(fileSystem.realPath(cfgPath));
+      if (Result.isFailure(cfgReal) || cfgReal.success !== cfgPath) return true;
       const cfgResult = yield* Effect.result(fileSystem.readFileString(cfgPath));
       if (Result.isFailure(cfgResult)) return true;
       return UNSAFE_GIT_CONFIG_RE.test(cfgResult.success);
     },
     Effect.orElseSucceed(() => true),
   );
+
+  const safeGitArgsFor = (cwd: string, args: ReadonlyArray<string>): ReadonlyArray<string> => [
+    `--git-dir=${path.join(cwd, ".git")}`,
+    `--work-tree=${cwd}`,
+    ...SAFE_GIT_FLAGS,
+    ...args,
+  ];
 
   const runGitLines: VaultGitLinesRunner = (cwd, args) => {
     if (Option.isNone(gitDriver)) return Effect.succeed(null);
@@ -539,7 +552,7 @@ const make = Effect.gen(function* () {
               .execute({
                 operation: "j5-vault-git",
                 cwd,
-                args: [...SAFE_GIT_FLAGS, ...args],
+                args: safeGitArgsFor(cwd, args),
                 allowNonZeroExit: true,
                 timeoutMs: 5_000,
               })
@@ -568,7 +581,7 @@ const make = Effect.gen(function* () {
               .execute({
                 operation: "j5-vault-git-status",
                 cwd,
-                args: [...SAFE_GIT_FLAGS, "status", "--porcelain=v1", "-b"],
+                args: safeGitArgsFor(cwd, ["status", "--porcelain=v1", "-b"]),
                 allowNonZeroExit: true,
                 timeoutMs: 5_000,
               })

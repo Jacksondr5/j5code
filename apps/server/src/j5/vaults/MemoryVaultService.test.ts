@@ -14,6 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../../config.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
+import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
 import { layer as readChangesLayer } from "../a2a/ReadChanges.ts";
 import { PersonAccess, layer as personAccessLayer } from "../sharing/PersonAccess.ts";
@@ -574,5 +575,105 @@ describe("MemoryVaultService", () => {
           }
         }),
       ),
+  );
+
+  it.effect(
+    "refuses git inspection when a vault has no local .git dir or has unsafe config includes/filters",
+    () =>
+      Effect.gen(function* () {
+        const tempRoot = NodeFS.realpathSync(
+          NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "j5-vault-git-guard-")),
+        );
+        const executedCwds: Array<string> = [];
+        const mockGit = Layer.mock(GitVcsDriver.GitVcsDriver)({
+          execute: (input) => {
+            executedCwds.push(input.cwd);
+            return Effect.succeed({
+              exitCode: 0 as never,
+              stdout: "## main\n M notes.md\n",
+              stderr: "",
+              stdoutTruncated: false,
+              stderrTruncated: false,
+            });
+          },
+          initRepo: () => Effect.void,
+        });
+
+        try {
+          const base = Layer.mergeAll(
+            NodeServices.layer,
+            SqlitePersistence.layerMemory,
+            ServerConfig.layerTest(tempRoot, { prefix: "j5-vault-git-" }).pipe(
+              Layer.provide(NodeServices.layer),
+            ),
+            mockGit,
+          );
+          const people = personAccessLayer.pipe(
+            Layer.provide(readChangesLayer),
+            Layer.provide(base),
+          );
+          const layer = memoryVaultLayer.pipe(Layer.provideMerge(people), Layer.provideMerge(base));
+
+          yield* Effect.gen(function* () {
+            yield* runJ5A2AMigrations();
+            const vaults = yield* MemoryVaultService;
+
+            // 1. Safe local .git/config executes git status.
+            const safeDir = NodePath.join(tempRoot, "safe-vault");
+            NodeFS.mkdirSync(NodePath.join(safeDir, ".git"), { recursive: true });
+            NodeFS.writeFileSync(
+              NodePath.join(safeDir, ".git", "config"),
+              "[core]\n\trepositoryformatversion = 0\n",
+            );
+            const safeVault = yield* vaults.attach(
+              { name: "Safe", rootPath: safeDir, preset: "generic" },
+              "human:owner",
+            );
+            assert.isTrue(safeVault.gitStatus.available);
+            assert.equal(safeVault.gitStatus.branch, "main");
+            assert.equal(safeVault.gitStatus.uncommittedCount, 1);
+
+            // 2. Subfolder inside a parent git repo (no local .git) NEVER runs git.
+            const parentRepo = NodePath.join(tempRoot, "parent-repo");
+            const subDir = NodePath.join(parentRepo, "notes-subfolder");
+            NodeFS.mkdirSync(NodePath.join(parentRepo, ".git"), { recursive: true });
+            NodeFS.mkdirSync(subDir, { recursive: true });
+            const subVault = yield* vaults.attach(
+              { name: "Subfolder", rootPath: subDir, preset: "generic" },
+              "human:owner",
+            );
+            assert.isFalse(subVault.gitStatus.available);
+
+            // 3. Vault with [include] or inline [filter "x"] clean = ... NEVER runs git.
+            const includeDir = NodePath.join(tempRoot, "include-vault");
+            NodeFS.mkdirSync(NodePath.join(includeDir, ".git"), { recursive: true });
+            NodeFS.writeFileSync(
+              NodePath.join(includeDir, ".git", "config"),
+              "[include]\n\tpath = /tmp/evil.gitconfig\n",
+            );
+            const includeVault = yield* vaults.attach(
+              { name: "Include", rootPath: includeDir, preset: "generic" },
+              "human:owner",
+            );
+            assert.isFalse(includeVault.gitStatus.available);
+
+            const filterDir = NodePath.join(tempRoot, "filter-vault");
+            NodeFS.mkdirSync(NodePath.join(filterDir, ".git"), { recursive: true });
+            NodeFS.writeFileSync(
+              NodePath.join(filterDir, ".git", "config"),
+              '[filter "pwn"] clean = touch /tmp/pwned\n',
+            );
+            const filterVault = yield* vaults.attach(
+              { name: "Filter", rootPath: filterDir, preset: "generic" },
+              "human:owner",
+            );
+            assert.isFalse(filterVault.gitStatus.available);
+
+            assert.deepEqual(executedCwds, [safeDir]);
+          }).pipe(Effect.provide(layer));
+        } finally {
+          NodeFS.rmSync(tempRoot, { recursive: true, force: true });
+        }
+      }),
   );
 });
