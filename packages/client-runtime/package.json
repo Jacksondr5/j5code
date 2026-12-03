@@ -591,6 +591,10 @@
       "types": "./src/j5/sharing.ts",
       "default": "./src/j5/sharing.ts"
     },
+    "./j5/sign-in": {
+      "types": "./src/j5/signIn.ts",
+      "default": "./src/j5/signIn.ts"
+    },
     "./j5/highlights": {
       "types": "./src/j5/highlights.ts",
       "default": "./src/j5/highlights.ts"
@@ -610,6 +614,10 @@
     "./j5/crew-worktree-cleanup": {
       "types": "./src/j5/crewWorktreeCleanup.ts",
       "default": "./src/j5/crewWorktreeCleanup.ts"
+    },
+    "./j5/suspension": {
+      "types": "./src/j5/suspension.ts",
+      "default": "./src/j5/suspension.ts"
     },
     "./j5/crew-notices": {
       "types": "./src/j5/crewNotices.ts",

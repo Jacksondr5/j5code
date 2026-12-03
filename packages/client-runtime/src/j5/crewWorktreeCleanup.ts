@@ -242,6 +242,10 @@ export const inboxSummary = (
     readonly complete: boolean;
     readonly agentRequests: number;
     readonly worktreeCleanups: number;
+    /** People waiting to be let in through J5 Connect, for an Owner (J5 Connect AC15). */
+    readonly waitingToBeLetIn?: number;
+    /** People suspended on the servers this Owner answers for (Inbox AC29). */
+    readonly suspendedPeople?: number;
   },
   resolve: MFunctionType = mFallback,
 ) =>
@@ -269,6 +273,21 @@ export const inboxSummary = (
       : resolve(
           msg("{count, plural, one {{count} worktree cleanup} other {{count} worktree cleanups}}", {
             count: input.worktreeCleanups,
+          }),
+        ),
+    (input.waitingToBeLetIn ?? 0) === 0
+      ? null
+      : resolve(
+          msg(
+            "{count, plural, one {{count} person waiting to be let in} other {{count} people waiting to be let in}}",
+            { count: input.waitingToBeLetIn },
+          ),
+        ),
+    (input.suspendedPeople ?? 0) === 0
+      ? null
+      : resolve(
+          msg("{count, plural, one {{count} person suspended} other {{count} people suspended}}", {
+            count: input.suspendedPeople,
           }),
         ),
   ]

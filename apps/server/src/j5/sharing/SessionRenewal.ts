@@ -21,6 +21,7 @@ import * as SessionStore from "../../auth/SessionStore.ts";
 import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { signInLive } from "../identity/signInLive.ts";
+import { SUSPENDED_DIAGNOSTIC } from "../identity/suspension.ts";
 import { PersonAccess } from "./PersonAccess.ts";
 
 /**
@@ -121,10 +122,11 @@ export const makeSessionRenewal = (services: {
       readonly person_id: string;
       readonly ceiling_scopes: string | null;
       readonly sign_in_account_id: string | null;
+      readonly paired_on_machine: number;
     }>`
       DELETE FROM j5_a2a_person_session
       WHERE session_id = ${sessionId} AND renew_pending_since IS NOT NULL
-      RETURNING person_id, ceiling_scopes, sign_in_account_id
+      RETURNING person_id, ceiling_scopes, sign_in_account_id, paired_on_machine
     `;
     const binding = consumed[0];
     if (binding === undefined) return yield* new NotRenewableError({});
@@ -135,17 +137,18 @@ export const makeSessionRenewal = (services: {
         : Option.getOrElse(decodeCeiling(binding.ceiling_scopes), () => []);
     const levels = yield* people.listLevels(personId);
     const scopes = devicePermissions(highestLevel(levels.map((held) => held.level)), ceiling);
-    // A session from sign-in stays one, so a lapse of its account still ends it; one whose
+    // A session from sign-in stays one, so removing that sign-in still ends it; one whose
     // account no longer vouches for the person is not renewed.
     const signInAccountId = binding.sign_in_account_id;
     if (signInAccountId !== null && !(yield* signInLive(sql, signInAccountId, personId))) {
       return yield* new NotRenewableError({});
     }
-    return { old, remaining, personId, ceiling, scopes, signInAccountId };
+    const pairedOnMachine = binding.paired_on_machine === 1;
+    return { old, remaining, personId, ceiling, scopes, signInAccountId, pairedOnMachine };
   });
 
   const renew = Effect.fn("j5.sharing.sessionRenewal.renew")(function* (sessionId: AuthSessionId) {
-    const { old, remaining, personId, ceiling, scopes, signInAccountId } =
+    const { old, remaining, personId, ceiling, scopes, signInAccountId, pairedOnMachine } =
       yield* takeMark(sessionId);
     if (old.method === "dpop-access-token") return yield* new NotRenewableError({});
     const issued = yield* store.issue({
@@ -155,7 +158,13 @@ export const makeSessionRenewal = (services: {
       scopes,
       client: clientOf(old.client),
     });
-    yield* people.bindSession({ sessionId: issued.sessionId, personId, ceiling, signInAccountId });
+    yield* people.bindSession({
+      sessionId: issued.sessionId,
+      personId,
+      ceiling,
+      signInAccountId,
+      pairedOnMachine,
+    });
     return issued;
   });
 
@@ -172,7 +181,7 @@ export const makeSessionRenewal = (services: {
     if (Option.getOrUndefined(key) !== proofKeyThumbprint) {
       return yield* new NotRenewableError({});
     }
-    const { old, remaining, personId, ceiling, scopes, signInAccountId } =
+    const { old, remaining, personId, ceiling, scopes, signInAccountId, pairedOnMachine } =
       yield* takeMark(sessionId);
     if (old.method !== "dpop-access-token") return yield* new NotRenewableError({});
     const issued = yield* store.issue({
@@ -184,7 +193,13 @@ export const makeSessionRenewal = (services: {
       proofKeyThumbprint,
       renewalWindow: remaining,
     });
-    yield* people.bindSession({ sessionId: issued.sessionId, personId, ceiling, signInAccountId });
+    yield* people.bindSession({
+      sessionId: issued.sessionId,
+      personId,
+      ceiling,
+      signInAccountId,
+      pairedOnMachine,
+    });
     return issued;
   });
 
@@ -240,12 +255,21 @@ export const sessionRenewalRouteLayer = Layer.unwrap(
           Effect.map(() => "live" as const),
           Effect.catch((error) =>
             Effect.succeed(
-              "diagnostic" in error && error.diagnostic === FOREIGN_ORIGIN_DIAGNOSTIC
-                ? ("foreign" as const)
-                : ("not-live" as const),
+              !("diagnostic" in error)
+                ? ("not-live" as const)
+                : error.diagnostic === FOREIGN_ORIGIN_DIAGNOSTIC
+                  ? ("foreign" as const)
+                  : error.diagnostic === SUSPENDED_DIAGNOSTIC
+                    ? ("suspended" as const)
+                    : ("not-live" as const),
             ),
           ),
         );
+        // Refused, so an open page reloads into its pairing page, which says why (J5 Connect
+        // AC31). The session stays, for the suspension to lift.
+        if (signedIn === "suspended") {
+          return refusal(401, "suspended", SUSPENDED_DIAGNOSTIC);
+        }
         if (signedIn === "live") {
           return HttpServerResponse.jsonUnsafe(
             { renewed: false },

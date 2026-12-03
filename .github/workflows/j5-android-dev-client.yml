@@ -1,8 +1,10 @@
 name: J5 Android Dev Client
-run-name: Android dev client ${{ inputs.ref || github.ref_name }}
+run-name: Android dev client ${{ github.ref_name }}
 
-# Builds the x86_64 Android development client for a ref on a free runner and
-# uploads it as `android-dev-client-<fingerprint>`, holding `app-debug.apk`.
+# Builds the x86_64 Android development client on a free runner, from the branch it's
+# started from, and uploads it as `android-dev-client-<fingerprint>`, holding `app-debug.apk`.
+#   gh workflow run j5-android-dev-client.yml -R Jacksondr5/j5code --ref <branch>
+# GitHub starts it only on a branch that has this file, and runs that branch's copy.
 # Upstream's mobile-dev-client.yml runs only in pingdotgg/t3code, on Blacksmith.
 # The build is upstream's `mobile:install` script, so the fingerprint matches.
 #
@@ -18,13 +20,8 @@ on:
       - scripts/mobile-native-client.ts
   workflow_dispatch:
     inputs:
-      ref:
-        description: Commit, branch or tag to build
-        required: true
-        default: j5/main
-        type: string
       fingerprint:
-        description: Native fingerprint you expect; the run fails before building when the ref's differs
+        description: Native fingerprint you expect; the run fails before building when the branch's differs
         required: false
         type: string
 
@@ -47,7 +44,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.ref || github.ref }}
+          ref: ${{ github.ref }}
           sparse-checkout: |
             /*
             !/.repos/
@@ -63,7 +60,7 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          package-manager-cache: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
