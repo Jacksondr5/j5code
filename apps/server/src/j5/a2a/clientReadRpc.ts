@@ -146,8 +146,9 @@ export const makeClientReadRpcHandlers = Effect.fn("j5.makeClientReadRpcHandlers
         const reach = yield* projectReach(session, projectId).pipe(
           Effect.provideService(PersonAccess, people),
         );
-        if (reach === null) return yield* notReached();
-        return { escalation: view, mayAllow: reach === "write" };
+        // The record tells this machine's reasons, so only someone who may allow it reads it.
+        if (reach !== "write") return yield* notReached();
+        return { escalation: view, mayAllow: true };
       },
       Effect.catch(
         failAsJ5ActionError({

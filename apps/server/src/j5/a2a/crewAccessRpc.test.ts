@@ -338,8 +338,9 @@ it.effect("a block for an agent elsewhere is allowed by whoever writes in its pr
       mayAllow: true,
       allow: "granted",
     });
+    // Reading the block shows the other machine's reasons, so only those who may allow it read it.
     assert.deepStrictEqual(yield* tried("Vic", [{ scope: inProject, level: "viewer" }]), {
-      mayAllow: false,
+      mayAllow: "refused",
       allow: "refused",
     });
     assert.deepStrictEqual(yield* tried("Otto", [{ scope: elsewhere, level: "collaborator" }]), {
