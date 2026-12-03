@@ -767,10 +767,10 @@ function HostedSeatNote(props: { readonly host: NonNullable<FleetAgent["host"]> 
     <span className="text-xs text-muted-foreground">
       {host.goneAt !== null ? (
         name === null ? (
-          <T>Gone from another machine</T>
+          <T>No longer followed on another machine</T>
         ) : (
           <T>
-            Gone from <Var>{machine}</Var>
+            No longer followed on <Var>{machine}</Var>
           </T>
         )
       ) : host.readAt === null ? (
