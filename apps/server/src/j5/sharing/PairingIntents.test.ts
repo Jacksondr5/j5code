@@ -52,6 +52,18 @@ it.layer(accessLayer)("PairingIntents", (it) => {
       ]);
       // The credential is used up.
       assert.isNull(yield* intents.intentOf("credential-priya"));
+
+      // A pairing code is found however it is typed, as upstream spends it.
+      yield* intents.record({
+        pairingLinkId: "pairing:priya-code",
+        credential: "Q8RZ3NWD5KTC",
+        personId: priya.personId,
+        linkId: null,
+        ceiling: null,
+      });
+      for (const typed of ["q8rz3nwd5ktc", "Q8RZ-3NWD-5KTC", " q8rz 3nwd-5ktc "]) {
+        assert.strictEqual((yield* intents.intentOf(typed))?.personId, priya.personId, typed);
+      }
     }),
   );
 
@@ -239,6 +251,24 @@ it.layer(accessLayer)("PairingIntents", (it) => {
       );
       // A code with no person recorded is the server's own, as upstream issues it.
       assert.isTrue(yield* intents.approvesMcpClient(grant, "code-from-the-startup-link"));
+
+      // An Owner lowered since making a code no longer backs it, even typed in lowercase.
+      const lowered = yield* person("Lowered owner", [
+        { scope: { kind: "server" }, level: "owner" },
+      ]);
+      yield* intents.record({
+        pairingLinkId: "pairing:lowered-owner",
+        credential: "AUTO-Q8RZ3NWD5KTC",
+        personId: lowered.personId,
+        linkId: null,
+        ceiling: null,
+      });
+      yield* (yield* Access).setLevel({
+        personId: lowered.personId,
+        scope: { kind: "server" },
+        level: "collaborator",
+      });
+      assert.isFalse(yield* intents.approvesMcpClient(grant, "auto-q8rz3nwd5ktc"));
     }),
   );
 
