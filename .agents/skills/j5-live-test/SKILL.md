@@ -125,8 +125,6 @@ are missing, install them and run it again.
 - `guest "<name>" --server | --project <id> | --thread <id>` adds a new person
   at that scope, with `--level viewer|collaborator|owner`. Owner is given only
   with `--server`.
-- `guest --unknown` makes a link for a device the server does not know. On
-  first open, the device is asked who it belongs to.
 
 The output says which one it made. Open each URL in a new tab
 (`reuseExistingTab: false`). Each tab is its own person, so open one per person
