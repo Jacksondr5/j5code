@@ -1990,7 +1990,8 @@ export const layer = Layer.effect(
             // Recorded here for its Captain to ask about there, unless its server can't.
             escalateFor: input.escalationId === undefined ? undefined : input.captain.participantId,
             elsewhereEscalationId: input.escalationId,
-            ceiling: input.captainServer.linkLevel,
+            // A grant never lifts a seat above its Captain's mode, already within the link's level.
+            ceiling: input.captainServer.access.runtimeMode,
             definitions: new Map(
               input.definition === undefined ? [] : [[input.definition.id, input.definition]],
             ),

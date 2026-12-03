@@ -3797,6 +3797,25 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
       assert.include(spent.message, "already used");
       assert.isNull(yield* crews.readHostSeat(ThreadId.make("thread:j5:a2a:spent")));
 
+      // A grant never takes a seat above its Captain's own mode, as for a delegate or a Peer Agent:
+      // a Supervised Captain's Full-access persona is refused with nothing to allow.
+      const overCaptain = yield* launcher
+        .launchHostSeat({
+          ...seatWith("over-captain", "escalation-over-captain"),
+          captainServer: {
+            ...input.captainServer,
+            access: { runtimeMode: "approval-required" as const },
+          },
+        })
+        .pipe(Effect.flip);
+      assert.include(overCaptain.message, "No single exception lets it run");
+      assert.include(
+        (yield* escalations
+          .grantForElsewhere({ escalationId: "escalation-over-captain", grantedBy: "human:mac" })
+          .pipe(Effect.flip)).message,
+        "can't be allowed once",
+      );
+
       // An id a thread here already holds, that isn't a seat, is refused before anything is made.
       const taken = ThreadId.make("thread:j5:a2a:taken");
       yield* Ref.update(commands, (all) => [
