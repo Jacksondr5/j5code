@@ -12,8 +12,10 @@ import {
   type ThreadHomesRequest,
 } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { Identity } from "../identity/Identity.ts";
 import { failAsJ5ActionError } from "../rpcActionError.ts";
 import { connectionPersonId } from "../sharing/connectionPerson.ts";
 import { connectionReads, connectionWrites, isOwner } from "../sharing/connectionWriter.ts";
@@ -41,6 +43,7 @@ export const CLIENT_READ_RPC_SCOPES = {
   [METHODS.readPreArchiveFacts]: AuthOrchestrationReadScope,
   [METHODS.readCrewArchiveWorktrees]: AuthOrchestrationReadScope,
   [METHODS.listCrewWorktreeCleanups]: AuthOrchestrationReadScope,
+  [METHODS.listSuspendedPeople]: AuthOrchestrationReadScope,
   [METHODS.readParticipantIdentities]: AuthOrchestrationReadScope,
   [METHODS.listPeers]: AuthAccessReadScope,
   [METHODS.subscribeReadChanges]: AuthOrchestrationReadScope,
@@ -64,7 +67,7 @@ const isParticipantId = Schema.is(ParticipantId);
 
 /** Handlers for `J5ClientReadRpcGroup`: each calls one service method and maps its failure. */
 export const makeClientReadRpcHandlers = Effect.fn("j5.makeClientReadRpcHandlers")(function* (
-  session: SessionIdentity,
+  session: SessionIdentity & { readonly scopes: ReadonlyArray<string> },
 ) {
   const clientReads = yield* ClientReadsService;
   const peers = yield* PeerAdminService;
@@ -92,6 +95,16 @@ export const makeClientReadRpcHandlers = Effect.fn("j5.makeClientReadRpcHandlers
       .crewWorktreeCleanups(status)
       .pipe(Effect.catch(failed("Reading worktree cleanups failed.")));
   });
+  const identity = yield* Effect.serviceOption(Identity);
+  // Listed to an Owner whose device may read who has access, and to no one else (Inbox AC28).
+  const suspendedReached = Effect.gen(function* () {
+    const none = { host: null, people: [] };
+    if (Option.isNone(identity) || !session.scopes.includes(AuthAccessReadScope)) return none;
+    if (!(yield* isOwner(session).pipe(Effect.provideService(PersonAccess, people)))) return none;
+    return yield* identity.value.suspended.pipe(
+      Effect.catch(failed("Reading who is suspended failed.")),
+    );
+  });
   return {
     [METHODS.listHumanInbox]: (input: HumanInboxListRequest) =>
       personOf.pipe(
@@ -113,6 +126,7 @@ export const makeClientReadRpcHandlers = Effect.fn("j5.makeClientReadRpcHandlers
           ),
         ),
       ),
+    [METHODS.listSuspendedPeople]: () => suspendedReached,
     [METHODS.listCrewWorktreeCleanups]: Effect.fn("j5.a2a.clientReadRpc.listCrewWorktreeCleanups")(
       function* (input: CrewWorktreeCleanupListRequest) {
         return { items: yield* cleanupsReached(input.status) };

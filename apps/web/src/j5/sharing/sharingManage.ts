@@ -41,12 +41,6 @@ export const sharingManage = {
   /** Who reaches one thread or project, for anyone who reaches it (AC26). */
   scopePeople: j5Sharing.scopePeople,
   scopePeopleChanges: j5Sharing.scopePeopleChanges,
-  /** For a device the server cannot place: everyone it could be (AC5). */
-  claimablePeople: createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
-    label: "environment-data:j5-access:claimable",
-    tag: J5_ACCESS_WS_METHODS.listClaimablePeople,
-    staleTimeMs: 0,
-  }),
   setLevel: command(J5_PEOPLE_WS_METHODS.setLevel),
   removeLevel: command(J5_PEOPLE_WS_METHODS.removeLevel),
   removePerson: command(J5_PEOPLE_WS_METHODS.removePerson),
@@ -55,7 +49,6 @@ export const sharingManage = {
   revokeDevice: command(J5_PEOPLE_WS_METHODS.revokeDevice),
   createLink: command(J5_PEOPLE_WS_METHODS.createLink),
   revokeLink: command(J5_PEOPLE_WS_METHODS.revokeLink),
-  claimDevice: command(J5_ACCESS_WS_METHODS.claimDevice),
   setFirstOwnerName: command(J5_ACCESS_WS_METHODS.setFirstOwnerName),
   leave: command(J5_ACCESS_WS_METHODS.leave),
   markRetiredLinksSeen: command(J5_ACCESS_WS_METHODS.markRetiredLinksSeen),

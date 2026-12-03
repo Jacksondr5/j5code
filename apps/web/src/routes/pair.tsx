@@ -5,6 +5,7 @@ import {
   PairingPendingSurface,
 } from "../components/auth/PairingRouteSurface";
 import { JoinLinkPairingSurface } from "../j5/sharing/JoinLinkPairingSurface";
+import { SignInResult, isSignInResult } from "../j5/sharing/SignInPairing";
 
 export const Route = createFileRoute("/pair")({
   beforeLoad: async ({ context }) => {
@@ -14,6 +15,9 @@ export const Route = createFileRoute("/pair")({
         authGateState,
       };
     }
+    // J5: a sign-in's result comes back here, in a paired browser too (FORK.md case 73).
+    if (isSignInResult(window.location.href))
+      return { authGateState: null, signInResultPaired: authGateState.status === "authenticated" };
 
     if (
       authGateState.status === "authenticated" ||
@@ -32,7 +36,8 @@ export const Route = createFileRoute("/pair")({
 
 function PairRouteView() {
   const router = useRouter();
-  const { authGateState } = Route.useRouteContext();
+  const { authGateState, signInResultPaired } = Route.useRouteContext();
+  if (signInResultPaired !== undefined) return <SignInResult paired={signInResultPaired} />;
 
   if (!authGateState) {
     return null;

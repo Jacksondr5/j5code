@@ -3,7 +3,6 @@ import {
   type PersonLevel,
   type PersonScope,
   devicePermissions,
-  levelForUnknownDevice,
   levelReaches,
   samePermissions,
 } from "@t3tools/contracts/j5";
@@ -24,7 +23,7 @@ import * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import type { ParticipantId } from "../a2a/contracts.ts";
 import {
-  type FirstOwnerFixedError,
+  FirstOwnerFixedError,
   type HeldLevel,
   type OwnerOutsideServerError,
   PersonAccess,
@@ -67,15 +66,6 @@ export class NotYoursToLeaveError extends Schema.TaggedError<NotYoursToLeaveErro
 ) {
   override get message(): string {
     return "You hold no level of your own there, so there is nothing to leave.";
-  }
-}
-
-export class DeviceAlreadyClaimedError extends Schema.TaggedError<DeviceAlreadyClaimedError>()(
-  "DeviceAlreadyClaimedError",
-  {},
-) {
-  override get message(): string {
-    return "This device already belongs to someone on this server.";
   }
 }
 
@@ -142,18 +132,6 @@ export interface AccessShape {
     readonly personId: ParticipantId;
     readonly displayName: string;
   }) => Effect.Effect<void, PersonAccessStorageError | PersonNotFoundError | PersonNameTakenError>;
-  /**
-   * A device the server could not place says whose it is (AC5): someone already on the server, or
-   * a new person at server scope at the level its permissions suggest. Its permissions as they
-   * stand are its ceiling, so naming someone with more never gives it more. Its session is then
-   * renewed, which is the one reconnect the person sees.
-   */
-  readonly claimDevice: (
-    session: SessionIdentity & { readonly scopes: ReadonlyArray<string> },
-    choice:
-      | { readonly kind: "person"; readonly personId: ParticipantId }
-      | { readonly kind: "new"; readonly displayName: string },
-  ) => Effect.Effect<ParticipantId, ChangeError | PersonNameTakenError | DeviceAlreadyClaimedError>;
   /**
    * Revokes for renewal every live device holding a permission its person's level and its ceiling
    * no longer give. Run once at startup; a device only short of a newly added one keeps its session.
@@ -370,8 +348,16 @@ const make = Effect.gen(function* () {
       .verify(issued.token)
       .pipe(Effect.mapError(mcpStorage("read the MCP client's session")));
     const now = DateTime.formatIso(yield* DateTime.now);
+    // Upstream extends a linked environment's session in place, so a row is forgotten only once
+    // its session has ended; one kept past its own date still names whose it is.
     yield* sql`
-      DELETE FROM j5_a2a_mcp_client_approver WHERE expires_at <= ${now}
+      DELETE FROM j5_a2a_mcp_client_approver
+      WHERE expires_at <= ${now}
+        AND NOT EXISTS (
+          SELECT 1 FROM auth_sessions AS session
+          WHERE session.session_id = j5_a2a_mcp_client_approver.session_id
+            AND session.revoked_at IS NULL AND session.expires_at > ${now}
+        )
     `.pipe(Effect.mapError(mcpStorage("forget expired MCP clients")));
     yield* sql`
       INSERT INTO j5_a2a_mcp_client_approver (session_id, person_id, expires_at)
@@ -444,8 +430,13 @@ const make = Effect.gen(function* () {
     }),
 
     removePerson: Effect.fn("j5.sharing.access.removePerson")(function* (personId) {
-      // Their devices end first: one left live once unbound is a device no one has claimed,
-      // which AC5 offers to claim again. If one cannot be ended, nothing is removed.
+      // The first owner is never removed (AC51), so their devices are not ended on the way to
+      // that refusal; the removal refuses again inside its transaction.
+      if ((yield* people.readPerson(personId))?.firstOwner === true) {
+        return yield* new FirstOwnerFixedError({});
+      }
+      // Their devices end first: one left live once unbound would be no one's, with nothing to
+      // place it again. If one cannot be ended, nothing is removed.
       const devices = yield* liveDevices(personId);
       yield* endAll(
         devices.map((device) => device.sessionId),
@@ -520,36 +511,6 @@ const make = Effect.gen(function* () {
     rename: Effect.fn("j5.sharing.access.rename")(function* (input) {
       yield* committed(people.setName(input).pipe(Effect.andThen(afterChange(input.personId))));
       yield* tell({ personId: input.personId, kind: "name" });
-    }),
-
-    claimDevice: Effect.fn("j5.sharing.access.claimDevice")(function* (session, choice) {
-      const reach = yield* people.sessionReach(session);
-      if (reach.kind !== "unknown") return yield* new DeviceAlreadyClaimedError({});
-      const personId = yield* committedRenewing(({ renew }) =>
-        Effect.gen(function* () {
-          const personId =
-            choice.kind === "person"
-              ? choice.personId
-              : (yield* people.createPerson({ displayName: choice.displayName })).personId;
-          if (choice.kind === "new") {
-            yield* people.setLevel({
-              personId,
-              scope: { kind: "server" },
-              level: levelForUnknownDevice(session.scopes),
-            });
-          }
-          yield* people.bindSession({
-            sessionId: session.sessionId,
-            personId,
-            ceiling: session.scopes,
-          });
-          yield* afterChange(personId);
-          yield* renew(session.sessionId);
-          return personId;
-        }),
-      );
-      yield* tell({ personId, kind: "reach" });
-      return personId;
     }),
 
     renewOutdatedDevices: Effect.gen(function* () {

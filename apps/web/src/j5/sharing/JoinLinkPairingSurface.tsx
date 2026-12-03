@@ -24,7 +24,9 @@ import {
 } from "../../environments/primary";
 import { m } from "../../i18n/messages";
 import { describeLink } from "./describeLink";
+import { SuspendedOrPairing } from "./SuspendedNotice";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
+import { SignInPairing } from "./SignInPairing";
 import {
   ALREADY_YOURS,
   asYourselfWords,
@@ -79,7 +81,11 @@ export function JoinLinkPairingSurface(props: ComponentProps<typeof PairingRoute
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
-  return <LinkSurface key={link.token ?? ""} {...props} token={link.token} marked={link.marked} />;
+  const surface = (
+    <LinkSurface key={link.token ?? ""} {...props} token={link.token} marked={link.marked} />
+  );
+  // A browser already paired here and refused is a suspended person's, told why (J5 Connect AC31).
+  return link.token === null ? <SuspendedOrPairing>{surface}</SuspendedOrPairing> : surface;
 }
 
 function LinkSurface({
@@ -109,7 +115,9 @@ function LinkSurface({
   }, [marked, token]);
 
   if (state === null) return <PairingPendingSurface />;
-  if (state.kind === "upstream" || token === null) return <PairingRouteSurface {...props} />;
+  // With no link at all, a server that trusts a J5 Connect offers sign-in beside the token form.
+  if (token === null) return <SignInPairing {...props} />;
+  if (state.kind === "upstream") return <PairingRouteSurface {...props} />;
   if (state.kind === "dead") return <DeadLink />;
   return (
     <JoinSurface
