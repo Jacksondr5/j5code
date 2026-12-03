@@ -131,16 +131,19 @@ Restore into an empty `connect` database, before J5 Connect starts, on a new hos
 
    Then delete `~/backup-key.txt`. If the command fails, run it again.
 
-3. On the host, in `infra/j5-connect/`, start Postgres alone, load the dump in one transaction, and start the rest only if that worked. Run Compose as you do for the stack, with `sudo` if `.env` is root's:
+3. On the host, in `infra/j5-connect/`, start Postgres alone, load the dump in one transaction, and only if that worked, delete the dump and start the rest. Run Compose as you do for the stack, with `sudo` if `.env` is root's:
 
    ```bash
    docker compose up -d --wait postgres &&
      docker compose exec -T postgres pg_restore -U connect -d connect --no-owner \
        --single-transaction --exit-on-error < ~/restore.pgc &&
+     rm ~/restore.pgc &&
      docker compose up -d
    ```
 
-4. Once J5 Connect is up, delete `~/restore.pgc`, which holds the same signing keys as the database. Then check that `clients list` shows the servers you expect, and that someone can sign in.
+   `~/restore.pgc` holds the same signing keys as the database, so delete it too if you give up on a restore.
+
+4. Check that `clients list` shows the servers you expect, and that someone can sign in.
 
 Rehearse a restore once, into a throwaway container from the same Postgres image, before you need one.
 
