@@ -198,17 +198,16 @@ export const crewAgentStatus = (
 
 /**
  * A seat on another machine as its Crew's views read it: its thread there as the host last
- * showed it, through the same presentation a seat here gets. A seat gone there (its link or thread
- * ended) reads as retired; one never read yet has no facts and reads as unknown.
+ * showed it, through the same presentation a seat here gets. One this machine no longer follows
+ * (its link or thread ended there) may still run there, and like one never read yet it has no
+ * facts and reads as unknown.
  */
 export const hostSeatThread = (
   host: CrewSeatHostView,
 ): (EnvironmentThreadShell & { readonly notStarted: boolean }) | undefined => {
-  if (host.shell === null) return undefined;
-  const thread = presentThreadShell(EnvironmentId.make(host.environmentId), host.shell);
+  if (host.shell === null || host.goneAt !== null) return undefined;
   return {
-    ...thread,
+    ...presentThreadShell(EnvironmentId.make(host.environmentId), host.shell),
     notStarted: host.notStarted,
-    ...(host.goneAt === null ? {} : { archivedAt: thread.archivedAt ?? host.goneAt }),
   };
 };
