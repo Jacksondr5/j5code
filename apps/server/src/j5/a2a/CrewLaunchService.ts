@@ -1992,8 +1992,19 @@ export const layer = Layer.effect(
         [input.seat],
         input.pick,
       );
-      // An agent's pick is already held to the Captain's access. A person's pick runs as configured, as
-      // the person approved each seat's access on the card, but never above the link's own level (AC37).
+      // An agent's pick never runs above its Captain's mode now, a grant recorded earlier included.
+      if (
+        input.pick === "agent" &&
+        runtimeModeRank(resolved!.runtimeMode) >
+          runtimeModeRank(input.captainServer.access.runtimeMode)
+      )
+        return yield* new CrewLaunchSeatUnavailableError({
+          seatName: input.seat.name,
+          agentId: input.seat.agentId ?? "custom seat",
+          detail: `It would run with ${resolved!.runtimeMode}, broader than its Captain's own mode (${input.captainServer.access.runtimeMode}). Pick a persona within that mode, or ask the person to raise the Captain's mode.`,
+        });
+      // A person's pick runs as configured, as the person approved each seat's access on the card,
+      // but never above the link's own level (AC37).
       if (runtimeModeRank(resolved!.runtimeMode) > runtimeModeRank(input.captainServer.linkLevel))
         return yield* new CrewLaunchSeatUnavailableError({
           seatName: input.seat.name,

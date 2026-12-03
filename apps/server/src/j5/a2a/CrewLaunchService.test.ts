@@ -3810,6 +3810,24 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
         "can't be allowed once",
       );
 
+      // The Captain's mode is checked again when the grant is used: lowered since, it refuses.
+      yield* launcher.launchHostSeat(seatWith("lowered", "escalation-lowered")).pipe(Effect.flip);
+      yield* escalations.grantForElsewhere({
+        escalationId: "escalation-lowered",
+        grantedBy: "human:mac",
+      });
+      const lowered = yield* launcher
+        .launchHostSeat({
+          ...seatWith("lowered-retry", "escalation-lowered-2", "escalation-lowered"),
+          captainServer: {
+            ...input.captainServer,
+            access: { runtimeMode: "approval-required" as const, sandbox: "readOnly" as const },
+          },
+        })
+        .pipe(Effect.flip);
+      assert.include(lowered.message, "broader than its Captain");
+      assert.isNull(yield* crews.readHostSeat(ThreadId.make("thread:j5:a2a:lowered-retry")));
+
       // An id a thread here already holds, that isn't a seat, is refused before anything is made.
       const taken = ThreadId.make("thread:j5:a2a:taken");
       yield* Ref.update(commands, (all) => [
