@@ -340,7 +340,7 @@ it("tells an outside agent to tell the person, and everyone else how to escalate
   });
   assert.include(
     there,
-    "Anyone who can write to threads in that project on that machine can allow",
+    "Anyone who can write to that project on that machine, or to the whole server there, can allow",
   );
   assert.notInclude(there, "the asking thread");
   assert.equal(

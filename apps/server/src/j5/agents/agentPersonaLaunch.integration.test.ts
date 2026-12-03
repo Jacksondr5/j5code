@@ -1036,7 +1036,10 @@ it.effect("records a delegated persona's block here, and a grant here lets it la
       readOnlyCaller,
     ).pipe(Effect.flip);
     assert.include(refused.message, `escalation_id: ${blockId}.`);
-    assert.include(refused.message, "threads in that project on that machine can allow it once");
+    assert.include(
+      refused.message,
+      "that project on that machine, or to the whole server there, can allow it once",
+    );
     assert.notInclude(refused.message, "have it unblocked there");
     assert.equal((yield* escalations.readForElsewhere(blockId)).projectId, projectId);
 

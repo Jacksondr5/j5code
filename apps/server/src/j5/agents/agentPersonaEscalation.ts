@@ -89,7 +89,7 @@ export const personaBlockText = (block: {
           `escalation_id: ${block.escalationId}.`,
           block.waivable === null
             ? "No single exception lets it run, so the cause must be fixed."
-            : `Anyone who can write to ${block.callerElsewhere ? "threads in that project on that machine" : "the asking thread"} can allow it once past ${CONSTRAINT_TEXT[block.waivable]}, with a button on the ask; a typed reply never allows it, so don't ask for one.`,
+            : `Anyone who can write to ${block.callerElsewhere ? "that project on that machine, or to the whole server there," : "the asking thread"} can allow it once past ${CONSTRAINT_TEXT[block.waivable]}, with a button on the ask; a typed reply never allows it, so don't ask for one.`,
           "A Crew member tells its Captain the escalation_id; anyone else asks the person driving its thread with j5_send_message (expect_reply, escalation_id) in a new ask, not a regarding follow-up.",
           block.waivable === null
             ? ""

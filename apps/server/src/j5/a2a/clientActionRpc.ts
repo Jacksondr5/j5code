@@ -261,7 +261,7 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
         if ((yield* services(projectReach(session, projectId))) !== "write")
           return yield* new J5ActionError({
             code: "NotShared",
-            message: "You cannot write to threads in this project, so this is not yours to allow.",
+            message: "You cannot write to this project, so this is not yours to allow.",
           });
         const escalation = yield* actions.allowPersonaBlock({
           escalationId: input.escalationId,
