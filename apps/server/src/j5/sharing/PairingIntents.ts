@@ -123,7 +123,7 @@ class IssueFailed {
 const issueFailed = (error: unknown) => new IssueFailed(error);
 const isPairingIntentError = Schema.is(PairingIntentError);
 
-/** Hashes a credential as upstream reads it when it spends one, however it was typed. */
+/** Hashes a credential in the form upstream reads it in when it spends one. */
 const hashCredential = (credential: string) => {
   const compact = credential.replace(/[\s-]/g, "");
   const canonical = PAIRING_TOKEN_PATTERN.test(compact)

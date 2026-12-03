@@ -252,7 +252,7 @@ it.layer(accessLayer)("PairingIntents", (it) => {
       // A code with no person recorded is the server's own, as upstream issues it.
       assert.isTrue(yield* intents.approvesMcpClient(grant, "code-from-the-startup-link"));
 
-      // An Owner lowered since making a code no longer backs it, however the code is typed.
+      // An Owner lowered since making a code no longer backs it, even typed in lowercase.
       const lowered = yield* person("Lowered owner", [
         { scope: { kind: "server" }, level: "owner" },
       ]);
