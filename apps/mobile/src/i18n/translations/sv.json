@@ -5585,7 +5585,7 @@
     ". Öppna en mapp för att se innehållet och välj den sedan."
   ],
   "b6f300b3f5e30598": [
-    "Couldn't load the library's folders: ",
+    "Kunde inte läsa in biblioteksmapparna: ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -5934,7 +5934,7 @@
   "bce440ccfb860b06": "Kopiera till biblioteket",
   "cde18f644fc841b2": "Borttagning är inte tillgänglig: redigera källmappen",
   "d9f04d804ab7f508": "Ta bort",
-  "330b5e601aac871c": "Ta bort Körschema?",
+  "330b5e601aac871c": "Ta bort Körschemat?",
   "60b4641802419f32": "{title} tas bort från biblioteket på {environment}.",
   "a2647904fd2b90b2": "{title} tas bort från mappen {folder} för {project}.",
   "4bdff0c76afe92e5": "{title} tas bort från projektets mapp {folder}.",

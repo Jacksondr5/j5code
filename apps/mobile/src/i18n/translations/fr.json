@@ -5579,7 +5579,7 @@
     ". Ouvrez un dossier pour le parcourir, puis choisissez-le."
   ],
   "b6f300b3f5e30598": [
-    "Couldn't load the library's folders: ",
+    "Impossible de charger les dossiers de la bibliothèque : ",
     {
       "i": 1,
       "k": "_gt_value_1",
