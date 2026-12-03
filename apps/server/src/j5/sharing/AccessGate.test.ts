@@ -11,6 +11,7 @@ import {
 } from "@t3tools/contracts";
 import {
   J5_ACCESS_WS_METHODS,
+  J5_IDENTITY_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
@@ -330,6 +331,13 @@ it.layer(testLayer)("access gate", (it) => {
         }),
         "ran",
       );
+      // Their own sign-in, read and added from their own row (J5 Connect AC50).
+      for (const method of [
+        J5_IDENTITY_WS_METHODS.getOwnSignIn,
+        J5_IDENTITY_WS_METHODS.startAddSignIn,
+      ]) {
+        assert.strictEqual(yield* call(session, method, {}), "ran", method);
+      }
     }),
   );
 
