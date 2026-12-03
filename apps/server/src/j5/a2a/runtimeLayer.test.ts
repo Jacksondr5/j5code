@@ -152,16 +152,7 @@ const measureNestedRuntimeBuilds = (nested: "http" | "mcp") =>
               Layer.mock(TerminalManager)({}),
             ),
           ),
-          Layer.provide(
-            Layer.mergeAll(
-              Layer.mock(EnvironmentAuth)({}),
-              Layer.mock(SessionStore)({
-                cookieName: "test",
-                legacyCookieName: undefined,
-                streamChanges: Stream.empty,
-              }),
-            ),
-          ),
+          Layer.provide(Layer.mock(EnvironmentAuth)({})),
           Layer.provide(
             Layer.mock(ServerEnvironment)({
               getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:runtime-nested")),
@@ -293,9 +284,8 @@ it.effect("shares one runtime and outbox across the production HTTP and MCP regi
             ),
             Layer.provide(
               Layer.mergeAll(
-                Layer.mergeAll(Layer.mock(EnvironmentAuth)({})),
+                Layer.mock(EnvironmentAuth)({}),
                 Layer.mock(SessionStore)({
-                  streamChanges: Stream.empty,
                   cookieName: "runtime-test",
                   legacyCookieName: undefined,
                 }),
@@ -337,16 +327,7 @@ it.effect("shares one runtime and outbox across the production HTTP and MCP regi
           ),
           { disableListenLog: true, disableLogger: true },
         ).pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              Layer.mock(EnvironmentAuth)({}),
-              Layer.mock(SessionStore)({
-                cookieName: "test",
-                legacyCookieName: undefined,
-                streamChanges: Stream.empty,
-              }),
-            ),
-          ),
+          Layer.provide(Layer.mock(EnvironmentAuth)({})),
           Layer.provide(
             Layer.mock(ServerEnvironment)({
               getEnvironmentId: Effect.succeed(

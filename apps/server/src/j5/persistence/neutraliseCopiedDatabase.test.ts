@@ -102,11 +102,6 @@ const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
   yield* sql`UPDATE j5_agent_crew_member
     SET host_environment_id = 'env-pushed', host_owed_archive_json = '{}'
     WHERE crew_instance_id = 'crew-retired'`;
-  yield* sql`INSERT INTO j5_crew_host_seat
-    (thread_id, participant_id, crew_instance_id, crew_display_name, seat_name,
-     captain_environment_id, captain_participant_id, captain_thread_id, roster_json, created_at)
-    VALUES ('thread-hosted', 'agent:hosted', 'crew-elsewhere', 'Elsewhere', 'builder',
-      'env-pushed', 'agent:captain', 'thread-captain-elsewhere', '[]', ${at})`;
   for (const [id, status, resolvedAt, reportedAt] of [
     ["proposal-unreported", "approved", at, null],
     ["proposal-reported", "approved", at, at],
@@ -159,7 +154,6 @@ const actingRows = Effect.fn("test.j5.neutralise.actingRows")(function* () {
       "j5_a2a_exchange WHERE status = 'open' AND receiver_id NOT LIKE 'human:%'",
     ),
     crews: yield* count("j5_agent_crew_instance WHERE archived_at IS NULL"),
-    crewHostSeats: yield* count("j5_crew_host_seat"),
     crewOwedActs: yield* count(
       "j5_agent_crew_member WHERE host_owed_stop_json IS NOT NULL OR host_owed_archive_json IS NOT NULL",
     ),
@@ -186,7 +180,6 @@ const nothingActing = {
   deliveries: 0,
   exchanges: 0,
   crews: 0,
-  crewHostSeats: 0,
   crewOwedActs: 0,
   crewLaunchReports: 0,
   crewProposals: 0,
@@ -209,7 +202,6 @@ it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
         deliveries: 3,
         exchanges: 1,
         crews: 1,
-        crewHostSeats: 1,
         crewOwedActs: 1,
         crewLaunchReports: 1,
         crewProposals: 1,

@@ -3698,13 +3698,7 @@ it.effect("a seat sent from a Captain on another machine is made here by the sam
         threadId: seatThread,
         project: { id: ProjectId.make("project:mac-app"), title: "Mac app" },
       };
-      // It holds the Crew's lock here, so a link that ends meanwhile waits for what it makes.
-      const launching = yield* launcher
-        .launchHostSeat(input)
-        .pipe(Effect.forkChild({ startImmediately: true }));
-      const madeFirst = yield* crews.serialize("crew:far", Ref.get(commands));
-      assert.isTrue(madeFirst.some((command) => command.type === "thread.create"));
-      const launched = yield* Fiber.join(launching);
+      const launched = yield* launcher.launchHostSeat(input);
       assert.equal(launched.outcome.kind, "created");
       assert.equal(launched.agentDisplayName, definition.displayName);
       const created = (yield* Ref.get(commands)).filter(

@@ -13179,14 +13179,14 @@
       "v": "v"
     }
   ],
-  "9989f4035af18900": "Gone from another machine",
-  "bf58fe23f898620e": [
+  "805b487a0940925f": "No longer followed on another machine",
+  "0a6be20db055e319": [
+    "No longer followed on ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    },
-    "에 더 이상 없음"
+    }
   ],
   "0b7d62ad9f8c0c30": [
     {
@@ -13348,7 +13348,7 @@
     "에서 이 기능이 꺼져 있으며, 이 작업을 하면 해당 서버에서 켜집니다."
   ],
   "10512a95eec6e27a": "양쪽 에이전트가 더 이상 서로 메시지를 보내거나 상대 서버의 도구를 사용할 수 없습니다.",
-  "90fd60aa607abb94": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.",
+  "f326baf1428a1749": "아직 대기 중인 메시지는 취소되고 양쪽의 열린 응답 항목은 중단되며, 관련된 각 에이전트에게 알림이 전송됩니다. 한 서버의 에이전트가 상대 서버에서 시작한 작업은 그곳에서 계속 실행되지만 더 이상 추적되지 않습니다.",
   "b3bb6951f074f58f": [
     {
       "i": 1,
@@ -13395,79 +13395,62 @@
     },
     "에서는 이 연결에 대한 자체 기록을 유지합니다."
   ],
-  "5d94f8ad8a15e97c": [
-    "This app can't manage ",
+  "a9b0b346a3668409": [
+    "이 앱은 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " to remove it there.",
-    " ",
+    "을(를) 관리할 수 없어 그곳에서 연결을 제거할 수 없습니다. ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " forgets ",
+    "에서 ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    ", and",
-    " ",
+    "의 기록을 지우고, ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    "'s agents can no longer message",
-    " ",
+    "의 에이전트는 더 이상 ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    "'s agents or use tools on ",
+    "의 에이전트에게 메시지를 보내거나 ",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    ". Until you remove the link on ",
+    "에서 도구를 사용할 수 없습니다. ",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    " too,",
-    " ",
+    "에서도 연결을 제거할 때까지 ",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    " keeps trying to reach ",
+    "에서 계속 ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    " and its messages fail. Crew members ",
-    {
-      "i": 10,
-      "k": "_gt_value_10",
-      "v": "v"
-    },
-    "'s agents have on",
-    " ",
-    {
-      "i": 11,
-      "k": "_gt_value_11",
-      "v": "v"
-    },
-    " are stopped and archived."
+    "에 접속을 시도하고 메시지 전송은 실패합니다."
   ],
   "29d55a11e66875f6": [
     {

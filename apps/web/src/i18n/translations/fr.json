@@ -13238,9 +13238,9 @@
       "v": "v"
     }
   ],
-  "9989f4035af18900": "Gone from another machine",
-  "bf58fe23f898620e": [
-    "N’est plus sur ",
+  "805b487a0940925f": "No longer followed on another machine",
+  "0a6be20db055e319": [
+    "No longer followed on ",
     {
       "i": 1,
       "k": "_gt_value_1",
@@ -13412,7 +13412,7 @@
     " et cette action l’y active."
   ],
   "10512a95eec6e27a": "Leurs agents ne peuvent plus s’envoyer de messages ni utiliser d’outils sur l’autre serveur.",
-  "90fd60aa607abb94": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.",
+  "f326baf1428a1749": "Les messages encore en attente sont annulés, les Échanges ouverts entre eux sont abandonnés et chaque agent concerné est averti. Le travail lancé par les agents d’un serveur sur l’autre continue là-bas, mais n’est plus suivi.",
   "b3bb6951f074f58f": [
     {
       "i": 1,
@@ -13461,79 +13461,66 @@
     },
     " conservera sa part de cette association."
   ],
-  "5d94f8ad8a15e97c": [
-    "This app can't manage ",
+  "a9b0b346a3668409": [
+    "Cette application ne peut pas gérer ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " to remove it there.",
+    " pour y supprimer l’association.",
     " ",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " forgets ",
+    " oublie ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    ", and",
+    ", et les agents de",
     " ",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    "'s agents can no longer message",
+    " ne peuvent plus écrire aux agents de",
     " ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    "'s agents or use tools on ",
+    " ni utiliser les outils sur ",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    ". Until you remove the link on ",
+    ". Tant que vous ne supprimez pas aussi l’association sur ",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    " too,",
+    ",",
     " ",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    " keeps trying to reach ",
+    " continue de tenter de joindre ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    " and its messages fail. Crew members ",
-    {
-      "i": 10,
-      "k": "_gt_value_10",
-      "v": "v"
-    },
-    "'s agents have on",
-    " ",
-    {
-      "i": 11,
-      "k": "_gt_value_11",
-      "v": "v"
-    },
-    " are stopped and archived."
+    " et ses messages échouent."
   ],
   "29d55a11e66875f6": [
     "Si ",

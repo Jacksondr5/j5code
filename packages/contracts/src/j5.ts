@@ -552,7 +552,13 @@ export const CrewStopResponse = Schema.Struct({
     Schema.Struct({
       seat: Schema.String,
       participantId: Schema.String,
-      result: Schema.Literals(["interrupt_requested", "already_idle", "archived", "stop_owed"]),
+      result: Schema.Literals([
+        "interrupt_requested",
+        "already_idle",
+        "archived",
+        "stop_owed",
+        "not_followed",
+      ]),
     }),
   ),
 });
@@ -622,7 +628,7 @@ export const CrewArchiveResponse = Schema.Struct({
     Schema.Struct({
       seat: Schema.String,
       participantId: Schema.String,
-      result: Schema.Literals(["archived", "already_archived", "archive_owed"]),
+      result: Schema.Literals(["archived", "already_archived", "archive_owed", "not_followed"]),
     }),
   ),
   /** Absent from a server that predates worktree cleanup, which removed none. */

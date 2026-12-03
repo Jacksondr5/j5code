@@ -13175,14 +13175,14 @@
       "v": "v"
     }
   ],
-  "9989f4035af18900": "Gone from another machine",
-  "bf58fe23f898620e": [
+  "805b487a0940925f": "No longer followed on another machine",
+  "0a6be20db055e319": [
+    "No longer followed on ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    },
-    " 上にはもうありません"
+    }
   ],
   "0b7d62ad9f8c0c30": [
     {
@@ -13344,7 +13344,7 @@
     " ではオフになっており、この操作でそこでオンにします。"
   ],
   "10512a95eec6e27a": "両サーバーのエージェントは、互いにメッセージを送ったり、相手のサーバーでツールを使ったりできなくなります。",
-  "90fd60aa607abb94": "Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved is told. Work that one server's agents started on the other keeps running there, but is no longer followed. Crew members there are stopped and archived instead.",
+  "f326baf1428a1749": "まだ待機中のメッセージはキャンセルされ、両サーバー間で未完了のやり取りは打ち切られます。関係する各エージェントに通知されます。一方のサーバーのエージェントが相手側で始めた作業はそこで実行を続けますが、追跡は終了します。",
   "b3bb6951f074f58f": [
     {
       "i": 1,
@@ -13391,79 +13391,62 @@
     },
     " 側では、このリンクが保持されます。"
   ],
-  "5d94f8ad8a15e97c": [
-    "This app can't manage ",
+  "a9b0b346a3668409": [
+    "このアプリは ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
     },
-    " to remove it there.",
-    " ",
+    " を管理できないため、そこでリンクを解除できません。",
     {
       "i": 2,
       "k": "_gt_value_2",
       "v": "v"
     },
-    " forgets ",
+    " は ",
     {
       "i": 3,
       "k": "_gt_value_3",
       "v": "v"
     },
-    ", and",
-    " ",
+    " の登録を削除し、",
     {
       "i": 4,
       "k": "_gt_value_4",
       "v": "v"
     },
-    "'s agents can no longer message",
-    " ",
+    " のエージェントは ",
     {
       "i": 5,
       "k": "_gt_value_5",
       "v": "v"
     },
-    "'s agents or use tools on ",
+    " のエージェントにメッセージを送ったり、",
     {
       "i": 6,
       "k": "_gt_value_6",
       "v": "v"
     },
-    ". Until you remove the link on ",
+    " のツールを使ったりできなくなります。",
     {
       "i": 7,
       "k": "_gt_value_7",
       "v": "v"
     },
-    " too,",
-    " ",
+    " 側でもリンクを解除するまで、",
     {
       "i": 8,
       "k": "_gt_value_8",
       "v": "v"
     },
-    " keeps trying to reach ",
+    " は ",
     {
       "i": 9,
       "k": "_gt_value_9",
       "v": "v"
     },
-    " and its messages fail. Crew members ",
-    {
-      "i": 10,
-      "k": "_gt_value_10",
-      "v": "v"
-    },
-    "'s agents have on",
-    " ",
-    {
-      "i": 11,
-      "k": "_gt_value_11",
-      "v": "v"
-    },
-    " are stopped and archived."
+    " への接続を試み続け、メッセージの送信は失敗します。"
   ],
   "29d55a11e66875f6": [
     {

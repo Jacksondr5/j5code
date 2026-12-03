@@ -89,8 +89,11 @@ export interface ArchiveCrewInput {
 export interface ArchiveCrewMemberResult {
   readonly seatName: string;
   readonly participantId: ParticipantId;
-  /** `archive_owed`: a seat on another machine whose host didn't answer; sent until it lands. */
-  readonly result: ArchiveAgentResult | "never_created" | "archive_owed";
+  /**
+   * `archive_owed`: a seat on another machine whose host didn't answer; sent until it lands.
+   * `not_followed`: one this machine no longer follows, which may still be running there.
+   */
+  readonly result: ArchiveAgentResult | "never_created" | "archive_owed" | "not_followed";
 }
 
 export interface ArchiveCrewOutcome {
@@ -426,7 +429,7 @@ export const layer = Layer.effect(
       /** Its facts went unanswered just now, so the archive is owed without asking again. */
       unanswered: boolean,
     ) {
-      if (member.hostFollow?.goneAt != null) return "already_archived" as const;
+      if (member.hostFollow?.goneAt != null) return "not_followed" as const;
       if (member.hostOwed?.archive !== undefined) return "archive_owed" as const;
       const ids = input.commandIds(member.seatName);
       const owed = {
@@ -454,7 +457,7 @@ export const layer = Layer.effect(
       ).pipe(Effect.result);
       if (Result.isSuccess(archived)) return archived.success.result;
       if (archived.failure.code === "thread_not_found" && member.hostFollow?.readAt != null)
-        return "already_archived" as const;
+        return "not_followed" as const;
       return yield* owe;
     });
 
@@ -595,8 +598,8 @@ export const layer = Layer.effect(
             status: "already_archived" as const,
             members: facts.members.map((member) => {
               const hosted = hostedMember(instance, member.threadId);
-              const owed =
-                hosted?.hostOwed?.archive !== undefined && hosted.hostFollow?.goneAt == null;
+              const notFollowed = hosted?.hostFollow?.goneAt != null;
+              const owed = hosted?.hostOwed?.archive !== undefined && !notFollowed;
               return {
                 seatName: member.seatName,
                 participantId: member.participantId,
@@ -604,7 +607,9 @@ export const layer = Layer.effect(
                   ? ("never_created" as const)
                   : owed
                     ? ("archive_owed" as const)
-                    : ("already_archived" as const),
+                    : notFollowed
+                      ? ("not_followed" as const)
+                      : ("already_archived" as const),
               };
             }),
             seats: createdSeats(facts),
@@ -682,7 +687,9 @@ export const layer = Layer.effect(
                     new ArchiveCrewPartialFailureError({
                       crewInstanceId: instance.id,
                       archivedSeats: results
-                        .filter(({ result }) => result !== "never_created")
+                        .filter(
+                          ({ result }) => result !== "never_created" && result !== "not_followed",
+                        )
                         .map(({ seatName }) => seatName),
                       failedSeat: member.seatName,
                       cause,
@@ -723,7 +730,9 @@ export const layer = Layer.effect(
                   new ArchiveCrewPartialFailureError({
                     crewInstanceId: instance.id,
                     archivedSeats: results
-                      .filter(({ result }) => result !== "never_created")
+                      .filter(
+                        ({ result }) => result !== "never_created" && result !== "not_followed",
+                      )
                       .map(({ seatName }) => seatName),
                     failedSeat: member.seatName,
                     cause,

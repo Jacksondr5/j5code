@@ -22,8 +22,9 @@ import { actOnSeatHost, CrewSeatStopResult as HostStopResult } from "./CrewSeatP
 /**
  * `never_created`: the seat's row was recorded but its thread never came to exist. `stop_owed`: a
  * seat on another machine whose host didn't answer; the stop is sent until it lands.
+ * `not_followed`: one this machine no longer follows, which may still be running there.
  */
-export type CrewSeatStopResult = SeatStopResult | "stop_owed";
+export type CrewSeatStopResult = SeatStopResult | "stop_owed" | "not_followed";
 
 export interface StopCrewInput {
   /** The Captain calling over MCP, or null when a person stops the Crew from the app. */
@@ -97,7 +98,8 @@ export const layer = Layer.effect(
 
     /**
      * A seat on another machine is stopped there by the same code. One its host doesn't answer is
-     * owed, and its follower sends it until it lands; one already gone there has nothing running.
+     * owed, and its follower sends it until it lands. One this machine no longer follows may still
+     * run there, and only its machine can stop it (Jackson, 2026-12-02).
      */
     const stopOnHost = Effect.fn("j5.a2a.crewStop.stopOnHost")(function* (
       instance: AgentCrewInstance,
@@ -105,7 +107,7 @@ export const layer = Layer.effect(
       commandId: CommandId,
       byAgent: boolean,
     ) {
-      if (member.hostFollow?.goneAt != null) return "archived" as const;
+      if (member.hostFollow?.goneAt != null) return "not_followed" as const;
       const owe = crews
         .oweHost(instance.id, member.seatName, {
           stop: { commandId, byAgent },
@@ -135,10 +137,10 @@ export const layer = Layer.effect(
         Effect.result,
       );
       if (stopped._tag === "Success") return stopped.success.result;
-      // Shown once and no longer there, nothing runs to stop. Never shown, its launch may still
-      // land there, so the stop is owed, as after any other failure.
+      // Shown once and no longer there, it is no longer followed. Never shown, its launch may
+      // still land there, so the stop is owed, as after any other failure.
       if (stopped.failure.code === "thread_not_found" && member.hostFollow?.readAt != null)
-        return "archived" as const;
+        return "not_followed" as const;
       return yield* owe;
     });
 
