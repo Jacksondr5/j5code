@@ -908,8 +908,14 @@ it.effect("owes a never-shown seat its archive, and never owes one that is gone 
       const refused = Effect.fail(
         new OrchestratorMcpFailure({ code: "capability_denied", message: "No longer accepted." }),
       );
-      yield* Ref.set(hostAnswers, { facts: refused, archive: refused });
+      // Its facts refused, it is not asked again: an archive call now unanswered owes nothing.
+      yield* Ref.set(hostAnswers, { facts: refused });
       assert.equal(yield* result("archive-refused"), "not_followed");
+      assert.deepStrictEqual(yield* Ref.get(owed), []);
+
+      // A Crew already retired says the same on its replay, not already_archived.
+      yield* Ref.set(crewArchivedAt, "2026-09-09T17:00:00.000Z");
+      assert.equal(yield* result("archive-refused-replay"), "not_followed");
       assert.deepStrictEqual(yield* Ref.get(owed), []);
     }).pipe(Effect.provide(layer));
   }),
