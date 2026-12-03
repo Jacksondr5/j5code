@@ -1137,13 +1137,24 @@ it.effect("the first owner's devices from the server's own machine are never sus
       pairingLinkId: link.id,
       credential: link.credential,
       scopes: [...LEVEL_PERMISSIONS.owner],
-      creatorLive: Effect.succeed(true),
     });
     const phone = yield* auth.createBrowserSession(link.credential, phoneMetadata);
+    // A bare `j5 auth pairing create` link, made on the server's machine.
+    const bare = yield* auth.createPairingLink({
+      scopes: [...LEVEL_PERMISSIONS.owner],
+      subject: "one-time-token",
+    });
+    yield* intents.recordForFirstOwner({
+      pairingLinkId: bare.id,
+      credential: bare.credential,
+      ceiling: null,
+    });
+    const desk = yield* auth.createBrowserSession(bare.credential, requestMetadata);
 
     yield* disable("root");
     yield* passes(25);
     assert.isTrue(yield* admitted(onMachine.sessionToken));
+    assert.isTrue(yield* admitted(desk.sessionToken));
     assert.isFalse(yield* admitted(phone.sessionToken));
     // The first owner can't be removed, so Owners are not asked to (People and access AC51).
     assert.deepStrictEqual((yield* (yield* Identity.Identity).suspended).people, []);

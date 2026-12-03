@@ -6,7 +6,7 @@ import { FIRST_OWNER_SUBJECTS, type SessionIdentity } from "../sharing/PersonAcc
 /**
  * Sessions the first owner paired on the server's own machine, which a suspension never refuses
  * (J5 Connect AC56): the startup link and the desktop app. A bare `j5 auth pairing create` link's
- * device is unplaced, no one's, until it is bound to the first owner as it pairs; key it on that.
+ * device is exempt by its binding's `paired_on_machine` instead.
  */
 const NEVER_SUSPENDED_SUBJECTS: ReadonlySet<string> = new Set([
   "administrative-bootstrap",
@@ -43,6 +43,10 @@ export const sessionSuspension = Effect.fn("j5.identity.sessionSuspension")(func
     SELECT account.person_id, account.email, account.last_confirmed_at, account.suspended_at
     FROM j5_identity_account AS account
     WHERE account.suspended_at IS NOT NULL
+      AND NOT EXISTS (
+        SELECT 1 FROM j5_a2a_person_session
+        WHERE session_id = ${session.sessionId} AND paired_on_machine = 1
+      )
       AND account.person_id = COALESCE(
         (SELECT person_id FROM j5_a2a_person_session WHERE session_id = ${session.sessionId}),
         CASE WHEN ${firstOwnerBySubject ? 1 : 0} = 1 THEN (
