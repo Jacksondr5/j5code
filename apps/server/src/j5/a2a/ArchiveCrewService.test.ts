@@ -875,7 +875,7 @@ it.effect("owes a never-shown seat its archive, and never owes one that is gone 
       assert.equal(yield* result("archive-unshown"), "archive_owed");
       assert.deepStrictEqual(yield* Ref.get(owed), ["sitter"]);
 
-      // Gone there with an archive still owed: gone wins.
+      // No longer followed, with an archive still owed: it may still run there, so it says so.
       const archive = {
         requestKey: "archive:far",
         archivedAt: "2026-09-09T17:00:00.000Z",
@@ -893,7 +893,7 @@ it.effect("owes a never-shown seat its archive, and never owes one that is gone 
       };
       yield* Ref.set(sitter, { ...far, hostOwed: { archive }, hostFollow: follow });
       yield* Ref.set(crewArchivedAt, null);
-      assert.equal(yield* result("archive-gone"), "already_archived");
+      assert.equal(yield* result("archive-gone"), "not_followed");
 
       // Archived again while its archive is still owed: it says so.
       yield* Ref.set(sitter, { ...far, hostOwed: { archive } });

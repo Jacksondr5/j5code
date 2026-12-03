@@ -472,13 +472,21 @@ it.effect("stops a seat on another machine there, and owes the stop while it doe
       );
       assert.equal((yield* stop(null)).members[0]?.result, "stop_owed");
 
-      // Shown once and no longer there: nothing runs to stop.
+      // Shown once and no longer there: this machine no longer follows it (Jackson, 2026-12-02).
       yield* crews.recordHostRead("crew:far", "sitter", {
         shellJson: "{}",
         notStarted: false,
         readAt: DateTime.formatIso(createdAt),
       });
-      assert.equal((yield* stop(null)).members[0]?.result, "archived");
+      assert.equal((yield* stop(null)).members[0]?.result, "not_followed");
+
+      // Marked gone, its link ended or changed: not asked again, and still not_followed.
+      yield* crews.markHostGone("crew:far", "sitter", {
+        goneAt: DateTime.formatIso(createdAt),
+        reason: "Link revoked.",
+      });
+      answer.next = Effect.die("a seat no longer followed is not asked");
+      assert.equal((yield* stop(null)).members[0]?.result, "not_followed");
     }).pipe(Effect.provide(layer));
   }),
 );
