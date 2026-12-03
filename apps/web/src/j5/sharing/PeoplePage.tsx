@@ -88,6 +88,15 @@ import {
   widenTargets,
 } from "./people.logic";
 import { IconAction } from "./IconAction";
+import {
+  connectHost,
+  OwnSignInBlock,
+  PersonSignInBlock,
+  SignInSection,
+  signInSummaryLabel,
+  WaitingSection,
+} from "./IdentitySections";
+import { identityQuery, ownSignInQuery } from "./identityManage";
 import { AccessRowLine, LinkLine, WritingWarning } from "./ShareDialog";
 import { useAccessRows } from "./scopeAccess";
 import { openSharingDialog } from "./sharingDialogs";
@@ -206,7 +215,7 @@ function ServerPeople({
         <SettingsSection title={title} titleAction={picker}>
           <p className={ROW_NOTE_CLASSNAME}>
             {access.kind === "unknown"
-              ? gt("This device has not said whose it is yet.")
+              ? gt("This server doesn't know whose device this is. Pair it again.")
               : gt("This connection is not a person's.")}
           </p>
         </SettingsSection>
@@ -253,9 +262,12 @@ function OwnedServerPeople({
   const everyone = (people.data?.people ?? []).toSorted(byStanding);
   const shown = filterPeople(everyone, query, messages);
   const inForce = (links.data?.links ?? []).filter((link) => linkInForce(link, nowMs));
+  // On a server joined to a J5 Connect, each person's row says who they sign in as.
+  const connect = useEnvironmentQuery(identityQuery(environmentId)).data?.connect ?? null;
 
   return (
     <SettingsPageContainer width="wide">
+      <WaitingSection environmentId={environmentId} nowMs={nowMs} />
       <SettingsSection
         title={gt("People", { $context: "title of the People settings page" })}
         titleAction={
@@ -337,6 +349,7 @@ function OwnedServerPeople({
               person={person}
               canManage={canManage}
               nowMs={nowMs}
+              connect={connect}
             />
           ))
         )}
@@ -377,6 +390,11 @@ function OwnedServerPeople({
           </div>
         )}
       </SettingsSection>
+
+      <SignInSection
+        environmentId={environmentId}
+        people={people.data === null ? null : everyone}
+      />
     </SettingsPageContainer>
   );
 }
@@ -437,10 +455,13 @@ function Summary({
   environmentId,
   levels,
   devices,
+  signIn = null,
 }: {
   readonly environmentId: EnvironmentId;
   readonly levels: ReadonlyArray<HeldPersonLevel>;
   readonly devices: number | null;
+  /** On a server joined to a J5 Connect, who they sign in as (admin design, section 4). */
+  readonly signIn?: string | null;
 }) {
   const messages = useMessages();
   const parts = summaryParts(levels);
@@ -457,6 +478,7 @@ function Summary({
         <SummaryItem key={index} environmentId={environmentId} part={part} first={index === 0} />
       ))}
       {devices === null ? null : <span>· {devicesLabel(devices, messages)}</span>}
+      {signIn === null ? null : <span className="min-w-0 truncate">· {signIn}</span>}
     </p>
   );
 }
@@ -502,15 +524,20 @@ function PersonRow({
   person,
   canManage,
   nowMs,
+  connect,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly canManage: boolean;
   readonly nowMs: number;
+  /** The J5 Connect the server joined; `null` for none, when rows say nothing about sign-in. */
+  readonly connect: { readonly issuer: string } | null;
 }) {
+  const host = connect === null ? null : connectHost(connect.issuer);
   const gt = useGT();
   const messages = useMessages();
   const [expanded, setExpanded] = useState(false);
+  const suspended = person.signIn?.suspendedAt != null;
   const change = changeRunner(environmentId);
   const removePerson = useAtomCommand(sharingManage.removePerson, { reportFailure: false });
   const setLevel = useAtomCommand(sharingManage.setLevel, { reportFailure: false });
@@ -572,10 +599,17 @@ function PersonRow({
         >
           {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
         </Button>
-        <PersonAvatar name={person.name} size="md" />
+        <span className={suspended ? "opacity-50" : undefined}>
+          <PersonAvatar name={person.name} size="md" />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <h3 className="truncate text-sm font-medium text-foreground">{name}</h3>
+            {suspended ? (
+              <Badge variant="destructive" size="sm">
+                <T context="badge, a person whose account couldn't be confirmed">suspended</T>
+              </Badge>
+            ) : null}
             {person.you ? (
               <Badge variant="outline" size="sm">
                 <T context="badge, marks the signed-in person">you</T>
@@ -591,6 +625,7 @@ function PersonRow({
             environmentId={environmentId}
             levels={person.levels}
             devices={person.devices.length}
+            signIn={host === null ? null : signInSummaryLabel(person.signIn, messages)}
           />
         </div>
         <Menu>
@@ -680,6 +715,17 @@ function PersonRow({
               ))}
             </div>
           ) : null}
+          {host === null || connect === null ? null : (
+            <PersonSignInBlock
+              environmentId={environmentId}
+              person={person}
+              host={host}
+              issuer={connect.issuer}
+              nowMs={nowMs}
+              canManage={canManage}
+              onRemovePerson={person.firstOwner ? null : () => void remove()}
+            />
+          )}
           <div>
             <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
               <T>Devices</T>
@@ -871,6 +917,11 @@ function DeviceLine({
         dotClassName={device.connected ? "bg-success" : "bg-muted-foreground/30"}
       />
       <span className="min-w-0 truncate text-foreground">{deviceLabel(device, messages)}</span>
+      {device.signedIn ? (
+        <Badge variant="outline" size="sm">
+          <T context="badge, a device that got in by signing in through J5 Connect">signed in</T>
+        </Badge>
+      ) : null}
       {ceiling === null ? null : (
         <Tooltip>
           <TooltipTrigger
@@ -924,6 +975,10 @@ function OwnRow({
   readonly firstOwner: boolean;
 }) {
   const gt = useGT();
+  const messages = useMessages();
+  // On a server joined to a J5 Connect, who they sign in as, and Add sign-in (J5 Connect AC50).
+  const own = useEnvironmentQuery(ownSignInQuery(environmentId)).data ?? null;
+  const host = own?.connect?.host ?? null;
   return (
     <div className={ITEM_ROW_CLASSNAME}>
       <div className="flex items-center gap-2.5">
@@ -937,7 +992,18 @@ function OwnRow({
               <T context="badge, marks the signed-in person">you</T>
             </Badge>
           </div>
-          <Summary environmentId={environmentId} levels={levels} devices={null} />
+          <Summary
+            environmentId={environmentId}
+            levels={levels}
+            devices={null}
+            signIn={
+              host === null || own === null
+                ? null
+                : own.account === null
+                  ? signInSummaryLabel(null, messages)
+                  : signInSummaryLabel(own.account, messages)
+            }
+          />
         </div>
         <IconAction
           label={gt("Rename yourself")}
@@ -962,6 +1028,15 @@ function OwnRow({
               held={held}
             />
           ))}
+        </div>
+      ) : null}
+      {own?.connect != null ? (
+        <div className="mt-3 ml-9.5">
+          <OwnSignInBlock
+            environmentId={environmentId}
+            connect={own.connect}
+            account={own.account}
+          />
         </div>
       ) : null}
     </div>
