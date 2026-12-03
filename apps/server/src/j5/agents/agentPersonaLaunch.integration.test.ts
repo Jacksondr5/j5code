@@ -1076,7 +1076,7 @@ it.effect("records a delegated persona's block here, and a grant here lets it la
     assert.include(overLink.message, "No single exception lets it run");
     assert.include(
       overLink.message,
-      "It would also run above approval-required, the most the link between the machines allows this call.",
+      "It would also run above Supervised, the most this launch may run with there: the link's level, or the asking agent's own mode if that is lower.",
     );
     assert.include(
       (yield* escalations

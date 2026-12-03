@@ -484,7 +484,7 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
       return { message, scope: { definitionDigest: digest, entries: liftable } };
     return {
       message: overCeiling
-        ? `${message} It would also run above ${input.ceiling}, the most the link between the machines allows this call.`
+        ? `${message} It would also run above ${RUNTIME_MODE_LABEL[input.ceiling!]}, the most this launch may run with there: the link's level, or the asking agent's own mode if that is lower.`
         : message,
     };
   };
