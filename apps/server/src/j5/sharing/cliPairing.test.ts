@@ -31,7 +31,7 @@ const flags = (
 const pair = (
   given: Parameters<typeof flags>[0],
   scopes?: ReadonlyArray<(typeof AuthStandardClientScopes)[number]>,
-  withoutPerson: "refuse" | "ask" = "refuse",
+  withoutPerson: "refuse" | "first-owner" = "refuse",
 ) =>
   Effect.gen(function* () {
     const grants = yield* PairingGrantStore.PairingGrantStore;
@@ -60,17 +60,23 @@ it.layer(accessLayer)("j5 pair --person", (it) => {
   );
 
   it.effect(
-    "lets auth pairing create make upstream's link for a device the server will ask about",
+    "lets auth pairing create make upstream's link for a device of the first owner's (People and access AC5)",
     () =>
       Effect.gen(function* () {
         const intents = yield* PairingIntents;
         const people = yield* PersonAccess.PersonAccess;
         const sessions = yield* SessionStore.SessionStore;
-        const made = yield* pair({}, undefined, "ask");
-        assert.include(made.said, "asked who they are");
-        assert.isNull(yield* intents.intentOf(made.link.credential));
+        const sql = yield* SqlClient.SqlClient;
+        const owner = yield* people.firstOwner;
+        const made = yield* pair({}, undefined, "first-owner");
+        assert.include(made.said, "first owner");
+        const intent = yield* intents.intentOf(made.link.credential);
+        assert.strictEqual(intent?.personId, owner.personId);
+        assert.isTrue(intent?.pairedOnMachine);
+        assert.isNull(intent?.ceiling);
 
-        // It pairs a device the server cannot place, which says whose it is before anything else.
+        // It pairs a device bound to the first owner as it is issued, and marked as paired on the
+        // server's machine (J5 Connect AC56): nothing is left for the device to choose.
         const issued = yield* intents.issueSession({
           grant: { subject: "one-time-token", scopes: AuthStandardClientScopes },
           credential: made.link.credential,
@@ -80,10 +86,24 @@ it.layer(accessLayer)("j5 pair --person", (it) => {
           sessionId: issued.sessionId,
           subject: "one-time-token",
         });
-        assert.strictEqual(reach.kind, "unknown");
+        assert.strictEqual(reach.kind === "person" ? reach.person.personId : null, owner.personId);
+        const [bound] = yield* sql<{ readonly paired_on_machine: number }>`
+          SELECT paired_on_machine FROM j5_a2a_person_session WHERE session_id = ${issued.sessionId}
+        `;
+        assert.strictEqual(bound?.paired_on_machine, 1);
+
+        // `--scope` caps it, as for anyone's link.
+        const capped = yield* pair({}, [AuthOrchestrationReadScope], "first-owner");
+        assert.deepStrictEqual(
+          [...((yield* intents.intentOf(capped.link.credential))?.ceiling ?? [])],
+          [AuthOrchestrationReadScope],
+        );
 
         // A level or scope without a person is still refused: there is no one to give it to.
-        assert.include(yield* refusal(pair({ level: "viewer" }, undefined, "ask")), "--person");
+        assert.include(
+          yield* refusal(pair({ level: "viewer" }, undefined, "first-owner")),
+          "--person",
+        );
       }),
   );
 

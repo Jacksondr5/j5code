@@ -5925,20 +5925,20 @@
   "676b37c3ab8d455c": "Esqueça {serverName} e as threads desse servidor em cache neste dispositivo. Seus outros servidores ficam como estão.",
   "7291559019b15af1": "Remover",
   "72fcd24abd213e79": "Seu nome",
-  "df4df52fcc5946c3": "Uma nova pessoa",
-  "b3bc3e28278760fb": "O app pergunta novamente na próxima vez que abrir. Até lá, este servidor não mostra nada.",
-  "f120368d0190931a": "O app pergunta novamente na próxima vez que abrir. Até lá, {serverName} não mostra nada.",
+  "f22a7ad77b1ea69c": "Shows this again the next time the app opens. Until then, this server shows nothing.",
+  "d634b56d7c220632": "Shows this again the next time the app opens. Until then, {serverName} shows nothing.",
   "64ca2f7c3c13485c": "Remover este servidor",
   "d50486574f1167d0": "Como devemos chamar você?",
   "bc14ffd4c2a61df5": "neste servidor",
-  "d2c52d3f9f490169": "Este dispositivo está pareado, mas o servidor não sabe a quem ele pertence.",
-  "61f7720abc41443f": [
-    "Não foi possível listar as pessoas neste servidor: ",
+  "26781591ae766a11": "Pair this device again",
+  "de2adffa5a3284d5": "This server doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings.",
+  "9dd2663ddd237102": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    " doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings."
   ],
   "6a13e5e24bc8085f": [
     "O agente recebeu uma nota com a mensagem seguinte · ",

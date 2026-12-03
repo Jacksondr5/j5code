@@ -6002,20 +6002,20 @@
   "676b37c3ab8d455c": "Удалить с этого устройства сервер {serverName} и его кэшированные треды. Остальные серверы сохранятся без изменений.",
   "7291559019b15af1": "Удалить",
   "72fcd24abd213e79": "Ваше имя",
-  "df4df52fcc5946c3": "Новый пользователь",
-  "b3bc3e28278760fb": "При следующем открытии приложения имя запросят снова. До тех пор этот сервер ничего не показывает.",
-  "f120368d0190931a": "При следующем открытии приложения имя запросят снова. До тех пор {serverName} ничего не показывает.",
+  "f22a7ad77b1ea69c": "Shows this again the next time the app opens. Until then, this server shows nothing.",
+  "d634b56d7c220632": "Shows this again the next time the app opens. Until then, {serverName} shows nothing.",
   "64ca2f7c3c13485c": "Удалить этот сервер",
   "d50486574f1167d0": "Как к вам обращаться?",
   "bc14ffd4c2a61df5": "на этом сервере",
-  "d2c52d3f9f490169": "Это устройство сопряжено, но сервер не знает, кому оно принадлежит.",
-  "61f7720abc41443f": [
-    "Не удалось получить список людей на этом сервере: ",
+  "26781591ae766a11": "Pair this device again",
+  "de2adffa5a3284d5": "This server doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings.",
+  "9dd2663ddd237102": [
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    " doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings."
   ],
   "6a13e5e24bc8085f": [
     "Агенту передали Заметку вместе со следующим сообщением · ",

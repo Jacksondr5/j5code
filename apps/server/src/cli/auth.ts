@@ -133,7 +133,7 @@ const pairingCreateCommand = Command.make("create", {
         scopes: flags.scopes,
         ttl: flags.ttl,
         label: flags.label,
-        withoutPerson: "ask",
+        withoutPerson: "first-owner",
       });
       yield* flags.json ? Console.error(said) : Console.log(said);
       const output = formatIssuedPairingCredential(issued, {

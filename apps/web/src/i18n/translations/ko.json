@@ -14072,7 +14072,6 @@
   "02c5e3086ee3d4a7": "링크 만료까지",
   "405363b3d351f4f8": "이 서버에서 이미 사용하는 이름입니다.",
   "7624ddbbb719d585": "{server}에서 이미 사용하는 이름입니다.",
-  "df4df52fcc5946c3": "새 사용자",
   "d6faf3f1b04f102c": "이 서버의 사용자와 에이전트가 어떤 이름으로 부르면 될까요?",
   "82149ce82638b7c3": [
     {
@@ -14081,15 +14080,6 @@
       "v": "v"
     },
     "의 사용자와 에이전트가 어떤 이름으로 부르면 될까요?"
-  ],
-  "d2c52d3f9f490169": "이 기기는 페어링되었지만 서버가 기기의 소유자를 알지 못합니다.",
-  "61f7720abc41443f": [
-    "이 서버의 사용자 목록을 가져올 수 없습니다: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "289175a3034a7c4e": "수준을 변경할 수 없음",
   "cb031d9a5a7edc97": "사용자 제거",
@@ -14299,6 +14289,17 @@
   "1e0aef4447121051": "스레드 공유",
   "4025f87a5450361b": "이 스레드에 액세스할 수 있는 사용자를 읽는 중…",
   "ad960898bcfa5b74": "스레드 공유",
+  "f746b1e0bfb2ec4a": "Not now",
+  "26781591ae766a11": "Pair this device again",
+  "de2adffa5a3284d5": "This server doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings.",
+  "9dd2663ddd237102": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings."
+  ],
   "acff4a447e085cb0": "공유할 항목",
   "d0e1da9a5ef6a9aa": "서버 전체",
   "b22d5538e8237b0b": "서버 또는 프로젝트 선택",

@@ -1187,7 +1187,6 @@ it.effect("a phone paired from a signed-in browser is that sign-in's; a link's d
       pairingLinkId: link.id,
       credential: link.credential,
       scopes: [...LEVEL_PERMISSIONS.owner],
-      creatorLive: Effect.succeed(true),
     });
     const key = makeDpopKey();
     const phone = yield* auth.exchangeBootstrapCredentialForAccessToken(

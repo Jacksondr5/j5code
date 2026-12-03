@@ -319,8 +319,8 @@ export const CliPairingRequest = Schema.Struct({
   scopesGiven: Schema.Boolean,
   ttlMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   label: Schema.optionalKey(Schema.String),
-  /** What a link without `--person` is: refused, or one for a device the server will ask about. */
-  withoutPerson: Schema.Literals(["refuse", "ask"]),
+  /** What a link without `--person` is: refused, or one for a device of the first owner's. */
+  withoutPerson: Schema.Literals(["refuse", "first-owner"]),
 });
 export type CliPairingRequest = typeof CliPairingRequest.Type;
 

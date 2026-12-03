@@ -14145,7 +14145,6 @@
   "02c5e3086ee3d4a7": "El enlace caduca en",
   "405363b3d351f4f8": "Ya hay alguien con ese nombre en este servidor.",
   "7624ddbbb719d585": "Ya hay alguien con ese nombre en {server}.",
-  "df4df52fcc5946c3": "Alguien nuevo",
   "d6faf3f1b04f102c": "¿Cómo quieres que te llamen las personas y los agentes de este servidor?",
   "82149ce82638b7c3": [
     "¿Cómo quieres que te llamen las personas y los agentes de ",
@@ -14155,15 +14154,6 @@
       "v": "v"
     },
     "?"
-  ],
-  "d2c52d3f9f490169": "Este dispositivo está emparejado, pero el servidor no sabe a quién pertenece.",
-  "61f7720abc41443f": [
-    "No se pudieron enumerar las personas de este servidor: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "289175a3034a7c4e": "No se pudo cambiar el nivel",
   "cb031d9a5a7edc97": "Quitar persona",
@@ -14371,6 +14361,17 @@
   "1e0aef4447121051": "Compartir hilo",
   "4025f87a5450361b": "Consultando quién tiene acceso a este hilo…",
   "ad960898bcfa5b74": "Compartir hilo",
+  "f746b1e0bfb2ec4a": "Not now",
+  "26781591ae766a11": "Pair this device again",
+  "de2adffa5a3284d5": "This server doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings.",
+  "9dd2663ddd237102": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings."
+  ],
   "acff4a447e085cb0": "Qué compartir",
   "d0e1da9a5ef6a9aa": "Todo el servidor",
   "b22d5538e8237b0b": "Elige el servidor o un proyecto",

@@ -14149,7 +14149,6 @@
   "02c5e3086ee3d4a7": "Ce lien expire dans",
   "405363b3d351f4f8": "Quelqu’un utilise déjà ce nom sur ce serveur.",
   "7624ddbbb719d585": "Quelqu’un utilise déjà ce nom sur {server}.",
-  "df4df52fcc5946c3": "Nouvelle personne",
   "d6faf3f1b04f102c": "Comment les personnes et les agents de ce serveur doivent-ils vous appeler ?",
   "82149ce82638b7c3": [
     "Comment les personnes et les agents sur ",
@@ -14159,15 +14158,6 @@
       "v": "v"
     },
     " doivent-ils vous appeler ?"
-  ],
-  "d2c52d3f9f490169": "Cet appareil est appairé, mais le serveur ne sait pas à qui il appartient.",
-  "61f7720abc41443f": [
-    "Impossible de lister les personnes sur ce serveur : ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "289175a3034a7c4e": "Impossible de modifier le niveau",
   "cb031d9a5a7edc97": "Retirer la personne",
@@ -14375,6 +14365,17 @@
   "1e0aef4447121051": "Partager le fil",
   "4025f87a5450361b": "Lecture des accès à ce fil…",
   "ad960898bcfa5b74": "Partager le fil",
+  "f746b1e0bfb2ec4a": "Not now",
+  "26781591ae766a11": "Pair this device again",
+  "de2adffa5a3284d5": "This server doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings.",
+  "9dd2663ddd237102": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings."
+  ],
   "acff4a447e085cb0": "Élément à partager",
   "d0e1da9a5ef6a9aa": "Le serveur entier",
   "b22d5538e8237b0b": "Choisissez le serveur ou un projet",

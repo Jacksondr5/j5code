@@ -14150,7 +14150,6 @@
   "02c5e3086ee3d4a7": "Link läuft ab in",
   "405363b3d351f4f8": "Jemand auf diesem Server hat bereits diesen Namen.",
   "7624ddbbb719d585": "Jemand auf {server} hat bereits diesen Namen.",
-  "df4df52fcc5946c3": "Jemand Neues",
   "d6faf3f1b04f102c": "Wie sollen dich Personen und Agenten auf diesem Server nennen?",
   "82149ce82638b7c3": [
     "Wie sollen dich Personen und Agenten auf ",
@@ -14160,15 +14159,6 @@
       "v": "v"
     },
     " nennen?"
-  ],
-  "d2c52d3f9f490169": "Dieses Gerät ist gekoppelt, aber der Server weiß nicht, wem es gehört.",
-  "61f7720abc41443f": [
-    "Die Personen auf diesem Server konnten nicht aufgelistet werden: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
   ],
   "289175a3034a7c4e": "Zugriffsstufe konnte nicht geändert werden",
   "cb031d9a5a7edc97": "Person entfernen",
@@ -14376,6 +14366,17 @@
   "1e0aef4447121051": "Thread teilen",
   "4025f87a5450361b": "Zugriffsberechtigte für diesen Thread werden ermittelt…",
   "ad960898bcfa5b74": "Thread teilen",
+  "f746b1e0bfb2ec4a": "Not now",
+  "26781591ae766a11": "Pair this device again",
+  "de2adffa5a3284d5": "This server doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings.",
+  "9dd2663ddd237102": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " doesn't know whose device this is, so it shows nothing here. Open a new pairing link on it, made on the server's own machine or in an Owner's Connections settings."
+  ],
   "acff4a447e085cb0": "Was geteilt wird",
   "d0e1da9a5ef6a9aa": "Der gesamte Server",
   "b22d5538e8237b0b": "Wähle den Server oder ein Projekt",

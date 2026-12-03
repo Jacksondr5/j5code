@@ -213,42 +213,6 @@ it.layer(accessLayer)("Access", (it) => {
     }),
   );
 
-  it.effect(
-    "lets a device no one claimed say whose it is, and never gives it more than it held",
-    () =>
-      Effect.gen(function* () {
-        const access = yield* Access;
-        const people = yield* PersonAccess.PersonAccess;
-        const { renewToken } = yield* renewal;
-        const owner = yield* people.firstOwner;
-        const tablet = yield* device(null, [AuthOrchestrationReadScope], {
-          subject: "one-time-token",
-        });
-        assert.strictEqual((yield* people.sessionReach(tablet.identity)).kind, "unknown");
-
-        yield* access.claimDevice(
-          { ...tablet.identity, scopes: tablet.scopes },
-          { kind: "person", personId: owner.personId },
-        );
-        const renewed = yield* renewToken(tablet.token);
-        assert.notStrictEqual(renewed, "live");
-        if (renewed !== "live")
-          assert.deepStrictEqual(renewed.scopes, [AuthOrchestrationReadScope]);
-
-        // A new name makes a person at server scope at the level the device's permissions suggest.
-        const kiosk = yield* device(null, LEVEL_PERMISSIONS.collaborator, {
-          subject: "one-time-token",
-        });
-        const created = yield* access.claimDevice(
-          { ...kiosk.identity, scopes: kiosk.scopes },
-          { kind: "new", displayName: "Front desk" },
-        );
-        assert.deepStrictEqual(yield* people.listLevels(created), [
-          { scope: { kind: "server" }, level: "collaborator" },
-        ]);
-      }),
-  );
-
   it.effect("refuses an MCP session approved before an Owner was lowered or removed", () =>
     Effect.gen(function* () {
       const access = yield* Access;
@@ -414,16 +378,15 @@ it.effect("runs the write hook inside a change, so a failing hook undoes the cha
 
 const hooked: Array<string> = [];
 
-it.effect("runs the write hook for a claimed device, a rename and a removal", () =>
+it.effect("runs the write hook for a new level, a rename and a removal", () =>
   Effect.gen(function* () {
     const access = yield* Access;
-    const kiosk = yield* device(null, LEVEL_PERMISSIONS.collaborator, {
-      subject: "one-time-token",
+    const { personId: created } = yield* person("Hooked kiosk");
+    yield* access.setLevel({
+      personId: created,
+      scope: { kind: "server" },
+      level: "collaborator",
     });
-    const created = yield* access.claimDevice(
-      { ...kiosk.identity, scopes: kiosk.scopes },
-      { kind: "new", displayName: "Hooked kiosk" },
-    );
     yield* access.rename({ personId: created, displayName: "Hooked kiosk two" });
     yield* access.removePerson(created);
     assert.deepStrictEqual(hooked, [created, created, created]);

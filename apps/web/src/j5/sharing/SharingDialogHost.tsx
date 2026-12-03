@@ -1,4 +1,5 @@
-import { useAtomValue } from "@effect/atom-react";
+import type { EnvironmentId } from "@t3tools/contracts";
+import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import { serverToAskNameFor } from "@t3tools/client-runtime/j5/sharing";
 import { Atom } from "effect/reactivity";
 import { useSyncExternalStore } from "react";
@@ -10,6 +11,7 @@ import { LeaveDialog } from "./LeaveDialog";
 import { NameDialog } from "./NameDialog";
 import { RenameDialog } from "./RenameDialog";
 import { RetiredLinksNotice } from "./RetiredLinksNotice";
+import { UnplacedDeviceDialog } from "./UnplacedDeviceDialog";
 import { SessionRenewalWatcher } from "./SessionRenewalWatcher";
 import { ShareDialog } from "./ShareDialog";
 import { closeSharingDialog, sharingDialogStore } from "./sharingDialogs";
@@ -39,8 +41,16 @@ function SharingDialogs() {
   );
   // The name question comes before anything else asked of that server.
   const asking = useAtomValue(nameToAskAtom);
-  if (asking !== null)
-    return <NameDialog key={asking.id} environmentId={asking.id} kind={asking.kind} />;
+  const putOff = useAtomSet(putOffUnplacedAtom);
+  if (asking?.kind === "unplaced")
+    return (
+      <UnplacedDeviceDialog
+        key={asking.id}
+        environmentId={asking.id}
+        onPutOff={() => putOff((ids) => new Set([...ids, asking.id]))}
+      />
+    );
+  if (asking !== null) return <NameDialog key={asking.id} environmentId={asking.id} />;
   if (request === null) return null;
   switch (request.kind) {
     case "share":
@@ -73,13 +83,16 @@ function SharingDialogs() {
   }
 }
 
+/** The servers that cannot place this device and were put off with "Not now", until reload. */
+const putOffUnplacedAtom = Atom.make(new Set<EnvironmentId>()).pipe(Atom.keepAlive);
+
 // Every connected server's answer, which each connection asks for when it connects, so this
 // costs no request and holds nothing up.
-const nameToAskAtom = Atom.make((get) =>
-  serverToAskNameFor(
-    [...get(environmentCatalog.catalogValueAtom).entries.keys()].map((id) => ({
-      id,
-      access: get(j5Sharing.connectionAccess(id)),
-    })),
-  ),
-);
+const nameToAskAtom = Atom.make((get) => {
+  const putOff = get(putOffUnplacedAtom);
+  return serverToAskNameFor(
+    [...get(environmentCatalog.catalogValueAtom).entries.keys()]
+      .filter((id) => !putOff.has(id))
+      .map((id) => ({ id, access: get(j5Sharing.connectionAccess(id)) })),
+  );
+});
