@@ -6,7 +6,7 @@ export const PLAYBOOK_LIBRARY_INSTRUCTIONS = `
 `;
 
 export const PLAYBOOK_SELECTION_INSTRUCTIONS = `Ordinary coding tasks need no J5 tools. Before preparing a standard work product (a brief, report, plan, or release communication) or carrying out a repeatable workflow, first call j5_playbook_list. The person may describe only the result they want. A short writing request can use a saved procedure too. Compare the returned descriptions before composing any part of the deliverable.
-- Exactly one clear match: name it, read it and start it before doing the work.
+- Exactly one clear match: read it and start it before doing the work. Tell the person which playbook you used by name in a progress message or the final reply.
 - Several plausible matches or an unclear choice: ask which to use with j5_send_message (expect_reply=true). Wait before starting or drafting.
 - No plausible match: do the work directly.`;
 

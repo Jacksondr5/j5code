@@ -10,7 +10,7 @@ it("puts playbook discovery and disambiguation before staffing in the first prov
   const first = J5_ORCHESTRATION_SECTIONS[0];
   assert.include(first, "Ordinary coding tasks need no J5 tools");
   assert.include(first, "call j5_playbook_list");
-  assert.include(first, "Exactly one clear match");
+  assert.include(first, "by name in a progress message or the final reply");
   assert.include(first, "Several plausible matches");
   assert.include(first, "Wait before starting or drafting");
 });
