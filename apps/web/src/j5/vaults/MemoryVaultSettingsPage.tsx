@@ -48,8 +48,8 @@ import { ToggleGroup } from "../../components/ui/toggle-group";
 import { toastManager } from "../../components/ui/toast";
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
-import { isElectron } from "../../env";
 import { m } from "../../i18n/messages";
+import { clientHostEnvironmentAtom } from "../../state/clientHostEnvironment";
 import { useServerConfigs } from "../../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { environmentProjects } from "../../state/projects";
@@ -145,11 +145,6 @@ function OwnerMemoryVaultSettings() {
           key={activeEnv.environmentId}
           environmentId={activeEnv.environmentId}
           environmentLabel={activeEnv.label}
-          isLocalEnvironment={
-            isElectron &&
-            activeEnv.environmentId === primaryEnvironmentId &&
-            !activeEnv.relayManaged
-          }
         />
       )}
     </SettingsPageContainer>
@@ -173,12 +168,12 @@ function formatLevelLabel(
 function EnvironmentMemoryVaultSettings(props: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
-  readonly isLocalEnvironment: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const navigate = useNavigate();
   const access = useConnectionAccess(props.environmentId);
+  const isLocalHost = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
   const availableEditors = useServerConfigs().get(props.environmentId)?.availableEditors ?? [];
   const openInEditor = useOpenInPreferredEditor(props.environmentId, availableEditors);
   const canManage = useAtomValue(
@@ -512,9 +507,7 @@ function EnvironmentMemoryVaultSettings(props: {
                 }
                 control={
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {props.isLocalEnvironment &&
-                    !vault.missingOnDisk &&
-                    availableEditors.length > 0 ? (
+                    {isLocalHost && !vault.missingOnDisk && availableEditors.length > 0 ? (
                       <Button
                         type="button"
                         size="xs"

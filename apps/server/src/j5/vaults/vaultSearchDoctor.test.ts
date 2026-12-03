@@ -198,6 +198,28 @@ describe("vaultSearch & vaultDoctor", () => {
           });
           assert.isFalse(escapedReport.ok);
           assert.isTrue(escapedReport.errors.some((e) => e.check === "links"));
+
+          // Capped search warnings stay strictly below MEMORY_VAULT_MCP_MAX_BYTES even with 120 missing vaults.
+          const missingVaults = Array.from({ length: 120 }, (_, i) => ({
+            vaultId: `vault:missing-${i}`,
+            name: `Missing Vault Number ${i} ${"x".repeat(60)}`,
+            rootPath: NodePath.join(root, `does-not-exist-${i}`),
+            preset: "generic" as const,
+          }));
+          const missingSearch = yield* searchVaults({
+            fileSystem,
+            path,
+            vaults: missingVaults,
+            query: "anything",
+            mode: "find",
+            nowIso: "2026-12-03T00:00:00.000Z",
+            cache: createVaultSearchCache(),
+          });
+          assert.isAtMost(missingSearch.warnings.length, 10);
+          assert.isAtMost(
+            new TextEncoder().encode(JSON.stringify(missingSearch)).byteLength,
+            40_000,
+          );
         } finally {
           NodeFS.rmSync(root, { recursive: true, force: true });
           NodeFS.rmSync(outside, { recursive: true, force: true });

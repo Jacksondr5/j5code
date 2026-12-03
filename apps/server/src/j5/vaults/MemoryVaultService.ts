@@ -510,46 +510,78 @@ const make = Effect.gen(function* () {
 
   // Disable repository-configured fsmonitor and hooks before inspecting attached vault folders.
   const SAFE_GIT_FLAGS = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"] as const;
+  // Repository-local config keys that can execute arbitrary commands during read-only git inspection.
+  const UNSAFE_GIT_CONFIG_RE =
+    /^\s*(?:clean|smudge|process|textconv|fsmonitor|sshcommand|external)\s*=/im;
+
+  const hasUnsafeLocalGitConfig = Effect.fn("j5.vaults.hasUnsafeLocalGitConfig")(
+    function* (cwd: string) {
+      const dotGitPath = path.join(cwd, ".git");
+      const dotGitStat = yield* Effect.result(fileSystem.stat(dotGitPath));
+      if (Result.isFailure(dotGitStat)) return false;
+      // Only inspect standard `.git/config`; a `.git` file/worktree pointer returns unknown safely.
+      if (dotGitStat.success.type !== "Directory") return true;
+      const cfgPath = path.join(dotGitPath, "config");
+      const cfgResult = yield* Effect.result(fileSystem.readFileString(cfgPath));
+      if (Result.isFailure(cfgResult)) return true;
+      return UNSAFE_GIT_CONFIG_RE.test(cfgResult.success);
+    },
+    Effect.orElseSucceed(() => true),
+  );
 
   const runGitLines: VaultGitLinesRunner = (cwd, args) => {
     if (Option.isNone(gitDriver)) return Effect.succeed(null);
-    return gitDriver.value
-      .execute({
-        operation: "j5-vault-git",
-        cwd,
-        args: [...SAFE_GIT_FLAGS, ...args],
-        allowNonZeroExit: true,
-        timeoutMs: 5_000,
-      })
-      .pipe(
-        Effect.map((res) =>
-          res.exitCode === 0
-            ? res.stdout
-                .split(/\r?\n/)
-                .map((line) => line.trim())
-                .filter(Boolean)
-            : null,
-        ),
-        Effect.orElseSucceed(() => null),
-      );
+    return hasUnsafeLocalGitConfig(cwd).pipe(
+      Effect.flatMap((unsafe) =>
+        unsafe
+          ? Effect.succeed(null)
+          : gitDriver.value
+              .execute({
+                operation: "j5-vault-git",
+                cwd,
+                args: [...SAFE_GIT_FLAGS, ...args],
+                allowNonZeroExit: true,
+                timeoutMs: 5_000,
+              })
+              .pipe(
+                Effect.map((res) =>
+                  res.exitCode === 0
+                    ? res.stdout
+                        .split(/\r?\n/)
+                        .map((line) => line.trim())
+                        .filter(Boolean)
+                    : null,
+                ),
+                Effect.orElseSucceed(() => null),
+              ),
+      ),
+    );
   };
 
   const readGitStatus = (cwd: string): Effect.Effect<MemoryVaultGitStatus> => {
     if (Option.isNone(gitDriver)) return Effect.succeed(UNAVAILABLE_GIT_STATUS);
-    return gitDriver.value
-      .execute({
-        operation: "j5-vault-git-status",
-        cwd,
-        args: [...SAFE_GIT_FLAGS, "status", "--porcelain=v1", "-b"],
-        allowNonZeroExit: true,
-        timeoutMs: 5_000,
-      })
-      .pipe(
-        Effect.map((res) =>
-          res.exitCode === 0 ? parsePorcelainWithBranch(res.stdout) : UNAVAILABLE_GIT_STATUS,
-        ),
-        Effect.orElseSucceed(() => UNAVAILABLE_GIT_STATUS),
-      );
+    return hasUnsafeLocalGitConfig(cwd).pipe(
+      Effect.flatMap((unsafe) =>
+        unsafe
+          ? Effect.succeed(UNAVAILABLE_GIT_STATUS)
+          : gitDriver.value
+              .execute({
+                operation: "j5-vault-git-status",
+                cwd,
+                args: [...SAFE_GIT_FLAGS, "status", "--porcelain=v1", "-b"],
+                allowNonZeroExit: true,
+                timeoutMs: 5_000,
+              })
+              .pipe(
+                Effect.map((res) =>
+                  res.exitCode === 0
+                    ? parsePorcelainWithBranch(res.stdout)
+                    : UNAVAILABLE_GIT_STATUS,
+                ),
+                Effect.orElseSucceed(() => UNAVAILABLE_GIT_STATUS),
+              ),
+      ),
+    );
   };
 
   const protectedRoots = (): ReadonlyArray<string> => {

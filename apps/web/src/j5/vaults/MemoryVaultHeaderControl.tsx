@@ -386,7 +386,7 @@ export function MemoryVaultHeaderControl(props: {
                 <p className="text-muted-foreground">
                   {queryError ?? gt("Server is offline or reconnecting.")}
                 </p>
-                {entries.length > 0 ? (
+                {threadQuery.dataUpdatedAt > 0 || entries.length > 0 ? (
                   <p className="text-2xs text-muted-foreground">
                     {threadQuery.dataUpdatedAt > 0 ? (
                       <T>

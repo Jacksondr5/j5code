@@ -243,6 +243,15 @@ export const searchVaults = Effect.fn("j5.vaults.searchVaults")(function* (input
   hits.sort((a, b) => b.score - a.score || a.relativePath.localeCompare(b.relativePath));
   const limit = Math.max(1, Math.min(input.limit ?? 15, 50));
 
+  const MAX_SEARCH_WARNINGS = 10;
+  const boundedWarnings =
+    warnings.length > MAX_SEARCH_WARNINGS
+      ? [
+          ...warnings.slice(0, MAX_SEARCH_WARNINGS - 1),
+          `${warnings.length - (MAX_SEARCH_WARNINGS - 1)} additional warnings omitted.`,
+        ]
+      : warnings;
+
   const encoder = new TextEncoder();
   const baseEnvelopeBytes = encoder.encode(
     encodeSearchResultJson({
@@ -250,8 +259,8 @@ export const searchVaults = Effect.fn("j5.vaults.searchVaults")(function* (input
       mode: input.mode,
       searchedAt: input.nowIso,
       hits: [],
-      truncated: true,
-      warnings,
+      truncated: false,
+      warnings: boundedWarnings,
     }),
   ).byteLength;
 
@@ -291,6 +300,6 @@ export const searchVaults = Effect.fn("j5.vaults.searchVaults")(function* (input
     searchedAt: input.nowIso,
     hits: bounded,
     truncated,
-    warnings,
+    warnings: boundedWarnings,
   };
 });
