@@ -34,6 +34,7 @@ import { splitEnvironmentSections } from "./environmentSections";
 import { leaveSettingsPage } from "../settings/settings-navigation";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
 import { m } from "../../i18n/messages";
+import { SignInToAddServer } from "../../j5/connection/SignInToAddServer";
 
 type ConnectionsNewRouteParams = {
   readonly mode?: string;
@@ -161,8 +162,8 @@ function PairingForm({
     }
   };
 
-  const handleSubmit = async () => {
-    const pairingUrl = buildPairingUrl(hostInput, codeInput);
+  // J5: a sign-in through J5 Connect hands its own pairing URL here (FORK.md case 134).
+  const handleSubmit = async (pairingUrl = buildPairingUrl(hostInput, codeInput)) => {
     setOwnAttempt(true);
     setSubmitError(null);
     setIsSubmitting(true);
@@ -268,6 +269,12 @@ function PairingForm({
                 )}
             </Text>
           </View>
+
+          <SignInToAddServer
+            host={hostInput}
+            disabled={connecting}
+            onPairingUrl={(pairingUrl) => void handleSubmit(pairingUrl)}
+          />
 
           {hasCloudPublicConfig() ? <T3ConnectSection /> : null}
         </View>

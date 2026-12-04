@@ -59,7 +59,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - Faster offboarding: a company's identity provider pushes deprovisioning to its J5 Connect over SCIM ([#1265](https://github.com/Jacksondr5/j5code/issues/1265)).
 - Thread titles in Live Activities, encrypted for the phone ([#1266](https://github.com/Jacksondr5/j5code/issues/1266)).
 - Sign-up to the public J5 Connect beyond its allow-list ([#1267](https://github.com/Jacksondr5/j5code/issues/1267)).
-- Joining, leaving, inviting, letting someone in and removing a sign-in from the mobile app, with the rest of sharing on mobile ([#609](https://github.com/Jacksondr5/j5code/issues/609)).
+- Joining, leaving, inviting and removing a sign-in from the mobile app, with the rest of sharing on mobile ([#609](https://github.com/Jacksondr5/j5code/issues/609)).
 - Moving a server's people from one J5 Connect to another, so they keep who they are without adding a sign-in again ([#1307](https://github.com/Jacksondr5/j5code/issues/1307)).
 - Retiring a person adding a sign-in to themselves, once servers have moved their people onto J5 Connect ([#1308](https://github.com/Jacksondr5/j5code/issues/1308)).
 
@@ -92,7 +92,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 ### Waiting room
 
 15. An account that is no one's, signing in with no invitation, makes no person. The device is told it is waiting for an owner of the server it names, and the request reaches every Owner's Inbox and the People page ([Inbox](inbox.md) AC26).
-16. On web and desktop, an Owner lets a waiting account in as a new person at a scope and level, named as the Owner chooses with the account's name filled in, or declines it. Each decision acts only on a request still waiting, and the first one settles it for every Owner.
+16. On web, desktop and the mobile app, an Owner lets a waiting account in as a new person at a scope and level, named as the Owner chooses with the account's name filled in, or declines it. Each decision acts only on a request still waiting, and the first one settles it for every Owner.
 17. Retired 2026-11-29: no account is matched to someone already on the server by an Owner; a person adds a sign-in to themselves (AC50).
 18. A waiting device opens the server by itself once an Owner lets it in.
 19. A declined account is told it was declined and cannot ask again for seven days; a request no Owner answers in seven days runs out, is told so apart from a decline, and can ask again at once.

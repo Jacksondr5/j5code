@@ -75,6 +75,16 @@ export const decidedWorktreeCleanupSourcesAtom = createJ5ReadSourcesAtom({
   queryAtom: decidedWorktreeCleanupQueryAtom,
 });
 
+// Who is suspended on each server, for its Owners; a device that reaches less than the whole
+// server is never an Owner's, so it isn't sent (Inbox AC28).
+export const suspendedPeopleQueryAtom = (environmentId: EnvironmentId) =>
+  j5Environment.suspendedPeople({ environmentId, input: {} });
+export const suspendedPeopleSourcesAtom = createJ5ReadSourcesAtom({
+  ...sourcesInput,
+  label: "mobile-j5:suspended-people-sources",
+  queryAtom: suspendedPeopleQueryAtom,
+});
+
 export const crewRequestsQueryAtom = (environmentId: EnvironmentId) =>
   j5Environment.crewRuntimeRequests({ environmentId, input: {} });
 
@@ -169,8 +179,15 @@ export const readInboxSources = () =>
     ...readConnectedSources(answeredInboxSourcesAtom, answeredInboxQueryAtom),
     ...readConnectedSources(worktreeCleanupSourcesAtom, worktreeCleanupQueryAtom),
     ...readConnectedSources(decidedWorktreeCleanupSourcesAtom, decidedWorktreeCleanupQueryAtom),
+    ...readConnectedSources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom),
     readCrewRequestSources(),
   ]);
+
+/** Reads one server's suspended people again after a removal, and settles when it has. */
+export const readSuspensionSources = (environmentId: EnvironmentId) =>
+  Promise.all(
+    readConnectedSources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom, [environmentId]),
+  );
 
 /** Reads one server's cleanups and its count again after an answer, and settles when they have. */
 export const readWorktreeCleanupSources = (environmentId: EnvironmentId) =>
