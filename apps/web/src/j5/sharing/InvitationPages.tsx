@@ -250,25 +250,57 @@ export function InvitationResult({ onAuthenticated }: { readonly onAuthenticated
       </Page>
     );
   }
-  return <SignInDidNotFinish server={server} host={host} />;
+  // A name to choose with its ticket gone, as after a reload, is a sign-in that can't go on.
+  return <SignInDidNotFinish server={server} host={host} stale={result.outcome === "name"} />;
 }
 
-/** A sign-in through an invitation that failed, or ran out before a name was chosen. */
+/**
+ * A sign-in through an invitation that failed, which left the invitation as it was; or one that
+ * can't go on to a name, whose invitation may have ended meanwhile (`stale`).
+ */
 function SignInDidNotFinish({
   server,
   host,
+  stale = false,
 }: {
   readonly server: string;
   readonly host: string | null;
+  readonly stale?: boolean;
 }) {
   const gt = useGT();
   return (
     <Page server={server} title={gt("Sign-in didn't finish")}>
-      {host === null
-        ? gt("Your invitation still works. To try again, open your invitation link once more.")
+      {stale
+        ? gt("This sign-in can't go on. To try again, open your invitation link once more.")
+        : host === null
+          ? gt("Your invitation still works. To try again, open your invitation link once more.")
+          : gt(
+              "Something went wrong between {server} and {host}. Your invitation still works. To try again, open your invitation link once more.",
+              { server, host },
+            )}
+    </Page>
+  );
+}
+
+/** An invitation for one person opened in a browser already paired here as someone. */
+export function InvitationOnPairedBrowser({
+  server,
+  name,
+}: {
+  readonly server: string;
+  readonly name: string | null;
+}) {
+  const gt = useGT();
+  return (
+    <Page server={server} title={gt("This browser is already on {server}", { server })}>
+      {name === null
+        ? gt(
+            "Someone is already signed in to {server} in this browser. This invitation is for someone new: open it in a private window or another browser.",
+            { server },
+          )
         : gt(
-            "Something went wrong between {server} and {host}. Your invitation still works. To try again, open your invitation link once more.",
-            { server, host },
+            "{name} is already signed in to {server} in this browser. This invitation is for someone new: open it in a private window or another browser.",
+            { name, server },
           )}
     </Page>
   );
@@ -330,7 +362,7 @@ function ChooseName({
   };
 
   if (ended === "invitation") return <InvitationEnded kind="invitation-ended" email={null} />;
-  if (ended === "sign-in") return <SignInDidNotFinish server={server} host={host} />;
+  if (ended === "sign-in") return <SignInDidNotFinish server={server} host={host} stale />;
   return (
     <StandalonePage>
       <StandalonePageHeader

@@ -605,7 +605,15 @@ function AddForm({
         existing !== null
           ? { kind: "device", personId: existing.personId, lifetime }
           : mode === "anyone"
-            ? { kind: "invite", scope, level: "viewer", use: "many", name: null, lifetime }
+            ? {
+                kind: "invite",
+                scope,
+                level: "viewer",
+                use: "many",
+                name: null,
+                lifetime,
+                ...(inviting ? { signIn: true as const } : {}),
+              }
             : {
                 kind: "invite",
                 scope,
@@ -613,6 +621,7 @@ function AddForm({
                 use: "one",
                 name: typed,
                 lifetime,
+                ...(inviting ? { signIn: true as const } : {}),
               },
     });
     if (result._tag === "Failure") {
