@@ -116,6 +116,33 @@ export type J5AppLinkScheme = (typeof J5_APP_LINK_SCHEMES)[number];
 export const isJ5AppLinkScheme = (value: string | null | undefined): value is J5AppLinkScheme =>
   (J5_APP_LINK_SCHEMES as ReadonlyArray<string | null | undefined>).includes(value);
 
+/**
+ * Where an invitation's page starts its sign-in (J5 Connect AC21, AC22): the token in the body,
+ * answered with where the browser goes. Takes no sign-in: the invitation is what it trusts.
+ */
+export const J5_IDENTITY_INVITATION_SIGN_IN_PATH = "/api/j5/identity/invitation/sign-in";
+/** Where someone an invitation for many couldn't name chooses one, with the ticket they hold. */
+export const J5_IDENTITY_INVITATION_NAME_PATH = "/api/j5/identity/invitation/name";
+
+/**
+ * A sign-in through an invitation that didn't pair, on `/pair` as `j5-invitation=<outcome>`: it
+ * was already used, it ended, the account is already another person's here, the person chooses
+ * a name, or the sign-in failed. The rest rides in the fragment: the account's email
+ * (`account`), whose sign-in it is (`person`), or the naming ticket (`invitation`).
+ */
+export const InvitationOutcome = Schema.Literals(["used", "ended", "taken", "name", "failed"]);
+export type InvitationOutcome = typeof InvitationOutcome.Type;
+export const J5_INVITATION_OUTCOME_PARAM = "j5-invitation";
+export const J5_INVITATION_ACCOUNT_FRAGMENT = "account";
+export const J5_INVITATION_PERSON_FRAGMENT = "person";
+export const J5_INVITATION_TICKET_FRAGMENT = "invitation";
+
+export const InvitationNameRequest = Schema.Struct({
+  ticket: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
+  name: SharingPersonName,
+});
+export type InvitationNameRequest = typeof InvitationNameRequest.Type;
+
 /** Where a join by signing in ends, on `/pair` as `j5-join=<outcome>`. */
 export const JoinOutcome = Schema.Literals(["joined", "refused", "failed"]);
 export type JoinOutcome = typeof JoinOutcome.Type;
