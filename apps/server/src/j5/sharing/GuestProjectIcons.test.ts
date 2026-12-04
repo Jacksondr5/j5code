@@ -23,12 +23,14 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as SqlClient from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 
+import { ASSET_ROUTE_PREFIX, issueAssetUrl } from "../../assets/AssetAccess.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as RpcAuthorization from "../../auth/RpcAuthorization.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import { layerAssetRoute } from "../../http.ts";
+import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ProjectCloneTracker from "../../project/ProjectCloneTracker.ts";
 import * as ProjectFaviconResolver from "../../project/ProjectFaviconResolver.ts";
@@ -249,7 +251,6 @@ const linkOf = (answer: Answer) => {
   return answer as Extract<Answer, { kind: "link" }>;
 };
 
-/** A link's token and the name after it. */
 const partsOf = (relativeUrl: string) => {
   const [token, name] = relativeUrl.slice(GUEST_PROJECT_ICON_ROUTE_PREFIX.length).split("/");
   return { token: token!, name: name! };
@@ -397,8 +398,17 @@ it.layer(testLayer)("a guest and a project's favicon", (it) => {
       ] as const) {
         assert.strictEqual((yield* at(tampered, name)).status, 404, why);
       }
-      // Without J5's prefix, the token is upstream's route's to judge, and it opens nothing there.
-      assert.strictEqual((yield* fetch(`/api/assets/${token}/${name}`)).status, 404);
+      // Each route's tokens open nothing on the other's, while upstream's own link still works.
+      assert.strictEqual((yield* fetch(`${ASSET_ROUTE_PREFIX}/${token}/${name}`)).status, 404);
+      // A favicon's link never reaches the orchestrator upstream's signature names.
+      const upstream = yield* issueAssetUrl({
+        resource: { _tag: "project-favicon", cwd: byThread.root },
+      }).pipe(Effect.provide(Layer.mock(Orchestrator.OrchestratorV2)({})));
+      assert.strictEqual((yield* fetch(upstream.relativeUrl)).status, 200);
+      const [upstreamToken, upstreamName] = upstream.relativeUrl
+        .slice(`${ASSET_ROUTE_PREFIX}/`.length)
+        .split("/");
+      assert.strictEqual((yield* at(upstreamToken!, upstreamName!)).status, 404);
       // A project deleted after its link was made.
       const sql = yield* SqlClient.SqlClient;
       yield* sql`DELETE FROM projection_projects WHERE project_id = ${byGrant.id}`;
