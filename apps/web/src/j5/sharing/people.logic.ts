@@ -161,6 +161,12 @@ export function linkMeta(link: PeopleLink, nowMs: number, resolve: MessageResolv
   const left = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, resolve);
   const { joined } = link;
   if (link.use === "one") {
+    // An invitation's list never calls it a link.
+    if (link.signIn) {
+      return left === null
+        ? resolve(msg("not used yet · expired"))
+        : resolve(msg("not used yet · {left} left", { left }));
+    }
     return left === null
       ? resolve(msg("link unused · expired"))
       : resolve(msg("link unused · {left} left", { left }));

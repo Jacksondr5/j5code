@@ -724,6 +724,7 @@ function AddForm({
                     : gt("One person, on any of their devices.")
               }
               disabled={busy}
+              invitation={inviting}
             />
           )}
           {warn ? <WritingWarning name={existing?.name ?? (typed === "" ? null : typed)} /> : null}
@@ -744,6 +745,7 @@ function AddForm({
                 ? gt("Anyone who opens it joins; nobody new after that.")
                 : gt("Anyone who opens it signs in to join. Nobody new can join after it ends.")
             }
+            invitation={host !== null}
             disabled={busy}
           />
         </>
