@@ -1884,5 +1884,11 @@ it.effect("leaving ends every invitation, and a link made before joining keeps w
     );
     const held = yield* links.describe(before.token, null);
     assert.isNull(held.description.signIn);
+    // One asked for as an invitation, from a dialog that still showed the server joined, is
+    // refused rather than made as a link.
+    assert.strictEqual(
+      (yield* Effect.flip(links.create(owner, { ...forMany, signIn: true })))._tag,
+      "InvitationNeedsJ5ConnectError",
+    );
   }).pipe(Effect.provide(makeLayer())),
 );

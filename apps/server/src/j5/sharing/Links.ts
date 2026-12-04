@@ -82,6 +82,16 @@ export class InvitationEndedError extends Schema.TaggedError<InvitationEndedErro
   }
 }
 
+/** An invitation asked for on a server no longer joined to a J5 Connect. */
+export class InvitationNeedsJ5ConnectError extends Schema.TaggedError<InvitationNeedsJ5ConnectError>()(
+  "InvitationNeedsJ5ConnectError",
+  {},
+) {
+  override get message(): string {
+    return "This server isn't joined to a J5 Connect anymore, so it can't make an invitation.";
+  }
+}
+
 export class LinkNotFoundError extends Schema.TaggedError<LinkNotFoundError>()(
   "LinkNotFoundError",
   { linkId: Schema.String },
@@ -199,6 +209,7 @@ export interface LinksShape {
     | LinkForManyIsViewerError
     | PersonAlreadyHereError
     | OwnerNameNeededError
+    | InvitationNeedsJ5ConnectError
   >;
   /** The links in force, newest first (AC41). */
   readonly list: Effect.Effect<ReadonlyArray<PeopleLink>, StorageError>;
@@ -640,17 +651,21 @@ const make = Effect.gen(function* () {
             return yield* new PersonAlreadyHereError({ personName: request.name });
         }
         const scope = scopeColumns(request.scope);
-        yield* sql`
+        // Whether the server is joined is read in the same statement, so a leave or a switch
+        // committing meanwhile ends it too. One asked for as an invitation is never a link.
+        const made = yield* sql`
           INSERT INTO j5_a2a_link (
             link_id, token, kind, scope_kind, scope_id, level, use, offered_name, created_by,
             created_at, expires_at, sign_in
-          ) VALUES (
+          )
+          SELECT
             ${base.linkId}, ${base.token}, 'invite', ${scope.kind}, ${scope.id}, ${request.level},
             ${request.use}, ${request.name}, ${base.createdBy}, ${base.createdAt}, ${base.expiresAt},
-            -- Read in the same statement, so a leave or a switch committing meanwhile ends it too.
             EXISTS (SELECT 1 FROM j5_identity_connect)
-          )
+          WHERE ${request.signIn === true ? 0 : 1} = 1 OR EXISTS (SELECT 1 FROM j5_identity_connect)
+          RETURNING link_id
         `.pipe(Effect.mapError(storage("make a link")));
+        if (made.length === 0) return yield* new InvitationNeedsJ5ConnectError({});
       }
       yield* peopleChanged;
       const rows = yield* sql<LinkRow>`${selectLinks} WHERE link.link_id = ${linkId}`.pipe(

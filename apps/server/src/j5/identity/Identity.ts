@@ -1739,18 +1739,17 @@ const make = Effect.gen(function* () {
     }),
 
     startInvitationSignIn: Effect.fn("j5.identity.startInvitationSignIn")(function* (input) {
-      const [found] = yield* sql<{
-        readonly link_id: string;
-        readonly working: number;
-        readonly used: number;
-      }>`
-        SELECT link_id, use = 'one' AND used_at IS NOT NULL AS used,
-          revoked_at IS NULL AND expires_at > ${yield* nowIso}
-            AND (use = 'many' OR used_at IS NULL) AS working
+      const [found] = yield* sql<InvitationRow>`
+        SELECT link_id, scope_kind, scope_id, level, use, offered_name, used_at, revoked_at,
+          expires_at
         FROM j5_a2a_link WHERE token = ${input.token} AND kind = 'invite' AND sign_in = 1
       `.pipe(Effect.mapError(storage("read an invitation")));
-      if (found?.used === 1) return yield* new InvitationUsedError({});
-      if (found === undefined || found.working === 0) return yield* new InvitationEndedError({});
+      if (found === undefined) return yield* new InvitationEndedError({});
+      const standing = yield* invitationStanding(found).pipe(
+        Effect.mapError(storage("read an invitation")),
+      );
+      if (standing === "used") return yield* new InvitationUsedError({});
+      if (standing === "ended") return yield* new InvitationEndedError({});
       return yield* beginSignIn({
         origin: input.origin,
         appScheme: null,

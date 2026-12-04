@@ -208,6 +208,8 @@ export const CreateLinkRequest = Schema.Union([
     /** The name to offer whoever opens it; they may change it. */
     name: SharingPersonName,
     lifetime: Schema.optionalKey(SharingLinkLifetime),
+    /** Made as an invitation: refused, rather than made as a link, on a server joined to none. */
+    signIn: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({
     kind: Schema.Literal("invite"),
@@ -216,6 +218,8 @@ export const CreateLinkRequest = Schema.Union([
     use: Schema.Literal("many"),
     name: Schema.Null,
     lifetime: Schema.optionalKey(SharingLinkLifetime),
+    /** Made as an invitation: refused, rather than made as a link, on a server joined to none. */
+    signIn: Schema.optionalKey(Schema.Literal(true)),
   }),
 ]);
 export type CreateLinkRequest = typeof CreateLinkRequest.Type;
