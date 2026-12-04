@@ -55,7 +55,7 @@ async function describeSignIn(): Promise<Description | null> {
 }
 
 /** The server's label and J5 Connect host; `undefined` until the server answers. */
-function useDescription() {
+export function useDescription() {
   const [description, setDescription] = useState<Description | null | undefined>(undefined);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server once whether it offers sign-in.
   useEffect(() => {
@@ -131,7 +131,7 @@ function TokenLink({ onClick }: { readonly onClick: () => void }) {
   );
 }
 
-function SignInButton({
+export function SignInButton({
   host,
   app,
   label,
@@ -153,7 +153,7 @@ function SignInButton({
   );
 }
 
-function Page({
+export function Page({
   server,
   title,
   children,
@@ -300,10 +300,10 @@ function SignInCard({
           <span>
             {email === null
               ? gt(
-                  "If you think that's a mistake, talk to an owner. They can still add you themselves.",
+                  "If you think that's a mistake, talk to an owner. They can still send you an invitation, and it works right away.",
                 )
               : gt(
-                  "You asked to join as {email}. If you think that's a mistake, talk to an owner. They can still add you themselves.",
+                  "You asked to join as {email}. If you think that's a mistake, talk to an owner. They can still send you an invitation, and it works right away.",
                   { email },
                 )}
           </span>
@@ -378,7 +378,7 @@ function SignInCard({
 }
 
 /** The server didn't answer: asking again keeps this address, its ticket and app return included. */
-function CouldNotReach() {
+export function CouldNotReach() {
   const gt = useGT();
   return (
     <StandalonePage>

@@ -25,6 +25,7 @@ const link = (overrides: Partial<LinkDescription>): LinkDescription => ({
   personName: "Marco R.",
   device: { state: "unpaired" },
   expiresAt: DateTime.makeUnsafe("2026-10-25T00:00:00Z"),
+  signIn: null,
   ...overrides,
 });
 
@@ -80,6 +81,15 @@ describe("what the pairing page does with a link", () => {
     expect(joinPageState({ marked: true, status: 404, body: { error: "link_refused" } })).toEqual({
       kind: "dead",
     });
+  });
+
+  it("tells an invitation already used apart from one that ended (J5 Connect AC23)", () => {
+    expect(
+      joinPageState({ marked: true, status: 410, body: { error: "invitation_used" } }),
+    ).toEqual({ kind: "invitation-used" });
+    expect(
+      joinPageState({ marked: true, status: 404, body: { error: "invitation_ended" } }),
+    ).toEqual({ kind: "invitation-ended" });
   });
 
   it("leaves a link to upstream when the server cannot be asked", () => {

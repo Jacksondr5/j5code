@@ -1,4 +1,9 @@
-import type { LinkDescription, LinkOpens } from "@t3tools/contracts/j5";
+import {
+  INVITATION_ENDED_REFUSAL,
+  INVITATION_USED_REFUSAL,
+  type LinkDescription,
+  type LinkOpens,
+} from "@t3tools/contracts/j5";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -8,6 +13,9 @@ export type JoinPageState =
   /** Not a J5 link, or nothing can be said of it: upstream's pairing page takes it. */
   | { readonly kind: "upstream" }
   | { readonly kind: "dead" }
+  /** An invitation, told apart as used or ended (J5 Connect AC23). */
+  | { readonly kind: "invitation-used" }
+  | { readonly kind: "invitation-ended" }
   | { readonly kind: "described"; readonly description: LinkDescription };
 
 /** How long the page waits to be told what a link opens before upstream's page takes it. */
@@ -28,8 +36,25 @@ export function joinPageState(input: {
   if (input.status === 200 && isDescription(input.body)) {
     return { kind: "described", description: input.body };
   }
+  const refusal = invitationRefusal(input.status ?? 0, input.body);
+  if (refusal === "invitation-used") return { kind: "invitation-used" };
+  if (refusal === "invitation-ended") return { kind: "invitation-ended" };
   if (input.status === 404) return { kind: "dead" };
   return { kind: "upstream" };
+}
+
+/** Whether the server refused an invitation as used or ended; `null` for any other answer. */
+export function invitationRefusal(
+  status: number,
+  body: unknown,
+): "invitation-used" | "invitation-ended" | null {
+  const error =
+    typeof body === "object" && body !== null && "error" in body
+      ? (body as { readonly error: unknown }).error
+      : null;
+  if (status === 410 && error === INVITATION_USED_REFUSAL) return "invitation-used";
+  if (status === 404 && error === INVITATION_ENDED_REFUSAL) return "invitation-ended";
+  return null;
 }
 
 /**

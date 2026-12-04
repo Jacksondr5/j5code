@@ -1,3 +1,4 @@
+import { invitationResultOf } from "@t3tools/client-runtime/j5/sign-in";
 import {
   J5_LINK_JOIN_PATH,
   isMarkedShareLink,
@@ -24,6 +25,7 @@ import {
 } from "../../environments/primary";
 import { m } from "../../i18n/messages";
 import { describeLink } from "./describeLink";
+import { InvitationEnded, InvitationResult, InvitationSurface } from "./InvitationPages";
 import { SuspendedOrPairing } from "./SuspendedNotice";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { SignInPairing } from "./SignInPairing";
@@ -115,10 +117,30 @@ function LinkSurface({
   }, [marked, token]);
 
   if (state === null) return <PairingPendingSurface />;
-  // With no link at all, a server that trusts a J5 Connect offers sign-in beside the token form.
-  if (token === null) return <SignInPairing {...props} />;
+  if (token === null) {
+    // Back from signing in with an invitation that didn't pair.
+    if (invitationResultOf(window.location.href) !== null) {
+      return <InvitationResult onAuthenticated={props.onAuthenticated} />;
+    }
+    // With no link at all, a server that trusts a J5 Connect offers sign-in beside the token form.
+    return <SignInPairing {...props} />;
+  }
   if (state.kind === "upstream") return <PairingRouteSurface {...props} />;
   if (state.kind === "dead") return <DeadLink />;
+  if (state.kind === "invitation-used" || state.kind === "invitation-ended") {
+    return <InvitationEnded kind={state.kind} email={null} />;
+  }
+  const { signIn } = state.description;
+  if (signIn !== null) {
+    return (
+      <InvitationSurface
+        token={token}
+        server={state.description.serverName}
+        host={signIn.host}
+        line={<InvitationLine description={state.description} />}
+      />
+    );
+  }
   return (
     <JoinSurface
       token={token}
