@@ -5566,6 +5566,7 @@
   "349737b91bca4588": "Modèle",
   "692ab6310c81b85f": "Choisir un modèle",
   "cdc2ae89074b0127": "Raisonnement",
+  "75d3cfd25ba72378": "Raisonnement du modèle {number}",
   "bd7c2e6ec08d7112": "Par défaut",
   "d37744ac6dbb5d87": "La disponibilité des modèles et la prise en charge du niveau d’accès sont vérifiées à chaque lancement.",
   "7703d0d4b0cf358c": "Ajouter un modèle",
@@ -5582,6 +5583,7 @@
   "6ee2f0b49272fb3a": "Saisissez le chemin d’un dossier à parcourir.",
   "ed0f68363d6a650e": "Chemin du dossier",
   "7a74461ddd09dff0": "Choisir un dossier",
+  "e98f8ae730623936": "Dossier parent",
   "17ea57764318fa3f": "Dossiers sur cet environnement. Ouvrez un dossier pour le parcourir, puis choisissez-le.",
   "4e431062e06d7437": [
     "Dossiers sur ",
@@ -5604,6 +5606,7 @@
   "2fcf1c8f3bd498eb": "Persona {persona}, {route}",
   "e38f4ce6da203f0b": "Persona {persona}, {route}. {switchNote}",
   "dac26ff71a718522": "Remplacer les Personas existantes ?",
+  "a3cc8879daa3e6e1": "Remplacer {name} ({personaId})",
   "4c45d165da760ee3": "Importer sans remplacer",
   "5bb6343d18cd957c": "{count, plural, one {Remplacer {count} Persona} many {Remplacer {count} Personas} other {Remplacer {count} Personas}}",
   "65cc4233da9ed7d4": "{environment} a conservé sa Persona {name} existante",

@@ -285,7 +285,8 @@ function PlaybookLibrary({
                   const destination = environments.find(
                     (entry) => `copy:${entry.environmentId}` === action,
                   );
-                  if (destination)
+                  if (destination) {
+                    setError(null);
                     navigation.navigate("SettingsPlaybookEditor", {
                       environmentId,
                       ...(project ? { projectId: project.id } : {}),
@@ -296,13 +297,15 @@ function PlaybookLibrary({
                         destination: destination.environmentId,
                       },
                     });
-                } else if (action === "rename")
+                  }
+                } else if (action === "rename") {
+                  setError(null);
                   navigation.navigate("SettingsPlaybookEditor", {
                     environmentId,
                     ...(project ? { projectId: project.id } : {}),
                     mode: { kind: "rename", name: playbook.name, title: playbook.title, source },
                   });
-                else if (action === "export")
+                } else if (action === "export")
                   void act(async () => {
                     const result = await exportDefinition({
                       environmentId,
@@ -401,17 +404,20 @@ function PlaybookLibrary({
         onPressAction={({ nativeEvent }) => {
           const action = nativeEvent.event;
           if (action === "create") openConversation(null);
-          else if (action === "import")
+          else if (action === "import") {
+            setError(null);
             navigation.navigate("SettingsPlaybookEditor", {
               environmentId,
               mode: { kind: "import" },
             });
-          else if (action === "folder")
+          } else if (action === "folder") {
+            setError(null);
             navigation.navigate("SettingsPlaybookFolder", {
               environmentId,
               environmentLabel: label,
             });
-          else {
+          } else {
+            setError(null);
             query.refresh();
             sources.refresh();
           }
