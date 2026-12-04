@@ -1733,6 +1733,26 @@ it.effect("an invitation for one person is used by the first account to sign in 
     );
     // Linus's next device just signs in (AC24).
     assert.strictEqual((yield* signIn("linus")).kind, "pair");
+
+    // Its name taken by someone else since it was made: the person chooses one, which spends it.
+    const forMorgan = yield* links.create(owner, {
+      kind: "invite",
+      scope: { kind: "server" },
+      level: "viewer",
+      use: "one",
+      name: "Morgan",
+    });
+    yield* person("Morgan");
+    yield* addUser("morgan", "Morgan Example");
+    const asked = yield* signInWithInvitation(forMorgan.token, "morgan");
+    if (asked.kind !== "invitation-name") return assert.fail(asked.kind);
+    assert.strictEqual(asked.taken, "Morgan");
+    yield* identity.nameInvitation({ ticket: asked.ticket, name: "Morgan E" });
+    assert.deepStrictEqual(yield* levelsOf("Morgan E"), [["server", "viewer"]]);
+    assert.strictEqual(
+      (yield* Effect.flip(links.describe(forMorgan.token, null)))._tag,
+      "InvitationUsedError",
+    );
   }).pipe(Effect.provide(makeLayer())),
 );
 

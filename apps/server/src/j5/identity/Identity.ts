@@ -1337,12 +1337,23 @@ const make = Effect.gen(function* () {
     }
     if (standing === "used") return { kind: "invitation-used" as const, email: account.email };
     if (standing === "ended") return { kind: "invitation-ended" as const };
-    if (invitation.use === "one") {
+    // Named by the invitation for one person; for many, from the account: its name, else its
+    // verified email's part before the @. The person chooses when none is free, as when someone
+    // here took the invitation's name after it was made.
+    const offered = (
+      invitation.use === "one"
+        ? [invitation.offered_name]
+        : [account.name, account.email?.split("@")[0]]
+    )
+      .map((candidate) => candidate?.trim() ?? "")
+      .filter(isPersonName);
+    for (const name of offered) {
+      if (!(yield* nameIsFree(name))) continue;
       // Another sign-in spending it first, after this one read it as unused, is told it was used.
       return yield* letInThrough({
         account,
         invitation,
-        name: invitation.offered_name!,
+        name,
         refreshToken: input.refreshToken,
       }).pipe(
         Effect.map((credential) => ({ kind: "pair" as const, credential, appLink: null })),
@@ -1351,21 +1362,6 @@ const make = Effect.gen(function* () {
             Effect.succeed({ kind: "invitation-used" as const, email: account.email }),
         }),
       );
-    }
-    // Named from the account: its name, else its verified email's part before the @. The person
-    // chooses when neither is a name, or both are someone's.
-    const offered = [account.name, account.email?.split("@")[0]]
-      .map((candidate) => candidate?.trim() ?? "")
-      .filter(isPersonName);
-    for (const name of offered) {
-      if (!(yield* nameIsFree(name))) continue;
-      const credential = yield* letInThrough({
-        account,
-        invitation,
-        name,
-        refreshToken: input.refreshToken,
-      });
-      return { kind: "pair" as const, credential, appLink: null };
     }
     const ticket = NodeCrypto.randomBytes(32).toString("base64url");
     yield* sql`

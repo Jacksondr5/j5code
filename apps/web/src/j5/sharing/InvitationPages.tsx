@@ -59,6 +59,12 @@ export function InvitationSurface({
   const [error, setError] = useState<string | null>(null);
   const [ended, setEnded] = useState<"invitation-used" | "invitation-ended" | null>(null);
 
+  const startFailed = m(
+    msg(
+      "The sign-in with {host} couldn't start. Try again in a moment. If it keeps happening, let an owner of {server} know.",
+      { host, server },
+    ),
+  );
   const start = async () => {
     setBusy(true);
     setError(null);
@@ -79,14 +85,14 @@ export function InvitationSurface({
         setError(
           m(
             msg(
-              "{server} can't sign you in at this address. Ask an owner of {server} to send the invitation from another of its addresses.",
+              "{server} can be reached at more than one address, and it can't sign people in at this one. There's nothing for you to fix: ask an owner of {server} to send you the invitation from another of its addresses.",
               { server },
             ),
           ),
         );
-      } else setError(m(msg("Signing in couldn't start. Try again.")));
+      } else setError(startFailed);
     } catch {
-      setError(m(msg("Signing in couldn't start. Try again.")));
+      setError(startFailed);
     }
     setBusy(false);
   };
@@ -271,11 +277,14 @@ function SignInDidNotFinish({
   return (
     <Page server={server} title={gt("Sign-in didn't finish")}>
       {stale
-        ? gt("This sign-in can't go on. To try again, open your invitation link once more.")
+        ? gt(
+            "The step where you choose your name was interrupted or took too long, so this sign-in can't go on. To start again, open your invitation once more. If the invitation has ended by then, ask an owner of {server} to invite you again.",
+            { server },
+          )
         : host === null
-          ? gt("Your invitation still works. To try again, open your invitation link once more.")
+          ? gt("Your invitation still works. To try again, open your invitation once more.")
           : gt(
-              "Something went wrong between {server} and {host}. Your invitation still works. To try again, open your invitation link once more.",
+              "Something went wrong between {server} and {host}. Your invitation still works. To try again, open your invitation once more.",
               { server, host },
             )}
     </Page>
@@ -295,11 +304,11 @@ export function InvitationOnPairedBrowser({
     <Page server={server} title={gt("This browser is already on {server}", { server })}>
       {name === null
         ? gt(
-            "Someone is already signed in to {server} in this browser. This invitation is for someone new: open it in a private window or another browser.",
+            "Someone is already signed in to {server} in this browser, so this invitation hasn't been used. If that's you, you don't need it: it's for one new person, and it's still there for them. If it's meant for you, open it in a private window or in another browser.",
             { server },
           )
         : gt(
-            "{name} is already signed in to {server} in this browser. This invitation is for someone new: open it in a private window or another browser.",
+            "{name} is already signed in to {server} in this browser, so this invitation hasn't been used. If you're {name}, you don't need it: it's for one new person, and it's still there for them. If it's meant for you, open it in a private window or in another browser.",
             { name, server },
           )}
     </Page>
