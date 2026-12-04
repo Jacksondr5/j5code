@@ -89,6 +89,11 @@ export const PeopleLink = Schema.Struct({
   expiresAt: Schema.DateTimeUtc,
   /** How many people have joined with it. */
   joined: Schema.Number,
+  /**
+   * An invitation, used by signing in at the server's J5 Connect (J5 Connect AC21); `false` for a
+   * link made before the server joined one, which pairs whoever holds it.
+   */
+  signIn: Schema.Boolean,
 });
 export type PeopleLink = typeof PeopleLink.Type;
 
@@ -279,8 +284,21 @@ export const LinkDescription = Schema.Struct({
     }),
   ]),
   expiresAt: Schema.DateTimeUtc,
+  /**
+   * For an invitation, the J5 Connect it is used at by signing in, named by its host (J5 Connect
+   * AC23); `null` for a link joined by holding it.
+   */
+  signIn: Schema.NullOr(Schema.Struct({ host: Schema.String })),
 });
 export type LinkDescription = typeof LinkDescription.Type;
+
+/**
+ * An invitation that no longer works, told apart for whoever holds it (J5 Connect AC23): 410
+ * `invitation_used` for one for one person that someone used, 404 `invitation_ended` for one
+ * that expired, was revoked, or ended when the server left its J5 Connect.
+ */
+export const INVITATION_USED_REFUSAL = "invitation_used";
+export const INVITATION_ENDED_REFUSAL = "invitation_ended";
 
 /** What someone sends to join; a browser already paired for a link for many sends no name. */
 export const JoinLinkRequest = Schema.Struct({

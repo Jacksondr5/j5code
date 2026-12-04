@@ -1,4 +1,6 @@
 import {
+  INVITATION_ENDED_REFUSAL,
+  INVITATION_USED_REFUSAL,
   J5_LINK_DESCRIBE_PATH,
   J5_LINK_JOIN_PATH,
   JoinLinkRequest,
@@ -87,6 +89,10 @@ export const linkHttpRouteLayer = Layer.unwrap(
           Effect.catchTags({
             LinkRefusedError: (error) =>
               Effect.succeed(refusal(404, "link_refused", error.message)),
+            InvitationUsedError: (error) =>
+              Effect.succeed(refusal(410, INVITATION_USED_REFUSAL, error.message)),
+            InvitationEndedError: (error) =>
+              Effect.succeed(refusal(404, INVITATION_ENDED_REFUSAL, error.message)),
           }),
           Effect.catch((cause) =>
             Effect.logError("J5 link describe failed", { cause }).pipe(
