@@ -1338,13 +1338,19 @@ const make = Effect.gen(function* () {
     if (standing === "used") return { kind: "invitation-used" as const, email: account.email };
     if (standing === "ended") return { kind: "invitation-ended" as const };
     if (invitation.use === "one") {
-      const credential = yield* letInThrough({
+      // Another sign-in spending it first, after this one read it as unused, is told it was used.
+      return yield* letInThrough({
         account,
         invitation,
         name: invitation.offered_name!,
         refreshToken: input.refreshToken,
-      });
-      return { kind: "pair" as const, credential, appLink: null };
+      }).pipe(
+        Effect.map((credential) => ({ kind: "pair" as const, credential, appLink: null })),
+        Effect.catchTags({
+          LinkRefusedError: () =>
+            Effect.succeed({ kind: "invitation-used" as const, email: account.email }),
+        }),
+      );
     }
     // Named from the account: its name, else its verified email's part before the @. The person
     // chooses when neither is a name, or both are someone's.

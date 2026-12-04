@@ -9,7 +9,7 @@ import {
 } from "@t3tools/contracts/j5";
 import { msg, T, useGT } from "gt-react";
 import { ArrowRightIcon, LogInIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { PairingPendingSurface } from "../../components/auth/PairingRouteSurface";
 import { Alert, AlertDescription } from "../../components/ui/alert";
@@ -189,6 +189,12 @@ export function InvitationResult({ onAuthenticated }: { readonly onAuthenticated
   const gt = useGT();
   const [result] = useState(() => invitationResultOf(window.location.href));
   const description = useDescription();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the naming ticket leaves the address bar and history once read; a reload then starts the sign-in again.
+  useEffect(() => {
+    if (window.location.hash !== "") {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, []);
   if (result === null) return null;
   if (result.outcome === "used" || result.outcome === "ended") {
     return (
