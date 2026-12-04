@@ -2,7 +2,9 @@ import { invitationResultOf } from "@t3tools/client-runtime/j5/sign-in";
 import {
   J5_IDENTITY_INVITATION_NAME_PATH,
   J5_IDENTITY_INVITATION_SIGN_IN_PATH,
+  INVITATION_ADDRESS_REFUSAL,
   INVITATION_ENDED_REFUSAL,
+  INVITATION_SIGN_IN_EXPIRED_REFUSAL,
   isPersonName,
 } from "@t3tools/contracts/j5";
 import { msg, T, useGT } from "gt-react";
@@ -21,7 +23,7 @@ import {
 import { m } from "../../i18n/messages";
 import { invitationRefusal } from "./joinPage.logic";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
-import { CouldNotReach, Page, SignInButton, useDescription } from "./SignInPairing";
+import { CouldNotReach, Page, SignInButton, useDescription } from "./signInPage";
 
 const post = (path: string, body: unknown) =>
   fetch(resolvePrimaryEnvironmentHttpUrl(path), {
@@ -73,7 +75,16 @@ export function InvitationSurface({
       }
       const refusal = invitationRefusal(response.status, body);
       if (refusal !== null) setEnded(refusal);
-      else setError(m(msg("Signing in couldn't start. Try again.")));
+      else if (errorOf(body) === INVITATION_ADDRESS_REFUSAL) {
+        setError(
+          m(
+            msg(
+              "{server} can't sign you in at this address. Ask an owner of {server} to send the invitation from another of its addresses.",
+              { server },
+            ),
+          ),
+        );
+      } else setError(m(msg("Signing in couldn't start. Try again.")));
     } catch {
       setError(m(msg("Signing in couldn't start. Try again.")));
     }
@@ -233,6 +244,18 @@ export function InvitationResult({ onAuthenticated }: { readonly onAuthenticated
       </Page>
     );
   }
+  return <SignInDidNotFinish server={server} host={host} />;
+}
+
+/** A sign-in through an invitation that failed, or ran out before a name was chosen. */
+function SignInDidNotFinish({
+  server,
+  host,
+}: {
+  readonly server: string;
+  readonly host: string | null;
+}) {
+  const gt = useGT();
   return (
     <Page server={server} title={gt("Sign-in didn't finish")}>
       {host === null
@@ -264,7 +287,7 @@ function ChooseName({
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ended, setEnded] = useState(false);
+  const [ended, setEnded] = useState<"invitation" | "sign-in" | null>(null);
 
   const join = async () => {
     const typed = name.trim();
@@ -289,7 +312,8 @@ function ChooseName({
         return;
       }
       const error = errorOf(body);
-      if (error === INVITATION_ENDED_REFUSAL) setEnded(true);
+      if (error === INVITATION_ENDED_REFUSAL) setEnded("invitation");
+      else if (error === INVITATION_SIGN_IN_EXPIRED_REFUSAL) setEnded("sign-in");
       else if (error === "name_taken") {
         setError(m(msg("Someone on {server} already has that name. Choose another.", { server })));
       } else setError(m(msg("The server could not let you in. Try again.")));
@@ -299,7 +323,8 @@ function ChooseName({
     setBusy(false);
   };
 
-  if (ended) return <InvitationEnded kind="invitation-ended" email={null} />;
+  if (ended === "invitation") return <InvitationEnded kind="invitation-ended" email={null} />;
+  if (ended === "sign-in") return <SignInDidNotFinish server={server} host={host} />;
   return (
     <StandalonePage>
       <StandalonePageHeader

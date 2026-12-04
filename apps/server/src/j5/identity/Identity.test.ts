@@ -1814,13 +1814,22 @@ it.effect("an invitation for many names each account, or has the person choose a
     yield* addUser("grace", "Grace");
     yield* addUser("grace-two", "Grace");
     yield* addUser("dora", "Dora");
+    // Its name and its email's are both someone's.
+    (yield* FakeConnect.FakeConnect).users.set("grace-three", {
+      email: "GRACE@elsewhere.test",
+      name: "Grace",
+      active: true,
+    });
 
     // Named from the account, at the invitation's scope and level.
     assert.strictEqual((yield* signInWithInvitation(invitation.token, "grace")).kind, "pair");
     assert.deepStrictEqual(yield* levelsOf("Grace"), [["thread", "viewer"]]);
+    // A name someone has already: from the verified email instead.
+    assert.strictEqual((yield* signInWithInvitation(invitation.token, "grace-two")).kind, "pair");
+    assert.deepStrictEqual(yield* levelsOf("grace-two"), [["thread", "viewer"]]);
 
-    // A name already someone's: the person chooses, and a taken one is refused.
-    const asked = yield* signInWithInvitation(invitation.token, "grace-two");
+    // Neither free: the person chooses, and a taken one is refused.
+    const asked = yield* signInWithInvitation(invitation.token, "grace-three");
     if (asked.kind !== "invitation-name") return assert.fail(asked.kind);
     assert.strictEqual(asked.taken, "Grace");
     assert.strictEqual(
@@ -1829,10 +1838,10 @@ it.effect("an invitation for many names each account, or has the person choose a
     );
     yield* identity.nameInvitation({ ticket: asked.ticket, name: "Grace H" });
     assert.deepStrictEqual(yield* levelsOf("Grace H"), [["thread", "viewer"]]);
-    // The ticket is spent.
+    // The ticket is spent; that ends this sign-in, not the invitation.
     assert.strictEqual(
       (yield* Effect.flip(identity.nameInvitation({ ticket: asked.ticket, name: "Grace I" })))._tag,
-      "InvitationEndedError",
+      "SignInExpiredError",
     );
 
     // An account declined is let in by an invitation, its request gone.
@@ -1849,8 +1858,56 @@ it.effect("an invitation for many names each account, or has the person choose a
     assert.deepStrictEqual(yield* levelsOf("Ada"), [["server", "collaborator"]]);
     assert.strictEqual(
       (yield* links.list).find((link) => link.linkId === invitation.linkId)?.joined,
-      4,
+      5,
     );
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+// J5 Connect AC7, AC21, AC23; People and access AC39.
+it.effect("an invitation ends when revoked, when what it opens is gone, or on leaving", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const links = yield* Links;
+    const sql = yield* SqlClient.SqlClient;
+    const owner = yield* namedOwnerDesktop;
+    yield* joined;
+    yield* grantAda;
+    yield* addUser("linus", "Linus");
+
+    // Revoked while a sign-in with it is under way: ended, even for someone already here.
+    const forLinus = yield* links.create(owner, {
+      kind: "invite",
+      scope: { kind: "server" },
+      level: "viewer",
+      use: "one",
+      name: "Linus",
+    });
+    const adaStarted = yield* startedWithInvitation(forLinus.token, "ada");
+    const linusStarted = yield* startedWithInvitation(forLinus.token, "linus");
+    yield* links.revoke(forLinus.linkId);
+    for (const started of [adaStarted, linusStarted]) {
+      assert.deepStrictEqual(yield* identity.completeSignIn(started), {
+        kind: "invitation-ended",
+      });
+    }
+    assert.isNull(yield* levelsOf("Linus"));
+
+    // A thread deleted since: nobody joins it.
+    const room = yield* thread("thread:gone");
+    const toRoom = yield* links.create(owner, {
+      kind: "invite",
+      scope: { kind: "thread", threadId: room },
+      level: "viewer",
+      use: "one",
+      name: "Linus",
+    });
+    const started = yield* startedWithInvitation(toRoom.token, "linus");
+    yield* sql`
+      UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-01-01T00:00:00.000Z'
+      WHERE thread_id = ${room}
+    `;
+    assert.deepStrictEqual(yield* identity.completeSignIn(started), { kind: "invitation-ended" });
+    assert.isNull(yield* levelsOf("Linus"));
   }).pipe(Effect.provide(makeLayer())),
 );
 

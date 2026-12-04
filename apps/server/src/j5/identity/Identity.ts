@@ -480,7 +480,10 @@ export class Identity extends Context.Service<
     readonly nameInvitation: (input: {
       readonly ticket: string;
       readonly name: string;
-    }) => Effect.Effect<string, InvitationEndedError | IdentityStorageError | InvitationFailure>;
+    }) => Effect.Effect<
+      string,
+      InvitationEndedError | SignInExpiredError | IdentityStorageError | InvitationFailure
+    >;
     /** Finishes a sign-in the J5 Connect sent back to `origin`, the address it started at. */
     readonly completeSignIn: (input: {
       readonly state: string;
@@ -1230,6 +1233,24 @@ const make = Effect.gen(function* () {
       FROM j5_a2a_link WHERE link_id = ${linkId} AND kind = 'invite' AND sign_in = 1
     `.pipe(Effect.map((rows) => rows[0] ?? null));
 
+  /**
+   * Whether an invitation still lets anyone in: `used` for one for one person someone used,
+   * `ended` once revoked, expired, or what it opens is gone, `open` otherwise.
+   */
+  const invitationStanding = Effect.fn("j5.identity.invitationStanding")(function* (
+    invitation: InvitationRow,
+  ) {
+    if (invitation.use === "one" && invitation.used_at !== null) return "used" as const;
+    if (invitation.revoked_at !== null || invitation.expires_at <= (yield* nowIso)) {
+      return "ended" as const;
+    }
+    const there = yield* requireScope(
+      sql,
+      toScope(invitation.scope_kind, invitation.scope_id)!,
+    ).pipe(Effect.as(true), Effect.catchTags({ ScopeNotFoundError: () => Effect.succeed(false) }));
+    return there ? ("open" as const) : ("ended" as const);
+  });
+
   const nameIsFree = (name: string) =>
     sql`
       SELECT 1 AS found FROM j5_a2a_human_person
@@ -1285,9 +1306,7 @@ const make = Effect.gen(function* () {
     const { account } = input;
     const invitation = yield* readInvitation(input.linkId);
     if (invitation === null) return { kind: "invitation-ended" as const };
-    const now = yield* nowIso;
-    const used = invitation.use === "one" && invitation.used_at !== null;
-    const inForce = invitation.revoked_at === null && invitation.expires_at > now && !used;
+    const standing = yield* invitationStanding(invitation);
     if (input.standing.kind === "bound") {
       const personId = ParticipantId.make(account.person_id!);
       if (invitation.use === "one") {
@@ -1297,14 +1316,16 @@ const make = Effect.gen(function* () {
           WHERE link_id = ${invitation.link_id} AND person_id = ${personId}
         `;
         if (joined !== undefined) return yield* input.pair;
-        if (used) return { kind: "invitation-used" as const, email: account.email };
+      }
+      if (standing === "used") return { kind: "invitation-used" as const, email: account.email };
+      if (standing === "ended") return { kind: "invitation-ended" as const };
+      if (invitation.use === "one") {
         // Someone already here can't take an invitation for someone else; it stays usable.
         const [person] = yield* sql<{ readonly display_name: string | null }>`
           SELECT display_name FROM j5_a2a_human_person WHERE person_id = ${personId}
         `;
         return { kind: "invitation-taken" as const, personName: person?.display_name ?? null };
       }
-      if (!inForce) return { kind: "invitation-ended" as const };
       // Someone already here joins as themselves, keeping anything higher (People and access
       // AC33).
       const scope = toScope(invitation.scope_kind, invitation.scope_id)!;
@@ -1314,8 +1335,8 @@ const make = Effect.gen(function* () {
       yield* recordLinkJoin(sql, invitation.link_id, personId);
       return yield* input.pair;
     }
-    if (used) return { kind: "invitation-used" as const, email: account.email };
-    if (!inForce) return { kind: "invitation-ended" as const };
+    if (standing === "used") return { kind: "invitation-used" as const, email: account.email };
+    if (standing === "ended") return { kind: "invitation-ended" as const };
     if (invitation.use === "one") {
       const credential = yield* letInThrough({
         account,
@@ -1325,14 +1346,17 @@ const make = Effect.gen(function* () {
       });
       return { kind: "pair" as const, credential, appLink: null };
     }
-    // Named from the account; the person chooses when that name is someone's or there is none.
-    const offered = (account.name ?? account.email?.split("@")[0] ?? "").trim();
-    const usable = isPersonName(offered) && (yield* nameIsFree(offered));
-    if (usable) {
+    // Named from the account: its name, else its verified email's part before the @. The person
+    // chooses when neither is a name, or both are someone's.
+    const offered = [account.name, account.email?.split("@")[0]]
+      .map((candidate) => candidate?.trim() ?? "")
+      .filter(isPersonName);
+    for (const name of offered) {
+      if (!(yield* nameIsFree(name))) continue;
       const credential = yield* letInThrough({
         account,
         invitation,
-        name: offered,
+        name,
         refreshToken: input.refreshToken,
       });
       return { kind: "pair" as const, credential, appLink: null };
@@ -1343,14 +1367,10 @@ const make = Effect.gen(function* () {
         ticket_hash, account_id, link_id, refresh_token, expires_at
       ) VALUES (
         ${hashTicket(ticket)}, ${account.account_id}, ${invitation.link_id},
-        ${input.refreshToken}, ${addIso(now, SIGN_IN_LIFETIME)}
+        ${input.refreshToken}, ${addIso(yield* nowIso, SIGN_IN_LIFETIME)}
       )
     `;
-    return {
-      kind: "invitation-name" as const,
-      ticket,
-      taken: isPersonName(offered) ? offered : null,
-    };
+    return { kind: "invitation-name" as const, ticket, taken: offered[0] ?? null };
   });
 
   type TicketStanding =
@@ -1751,18 +1771,15 @@ const make = Effect.gen(function* () {
             WHERE ticket_hash = ${hashTicket(input.ticket)} AND expires_at > ${yield* nowIso}
             RETURNING account_id, link_id, refresh_token
           `;
-          if (ticket === undefined) return yield* new InvitationEndedError({});
+          // A ticket run out, spent, or for an account let in another way meanwhile is this
+          // sign-in's end, not the invitation's: signing in with it again starts afresh.
+          if (ticket === undefined) return yield* new SignInExpiredError({});
           const account = yield* readAccount(ticket.account_id);
+          if (account === null || requestStanding(account, yield* nowIso).kind === "bound") {
+            return yield* new SignInExpiredError({});
+          }
           const invitation = yield* readInvitation(ticket.link_id);
-          const now = yield* nowIso;
-          // Let in meanwhile another way, or an invitation revoked or expired since: it ends.
-          if (
-            account === null ||
-            requestStanding(account, now).kind === "bound" ||
-            invitation === null ||
-            invitation.revoked_at !== null ||
-            invitation.expires_at <= now
-          ) {
+          if (invitation === null || (yield* invitationStanding(invitation)) !== "open") {
             return yield* new InvitationEndedError({});
           }
           return yield* letInThrough({

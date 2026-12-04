@@ -1,6 +1,8 @@
 import { AuthAccessWriteScope } from "@t3tools/contracts";
 import {
+  INVITATION_ADDRESS_REFUSAL,
   INVITATION_ENDED_REFUSAL,
+  INVITATION_SIGN_IN_EXPIRED_REFUSAL,
   INVITATION_USED_REFUSAL,
   type InvitationOutcome,
   InvitationNameRequest,
@@ -318,6 +320,9 @@ export const identityHttpRouteLayer = Layer.unwrap(
                 Effect.succeed(jsonError(410, INVITATION_USED_REFUSAL, error.message)),
               InvitationEndedError: (error) =>
                 Effect.succeed(jsonError(404, INVITATION_ENDED_REFUSAL, error.message)),
+              // The invitation was copied at an address the J5 Connect doesn't send back to.
+              AddressNotRegisteredError: (error) =>
+                Effect.succeed(jsonError(409, INVITATION_ADDRESS_REFUSAL, error.message)),
             }),
             Effect.catch((cause) =>
               Effect.logWarning("J5 invitation sign-in could not start", { cause }).pipe(
@@ -349,6 +354,8 @@ export const identityHttpRouteLayer = Layer.unwrap(
           Effect.catchTags({
             InvitationEndedError: (error) =>
               Effect.succeed(jsonError(404, INVITATION_ENDED_REFUSAL, error.message)),
+            SignInExpiredError: (error) =>
+              Effect.succeed(jsonError(410, INVITATION_SIGN_IN_EXPIRED_REFUSAL, error.message)),
             PersonNameTakenError: (error) =>
               Effect.succeed(jsonError(409, "name_taken", error.message)),
             PersonNameError: (error) =>
