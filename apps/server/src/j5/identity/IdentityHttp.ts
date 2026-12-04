@@ -354,6 +354,8 @@ export const identityHttpRouteLayer = Layer.unwrap(
           Effect.catchTags({
             InvitationEndedError: (error) =>
               Effect.succeed(jsonError(404, INVITATION_ENDED_REFUSAL, error.message)),
+            InvitationUsedError: (error) =>
+              Effect.succeed(jsonError(410, INVITATION_USED_REFUSAL, error.message)),
             SignInExpiredError: (error) =>
               Effect.succeed(jsonError(410, INVITATION_SIGN_IN_EXPIRED_REFUSAL, error.message)),
             PersonNameTakenError: (error) =>

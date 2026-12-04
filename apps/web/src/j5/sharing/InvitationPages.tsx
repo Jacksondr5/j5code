@@ -5,6 +5,7 @@ import {
   INVITATION_ADDRESS_REFUSAL,
   INVITATION_ENDED_REFUSAL,
   INVITATION_SIGN_IN_EXPIRED_REFUSAL,
+  INVITATION_USED_REFUSAL,
   isPersonName,
 } from "@t3tools/contracts/j5";
 import { msg, T, useGT } from "gt-react";
@@ -334,7 +335,7 @@ function ChooseName({
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ended, setEnded] = useState<"invitation" | "sign-in" | null>(null);
+  const [ended, setEnded] = useState<"invitation" | "used" | "sign-in" | null>(null);
 
   const join = async () => {
     const typed = name.trim();
@@ -360,6 +361,7 @@ function ChooseName({
       }
       const error = errorOf(body);
       if (error === INVITATION_ENDED_REFUSAL) setEnded("invitation");
+      else if (error === INVITATION_USED_REFUSAL) setEnded("used");
       else if (error === INVITATION_SIGN_IN_EXPIRED_REFUSAL) setEnded("sign-in");
       else if (error === "name_taken") {
         setError(m(msg("Someone on {server} already has that name. Choose another.", { server })));
@@ -371,6 +373,7 @@ function ChooseName({
   };
 
   if (ended === "invitation") return <InvitationEnded kind="invitation-ended" email={null} />;
+  if (ended === "used") return <InvitationEnded kind="invitation-used" email={null} signedIn />;
   if (ended === "sign-in") return <SignInDidNotFinish server={server} host={host} stale />;
   return (
     <StandalonePage>
