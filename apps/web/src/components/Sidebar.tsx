@@ -106,7 +106,6 @@ import {
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
-import { requestConfirmDialog } from "../confirmDialog";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
@@ -221,7 +220,7 @@ import {
   type SidebarListItem,
   type SidebarSection,
 } from "./Sidebar.logic";
-import { archiveWithPreflight } from "../j5/a2a/archiveFlow";
+import { archiveThreadWithPreflight } from "../j5/a2a/archiveFlow";
 import { useAgentSpawnedThreadKeys } from "../j5/threads/SpawnedChildrenClient";
 import { isSidebarMember, sidebarRowThread } from "../j5/threads/sidebarMembership";
 import { useThreadRowReads } from "../j5/threads/useThreadRowReads";
@@ -1587,6 +1586,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     renamingOriginalTitleRef.current = title;
   });
   const cancelThreadRename = () => setRenamingThreadRef(null);
+  const archiveSidebarThread = useStableCallback((threadRef: ScopedThreadRef, title: string) =>
+    archiveThreadWithPreflight({
+      threadRef,
+      threadTitle: title,
+      confirmThreadArchive,
+      archiveThread,
+    }),
+  );
   const renamingChildThreadKey =
     renamingThreadKey !== null && !threadByKey.has(renamingThreadKey) ? renamingThreadKey : null;
   const commitThreadRename = (threadRef: ScopedThreadRef, title: string) => {
@@ -2914,54 +2921,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             copyThreadIdToClipboard(thread.id, { threadId: thread.id });
             return;
           case "archive": {
-            let didArchive = false;
-            const result = await archiveWithPreflight({
-              threadRef,
-              threadTitle: thread.title,
-              confirm: async ({ message, content, confirmLabel }) => {
-                const confirmed = await settlePromise(
-                  () =>
-                    requestConfirmDialog(
-                      message,
-                      { variant: "destructive" },
-                      { content, confirmLabel },
-                    ) ?? Promise.resolve(false),
-                );
-                return confirmed._tag === "Success" && confirmed.value;
-              },
-              ...(confirmThreadArchive
-                ? {
-                    confirmCleanArchive: async () => {
-                      const confirmed = await settlePromise(() =>
-                        api.dialogs.confirm(
-                          gt('Archive thread "{title}"?', { title: thread.title }),
-                        ),
-                      );
-                      return confirmed._tag === "Success" && confirmed.value;
-                    },
-                  }
-                : {}),
-              archive: () =>
-                archiveThread(threadRef, {
-                  onArchived: () => {
-                    didArchive = true;
-                  },
-                }),
-            });
-            if (result === undefined) return;
-            if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-              const error = squashAtomCommandFailure(result);
-              toastManager.add(
-                stackedThreadToast({
-                  type: "error",
-                  title: didArchive
-                    ? gt("Thread archived, but navigation failed")
-                    : gt("Failed to archive thread"),
-                  description: thrownErrorMessage(error, m) ?? gt("An error occurred."),
-                }),
-              );
-              return;
-            }
+            await archiveSidebarThread(threadRef, thread.title);
             return;
           }
           case "delete": {
@@ -3608,6 +3568,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             onRenameTitleChange={setRenamingTitle}
                             onCommitRename={commitThreadRename}
                             onCancelRename={cancelThreadRename}
+                            onArchiveThread={archiveSidebarThread}
                             isRenaming={renamingThreadKey === threadKey}
                             renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
                             renamingChildThreadKey={renamingChildThreadKey}
