@@ -21,6 +21,7 @@ import * as Ref from "effect/Ref";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as TestClock from "effect/testing/TestClock";
+import * as Tracer from "effect/Tracer";
 
 import { makeDpopKey } from "../../auth/dpop.testkit.ts";
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
@@ -1304,9 +1305,26 @@ it.effect("one stalled refresh does not keep another account from being suspende
     yield* disable("bob");
     connect.stall.add("ada");
     connect.stalled = yield* Deferred.make<void>();
+    // Every request's timeout runs on the TestClock, so Carol's refresh must be through before
+    // the clock moves, or hers times out with Ada's.
+    const answered = yield* Deferred.make<void>();
+    const tracer = Tracer.make({
+      span: (options) => {
+        const span = new Tracer.NativeSpan(options);
+        if (options.name !== "j5.identity.confirmOne") return span;
+        const end = span.end.bind(span);
+        span.end = (endTime, exit) => {
+          end(endTime, exit);
+          if (Exit.isSuccess(exit) && exit.value === true)
+            Deferred.doneUnsafe(answered, Effect.void);
+        };
+        return span;
+      },
+    });
     yield* TestClock.adjust("25 hours");
-    const pass = yield* Effect.forkChild(identity.confirmAll);
+    const pass = yield* Effect.forkChild(identity.confirmAll.pipe(Effect.withTracer(tracer)));
     yield* Deferred.await(connect.stalled);
+    yield* Deferred.await(answered);
     yield* TestClock.adjust("16 seconds");
     yield* Fiber.join(pass);
     assert.isFalse(yield* admitted(bob.token));
