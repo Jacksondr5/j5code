@@ -640,8 +640,6 @@ const make = Effect.gen(function* () {
             return yield* new PersonAlreadyHereError({ personName: request.name });
         }
         const scope = scopeColumns(request.scope);
-        // A server joined to a J5 Connect makes invitations, used by signing in there.
-        const signIn = (yield* joinedConnect) === null ? 0 : 1;
         yield* sql`
           INSERT INTO j5_a2a_link (
             link_id, token, kind, scope_kind, scope_id, level, use, offered_name, created_by,
@@ -649,7 +647,8 @@ const make = Effect.gen(function* () {
           ) VALUES (
             ${base.linkId}, ${base.token}, 'invite', ${scope.kind}, ${scope.id}, ${request.level},
             ${request.use}, ${request.name}, ${base.createdBy}, ${base.createdAt}, ${base.expiresAt},
-            ${signIn}
+            -- Read in the same statement, so a leave or a switch committing meanwhile ends it too.
+            EXISTS (SELECT 1 FROM j5_identity_connect)
           )
         `.pipe(Effect.mapError(storage("make a link")));
       }

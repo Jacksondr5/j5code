@@ -299,6 +299,10 @@ export type LinkDescription = typeof LinkDescription.Type;
  */
 export const INVITATION_USED_REFUSAL = "invitation_used";
 export const INVITATION_ENDED_REFUSAL = "invitation_ended";
+/** 409: an invitation opened at an address its J5 Connect doesn't send browsers back to. */
+export const INVITATION_ADDRESS_REFUSAL = "invitation_address_not_registered";
+/** 410: a sign-in through an invitation that ran out before the person chose a name. */
+export const INVITATION_SIGN_IN_EXPIRED_REFUSAL = "invitation_sign_in_expired";
 
 /** What someone sends to join; a browser already paired for a link for many sends no name. */
 export const JoinLinkRequest = Schema.Struct({
