@@ -1803,10 +1803,19 @@ it.effect("an invitation for one person is used by the first account to sign in 
     });
     yield* person("Morgan");
     yield* addUser("morgan", "Morgan Example");
+    yield* addUser("morgan-too", "Morgan Too");
     const asked = yield* signInWithInvitation(forMorgan.token, "morgan");
+    const alsoAsked = yield* signInWithInvitation(forMorgan.token, "morgan-too");
     if (asked.kind !== "invitation-name") return assert.fail(asked.kind);
+    if (alsoAsked.kind !== "invitation-name") return assert.fail(alsoAsked.kind);
     assert.strictEqual(asked.taken, "Morgan");
     yield* identity.nameInvitation({ ticket: asked.ticket, name: "Morgan E" });
+    // The other account choosing a name for it after is told it was used.
+    assert.strictEqual(
+      (yield* Effect.flip(identity.nameInvitation({ ticket: alsoAsked.ticket, name: "Morgan T" })))
+        ._tag,
+      "InvitationUsedError",
+    );
     assert.deepStrictEqual(yield* levelsOf("Morgan E"), [["server", "viewer"]]);
     assert.strictEqual(
       (yield* Effect.flip(links.describe(forMorgan.token, null)))._tag,

@@ -482,7 +482,11 @@ export class Identity extends Context.Service<
       readonly name: string;
     }) => Effect.Effect<
       string,
-      InvitationEndedError | SignInExpiredError | IdentityStorageError | InvitationFailure
+      | InvitationUsedError
+      | InvitationEndedError
+      | SignInExpiredError
+      | IdentityStorageError
+      | InvitationFailure
     >;
     /** Finishes a sign-in the J5 Connect sent back to `origin`, the address it started at. */
     readonly completeSignIn: (input: {
@@ -1780,15 +1784,19 @@ const make = Effect.gen(function* () {
             return yield* new SignInExpiredError({});
           }
           const invitation = yield* readInvitation(ticket.link_id);
-          if (invitation === null || (yield* invitationStanding(invitation)) !== "open") {
-            return yield* new InvitationEndedError({});
-          }
+          if (invitation === null) return yield* new InvitationEndedError({});
+          const standing = yield* invitationStanding(invitation);
+          if (standing === "used") return yield* new InvitationUsedError({});
+          if (standing === "ended") return yield* new InvitationEndedError({});
+          // Another account choosing a name for it at the same time may spend it first.
           return yield* letInThrough({
             account,
             invitation,
             name: input.name,
             refreshToken: ticket.refresh_token,
-          });
+          }).pipe(
+            Effect.catchTags({ LinkRefusedError: () => Effect.fail(new InvitationUsedError({})) }),
+          );
         }),
       );
       yield* peopleChanged;
