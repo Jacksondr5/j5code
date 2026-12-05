@@ -976,7 +976,7 @@ function JoinRow({
                   )}
             </p>
           </div>
-          {/* Stacks like upstream's SettingsRow; a button too long to sit beside the field wraps. */}
+          {/* Breaks on the row's width, like upstream's SettingsRow: the settings dialog is narrower than the viewport. */}
           <div className="flex flex-wrap items-center gap-3 @min-[32rem]/join:shrink-0 @min-[32rem]/join:flex-nowrap">
             {locked === null ? (
               <div className="flex min-w-40 flex-1 @min-[32rem]/join:w-48 @min-[32rem]/join:flex-none">
@@ -1010,7 +1010,7 @@ function JoinRow({
         {problem === null ? null : (
           <p
             role="status"
-            className={`text-xs ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
+            className={`text-xs wrap-anywhere ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
           >
             {problem}
           </p>
