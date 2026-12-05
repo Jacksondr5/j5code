@@ -39,6 +39,8 @@ The names change raised eight questions. Jackson decided all of them the same da
   - Every person is keyed by the id the server makes, and an account links to it by issuer and subject. A name is never a key.
   - People see a full name and an avatar. When the J5 Connect supplies no picture, the avatar is generated from the initials on a colour derived from the person id. The person card shows the account's email. Text-only places, such as push notifications, show the name alone.
   - Agents get a name with the person id whenever that name has ever been shared by two people on the server, never the email, and address people by person id.
-- **Name refresh.** A name change reaches the server the next time the person signs in, on any device. There is no polling or sync.
+- **Name refresh.** A name refreshes at every confirmation of the account, because each verified ID token the server receives carries it. So a name change reaches the server at most an hour after it changes, or at the next sign-in. The server makes no separate name sync.
 - **No separate refusal of a rename.** J5 simply offers no rename for a person with an account.
 - **The label is private.** Only Owners see an invitation's label. The invited person never does.
+
+Jackson then settled the two questions left over. Names refresh at every confirmation, the hourly check included, since each check already receives a verified ID token. And the uniqueness of a typed local name went too: AC44 was retired, so any local name may match another person's.

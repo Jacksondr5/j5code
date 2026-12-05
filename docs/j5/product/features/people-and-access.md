@@ -131,7 +131,7 @@ A person's name is how people and agents know that person. A name is never how t
 - The server shows that name exactly as the J5 Connect sends it. The server doesn't normalize, trim or shorten the name.
 - When the account gives no name, the person's name is the local part of the account's verified email.
 
-A name change at the identity provider reaches the server the next time the person signs in, on any device. The server doesn't poll the J5 Connect for names.
+A name change at the identity provider reaches the server at the next confirmation of the account: at most an hour after the change, or at the person's next sign-in, whichever comes first. Each verified ID token the server receives updates the name. The server makes no separate name sync.
 
 **Nobody renames a person with an account in J5.** An Owner can't rename that person. That person can't rename themselves either. The name is changed at the identity provider that the J5 Connect signs people in with.
 
@@ -162,7 +162,7 @@ Agents tell two people apart by the person id.
 
 A person who lost their account keeps the last name the J5 Connect gave. That name becomes the person's local name.
 
-A person with a local name changes that person's own name. An Owner changes the local name of anyone who has one. A local name that someone types can't be a name another person on the server already has. A local name kept from a lost account may be the same as another person's name. A server's first owner gives a local name on the first owner's first device, before the server is used.
+A person with a local name changes that person's own name. An Owner changes the local name of anyone who has one. A local name may be the same as another person's name, whether someone typed it or kept it from a lost account. A server's first owner gives a local name on the first owner's first device, before the server is used.
 
 The account's name takes over from a local name in two cases:
 
@@ -274,7 +274,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 ### Names
 
-44. No one can type a local name that another person on the server already has, compared without case and surrounding or repeated whitespace.
+44. Retired 2026-12-05: a local name that someone types may match another person's name, since names aren't unique (AC62, AC71).
 45. A local name is one line of visible characters, with no square or angle brackets.
 46. A person with no account can change that person's own local name.
 47. A message keeps the name its author had when the author sent the message.
@@ -283,7 +283,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 54. A person with an account shows the name that the server's J5 Connect gives for the account.
 55. When the account gives no name, the person's name is the local part of the account's verified email.
-56. Each time a person with an account signs in, on any device, the person's name becomes the name the J5 Connect gives at that sign-in ([J5 Connect](j5-connect.md) AC12). The server doesn't poll the J5 Connect for names.
+56. Each time the server receives a verified ID token for a person's account, at a sign-in or at the hourly check, the person's name becomes the name in that token ([J5 Connect](j5-connect.md) AC12, AC26, AC118). The server makes no separate name sync.
 57. When a person with a local name adds a sign-in, the account's name replaces the local name ([J5 Connect](j5-connect.md) AC50, AC82).
 58. When the first owner joins the server by signing in, the account's name replaces the first owner's local name ([J5 Connect](j5-connect.md) AC3).
 
@@ -294,7 +294,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 #### Losing an account
 
 70. When a person loses their account, because an Owner removes their sign-in or the server leaves its J5 Connect, the last name the J5 Connect gave becomes that person's local name.
-71. A local name kept from a lost account may be the same as another person's name.
+71. A local name may be the same as another person's name, whether someone typed the local name or kept it from a lost account.
 
 #### No renaming in J5 for a person with an account
 
@@ -325,7 +325,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 #### Telling agents
 
 64. The agents of every shared conversation a person can write to are told the person's old name and new name when the name changes in one of these ways:
-    - the J5 Connect gives a new name at a sign-in;
+    - the J5 Connect gives a new name at a confirmation of the account;
     - the person, or an Owner, changes a local name;
     - an account's name replaces a local name.
 
@@ -348,7 +348,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - **Back in from the machine.** The user's only signed-in laptop is wiped while the company J5 Connect is down. On the server's own machine they run `j5 pair --email` with the email of their account, and pair the new laptop as themselves. Run with a Collaborator's email, the command refuses. (AC4, AC65)
 - **A device nobody planned.** The desktop app connects to L2 Support's server over SSH, through a route J5 does not know, and pairs through a link the server's machine made with no person. The device is the first owner's, the user's, and opens the server without being asked whose it is. (AC5)
 - **A typo.** An engineer came in before L2 Support Rotation's server joined a J5 Connect, and has no sign-in. The engineer's local name was typed as "Prya". The engineer changes the local name to "Priya". The agent of a thread the engineer writes to is told both names. The engineer's earlier messages keep the old name. (AC46, AC47, AC64)
-- **A new name at work.** A teammate signs in with a work account, and writes to a thread in Website Redesign. The teammate's name changes at the company's identity provider. The server still shows the old name until the teammate next signs in. The next time the teammate signs in, on any device, the server shows the new name. The agent of that thread is told both names. The teammate's earlier messages keep the old name. Nobody could have changed the teammate's name in J5. (AC47, AC54, AC56, AC59, AC64)
+- **A new name at work.** A teammate signs in with a work account, and writes to a thread in Website Redesign. The teammate's name changes at the company's identity provider. Within an hour, at the next confirmation of the account, the server shows the new name. Had the teammate signed in sooner, the new name would have shown then. The agent of that thread is told both names. The teammate's earlier messages keep the old name. Nobody could have changed the teammate's name in J5. (AC47, AC54, AC56, AC59, AC64)
 - **Two people called Alex.** Two contractors sign in, and both accounts give the name "Alex Kim". Neither sign-in is refused. In a thread both contractors write to, each contractor shows the full name with a different generated avatar. Hovering over either one shows that contractor's email. The agent is told each name with that contractor's person id, and never the email. A year later one of them has left, and agents are still told the remaining contractor's name with the person id. (AC61, AC62, AC73, AC74, AC76, AC78, AC79)
 - **A sign-in removed.** An Owner removes the sign-in of a teammate whose account gave the name "Dana Lee". The teammate stays on the server, with the local name "Dana Lee". (AC70)
 - **A step down.** The backup Owner moves teams and the user makes them a Collaborator. Their laptop, open on the Fleet page, reconnects at once and no longer offers settings. (AC16, AC17)
@@ -379,4 +379,4 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-11-30 — a device paired from a link for a person before links retired keeps working, falls under its person's offboarding once they add a sign-in, and isn't ended by leaving a J5 Connect (AC52 added; the links paragraph says so); the Eng Lead's calls recorded on 2026-11-28 are approved (Jackson, 2026-11-29/30, answering the docs PR's open question on link-paired devices with its option (a)).
 - 2026-12-04 — on a device already paired as someone on the server, an invitation for many adds what it opens with one button and no sign-in (AC32; Jackson, 2026-12-04, with [J5 Connect](j5-connect.md)'s ways in; [record](../../worklog/2026-12-04-j5-connect-ways-in.md)).
 - 2026-12-05 — a person with an account takes their name from their J5 Connect, which acts as the identity provider (Jackson, 2026-12-05; [record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). The name refreshes at each confirmation, nobody renames that person in J5, and two people may share a name, shown with the account's email or username where it could be ambiguous. People with no account keep a local name until they add a sign-in. An invitation for one person carries an optional label in place of a name. People and devices, Names, the Invitations paragraph and the Cases of "Sharing is trust" rewritten; AC6, AC31, AC32, AC41 and AC44 to AC47 rewritten; AC53 to AC64 added.
-- 2026-12-05 — Jackson's decisions on the names questions ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). Names aren't unique, so the server keys every person by the person id and never by a name. People tell two people apart by a full name, an avatar and the person card's email. Agents get the person id beside a name that has ever been shared, and never the email. An account's name is shown exactly as sent, and refreshes at the person's next sign-in, with no polling. Someone who loses their account keeps the last name as a local name. `j5 pair` chooses an Owner with an account only by `--email`. An invitation's label is seen only by Owners. AC4, AC44, AC56, AC62 and AC64 rewritten; AC60 retired; AC65 to AC80 added.
+- 2026-12-05 — Jackson's decisions on the names questions ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). Names aren't unique, so the server keys every person by the person id and never by a name. People tell two people apart by a full name, an avatar and the person card's email. Agents get the person id beside a name that has ever been shared, and never the email. An account's name is shown exactly as sent, and refreshes at every confirmation of the account, at a sign-in or the hourly check, with no separate name sync. Someone who loses their account keeps the last name as a local name. `j5 pair` chooses an Owner with an account only by `--email`. An invitation's label is seen only by Owners. AC4, AC56, AC62 and AC64 rewritten; AC44 and AC60 retired, so a typed local name may match another person's; AC65 to AC80 added.
