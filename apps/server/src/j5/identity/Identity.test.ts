@@ -42,6 +42,14 @@ import { device, peopleLayer, person } from "../sharing/test-support/accessHarne
 import * as Identity from "./Identity.ts";
 import { layerSuspensionGate } from "./SuspensionGate.ts";
 import * as FakeConnect from "./test-support/fakeConnect.ts";
+import {
+  addSignInAs,
+  firstOrigin,
+  joined,
+  SECOND_ADDRESS,
+  signIn,
+  startedAs,
+} from "./test-support/signIn.ts";
 
 /** Holds the gate's one-session revoke at a gate, for the interleaving tests. */
 class RevokeGate extends Context.Service<RevokeGate, Ref.Ref<FakeConnect.Gate | null>>()(
@@ -94,72 +102,6 @@ const makeLayer = (policy?: ManagedPolicyDocument) =>
 
 const requestMetadata = { deviceType: "desktop" as const, os: "Linux", browser: "Firefox" };
 const phoneMetadata = { deviceType: "mobile" as const, os: "iOS", browser: "Safari" };
-const SECOND_ADDRESS = "https://j5.example.test";
-
-/** Joins the fake J5 Connect at two addresses, registering what the first try asks for. */
-const joined = Effect.gen(function* () {
-  const identity = yield* Identity.Identity;
-  const connect = yield* FakeConnect.FakeConnect;
-  const join = identity.join({
-    issuer: FakeConnect.ISSUER,
-    clientId: FakeConnect.CLIENT_ID,
-    clientSecret: FakeConnect.CLIENT_SECRET,
-    addresses: [SECOND_ADDRESS],
-  });
-  const first = yield* Effect.flip(join);
-  if (first._tag !== "ReturnUrlsNotRegisteredError") return yield* Effect.die(first);
-  for (const url of first.toRegister) connect.returnUrls.add(url);
-  return yield* join;
-});
-
-const firstOrigin = Effect.gen(function* () {
-  const identity = yield* Identity.Identity;
-  return new URL((yield* identity.state(null)).connect!.returnUrls[0]!).origin;
-});
-
-/** Starts a sign-in at `origin` and has J5 Connect sign `subject` in; returns its state and code. */
-const startedAs = Effect.fn("test.startedAs")(function* (
-  subject: string,
-  origin?: string,
-  appScheme: string | null = null,
-) {
-  const identity = yield* Identity.Identity;
-  const connect = yield* FakeConnect.FakeConnect;
-  const at = origin ?? (yield* firstOrigin);
-  const url = yield* identity.startSignIn({ origin: at, appScheme });
-  return {
-    origin: at,
-    state: new URL(url).searchParams.get("state")!,
-    code: connect.signIn(url, subject),
-  };
-});
-
-/** One full sign-in by `subject` at the server's first address, as a browser would. */
-const signIn = Effect.fn("test.signIn")(function* (subject: string) {
-  const identity = yield* Identity.Identity;
-  return yield* identity.completeSignIn(yield* startedAs(subject));
-});
-
-/** A person's own device adds a sign-in to them, signing in as `subject` (J5 Connect AC50). */
-const addSignInAs = Effect.fn("test.addSignInAs")(function* (
-  session: PersonAccess.SessionIdentity,
-  subject: string,
-) {
-  const identity = yield* Identity.Identity;
-  const connect = yield* FakeConnect.FakeConnect;
-  const origin = yield* firstOrigin;
-  const url = yield* identity.startAddSignIn({
-    session,
-    returnAddress: `${origin}/settings/people`,
-  });
-  const state = new URL(url).searchParams.get("state")!;
-  // Known for what it is, so a failure on the way back still lands on adding a sign-in.
-  assert.deepStrictEqual(yield* identity.signInStarted(state), {
-    purpose: "attach",
-    appScheme: null,
-  });
-  return yield* identity.completeSignIn({ origin, state, code: connect.signIn(url, subject) });
-});
 
 const addUser = Effect.fn("test.addUser")(function* (subject: string, name: string) {
   const connect = yield* FakeConnect.FakeConnect;
