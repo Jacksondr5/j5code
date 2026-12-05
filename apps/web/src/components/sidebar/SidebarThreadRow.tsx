@@ -132,7 +132,7 @@ import { observeVisibleAnimation } from "~/lib/visibleAnimation";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { IssueGlyph, issueStatePresentation } from "../issue/issuePresentation";
-import { SpawnedChildren } from "../../j5/threads/SpawnedChildren";
+import { SpawnedChildren, type SpawnedChildActions } from "../../j5/threads/SpawnedChildren";
 import { ThreadCardIdentity } from "../../j5/threads/ThreadCardIdentity";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
@@ -614,6 +614,7 @@ type SidebarThreadRowProps = {
   onRenameTitleChange: (title: string) => void;
   onCommitRename: (threadRef: ScopedThreadRef, title: string) => void;
   onCancelRename: () => void;
+  onArchiveThread: SpawnedChildActions["onArchive"];
   isRenaming: boolean;
   renamingTitle: string;
   // A thread being renamed that has no row of its own: one of the spawned children below.
@@ -686,6 +687,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     isRenaming,
     onCancelRename,
     onCommitRename,
+    onArchiveThread,
     onContextMenu,
     onAcknowledgeWoke,
     onFileDropThreads,
@@ -1549,6 +1551,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
             onContextMenu={onContextMenu}
             onCommitRename={onCommitRename}
             onCancelRename={onCancelRename}
+            onArchive={onArchiveThread}
           />
         ) : null}
       </li>
@@ -1774,6 +1777,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         onContextMenu={onContextMenu}
         onCommitRename={onCommitRename}
         onCancelRename={onCancelRename}
+        onArchive={onArchiveThread}
       />
     </li>
   );
