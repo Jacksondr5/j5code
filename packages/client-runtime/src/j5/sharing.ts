@@ -257,10 +257,8 @@ const NO_PERSON = (server: string) =>
   msg("This device doesn't belong to anyone on {server} yet. Say who you are first.", { server });
 const CONNECT_UNREACHABLE = (server: string) =>
   msg(
-    "Couldn't reach the J5 Connect that {server} signs in with. Give it a moment and try again.",
-    {
-      server,
-    },
+    "Signing in through the J5 Connect that {server} uses didn't work. Try again, and if it keeps happening, ask whoever runs that J5 Connect to take a look.",
+    { server },
   );
 
 /** `null` keeps the server's words: an older server's one code for three different refusals. */
@@ -339,18 +337,23 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
       "That link isn't active on {server} anymore. It was already used or revoked, or it ran out.",
       { server },
     ),
-  OwnerNameNeededError: () =>
-    msg("Set your name first, so the people you share with know who you are."),
+  OwnerNameNeededError: (server) =>
+    msg(
+      "The first owner of {server} needs to set a name before anyone can share, so people know whose server it is.",
+      { server },
+    ),
   AccessRenewalError: null,
   AccessRenewalUnchangedError: () =>
     msg("Nothing was changed, because a device couldn't be updated. Try again in a moment."),
-  AccessRenewalSavedError: () =>
+  AccessRenewalSavedError: (server) =>
     msg(
-      "The change is saved, but some devices are still connected with their old access. Sign them out in Settings › People.",
+      "The change is saved, but a device or app is still connected to {server} with its old access. Sign it out in Settings › People, or under Sharing & access if it's an authorized app.",
+      { server },
     ),
-  PersonNotRemovedError: () =>
+  PersonNotRemovedError: (server) =>
     msg(
-      "This person wasn't removed, because one of their devices couldn't be signed out. Try again, or sign that device out in Settings › People.",
+      "This person wasn't removed, because one of their devices couldn't be signed out of {server}. Try again.",
+      { server },
     ),
 };
 

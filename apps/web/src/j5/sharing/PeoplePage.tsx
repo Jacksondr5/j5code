@@ -103,6 +103,7 @@ import { openSharingDialog } from "./sharingDialogs";
 import {
   linksQuery,
   peopleQuery,
+  readFailureMessage,
   refreshSharing,
   refusalMessage,
   sharingManage,
@@ -335,7 +336,7 @@ function OwnedServerPeople({
         </div>
         {people.data === null ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            {people.error ?? gt("Reading who is on this server…")}
+            {readFailureMessage(people, environmentId) ?? gt("Reading who is on this server…")}
           </p>
         ) : shown.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
@@ -369,7 +370,9 @@ function OwnedServerPeople({
         }
       >
         {links.data === null ? (
-          <p className={ROW_NOTE_CLASSNAME}>{links.error ?? gt("Reading links…")}</p>
+          <p className={ROW_NOTE_CLASSNAME}>
+            {readFailureMessage(links, environmentId) ?? gt("Reading links…")}
+          </p>
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
             <T>No links in force. Share the server, a project or a thread to make one.</T>

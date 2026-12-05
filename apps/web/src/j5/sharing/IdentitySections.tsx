@@ -52,7 +52,7 @@ import { levelLabel, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
-import { refreshSharing, refusalMessage } from "./sharingManage";
+import { readFailureMessage, refreshSharing, refusalMessage } from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -817,7 +817,9 @@ export function SignInSection({
         : {})}
     >
       {identity.data === null ? (
-        <p className={ROW_NOTE_CLASSNAME}>{identity.error ?? gt("Reading sign-in…")}</p>
+        <p className={ROW_NOTE_CLASSNAME}>
+          {readFailureMessage(identity, environmentId) ?? gt("Reading sign-in…")}
+        </p>
       ) : connect === null ? (
         <>
           {leftByPolicy === null ? null : (

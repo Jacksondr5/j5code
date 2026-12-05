@@ -82,3 +82,13 @@ export function refusalMessage(
     ? error.message
     : m(msg("The server did not say why."));
 }
+
+/** A read's failure in words, as `refusalMessage` words an action's; `null` while it hasn't failed. */
+export function readFailureMessage(
+  view: { readonly error: string | null; readonly failure: unknown },
+  environmentId: EnvironmentId | null,
+): string | null {
+  if (view.error === null) return null;
+  const server = environmentId === null ? null : (readEnvironment(environmentId)?.label ?? null);
+  return refusalWords(view.failure, server, m) ?? view.error;
+}

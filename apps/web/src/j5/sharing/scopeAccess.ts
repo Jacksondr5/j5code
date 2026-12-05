@@ -10,7 +10,7 @@ import { useEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { type AccessRow, accessRowsForServer, accessRowsFromScope } from "./people.logic";
 import { useRereadWhenListed } from "./sharedConversation";
-import { peopleQuery, sharingManage } from "./sharingManage";
+import { peopleQuery, readFailureMessage, sharingManage } from "./sharingManage";
 
 /**
  * A thing that can be shared, by the names a person knows it by: "Share <title>" and a line
@@ -103,7 +103,7 @@ export function useScopePeople(
   useEffect(() => {
     if (query !== null && revision !== undefined && revision > 0) appAtomRegistry.refresh(query);
   }, [query, revision]);
-  return { data: people.data, error: people.error };
+  return { data: people.data, error: readFailureMessage(people, environmentId) };
 }
 
 /**
@@ -123,7 +123,7 @@ export function useAccessRows(
   if (scope.kind === "server") {
     return {
       rows: everyone.data === null ? null : accessRowsForServer(everyone.data.people),
-      error: everyone.error,
+      error: readFailureMessage(everyone, environmentId),
     };
   }
   return {
