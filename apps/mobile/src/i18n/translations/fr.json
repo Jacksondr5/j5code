@@ -5752,6 +5752,7 @@
   "88c2c65f33b0cb19": "Si ce serveur en a rejoint un, connectez-vous depuis votre navigateur.",
   "54ba8c87cc339103": "Impossible de joindre {host}. Vérifiez l’adresse et réessayez.",
   "559590db9c112c33": "{host} n’a pas rejoint de J5 Connect. Ajoutez-le plutôt avec un code d’appairage.",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "db9fda3b490d69ee": "Vous n’êtes pas encore connecté. Si vous attendez qu’un Propriétaire de {server} vous laisse entrer, reconnectez-vous ici dès qu’il l’aura fait.",
   "fcc42ed5b8d32582": "La connexion vous a ramené à l’app sans moyen d’ajouter {server}. Réessayez.",
   "6df23d0789715b58": "Impossible d’ouvrir le navigateur pour vous connecter",

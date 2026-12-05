@@ -5758,6 +5758,7 @@
   "88c2c65f33b0cb19": "Wenn dieser Server einem J5 Connect beigetreten ist, melde dich über deinen Browser an.",
   "54ba8c87cc339103": "{host} war nicht erreichbar. Prüfe die Adresse und versuche es erneut.",
   "559590db9c112c33": "{host} ist keinem J5 Connect beigetreten. Füge den Server stattdessen mit einem Kopplungscode hinzu.",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "db9fda3b490d69ee": "Du bist noch nicht angemeldet. Wenn du darauf wartest, dass dir ein Besitzer von {server} Zutritt gewährt, melde dich hier erneut an, sobald du Zutritt hast.",
   "fcc42ed5b8d32582": "Die Anmeldung lieferte keine Möglichkeit, {server} hinzuzufügen. Versuche es erneut.",
   "6df23d0789715b58": "Der Browser konnte zur Anmeldung nicht geöffnet werden",

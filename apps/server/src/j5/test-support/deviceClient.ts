@@ -13,7 +13,9 @@ import {
 } from "@t3tools/contracts";
 import {
   type AddSignInOutcome,
+  IdentityDescription,
   J5_ADD_SIGN_IN_PARAM,
+  J5_IDENTITY_DESCRIBE_PATH,
   J5_IDENTITY_REQUEST_PATH,
   J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_SUSPENSION_PATH,
@@ -129,8 +131,15 @@ export type Credential =
 const makeRpcClient = RpcClient.make(WsRpcGroup);
 export type DeviceRpc = Effect.Success<typeof makeRpcClient>;
 
-/** A new device, paired with nothing yet. `as` is how it holds a session once it pairs. */
-export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser") => {
+/**
+ * A new device, paired with nothing yet. `as` is how it holds a session once it pairs, and
+ * `origin` the address it reaches the server at.
+ */
+export const makeDevice = (
+  server: TestServer,
+  as: "browser" | "app" = "browser",
+  origin = server.origin,
+) => {
   let credential: Credential | null = null;
   const headers = (): Record<string, string> =>
     credential === null
@@ -140,7 +149,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
         : { authorization: `Bearer ${credential.token}` };
   const withCredential = (request: HttpClientRequest.HttpClientRequest) =>
     HttpClientRequest.setHeaders(request, headers());
-  const socketUrl = new URL(`${server.origin.replace(/^http/, "ws")}/ws`);
+  const socketUrl = new URL(`${origin.replace(/^http/, "ws")}/ws`);
   socketUrl.searchParams.set(
     ORCHESTRATION_PROTOCOL_QUERY_PARAM,
     String(ORCHESTRATION_PROTOCOL_VERSION),
@@ -156,7 +165,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
       return { url: socketUrl.toString(), headers: headers() } as const;
     }
     const response = yield* send(
-      withCredential(HttpClientRequest.post(`${server.origin}/api/auth/websocket-ticket/rpc`)),
+      withCredential(HttpClientRequest.post(`${origin}/api/auth/websocket-ticket/rpc`)),
     );
     if (response.status !== 200) return { refused: response.status } as const;
     const { ticket } = yield* expectOk(WebSocketTicketJson)(response);
@@ -190,8 +199,20 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
 
     /** Signs in with J5 Connect from the server's sign-in page as `subject`. */
     signInAs: Effect.fn("test.device.signInAs")(function* (subject: string) {
-      return yield* returnFrom(yield* hop(`${server.origin}${J5_IDENTITY_SIGN_IN_PATH}`), subject);
+      return yield* returnFrom(yield* hop(`${origin}${J5_IDENTITY_SIGN_IN_PATH}`), subject);
     }),
+
+    /** Where the server's sign-in page sends the browser: J5 Connect, or back to a landing here. */
+    startSignIn: Effect.suspend(() => hop(`${origin}${J5_IDENTITY_SIGN_IN_PATH}`)).pipe(
+      Effect.map((location) =>
+        location.startsWith("/") ? readLanding(origin, location) : { kind: "connect" as const },
+      ),
+    ),
+
+    /** What the pairing page reads before it offers sign-in. */
+    describe: Effect.suspend(() =>
+      send(HttpClientRequest.get(`${origin}${J5_IDENTITY_DESCRIBE_PATH}`)),
+    ).pipe(Effect.flatMap(expectOk(IdentityDescription))),
 
     /** Finishes at J5 Connect a sign-in the server started elsewhere, such as a join. */
     returnFrom,
@@ -213,7 +234,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
     /** Joins with a link's token, as the page a link opens does; pair with what it gives. */
     joinLink: Effect.fn("test.device.joinLink")(function* (token: string) {
       const request = yield* HttpClientRequest.bodyJson(
-        withCredential(HttpClientRequest.post(`${server.origin}${J5_LINK_JOIN_PATH}`)),
+        withCredential(HttpClientRequest.post(`${origin}${J5_LINK_JOIN_PATH}`)),
         { token },
       ).pipe(Effect.orDie);
       return yield* send(request).pipe(Effect.flatMap(expectOk(JoinLinkResult)));
@@ -222,7 +243,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
     /** What a waiting page reads with its ticket, without holding the read open. */
     requestStatus: Effect.fn("test.device.requestStatus")(function* (ticket: string) {
       const request = yield* HttpClientRequest.bodyJson(
-        HttpClientRequest.post(`${server.origin}${J5_IDENTITY_REQUEST_PATH}`),
+        HttpClientRequest.post(`${origin}${J5_IDENTITY_REQUEST_PATH}`),
         { ticket, wait: false },
       ).pipe(Effect.orDie);
       return yield* send(request).pipe(Effect.flatMap(expectOk(SignInRequestStatusJson)));
@@ -235,7 +256,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
     pair: Effect.fn("test.device.pair")(function* (given: string) {
       if (as === "browser") {
         const request = yield* HttpClientRequest.bodyJson(
-          HttpClientRequest.post(`${server.origin}/api/auth/browser-session`),
+          HttpClientRequest.post(`${origin}/api/auth/browser-session`),
           { credential: given },
         ).pipe(Effect.orDie);
         const response = yield* send(request);
@@ -244,7 +265,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
         return paired.scopes;
       }
       const request = HttpClientRequest.bodyUrlParams(
-        HttpClientRequest.post(`${server.origin}/oauth/token`),
+        HttpClientRequest.post(`${origin}/oauth/token`),
         {
           grant_type: AuthTokenExchangeGrantType,
           subject_token: given,
@@ -259,12 +280,12 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
 
     /** What `/api/auth/session` tells this device about itself. */
     session: Effect.suspend(() =>
-      send(withCredential(HttpClientRequest.get(`${server.origin}/api/auth/session`))),
+      send(withCredential(HttpClientRequest.get(`${origin}/api/auth/session`))),
     ).pipe(Effect.flatMap(expectOk(AuthSessionStateJson))),
 
     /** What a suspended device is told about why (J5 Connect AC31). */
     suspension: Effect.suspend(() =>
-      send(withCredential(HttpClientRequest.get(`${server.origin}${J5_IDENTITY_SUSPENSION_PATH}`))),
+      send(withCredential(HttpClientRequest.get(`${origin}${J5_IDENTITY_SUSPENSION_PATH}`))),
     ).pipe(Effect.flatMap(expectOk(SuspensionAnswerJson))),
 
     /**

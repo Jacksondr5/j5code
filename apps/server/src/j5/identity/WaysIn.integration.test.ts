@@ -199,3 +199,30 @@ describe("J5 Connect S27: a suspended person's paired device is refused", () => 
     }),
   );
 });
+
+describe("J5 Connect S9: a browser opens a joined server at an address it didn't register", () => {
+  it.effect("AC10: sign-in is offered only where the server registered, and nothing pairs", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer;
+      yield* server.joinFromCli;
+      const registered = (yield* makeDevice(server).describe).signIn;
+      assert.strictEqual(registered?.registered, true);
+
+      // The same server, reached by a name it didn't register when it joined.
+      const elsewhere = makeDevice(
+        server,
+        "browser",
+        server.origin.replace("127.0.0.1", "localhost"),
+      );
+      const description = yield* elsewhere.describe;
+      assert.strictEqual(description.signIn?.registered, false);
+      // A sign-in started there anyway goes back to the pairing page, which pairs nothing.
+      assert.deepStrictEqual(yield* elsewhere.startSignIn, {
+        kind: "sign-in",
+        outcome: "failed",
+        ticket: null,
+      });
+      assert.isFalse((yield* elsewhere.session).authenticated);
+    }),
+  );
+});
