@@ -54,16 +54,14 @@ export const fleetCrewAnchorId = (environmentId: string, crewInstanceId: string)
  * when the live playbook can't place the recorded step.
  */
 export const playbookRunHeader = (run: FleetPlaybookRun, resolve: MessageResolver = m) =>
-  run.issue === undefined
-    ? resolve(
-        msg("Step {position} of {total}: {stepTitle} · {owner}", {
-          position: run.position,
-          total: run.total,
-          stepTitle: run.stepTitle,
-          owner: playbookRunOwnerLabel(run, resolve),
-        }),
-      )
-    : resolve(msg("Step {stepId} · needs attention", { stepId: run.stepId }));
+  resolve(
+    msg("Step {position} of {total}: {stepTitle} · {owner}", {
+      position: run.position,
+      total: run.total,
+      stepTitle: run.stepTitle,
+      owner: playbookRunOwnerLabel(run, resolve),
+    }),
+  );
 
 /** A tree node: an agent, its non-Crew children, and the Crews it commands as collapsible groups. */
 export interface FleetNode {

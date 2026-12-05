@@ -106,12 +106,7 @@ const positionLine = (
   card: PlaybookCardState,
   run: PlaybookCardState["active"],
   resolve: MessageResolver,
-) =>
-  card.outOfDate
-    ? resolve(msg("Out of date"))
-    : run.issue
-      ? resolve(msg("Needs attention"))
-      : presentPlaybookStages(run, resolve).position;
+) => (card.outOfDate ? resolve(msg("Out of date")) : presentPlaybookStages(run, resolve).position);
 
 /** "PLAYBOOK · Step 2 of 4" and its segments, then "‹title› · ‹current step›" (D10). */
 function PlaybookFaceRows(props: {
@@ -224,9 +219,9 @@ export function PlaybookSteps(props: {
               <T>Progress could not refresh. Showing the last received state.</T>
             </Text>
           )}
-          {run.issue && (
+          {run.cancelReason && (
             <Text accessibilityRole="alert" className="my-2 text-xs text-foreground-muted">
-              {run.issue.message}
+              {run.cancelReason}
             </Text>
           )}
           {display.steps.map((step, index) => (
