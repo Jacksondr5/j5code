@@ -123,7 +123,9 @@ function LinkSurface({
   if (state.kind === "invitation-used" || state.kind === "invitation-ended") {
     return <InvitationEnded kind={state.kind} email={null} />;
   }
-  if (state.kind === "already-here") return <AlreadyOnServer name={state.name} />;
+  if (state.kind === "already-here") {
+    return <AlreadyOnServer name={state.name} server={state.server} />;
+  }
   const { signIn } = state.description;
   if (signIn !== null) {
     return (

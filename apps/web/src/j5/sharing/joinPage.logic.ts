@@ -20,7 +20,12 @@ export type JoinPageState =
    * An invitation opened in a browser already paired here, adding nothing for that person: no
    * sign-in starts (J5 Connect AC58).
    */
-  | { readonly kind: "already-here"; readonly name: string | null }
+  | {
+      readonly kind: "already-here";
+      readonly name: string | null;
+      /** The server's name when the description gave it; a refusal doesn't. */
+      readonly server: string | null;
+    }
   | { readonly kind: "described"; readonly description: LinkDescription };
 
 /** How long the page waits to be told what a link opens before upstream's page takes it. */
@@ -43,13 +48,15 @@ export function joinPageState(input: {
     // One for one person adds nothing for someone already here; one for many adds nothing they
     // already reach.
     if (signIn !== null && device.state === "paired" && (use === "one" || device.reaches)) {
-      return { kind: "already-here", name: device.name };
+      return { kind: "already-here", name: device.name, server: input.body.serverName };
     }
     return { kind: "described", description: input.body };
   }
   const refusal = invitationRefusal(input.status ?? 0, input.body);
   const paired = pairedOf(input.body);
-  if (refusal !== null && paired !== null) return { kind: "already-here", name: paired.name };
+  if (refusal !== null && paired !== null) {
+    return { kind: "already-here", name: paired.name, server: null };
+  }
   if (refusal === "invitation-used") return { kind: "invitation-used" };
   if (refusal === "invitation-ended") return { kind: "invitation-ended" };
   if (input.status === 404) return { kind: "dead" };

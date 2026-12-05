@@ -1885,6 +1885,22 @@ it.effect("an invitation ends when revoked, when what it opens is gone, or on le
     }
     assert.isNull(yield* levelsOf("Linus"));
 
+    // Revoked after it let someone in, before their browser paired: the pairing is the
+    // sign-in's, so it still works (AC57).
+    const forRoom = yield* links.create(owner, {
+      kind: "invite",
+      scope: { kind: "server" },
+      level: "viewer",
+      use: "many",
+      name: null,
+    });
+    yield* addUser("nora", "Nora");
+    const nora = yield* signInWithInvitation(forRoom.token, "nora");
+    if (nora.kind !== "pair") return assert.fail(nora.kind);
+    yield* links.revoke(forRoom.linkId);
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    yield* auth.createBrowserSession(nora.credential, requestMetadata);
+
     // A thread deleted since: nobody joins it.
     const room = yield* thread("thread:gone");
     const toRoom = yield* links.create(owner, {

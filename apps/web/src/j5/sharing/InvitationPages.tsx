@@ -264,11 +264,18 @@ function SignInDidNotFinish({
  * An invitation opened in a browser already paired here that adds nothing for its person: no
  * sign-in, only who they are and a way in (J5 Connect AC58).
  */
-export function AlreadyOnServer({ name }: { readonly name: string | null }) {
+export function AlreadyOnServer({
+  name,
+  server: known,
+}: {
+  readonly name: string | null;
+  /** The server's name, when the invitation's description gave it. */
+  readonly server: string | null;
+}) {
   const gt = useGT();
   const description = useDescription();
-  if (description === undefined) return <PairingPendingSurface />;
-  const server = description?.serverLabel ?? "";
+  if (known === null && description === undefined) return <PairingPendingSurface />;
+  const server = known ?? description?.serverLabel ?? "";
   return (
     <Page
       server={server}

@@ -101,15 +101,19 @@ describe("what the pairing page does with a link", () => {
     const paired = (reaches: boolean) =>
       ({ state: "paired", name: "Priya K.", samePerson: false, reaches }) as const;
     const state = (body: unknown, status = 200) => joinPageState({ marked: true, status, body });
-    const here = { kind: "already-here", name: "Priya K." };
-    // For one person, and for many to what they already reach.
+    const here = { kind: "already-here", name: "Priya K.", server: "openclaw" };
+    // For one person, and for many to what they already reach, named by the description.
     expect(state(link({ signIn, device: paired(false) }))).toEqual(here);
     expect(state(link({ signIn, use: "many", device: paired(true) }))).toEqual(here);
-    // Used or ended, told with who this browser is.
-    expect(state({ error: "invitation_used", paired: { name: "Priya K." } }, 410)).toEqual(here);
+    // Used or ended, told with who this browser is; the page reads the server's name itself.
+    expect(state({ error: "invitation_used", paired: { name: "Priya K." } }, 410)).toEqual({
+      ...here,
+      server: null,
+    });
     expect(state({ error: "invitation_ended", paired: { name: null } }, 404)).toEqual({
       kind: "already-here",
       name: null,
+      server: null,
     });
     // An invitation for many that adds something still describes.
     expect(state(link({ signIn, use: "many", device: paired(false) })).kind).toBe("described");
