@@ -797,36 +797,45 @@ export const layerGatedEnvironmentAuth = Layer.effect(
   }),
 );
 
+const gateWith =
+  (identity: typeof Identity.layer) =>
+  <A, E, R>(
+    upstream: Layer.Layer<
+      | A
+      | EnvironmentAuth.EnvironmentAuth
+      | PersonAccess
+      | PairingIntents
+      | SessionStore.SessionStore
+      | PairingGrantStore.PairingGrantStore,
+      E,
+      R
+    >,
+  ) =>
+    peopleLayer.pipe(
+      // Sign-in through J5 Connect; it revokes through the gate.
+      Layer.provideMerge(identity),
+      Layer.provideMerge(linksLayer),
+      Layer.provideMerge(renewOutdatedDevicesAtStartup),
+      Layer.provideMerge(nameDevOwnerAtStartup),
+      Layer.provideMerge(layerGatedEnvironmentAuth),
+      // A suspended person's devices are refused beneath the gate, so nothing it allows reaches them.
+      Layer.provideMerge(layerSuspensionGate),
+      Layer.provideMerge(accessLayer.pipe(Layer.provide(sharedThreadsWriteHook))),
+      Layer.provideMerge(upstream),
+    );
+
 /**
  * Upstream's auth layer with the access gate in front of it, and beside it the services that
- * manage people and what they reach. `upstream` must also give `PersonAccess` and
- * `PairingIntents`, the same layers upstream's pairing code was built over
+ * manage people and what they reach, with J5 Connect's hourly confirmation. `upstream` must also
+ * give `PersonAccess` and `PairingIntents`, the same layers upstream's pairing code was built over
  * (`PairingIntents.peopleLayer`), and the database.
  */
-export const gateEnvironmentAuth = <A, E, R>(
-  upstream: Layer.Layer<
-    | A
-    | EnvironmentAuth.EnvironmentAuth
-    | PersonAccess
-    | PairingIntents
-    | SessionStore.SessionStore
-    | PairingGrantStore.PairingGrantStore,
-    E,
-    R
-  >,
-) =>
-  peopleLayer.pipe(
-    // Sign-in through J5 Connect, with its hourly confirmation; it revokes through the gate.
-    Layer.provideMerge(Identity.confirmationLayer.pipe(Layer.provideMerge(Identity.layer))),
-    Layer.provideMerge(linksLayer),
-    Layer.provideMerge(renewOutdatedDevicesAtStartup),
-    Layer.provideMerge(nameDevOwnerAtStartup),
-    Layer.provideMerge(layerGatedEnvironmentAuth),
-    // A suspended person's devices are refused beneath the gate, so nothing it allows reaches them.
-    Layer.provideMerge(layerSuspensionGate),
-    Layer.provideMerge(accessLayer.pipe(Layer.provide(sharedThreadsWriteHook))),
-    Layer.provideMerge(upstream),
-  );
+export const gateEnvironmentAuth = gateWith(
+  Identity.confirmationLayer.pipe(Layer.provideMerge(Identity.layer)),
+);
+
+/** The same without the hourly confirmation, for a test that runs each pass at the hour it means. */
+export const gateEnvironmentAuthUnconfirmed = gateWith(Identity.layer);
 
 /**
  * Upstream's auth for the `j5` CLI, which builds its own rather than asking the running server:

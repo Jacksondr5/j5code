@@ -55,9 +55,10 @@ export type Landing =
   | { readonly kind: "add-sign-in"; readonly outcome: AddSignInOutcome }
   | { readonly kind: "elsewhere"; readonly location: string };
 
-const readLanding = (location: string): Landing => {
-  const url = new URL(location, "http://landing.invalid");
-  if (url.pathname !== "/pair") return { kind: "elsewhere", location };
+/** Where `location` lands a browser that is at `origin`; only this server's pairing page counts. */
+const readLanding = (origin: string, location: string): Landing => {
+  const url = new URL(location, origin);
+  if (url.origin !== origin || url.pathname !== "/pair") return { kind: "elsewhere", location };
   const fragment = new URLSearchParams(url.hash.slice(1));
   const token = fragment.get("token");
   if (token !== null) return { kind: "credential", credential: token };
@@ -112,6 +113,7 @@ const locationOf = (response: HttpClientResponse.HttpClientResponse) => {
 const AuthBrowserSessionJson = Schema.toCodecJson(AuthBrowserSessionResult);
 const AuthAccessTokenJson = Schema.toCodecJson(AuthAccessTokenResult);
 const AuthSessionStateJson = Schema.toCodecJson(AuthSessionState);
+const WebSocketTicketJson = Schema.Struct({ ticket: Schema.String });
 
 export type Credential =
   | { readonly kind: "cookie"; readonly cookie: string }
@@ -131,7 +133,30 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
         : { authorization: `Bearer ${credential.token}` };
   const withCredential = (request: HttpClientRequest.HttpClientRequest) =>
     HttpClientRequest.setHeaders(request, headers());
-  const socketUrl = `${server.origin.replace(/^http/, "ws")}/ws?${ORCHESTRATION_PROTOCOL_QUERY_PARAM}=${String(ORCHESTRATION_PROTOCOL_VERSION)}`;
+  const socketUrl = new URL(`${server.origin.replace(/^http/, "ws")}/ws`);
+  socketUrl.searchParams.set(
+    ORCHESTRATION_PROTOCOL_QUERY_PARAM,
+    String(ORCHESTRATION_PROTOCOL_VERSION),
+  );
+
+  /**
+   * Where and how the socket opens: a browser sends its cookie; an app first asks for a ticket
+   * with its token, as a remote bearer client does (`client-runtime/authorization/remote.ts`).
+   * `refused` is the status a ticket was refused with.
+   */
+  const socketTarget = Effect.gen(function* () {
+    if (credential?.kind !== "bearer") {
+      return { url: socketUrl.toString(), headers: headers() } as const;
+    }
+    const response = yield* send(
+      withCredential(HttpClientRequest.post(`${server.origin}/api/auth/websocket-ticket/rpc`)),
+    );
+    if (response.status !== 200) return { refused: response.status } as const;
+    const { ticket } = yield* expectOk(WebSocketTicketJson)(response);
+    const url = new URL(socketUrl);
+    url.searchParams.set("wsTicket", ticket);
+    return { url: url.toString(), headers: {} } as const;
+  });
 
   /** Follows one hop, carrying what the device holds, and reads where it sends the browser. */
   const hop = (url: string) =>
@@ -147,7 +172,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
     const callback = new URL(sent.searchParams.get("redirect_uri")!);
     callback.searchParams.set("code", code);
     callback.searchParams.set("state", sent.searchParams.get("state")!);
-    return readLanding(yield* hop(callback.toString()));
+    return readLanding(callback.origin, yield* hop(callback.toString()));
   });
 
   return {
@@ -171,8 +196,9 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
       authorizeUrl: string,
       subject: string,
     ) {
-      const onward = yield* hop(server.connect.register(authorizeUrl, subject));
-      return onward.startsWith("/") ? readLanding(onward) : onward;
+      const back = server.connect.register(authorizeUrl, subject);
+      const onward = yield* hop(back);
+      return onward.startsWith("/") ? readLanding(new URL(back).origin, onward) : onward;
     }),
 
     /** Joins with a link's token, as the page a link opens does; pair with what it gives. */
@@ -233,57 +259,55 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
     ).pipe(Effect.flatMap(expectOk(SuspensionAnswerJson))),
 
     /**
-     * Opens the socket and answers how the upgrade went: `open` with an effect that waits for the
-     * server to close it, or the HTTP status it was refused with.
+     * Opens the socket for the test's scope and answers how the upgrade went: `open`, with
+     * whether it still is and an effect that waits for the server to close it, or the HTTP
+     * status it was refused with.
      */
-    openSocket: Effect.acquireRelease(
-      Effect.callback<
-        | {
-            readonly kind: "open";
-            readonly closed: Effect.Effect<void>;
-            readonly socket: NodeWS.WebSocket;
-          }
-        | { readonly kind: "refused"; readonly status: number }
-      >((resume) => {
-        const socket = new NodeWS.WebSocket(socketUrl, { headers: headers() });
-        const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
-        socket.once("open", () =>
-          resume(
-            Effect.succeed({
-              kind: "open" as const,
-              closed: Effect.promise(() => closed),
-              socket,
-            }),
-          ),
-        );
-        socket.once("unexpected-response", (_request, response) => {
-          response.resume();
-          resume(Effect.succeed({ kind: "refused" as const, status: response.statusCode ?? 0 }));
-          socket.terminate();
-        });
-        socket.once("error", (cause) => resume(Effect.die(cause)));
-      }),
-      (outcome) =>
-        Effect.sync(() => (outcome.kind === "open" ? outcome.socket.terminate() : undefined)),
-    ).pipe(
-      Effect.map((outcome) =>
-        outcome.kind === "open" ? { kind: "open" as const, closed: outcome.closed } : outcome,
-      ),
-    ),
+    openSocket: Effect.gen(function* () {
+      const target = yield* socketTarget;
+      if ("refused" in target) return { kind: "refused" as const, status: target.refused };
+      const { socket, upgraded, closed } = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const socket = new NodeWS.WebSocket(target.url, { headers: target.headers });
+          const upgraded = new Promise<number | Error>((resolve) => {
+            socket.once("open", () => resolve(101));
+            socket.once("unexpected-response", (_request, response) => {
+              response.resume();
+              resolve(response.statusCode ?? 0);
+            });
+            socket.once("error", resolve);
+          });
+          const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
+          return { socket, upgraded, closed };
+        }),
+        ({ socket }) => Effect.sync(() => socket.terminate()),
+      );
+      const status = yield* Effect.promise(() => upgraded);
+      if (status instanceof Error) return yield* Effect.die(status);
+      if (status !== 101) return { kind: "refused" as const, status };
+      return {
+        kind: "open" as const,
+        isOpen: Effect.sync(() => socket.readyState === NodeWS.WebSocket.OPEN),
+        closed: Effect.promise(() => closed),
+      };
+    }),
 
     /**
      * Calls the server over its real socket, opened for the call and closed after it. A socket
      * held open would ping each time a test moves the clock on by hours.
      */
     call: <A, E>(use: (rpc: DeviceRpc) => Effect.Effect<A, E>) =>
-      Effect.suspend(() =>
-        Layer.build(
-          RpcClient.layerProtocolSocket().pipe(
-            Layer.provide(NodeSocket.layerWebSocket(socketUrl, { headers: headers() })),
-            Layer.provide(RpcSerialization.layerJson),
-          ),
+      socketTarget.pipe(
+        Effect.flatMap((target) =>
+          "refused" in target
+            ? Effect.die(new Error(`socket ticket refused with ${String(target.refused)}`))
+            : Layer.build(
+                RpcClient.layerProtocolSocket().pipe(
+                  Layer.provide(NodeSocket.layerWebSocket(target.url, { headers: target.headers })),
+                  Layer.provide(RpcSerialization.layerJson),
+                ),
+              ),
         ),
-      ).pipe(
         Effect.flatMap((protocol) => makeRpcClient.pipe(Effect.provideContext(protocol))),
         Effect.flatMap(use),
         Effect.scoped,

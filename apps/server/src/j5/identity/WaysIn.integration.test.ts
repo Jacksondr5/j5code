@@ -106,7 +106,7 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
 });
 
 describe("J5 Connect S15: a new account waits, and an Owner lets them in as a Viewer", () => {
-  it.effect("AC15, AC16, AC18: the waiting device opens the server and reads only", () =>
+  it.effect("AC15, AC16, AC18: the waiting device is let in with a Viewer's permission alone", () =>
     Effect.gen(function* () {
       const server = yield* startServer;
       yield* server.joinFromCli;
@@ -131,11 +131,27 @@ describe("J5 Connect S15: a new account waits, and an Owner lets them in as a Vi
 });
 
 describe("J5 Connect S27: a suspended person's paired device is refused", () => {
-  it.effect("AC27, AC31, AC56: their open device is closed and refused; the server's is not", () =>
+  it.effect("AC27, AC31, AC56: every device of theirs is refused but the server's own", () =>
     Effect.gen(function* () {
       const server = yield* startServer;
       yield* server.joinFromCli;
       const owner = yield* firstOwnerDevice(server);
+      // The first owner adds a sign-in to themselves, and signs a laptop in with it (AC50).
+      server.addAccount("root", "Root");
+      const { authorizationUrl } = yield* owner.call((rpc) =>
+        rpc[J5_IDENTITY_WS_METHODS.startAddSignIn]({
+          returnAddress: `${server.origin}/settings/people`,
+        }),
+      );
+      assert.deepStrictEqual(yield* owner.returnFrom(authorizationUrl, "root"), {
+        kind: "add-sign-in",
+        outcome: "added",
+      });
+      const laptop = makeDevice(server);
+      const signedIn = yield* laptop.signInAs("root");
+      if (signedIn.kind !== "credential") return assert.fail(JSON.stringify(signedIn));
+      yield* laptop.pair(signedIn.credential);
+
       const grace = yield* letIn(server, owner, "grace", "Grace", "viewer");
       const socket = yield* grace.device.openSocket;
       if (socket.kind !== "open") return assert.fail(`refused: ${String(socket.status)}`);
@@ -151,20 +167,29 @@ describe("J5 Connect S27: a suspended person's paired device is refused", () => 
       yield* phone.pair(joined.credential);
       assert.strictEqual((yield* reach(phone)).kind, "person");
 
-      // IT disables Grace's account. A day of hourly checks with no answer suspends her, no sooner.
+      // IT disables both accounts. A day of hourly checks with no answer suspends, no sooner.
       server.connect.users.get("grace")!.active = false;
+      server.connect.users.get("root")!.active = false;
       yield* server.hourlyPasses(23);
       assert.isTrue((yield* grace.device.session).authenticated);
+      assert.isTrue(yield* socket.isOpen);
       yield* server.hourlyPasses(1);
 
       yield* socket.closed;
-      for (const device of [grace.device, phone]) {
+      for (const [device, email] of [
+        [grace.device, "grace@example.test"],
+        [phone, "grace@example.test"],
+        [laptop, "root@example.test"],
+      ] as const) {
         assert.deepStrictEqual(yield* device.openSocket, { kind: "refused", status: 401 });
         assert.isFalse((yield* device.session).authenticated);
+        // AC31: each device is told why.
+        assert.strictEqual((yield* device.suspension).suspended?.email, email);
       }
-      assert.strictEqual((yield* grace.device.suspension).suspended?.email, "grace@example.test");
-      // AC56: the first owner's device from the server's own machine is never suspended.
-      assert.strictEqual((yield* reach(owner)).kind, "person");
+      // AC56: the first owner's device from the server's own machine still manages the server.
+      const { requests } = yield* owner.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getIdentity]({}));
+      assert.deepStrictEqual(requests, []);
+      assert.isTrue((yield* owner.session).authenticated);
     }),
   );
 });
