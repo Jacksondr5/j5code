@@ -24,6 +24,8 @@ export const J5LinkedSpawnFacts = Schema.Struct({
   }),
   author_models: Schema.Array(Schema.String),
   authors_partly_unknown: Schema.Boolean,
+  /** The id the spawner's server chose for a refusal here, so its agent can ask about it. */
+  escalation_id: Schema.optional(Schema.String),
 });
 export type J5LinkedSpawnFacts = typeof J5LinkedSpawnFacts.Type;
 

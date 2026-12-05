@@ -13,6 +13,7 @@ export const ownPeerCapabilities = {
   personaDelegate: true,
   personaDefinition: true,
   crewSeat: true,
+  personaAllowOnce: true,
 } satisfies PeerCapabilities;
 
 /**
