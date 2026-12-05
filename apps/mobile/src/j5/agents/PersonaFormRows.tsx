@@ -41,6 +41,8 @@ export function FormTextRow(
 /** A setting chosen from a Menu, with its value and a chevron, as upstream's SelectRow. */
 export function FormSelectRow(props: {
   readonly label: string;
+  /** Spoken in place of the label, where several rows on the page share one. */
+  readonly accessibilityLabel?: string;
   readonly value: string;
   readonly actions: MenuAction[];
   readonly onSelect: (id: string) => void;
@@ -56,7 +58,10 @@ export function FormSelectRow(props: {
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={gt("{label}, {value}", { label: props.label, value: props.value })}
+          accessibilityLabel={gt("{label}, {value}", {
+            label: props.accessibilityLabel ?? props.label,
+            value: props.value,
+          })}
           accessibilityState={{ disabled: Boolean(props.disabled) }}
           disabled={props.disabled}
           className={cn(
