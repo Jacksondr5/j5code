@@ -56,7 +56,8 @@ const letIn = Effect.fn("test.letIn")(function* (
     }),
   );
 
-  // J5 Connect AC18: the waiting page reads its request again and is given the way in.
+  // The waiting page reads its request again and is given the way in. The held read that opens
+  // it by itself (AC18) is `Identity.test.ts`'s: over HTTP it would race the grant.
   const status = yield* device.requestStatus(landing.ticket);
   if (status.kind !== "let-in") return yield* Effect.die(new Error(status.kind));
   return { device, scopes: yield* device.pair(status.credential) };
@@ -82,7 +83,7 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
       );
       const signInAtConnect = yield* owner.returnFromRegistration(authorizationUrl, "ada");
       if (typeof signInAtConnect !== "string") return assert.fail(signInAtConnect.kind);
-      assert.isTrue(signInAtConnect.startsWith(FakeConnect.ISSUER));
+      assert.strictEqual(new URL(signInAtConnect).origin, FakeConnect.ISSUER);
       assert.deepStrictEqual(yield* owner.returnFrom(signInAtConnect, "ada"), {
         kind: "join",
         outcome: "joined",
@@ -106,7 +107,7 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
 });
 
 describe("J5 Connect S15: a new account waits, and an Owner lets them in as a Viewer", () => {
-  it.effect("AC15, AC16, AC18: the waiting device is let in with a Viewer's permission alone", () =>
+  it.effect("AC15, AC16: the waiting device is let in with a Viewer's permission alone", () =>
     Effect.gen(function* () {
       const server = yield* startServer;
       yield* server.joinFromCli;
@@ -151,6 +152,11 @@ describe("J5 Connect S27: a suspended person's paired device is refused", () => 
       const signedIn = yield* laptop.signInAs("root");
       if (signedIn.kind !== "credential") return assert.fail(JSON.stringify(signedIn));
       yield* laptop.pair(signedIn.credential);
+      const [ownerReach, laptopReach] = [yield* reach(owner), yield* reach(laptop)];
+      if (ownerReach.kind !== "person" || laptopReach.kind !== "person") {
+        return assert.fail(`${ownerReach.kind}, ${laptopReach.kind}`);
+      }
+      assert.strictEqual(laptopReach.personId, ownerReach.personId);
 
       const grace = yield* letIn(server, owner, "grace", "Grace", "viewer");
       const socket = yield* grace.device.openSocket;

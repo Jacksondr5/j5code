@@ -39,6 +39,7 @@ import {
 } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
+import * as FakeConnect from "../identity/test-support/fakeConnect.ts";
 import type { TestServer } from "./serverHarness.ts";
 
 /**
@@ -76,6 +77,12 @@ const readLanding = (origin: string, location: string): Landing => {
   if (added !== null) return { kind: "add-sign-in", outcome: added as AddSignInOutcome };
   return { kind: "elsewhere", location };
 };
+
+/** The fake takes any URL with the right parameters, so the browser checks it is at J5 Connect. */
+const atConnect = (url: string) =>
+  new URL(url).origin === FakeConnect.ISSUER
+    ? Effect.void
+    : Effect.die(new Error(`sent to ${url}, not to J5 Connect`));
 
 /** Sends one request as a browser would, but stops at a redirect so the test sees each hop. */
 const send = Effect.fn("test.device.send")(
@@ -167,6 +174,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
     authorizationUrl: string,
     subject: string,
   ) {
+    yield* atConnect(authorizationUrl);
     const code = server.connect.signIn(authorizationUrl, subject);
     const sent = new URL(authorizationUrl);
     const callback = new URL(sent.searchParams.get("redirect_uri")!);
@@ -196,6 +204,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
       authorizeUrl: string,
       subject: string,
     ) {
+      yield* atConnect(authorizeUrl);
       const back = server.connect.register(authorizeUrl, subject);
       const onward = yield* hop(back);
       return onward.startsWith("/") ? readLanding(new URL(back).origin, onward) : onward;
