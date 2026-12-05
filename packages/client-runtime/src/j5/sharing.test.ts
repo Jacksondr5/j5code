@@ -679,14 +679,19 @@ describe("a refusal from people or J5 Connect, in the client's own words", () =>
   });
 
   it("words apart the refusals one server error covers", () => {
-    const codes = ["AccessRenewalError", "AccessRenewalSavedError", "PersonNotRemovedError"];
+    const codes = [
+      "AccessRenewalUnchangedError",
+      "AccessRenewalSavedError",
+      "PersonNotRemovedError",
+    ];
     const words = codes.map((code) => refusalWords(refused(code), "Build box"));
     expect(new Set(words).size).toBe(codes.length);
   });
 
-  it("leaves another refusal, or one before the server has a label, to the server's words", () => {
+  it("leaves another refusal, an older server's one code for three, or an unlabelled server to the server's words", () => {
     expect(refusalWords(refused("CrewProposalNotOpenError"), "Build box")).toBeNull();
     expect(refusalWords(refused("toString"), "Build box")).toBeNull();
+    expect(refusalWords(refused("AccessRenewalError"), "Build box")).toBeNull();
     expect(refusalWords(refused("PersonNotFoundError"), null)).toBeNull();
   });
 });

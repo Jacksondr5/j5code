@@ -263,7 +263,8 @@ const CONNECT_UNREACHABLE = (server: string) =>
     },
   );
 
-const REFUSAL_WORDS: Record<J5PeopleRefusalCode, (server: string) => string> = {
+/** `null` keeps the server's words: an older server's one code for three different refusals. */
+const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | null> = {
   IdentityNotJoinedError: (server) =>
     msg("{server} hasn't joined a J5 Connect. An owner can join one in Settings › People.", {
       server,
@@ -340,7 +341,8 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, (server: string) => string> = {
     ),
   OwnerNameNeededError: () =>
     msg("Set your name first, so the people you share with know who you are."),
-  AccessRenewalError: () =>
+  AccessRenewalError: null,
+  AccessRenewalUnchangedError: () =>
     msg("Nothing was changed, because a device couldn't be updated. Try again in a moment."),
   AccessRenewalSavedError: () =>
     msg(
@@ -365,7 +367,8 @@ export function refusalWords(
   if (server === null || typeof code !== "string" || !Object.hasOwn(REFUSAL_WORDS, code)) {
     return null;
   }
-  return resolve(REFUSAL_WORDS[code as J5PeopleRefusalCode](server));
+  const words = REFUSAL_WORDS[code as J5PeopleRefusalCode];
+  return words === null ? null : resolve(words(server));
 }
 
 /**

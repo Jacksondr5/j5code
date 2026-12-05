@@ -56,7 +56,7 @@ export class AccessRenewalError extends Schema.TaggedError<AccessRenewalError>()
       ? "AccessRenewalSavedError"
       : this.saved === false
         ? "PersonNotRemovedError"
-        : "AccessRenewalError";
+        : "AccessRenewalUnchangedError";
   }
 
   override get message(): string {

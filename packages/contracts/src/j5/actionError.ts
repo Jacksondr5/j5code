@@ -41,5 +41,6 @@ export type J5PeopleRefusalCode =
   | "LinkNotFoundError"
   | "OwnerNameNeededError"
   | "AccessRenewalError"
+  | "AccessRenewalUnchangedError"
   | "AccessRenewalSavedError"
   | "PersonNotRemovedError";
