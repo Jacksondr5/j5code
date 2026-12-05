@@ -52,7 +52,7 @@ import { levelLabel, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
-import { refreshSharing, refusalMessage } from "./sharingManage";
+import { readFailureMessage, refreshSharing, refusalMessage } from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -69,7 +69,7 @@ function changeRunner(environmentId: EnvironmentId) {
       toastManager.add({
         type: "error",
         title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
     }
     refreshIdentity(environmentId);
@@ -202,7 +202,7 @@ function RequestDecision({
     toastManager.add({
       type: "error",
       title: m(msg("Could not let {name} in", { name })),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
   const turnDown = async () => {
@@ -218,7 +218,7 @@ function RequestDecision({
     toastManager.add({
       type: "error",
       title: gt("Could not decline the request"),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
 
@@ -756,7 +756,7 @@ function AddSignIn({
       toastManager.add({
         type: "error",
         title: gt("Could not start adding a sign-in"),
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
       return;
     }
@@ -799,6 +799,7 @@ export function SignInSection({
   readonly people: ReadonlyArray<PeopleEntry> | null;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const identity = useEnvironmentQuery(identityQuery(environmentId));
   const connect = identity.data?.connect ?? null;
@@ -817,7 +818,9 @@ export function SignInSection({
         : {})}
     >
       {identity.data === null ? (
-        <p className={ROW_NOTE_CLASSNAME}>{identity.error ?? gt("Reading sign-in…")}</p>
+        <p className={ROW_NOTE_CLASSNAME}>
+          {readFailureMessage(identity, environmentId, messages) ?? gt("Reading sign-in…")}
+        </p>
       ) : connect === null ? (
         <>
           {leftByPolicy === null ? null : (
@@ -923,12 +926,15 @@ function JoinRow({
           }),
         );
       } else if (code === "J5ConnectPolicyRefusedError") {
-        setFailure(refusalMessage(result as Parameters<typeof refusalMessage>[0]));
+        setFailure(notAllowed);
       } else {
         toastManager.add({
           type: "error",
           title: gt("Could not join {address}", { address: named }),
-          description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+          description: refusalMessage(
+            result as Parameters<typeof refusalMessage>[0],
+            environmentId,
+          ),
         });
       }
       return;
