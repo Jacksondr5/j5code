@@ -19,12 +19,7 @@ const withDatabase = <A, E>(
   effect: Effect.Effect<A, E, SqlClient.SqlClient>,
 ) => effect.pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
 
-/**
- * One of each row a server acts on at start, beside the history that must survive: a peer with
- * its credential, a session that lets it poll, a machine token, a waiting delivery and one handed
- * out to a polling peer, an open agent Exchange, a live Crew with a seat, a launch report still
- * owed, a proposal awaiting the person, and an active playbook run with a step not yet taken.
- */
+/** One of each row a server acts on at start, beside the history that must survive. */
 const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* runMigrations();
@@ -104,6 +99,9 @@ const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
       (crew_instance_id, seat_name, participant_id, thread_id, ordinal, added_version)
       VALUES (${id}, 'builder', ${`agent:${id}`}, ${`thread-${id}`}, 0, 1)`;
   }
+  yield* sql`UPDATE j5_agent_crew_member
+    SET host_environment_id = 'env-pushed', host_owed_archive_json = '{}'
+    WHERE crew_instance_id = 'crew-retired'`;
   for (const [id, status, resolvedAt, reportedAt] of [
     ["proposal-unreported", "approved", at, null],
     ["proposal-reported", "approved", at, at],
@@ -156,6 +154,9 @@ const actingRows = Effect.fn("test.j5.neutralise.actingRows")(function* () {
       "j5_a2a_exchange WHERE status = 'open' AND receiver_id NOT LIKE 'human:%'",
     ),
     crews: yield* count("j5_agent_crew_instance WHERE archived_at IS NULL"),
+    crewOwedActs: yield* count(
+      "j5_agent_crew_member WHERE host_owed_stop_json IS NOT NULL OR host_owed_archive_json IS NOT NULL",
+    ),
     crewLaunchReports: yield* count(
       "j5_agent_crew_proposal WHERE status = 'approved' AND reported_at IS NULL",
     ),
@@ -179,6 +180,7 @@ const nothingActing = {
   deliveries: 0,
   exchanges: 0,
   crews: 0,
+  crewOwedActs: 0,
   crewLaunchReports: 0,
   crewProposals: 0,
   playbookRuns: 0,
@@ -200,6 +202,7 @@ it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
         deliveries: 3,
         exchanges: 1,
         crews: 1,
+        crewOwedActs: 1,
         crewLaunchReports: 1,
         crewProposals: 1,
         playbookRuns: 1,
