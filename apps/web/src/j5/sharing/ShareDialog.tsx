@@ -105,9 +105,11 @@ export function ShareDialog({
   const people = useEnvironmentQuery(canManage ? peopleQuery(environmentId) : null);
   const links = useEnvironmentQuery(canManage ? linksQuery(environmentId) : null);
   // A server joined to a J5 Connect makes invitations, used by signing in there.
-  const connect = useEnvironmentQuery(canManage ? identityQuery(environmentId) : null).data
-    ?.connect;
-  const host = connect === undefined || connect === null ? null : new URL(connect.issuer).host;
+  // Nothing is made until it is known which, so what was made is never described as the other.
+  const identity = useEnvironmentQuery(canManage ? identityQuery(environmentId) : null);
+  const connect = identity.data?.connect ?? null;
+  const host = connect === null ? null : new URL(connect.issuer).host;
+  const doorKnown = identity.data !== null ? true : identity.error;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- people join and links are used without this client, so each opening reads again.
   useEffect(() => refreshSharing(environmentId), [environmentId]);
   const nowMs = minuteMs(useNowMinute());
@@ -223,6 +225,7 @@ export function ShareDialog({
                   }
                   onMade={setMade}
                   host={host}
+                  doorKnown={doorKnown}
                   onShared={() => refreshSharing(environmentId)}
                 />
               ) : null}
@@ -547,6 +550,7 @@ function AddForm({
   onMade,
   onShared,
   host,
+  doorKnown,
 }: {
   readonly environmentId: EnvironmentId;
   readonly scope: PersonScope;
@@ -557,6 +561,11 @@ function AddForm({
   readonly onShared: () => void;
   /** The J5 Connect a joined server's invitations are used at; `null` for a server that makes links. */
   readonly host: string | null;
+  /**
+   * Whether it is known if the server is joined: `true`, `null` while reading, or why it couldn't
+   * be read.
+   */
+  readonly doorKnown: true | string | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -760,11 +769,14 @@ function AddForm({
         </>
       )}
       {error === null ? null : <p className="text-xs text-destructive">{error}</p>}
+      {typeof doorKnown === "string" ? (
+        <p className="text-xs text-destructive">{doorKnown}</p>
+      ) : null}
       <div className="flex justify-end">
         <Button
           size="sm"
           // A link for one person names who it is for, so the links in force say so.
-          disabled={busy || (mode === "person" && typed === "")}
+          disabled={busy || doorKnown !== true || (mode === "person" && typed === "")}
           onClick={() => void submit()}
         >
           {raises
