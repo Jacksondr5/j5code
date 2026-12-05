@@ -247,14 +247,20 @@ const makeLayer = (daemon: boolean) =>
           launch.verdicts.set(seat.seatName, decided);
           return;
         }
+        const member = launch.instance.members.find(
+          (candidate) => candidate.threadId === seat.threadId,
+        );
+        // A seat its host made has no thread here; made, it waits for its first assignment there
+        // as a seat here does. One the host refused or didn't answer for is decided above.
+        if (member?.host !== undefined) {
+          launch.verdicts.set(seat.seatName, { kind: "waiting" });
+          return;
+        }
         const seatThread = yield* getThreadRecordsIfPresent(threads, seat.threadId, ["runs"]);
         if (seatThread === null) {
           launch.verdicts.set(seat.seatName, { kind: "not_created", detail: NOT_CREATED_DETAIL });
           return;
         }
-        const member = launch.instance.members.find(
-          (candidate) => candidate.threadId === seat.threadId,
-        );
         if (member?.notStarted === true) {
           launch.verdicts.set(seat.seatName, { kind: "waiting" });
           return;

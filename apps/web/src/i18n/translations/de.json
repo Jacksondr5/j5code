@@ -13234,6 +13234,38 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "No longer followed on another machine",
+  "0a6be20db055e319": [
+    "No longer followed on ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "0b7d62ad9f8c0c30": [
+    "Auf ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · noch nicht abgerufen"
+  ],
+  "a2e477686c865adb": [
+    "Auf ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Stand ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "8c1984e3c03238ff": [
     "Gestartet von",
     " ",
@@ -13262,6 +13294,20 @@
     },
     " in Crew",
     " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    "Platz in der Crew ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Kapitän auf ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14929,6 +14975,14 @@
   "982e1319cdef4c1d": "Inaktiv",
   "c8a7d2583c67412e": "Stoppen",
   "a4f1a0b1e44be56c": "Unbekannt",
+  "504bc0b26332cb4e": [
+    "Stand ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "051e731d95e5f0b7": "sein Server ist älter als die Datenbankprüfungen von {product}. Aktualisiere ihn zuerst auf {from}",
   "d90467c828049acb": "{version} ist älter als die Datenbankprüfungen von {product}. Warte auf ein neueres {to}-Release",
   "18b00768a8779935": "Diese App kann nicht wechseln. Ihr Server ist älter als die Datenbankprüfungen von {product}. Aktualisiere ihn zuerst auf {from}.",

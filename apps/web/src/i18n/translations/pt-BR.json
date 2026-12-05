@@ -13231,6 +13231,38 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "No longer followed on another machine",
+  "0a6be20db055e319": [
+    "No longer followed on ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "0b7d62ad9f8c0c30": [
+    "Em ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · ainda não lido"
+  ],
+  "a2e477686c865adb": [
+    "Em ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · estado de ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "8c1984e3c03238ff": [
     "Iniciado por",
     " ",
@@ -13259,6 +13291,20 @@
     },
     " da Equipe",
     " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    "Posição de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Capitão em ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14928,6 +14974,14 @@
   "982e1319cdef4c1d": "Ocioso",
   "c8a7d2583c67412e": "Parar",
   "a4f1a0b1e44be56c": "Desconhecido",
+  "504bc0b26332cb4e": [
+    "estado de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "051e731d95e5f0b7": "o servidor é anterior às verificações de banco de dados de {product}. Atualize-o primeiro em {from}",
   "d90467c828049acb": "{version} é anterior às verificações de banco de dados de {product}. Aguarde uma versão mais recente de {to}",
   "18b00768a8779935": "Este app não pode trocar de canal: o servidor do app é anterior às verificações de banco de dados de {product}. Atualize-o primeiro em {from}.",

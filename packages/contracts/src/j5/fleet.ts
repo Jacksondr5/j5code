@@ -16,6 +16,7 @@ export const FleetRuntimeFact = Schema.Union([
       "failed",
       "idle",
       "waiting-to-start",
+      "archived",
     ]),
     since: Schema.NullOr(Schema.String),
     settled: Schema.Boolean,
