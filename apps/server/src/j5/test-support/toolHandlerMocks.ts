@@ -8,7 +8,9 @@ import { A2ASendService } from "../a2a/SendService.ts";
 import { AgentCrewInstanceService } from "../a2a/AgentCrewInstanceService.ts";
 import { ArchiveCrewService } from "../a2a/ArchiveCrewService.ts";
 import { CrewProposalService } from "../a2a/CrewProposalService.ts";
+import { CrewLaunchService } from "../a2a/CrewLaunchService.ts";
 import { CrewStopService } from "../a2a/CrewStopService.ts";
+import { LinkSessionService } from "../a2a/LinkSessionService.ts";
 import { ParticipantPlacementService } from "../a2a/PlacementService.ts";
 import { PeerMcpClient } from "../../peer/PeerMcpClient.ts";
 import { PeerDirectory } from "../a2a/PeerDirectory.ts";
@@ -34,9 +36,11 @@ export const j5ToolHandlerMocks = Layer.mergeAll(
   Layer.mock(AgentPersonaDrafts)({}),
   Layer.mock(AgentPersonaEscalations)({}),
   Layer.mock(ArchiveCrewService)({}),
+  Layer.mock(CrewLaunchService)({}),
   Layer.mock(CrewMemberModels)({}),
   Layer.mock(CrewProposalService)({}),
   Layer.mock(CrewStopService)({}),
+  Layer.mock(LinkSessionService)({}),
   Layer.mock(ParticipantPlacementService)({}),
   Layer.mock(PeerDirectory)({}),
   Layer.mock(PeerMcpClient)({}),

@@ -86,6 +86,7 @@ const launchSeatOf = (seat: CrewProposalSeat): CrewLaunchSeat => {
     reviews: seat.reviews,
     workspace: seat.workspace,
     allowOnce: seat.allowOnce,
+    host: seat.host,
   };
 };
 
@@ -878,7 +879,10 @@ export const layer = Layer.effect(
     ) => {
       const replacing = seats.filter((seat) => seat.replaces !== undefined);
       if (replacing.length === 0) return null;
-      const seatList = instance.members.map(({ seatName }) => seatName).join(", ") || "none";
+      const seatList =
+        instance.members
+          .flatMap(({ seatName, host }) => (host === undefined ? [seatName] : []))
+          .join(", ") || "none";
       if (seats.length > 1)
         return new CrewProposalRequestError({
           detail: "A replacement is one seat at a time.",
@@ -893,12 +897,16 @@ export const layer = Layer.effect(
           nextStep: `Name the member seat to replace: ${seatList}.`,
         });
       const problem = replacementProblem(instance, replaces, seat.seat);
-      return problem === null
-        ? null
-        : new CrewProposalRequestError({
-            detail: problem,
-            nextStep: `Name a live member's seat to replace: ${seatList}.`,
-          });
+      if (problem === null) return null;
+      const elsewhere = instance.members.some(
+        (member) => member.seatName === replaces && member.host !== undefined,
+      );
+      return new CrewProposalRequestError({
+        detail: problem,
+        nextStep: elsewhere
+          ? "Ask that member to finish with j5_send_message, or stop the Crew with j5_stop_crew. To add a member beside it, retry without replaces and with a new seat name."
+          : `Name a live member's seat to replace: ${seatList}.`,
+      });
     };
 
     /**
@@ -1264,9 +1272,14 @@ export const layer = Layer.effect(
         proposal,
         captain,
         withPersonaSwaps(
+          // By name: a seat on another machine resolves there, so it has no entry here.
           withBaseCommits(
             seats,
-            resolved.map(({ workspace }) => workspace),
+            seats.map(
+              (seat) =>
+                resolved.find((entry) => entry.seat.name === seat.seat)?.workspace ??
+                seat.workspace!,
+            ),
           ),
           plan.swapsBySeat,
         ),

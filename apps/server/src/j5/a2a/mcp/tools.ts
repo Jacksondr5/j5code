@@ -44,6 +44,10 @@ import {
 import { AgentPersonaDrafts } from "../../agents/agentPersonaDrafts.ts";
 import { CrewMemberModels } from "../../agents/crewMemberModels.ts";
 import { AgentCrewInstanceService } from "../AgentCrewInstanceService.ts";
+import { CrewLaunchService } from "../CrewLaunchService.ts";
+import { CREW_SEAT_TOOL, CrewSeatAction } from "../CrewSeatPeer.ts";
+import { LinkSessionService } from "../LinkSessionService.ts";
+import { linkSessionsOnly } from "./upstreamCatalog.ts";
 import { ArchiveCrewService } from "../ArchiveCrewService.ts";
 import {
   CREW_NAME_MAX_CHARS,
@@ -559,6 +563,17 @@ export const J5RequestCrewMemberInput = Schema.Struct({
   reviews: Schema.optional(CrewSeatReviews),
   replaces: Schema.optional(CrewSeatReplaces),
   workspace: CrewSeatWorkspace,
+  environment_id: Schema.optional(
+    EnvironmentId.annotate({
+      description:
+        "A linked J5 machine from t3_environment_links: seat the member there, in its project named by project_id (t3_project_list with that environmentId), on a new worktree or one of its worktrees. Omit to seat it here.",
+    }),
+  ),
+  project_id: Schema.optional(
+    LedgerProjectId.annotate({
+      description: "With environment_id: the project there the seat joins.",
+    }),
+  ),
   client_request_id: Schema.optional(NonEmptyString),
 });
 export type J5RequestCrewMemberInput = typeof J5RequestCrewMemberInput.Type;
@@ -994,6 +1009,34 @@ const J5ClearOwnAskTool = Tool.make("j5_clear_own_ask", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
+/**
+ * A linked J5 server's door for the Crew seats its Captains keep here. Hidden from every agent;
+ * the request rides opaque and each action decodes its own, so the tool list stays small.
+ */
+const J5CrewSeatTool = Tool.make(CREW_SEAT_TOOL, {
+  description: "For a linked J5 server's Crews; not for agents.",
+  parameters: Schema.Struct({ action: CrewSeatAction, request: Schema.Unknown }),
+  success: Schema.Unknown,
+  failure: J5McpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    CrewLaunchService,
+    AgentCrewInstanceService,
+    LinkSessionService,
+    ProjectService,
+    ThreadManagementService,
+    // The routes to a seat's crewmates.
+    SqlClient.SqlClient,
+  ],
+})
+  .annotate(Tool.Title, "Crew seat for a linked server")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, linkSessionsOnly);
+
 /** Shared J5 toolkit bootstrap. Later J5 milestones append their tools here. */
 export const J5Toolkit = Toolkit.make(
   ...playbookTools,
@@ -1008,4 +1051,5 @@ export const J5Toolkit = Toolkit.make(
   J5StopCrewTool,
   J5ArchiveCrewTool,
   J5ClearOwnAskTool,
+  J5CrewSeatTool,
 );

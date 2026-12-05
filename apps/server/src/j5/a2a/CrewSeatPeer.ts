@@ -1,0 +1,267 @@
+import {
+  EnvironmentId,
+  ModelSelection,
+  ProjectId,
+  ProviderInteractionMode,
+  RuntimeMode,
+  ThreadId,
+} from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
+import * as PeerLinks from "../../peer/PeerLinks.ts";
+import { type AgentCrewInstance, CrewRosterEntry } from "./AgentCrewInstanceService.ts";
+import { LedgerProjectId, ParticipantId } from "./contracts.ts";
+import { PeerRegistryService } from "./PeerRegistryService.ts";
+import { SpawnWorkspaceChoice } from "./spawnWorkspace.ts";
+
+/**
+ * The one J5 peer tool a Captain's server calls on the machine a seat lives on. Each action runs
+ * there the same Crew code a seat here gets; its request rides opaque so every agent's copy of
+ * the tool list stays small, and is decoded per action.
+ */
+export const CREW_SEAT_TOOL = "j5_crew_seat";
+export const CrewSeatAction = Schema.Literals(["launch", "roster"]);
+export type CrewSeatAction = typeof CrewSeatAction.Type;
+
+/**
+ * Where a crewmate lives, so a seat on the other machine can message it as a seat here can: on
+ * the Captain's server, or on a third machine that holds it.
+ */
+const CrewSeatRoute = Schema.Struct({
+  participant_id: ParticipantId,
+  environment_id: EnvironmentId,
+  project_id: LedgerProjectId,
+});
+export type CrewSeatRoute = typeof CrewSeatRoute.Type;
+
+/** A seat for the other machine to create in a project of its own, with its Crew's facts. */
+export const CrewSeatLaunchRequest = Schema.Struct({
+  routes: Schema.Array(CrewSeatRoute),
+  crew: Schema.Struct({
+    instance_id: Schema.String,
+    display_name: Schema.String,
+    brief: Schema.String,
+  }),
+  captain: Schema.Struct({
+    participant_id: ParticipantId,
+    thread_id: ThreadId,
+    project_id: LedgerProjectId,
+    interaction_mode: ProviderInteractionMode,
+    model_selection: ModelSelection,
+  }),
+  roster: Schema.Array(CrewRosterEntry),
+  seat: Schema.Struct({
+    name: Schema.String,
+    persona: Schema.optional(Schema.String),
+    /** Decoded where it is picked, as every persona sent between machines is. */
+    persona_definition: Schema.optional(Schema.Unknown),
+    reason: Schema.NullOr(Schema.String),
+    instructions: Schema.optional(Schema.String),
+    model_selection: Schema.optional(ModelSelection),
+    runtime_mode: Schema.optional(RuntimeMode),
+    reviews: Schema.optional(Schema.Array(Schema.String)),
+    workspace: SpawnWorkspaceChoice,
+  }),
+  /** Minted by the Captain's server, which reserved its member row under it. */
+  thread_id: ThreadId,
+  project_id: ProjectId,
+  pick_source: Schema.Literals(["person", "agent"]),
+  caller_access: Schema.Struct({
+    runtime_mode: RuntimeMode,
+    sandbox: Schema.optional(Schema.Literals(["readOnly", "workspaceWrite"])),
+  }),
+  review_author_models: Schema.Array(Schema.String),
+});
+export type CrewSeatLaunchRequest = typeof CrewSeatLaunchRequest.Type;
+
+export const CrewSeatLaunchResult = Schema.Struct({
+  kind: Schema.Literals(["created", "not_created", "not_started"]),
+  detail: Schema.optional(Schema.String),
+  agent_display_name: Schema.String,
+});
+export type CrewSeatLaunchResult = typeof CrewSeatLaunchResult.Type;
+
+/** The roster a seat there is told at its next delivery, replacing the one it holds. */
+export const CrewSeatRosterRequest = Schema.Struct({
+  thread_id: ThreadId,
+  crew_instance_id: Schema.String,
+  roster: Schema.Array(CrewRosterEntry),
+  routes: Schema.Array(CrewSeatRoute),
+});
+
+/**
+ * The crewmates a seat on `hostEnvironmentId` reaches through another server: every member but
+ * itself and those beside it there, the Captain included.
+ */
+export const crewSeatRoutes = (input: {
+  readonly instance: AgentCrewInstance;
+  readonly here: EnvironmentId;
+  readonly hostEnvironmentId: EnvironmentId;
+  readonly seatParticipantId: ParticipantId;
+}): ReadonlyArray<CrewSeatRoute> =>
+  [
+    {
+      participantId: input.instance.captainParticipantId,
+      environmentId: input.here,
+      projectId: input.instance.projectId,
+    },
+    ...input.instance.members.map((member) => ({
+      participantId: member.participantId,
+      environmentId: member.host?.environmentId ?? input.here,
+      projectId:
+        member.host === undefined
+          ? input.instance.projectId
+          : LedgerProjectId.make(member.host.projectId),
+    })),
+  ]
+    .filter(
+      (route) =>
+        route.participantId !== input.seatParticipantId &&
+        route.environmentId !== input.hostEnvironmentId,
+    )
+    .map((route) => ({
+      participant_id: route.participantId,
+      environment_id: route.environmentId,
+      project_id: route.projectId,
+    }));
+export type CrewSeatRosterRequest = typeof CrewSeatRosterRequest.Type;
+
+export const CrewSeatRosterResult = Schema.Struct({ updated: Schema.Boolean });
+
+export class CrewSeatPeerError extends Schema.TaggedError<CrewSeatPeerError>()(
+  "CrewSeatPeerError",
+  {
+    code: Schema.String,
+    detail: Schema.String,
+    /** The other machine answered with a refusal, so it made nothing; false when the outcome is unknown. */
+    refused: Schema.Boolean,
+    /** What the Captain does instead, when this machine refused before asking. */
+    next: Schema.optional(Schema.String),
+  },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+/**
+ * Whether a seat can live on that machine: linked here with Full access (a seat there uses J5's
+ * tools), peered (it messages its Crew), and running a J5 that holds seats for another machine.
+ * Returns the link's name.
+ */
+export const crewSeatLink = Effect.fn("j5.a2a.crewSeatLink")(function* (
+  environmentId: EnvironmentId,
+) {
+  const refuse = (code: string, detail: string, next: string) =>
+    Effect.fail(new CrewSeatPeerError({ code, detail, refused: true, next }));
+  const unreadable = (what: string) => (error: { readonly message: string }) =>
+    new CrewSeatPeerError({
+      code: "orchestration_error",
+      detail: `${what} cannot be read now: ${error.message}`,
+      refused: true,
+      next: "Retry j5_request_crew_member.",
+    });
+  const links = yield* PeerLinks.PeerLinks;
+  if (!(yield* links.enabled))
+    return yield* refuse(
+      "capability_denied",
+      "Linked environments are turned off here.",
+      "Turn them on in Settings → Labs.",
+    );
+  const link = yield* links
+    .get(environmentId)
+    .pipe(Effect.mapError(unreadable(`The link to ${environmentId}`)));
+  const peers = yield* PeerRegistryService;
+  const peered = yield* peers
+    .get(environmentId)
+    .pipe(Effect.mapError(unreadable(`Peering with ${environmentId}`)));
+  if (Option.isNone(link))
+    // A pair linked for messages only has no actions in this direction: say what it lacks.
+    return yield* peered === null
+      ? refuse(
+          "invalid_request",
+          `No linked machine has environment id ${environmentId}.`,
+          "Call t3_environment_links and retry with one of its environment ids.",
+        )
+      : refuse(
+          "capability_denied",
+          `"${peered.label}" is linked for messages only from this machine, and a Crew seat there needs Full access, so it can use J5's tools there.`,
+          "Set this direction to Full access on the pair's row, or seat the member on this machine.",
+        );
+  const { label, access } = link.value;
+  if (access !== "full-access")
+    return yield* refuse(
+      "capability_denied",
+      `"${label}" was linked with ${access} access, and a Crew seat there needs Full access, so it can use J5's tools there.`,
+      "Link it again with Full access, or seat the member on this machine.",
+    );
+  if (peered === null)
+    return yield* refuse(
+      "capability_denied",
+      `This server is not peered with "${label}", so a seat there could not message its Crew.`,
+      "Peer the two machines, then retry.",
+    );
+  const there = yield* peers
+    .capabilities(environmentId)
+    .pipe(Effect.mapError(unreadable(`What "${label}" can do`)));
+  if (there.crewSeat !== true)
+    return yield* refuse(
+      "capability_denied",
+      `"${label}" runs an older J5 that can't hold a Crew seat for another machine.`,
+      "Update J5 there, or seat the member on this machine. If it was just updated, try again once the two machines have reconnected.",
+    );
+  return label;
+});
+
+/** Calls one action of the seat tool on that machine, for the Captain's thread here. */
+export const callCrewSeat = <S extends Schema.Decoder<unknown>>(input: {
+  readonly environmentId: EnvironmentId;
+  readonly action: CrewSeatAction;
+  readonly request: unknown;
+  readonly sender: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly title: string;
+  };
+  readonly limits: PeerMcpClient.PeerCallLimits;
+  readonly success: S;
+}) =>
+  PeerMcpClient.PeerMcpClient.pipe(
+    Effect.flatMap((client) =>
+      client.call({
+        environmentId: input.environmentId,
+        tool: CREW_SEAT_TOOL,
+        arguments: { action: input.action, request: input.request },
+        limits: input.limits,
+        sender: input.sender,
+        success: input.success,
+      }),
+    ),
+    Effect.mapError((error) => {
+      // J5's own refusals there aren't upstream failure codes, so they arrive as their JSON text.
+      const refused =
+        error.code === "orchestration_error" ? decodeJ5Failure(error.message) : Option.none();
+      // Only a refusal there, or a link it never let through, proves nothing was made; a bare
+      // `orchestration_error` may follow a commit there, so its outcome is unknown.
+      return Option.isSome(refused)
+        ? new CrewSeatPeerError({
+            code: refused.value.code,
+            detail: refused.value.message,
+            refused: true,
+          })
+        : new CrewSeatPeerError({
+            code: error.code,
+            detail: error.message,
+            refused: REFUSAL_CODES.has(error.code),
+          });
+    }),
+  );
+
+const REFUSAL_CODES = new Set(["capability_denied", "invalid_request", "thread_not_found"]);
+
+const decodeJ5Failure = Schema.decodeOption(
+  Schema.fromJsonString(Schema.Struct({ code: Schema.String, message: Schema.String })),
+);
