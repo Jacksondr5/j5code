@@ -1,6 +1,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { AuthAccessWriteScope, AuthOrchestrationReadScope } from "@t3tools/contracts";
-import { J5_ACCESS_WS_METHODS, J5_IDENTITY_WS_METHODS } from "@t3tools/contracts/j5";
+import {
+  J5_ACCESS_WS_METHODS,
+  J5_IDENTITY_WS_METHODS,
+  J5_PEOPLE_WS_METHODS,
+} from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 
 import { type Device, makeDevice } from "../test-support/deviceClient.ts";
@@ -12,11 +16,9 @@ import * as FakeConnect from "./test-support/fakeConnect.ts";
  * server's real routes and a J5 Connect in-process.
  */
 
-/** What a device reaches once its socket is open. */
-const reach = Effect.fn("test.reach")(function* (device: Device) {
-  const rpc = yield* device.rpc;
-  return yield* rpc[J5_ACCESS_WS_METHODS.getConnectionAccess]({});
-});
+/** What the server says a device reaches, asked over its socket. */
+const reach = (device: Device) =>
+  device.call((rpc) => rpc[J5_ACCESS_WS_METHODS.getConnectionAccess]({}));
 
 /** The server's first owner, on the device they paired with the link the server printed. */
 const firstOwnerDevice = Effect.fn("test.firstOwnerDevice")(function* (server: TestServer) {
@@ -41,15 +43,18 @@ const letIn = Effect.fn("test.letIn")(function* (
   }
   assert.strictEqual((yield* device.requestStatus(landing.ticket)).kind, "waiting");
 
-  const ownerRpc = yield* owner.rpc;
-  const { requests } = yield* ownerRpc[J5_IDENTITY_WS_METHODS.getIdentity]({});
-  const request = requests.find((entry) => entry.email === `${subject}@example.test`)!;
-  yield* ownerRpc[J5_IDENTITY_WS_METHODS.grant]({
-    accountId: request.accountId,
-    name,
-    scope: { kind: "server" },
-    level,
-  });
+  yield* owner.call((rpc) =>
+    Effect.gen(function* () {
+      const { requests } = yield* rpc[J5_IDENTITY_WS_METHODS.getIdentity]({});
+      const request = requests.find((entry) => entry.email === `${subject}@example.test`)!;
+      yield* rpc[J5_IDENTITY_WS_METHODS.grant]({
+        accountId: request.accountId,
+        name,
+        scope: { kind: "server" },
+        level,
+      });
+    }),
+  );
 
   // J5 Connect AC18: the waiting page reads its request again and is given the way in.
   const status = yield* device.requestStatus(landing.ticket);
@@ -69,11 +74,12 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
 
       // Settings asks the server to join, then the browser registers the server at J5 Connect and
       // signs Ada in there.
-      const rpc = yield* owner.rpc;
-      const { authorizationUrl } = yield* rpc[J5_IDENTITY_WS_METHODS.startJoin]({
-        issuer: FakeConnect.ISSUER,
-        returnAddress: server.origin,
-      });
+      const { authorizationUrl } = yield* owner.call((rpc) =>
+        rpc[J5_IDENTITY_WS_METHODS.startJoin]({
+          issuer: FakeConnect.ISSUER,
+          returnAddress: server.origin,
+        }),
+      );
       const signInAtConnect = yield* owner.returnFromRegistration(authorizationUrl, "ada");
       if (typeof signInAtConnect !== "string") return assert.fail(signInAtConnect.kind);
       assert.isTrue(signInAtConnect.startsWith(FakeConnect.ISSUER));
@@ -115,9 +121,10 @@ describe("J5 Connect S15: a new account waits, and an Owner lets them in as a Vi
       assert.isFalse(reached.wide);
       assert.isFalse(reached.owner);
 
-      // An Owner's read is refused on the same socket.
-      const rpc = yield* grace.device.rpc;
-      const refused = yield* Effect.flip(rpc[J5_IDENTITY_WS_METHODS.getIdentity]({}));
+      // An Owner's read is refused.
+      const refused = yield* Effect.flip(
+        grace.device.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getIdentity]({})),
+      );
       assert.strictEqual(refused._tag, "EnvironmentAuthorizationError");
     }),
   );
@@ -132,6 +139,17 @@ describe("J5 Connect S27: a suspended person's paired device is refused", () => 
       const grace = yield* letIn(server, owner, "grace", "Grace", "viewer");
       const socket = yield* grace.device.openSocket;
       if (socket.kind !== "open") return assert.fail(`refused: ${String(socket.status)}`);
+      // A phone of Grace's paired from a device link, with no sign-in of its own.
+      const graceReach = yield* reach(grace.device);
+      if (graceReach.kind !== "person") return assert.fail(graceReach.kind);
+      const link = yield* owner.call((rpc) =>
+        rpc[J5_PEOPLE_WS_METHODS.createLink]({ kind: "device", personId: graceReach.personId }),
+      );
+      const phone = makeDevice(server, "app");
+      const joined = yield* phone.joinLink(link.token);
+      if (joined.kind !== "pair") return assert.fail(joined.kind);
+      yield* phone.pair(joined.credential);
+      assert.strictEqual((yield* reach(phone)).kind, "person");
 
       // IT disables Grace's account. A day of hourly checks with no answer suspends her, no sooner.
       server.connect.users.get("grace")!.active = false;
@@ -140,9 +158,10 @@ describe("J5 Connect S27: a suspended person's paired device is refused", () => 
       yield* server.hourlyPasses(1);
 
       yield* socket.closed;
-      const again = yield* grace.device.openSocket;
-      assert.deepStrictEqual(again, { kind: "refused", status: 401 });
-      assert.isFalse((yield* grace.device.session).authenticated);
+      for (const device of [grace.device, phone]) {
+        assert.deepStrictEqual(yield* device.openSocket, { kind: "refused", status: 401 });
+        assert.isFalse((yield* device.session).authenticated);
+      }
       assert.strictEqual((yield* grace.device.suspension).suspended?.email, "grace@example.test");
       // AC56: the first owner's device from the server's own machine is never suspended.
       assert.strictEqual((yield* reach(owner)).kind, "person");

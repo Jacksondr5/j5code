@@ -18,6 +18,8 @@ import {
   J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_SUSPENSION_PATH,
   J5_JOIN_OUTCOME_PARAM,
+  J5_LINK_JOIN_PATH,
+  JoinLinkResult,
   J5_SIGN_IN_OUTCOME_PARAM,
   J5_SIGN_IN_TICKET_FRAGMENT,
   type JoinOutcome,
@@ -173,6 +175,15 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
       return onward.startsWith("/") ? readLanding(onward) : onward;
     }),
 
+    /** Joins with a link's token, as the page a link opens does; pair with what it gives. */
+    joinLink: Effect.fn("test.device.joinLink")(function* (token: string) {
+      const request = yield* HttpClientRequest.bodyJson(
+        withCredential(HttpClientRequest.post(`${server.origin}${J5_LINK_JOIN_PATH}`)),
+        { token },
+      ).pipe(Effect.orDie);
+      return yield* send(request).pipe(Effect.flatMap(expectOk(JoinLinkResult)));
+    }),
+
     /** What a waiting page reads with its ticket, without holding the read open. */
     requestStatus: Effect.fn("test.device.requestStatus")(function* (ticket: string) {
       const request = yield* HttpClientRequest.bodyJson(
@@ -260,15 +271,23 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
       ),
     ),
 
-    /** An RPC client over the real socket, for this test's scope. */
-    rpc: Effect.suspend(() =>
-      Layer.build(
-        RpcClient.layerProtocolSocket().pipe(
-          Layer.provide(NodeSocket.layerWebSocket(socketUrl, { headers: headers() })),
-          Layer.provide(RpcSerialization.layerJson),
+    /**
+     * Calls the server over its real socket, opened for the call and closed after it. A socket
+     * held open would ping each time a test moves the clock on by hours.
+     */
+    call: <A, E>(use: (rpc: DeviceRpc) => Effect.Effect<A, E>) =>
+      Effect.suspend(() =>
+        Layer.build(
+          RpcClient.layerProtocolSocket().pipe(
+            Layer.provide(NodeSocket.layerWebSocket(socketUrl, { headers: headers() })),
+            Layer.provide(RpcSerialization.layerJson),
+          ),
         ),
+      ).pipe(
+        Effect.flatMap((protocol) => makeRpcClient.pipe(Effect.provideContext(protocol))),
+        Effect.flatMap(use),
+        Effect.scoped,
       ),
-    ).pipe(Effect.flatMap((protocol) => makeRpcClient.pipe(Effect.provideContext(protocol)))),
   };
 };
 
