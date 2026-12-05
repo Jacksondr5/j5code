@@ -64,6 +64,16 @@ export function SignInToAddServer({
       });
       return;
     }
+    if (!described.registered) {
+      toastManager.add({
+        type: "error",
+        title: gt(
+          "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
+          { host: typed, server: described.serverLabel },
+        ),
+      });
+      return;
+    }
     const allowed =
       (await window.desktopBridge?.j5ConnectAllowed(described.issuer).catch(() => false)) ?? false;
     if (!allowed) {

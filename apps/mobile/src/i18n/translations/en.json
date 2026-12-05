@@ -5759,6 +5759,7 @@
   "88c2c65f33b0cb19": "If this server has joined one, sign in from your browser.",
   "54ba8c87cc339103": "Couldn't reach {host}. Check the address and try again.",
   "559590db9c112c33": "{host} hasn't joined a J5 Connect. Add it with a pairing code instead.",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "db9fda3b490d69ee": "You're not signed in yet. If you're waiting for an owner of {server} to let you in, sign in again here once they have.",
   "fcc42ed5b8d32582": "The sign-in came back without a way to add {server}. Try again.",
   "6df23d0789715b58": "Could not open the browser to sign in",
