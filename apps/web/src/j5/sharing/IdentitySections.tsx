@@ -69,7 +69,7 @@ function changeRunner(environmentId: EnvironmentId) {
       toastManager.add({
         type: "error",
         title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
     }
     refreshIdentity(environmentId);
@@ -202,7 +202,7 @@ function RequestDecision({
     toastManager.add({
       type: "error",
       title: m(msg("Could not let {name} in", { name })),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
   const turnDown = async () => {
@@ -218,7 +218,7 @@ function RequestDecision({
     toastManager.add({
       type: "error",
       title: gt("Could not decline the request"),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
 
@@ -756,7 +756,7 @@ function AddSignIn({
       toastManager.add({
         type: "error",
         title: gt("Could not start adding a sign-in"),
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
       return;
     }
@@ -923,12 +923,15 @@ function JoinRow({
           }),
         );
       } else if (code === "J5ConnectPolicyRefusedError") {
-        setFailure(refusalMessage(result as Parameters<typeof refusalMessage>[0]));
+        setFailure(notAllowed);
       } else {
         toastManager.add({
           type: "error",
           title: gt("Could not join {address}", { address: named }),
-          description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+          description: refusalMessage(
+            result as Parameters<typeof refusalMessage>[0],
+            environmentId,
+          ),
         });
       }
       return;

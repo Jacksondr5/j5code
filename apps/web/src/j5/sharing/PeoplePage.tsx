@@ -121,7 +121,7 @@ function changeRunner(environmentId: EnvironmentId) {
       toastManager.add({
         type: "error",
         title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
     }
     refreshSharing(environmentId);

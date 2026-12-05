@@ -5,10 +5,11 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { J5_ACCESS_WS_METHODS, J5_PEOPLE_WS_METHODS } from "@t3tools/contracts/j5";
-import { NAME_IN_USE, nameIsInUse } from "@t3tools/client-runtime/j5/sharing";
+import { refusalWords } from "@t3tools/client-runtime/j5/sharing";
 import { msg } from "gt-react";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
+import { readEnvironment } from "../../state/environments";
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { j5Environment, j5Sharing } from "../state";
@@ -67,12 +68,16 @@ export function refreshSharing(environmentId: EnvironmentId) {
 }
 
 /**
- * What the server said when it refused, shown to the person as it is. A name that is someone
- * else's gets one wording wherever a name is typed.
+ * Why the server refused, in words: this client's own for a refusal it knows, naming the server
+ * by its label, or else what the server said.
  */
-export function refusalMessage(result: Parameters<typeof squashAtomCommandFailure>[0]): string {
+export function refusalMessage(
+  result: Parameters<typeof squashAtomCommandFailure>[0],
+  environmentId: EnvironmentId,
+): string {
   const error = squashAtomCommandFailure(result);
-  if (nameIsInUse(error)) return m(NAME_IN_USE);
+  const known = refusalWords(error, readEnvironment(environmentId)?.label ?? null, m);
+  if (known !== null) return known;
   return error instanceof Error && error.message.trim() !== ""
     ? error.message
     : m(msg("The server did not say why."));

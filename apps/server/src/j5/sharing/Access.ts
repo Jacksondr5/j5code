@@ -1,5 +1,6 @@
 import type { AuthSessionId } from "@t3tools/contracts";
 import {
+  type J5PeopleRefusalCode,
   type PersonLevel,
   type PersonScope,
   devicePermissions,
@@ -50,6 +51,14 @@ export class AccessRenewalError extends Schema.TaggedError<AccessRenewalError>()
     saved: Schema.optional(Schema.Boolean),
   },
 ) {
+  get refusalCode(): J5PeopleRefusalCode {
+    return this.saved === true
+      ? "AccessRenewalSavedError"
+      : this.saved === false
+        ? "PersonNotRemovedError"
+        : "AccessRenewalError";
+  }
+
   override get message(): string {
     // `saved: false` is only set by removing a person, whose devices end before the removal.
     return this.saved === true

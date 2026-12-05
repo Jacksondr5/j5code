@@ -3,6 +3,7 @@ import { EnvironmentId, J5_ARTIFACT_WS_METHODS, ProjectId, ThreadId } from "@t3t
 import {
   type ConnectionAccess,
   type HeldPersonLevel,
+  J5ActionError,
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
   type PersonLevel,
@@ -34,6 +35,7 @@ import {
   projectLevelFor,
   permissionNoticeApplies,
   reachesServer,
+  refusalWords,
   serverToAskNameFor,
   sharingAllowsOperate,
   sharingAllowsStart,
@@ -663,5 +665,28 @@ describe("an Owner's Settings page, reached by someone who owns no server", () =
     expect(ownerOnlySettingsNotice({ serverName: null, writesSomewhere: false }).body).toBe(
       "Ask an Owner of this server.",
     );
+  });
+});
+
+describe("a refusal from people or J5 Connect, in the client's own words", () => {
+  const refused = (code: string) =>
+    new J5ActionError({ code, message: "Refused on this server by an Owner." });
+
+  it("names the server by its label, never as this server", () => {
+    const words = refusalWords(refused("IdentityNotJoinedError"), "Build box");
+    expect(words).toContain("Build box");
+    expect(words).not.toContain("this server");
+  });
+
+  it("words apart the refusals one server error covers", () => {
+    const codes = ["AccessRenewalError", "AccessRenewalSavedError", "PersonNotRemovedError"];
+    const words = codes.map((code) => refusalWords(refused(code), "Build box"));
+    expect(new Set(words).size).toBe(codes.length);
+  });
+
+  it("leaves another refusal, or one before the server has a label, to the server's words", () => {
+    expect(refusalWords(refused("CrewProposalNotOpenError"), "Build box")).toBeNull();
+    expect(refusalWords(refused("toString"), "Build box")).toBeNull();
+    expect(refusalWords(refused("PersonNotFoundError"), null)).toBeNull();
   });
 });

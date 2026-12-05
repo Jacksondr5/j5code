@@ -278,7 +278,7 @@ export function AccessRowLine({
       toastManager.add({
         type: "error",
         title: m(msg("Could not change the level")),
-        description: refusalMessage(result),
+        description: refusalMessage(result, environmentId),
       });
     }
     refreshSharing(environmentId);
@@ -298,7 +298,7 @@ export function AccessRowLine({
       toastManager.add({
         type: "error",
         title: m(msg("Could not remove {name}", { name })),
-        description: refusalMessage(result),
+        description: refusalMessage(result, environmentId),
       });
     }
     refreshSharing(environmentId);
@@ -477,7 +477,7 @@ export function LinkLine({
       toastManager.add({
         type: "error",
         title: m(msg("Could not revoke the link")),
-        description: refusalMessage(result),
+        description: refusalMessage(result, environmentId),
       });
     }
     refreshSharing(environmentId);
@@ -571,7 +571,7 @@ function AddForm({
         input: { personId: existing.personId, scope, level },
       });
       if (result._tag === "Failure") {
-        setError(refusalMessage(result));
+        setError(refusalMessage(result, environmentId));
         return;
       }
       setName("");
@@ -599,7 +599,13 @@ function AddForm({
               },
     });
     if (result._tag === "Failure") {
-      setError(m(msg("The link could not be made. {reason}", { reason: refusalMessage(result) })));
+      setError(
+        m(
+          msg("The link could not be made. {reason}", {
+            reason: refusalMessage(result, environmentId),
+          }),
+        ),
+      );
       return;
     }
     onShared();

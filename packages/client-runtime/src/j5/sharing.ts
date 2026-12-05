@@ -1,6 +1,7 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import {
   type ConnectionAccess,
+  type J5PeopleRefusalCode,
   J5_ACCESS_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   J5_SHARED_CONVERSATION_WS_METHODS,
@@ -252,12 +253,120 @@ export function writingWarning(name: string | null, resolve: MFunctionType = mFa
 export const NAME_NOT_USABLE = msg(
   "Use a name of one line, up to 80 characters, with no invisible characters, no square or angle brackets, and no level in parentheses such as (owner).",
 );
-/** What a person is told when the name they chose is someone else's on this server. */
-export const NAME_IN_USE = msg("That name is already in use on this server. Choose another.");
+const NO_PERSON = (server: string) =>
+  msg("This device doesn't belong to anyone on {server} yet. Say who you are first.", { server });
+const CONNECT_UNREACHABLE = (server: string) =>
+  msg(
+    "Couldn't reach the J5 Connect that {server} signs in with. Give it a moment and try again.",
+    {
+      server,
+    },
+  );
 
-/** Whether a refusal is the server's "that name is someone else's", by the refusal's stable name. */
-export const nameIsInUse = (error: unknown) =>
-  (error as { readonly code?: unknown } | null)?.code === "PersonNameTakenError";
+const REFUSAL_WORDS: Record<J5PeopleRefusalCode, (server: string) => string> = {
+  IdentityNotJoinedError: (server) =>
+    msg("{server} hasn't joined a J5 Connect. An owner can join one in Settings › People.", {
+      server,
+    }),
+  J5ConnectPolicyRefusedError: (server) =>
+    msg("Your organization doesn't allow J5 Connect sign-in on {server}.", { server }),
+  OidcError: CONNECT_UNREACHABLE,
+  J5ConnectUnreachableError: CONNECT_UNREACHABLE,
+  JoinNeedsAddressError: (server) =>
+    msg("To join, open {server} at its own address, not over SSH or a relay.", { server }),
+  AccountNotFoundError: () =>
+    msg(
+      "That request isn't waiting to be let in anymore. Another owner may have already decided it, or it ran out of time.",
+    ),
+  PersonAlreadyBoundError: (server) =>
+    msg(
+      "You already sign in to {server} with an account. To use a different one, remove that sign-in first.",
+      { server },
+    ),
+  PersonNotBoundError: (server) =>
+    msg("That person's sign-in on {server} is already gone, so there's nothing to remove.", {
+      server,
+    }),
+  NoPersonError: NO_PERSON,
+  NotAPersonError: NO_PERSON,
+  AddressNotRegisteredError: (server) =>
+    msg(
+      "Sign-in isn't set up for this address. Open {server} at an address it joined J5 Connect from, or ask an owner to join again from this one.",
+      { server },
+    ),
+  SignInSessionsLiveError: (server) =>
+    msg(
+      "The sign-in is gone, but some devices are still signed in to {server}. Sign them out in Settings › People.",
+      { server },
+    ),
+  PersonNotFoundError: (server) => msg("That person isn't on {server} anymore.", { server }),
+  PersonNameError: () => NAME_NOT_USABLE,
+  PersonNameTakenError: (server) =>
+    msg("Someone on {server} already uses that name. Choose another.", { server }),
+  FirstOwnerFixedError: (server) =>
+    msg("{server} runs on the first owner's machine, so that person always stays an owner.", {
+      server,
+    }),
+  NotYoursToLeaveError: (server) =>
+    msg(
+      "There's nothing of your own to leave here. You reach this through wider access on {server}.",
+      { server },
+    ),
+  NotTheFirstOwnerError: (server) =>
+    msg("Only the first owner of {server} can set that name.", { server }),
+  OwnerOutsideServerError: (server) =>
+    msg(
+      "Owner covers all of {server}, so it can't be given for one project or thread. Pick another level here.",
+      { server },
+    ),
+  ScopeNotFoundError: (server) =>
+    msg("That project or thread isn't on {server} anymore.", { server }),
+  ScopeNotSharedError: (server) => msg("This isn't shared with you on {server}.", { server }),
+  DeviceNotAPersonsError: (server) =>
+    msg("That device doesn't belong to anyone on {server}.", { server }),
+  PersonAlreadyHereError: (server) =>
+    msg(
+      "That person is already on {server}. To give them more access, use Settings › People instead of a link.",
+      { server },
+    ),
+  LinkForManyIsViewerError: () =>
+    msg(
+      "A link for many people always gives Viewer. To bring someone in at a higher level, make a link for one person.",
+    ),
+  LinkNotFoundError: (server) =>
+    msg(
+      "That link isn't active on {server} anymore. It was already used or revoked, or it ran out.",
+      { server },
+    ),
+  OwnerNameNeededError: () =>
+    msg("Set your name first, so the people you share with know who you are."),
+  AccessRenewalError: () =>
+    msg("Nothing was changed, because a device couldn't be updated. Try again in a moment."),
+  AccessRenewalSavedError: () =>
+    msg(
+      "The change is saved, but some devices are still connected with their old access. Sign them out in Settings › People.",
+    ),
+  PersonNotRemovedError: () =>
+    msg(
+      "This person wasn't removed, because one of their devices couldn't be signed out. Try again, or sign that device out in Settings › People.",
+    ),
+};
+
+/**
+ * A J5 Connect, people or links refusal in the person's language, naming the server by its label;
+ * `null` for any other failure, or before the server's label is known, which keep the server's words.
+ */
+export function refusalWords(
+  error: unknown,
+  server: string | null,
+  resolve: MFunctionType = mFallback,
+): string | null {
+  const code = (error as { readonly code?: unknown } | null)?.code;
+  if (server === null || typeof code !== "string" || !Object.hasOwn(REFUSAL_WORDS, code)) {
+    return null;
+  }
+  return resolve(REFUSAL_WORDS[code as J5PeopleRefusalCode](server));
+}
 
 /**
  * Whether upstream's "Permissions have changed / pair again" notice is for a connection: not a
