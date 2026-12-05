@@ -798,7 +798,7 @@ export const layerGatedEnvironmentAuth = Layer.effect(
 );
 
 const gateWith =
-  (identity: typeof Identity.layer) =>
+  <IE, IR>(identity: Layer.Layer<Identity.Identity, IE, IR>) =>
   <A, E, R>(
     upstream: Layer.Layer<
       | A
