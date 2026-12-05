@@ -1152,13 +1152,14 @@ const make = Effect.gen(function* () {
     });
   });
 
-  /** A pairing credential for the person an account is, which ends with the account's sign-in. */
-  const mintFor = (
-    account: { readonly account_id: string; readonly person_id: string | null },
-    linkId: string | null = null,
-  ) =>
+  /**
+   * A pairing credential for the person an account is, which ends with the account's sign-in. It
+   * is the sign-in's, never an invitation's: revoking one after it let someone in ends no pairing
+   * (J5 Connect AC57).
+   */
+  const mintFor = (account: { readonly account_id: string; readonly person_id: string | null }) =>
     mintPairingCredential({
-      linkId,
+      linkId: null,
       signInAccountId: account.account_id,
       personId: ParticipantId.make(account.person_id!),
       name: null,
@@ -1286,10 +1287,7 @@ const make = Effect.gen(function* () {
       WHERE account_id = ${input.account.account_id}
     `;
     yield* recordLinkJoin(sql, invitation.link_id, person.personId);
-    return yield* mintFor(
-      { account_id: input.account.account_id, person_id: person.personId },
-      invitation.link_id,
-    );
+    return yield* mintFor({ account_id: input.account.account_id, person_id: person.personId });
   });
 
   /**
