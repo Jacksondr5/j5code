@@ -1,0 +1,327 @@
+import * as NodeSocket from "@effect/platform-node/NodeSocket";
+import * as NodeWS from "@effect/platform-node/NodeWS";
+import {
+  AuthAccessTokenResult,
+  AuthAccessTokenType,
+  AuthBrowserSessionResult,
+  AuthEnvironmentBootstrapTokenType,
+  AuthSessionState,
+  AuthTokenExchangeGrantType,
+  ORCHESTRATION_PROTOCOL_QUERY_PARAM,
+  ORCHESTRATION_PROTOCOL_VERSION,
+  WsRpcGroup,
+} from "@t3tools/contracts";
+import {
+  type AddSignInOutcome,
+  J5_ADD_SIGN_IN_PARAM,
+  J5_IDENTITY_REQUEST_PATH,
+  J5_IDENTITY_SIGN_IN_PATH,
+  J5_IDENTITY_SUSPENSION_PATH,
+  J5_JOIN_OUTCOME_PARAM,
+  J5_LINK_JOIN_PATH,
+  JoinLinkResult,
+  J5_SIGN_IN_OUTCOME_PARAM,
+  J5_SIGN_IN_TICKET_FRAGMENT,
+  type JoinOutcome,
+  type SignInOutcome,
+  SignInRequestStatusJson,
+  SuspensionAnswerJson,
+} from "@t3tools/contracts/j5";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import {
+  Cookies,
+  FetchHttpClient,
+  HttpClient,
+  HttpClientRequest,
+  type HttpClientResponse,
+} from "effect/http";
+import { RpcClient, RpcSerialization } from "effect/rpc";
+
+import * as FakeConnect from "../identity/test-support/fakeConnect.ts";
+import type { TestServer } from "./serverHarness.ts";
+
+/**
+ * A device reaching a test server the way the web app and the desktop app do: plain HTTP with no
+ * redirects followed, so each hop is seen, then the WebSocket with what pairing gave it. A
+ * browser holds a session cookie; an app holds a bearer token.
+ */
+
+/** Where a sign-in, a join or adding a sign-in sends the browser back to, read from the hop. */
+export type Landing =
+  | { readonly kind: "credential"; readonly credential: string }
+  | { readonly kind: "sign-in"; readonly outcome: SignInOutcome; readonly ticket: string | null }
+  | { readonly kind: "join"; readonly outcome: JoinOutcome }
+  | { readonly kind: "add-sign-in"; readonly outcome: AddSignInOutcome }
+  | { readonly kind: "elsewhere"; readonly location: string };
+
+/** Where `location` lands a browser that is at `origin`; only this server's pairing page counts. */
+const readLanding = (origin: string, location: string): Landing => {
+  const url = new URL(location, origin);
+  if (url.origin !== origin || url.pathname !== "/pair") return { kind: "elsewhere", location };
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  const token = fragment.get("token");
+  if (token !== null) return { kind: "credential", credential: token };
+  const signIn = url.searchParams.get(J5_SIGN_IN_OUTCOME_PARAM);
+  if (signIn !== null) {
+    return {
+      kind: "sign-in",
+      outcome: signIn as SignInOutcome,
+      ticket: fragment.get(J5_SIGN_IN_TICKET_FRAGMENT),
+    };
+  }
+  const join = url.searchParams.get(J5_JOIN_OUTCOME_PARAM);
+  if (join !== null) return { kind: "join", outcome: join as JoinOutcome };
+  const added = url.searchParams.get(J5_ADD_SIGN_IN_PARAM);
+  if (added !== null) return { kind: "add-sign-in", outcome: added as AddSignInOutcome };
+  return { kind: "elsewhere", location };
+};
+
+/** The fake takes any URL with the right parameters, so the browser checks it is at J5 Connect. */
+const atConnect = (url: string) =>
+  new URL(url).origin === FakeConnect.ISSUER
+    ? Effect.void
+    : Effect.die(new Error(`sent to ${url}, not to J5 Connect`));
+
+/** Sends one request as a browser would, but stops at a redirect so the test sees each hop. */
+const send = Effect.fn("test.device.send")(
+  function* (request: HttpClientRequest.HttpClientRequest) {
+    const client = yield* HttpClient.HttpClient;
+    return yield* client.execute(request);
+  },
+  Effect.provide(FetchHttpClient.layer),
+  Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+  Effect.orDie,
+);
+
+/** Reads an answer that must be a success, failing the test with what the server said if not. */
+const expectOk = <S extends Schema.Top>(schema: S) =>
+  Effect.fn("test.device.expectOk")(function* (response: HttpClientResponse.HttpClientResponse) {
+    if (response.status !== 200) {
+      const body = yield* response.text.pipe(Effect.orDie);
+      return yield* Effect.die(new Error(`refused with ${String(response.status)}: ${body}`));
+    }
+    return yield* response.json.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(schema)),
+      Effect.orDie,
+    );
+  });
+
+/** The `Location` a hop sends the browser to; a hop that sends it nowhere fails the test. */
+const locationOf = (response: HttpClientResponse.HttpClientResponse) => {
+  const location = response.headers.location;
+  if (response.status < 300 || response.status >= 400 || location === undefined) {
+    return Effect.die(new Error(`expected a redirect, got ${String(response.status)}`));
+  }
+  return Effect.succeed(location);
+};
+
+const AuthBrowserSessionJson = Schema.toCodecJson(AuthBrowserSessionResult);
+const AuthAccessTokenJson = Schema.toCodecJson(AuthAccessTokenResult);
+const AuthSessionStateJson = Schema.toCodecJson(AuthSessionState);
+const WebSocketTicketJson = Schema.Struct({ ticket: Schema.String });
+
+export type Credential =
+  | { readonly kind: "cookie"; readonly cookie: string }
+  | { readonly kind: "bearer"; readonly token: string };
+
+const makeRpcClient = RpcClient.make(WsRpcGroup);
+export type DeviceRpc = Effect.Success<typeof makeRpcClient>;
+
+/** A new device, paired with nothing yet. `as` is how it holds a session once it pairs. */
+export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser") => {
+  let credential: Credential | null = null;
+  const headers = (): Record<string, string> =>
+    credential === null
+      ? {}
+      : credential.kind === "cookie"
+        ? { cookie: credential.cookie }
+        : { authorization: `Bearer ${credential.token}` };
+  const withCredential = (request: HttpClientRequest.HttpClientRequest) =>
+    HttpClientRequest.setHeaders(request, headers());
+  const socketUrl = new URL(`${server.origin.replace(/^http/, "ws")}/ws`);
+  socketUrl.searchParams.set(
+    ORCHESTRATION_PROTOCOL_QUERY_PARAM,
+    String(ORCHESTRATION_PROTOCOL_VERSION),
+  );
+
+  /**
+   * Where and how the socket opens: a browser sends its cookie; an app first asks for a ticket
+   * with its token, as a remote bearer client does (`client-runtime/authorization/remote.ts`).
+   * `refused` is the status a ticket was refused with.
+   */
+  const socketTarget = Effect.gen(function* () {
+    if (credential?.kind !== "bearer") {
+      return { url: socketUrl.toString(), headers: headers() } as const;
+    }
+    const response = yield* send(
+      withCredential(HttpClientRequest.post(`${server.origin}/api/auth/websocket-ticket/rpc`)),
+    );
+    if (response.status !== 200) return { refused: response.status } as const;
+    const { ticket } = yield* expectOk(WebSocketTicketJson)(response);
+    const url = new URL(socketUrl);
+    url.searchParams.set("wsTicket", ticket);
+    return { url: url.toString(), headers: {} } as const;
+  });
+
+  /** Follows one hop, carrying what the device holds, and reads where it sends the browser. */
+  const hop = (url: string) =>
+    send(withCredential(HttpClientRequest.get(url))).pipe(Effect.flatMap(locationOf));
+
+  /** Back from J5 Connect to the server's callback, at the address the sign-in started on. */
+  const returnFrom = Effect.fn("test.device.returnFrom")(function* (
+    authorizationUrl: string,
+    subject: string,
+  ) {
+    yield* atConnect(authorizationUrl);
+    const code = server.connect.signIn(authorizationUrl, subject);
+    const sent = new URL(authorizationUrl);
+    const callback = new URL(sent.searchParams.get("redirect_uri")!);
+    callback.searchParams.set("code", code);
+    callback.searchParams.set("state", sent.searchParams.get("state")!);
+    return readLanding(callback.origin, yield* hop(callback.toString()));
+  });
+
+  return {
+    get credential() {
+      return credential;
+    },
+
+    /** Signs in with J5 Connect from the server's sign-in page as `subject`. */
+    signInAs: Effect.fn("test.device.signInAs")(function* (subject: string) {
+      return yield* returnFrom(yield* hop(`${server.origin}${J5_IDENTITY_SIGN_IN_PATH}`), subject);
+    }),
+
+    /** Finishes at J5 Connect a sign-in the server started elsewhere, such as a join. */
+    returnFrom,
+
+    /**
+     * Back from registering at J5 Connect while joining, as its registrar sends the browser:
+     * where the server sends it next, a landing here or J5 Connect's sign-in page.
+     */
+    returnFromRegistration: Effect.fn("test.device.returnFromRegistration")(function* (
+      authorizeUrl: string,
+      subject: string,
+    ) {
+      yield* atConnect(authorizeUrl);
+      const back = server.connect.register(authorizeUrl, subject);
+      const onward = yield* hop(back);
+      return onward.startsWith("/") ? readLanding(new URL(back).origin, onward) : onward;
+    }),
+
+    /** Joins with a link's token, as the page a link opens does; pair with what it gives. */
+    joinLink: Effect.fn("test.device.joinLink")(function* (token: string) {
+      const request = yield* HttpClientRequest.bodyJson(
+        withCredential(HttpClientRequest.post(`${server.origin}${J5_LINK_JOIN_PATH}`)),
+        { token },
+      ).pipe(Effect.orDie);
+      return yield* send(request).pipe(Effect.flatMap(expectOk(JoinLinkResult)));
+    }),
+
+    /** What a waiting page reads with its ticket, without holding the read open. */
+    requestStatus: Effect.fn("test.device.requestStatus")(function* (ticket: string) {
+      const request = yield* HttpClientRequest.bodyJson(
+        HttpClientRequest.post(`${server.origin}${J5_IDENTITY_REQUEST_PATH}`),
+        { ticket, wait: false },
+      ).pipe(Effect.orDie);
+      return yield* send(request).pipe(Effect.flatMap(expectOk(SignInRequestStatusJson)));
+    }),
+
+    /**
+     * Pairs with a credential as the pairing page does: a browser for its session cookie, an app
+     * for its bearer token. Returns the permissions the server gave the session.
+     */
+    pair: Effect.fn("test.device.pair")(function* (given: string) {
+      if (as === "browser") {
+        const request = yield* HttpClientRequest.bodyJson(
+          HttpClientRequest.post(`${server.origin}/api/auth/browser-session`),
+          { credential: given },
+        ).pipe(Effect.orDie);
+        const response = yield* send(request);
+        const paired = yield* expectOk(AuthBrowserSessionJson)(response);
+        credential = { kind: "cookie", cookie: Cookies.toCookieHeader(response.cookies) };
+        return paired.scopes;
+      }
+      const request = HttpClientRequest.bodyUrlParams(
+        HttpClientRequest.post(`${server.origin}/oauth/token`),
+        {
+          grant_type: AuthTokenExchangeGrantType,
+          subject_token: given,
+          subject_token_type: AuthEnvironmentBootstrapTokenType,
+          requested_token_type: AuthAccessTokenType,
+        },
+      );
+      const issued = yield* send(request).pipe(Effect.flatMap(expectOk(AuthAccessTokenJson)));
+      credential = { kind: "bearer", token: issued.access_token };
+      return issued.scope.split(" ");
+    }),
+
+    /** What `/api/auth/session` tells this device about itself. */
+    session: Effect.suspend(() =>
+      send(withCredential(HttpClientRequest.get(`${server.origin}/api/auth/session`))),
+    ).pipe(Effect.flatMap(expectOk(AuthSessionStateJson))),
+
+    /** What a suspended device is told about why (J5 Connect AC31). */
+    suspension: Effect.suspend(() =>
+      send(withCredential(HttpClientRequest.get(`${server.origin}${J5_IDENTITY_SUSPENSION_PATH}`))),
+    ).pipe(Effect.flatMap(expectOk(SuspensionAnswerJson))),
+
+    /**
+     * Opens the socket for the test's scope and answers how the upgrade went: `open`, with
+     * whether it still is and an effect that waits for the server to close it, or the HTTP
+     * status it was refused with.
+     */
+    openSocket: Effect.gen(function* () {
+      const target = yield* socketTarget;
+      if ("refused" in target) return { kind: "refused" as const, status: target.refused };
+      const { socket, upgraded, closed } = yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const socket = new NodeWS.WebSocket(target.url, { headers: target.headers });
+          const upgraded = new Promise<number | Error>((resolve) => {
+            socket.once("open", () => resolve(101));
+            socket.once("unexpected-response", (_request, response) => {
+              response.resume();
+              resolve(response.statusCode ?? 0);
+            });
+            socket.once("error", resolve);
+          });
+          const closed = new Promise<void>((resolve) => socket.once("close", () => resolve()));
+          return { socket, upgraded, closed };
+        }),
+        ({ socket }) => Effect.sync(() => socket.terminate()),
+      );
+      const status = yield* Effect.promise(() => upgraded);
+      if (status instanceof Error) return yield* Effect.die(status);
+      if (status !== 101) return { kind: "refused" as const, status };
+      return {
+        kind: "open" as const,
+        isOpen: Effect.sync(() => socket.readyState === NodeWS.WebSocket.OPEN),
+        closed: Effect.promise(() => closed),
+      };
+    }),
+
+    /**
+     * Calls the server over its real socket, opened for the call and closed after it. A socket
+     * held open would ping each time a test moves the clock on by hours.
+     */
+    call: <A, E>(use: (rpc: DeviceRpc) => Effect.Effect<A, E>) =>
+      socketTarget.pipe(
+        Effect.flatMap((target) =>
+          "refused" in target
+            ? Effect.die(new Error(`socket ticket refused with ${String(target.refused)}`))
+            : Layer.build(
+                RpcClient.layerProtocolSocket().pipe(
+                  Layer.provide(NodeSocket.layerWebSocket(target.url, { headers: target.headers })),
+                  Layer.provide(RpcSerialization.layerJson),
+                ),
+              ),
+        ),
+        Effect.flatMap((protocol) => makeRpcClient.pipe(Effect.provideContext(protocol))),
+        Effect.flatMap(use),
+        Effect.scoped,
+      ),
+  };
+};
+
+export type Device = ReturnType<typeof makeDevice>;
