@@ -799,6 +799,7 @@ export function SignInSection({
   readonly people: ReadonlyArray<PeopleEntry> | null;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const identity = useEnvironmentQuery(identityQuery(environmentId));
   const connect = identity.data?.connect ?? null;
@@ -818,7 +819,7 @@ export function SignInSection({
     >
       {identity.data === null ? (
         <p className={ROW_NOTE_CLASSNAME}>
-          {readFailureMessage(identity, environmentId) ?? gt("Reading sign-in…")}
+          {readFailureMessage(identity, environmentId, messages) ?? gt("Reading sign-in…")}
         </p>
       ) : connect === null ? (
         <>

@@ -10,7 +10,7 @@ import { msg } from "gt-react";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { readEnvironment } from "../../state/environments";
-import { m } from "../../i18n/messages";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { j5Environment, j5Sharing } from "../state";
 
@@ -87,8 +87,9 @@ export function refusalMessage(
 export function readFailureMessage(
   view: { readonly error: string | null; readonly failure: unknown },
   environmentId: EnvironmentId | null,
+  resolve: MessageResolver,
 ): string | null {
   if (view.error === null) return null;
   const server = environmentId === null ? null : (readEnvironment(environmentId)?.label ?? null);
-  return refusalWords(view.failure, server, m) ?? view.error;
+  return refusalWords(view.failure, server, resolve) ?? view.error;
 }

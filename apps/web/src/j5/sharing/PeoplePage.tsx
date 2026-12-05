@@ -336,7 +336,8 @@ function OwnedServerPeople({
         </div>
         {people.data === null ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            {readFailureMessage(people, environmentId) ?? gt("Reading who is on this server…")}
+            {readFailureMessage(people, environmentId, messages) ??
+              gt("Reading who is on this server…")}
           </p>
         ) : shown.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
@@ -371,7 +372,7 @@ function OwnedServerPeople({
       >
         {links.data === null ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            {readFailureMessage(links, environmentId) ?? gt("Reading links…")}
+            {readFailureMessage(links, environmentId, messages) ?? gt("Reading links…")}
           </p>
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
