@@ -11,7 +11,7 @@ Reviewing pull requests for J5 Connect, most recently invitations (#1377), Jacks
 
 - **Signing in pairs the device you sign in on.** On a joined server, every device a person uses gets in the same way: their first and their next, the desktop app, a browser, a phone. A person signs in on as many devices as they like.
 - **An invitation decides what your account becomes, and pairs nothing by itself.** Signing in with one skips the waiting room and makes the account the invited person, or a new person for an invitation for many, at the scope and level the Owner chose. Signing in pairs the device, as always.
-- **Someone already on the server who opens an invitation sees at most a message.** They are never sent through a sign-in that leads nowhere new. On a device that isn't paired with the server yet, it offers to sign them in as themselves.
+- **Someone already on the server who opens an invitation sees at most a message** (read narrowly below). They are never sent through a sign-in that leads nowhere new. On a device that isn't paired with the server yet, it offers to sign them in as themselves.
 - **Where the desktop app is installed, an invitation should open in it,** with the server and the invitation filled in, if that is easy.
 - **Desktop first, then browser, then mobile,** in the charts and the scenarios.
 - **Number scenarios only where permutations keep being revisited.** Otherwise every doc gets a new numbered thing.
