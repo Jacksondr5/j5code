@@ -332,14 +332,10 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
     msg(
       "A link for many people always gives Viewer. To bring someone in at a higher level, make a link for one person.",
     ),
-  LinkNotFoundError: (server) =>
-    msg(
-      "That link isn't active on {server} anymore. It was already used or revoked, or it ran out.",
-      { server },
-    ),
+  LinkNotFoundError: (server) => msg("That link isn't on {server} anymore.", { server }),
   OwnerNameNeededError: (server) =>
     msg(
-      "The first owner of {server} needs to set a name before anyone can share, so people know whose server it is.",
+      "The first owner of {server} needs to set a name before anyone new is brought in, so people know whose server it is.",
       { server },
     ),
   AccessRenewalError: null,
@@ -347,7 +343,7 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
     msg("Nothing was changed, because a device couldn't be updated. Try again in a moment."),
   AccessRenewalSavedError: (server) =>
     msg(
-      "The change is saved, but a device or app is still connected to {server} with its old access. Sign it out in Settings › People, or under Sharing & access if it's an authorized app.",
+      "The change is saved, but a device or app is still connected to {server} with its old access. Sign it out under Authorized clients in Settings › Sharing & access.",
       { server },
     ),
   PersonNotRemovedError: (server) =>
