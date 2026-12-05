@@ -1200,9 +1200,17 @@ describe("baseProgress", () => {
 describe("baseEnvironment", () => {
   const inherited = { T3CODE_PORT: "5773", J5CODE_HOME: "/home/dev/.j5code", PATH: "/usr/bin" };
 
-  it("gives the base the clock the head was built with, on every start", () => {
+  it("gives the base the clock the head was built with and the capture's server name, on every start", () => {
     const manifest = { baseClock: 1_760_000_000_000 };
     const first = baseEnvironment(inherited, "/w", manifest);
+    assert.equal(
+      baseEnvironment(
+        { ...inherited, J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        "/w",
+        manifest,
+      ).J5_LIVE_TEST_SERVER_NAME,
+      "Acme build",
+    );
     // A retry in a later invocation has no J5_LIVE_TEST_NOW of its own; the manifest supplies it.
     const retry = baseEnvironment({ PATH: "/usr/bin" }, "/w", manifest);
     assert.equal(first.J5_LIVE_TEST_NOW, "1760000000000");
