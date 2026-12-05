@@ -256,12 +256,10 @@ export type SignInOutcome =
   | { readonly kind: "joined" }
   /**
    * A sign-in through an invitation that didn't pair (J5 Connect AC21, AC22): already used by
-   * another account, ended, refused because the account is already another person's here, or
-   * an invitation for many waiting for the person to choose a name, with the ticket to do it.
+   * another account, ended, or waiting for the person to choose a name, with the ticket to do it.
    */
   | { readonly kind: "invitation-used"; readonly email: string | null }
   | { readonly kind: "invitation-ended" }
-  | { readonly kind: "invitation-taken"; readonly personName: string | null }
   | {
       readonly kind: "invitation-name";
       readonly ticket: string;
@@ -294,7 +292,6 @@ const UNCHANGED_BY: ReadonlySet<SignInOutcome["kind"]> = new Set([
   "add-failed",
   "invitation-used",
   "invitation-ended",
-  "invitation-taken",
   "invitation-name",
 ]);
 
@@ -1311,32 +1308,18 @@ const make = Effect.gen(function* () {
     const invitation = yield* readInvitation(input.linkId);
     if (invitation === null) return { kind: "invitation-ended" as const };
     const standing = yield* invitationStanding(invitation);
+    // Someone already here signs in as themselves, whatever the invitation: the device is paired
+    // as them (AC21, AC57). Only an invitation for many still in force adds anything, and they keep
+    // anything higher (People and access AC33); one for one person stays for the person it names.
     if (input.standing.kind === "bound") {
       const personId = ParticipantId.make(account.person_id!);
-      if (invitation.use === "one") {
-        // The account it let in signs in with it again as with no invitation (AC24).
-        const [joined] = yield* sql`
-          SELECT 1 AS found FROM j5_a2a_link_join
-          WHERE link_id = ${invitation.link_id} AND person_id = ${personId}
-        `;
-        if (joined !== undefined) return yield* input.pair;
+      if (invitation.use === "many" && standing === "open") {
+        const scope = toScope(invitation.scope_kind, invitation.scope_id)!;
+        if (!(yield* reachesScope(people, personId, scope))) {
+          yield* access.setLevel({ personId, scope, level: "viewer" });
+        }
+        yield* recordLinkJoin(sql, invitation.link_id, personId);
       }
-      if (standing === "used") return { kind: "invitation-used" as const, email: account.email };
-      if (standing === "ended") return { kind: "invitation-ended" as const };
-      if (invitation.use === "one") {
-        // Someone already here can't take an invitation for someone else; it stays usable.
-        const [person] = yield* sql<{ readonly display_name: string | null }>`
-          SELECT display_name FROM j5_a2a_human_person WHERE person_id = ${personId}
-        `;
-        return { kind: "invitation-taken" as const, personName: person?.display_name ?? null };
-      }
-      // Someone already here joins as themselves, keeping anything higher (People and access
-      // AC33).
-      const scope = toScope(invitation.scope_kind, invitation.scope_id)!;
-      if (!(yield* reachesScope(people, personId, scope))) {
-        yield* access.setLevel({ personId, scope, level: "viewer" });
-      }
-      yield* recordLinkJoin(sql, invitation.link_id, personId);
       return yield* input.pair;
     }
     if (standing === "used") return { kind: "invitation-used" as const, email: account.email };

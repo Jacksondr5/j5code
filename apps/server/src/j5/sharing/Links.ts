@@ -65,7 +65,10 @@ export class LinkRefusedError extends Schema.TaggedError<LinkRefusedError>()(
 /** An invitation for one person someone already used, told to whoever holds it (J5 Connect AC23). */
 export class InvitationUsedError extends Schema.TaggedError<InvitationUsedError>()(
   "InvitationUsedError",
-  {},
+  {
+    /** The person the browser asking is, when it is paired here (AC58); told only to them. */
+    paired: Schema.optionalKey(Schema.Struct({ name: Schema.NullOr(Schema.String) })),
+  },
 ) {
   override get message(): string {
     return "This invitation was already used.";
@@ -75,7 +78,10 @@ export class InvitationUsedError extends Schema.TaggedError<InvitationUsedError>
 /** An invitation that expired, was revoked, or ended when the server left its J5 Connect. */
 export class InvitationEndedError extends Schema.TaggedError<InvitationEndedError>()(
   "InvitationEndedError",
-  {},
+  {
+    /** The person the browser asking is, when it is paired here (AC58); told only to them. */
+    paired: Schema.optionalKey(Schema.Struct({ name: Schema.NullOr(Schema.String) })),
+  },
 ) {
   override get message(): string {
     return "This invitation has ended.";
@@ -589,13 +595,17 @@ const make = Effect.gen(function* () {
    * Why a token that no longer works doesn't: an invitation tells used apart from ended (J5
    * Connect AC23); any other link is answered alike, whatever it was.
    */
-  const deadInvitation = Effect.fn("j5.sharing.links.deadInvitation")(function* (token: string) {
+  const deadInvitation = Effect.fn("j5.sharing.links.deadInvitation")(function* (
+    token: string,
+    paired: { readonly displayName: string | null } | null,
+  ) {
     const [row] = yield* sql<{ readonly used: number }>`
       SELECT use = 'one' AND used_at IS NOT NULL AS used FROM j5_a2a_link
       WHERE token = ${token} AND sign_in = 1
     `.pipe(Effect.mapError(storage("read a link")));
     if (row === undefined) return yield* new LinkRefusedError({});
-    return yield* row.used === 1 ? new InvitationUsedError({}) : new InvitationEndedError({});
+    const told = paired === null ? {} : { paired: { name: paired.displayName } };
+    return yield* row.used === 1 ? new InvitationUsedError(told) : new InvitationEndedError(told);
   });
 
   return Links.of({
@@ -703,12 +713,25 @@ const make = Effect.gen(function* () {
     }),
 
     describe: Effect.fn("j5.sharing.links.describe")(function* (token, session) {
+      const paired = yield* pairedAs(session).pipe(Effect.mapError(storage("read a link")));
       const found = yield* usable(token);
-      if (found === null) return yield* deadInvitation(token);
+      if (found === null) return yield* deadInvitation(token, paired);
       const { row } = found;
       const connect = row.sign_in === 1 ? yield* joinedConnect : null;
-      if (row.sign_in === 1 && connect === null) return yield* new InvitationEndedError({});
-      const paired = yield* pairedAs(session);
+      if (row.sign_in === 1 && connect === null) {
+        return yield* new InvitationEndedError(
+          paired === null ? {} : { paired: { name: paired.displayName } },
+        );
+      }
+      // Whether the person this browser is already reaches what an invite opens (AC58).
+      const reaches =
+        paired === null || row.kind !== "invite"
+          ? false
+          : yield* reachesScope(
+              people,
+              paired.personId,
+              toScope(row.scope_kind, row.scope_id)!,
+            ).pipe(Effect.mapError(storage("read what a person reaches")));
       return {
         description: {
           kind: row.kind,
@@ -723,6 +746,7 @@ const make = Effect.gen(function* () {
                   state: "paired" as const,
                   name: paired.displayName,
                   samePerson: row.kind === "device" && paired.personId === row.person_id,
+                  reaches,
                 },
           expiresAt: DateTime.makeUnsafe(row.expires_at),
           signIn: connect === null ? null : { host: new URL(connect.issuer).host },

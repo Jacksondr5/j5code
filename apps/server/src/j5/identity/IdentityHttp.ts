@@ -153,8 +153,6 @@ const toOutcome = (outcome: Effect.Success<ReturnType<Identity["Service"]["compl
       return toInvitation("used", { [J5_INVITATION_ACCOUNT_FRAGMENT]: outcome.email });
     case "invitation-ended":
       return toInvitation("ended");
-    case "invitation-taken":
-      return toInvitation("taken", { [J5_INVITATION_PERSON_FRAGMENT]: outcome.personName });
     case "invitation-name":
       return toInvitation("name", {
         [J5_INVITATION_TICKET_FRAGMENT]: outcome.ticket,

@@ -24,7 +24,7 @@ import {
 } from "../../environments/primary";
 import { m } from "../../i18n/messages";
 import { describeLink } from "./describeLink";
-import { InvitationEnded, InvitationOnPairedBrowser, InvitationSurface } from "./InvitationPages";
+import { AlreadyOnServer, InvitationEnded, InvitationSurface } from "./InvitationPages";
 import { SuspendedOrPairing } from "./SuspendedNotice";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { SignInPairing } from "./SignInPairing";
@@ -123,11 +123,8 @@ function LinkSurface({
   if (state.kind === "invitation-used" || state.kind === "invitation-ended") {
     return <InvitationEnded kind={state.kind} email={null} />;
   }
-  const { signIn, device, use } = state.description;
-  // A browser paired here as someone would spend an invitation for one person, then be refused.
-  if (signIn !== null && use === "one" && device.state === "paired") {
-    return <InvitationOnPairedBrowser server={state.description.serverName} name={device.name} />;
-  }
+  if (state.kind === "already-here") return <AlreadyOnServer name={state.name} />;
+  const { signIn } = state.description;
   if (signIn !== null) {
     return (
       <InvitationSurface

@@ -126,11 +126,11 @@ export const J5_IDENTITY_INVITATION_NAME_PATH = "/api/j5/identity/invitation/nam
 
 /**
  * A sign-in through an invitation that didn't pair, on `/pair` as `j5-invitation=<outcome>`: it
- * was already used, it ended, the account is already another person's here, the person chooses
- * a name, or the sign-in failed. The rest rides in the fragment: the account's email
- * (`account`), whose sign-in it is (`person`), or the naming ticket (`invitation`).
+ * was already used, it ended, the person chooses a name, or the sign-in failed. The rest rides in
+ * the fragment: the account's email (`account`), the name already taken (`person`), or the naming
+ * ticket (`invitation`).
  */
-export const InvitationOutcome = Schema.Literals(["used", "ended", "taken", "name", "failed"]);
+export const InvitationOutcome = Schema.Literals(["used", "ended", "name", "failed"]);
 export type InvitationOutcome = typeof InvitationOutcome.Type;
 export const J5_INVITATION_OUTCOME_PARAM = "j5-invitation";
 export const J5_INVITATION_ACCOUNT_FRAGMENT = "account";
