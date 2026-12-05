@@ -71,6 +71,8 @@ What happens to the account depends on what the sign-in carries.
 - When the invitation is for one person, the account that uses it becomes that named person.
 - When the invitation is for many people, each account that uses it becomes a new person.
 
+The new person gets the scope and level the Owner chose.
+
 Opening an invitation does not pair the device. Signing in pairs the device.
 
 Someone already on the server who opens an invitation never signs in for nothing.
@@ -207,7 +209,7 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 
 #### Leaving
 
-66. Joining another J5 Connect, or joining a new client at the same J5 Connect, is confirmed after the same warning as leaving (AC7), and has the same effects as leaving (AC67 to AC74).
+66. Joining another J5 Connect, or joining a new client at the same J5 Connect, is confirmed only after the same warning as leaving (AC7), and has the same effects as leaving (AC67 to AC74).
 67. Apart from the device the Owner left from (AC71), leaving ends every device that signed in through the old J5 Connect, and every device that was paired from a device that did.
 68. Leaving drops every waiting request and every unused invitation.
 69. Leaving revokes every guest link.
@@ -263,7 +265,7 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 
 #### A waiting request
 
-86. The device that signed in is told that it is waiting for an owner of the server, and the server is named.
+86. The device that signed in is told that it is waiting for an owner of the server, in a message that names the server.
 87. The waiting request reaches every Owner's Inbox and the People page ([Inbox](inbox.md) AC26).
 
 #### An Owner's decision
@@ -326,10 +328,12 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 
 #### An invitation on a paired device
 
-112. An invitation adds nothing to what a person reaches when the invitation is for one person, has ended, was used, or opens only what that person already reaches.
-113. When an invitation opened on a paired device adds nothing, the page says only that the person is already on the server, and as whom, with a way to open the server.
-114. When an invitation for many that is still in force adds to what the person reaches, the page names what the invitation adds, and one button adds it.
-115. An unused invitation for one person that is opened on a paired device stays usable.
+These criteria apply to an invitation opened on a device that is already paired with the server, as a person who isn't suspended (AC58).
+
+112. On such a device, an invitation adds nothing to what the person reaches when the invitation is for one person, has ended, was used, or opens only what that person already reaches.
+113. On such a device, when the invitation adds nothing, the page says only that the person is already on the server, and as whom, with a way to open the server.
+114. On such a device, when an invitation for many that is still in force adds to what the person reaches, the page names what the invitation adds, and one button adds it.
+115. On such a device, an unused invitation for one person stays usable, whatever the page shows.
 
 #### An invitation used while waiting or declined
 
@@ -345,7 +349,7 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 26. While a server runs, the server checks every account with its J5 Connect when the server starts, and every hour after.
 27. A check that the J5 Connect answered suspends the person of every account that has by then gone 24 hours unconfirmed.
 28. A restart counts as a check.
-29. A refused refresh on its own suspends no one, because an account refused in one check keeps its person's access until the account has gone 24 hours unconfirmed (AC27).
+29. A refused refresh on its own suspends no one, because an account refused in one check keeps its person's access until the account has gone 24 hours unconfirmed (AC27, AC119, AC121).
 30. The People page shows each person's account, and when that account was last confirmed.
 31. A suspended person has no access, with the one exception of AC56.
 
@@ -369,7 +373,7 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 127. Apart from the devices of AC56, every request from any device of a suspended person is refused, including a device paired without a sign-in, such as a device paired from a link before links for people retired ([People and access](people-and-access.md) AC52).
 128. Every request from an MCP client that a suspended person approved is refused.
 129. The refusals of AC127 and AC128 include open connections.
-130. Each device of a suspended person is told the person is suspended.
+130. Each device that AC127 refuses is told the person is suspended.
 131. A suspended person's sessions, devices and MCP approvals stay.
 
 #### Suspension
@@ -458,7 +462,7 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 
 #### Notifications and push addresses
 
-154. What needs a person includes the Inbox asks addressed to that person.
+154. When a server notifies a person about what needs that person, what needs that person includes the Inbox asks addressed to that person.
 155. A phone gives its sealed push address to each server.
 156. Whoever holds a phone's push address can push only to that phone.
 157. Signing out of a server, or revoking the device there, drops the push address.
@@ -729,7 +733,7 @@ S40 and S41 are about reaching a server, not getting into a server. So no chart 
   - The page has one button to sign in at that J5 Connect.
   - An invitation that was used or has ended says so instead (S22, S23).
 - **Outcome:** opening the invitation pairs nothing. Signing in pairs this browser. S19 to S22 and S26 say as whom.
-- **Criteria:** AC23, AC57, AC108, AC111.
+- **Criteria:** AC23, AC57, AC108, AC109, AC110, AC111.
 
 ### The mobile app
 
@@ -902,7 +906,7 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Outcome:** the contractor's waiting request leaves every Owner's Inbox and the People page. The decline no longer applies.
   - (a) As in S19, the contractor becomes the person the invitation names, a Viewer on L2 Support Rotation. The device is paired as that person.
   - (b) As in S20, the contractor becomes a new person named from the account, a Viewer on that thread. The device is paired as the new person.
-- **Criteria:** AC59, AC99, AC100, AC116, AC117; [Inbox](inbox.md) AC26.
+- **Criteria:** AC22, AC59, AC99, AC100, AC104, AC116, AC117; [Inbox](inbox.md) AC26.
 
 ### Suspension and removal
 
@@ -917,10 +921,10 @@ These scenarios hold on every client. "The device" is the device that signed in.
   - Each refused device shows a page that says the server couldn't confirm the account, and since when. The page offers Sign in again (S28).
   - Every Owner's Inbox has one item that lists the backup Owner, with Remove.
 - **Outcome:**
-  - (a) While the backup Owner is suspended, three things are refused: the backup Owner's laptop, the phone paired from that laptop, and the MCP client the backup Owner approved. The backup Owner's sessions and approvals stay. Devices the first owner paired on the server's own machine are never suspended.
+  - (a) While the backup Owner is suspended, three things are refused: the backup Owner's laptop, the phone the backup Owner paired from that laptop, and the MCP client the backup Owner approved. The backup Owner's sessions and approvals stay. Devices the first owner paired on the server's own machine are never suspended.
   - (b) Removing the backup Owner ends every one of the backup Owner's devices. The Inbox item goes.
   - (c) The next check confirms the account and lifts the suspension. The backup Owner's devices and MCP client work again, with nothing to set up again. The Inbox item goes.
-- **Criteria:** AC26, AC27, AC31, AC51, AC52, AC56, AC127, AC128, AC130, AC131, AC132, AC133, AC134, AC136.
+- **Criteria:** AC26, AC27, AC31, AC51, AC52, AC56, AC127, AC128, AC130, AC131, AC132, AC133, AC134, AC136; [People and access](people-and-access.md) AC49.
 
 #### S28. A suspended person signs in
 
@@ -938,11 +942,11 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Start:** either:
   - (a) an Owner removed a contractor altogether; or
   - (b) an Owner removed a teammate's sign-in, and kept the teammate.
-- **Steps:** the removed account signs in on a device.
-- **Outcome:** the account is no one's, so the account waits (S15). Nothing says the account was removed.
+- **Steps:** the contractor or the teammate signs in on a device, with the same account as before.
+- **Outcome:** the account is no one's, so the account waits (S15). The waiting page gives no sign of the earlier removal.
   - (a) If an Owner lets the account in, the contractor becomes a new person.
   - (b) The teammate's devices that are paired with no sign-in keep working. From one of those devices, the teammate can add the sign-in back (S30).
-- **Criteria:** AC15, AC97, AC98; [People and access](people-and-access.md) AC49.
+- **Criteria:** AC15, AC86, AC97, AC98; [People and access](people-and-access.md) AC49.
 
 ### Someone already on the server
 
@@ -1010,7 +1014,7 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Sees:** before the user confirms, a warning. The warning names the two teammates and the user as the people signed out. The warning says the waiting request is dropped and the invitation ends.
 - **Outcome:**
   - The laptop stays connected as the user, an Owner, with no sign-in.
-  - Every other device that signed in is signed out. So is every device that was paired from a device that signed in. That includes the user's phone and the teammates' devices.
+  - Apart from the laptop the user left from, every device that signed in through the old J5 Connect is signed out. So is every device that was paired from a device that signed in. That includes the user's phone and the teammates' devices.
   - Each device that is signed out is told the server left its J5 Connect.
   - The waiting request is dropped.
   - The invitation ends.
@@ -1085,4 +1089,4 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - 2026-11-30 — invitations used by signing in and joining by self-registration are decided, with the rest of the Eng Lead's calls listed on 2026-11-28; AC31 names a device paired from a link before links retired, which a suspension refuses ([People and access](people-and-access.md) AC52) (Jackson, 2026-11-29/30).
 - 2026-11-30 — criteria numbers fixed: four criteria added on 2026-11-29 had been renumbered by the formatter into their lists, duplicating AC15 and AC32–AC34. They now carry the numbers the rest of the definitions cite: AC50 (adding a sign-in to yourself), AC51 and AC52 (the suspension Inbox item, and lifting), and AC56 (the server's own machine). No criterion's text changed.
 - 2026-12-04 — the ways in, as numbered scenarios S1 to S41 with decision charts, in place of the worked examples, and cover what those did (Jackson, 2026-12-04; [record](../../worklog/2026-12-04-j5-connect-ways-in.md)). Signing in pairs the device you sign in on, the same way on every client. An invitation decides what the account becomes and pairs nothing by itself, and someone who is already a person and opens one is never sent through a sign-in that leads nowhere new. The Definition's ways in reworded; AC21 to AC23 rewritten; AC52 says a sign-in confirms the account too; AC57 to AC59 added; [People and access](people-and-access.md) AC32 names the one invitation used without signing in.
-- 2026-12-05 — rewritten for clarity, with one requirement per sentence, a named subject in each, and cases in lists (Jackson's review, 2026-12-05; [record](../../worklog/2026-12-04-j5-connect-ways-in.md)). No behavior changed. Each compound criterion was split. Its first part keeps the old number, and each other part takes a new one: AC1 → AC60, AC61; AC2 → AC62, AC63; AC3 → AC64; AC6 → AC65; AC7 → AC66 to AC74; AC8 → AC75, AC76; AC10 → AC77, AC78; AC11 → AC79 to AC81; AC50 → AC82 to AC85; AC15 → AC86, AC87; AC16 → AC88 to AC91; AC19 → AC92 to AC95; AC20 → AC96 to AC98; AC21 → AC99 to AC103; AC22 → AC104 to AC107; AC23 → AC108 to AC110; AC57 → AC111; AC58 → AC112 to AC115; AC59 → AC116, AC117; AC26 → AC118; AC27 → AC119 to AC121; AC28 → AC122 to AC124; AC30 → AC125, AC126; AC31 → AC127 to AC131; AC51 → AC132 to AC135; AC52 → AC136 to AC138; AC32 → AC139, AC140; AC33 → AC141 to AC143; AC34 → AC144, AC145; AC35 → AC146 to AC148; AC36 → AC149; AC38 → AC150; AC39 → AC151; AC40 → AC152, AC153; AC42 → AC154; AC43 → AC155 to AC158; AC44 → AC159, AC160; AC46 → AC161, AC162; AC47 → AC163 to AC165; AC48 → AC166; AC49 → AC167, AC168; AC55 → AC169.
+- 2026-12-05 — rewritten for clarity, with one requirement per sentence, a named subject in each, and cases in lists (Jackson's review, 2026-12-05; [record](../../worklog/2026-12-04-j5-connect-ways-in.md)). No behavior changed. Each compound criterion was split. Its first part keeps the old number, and each other part takes a new one: AC1 → AC60, AC61; AC2 → AC62, AC63; AC3 → AC64; AC6 → AC65; AC7 → AC66 to AC74; AC8 → AC75, AC76; AC10 → AC77, AC78; AC11 → AC79 to AC81; AC50 → AC82 to AC85; AC15 → AC86, AC87; AC16 → AC88 to AC91; AC19 → AC92 to AC95; AC20 → AC96 to AC98; AC21 → AC99 to AC103; AC22 → AC104 to AC107; AC23 → AC108 to AC110; AC57 → AC111; AC58 → AC112 to AC115; AC59 → AC116, AC117; AC26 → AC118, its People-page clause already being AC30; AC27 → AC119 to AC121; AC28 → AC122 to AC124; AC30 → AC125, AC126; AC31 → AC127 to AC131; AC51 → AC132 to AC135; AC52 → AC136 to AC138; AC32 → AC139, AC140; AC33 → AC141 to AC143; AC34 → AC144, AC145; AC35 → AC146 to AC148; AC36 → AC149; AC38 → AC150; AC39 → AC151; AC40 → AC152, AC153; AC42 → AC154; AC43 → AC155 to AC158; AC44 → AC159, AC160; AC46 → AC161, AC162; AC47 → AC163 to AC165; AC48 → AC166; AC49 → AC167, AC168; AC55 → AC169.
