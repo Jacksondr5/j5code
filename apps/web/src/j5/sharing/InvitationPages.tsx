@@ -275,6 +275,7 @@ export function AlreadyOnServer({
   const gt = useGT();
   const description = useDescription();
   if (known === null && description === undefined) return <PairingPendingSurface />;
+  if (known === null && description === null) return <CouldNotReach />;
   const server = known ?? description?.serverLabel ?? "";
   return (
     <Page

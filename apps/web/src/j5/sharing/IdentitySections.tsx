@@ -1042,7 +1042,9 @@ function JoinedRow({
   const signingIn = (people ?? []).filter((person) => person.signIn !== null);
   // Leaving ends every invitation still open (AC7).
   const nowMs = minuteMs(useNowMinute());
-  const invitations = (useEnvironmentQuery(linksQuery(environmentId)).data?.links ?? []).filter(
+  // `null` until read, so Leave never warns of no invitations it hasn't counted.
+  const links = useEnvironmentQuery(linksQuery(environmentId)).data;
+  const invitations = (links?.links ?? []).filter(
     (link) => link.signIn && linkInForce(link, nowMs),
   ).length;
 
@@ -1143,7 +1145,7 @@ function JoinedRow({
       <Button
         size="xs"
         variant="destructive-outline"
-        disabled={!canLeave || people === null}
+        disabled={!canLeave || people === null || links === null}
         onClick={() => void leaveConnect()}
       >
         <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
