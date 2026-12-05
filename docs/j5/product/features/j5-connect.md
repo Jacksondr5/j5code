@@ -52,7 +52,7 @@ Authority never replicates ([cross-device](../cross-device.md)). A J5 Connect ho
 
 **An account is who a J5 Connect says someone is.** An account is known by that J5 Connect and by the id that J5 Connect gives the person. An account is never known by a name or an email ([People and access](people-and-access.md)). Signing in never makes a person by itself.
 
-**A J5 Connect names the people who sign in.** A J5 Connect acts as the identity provider for names. A person with an account shows the name that the person's J5 Connect gives for the account. Nobody renames that person in J5. [People and access](people-and-access.md) holds the rules for names.
+**A J5 Connect names the people who sign in.** A J5 Connect acts as the identity provider for names. A person with an account shows the name that the person's J5 Connect gives for the account. Nobody renames that person in J5. A name change at the identity provider reaches the server the next time the person signs in, on any device. [People and access](people-and-access.md) holds the rules for names.
 
 **Signing in pairs the device you sign in on.** On a joined server, every device a person uses gets in the same way: the person signs in on that device.
 
@@ -64,7 +64,7 @@ An Owner's own pairing stays beside sign-in. An Owner's own pairing is the way b
 
 - the server's own machine;
 - a Connections link;
-- `j5 pair --person`.
+- `j5 pair`.
 
 What happens to the account depends on what the sign-in carries.
 
@@ -76,7 +76,7 @@ What happens to the account depends on what the sign-in carries.
 
 The new person gets the scope and level the Owner chose. The account names the new person.
 
-An invitation for one person can carry a label. The label reminds the Owner who the invitation is for ([People and access](people-and-access.md)).
+An invitation for one person can carry a label. The label reminds the Owner who the invitation is for. Only Owners see the label. The invited person never sees the label ([People and access](people-and-access.md)).
 
 Opening an invitation does not pair the device. Signing in pairs the device.
 
@@ -571,7 +571,7 @@ flowchart TD
   Dwhere -->|"Reached over SSH"| S2["S2: paired as the first owner"]
   Dwhere -->|"Reached at an address"| Dhave{"What do you have?"}
   Dhave -->|"A Connections link"| S3["S3: paired as the Owner who made it"]
-  Dhave -->|"A link from j5 pair --person"| S34["S34: paired as the Owner it names"]
+  Dhave -->|"A link from j5 pair"| S34["S34: paired as the Owner it names"]
   Dhave -->|"An invitation link"| S5["S5: it opens in the browser"]
   Dhave -->|"Only the server's address"| Djoined{"Is the server joined to a J5 Connect?"}
   Djoined -->|No| S33["S33: no way in"]
@@ -589,7 +589,7 @@ flowchart TD
   B(["A browser"]) --> Bopen{"What does it open?"}
   Bopen -->|"The link the server prints when it starts"| S6["S6: paired as the first owner"]
   Bopen -->|"A Connections link"| S7["S7: paired as the Owner who made it"]
-  Bopen -->|"A link from j5 pair --person"| S34b["S34: paired as the Owner it names"]
+  Bopen -->|"A link from j5 pair"| S34b["S34: paired as the Owner it names"]
   Bopen -->|"A guest link"| S39["S39: follows one thread, nothing paired"]
   Bopen -->|"An invitation link"| S10["S10: the invitation page"]
   Bopen -->|"The server's address"| Bjoined{"Is the server joined to a J5 Connect?"}
@@ -605,7 +605,7 @@ flowchart TD
 flowchart TD
   M(["The mobile app"]) --> Mhave{"What do you have?"}
   Mhave -->|"A Connections or Welcome page code, scanned"| S11["S11: paired as the Owner who made it"]
-  Mhave -->|"A link from j5 pair --person, scanned"| S34m["S34: paired as the Owner it names"]
+  Mhave -->|"A link from j5 pair, scanned"| S34m["S34: paired as the Owner it names"]
   Mhave -->|"An invitation link"| S13["S13: it opens in the phone's browser"]
   Mhave -->|"The server's address"| Mjoined{"Is the server joined to a J5 Connect?"}
   Mjoined -->|No| S33m["S33: no way in"]
@@ -862,13 +862,13 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Steps:** Sam opens the invitation and signs in.
 - **Outcome:**
   - Sam's account becomes a new person, a Collaborator on Website Redesign.
-  - The new person shows the name the account gives, "Sam Okafor". The label names no one.
+  - The new person shows the name the account gives, "Sam Okafor". The label names no one. Sam never sees the label.
   - The browser is paired as Sam.
   - No one waits, and no Owner is asked.
   - No one chooses a name.
   - The invitation is used, and leaves the Owners' list.
   - Sam's phone needs no second invitation. Sam signs in on the phone too (S12, S14).
-- **Criteria:** AC21, AC24, AC57, AC99, AC100, AC111; [People and access](people-and-access.md) AC31, AC32, AC41, AC53, AC54.
+- **Criteria:** AC21, AC24, AC57, AC99, AC100, AC111; [People and access](people-and-access.md) AC31, AC32, AC41, AC53, AC54, AC68.
 
 #### S20. An invitation for many
 
@@ -877,11 +877,11 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Outcome:**
   - The colleague becomes a new person, a Viewer on that thread.
   - The new person shows the name the account gives. No one chooses a name.
-  - When another person with an account already has that name, the sign-in is not refused. Both people keep the name. Wherever the name could be ambiguous, each person is shown with the account's email or username beside the name.
+  - When another person with an account already has that name, the sign-in is not refused. Both people keep the name. Each person shows their own avatar beside the name, and each person's card shows that account's email. Agents are told each name with that person's id.
   - When the account gives no name, the new person's name is the local part of the account's verified email.
   - The device is paired as the new person.
   - The invitation stays usable for the next person until the invitation expires or is revoked.
-- **Criteria:** AC22, AC57, AC104, AC111; [People and access](people-and-access.md) AC40, AC41, AC54, AC55, AC61, AC62.
+- **Criteria:** AC22, AC57, AC104, AC111; [People and access](people-and-access.md) AC40, AC41, AC54, AC55, AC61, AC62, AC73, AC74, AC76, AC78.
 
 #### S21. An invitation opened on a new device by someone already on the server
 
@@ -984,8 +984,8 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Steps:** the contractor or the teammate signs in on a device, with the same account as before.
 - **Outcome:** the account is no one's, so the account waits (S15). The waiting page gives no sign of the earlier removal.
   - (a) If an Owner lets the account in, the contractor becomes a new person.
-  - (b) The teammate's devices that are paired with no sign-in keep working. From one of those devices, the teammate can add the sign-in back (S30).
-- **Criteria:** AC15, AC86, AC97, AC98; [People and access](people-and-access.md) AC49.
+  - (b) The teammate keeps the last name the J5 Connect gave, as a local name. The teammate's devices that are paired with no sign-in keep working. From one of those devices, the teammate can add the sign-in back (S30).
+- **Criteria:** AC15, AC86, AC97, AC98; [People and access](people-and-access.md) AC49, AC70.
 
 ### Someone already on the server
 
@@ -1028,15 +1028,15 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Outcome:** nothing is paired. The server refuses any request to make an invitation or a guest link.
 - **Criteria:** AC8, AC32, AC47, AC75, AC76, AC139, AC164; [People and access](people-and-access.md) AC34.
 
-#### S34. An Owner pairs a new device from the server's own machine with `j5 pair --person`
+#### S34. An Owner pairs a new device from the server's own machine with `j5 pair`
 
-- **Start:** the user's only signed-in laptop is wiped while the company's J5 Connect is down. The user is the only Owner with the user's name.
-- **Steps:** on the server's own machine, the user runs `j5 pair --person` with the user's own name. The user opens the link on the new laptop, in any client.
+- **Start:** the user's only signed-in laptop is wiped while the company's J5 Connect is down. The user has an account.
+- **Steps:** on the server's own machine, the user runs `j5 pair --email` with the email of the user's account. The user opens the link on the new laptop, in any client.
 - **Outcome:**
   - The new laptop is paired as the user, an Owner at server scope, with no sign-in.
   - Leaving a J5 Connect doesn't end this pairing.
-  - When the command is run with a Collaborator's name, the command refuses and lists the Owners.
-- **Criteria:** [People and access](people-and-access.md) AC4.
+  - When the command is run with a Collaborator's email, the command refuses and lists the Owners.
+- **Criteria:** [People and access](people-and-access.md) AC4, AC65.
 
 #### S35. The desktop app, under a policy that doesn't allow the server's J5 Connect
 
@@ -1064,11 +1064,12 @@ These scenarios hold on every client. "The device" is the device that signed in.
   - Every guest link is revoked.
   - Every account is cleared, which lifts any suspension.
   - Everyone keeps their level. The People page shows everyone with no sign-in.
-  - Devices paired with no sign-in stay. Those are devices paired from the startup link, the desktop app on the server's machine, a Connections link made from a device with no sign-in, or `j5 pair --person`.
+  - Each person whose account was cleared keeps the last name the J5 Connect gave, as a local name.
+  - Devices paired with no sign-in stay. Those are devices paired from the startup link, the desktop app on the server's machine, a Connections link made from a device with no sign-in, or `j5 pair`.
   - A Connections link made from a signed-in device inherits that sign-in. So a device paired from such a link is signed out.
   - Until the server joins again, no one new gets in (S33).
   - After the server joins again, a teammate whose devices all ended has no sign-in, and no paired device to add a sign-in from. That teammate's sign-in waits (S18). An Owner can only let that teammate in as a new person.
-- **Criteria:** AC7, AC8, AC13, AC67, AC68, AC69, AC70, AC71, AC72, AC73, AC74.
+- **Criteria:** AC7, AC8, AC13, AC67, AC68, AC69, AC70, AC71, AC72, AC73, AC74; [People and access](people-and-access.md) AC70.
 
 #### S37. The server starts under a policy that doesn't allow its J5 Connect
 
@@ -1105,11 +1106,11 @@ These scenarios hold on every client. "The device" is the device that signed in.
 
 #### S42. On a joined server, a new person gets an invitation and never a pairing link
 
-- **Start:** the server is joined to a J5 Connect. The user's browser is paired as the user, an Owner, and holds upstream's Manage access. A new teammate is not on the server. The teammate's name is not the name of any Owner.
+- **Start:** the server is joined to a J5 Connect. The user's browser is paired as the user, an Owner, and holds upstream's Manage access. A new teammate is not on the server.
 - **Steps:**
   - The user shares Website Redesign with the teammate from the People page.
   - The user makes a pairing link in Settings › Connections, and opens the link in a browser that isn't paired.
-  - On the server's own machine, the user runs `j5 pair --person` with the teammate's name.
+  - On the server's own machine, the user runs `j5 pair --email` with the teammate's email.
 - **Sees:**
   - The Share dialog makes an invitation. The Share dialog offers no pairing link.
   - Settings › Connections offers no other person to make the link for.
@@ -1152,3 +1153,4 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - 2026-12-04 — the ways in, as numbered scenarios S1 to S41 with decision charts, in place of the worked examples, and cover what those did (Jackson, 2026-12-04; [record](../../worklog/2026-12-04-j5-connect-ways-in.md)). Signing in pairs the device you sign in on, the same way on every client. An invitation decides what the account becomes and pairs nothing by itself, and someone who is already a person and opens one is never sent through a sign-in that leads nowhere new. The Definition's ways in reworded; AC21 to AC23 rewritten; AC52 says a sign-in confirms the account too; AC57 to AC59 added; [People and access](people-and-access.md) AC32 names the one invitation used without signing in.
 - 2026-12-05 — rewritten for clarity, with one requirement per sentence, a named subject in each, and cases in lists (Jackson's review, 2026-12-05; [record](../../worklog/2026-12-04-j5-connect-ways-in.md)). No behavior changed. Each compound criterion was split. Its first part keeps the old number, and each other part takes a new one: AC1 → AC60, AC61; AC2 → AC62, AC63; AC3 → AC64; AC6 → AC65; AC7 → AC66 to AC74; AC8 → AC75, AC76; AC10 → AC77, AC78; AC11 → AC79 to AC81; AC50 → AC82 to AC85; AC15 → AC86, AC87; AC16 → AC88 to AC91; AC19 → AC92 to AC95; AC20 → AC96 to AC98; AC21 → AC99 to AC103; AC22 → AC104 to AC107; AC23 → AC108 to AC110; AC57 → AC111; AC58 → AC112 to AC115; AC59 → AC116, AC117; AC26 → AC118, its People-page clause already being AC30; AC27 → AC119 to AC121; AC28 → AC122 to AC124; AC30 → AC125, AC126; AC31 → AC127 to AC131; AC51 → AC132 to AC135; AC52 → AC136 to AC138; AC32 → AC139, AC140; AC33 → AC141 to AC143; AC34 → AC144, AC145; AC35 → AC146 to AC148; AC36 → AC149; AC38 → AC150; AC39 → AC151; AC40 → AC152, AC153; AC42 → AC154; AC43 → AC155 to AC158; AC44 → AC159, AC160; AC46 → AC161, AC162; AC47 → AC163 to AC165; AC48 → AC166; AC49 → AC167, AC168; AC55 → AC169.
 - 2026-12-05 — Jackson's review of the criteria ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). A J5 Connect names the people who sign in, so an Owner no longer names anyone: AC22, AC89, AC99 and AC100 rewritten, and AC105, the step for choosing a name, retired ([People and access](people-and-access.md) owns the rules for names). Joining ends links for people, stated once in its own paragraph, with AC170 and S42 added. The waiting-room bullets split. The count of people with an account (AC54) tells J5 when adding a sign-in to yourself can go, and goes with it, for now. Push moved to its own definition: AC41 to AC45 retired as [Push](push.md) AC1 to AC5, and AC154 to AC160 as Push AC6 to AC12. From an automated review: AC111 covers only an invitation still in force; the desktop and mobile charts check for a registered address, so S9 covers every client; S36 keeps only Connections-link devices made with no sign-in; S41 turns the laptop's own gateway on.
+- 2026-12-05 — Jackson's decisions on the names questions ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)), with [People and access](people-and-access.md) owning the rules. A name change reaches the server at the person's next sign-in. Only Owners see an invitation's label. `j5 pair` chooses an Owner with an account by email (S34, S42, and the charts' labels). A person whose account is cleared keeps the last name as a local name (S29, S36). S20 shows two people with one name apart by avatar, email on the card, and person id for agents.

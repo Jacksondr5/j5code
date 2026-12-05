@@ -27,3 +27,18 @@ The decisions:
 - **The waiting-room sentence** still read compressed, and was split.
 - **Retiring "add a sign-in to yourself".** Jackson asked how J5 will know when servers have moved their people. Usage data already counts, once a day, how many of a server's people have an account. Usage data is on by default, so that count arrives unless a server turns usage data off. The count goes when the feature does.
 - **Push.** Jackson pointed out that push was decided alongside J5 Connect but isn't part of it. It moved to a definition of its own, and J5 Connect keeps one line saying push doesn't need it.
+
+## The names questions, decided
+
+The names change raised eight questions. Jackson decided all of them the same day.
+
+- **`j5 pair`** chooses a person with an account by `--email`, and only by email. `--person <name>` stays for people with no account. When a `--person` name matches more than one person, the command refuses and lists them.
+- **Losing an account.** Someone whose sign-in is removed, or whose server leaves its J5 Connect, keeps the last name the J5 Connect gave, as a local name. Duplicates stay allowed.
+- **No clean-up.** The server shows an account's name exactly as the J5 Connect sends it, with no normalizing, trimming or length cap. It can be optimized later if needed.
+- **Names aren't unique, and that is the root fix.** It replaced the earlier idea of showing an email or username beside an ambiguous name.
+  - Every person is keyed by the id the server makes, and an account links to it by issuer and subject. A name is never a key.
+  - People see a full name and an avatar. When the J5 Connect supplies no picture, the avatar is generated from the initials on a colour derived from the person id. The person card shows the account's email. Text-only places, such as push notifications, show the name alone.
+  - Agents get a name with the person id whenever that name has ever been shared by two people on the server, never the email, and address people by person id.
+- **Name refresh.** A name change reaches the server the next time the person signs in, on any device. There is no polling or sync.
+- **No separate refusal of a rename.** J5 simply offers no rename for a person with an account.
+- **The label is private.** Only Owners see an invitation's label. The invited person never does.
