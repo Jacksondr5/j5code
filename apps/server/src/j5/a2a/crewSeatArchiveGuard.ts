@@ -111,6 +111,8 @@ export const makeCrewSeatArchiveGuard: Effect.Effect<
       const membership = yield* crews.findMembership(participantIdForThread(target.threadId));
       if (membership === null) return null;
       const instance = yield* crews.read(membership.crewInstanceId);
+      // No Crew here: a seat whose Captain is on another machine is its host person's to
+      // archive, and its Captain sees it archived (Crews AC35).
       return instance === null || instance.archivedAt !== null
         ? null
         : {

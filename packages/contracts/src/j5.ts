@@ -536,7 +536,13 @@ export const CrewStopResponse = Schema.Struct({
     Schema.Struct({
       seat: Schema.String,
       participantId: Schema.String,
-      result: Schema.Literals(["interrupt_requested", "already_idle", "archived"]),
+      result: Schema.Literals([
+        "interrupt_requested",
+        "already_idle",
+        "archived",
+        "stop_owed",
+        "not_followed",
+      ]),
     }),
   ),
 });
@@ -552,6 +558,8 @@ export const PreArchiveLiveCrew = Schema.Struct({
       participantId: Schema.String,
       runningTurn: Schema.Boolean,
       openAsks: Schema.Number,
+      /** Set for a seat on another machine, whose worktrees the estimate doesn't cover. */
+      elsewhere: Schema.optionalKey(Schema.Literal(true)),
     }),
   ),
 });
@@ -604,7 +612,7 @@ export const CrewArchiveResponse = Schema.Struct({
     Schema.Struct({
       seat: Schema.String,
       participantId: Schema.String,
-      result: Schema.Literals(["archived", "already_archived"]),
+      result: Schema.Literals(["archived", "already_archived", "archive_owed", "not_followed"]),
     }),
   ),
   /** Absent from a server that predates worktree cleanup, which removed none. */

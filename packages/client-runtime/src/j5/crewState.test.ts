@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { RunId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 
 import {
   classifyCrewSeat,
@@ -84,6 +85,13 @@ describe("crew state", () => {
     expect(classifyCrewSeat(hostSeatThread({ ...host, goneAt: "2026-06-20T00:01:00.000Z" }))).toBe(
       "unknown",
     );
+    // Its host's person archived it there: archived as a local seat reads, its thread still there.
+    const archived = hostSeatThread({
+      ...host,
+      shell: { ...host.shell, archivedAt: DateTime.makeUnsafe("2026-06-20T00:02:00.000Z") },
+    });
+    expect(classifyCrewSeat(archived)).toBe("archived");
+    expect(archived?.archivedAt).toBeTruthy();
     expect(
       classifyCrewSeat(hostSeatThread({ ...host, notStarted: true, shell: v2ThreadShell })),
     ).toBe("not-started");
