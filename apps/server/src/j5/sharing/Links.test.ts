@@ -230,6 +230,7 @@ it.layer(peopleLayer)("Links", (it) => {
           state: "paired",
           name: "Riley",
           samePerson: true,
+          reaches: false,
         });
 
         // Each link still pairs the device it was made for.

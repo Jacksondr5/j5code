@@ -1693,11 +1693,11 @@ it.effect("an invitation for one person is used by the first account to sign in 
     const described = yield* links.describe(invitation.token, null);
     assert.deepStrictEqual(described.description.signIn, { host: "connect.example.test" });
 
-    // An account already another person's is refused, and the invitation stays usable.
-    assert.deepStrictEqual(yield* signInWithInvitation(invitation.token, "ada"), {
-      kind: "invitation-taken",
-      personName: "Ada",
-    });
+    // An account already another person's signs in as them: the device is paired as Ada, her
+    // access is unchanged, and the invitation stays usable (S21 a).
+    assert.strictEqual((yield* signInWithInvitation(invitation.token, "ada")).kind, "pair");
+    assert.deepStrictEqual(yield* levelsOf("Ada"), [["server", "collaborator"]]);
+    assert.isTrue((yield* links.list).some((link) => link.linkId === invitation.linkId));
     // Grace starts first, but Linus finishes first: Grace is told it was used.
     const graceStarted = yield* startedWithInvitation(invitation.token, "grace");
     const linus = yield* signInWithInvitation(invitation.token, "linus");
@@ -1725,6 +1725,14 @@ it.effect("an invitation for one person is used by the first account to sign in 
       (yield* Effect.flip(links.describe(invitation.token, null)))._tag,
       "InvitationUsedError",
     );
+    // A browser paired here is told who it is, so it starts no sign-in (AC58).
+    const adaBrowser = yield* pairedBrowser("ada");
+    const told = yield* Effect.flip(
+      links.describe(invitation.token, { sessionId: adaBrowser.sessionId, subject: "j5:link" }),
+    );
+    assert.deepStrictEqual(told._tag === "InvitationUsedError" ? told.paired : told._tag, {
+      name: "Ada",
+    });
     const origin = yield* firstOrigin;
     assert.strictEqual(
       (yield* Effect.flip(identity.startInvitationSignIn({ token: invitation.token, origin })))
@@ -1821,6 +1829,19 @@ it.effect("an invitation for many names each account, or has the person choose a
     assert.strictEqual((yield* signInWithInvitation(invitation.token, "dora")).kind, "pair");
     assert.deepStrictEqual(yield* levelsOf("Dora"), [["thread", "viewer"]]);
 
+    // On Ada's paired browser it adds nothing, since she reaches the thread already (AC58).
+    const adaBrowser = yield* pairedBrowser("ada");
+    const described = yield* links.describe(invitation.token, {
+      sessionId: adaBrowser.sessionId,
+      subject: "j5:link",
+    });
+    assert.deepStrictEqual(described.description.device, {
+      state: "paired",
+      name: "Ada",
+      samePerson: false,
+      reaches: true,
+    });
+
     // Someone already here joins as themselves, keeping their higher level.
     const before = yield* countPeople;
     assert.strictEqual((yield* signInWithInvitation(invitation.token, "ada")).kind, "pair");
@@ -1844,7 +1865,8 @@ it.effect("an invitation ends when revoked, when what it opens is gone, or on le
     yield* grantAda;
     yield* addUser("linus", "Linus");
 
-    // Revoked while a sign-in with it is under way: ended, even for someone already here.
+    // Revoked while a sign-in with it is under way: ended for an account that is no one's;
+    // someone already here just signs in as themselves (AC21, AC57).
     const forLinus = yield* links.create(owner, {
       kind: "invite",
       scope: { kind: "server" },
@@ -1855,7 +1877,8 @@ it.effect("an invitation ends when revoked, when what it opens is gone, or on le
     const adaStarted = yield* startedWithInvitation(forLinus.token, "ada");
     const linusStarted = yield* startedWithInvitation(forLinus.token, "linus");
     yield* links.revoke(forLinus.linkId);
-    for (const started of [adaStarted, linusStarted]) {
+    assert.strictEqual((yield* identity.completeSignIn(adaStarted)).kind, "pair");
+    for (const started of [linusStarted]) {
       assert.deepStrictEqual(yield* identity.completeSignIn(started), {
         kind: "invitation-ended",
       });

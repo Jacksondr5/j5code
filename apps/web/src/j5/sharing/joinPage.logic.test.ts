@@ -47,7 +47,7 @@ describe("what the join page asks", () => {
       use: "many",
       personName: null,
       level: "viewer",
-      device: { state: "paired", name: "Priya K.", samePerson: false },
+      device: { state: "paired", name: "Priya K.", samePerson: false, reaches: false },
     });
     expect(joinView(description)).toEqual({ kind: "as-yourself", name: "Priya K." });
     expect(asYourselfWords(description, "Priya K.")).toBe(
@@ -57,13 +57,17 @@ describe("what the join page asks", () => {
 
   it("refuses a link for one person on a device that is someone else's", () => {
     expect(
-      joinView(link({ device: { state: "paired", name: "Priya K.", samePerson: false } })),
+      joinView(
+        link({ device: { state: "paired", name: "Priya K.", samePerson: false, reaches: false } }),
+      ),
     ).toEqual({ kind: "someone-elses", name: "Marco R." });
   });
 
   it("refuses a link for one person on a device that is already theirs", () => {
     expect(
-      joinView(link({ device: { state: "paired", name: "Marco R.", samePerson: true } })),
+      joinView(
+        link({ device: { state: "paired", name: "Marco R.", samePerson: true, reaches: false } }),
+      ),
     ).toEqual({
       kind: "already-yours",
     });
@@ -90,6 +94,25 @@ describe("what the pairing page does with a link", () => {
     expect(
       joinPageState({ marked: true, status: 404, body: { error: "invitation_ended" } }),
     ).toEqual({ kind: "invitation-ended" });
+  });
+
+  it("starts no sign-in on a paired browser an invitation adds nothing for (J5 Connect AC58)", () => {
+    const signIn = { host: "connect.example.test" };
+    const paired = (reaches: boolean) =>
+      ({ state: "paired", name: "Priya K.", samePerson: false, reaches }) as const;
+    const state = (body: unknown, status = 200) => joinPageState({ marked: true, status, body });
+    const here = { kind: "already-here", name: "Priya K." };
+    // For one person, and for many to what they already reach.
+    expect(state(link({ signIn, device: paired(false) }))).toEqual(here);
+    expect(state(link({ signIn, use: "many", device: paired(true) }))).toEqual(here);
+    // Used or ended, told with who this browser is.
+    expect(state({ error: "invitation_used", paired: { name: "Priya K." } }, 410)).toEqual(here);
+    expect(state({ error: "invitation_ended", paired: { name: null } }, 404)).toEqual({
+      kind: "already-here",
+      name: null,
+    });
+    // An invitation for many that adds something still describes.
+    expect(state(link({ signIn, use: "many", device: paired(false) })).kind).toBe("described");
   });
 
   it("leaves a link to upstream when the server cannot be asked", () => {

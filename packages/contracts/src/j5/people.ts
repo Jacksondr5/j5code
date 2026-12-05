@@ -285,6 +285,8 @@ export const LinkDescription = Schema.Struct({
       state: Schema.Literal("paired"),
       name: Schema.NullOr(Schema.String),
       samePerson: Schema.Boolean,
+      /** Whether they already reach what an invite opens, so it would add nothing (AC58). */
+      reaches: Schema.Boolean,
     }),
   ]),
   expiresAt: Schema.DateTimeUtc,

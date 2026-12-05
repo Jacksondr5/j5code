@@ -189,11 +189,10 @@ export function InvitationEnded({
 
 /**
  * Where a sign-in through an invitation comes back when it didn't pair (J5 Connect AC21, AC22):
- * used by another account, ended, refused because the account is already someone's here, a name
- * to choose, or a failure that left the invitation as it was.
+ * used by another account, ended, a name to choose, or a failure that left the invitation as it
+ * was.
  */
 export function InvitationResult({ onAuthenticated }: { readonly onAuthenticated: () => void }) {
-  const gt = useGT();
   const [result] = useState(() => invitationResultOf(window.location.href));
   const description = useDescription();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the naming ticket leaves the address bar and history once read; a reload then starts the sign-in again.
@@ -224,37 +223,6 @@ export function InvitationResult({ onAuthenticated }: { readonly onAuthenticated
         host={host}
         onAuthenticated={onAuthenticated}
       />
-    );
-  }
-  if (result.outcome === "taken") {
-    const name = result.personName;
-    return (
-      <Page
-        server={server}
-        title={gt("You're already on {server}", { server })}
-        {...(host === null
-          ? {}
-          : { actions: <SignInButton host={host} app={null} label="first" /> })}
-      >
-        <span className="flex flex-col gap-2">
-          <span>
-            {name === null
-              ? gt("This account is already your sign-in on {server}.", { server })
-              : gt(
-                  "You're on {server} as {name}, and this account is already your sign-in there.",
-                  { server, name },
-                )}
-          </span>
-          <span>
-            {host === null
-              ? gt("This invitation is for someone else, and it's still there for them.")
-              : gt(
-                  "This invitation is for someone else, and it's still there for them. You don't need one: sign in with {host} to open {server}.",
-                  { host, server },
-                )}
-          </span>
-        </span>
-      </Page>
     );
   }
   // A name to choose with its ticket gone, as after a reload, is a sign-in that can't go on.
@@ -292,26 +260,33 @@ function SignInDidNotFinish({
   );
 }
 
-/** An invitation for one person opened in a browser already paired here as someone. */
-export function InvitationOnPairedBrowser({
-  server,
-  name,
-}: {
-  readonly server: string;
-  readonly name: string | null;
-}) {
+/**
+ * An invitation opened in a browser already paired here that adds nothing for its person: no
+ * sign-in, only who they are and a way in (J5 Connect AC58).
+ */
+export function AlreadyOnServer({ name }: { readonly name: string | null }) {
   const gt = useGT();
+  const description = useDescription();
+  if (description === undefined) return <PairingPendingSurface />;
+  const server = description?.serverLabel ?? "";
   return (
-    <Page server={server} title={gt("This browser is already on {server}", { server })}>
-      {name === null
-        ? gt(
-            "Someone is already signed in to {server} in this browser, so this invitation hasn't been used. If that's you, you don't need it: it's for one new person, and it's still there for them. If it's meant for you, open it in a private window or in another browser.",
-            { server },
-          )
-        : gt(
-            "{name} is already signed in to {server} in this browser, so this invitation hasn't been used. If you're {name}, you don't need it: it's for one new person, and it's still there for them. If it's meant for you, open it in a private window or in another browser.",
-            { name, server },
-          )}
+    <Page
+      server={server}
+      title={
+        name === null
+          ? gt("You're already on {server}", { server })
+          : gt("You're already on {server} as {name}", { server, name })
+      }
+      actions={
+        <Button size="sm" render={<a href="/" />}>
+          {gt("Open {server}", {
+            server,
+            $context: "button, opens this server in the browser",
+          })}
+        </Button>
+      }
+    >
+      {null}
     </Page>
   );
 }
