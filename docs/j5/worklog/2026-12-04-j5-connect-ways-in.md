@@ -10,17 +10,17 @@ Reviewing pull requests for J5 Connect, most recently invitations (#1377), Jacks
 ## Jackson's decisions
 
 - **Signing in pairs the device you sign in on.** On a joined server, every device a person uses gets in the same way: their first and their next, the desktop app, a browser, a phone. A person signs in on as many devices as they like.
-- **An invitation decides what your account becomes, and pairs nothing by itself.** Signing in with one skips the waiting room and makes the account the invited person, or a new person for an invitation for many, at the level and scope the Owner chose. Signing in pairs the device, as always.
-- **Someone already on the server who opens an invitation sees at most a message.** They are never sent through a sign-in that leads nowhere new. On a device they haven't used there yet, it simply offers to sign them in as themselves.
-- **The desktop app should open an invitation** when it is installed, with the server and the invitation filled in, if that is easy.
+- **An invitation decides what your account becomes, and pairs nothing by itself.** Signing in with one skips the waiting room and makes the account the invited person, or a new person for an invitation for many, at the scope and level the Owner chose. Signing in pairs the device, as always.
+- **Someone already on the server who opens an invitation sees at most a message.** They are never sent through a sign-in that leads nowhere new. On a device that isn't paired with the server yet, it offers to sign them in as themselves.
+- **Where the desktop app is installed, an invitation should open in it,** with the server and the invitation filled in, if that is easy.
 - **Desktop first, then browser, then mobile,** in the charts and the scenarios.
 - **Number scenarios only where permutations keep being revisited.** Otherwise every doc gets a new numbered thing.
 
 ## How they were read
 
-The Eng Lead for J5 Connect settled one reading the same day. "At most a message" was a reaction to the page that asked a known person to sign in again, not a decision about access. So an invitation for many still adds what it opens to someone already on the server ([People and access](../product/features/people-and-access.md) AC33, decided 2026-11-29/30). Only a device already paired as you, opening an invitation that adds nothing, gets the message alone. Whether an invitation should add access to someone already on the server is left as an open question for Jackson, with AC33's answer as the recommendation.
+The Eng Lead for J5 Connect read one decision narrowly the same day, and left the wider question to Jackson. "At most a message" was a reaction to the page that asked a known person to sign in again, not a decision about access. So an invitation for many still adds what it opens to someone already on the server ([People and access](../product/features/people-and-access.md) AC33, decided 2026-11-29/30). Only a device already paired as you, opening an invitation that adds nothing, gets the message alone. Whether an invitation should add access to someone already on the server is left as an open question for Jackson, with AC33's answer as the recommendation.
 
-A phone opens an invitation in its browser, which signs in and so is paired; the app then signs in as the person.
+The same reading covers a phone. An invitation opens in the phone's browser, which signs in and is paired. The mobile app then signs in with no invitation.
 
 ## The desktop app path
 
