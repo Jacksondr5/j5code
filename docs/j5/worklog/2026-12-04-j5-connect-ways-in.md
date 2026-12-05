@@ -24,7 +24,7 @@ The same reading covers a phone. An invitation opens in the phone's browser. Whe
 
 ## The desktop app path
 
-A survey of the code found that opening an invitation in the desktop app is not a small change. The app opens only pairing, new-thread and thread links. It would need a new kind of app link, a handler for it, invitation sign-ins that return to the app, and app-aware versions of the pages that follow an invitation sign-in, such as choosing a name. So the definition writes the browser path for now (J5 Connect S5), and the app path went to the Eng Lead as a follow-up.
+A survey of the code found that opening an invitation in the desktop app is not a small change. The app opens only pairing, new-thread and thread links. It would need a new kind of app link, a handler for it, invitation sign-ins that return to the app, and app-aware versions of the pages that follow an invitation sign-in, such as choosing a name, as the design had it then. So the definition writes the browser path for now (J5 Connect S5), and the app path went to the Eng Lead as a follow-up.
 
 ## Gaps found against the build
 
