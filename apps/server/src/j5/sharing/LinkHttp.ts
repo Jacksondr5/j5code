@@ -1,4 +1,6 @@
 import {
+  INVITATION_ENDED_REFUSAL,
+  INVITATION_USED_REFUSAL,
   J5_LINK_DESCRIBE_PATH,
   J5_LINK_JOIN_PATH,
   JoinLinkRequest,
@@ -26,6 +28,24 @@ const decodeJoin = Schema.decodeUnknownEffect(JoinLinkRequest);
 
 const refusal = (status: number, error: string, message: string) =>
   HttpServerResponse.jsonUnsafe({ error, message }, { status });
+
+/** An invitation used or ended, with who the asking browser is when it is paired here (AC58). */
+const invitationRefusal = (
+  status: number,
+  error: string,
+  refused: {
+    readonly message: string;
+    readonly paired?: { readonly name: string | null } | undefined;
+  },
+) =>
+  HttpServerResponse.jsonUnsafe(
+    {
+      error,
+      message: refused.message,
+      ...(refused.paired === undefined ? {} : { paired: refused.paired }),
+    },
+    { status },
+  );
 
 /**
  * Where someone who opens a link is told what it opens, and joins (AC31 to AC43). No sign-in, as
@@ -87,6 +107,10 @@ export const linkHttpRouteLayer = Layer.unwrap(
           Effect.catchTags({
             LinkRefusedError: (error) =>
               Effect.succeed(refusal(404, "link_refused", error.message)),
+            InvitationUsedError: (error) =>
+              Effect.succeed(invitationRefusal(410, INVITATION_USED_REFUSAL, error)),
+            InvitationEndedError: (error) =>
+              Effect.succeed(invitationRefusal(404, INVITATION_ENDED_REFUSAL, error)),
           }),
           Effect.catch((cause) =>
             Effect.logError("J5 link describe failed", { cause }).pipe(

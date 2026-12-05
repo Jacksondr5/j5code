@@ -1,15 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import {
-  J5_IDENTITY_DESCRIBE_PATH,
   J5_IDENTITY_REQUEST_PATH,
-  type J5AppLinkScheme,
   type SignInOutcome,
   type SignInRequestStatus,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import { useGT } from "gt-react";
-import { LogInIcon } from "lucide-react";
-import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 
 import {
   PairingPendingSurface,
@@ -20,55 +17,22 @@ import { StandalonePage, StandalonePageHeader } from "../../components/ui/standa
 import { toastManager } from "../../components/ui/toast";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 import { getActiveLocale } from "../../i18n/messages";
-import { DESCRIBE_TIMEOUT_MS } from "./joinPage.logic";
 import {
   addSignInResultOf,
   joinResultOf,
   appSignInRetryOf,
+  invitationResultOf,
   pairingDoor,
   requestStatusOf,
   requestTicketOf,
   signInAppOf,
-  signInDescription,
   signInOutcomeOf,
-  signInUrl,
 } from "@t3tools/client-runtime/j5/sign-in";
+import { InvitationResult } from "./InvitationPages";
+import { CouldNotReach, type Description, Page, SignInButton, useDescription } from "./signInPage";
 
 /** Longer than the 25 seconds the server holds a waiting read, so only a stalled one ends. */
 const REQUEST_READ_TIMEOUT_MS = 40_000;
-
-interface Description {
-  readonly host: string | null;
-  readonly serverLabel: string;
-}
-
-async function describeSignIn(): Promise<Description | null> {
-  try {
-    const response = await fetch(resolvePrimaryEnvironmentHttpUrl(J5_IDENTITY_DESCRIBE_PATH), {
-      signal: AbortSignal.timeout(DESCRIBE_TIMEOUT_MS),
-      credentials: "include",
-    });
-    return response.ok ? signInDescription(await response.json()) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The server's label and J5 Connect host; `undefined` until the server answers. */
-function useDescription() {
-  const [description, setDescription] = useState<Description | null | undefined>(undefined);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server once whether it offers sign-in.
-  useEffect(() => {
-    let cancelled = false;
-    void describeSignIn().then((answer) => {
-      if (!cancelled) setDescription(answer);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return description;
-}
 
 /**
  * Where the request this page holds a ticket for stands, read again each time the server lets go
@@ -128,53 +92,6 @@ function TokenLink({ onClick }: { readonly onClick: () => void }) {
     <Button size="sm" variant="link" onClick={onClick}>
       {gt("Use a pairing token")}
     </Button>
-  );
-}
-
-function SignInButton({
-  host,
-  app,
-  label,
-}: {
-  readonly host: string;
-  readonly app: J5AppLinkScheme | null;
-  readonly label: "first" | "again" | "ask-again";
-}) {
-  const gt = useGT();
-  return (
-    <Button size="sm" render={<a href={signInUrl(resolvePrimaryEnvironmentHttpUrl("/"), app)} />}>
-      <LogInIcon />
-      {label === "first"
-        ? gt("Sign in with {host}", { host })
-        : label === "again"
-          ? gt("Sign in again", { $context: "button, starts a sign-in again" })
-          : gt("Ask again", { $context: "button, asks the server's owners again" })}
-    </Button>
-  );
-}
-
-function Page({
-  server,
-  title,
-  children,
-  actions,
-  note,
-}: {
-  readonly server: string;
-  readonly title: string;
-  readonly children: ReactNode;
-  readonly actions?: ReactNode;
-  /** A quieter aside, below the actions. */
-  readonly note?: ReactNode;
-}) {
-  return (
-    <StandalonePage>
-      <StandalonePageHeader context={server} title={title} description={children} />
-      {actions === undefined ? null : (
-        <div className="mt-6 flex flex-wrap items-center gap-2">{actions}</div>
-      )}
-      {note === undefined ? null : <p className="mt-6 text-xs text-muted-foreground">{note}</p>}
-    </StandalonePage>
   );
 }
 
@@ -300,10 +217,10 @@ function SignInCard({
           <span>
             {email === null
               ? gt(
-                  "If you think that's a mistake, talk to an owner. They can still add you themselves.",
+                  "If you think that's a mistake, talk to an owner. They can still send you an invitation, and it works right away.",
                 )
               : gt(
-                  "You asked to join as {email}. If you think that's a mistake, talk to an owner. They can still add you themselves.",
+                  "You asked to join as {email}. If you think that's a mistake, talk to an owner. They can still send you an invitation, and it works right away.",
                   { email },
                 )}
           </span>
@@ -377,24 +294,6 @@ function SignInCard({
   );
 }
 
-/** The server didn't answer: asking again keeps this address, its ticket and app return included. */
-function CouldNotReach() {
-  const gt = useGT();
-  return (
-    <StandalonePage>
-      <StandalonePageHeader
-        title={gt("Couldn't reach the server")}
-        description={gt("Try again in a moment.")}
-      />
-      <div className="mt-6">
-        <Button size="sm" onClick={() => window.location.reload()}>
-          {gt("Try again", { $context: "button, reloads the page" })}
-        </Button>
-      </div>
-    </StandalonePage>
-  );
-}
-
 /**
  * The pairing page with no link in it, on a server joined to a J5 Connect: sign in, or pair with a
  * token as before. A server joined to none gets upstream's page alone.
@@ -429,12 +328,14 @@ export function SignInPairing(props: ComponentProps<typeof PairingRouteSurface>)
 
 /**
  * Whether `/pair` carries a sign-in's result to show even to a browser paired here: an app's
- * sign-in that came back without pairing, adding a sign-in to yourself, or joining.
+ * sign-in that came back without pairing, adding a sign-in to yourself, joining, or using an
+ * invitation.
  */
 export const isSignInResult = (href: string) =>
   appSignInRetryOf(href) !== null ||
   addSignInResultOf(href) !== null ||
-  joinResultOf(href) !== null;
+  joinResultOf(href) !== null ||
+  invitationResultOf(href) !== null;
 
 /**
  * A sign-in's result. Adding a sign-in or joining goes on to People in a browser paired here, and
@@ -447,8 +348,17 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
   const description = useDescription();
   const [result] = useState(() => {
     const href = window.location.href;
-    return { added: addSignInResultOf(href), joined: joinResultOf(href) };
+    return {
+      added: addSignInResultOf(href),
+      joined: joinResultOf(href),
+      invitation: invitationResultOf(href) !== null,
+    };
   });
+  // A browser paired here that signed in with an invitation is told how it went too; one that
+  // pairs again starts afresh.
+  if (result.invitation) {
+    return <InvitationResult onAuthenticated={() => window.location.replace("/")} />;
+  }
   if (description === undefined) return <PairingPendingSurface />;
   const server = description?.serverLabel ?? "";
   const host = description?.host ?? null;

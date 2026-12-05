@@ -131,6 +131,7 @@ const link = (overrides: Partial<PeopleLink>): PeopleLink => ({
   createdAt: DateTime.makeUnsafe(NOW - DAY),
   expiresAt: DateTime.makeUnsafe(NOW + 6 * DAY),
   joined: 2,
+  signIn: false,
   ...overrides,
 });
 
@@ -140,6 +141,12 @@ describe("the line under a link", () => {
     expect(linkMeta(link({ use: "one", expiresAt: DateTime.makeUnsafe(NOW + 2 * DAY) }), NOW)).toBe(
       "link unused · 2 days left",
     );
+    expect(
+      linkMeta(
+        link({ use: "one", signIn: true, expiresAt: DateTime.makeUnsafe(NOW + 2 * DAY) }),
+        NOW,
+      ),
+    ).toBe("not used yet · 2 days left");
   });
 });
 

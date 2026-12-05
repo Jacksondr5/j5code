@@ -43,16 +43,17 @@ import { getActiveLocale, m } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { useProjects } from "../../state/entities";
 import { useEnvironment, usePrimaryEnvironmentId } from "../../state/environments";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentQuery } from "../../state/query";
 import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { identityManage, identityQuery, refreshIdentity } from "./identityManage";
-import { levelLabel, raisesToWriting } from "./people.logic";
+import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
-import { refreshSharing, refusalMessage } from "./sharingManage";
+import { linksQuery, refreshSharing, refusalMessage } from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -1039,6 +1040,13 @@ function JoinedRow({
   const leave = useAtomCommand(identityManage.leave, { reportFailure: false });
   const canLeave = useAtomValue(identityManage.leave.permissionAtom(environmentId));
   const signingIn = (people ?? []).filter((person) => person.signIn !== null);
+  // Leaving ends every invitation still open (AC7).
+  const nowMs = minuteMs(useNowMinute());
+  // `null` until read, so Leave never warns of no invitations it hasn't counted.
+  const links = useEnvironmentQuery(linksQuery(environmentId)).data;
+  const invitations = (links?.links ?? []).filter(
+    (link) => link.signIn && linkInForce(link, nowMs),
+  ).length;
 
   const leaveConnect = async () => {
     const confirmed = await requestConfirmDialog(
@@ -1080,6 +1088,14 @@ function JoinedRow({
                 {gt(
                   "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
                   { count: waiting },
+                )}
+              </p>
+            )}
+            {invitations === 0 ? null : (
+              <p>
+                {gt(
+                  "{count, plural, one {{count} invitation is still open, and it ends.} other {{count} invitations are still open, and they end.}}",
+                  { count: invitations },
                 )}
               </p>
             )}
@@ -1129,7 +1145,7 @@ function JoinedRow({
       <Button
         size="xs"
         variant="destructive-outline"
-        disabled={!canLeave || people === null}
+        disabled={!canLeave || people === null || links === null}
         onClick={() => void leaveConnect()}
       >
         <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>

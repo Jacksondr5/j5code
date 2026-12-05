@@ -24,6 +24,7 @@ import {
 } from "../../environments/primary";
 import { m } from "../../i18n/messages";
 import { describeLink } from "./describeLink";
+import { AlreadyOnServer, InvitationEnded, InvitationSurface } from "./InvitationPages";
 import { SuspendedOrPairing } from "./SuspendedNotice";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { SignInPairing } from "./SignInPairing";
@@ -119,6 +120,23 @@ function LinkSurface({
   if (token === null) return <SignInPairing {...props} />;
   if (state.kind === "upstream") return <PairingRouteSurface {...props} />;
   if (state.kind === "dead") return <DeadLink />;
+  if (state.kind === "invitation-used" || state.kind === "invitation-ended") {
+    return <InvitationEnded kind={state.kind} email={null} />;
+  }
+  if (state.kind === "already-here") {
+    return <AlreadyOnServer name={state.name} server={state.server} />;
+  }
+  const { signIn } = state.description;
+  if (signIn !== null) {
+    return (
+      <InvitationSurface
+        token={token}
+        server={state.description.serverName}
+        host={signIn.host}
+        line={<InvitationLine description={state.description} />}
+      />
+    );
+  }
   return (
     <JoinSurface
       token={token}
