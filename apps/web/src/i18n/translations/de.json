@@ -14039,6 +14039,7 @@
   "3e84541e68c537ef": "Das Hinzufügen einer Anmeldung konnte nicht gestartet werden",
   "6df23d0789715b58": "Der Browser konnte zur Anmeldung nicht geöffnet werden",
   "f4206bb60c5acc2e": "Um eine Anmeldung hinzuzufügen, öffne {server} unter seiner eigenen Adresse, nicht über SSH oder ein Relay.",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Füge eine Anmeldung hinzu, damit sich deine anderen Geräte ohne Link über {host} anmelden können.",
   "efdf85b067771d53": "Anmeldung",
   "f1efa4e07dd4746e": "Lass Personen sich mit einem Konto bei {server} anmelden, statt jeder Person einen Link zu schicken.",

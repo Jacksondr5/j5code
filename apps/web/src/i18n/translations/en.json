@@ -14049,6 +14049,7 @@
   "3e84541e68c537ef": "Could not start adding a sign-in",
   "6df23d0789715b58": "Could not open the browser to sign in",
   "f4206bb60c5acc2e": "To add a sign-in, open {server} at its own address, not over SSH or a relay.",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Add a sign-in and your other devices can sign in with {host}, no link needed.",
   "efdf85b067771d53": "Sign-in",
   "f1efa4e07dd4746e": "Let people sign in to {server} with an account, instead of sending each one a link.",

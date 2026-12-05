@@ -14038,6 +14038,7 @@
   "3e84541e68c537ef": "Não foi possível começar a adicionar um login",
   "6df23d0789715b58": "Não foi possível abrir o navegador para entrar",
   "f4206bb60c5acc2e": "Para adicionar um login, abra {server} no próprio endereço, sem usar SSH nem relay.",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Adicione um login para que seus outros dispositivos possam entrar com {host} sem precisar de link.",
   "efdf85b067771d53": "Login",
   "f1efa4e07dd4746e": "Permita que as pessoas entrem em {server} com uma conta, em vez de enviar um link a cada uma.",

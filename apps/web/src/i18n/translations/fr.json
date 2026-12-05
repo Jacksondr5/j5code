@@ -14038,6 +14038,7 @@
   "3e84541e68c537ef": "Impossible de lancer l’ajout d’une connexion",
   "6df23d0789715b58": "Impossible d’ouvrir le navigateur pour vous connecter",
   "f4206bb60c5acc2e": "Pour ajouter une connexion, ouvrez {server} à sa propre adresse, sans passer par SSH ni par un relais.",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Ajoutez une connexion pour que vos autres appareils puissent se connecter avec {host}, sans lien.",
   "efdf85b067771d53": "Connexion",
   "f1efa4e07dd4746e": "Permettez aux personnes de se connecter à {server} avec un compte au lieu d’envoyer un lien à chacune.",

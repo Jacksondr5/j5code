@@ -14050,6 +14050,7 @@
   "3e84541e68c537ef": "Kunde inte börja lägga till en inloggning",
   "6df23d0789715b58": "Kunde inte öppna webbläsaren för att logga in",
   "f4206bb60c5acc2e": "Öppna {server} på dess egen adress, utan SSH eller relä, för att lägga till en inloggning.",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Lägg till en inloggning så kan dina andra enheter logga in med {host} utan länk.",
   "efdf85b067771d53": "Inloggning",
   "f1efa4e07dd4746e": "Låt personer logga in på {server} med ett konto i stället för att skicka en länk till var och en.",
