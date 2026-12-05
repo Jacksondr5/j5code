@@ -182,7 +182,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 ### Invitations
 
 31. One kind of invitation brings a person in. It carries a scope, a level, a lifetime of an hour, a day, seven days or thirty days (seven unless the Owner says otherwise), whether one person or many may use it, and, for one person, the name of the person it is for.
-32. An invitation is used by signing in at the server's J5 Connect, as [J5 Connect](j5-connect.md) AC21 to AC23 say. The one exception is a device already paired as someone on the server: there, an invitation for many adds what it opens with one button and no sign-in ([J5 Connect](j5-connect.md) AC58).
+32. An invitation is used by signing in at the server's J5 Connect, as [J5 Connect](j5-connect.md) AC21 to AC23 and AC99 to AC110 say. On a device already paired as someone on the server, an invitation for many adds what it opens with one button and no sign-in ([J5 Connect](j5-connect.md) AC114).
 33. Someone already on the server who signs in with an invitation for many joins as themselves, keeping any higher level they already hold.
 34. Only an Owner whose device holds upstream's Manage access shares with a person, and only on a server joined to a J5 Connect: a thread from its menu, its header and its details panel, and a project or the server from the People page, each opening the same Share dialog; elsewhere the control follows upstream's convention for a permission the device lacks. On a server joined to none, each of those places says to join a J5 Connect instead. No agent can share.
 35. Giving a person already on the server more access produces no invitation; raising anyone to Collaborator or Owner shows the statement of AC37 before it applies. A person's row on the People page offers an Owner the whole server and each project the person does not already reach at their highest level, at that level; a narrower level the new one covers stays until an Owner removes it.
@@ -192,7 +192,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 39. An Owner can revoke an invitation before it expires; revoking it or its expiring stops new people joining and removes no one who already joined.
 40. An invitation for many people carries the Viewer level; Collaborator and Owner are offered only on an invitation for one person.
 41. The Share dialog and the People page list the invitations in force, an unused invitation for one person under that person, and an Owner can copy any of them again or revoke it until it expires, is revoked or, for an invitation for one person, is used.
-42. Retired: the page an invitation opens is [J5 Connect](j5-connect.md) AC23.
+42. Retired: the page an invitation opens is [J5 Connect](j5-connect.md) AC23 and AC108 to AC110.
 43. Retired: a person's further devices sign in ([J5 Connect](j5-connect.md) AC24).
 
 ### Names
@@ -208,7 +208,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 49. An Owner can remove a person's level at a scope, or the person altogether; removing a person ends every device paired as them, including connections already open.
 50. A device paired as the wrong person is repaired by ending it, from the People page or upstream's Connections settings, and signing in or pairing it again as the right one.
 51. The first owner cannot be removed or lowered: the People page and the Share dialog offer no level control or removal on them, and a request to do either is refused.
-52. A device paired from a link for a person before links for people retired keeps working. Once its person adds a J5 Connect sign-in, it falls under that account's offboarding: a suspension refuses it ([J5 Connect](j5-connect.md) AC31), and removing the person ends it. Leaving a J5 Connect doesn't end it, since the server keeps its people.
+52. A device paired from a link for a person before links for people retired keeps working. Once its person adds a J5 Connect sign-in, it falls under that account's offboarding: a suspension refuses it ([J5 Connect](j5-connect.md) AC127), and removing the person ends it. Leaving a J5 Connect doesn't end it, since the server keeps its people.
 
 ## Scenarios
 

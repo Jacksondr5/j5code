@@ -95,7 +95,7 @@ The inbox is **not** a backlog (a non-blocking note an agent wants to keep is a 
 
 ### Waiting requests
 
-26. An account that signs in through a server's J5 Connect with no invitation, and is no one's, files one item for each Owner of that server and for no one else ([J5 Connect](j5-connect.md) AC15). It reads "J5" as its sender, names the account and when it signed in, and offers the same decision as the People page; the first decision, from either place, settles it, and it leaves every Owner's Inbox.
+26. An account that signs in through a server's J5 Connect with no invitation, and is no one's, files one item for each Owner of that server and for no one else ([J5 Connect](j5-connect.md) AC15, AC87). It reads "J5" as its sender, names the account and when it signed in, and offers the same decision as the People page; the first decision, from either place, settles it, and it leaves every Owner's Inbox.
 27. A waiting request is counted on an Owner's bell on web, desktop and the mobile app, and on web and desktop the count line names it in its own clause ("1 person waiting to be let in"). The mobile app shows it and decides it as web does.
 
 ### Suspended people

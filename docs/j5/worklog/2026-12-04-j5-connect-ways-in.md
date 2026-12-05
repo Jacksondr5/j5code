@@ -29,3 +29,7 @@ A survey of the code found that opening an invitation in the desktop app is not 
 ## Gaps found against the build
 
 Writing the scenarios against the code turned up places where the build differs. They went to the Eng Lead, in the pull request, to become issues, and stay out of the definition. One permutation is a gap in the design rather than the build: once a server leaves its J5 Connect, a person whose devices all ended has neither an account nor a paired device to add one from, so after the server joins again an Owner can only let them in as a new person (J5 Connect S36).
+
+## 2026-12-05: a clarity rewrite
+
+Reading the pull request, Jackson found much of the definition hard to follow: several requirements packed into one compressed sentence, with pronouns pointing back across clauses. The whole definition was rewritten with one requirement per sentence, a named subject in each, and cases in short lists. Compound criteria were split, each keeping its old number for its first part, and the History line maps old numbers to new ones. No behavior changed. The rule went into [How the J5 docs are organized](../process/docs.md) so it holds for every definition.

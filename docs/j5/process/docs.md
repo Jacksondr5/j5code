@@ -31,6 +31,8 @@ A definition is the longest-lived kind, so it **never depends on a shorter-lived
 
 The Definition section stays at the level of concepts: what the thing is and how it is part of the solution to a problem or goal. Behavior in detail — what refuses what, what is recorded when, what a surface shows — belongs in the acceptance criteria, where it can be checked.
 
+Write one requirement per sentence, and name its subject; split cases into a list rather than compressing them.
+
 Every feature definition has the same sections, in this order:
 
 1. **Problem** — one paragraph linking the problem or goal in `problems.md` it serves.
