@@ -14469,6 +14469,7 @@
   "54789628a737f557": "Se connecter à {server}",
   "37cd902a5beeaf6f": "Connectez-vous avec votre compte sur {host}. Si ce compte est nouveau ici, les Propriétaires reçoivent une demande pour vous laisser entrer.",
   "377617d4b20c58b5": "Sign-in isn't available at this address",
+  "6019368a546695c2": "To sign in, open {server} at its own address.",
   "582ef13689b9a946": "To sign in, open {server} at its own address. A pairing token still works here.",
   "b7958a231cb1d2af": "Impossible de joindre le serveur",
   "178c1f055cbd6eaf": "Réessayez dans un instant.",

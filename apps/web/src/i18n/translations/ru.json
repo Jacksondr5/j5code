@@ -14470,6 +14470,7 @@
   "54789628a737f557": "Войти на сервер {server}",
   "37cd902a5beeaf6f": "Войдите с вашим аккаунтом в {host}. Если этот аккаунт здесь новый, Владельцы получат запрос на предоставление вам доступа.",
   "377617d4b20c58b5": "Sign-in isn't available at this address",
+  "6019368a546695c2": "To sign in, open {server} at its own address.",
   "582ef13689b9a946": "To sign in, open {server} at its own address. A pairing token still works here.",
   "b7958a231cb1d2af": "Не удалось связаться с сервером",
   "178c1f055cbd6eaf": "Попробуйте чуть позже.",

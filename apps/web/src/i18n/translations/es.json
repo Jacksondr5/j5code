@@ -14465,6 +14465,7 @@
   "54789628a737f557": "Iniciar sesión en {server}",
   "37cd902a5beeaf6f": "Inicia sesión con tu cuenta de {host}. Si esa cuenta es nueva aquí, se pide a los Propietarios que te den acceso.",
   "377617d4b20c58b5": "Sign-in isn't available at this address",
+  "6019368a546695c2": "To sign in, open {server} at its own address.",
   "582ef13689b9a946": "To sign in, open {server} at its own address. A pairing token still works here.",
   "b7958a231cb1d2af": "No se pudo contactar con el servidor",
   "178c1f055cbd6eaf": "Inténtalo de nuevo en un momento.",

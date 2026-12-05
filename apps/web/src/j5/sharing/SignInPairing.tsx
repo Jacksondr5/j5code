@@ -387,18 +387,20 @@ function NotRegisteredHere({
   onToken,
 }: {
   readonly server: string;
-  readonly onToken: () => void;
+  readonly onToken: (() => void) | null;
 }) {
   const gt = useGT();
   return (
     <Page
       server={server}
       title={gt("Sign-in isn't available at this address")}
-      actions={<TokenLink onClick={onToken} />}
+      {...(onToken === null ? {} : { actions: <TokenLink onClick={onToken} /> })}
     >
-      {gt("To sign in, open {server} at its own address. A pairing token still works here.", {
-        server,
-      })}
+      {onToken === null
+        ? gt("To sign in, open {server} at its own address.", { server })
+        : gt("To sign in, open {server} at its own address. A pairing token still works here.", {
+            server,
+          })}
     </Page>
   );
 }
@@ -561,6 +563,10 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
   }
   if (description === null || host === null) {
     return <CouldNotReach />;
+  }
+  // An app too old to ask first started its sign-in here; trying again here fails the same way.
+  if (!description.registered) {
+    return <NotRegisteredHere server={server} onToken={null} />;
   }
   return <SignInCard description={{ ...description, host }} onToken={null} />;
 }

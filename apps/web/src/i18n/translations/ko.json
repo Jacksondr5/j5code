@@ -14393,6 +14393,7 @@
   "54789628a737f557": "{server}에 로그인",
   "37cd902a5beeaf6f": "{host}에서 사용하는 계정으로 로그인하세요. 그 계정이 여기에서 처음 사용되는 경우 소유자들에게 입장 허용을 요청합니다.",
   "377617d4b20c58b5": "Sign-in isn't available at this address",
+  "6019368a546695c2": "To sign in, open {server} at its own address.",
   "582ef13689b9a946": "To sign in, open {server} at its own address. A pairing token still works here.",
   "b7958a231cb1d2af": "서버에 연결할 수 없습니다",
   "178c1f055cbd6eaf": "잠시 후 다시 시도하세요.",
