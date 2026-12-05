@@ -12,6 +12,7 @@ import * as CodexInstallation from "./CodexInstallation.ts";
 import { makeCodexChatGptAuth } from "./CodexChatGptAuth.ts";
 import { COMMAND_TIMEOUT_MS } from "./CodexManagedTokenProtocol.ts";
 import { materializeCodexShadowHome } from "./Drivers/CodexHomeLayout.ts";
+import { codexManagedNativeToolOverride } from "../j5/agents/codexManagedNativeTools.ts";
 
 export interface CodexEffectiveRuntime {
   readonly config: CodexSettings;
@@ -27,6 +28,7 @@ const managedCodexLaunchArgs = (command: string, args: ReadonlyArray<string>) =>
     "features.api_key_model_discovery=true",
     "features.multi_agent=false",
     "features.multi_agent_v2=false",
+    codexManagedNativeToolOverride,
   ]
     .map((value) => `-c ${JSON.stringify(value)}`)
     .join(" ");
