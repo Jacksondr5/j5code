@@ -958,8 +958,8 @@ function JoinRow({
 
   return (
     <>
-      <div className={`${ITEM_ROW_CLASSNAME} flex flex-col gap-1.5`}>
-        <div className="flex items-center gap-3">
+      <div className={`${ITEM_ROW_CLASSNAME} @container/join flex flex-col gap-1.5`}>
+        <div className="flex flex-col gap-3 @min-[32rem]/join:flex-row @min-[32rem]/join:items-center">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
               {locked === null ? (
@@ -976,33 +976,36 @@ function JoinRow({
                   )}
             </p>
           </div>
-          {locked === null ? (
-            <div className="flex w-48 shrink-0">
-              <Input
-                size="sm"
-                aria-label={gt("J5 Connect address")}
-                value={address}
-                disabled={returnAddress === null}
-                onChange={(event) => setAddress(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void join();
-                }}
-              />
-            </div>
-          ) : null}
-          <Button
-            size="xs"
-            disabled={
-              !canJoin ||
-              busy ||
-              returnAddress === null ||
-              (locked === null && address.trim() === "")
-            }
-            onClick={() => void join()}
-          >
-            <LogInIcon className="size-3" />
-            <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
-          </Button>
+          {/* Stacks like upstream's SettingsRow; a button too long to sit beside the field wraps. */}
+          <div className="flex flex-wrap items-center gap-3 @min-[32rem]/join:shrink-0 @min-[32rem]/join:flex-nowrap">
+            {locked === null ? (
+              <div className="flex min-w-40 flex-1 @min-[32rem]/join:w-48 @min-[32rem]/join:flex-none">
+                <Input
+                  size="sm"
+                  aria-label={gt("J5 Connect address")}
+                  value={address}
+                  disabled={returnAddress === null}
+                  onChange={(event) => setAddress(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void join();
+                  }}
+                />
+              </div>
+            ) : null}
+            <Button
+              size="xs"
+              disabled={
+                !canJoin ||
+                busy ||
+                returnAddress === null ||
+                (locked === null && address.trim() === "")
+              }
+              onClick={() => void join()}
+            >
+              <LogInIcon className="size-3" />
+              <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
+            </Button>
+          </div>
         </div>
         {problem === null ? null : (
           <p
