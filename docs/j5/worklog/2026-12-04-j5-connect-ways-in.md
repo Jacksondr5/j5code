@@ -18,9 +18,9 @@ Reviewing pull requests for J5 Connect, most recently invitations (#1377), Jacks
 
 ## How they were read
 
-The Eng Lead for J5 Connect read one decision narrowly the same day, and left the wider question to Jackson. "At most a message" was a reaction to the page that asked a known person to sign in again, not a decision about access. So an invitation for many still adds what it opens to someone already on the server ([People and access](../product/features/people-and-access.md) AC33, decided 2026-11-29/30). Only a device already paired as you, opening an invitation that adds nothing, gets the message alone. Whether an invitation should add access to someone already on the server is left as an open question for Jackson, with AC33's answer as the recommendation.
+The Eng Lead for J5 Connect read one decision narrowly the same day, and left the wider question to Jackson. "At most a message" was a reaction to the page that asked a known person to sign in again, not a decision about access. So an invitation for many still adds what it opens to someone already on the server ([People and access](../product/features/people-and-access.md) AC33, decided 2026-11-29/30; [J5 Connect](../product/features/j5-connect.md) AC107 for a sign-in and AC114 on a device already paired). Only a device already paired as you, opening an invitation that adds nothing, gets the message alone. Whether an invitation should add access to someone already on the server is left as an open question for Jackson, with AC33's answer as the recommendation.
 
-The same reading covers a phone. An invitation opens in the phone's browser, which signs in and is paired. The mobile app then signs in with no invitation.
+The same reading covers a phone. An invitation opens in the phone's browser. When that browser isn't paired yet, it signs in and is paired. The mobile app then signs in with no invitation.
 
 ## The desktop app path
 
