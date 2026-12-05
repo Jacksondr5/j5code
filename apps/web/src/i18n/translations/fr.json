@@ -871,7 +871,7 @@
   "eb6c248a2666317b": "That link isn't on {server} anymore.",
   "1287b504a33f9d30": "The first owner of {server} needs to set a name before anyone new is brought in, so people know whose server it is.",
   "ae3c81894d93d74a": "Nothing was changed, because a device couldn't be updated. Try again in a moment.",
-  "ec647a8942dc8282": "The change is saved, but a device or app is still connected to {server} with its old access. Sign it out under Authorized clients in Settings › Sharing & access.",
+  "71edfc9600720ec4": "The change is saved, but a device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
   "0971d59f1f569286": "This person wasn't removed, because one of their devices couldn't be signed out of {server}. Try again.",
   "368f872651daaddd": "Seul un Propriétaire peut modifier ce paramètre",
   "137c4977e018c94d": "Demandez à un Propriétaire de ce serveur ou à un agent d’un fil dans lequel vous pouvez écrire.",

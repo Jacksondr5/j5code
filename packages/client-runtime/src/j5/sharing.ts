@@ -343,7 +343,7 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
     msg("Nothing was changed, because a device couldn't be updated. Try again in a moment."),
   AccessRenewalSavedError: (server) =>
     msg(
-      "The change is saved, but a device or app is still connected to {server} with its old access. Sign it out under Authorized clients in Settings › Sharing & access.",
+      "The change is saved, but a device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
       { server },
     ),
   PersonNotRemovedError: (server) =>
