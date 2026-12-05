@@ -24,10 +24,12 @@ Sharing agents between people needs the server to know who each person is, on ev
 
 **The server keeps every decision.** J5 Connect says who someone is and nothing else. Which person an account is, what they reach and at what level stay with each server, as [People and access](people-and-access.md) defines them. Authority never replicates ([cross-device](../cross-device.md)): a J5 Connect holds no person, no level and no thread.
 
-**An account is who a J5 Connect says someone is**, known by that J5 Connect and the id it gives them, never by a name or an email ([People and access](people-and-access.md)). Signing in never makes a person by itself. On a joined server there are two ways in, and a guest:
+**An account is who a J5 Connect says someone is**, known by that J5 Connect and the id it gives them, never by a name or an email ([People and access](people-and-access.md)). Signing in never makes a person by itself.
 
-- **Another person** is invited, and signs in to use the invitation, or signs in without one and waits in the **waiting room** until an Owner lets them in as a new person, or declines.
-- **Your own next device** signs in.
+**Signing in pairs the device you sign in on.** On a joined server, every device a person uses gets in the same way: they sign in on it. Their first device and their next, the desktop app, a browser and a phone all work alike, and a person signs in on as many devices as they like. What happens to the account depends on what the sign-in carries:
+
+- **An invitation** decides what the account becomes: the person it names, or, for an invitation for many, a new person, at the level and scope the Owner chose. It pairs nothing by itself. Someone who is already a person and opens one is never sent through a sign-in that leads nowhere new. On a device they already use, it adds what it grants with no sign-in, or just says they're already there. On a new device, it signs them in as themselves.
+- **No invitation.** An account that is a person's comes in as that person. One that is no one's waits in the **waiting room** until an Owner lets them in as a new person, or declines.
 - **A guest**, someone with no account, follows one thread through upstream's guest link, which an Owner makes. It is offered only on a server joined to a J5 Connect, at the address the server gives guests: its company network address, or its gateway.
 
 **For now, someone already on the server adds a sign-in to themselves.** A person who came in before the server joined a J5 Connect signs in from a device they already use, and the account becomes theirs. No Owner matches an account to someone already on the server. This exists only while servers move their people onto J5 Connect, and goes once they have.
@@ -100,10 +102,16 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 ### Invitations
 
-21. The first account to sign in with an invitation for one person becomes that person, under the name the invitation carries, and is in at once; any other account that opens it later is told it was already used, and an account that is already another person's is refused while the invitation stays usable.
-22. Each account that signs in with an invitation for many becomes a person of its own, named from its account; when that name is already someone's on the server or the account gives none, the person chooses one at that first sign-in. An account that is already someone's joins as themselves ([People and access](people-and-access.md) AC33).
-23. The page an invitation opens names the server, what it opens, the level and the J5 Connect to sign in with, and tells an invitation already used apart from one that has expired or been revoked.
+21. The first account that is no one's to sign in with an invitation for one person becomes that person, under the name the invitation carries, at its scope and level, and the device it signed in on is paired as them. An account that is already a person signs in as themselves: the device is paired as them, and the invitation stays usable. Any account that is no one's and signs in with it after it was used is told it was already used.
+22. Each account that is no one's and signs in with an invitation for many becomes a person of its own, named from its account, and the device it signed in on is paired as them; when that name is already someone's on the server or the account gives none, the person chooses one at that first sign-in. An account that is already someone's signs in as themselves and joins with what the invitation opens ([People and access](people-and-access.md) AC33).
+23. The page an invitation opens names the server, what it opens, the level and the J5 Connect to sign in with, and tells an invitation already used apart from one that has expired or been revoked. An ended invitation offers no sign-in, and a used one offers only signing in as yourself.
 24. An invited person's further devices need no invitation: they sign in.
+
+#### Opening an invitation
+
+57. Opening an invitation pairs nothing: only signing in pairs a device, and only the device that signed in.
+58. An invitation opened on a device already paired with the server, as a person who isn't suspended, starts no sign-in. When it adds nothing to what that person reaches, the page says only that they're already on the server, and as whom, with a way to open it. When an invitation for many adds to what they reach, the page names what it adds, and one button adds it. An invitation for one person stays usable either way.
+59. An account that is waiting to be let in, or was declined, uses an invitation as any account that is no one's does, and using it settles the waiting request or lifts the decline.
 
 ### Own devices
 
@@ -121,7 +129,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 #### Suspension
 
 51. While anyone on a server is suspended, every Owner of the server has one Inbox item for it, listing each suspended person with "<person>'s account couldn't be confirmed. Remove them?" ([Inbox](inbox.md) AC28). Remove there is the removal of [People and access](people-and-access.md) AC49. A person leaves the list when they are removed or their suspension lifts, and the item goes when the list is empty; there is no way to keep someone suspended.
-52. A suspension lifts by itself at the first check that confirms the account: the person's devices and the MCP clients they approved work again, with no one signing in again or approving anything again. Removing a suspended person's sign-in (AC20) also lifts it, leaving a person with no account.
+52. A suspension lifts by itself at the first check that confirms the account: the person's devices and the MCP clients they approved work again, with no one signing in again or approving anything again. A sign-in by the account, on any device, confirms it too, and lifts the suspension. Removing a suspended person's sign-in (AC20) also lifts it, leaving a person with no account.
 
 #### The server's own machine
 
@@ -168,14 +176,431 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 ## Scenarios
 
-- **One laptop.** The user runs Billing Migration on the desktop app and nothing else. Their phone pairs with the pairing link the laptop's Connections settings show, and gets notifications when an agent needs them. No J5 Connect is involved. (AC41)
-- **A laptop and a home server.** The user's home server runs Website Redesign. To check on it from outside the home network, and to let a hosted agent reach it, the user opens it in a browser at its tailnet address, joins the public J5 Connect by signing in, and turns the gateway on. The server gets one gateway address; turning the gateway off ends it. (AC2, AC3, AC6, AC35, AC36, AC40)
-- **A friend, one thread.** The user wants a friend's eyes on one Website Redesign thread. Their server is joined to the public J5 Connect with its gateway on, so they share the thread with a guest and send the friend the link; the friend watches in a browser and the user sends one of the friend's suggestions on. Another time the friend signs in instead, lands in the waiting room, and the user lets them in as a Viewer on that thread. (AC15, AC16, AC32–AC34)
-- **A corporate laptop.** The user's work laptop runs the desktop app; nothing on the corporate network can reach a laptop. A coworker can see a thread only through the company J5 Connect's gateway, which the company turned on. The company's policy names its own J5 Connect, so the public one is never offered. Whether someone outside the company can open a guest link there is the company gateway's own network access control, which the company sets. (AC38, AC46)
-- **A shared personal server.** The user shares their home server's Website Redesign project with a friend who has no company J5 Connect. The server is joined to the public one, so the user makes an invitation for the friend as a Collaborator; the friend signs in with GitHub and is in. The friend's phone needs no second invitation: they sign in there too. (AC21, AC24)
-- **Moving onto the company's J5 Connect.** L2 Support Rotation's server had people who came in by links before it joined the company's J5 Connect. Each engineer opens the server on the laptop they already use and signs in with their work account, which becomes theirs at once, with no Owner involved. (AC50)
-- **A company server with its own J5 Connect.** On L2 Support Rotation's server, a new engineer signs in, waits, and an Owner lets them in from the Inbox as a Collaborator. When the backup Owner leaves and IT disables their account, the J5 Connect, still answering, stops confirming it. At the first check after a day unconfirmed, the backup Owner is suspended: their laptop, the phone they paired from it and the MCP client they approved are all refused, and every Owner's Inbox asks whether to remove them. An Owner removes them the same afternoon. Had IT disabled the wrong account and turned it back on, the suspension would have lifted at the next check, with nothing to set up again. (AC15, AC16, AC26, AC27, AC31, AC51, AC52, AC56)
-- **A company server with no J5 Connect of its own.** A team's server has no managed policy, so its Owner joins the public J5 Connect and it shares as the personal server does. Another company's policy turns J5 Connect off: Settings says the organization turned it off, nobody can be invited, and that company runs its own J5 Connect and changes the policy to name it. (AC8, AC47, AC48)
+Every way a person or a device gets into a server is one numbered scenario here, cited as "J5 Connect S4". The charts below choose the scenario. Every leaf is one, and each scenario gives its starting state and its outcome precisely enough to test.
+
+Unless a scenario says otherwise, it starts here. The user is the first owner of a server that runs Website Redesign and L2 Support Rotation. The server is joined to a J5 Connect, the user has an account there, and no managed policy applies. A device that is **paired as** someone holds a session on the server as that person, at the level and scope given.
+
+### The charts
+
+Find your client first. Desktop, then browser, then phone:
+
+```mermaid
+flowchart TD
+  D(["The desktop app"]) --> Dwhere{"Where is the server?"}
+  Dwhere -->|"On this machine"| S1["S1: paired as the first owner"]
+  Dwhere -->|"Reached over SSH"| S2["S2: paired as the first owner"]
+  Dwhere -->|"Reached at an address"| Dhave{"What do you have?"}
+  Dhave -->|"A Connections link"| S3["S3: paired as the Owner who made it"]
+  Dhave -->|"A link from j5 pair --person"| S34["S34: paired as that Owner"]
+  Dhave -->|"An invitation link"| S5["S5: it opens in the browser"]
+  Dhave -->|"Only the server's address"| Djoined{"Is the server joined to a J5 Connect?"}
+  Djoined -->|No| S33["S33: no way in"]
+  Djoined -->|Yes| Dpolicy{"Does this machine's policy allow that J5 Connect?"}
+  Dpolicy -->|No| S35["S35: sign-in refused"]
+  Dpolicy -->|Yes| S4["S4: sign in from the app"]
+```
+
+```mermaid
+flowchart TD
+  B(["A browser"]) --> Bopen{"What does it open?"}
+  Bopen -->|"The link the server prints when it starts"| S6["S6: paired as the first owner"]
+  Bopen -->|"A Connections link"| S7["S7: paired as the Owner who made it"]
+  Bopen -->|"A guest link"| S39["S39: follows one thread, nothing paired"]
+  Bopen -->|"An invitation link"| S10["S10: the invitation page"]
+  Bopen -->|"The server's address"| Bjoined{"Is the server joined to a J5 Connect?"}
+  Bjoined -->|No| S33b["S33: no way in"]
+  Bjoined -->|Yes| Breg{"Did the server register this address?"}
+  Breg -->|No| S9["S9: sign-in not offered"]
+  Breg -->|Yes| S8["S8: sign in"]
+```
+
+```mermaid
+flowchart TD
+  M(["The phone app"]) --> Mhave{"What do you have?"}
+  Mhave -->|"A Connections link, scanned"| S11["S11: paired as the Owner who made it"]
+  Mhave -->|"An invitation link"| S13["S13: it opens in the phone's browser"]
+  Mhave -->|"The server's address"| Mjoined{"Is the server joined to a J5 Connect?"}
+  Mjoined -->|No| S33m["S33: no way in"]
+  Mjoined -->|Yes| S12["S12: sign in from the app"]
+```
+
+Signing in, or opening an invitation, then goes the same way on every client:
+
+```mermaid
+flowchart TD
+  start(["Signing in, or opening an invitation"]) --> paired{"Is this device already paired here?"}
+  paired -->|"Yes, and its person is suspended"| S27["S27: told why, with Sign in again"]
+  paired -->|"Yes, and it opens an invitation"| adds{"Does the invitation add to what you reach?"}
+  adds -->|No| S24["S24: a message, and nothing changes"]
+  adds -->|"Yes, an invitation for many"| S25["S25: one button adds it"]
+  paired -->|"Yes, and you add a sign-in to yourself"| take{"Whose is the account?"}
+  take -->|"No one's"| S30["S30: the account becomes yours"]
+  take -->|"Someone else's"| S31["S31: refused"]
+  paired -->|No| inv{"Are you holding an invitation?"}
+  inv -->|"Yes, but it has ended"| S23["S23: told it ended"]
+  inv -->|"Yes, for one person, and it was used"| S22["S22: sign in as yourself"]
+  inv -->|"Yes, and it is good"| Iacct{"Whose is your account?"}
+  Iacct -->|"Already a person's"| S21["S21: paired as you, with what it adds"]
+  Iacct -->|"Waiting, or declined"| S26b["S26: you become the invited person"]
+  Iacct -->|"No one's"| kind{"For one person, or for many?"}
+  kind -->|"One"| S19["S19: you become the person it names"]
+  kind -->|"Many"| S20["S20: you become a new person"]
+  inv -->|No| acct{"Whose is your account?"}
+  acct -->|"A person's"| susp{"Is that person suspended?"}
+  susp -->|No| S14["S14: paired as you"]
+  susp -->|Yes| S28["S28: confirmed, and paired as you"]
+  acct -->|"No one's, though you're on the server with no sign-in"| S18["S18: you wait, and are told to add a sign-in"]
+  acct -->|"No one's, since you or your sign-in were removed"| S29["S29: you wait"]
+  acct -->|"Declined less than seven days ago"| S16["S16: told you were declined"]
+  acct -->|"No one's"| owner{"What do the Owners do?"}
+  owner -->|"One lets you in"| S15["S15: paired as a new person"]
+  owner -->|"One declines"| S16b["S16: told you were declined"]
+  owner -->|"Nothing, for seven days"| S17["S17: the request runs out"]
+```
+
+Joining a J5 Connect, leaving one, and leaving the server:
+
+```mermaid
+flowchart TD
+  E(["The server, or a person on it"]) --> what{"What happens?"}
+  what -->|"An Owner joins a J5 Connect"| S32["S32: the server is joined"]
+  what -->|"An Owner leaves the J5 Connect"| S36["S36: sign-ins end, the Owner's device stays"]
+  what -->|"The server starts under a policy that doesn't allow its J5 Connect"| S37["S37: every sign-in ends"]
+  what -->|"A person leaves the server"| S38["S38: nothing is shared with them"]
+  what -->|"An Owner removes a person, or their sign-in"| S29b["S29: their next sign-in waits"]
+  what -->|"An account goes a day unconfirmed"| S27c["S27: the person is suspended"]
+```
+
+S40 and S41 are about reaching a server, not getting into one, so no chart leads to them.
+
+### Desktop
+
+#### S1. The desktop app on the server's own machine
+
+- **Start:** the user's laptop runs the server inside the desktop app. Nobody has used it yet. It may or may not be joined to a J5 Connect.
+- **Steps:** the user opens the app.
+- **Sees:** a dialog asking for their name, which can't be skipped, then the server.
+- **Outcome:** the app is paired as the first owner, an Owner at server scope, under the name they gave. It has no sign-in. Leaving a J5 Connect doesn't end it, and it is never suspended.
+- **Criteria:** AC56; [People and access](people-and-access.md) AC2, AC6.
+
+#### S2. The desktop app adds a server over SSH
+
+- **Start:** the server runs on the user's home machine. The desktop app on their laptop reaches it only over SSH.
+- **Steps:** the user adds the server over SSH in Add environment. The app runs `j5 auth pairing create` on that machine, with no person.
+- **Sees:** the server opens. Sign-in isn't offered on this route. In Settings › People, Join and Add sign-in are turned off, and say to open the server at its own address.
+- **Outcome:** the app is paired as the first owner, an Owner at server scope, with no sign-in. Anyone who can run that command on the machine already has the first owner's trust.
+- **Criteria:** AC6, AC10; [People and access](people-and-access.md) AC5; [divergence D36](../upstream.md).
+
+#### S3. The desktop app adds a server with a Connections link
+
+- **Start:** the user is paired in a browser as an Owner. Their laptop's desktop app doesn't have the server yet. Joined or not.
+- **Steps:** in the browser, the user makes a pairing link in Settings › Connections. On the laptop, they click the link, which opens the app, or paste it into Add environment.
+- **Sees:** the app asks to add the server at that address, then opens it.
+- **Outcome:** the app is paired as the Owner whose device made the link, at server scope, with no sign-in. The link works once, for five minutes.
+- **Criteria:** [People and access](people-and-access.md) AC3, AC5.
+
+#### S4. The desktop app adds a joined server by signing in
+
+- **Start:** a teammate's laptop has the desktop app and no managed policy, and has never reached the server.
+- **Steps:** in Add environment, they enter the server's address and choose to sign in. Their system browser opens the J5 Connect. They sign in, and the browser hands them back to the app.
+- **Sees:** the app asks to add the server, then opens it. If they have to wait (S15), the browser page waits, and sends them back to the app once they're let in.
+- **Outcome:** the app is paired as whoever the sign-in makes them, by S14 to S29. The system browser that carried the sign-in isn't paired.
+- **Criteria:** AC10, AC12, AC18, AC57.
+
+#### S5. An invitation link on a computer with the desktop app
+
+- **Start:** a contractor has the desktop app installed, and an invitation for one person made for them.
+- **Steps:** they open the link.
+- **Sees:** it opens in their browser, at the invitation page (S10). The desktop app isn't involved.
+- **Outcome:** the browser is paired as the contractor (S19). To use the app as well, they add the server there and sign in (S4). That pairs the app as the contractor, with no invitation needed (S14).
+- **Criteria:** AC23, AC24, AC57.
+
+### Browser
+
+#### S6. The startup link in a browser
+
+- **Start:** the server runs on a machine with no screen, and nobody has used it yet. It prints a pairing link when it starts.
+- **Steps:** the user opens that link in a browser.
+- **Sees:** a dialog asking for their name, then the server.
+- **Outcome:** the browser is paired as the first owner, an Owner at server scope, with no sign-in. It is never suspended.
+- **Criteria:** AC56; [People and access](people-and-access.md) AC2, AC6.
+
+#### S7. A browser opens a Connections link
+
+- **Start:** the user is paired on their laptop as an Owner. Joined or not.
+- **Steps:** they make a pairing link in Settings › Connections and open it in another browser.
+- **Sees:** the server.
+- **Outcome:** that browser is paired as the Owner who made the link, at server scope, with no sign-in.
+- **Criteria:** [People and access](people-and-access.md) AC3, AC5.
+
+#### S8. A browser opens a joined server and signs in
+
+- **Start:** a teammate's browser has never reached the server. It opens an address the server registered.
+- **Steps:** the page says "Sign in to" the server, with one button for its J5 Connect and a quieter way to use a pairing token. They sign in at the J5 Connect and come back.
+- **Outcome:** the browser is paired as whoever the sign-in makes them, by S14 to S29.
+- **Criteria:** AC10, AC12, AC57.
+
+#### S9. A browser opens a joined server at an address it didn't register
+
+- **Start:** a teammate opens the server at an address it didn't register when it joined, such as a tailnet name added later.
+- **Sees:** no sign-in. The page says to open the server at its own address, and still offers the pairing token.
+- **Outcome:** nothing is paired.
+- **Criteria:** AC10.
+
+#### S10. A browser opens an invitation link
+
+- **Start:** someone has an invitation. Their browser isn't paired with the server.
+- **Sees:** the invitation page. It names the server, what the invitation opens, the level, and the J5 Connect to sign in with, and has one button to sign in there.
+- **Outcome:** opening it pairs nothing. Signing in pairs this browser, by S19 to S23 or S26.
+- **Criteria:** AC23, AC57.
+
+### Mobile
+
+#### S11. The phone scans a Connections link
+
+- **Start:** the user runs Billing Migration on the desktop app and nothing else. No J5 Connect is involved.
+- **Steps:** Settings › Connections on the laptop shows a pairing link as a code, and the phone app scans it.
+- **Outcome:** the phone is paired as the Owner who made the link, at server scope, with no sign-in. It gets a notification when an agent needs the user.
+- **Criteria:** AC41; [People and access](people-and-access.md) AC3.
+
+#### S12. The phone adds a joined server by signing in
+
+- **Start:** a teammate's phone app doesn't have the server.
+- **Steps:** they add the server's address and sign in. A browser opens inside the app, they sign in at the J5 Connect, and it hands them back to the app.
+- **Outcome:** the app is paired as whoever the sign-in makes them, by S14 to S29. It gets notifications for the threads that person reaches.
+- **Criteria:** AC10, AC12, AC41, AC42, AC57.
+
+#### S13. An invitation link opened on a phone
+
+- **Start:** a friend gets an invitation on their phone.
+- **Steps:** they open the link.
+- **Sees:** it opens in the phone's browser, at the invitation page (S10).
+- **Outcome:** signing in there pairs the phone's browser as the person the invitation makes (S19). The phone app is then added by signing in, with no invitation (S12, S14).
+- **Criteria:** AC23, AC24, AC57.
+
+### What signing in does
+
+These hold on every client. "The device" is the one that signed in.
+
+#### S14. Your account is already a person
+
+- **Start:** a teammate is a Collaborator on Website Redesign, with an account. One of their devices isn't paired.
+- **Steps:** they sign in on it, with no invitation.
+- **Outcome:** the device is paired as the teammate, a Collaborator on Website Redesign. No Owner is asked. The sign-in confirms the account. When the teammate's sign-in ends, so does this device, along with any device paired from it.
+- **Criteria:** AC12, AC13, AC24; [People and access](people-and-access.md) AC3.
+
+#### S15. You wait, and an Owner lets you in
+
+- **Start:** a new engineer's account is no one's. They have no invitation.
+- **Steps:** they sign in. An Owner lets them in from the Inbox, as a Collaborator on L2 Support Rotation.
+- **Sees:** a page saying they're waiting for an owner of the server, as that account. Every Owner gets one Inbox item and a row under People › Waiting to be let in. Once let in, the page opens the server by itself, or hands back to the app that started the sign-in.
+- **Outcome:** a new person, named from the account unless the Owner chose another name, a Collaborator on L2 Support Rotation. The device that waited is paired as them. The first Owner to decide settles the request for every Owner.
+- **Criteria:** AC15, AC16, AC18; [Inbox](inbox.md) AC26, AC27.
+
+#### S16. An Owner declines
+
+- **Start:** as S15.
+- **Steps:** an Owner declines. Later that week, the engineer signs in again.
+- **Sees:** an owner of the server declined, and the date the account can ask again.
+- **Outcome:** no person, and nothing paired. For seven days, signing in again only shows the decline, and asks no Owner. An invitation still works (S26).
+- **Criteria:** AC16, AC19, AC59.
+
+#### S17. Nobody answers for seven days
+
+- **Start:** as S15.
+- **Steps:** no Owner decides for seven days.
+- **Sees:** the request ran out, and when it was made. This is told apart from a decline, and the account can ask again at once.
+- **Outcome:** nothing paired. Asking again files a new request.
+- **Criteria:** AC19.
+
+#### S18. Someone already on the server, with no sign-in, signs in on a new device
+
+- **Start:** an engineer came in by a link before the server joined a J5 Connect, and has no account. Their new laptop isn't paired.
+- **Steps:** they sign in on the new laptop.
+- **Sees:** the waiting page, which says that someone already on the server adds a sign-in from a device they already use.
+- **Outcome:** nothing paired, and no person made. Owners see an ordinary waiting request. Once the engineer adds the sign-in from their old laptop (S30), signing in on the new one pairs it as them (S14).
+- **Criteria:** AC15, AC50.
+
+### Invitations
+
+#### S19. An invitation for one person
+
+- **Start:** an Owner made a seven-day invitation for one person, named Sam, as a Collaborator on Website Redesign. Sam's account is no one's, and Sam's browser isn't paired.
+- **Steps:** Sam opens it and signs in.
+- **Outcome:** Sam's account becomes a new person named Sam, a Collaborator on Website Redesign. The browser is paired as Sam. No one waits, and no Owner is asked. The invitation is used, and leaves the Owners' list. Sam's phone needs no second invitation: Sam signs in there too (S12, S14).
+- **Criteria:** AC21, AC24, AC57; [People and access](people-and-access.md) AC31, AC32.
+
+#### S20. An invitation for many
+
+- **Start:** an Owner made a thirty-day invitation for many, as a Viewer on one thread in Billing Migration. A colleague's account is no one's.
+- **Steps:** the colleague opens it and signs in.
+- **Outcome:** a new person, named from the account, a Viewer on that thread. The device is paired as them. If that name is taken, or the account gives none, they choose a name before coming in. The invitation stays usable for the next person until it expires or is revoked.
+- **Criteria:** AC22, AC57; [People and access](people-and-access.md) AC40, AC41.
+
+#### S21. An invitation, when you're already a person, on a new device
+
+- **Start:** a teammate is a Collaborator on Website Redesign, with an account. Their new laptop isn't paired. They open either (a) an invitation for one person, made for someone else, or (b) an invitation for many, as a Viewer on a Billing Migration thread.
+- **Steps:** they sign in, once.
+- **Outcome:** the laptop is paired as the teammate.
+  - (a) Their access is unchanged, and the invitation stays usable for the person it names.
+  - (b) They also reach that Billing Migration thread as a Viewer. A higher level they already hold there stays.
+- **Criteria:** AC21, AC22, AC57; [People and access](people-and-access.md) AC33.
+
+#### S22. An invitation for one person that was already used
+
+- **Start:** Sam used an invitation (S19). Later, the link is opened on a device that isn't paired.
+- **Sees:** the invitation was already used. The only button signs in as yourself, with no invitation.
+- **Outcome:** Sam signs in and is paired as Sam (S14). Anyone else goes as if they had no invitation (S14 or S15). An account that is no one's, and began signing in with the invitation before Sam used it, is told it was already used. Nothing is paired for it, and no request is filed.
+- **Criteria:** AC21, AC23.
+
+#### S23. An invitation that has ended
+
+- **Start:** the invitation expired, was revoked, or opened something since deleted, or the server left its J5 Connect.
+- **Sees:** the invitation has ended, so ask an owner for a new one. There's no sign-in button.
+- **Outcome:** nothing paired, and no request filed.
+- **Criteria:** AC7, AC23; [People and access](people-and-access.md) AC39.
+
+#### S24. An invitation on a device already paired, when it adds nothing
+
+- **Start:** a teammate's browser is paired as them, a Collaborator on Website Redesign. They open either an invitation for one person, or an invitation for many to a Website Redesign thread.
+- **Sees:** they're already on the server as the teammate, with a button to open it. No sign-in starts.
+- **Outcome:** nothing changes. An invitation for one person stays usable for whoever it names.
+- **Criteria:** AC58.
+
+#### S25. An invitation for many on a device already paired, when it adds something
+
+- **Start:** as S24, with an invitation for many as a Viewer on a Billing Migration thread the teammate doesn't reach.
+- **Sees:** what the invitation adds, with one button to add it. No sign-in starts.
+- **Outcome:** the teammate also reaches that thread as a Viewer. The browser stays paired as them.
+- **Criteria:** AC58; [People and access](people-and-access.md) AC33.
+
+#### S26. An invitation, when you're waiting or were declined
+
+- **Start:** a contractor's account is waiting to be let in (S15), or was declined three days ago (S16). An Owner sends them an invitation for one person, as a Viewer on L2 Support Rotation.
+- **Steps:** they open it and sign in.
+- **Outcome:** as S19: they become the person it names, a Viewer on L2 Support Rotation, and the device is paired as them. Their waiting request leaves every Owner's Inbox and the People page, and the decline no longer applies.
+- **Criteria:** AC21, AC59; [Inbox](inbox.md) AC26.
+
+### Suspension and removal
+
+#### S27. A suspended person's devices
+
+- **Start:** the backup Owner on L2 Support Rotation's server leaves the company, and IT disables their account. The J5 Connect keeps answering and stops confirming it. At the first check after a day unconfirmed, the backup Owner is suspended.
+- **Sees:** each of their devices is refused, and says the server couldn't confirm their account, since when, with Sign in again. Every Owner's Inbox has one item listing them, with Remove.
+- **Outcome:** their laptop, the phone they paired from it, and the MCP client they approved are all refused. Their sessions and approvals stay. An Owner removes them that afternoon, which ends every one of their devices. Had IT disabled the wrong account and turned it back on, the next check would have lifted the suspension, with nothing to set up again. Devices the first owner paired on the server's own machine are never suspended.
+- **Criteria:** AC26, AC27, AC31, AC51, AC52, AC56.
+
+#### S28. A suspended person signs in
+
+- **Start:** a teammate was suspended after the J5 Connect stopped answering for a day. It answers again.
+- **Steps:** the teammate signs in on a new device, or presses Sign in again on a paired one.
+- **Outcome:** the sign-in confirms the account, and the suspension lifts. The device is paired as the teammate, and their other devices and MCP clients work again. If the J5 Connect refuses the sign-in, because the account is disabled, nothing changes.
+- **Criteria:** AC12, AC52.
+
+#### S29. A removed person, or a removed sign-in, signs in again
+
+- **Start:** either (a) an Owner removed a contractor altogether, or (b) an Owner removed a teammate's sign-in and kept the teammate.
+- **Steps:** that account signs in on a device.
+- **Outcome:** the account is no one's, so it waits (S15). Nothing says it was removed.
+  - (a) If let in, they become a new person.
+  - (b) The teammate's devices paired without a sign-in keep working, and from one of them they can add the sign-in back (S30).
+- **Criteria:** AC15, AC20; [People and access](people-and-access.md) AC49.
+
+### Adding a sign-in to yourself
+
+#### S30. Adding a sign-in to yourself
+
+- **Start:** L2 Support Rotation's server had people who came in by links before it joined the company's J5 Connect. An engineer is a Collaborator there with no account, on the laptop they already use.
+- **Steps:** on their own row in Settings › People, they choose Add sign-in, sign in with their work account, and come back.
+- **Outcome:** the account is the engineer's, with no Owner involved. The laptop stays paired as them. Their next device signs in (S14).
+- **Criteria:** AC50.
+
+#### S31. Adding a sign-in that is someone else's
+
+- **Start:** as S30, but the account the engineer signs in with is already another person's sign-in.
+- **Sees:** that account is already that person's sign-in.
+- **Outcome:** nothing changes. The engineer still has no account.
+- **Criteria:** AC20, AC50.
+
+### Joining, leaving and the gates
+
+#### S32. An Owner joins the server to a J5 Connect
+
+- **Start:** the server is joined to none, and no managed policy applies. The user opens it in a browser at its tailnet address.
+- **Steps:** in Settings › People, the address starts on the public J5 Connect. The user chooses Sign in to join and signs in there.
+- **Outcome:** if that J5 Connect lets the account add servers, the server registers itself with every address people reach it at, and is joined. The account becomes the user's sign-in, so their next device signs in (S14) and never waits. If it doesn't, the server stays as it was, and says that J5 Connect, by name, doesn't let that account add servers.
+- **Criteria:** AC1, AC2, AC3, AC9, AC48.
+
+#### S33. Someone else, on a server joined to no J5 Connect
+
+- **Start:** the server is joined to no J5 Connect, either because no Owner has joined one, or because a managed policy turns J5 Connect off. A friend would like in.
+- **Sees:** wherever the user would share, the server says to join a J5 Connect, and makes no invitation and no guest link. Under a policy, Settings says the organization turned it off. The friend's browser, at the server's address, gets only the pairing-token form.
+- **Outcome:** nothing is paired. The server refuses any request to make an invitation or a guest link.
+- **Criteria:** AC8, AC32, AC47; [People and access](people-and-access.md) AC34.
+
+#### S34. `j5 pair --person` on the server's own machine
+
+- **Start:** the user's only signed-in laptop is wiped while the company's J5 Connect is down.
+- **Steps:** on the server's own machine, the user runs `j5 pair --person` with their own name, and opens the link on the new laptop, in any client.
+- **Outcome:** the new laptop is paired as the user, an Owner at server scope, with no sign-in. Leaving a J5 Connect doesn't end it. Run with a Collaborator's name, the command refuses and lists the Owners.
+- **Criteria:** [People and access](people-and-access.md) AC4.
+
+#### S35. The desktop app, under a policy that doesn't allow the server's J5 Connect
+
+- **Start:** the server is joined to the public J5 Connect. A teammate's work laptop has a managed policy that names the company's own J5 Connect, or turns J5 Connect off.
+- **Steps:** in the desktop app's Add environment, they choose to sign in.
+- **Sees:** their organization doesn't allow signing in through that J5 Connect, named. Join and Add sign-in say the same.
+- **Outcome:** nothing is paired. A browser or the phone app reads no machine policy, so this is the desktop app's alone; a phone follows the server's policy.
+- **Criteria:** AC46, AC47.
+
+#### S36. The server leaves its J5 Connect
+
+- **Start:** the user and two teammates sign in through the J5 Connect. The user signed in on their laptop, and paired their phone from it. One invitation is open, and one account is waiting.
+- **Steps:** on the laptop, the user chooses Leave. The warning names the two teammates and the user as the people signed out, and says the waiting request is dropped and the invitation ends. The user confirms.
+- **Outcome:**
+  - The laptop stays connected as the user, an Owner, with no sign-in.
+  - Every other device that signed in, or was paired from one that did, is ended and told the server left its J5 Connect. That includes the user's phone and the teammates' devices.
+  - The waiting request is dropped, the invitation ends, every guest link is revoked, and every account is cleared, which lifts any suspension.
+  - Everyone keeps their level, and the People page shows them with no sign-in.
+  - Devices paired without a sign-in stay: from the startup link, the desktop app, a Connections link or the CLI.
+  - Until the server joins again, no one new gets in (S33). After it joins, a teammate whose devices all ended has no account and no paired device to add one from. Their sign-in waits (S18), and an Owner can only let them in as a new person.
+- **Criteria:** AC7, AC8.
+
+#### S37. The server starts under a policy that doesn't allow its J5 Connect
+
+- **Start:** as S36, and the company changes its managed policy to name another J5 Connect, or to turn J5 Connect off.
+- **Steps:** the server restarts.
+- **Outcome:** the server leaves its J5 Connect as in S36, except that no device stays. Every device that signed in through it, or was paired from one that did, is signed out, the user's laptop included. Settings says it left because the organization's policy doesn't allow that J5 Connect. Devices the first owner paired on the server's own machine still get in (S1, S6).
+- **Criteria:** AC49, AC56.
+
+#### S38. A person leaves the server and comes back
+
+- **Start:** a Collaborator on Website Redesign, at project scope only, with an account.
+- **Steps:** they leave Website Redesign from their own row on the People page.
+- **Outcome:** they're still a person, with their account. Their devices stay paired and show "Nothing is shared with you". To come back, an Owner gives them a level again from their row, or they open an invitation for many, which adds what it opens (S21, S25). An invitation for one person doesn't bring back someone already on the server.
+- **Criteria:** [People and access](people-and-access.md) AC30, AC33, AC35, AC48.
+
+#### S39. A guest follows a guest link
+
+- **Start:** the server is joined to the public J5 Connect, with its gateway on as its guest address. The user wants a friend's eyes on one Website Redesign thread.
+- **Steps:** the user shares the thread with a guest and sends the friend the link. The friend opens it in a browser.
+- **Outcome:** no person is made and nothing is paired. The friend's browser follows that one thread. It proposes messages, which anyone who can write to the thread sends or dismisses; the user sends one of the friend's suggestions on. The link ends when the user stops sharing, after 24 hours, or when the guest address goes.
+- **Criteria:** AC32, AC33, AC34.
+
+### Reach
+
+#### S40. A laptop and a home server
+
+- **Start:** the user's home server runs Website Redesign. They want to check on it from outside the home network, and let a hosted agent reach it.
+- **Steps:** the user opens it in a browser at its tailnet address, joins the public J5 Connect by signing in (S32), and turns the gateway on.
+- **Outcome:** the server gets one gateway address, which carries sign-in, WebSockets and streaming as its own address does. Turning the gateway off ends that address.
+- **Criteria:** AC2, AC3, AC6, AC35, AC36, AC40.
+
+#### S41. A corporate laptop
+
+- **Start:** the user's work laptop runs the desktop app, and nothing on the corporate network can reach a laptop. The company's managed policy names its own J5 Connect, which has its gateway turned on.
+- **Outcome:** a coworker reaches a thread on the laptop only through the company J5 Connect's gateway. The public J5 Connect is never offered. Whether someone outside the company can open a guest link there is up to the company gateway's own network access control.
+- **Criteria:** AC38, AC46.
 
 ## History
 
@@ -184,3 +609,4 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-11-29 — Jackson's review of the definition ([record](../../worklog/2026-11-26-j5-connect-design-sessions.md)). Own-device pairing is dropped, superseding decision D3 of 2026-11-28: a person's further device signs in, and on a server with no J5 Connect the first owner pairs theirs from Connections; AC24 reworded, AC25 retired. Registering a server by hand is an operator's tool, not the product's, so self-registration is the one way to join; AC4 retired. Leaving warns first, naming who will be signed out, and the Owner's device that left stays connected with no sign-in, while a leave forced by policy at startup signs out everyone (AC7, AC49). Matching an account to someone already on the server is for now, while servers move their people, and has one path, a person adding a sign-in to themselves; AC16 reworded, AC17 retired, AC50 added. A lapse suspends the person, with no access until the account is confirmed again, in place of ending their sign-in sessions ([#1305](https://github.com/Jacksondr5/j5code/issues/1305)); AC27, AC29 to AC31 rewritten, AC51 and AC52 added; one Inbox item per server lists everyone suspended there, removing a suspended person's sign-in lifts the suspension, and devices the first owner paired on the server's machine are never suspended (AC56), as the admin design has them. Usage data for J5 Connect ([#1306](https://github.com/Jacksondr5/j5code/issues/1306)); AC53 to AC55 added. Moving people between J5 Connects and retiring the self-added sign-in are Later.
 - 2026-11-30 — invitations used by signing in and joining by self-registration are decided, with the rest of the Eng Lead's calls listed on 2026-11-28; AC31 names a device paired from a link before links retired, which a suspension refuses ([People and access](people-and-access.md) AC52) (Jackson, 2026-11-29/30).
 - 2026-11-30 — criteria numbers fixed: four criteria added on 2026-11-29 had been renumbered by the formatter into their lists, duplicating AC15 and AC32–AC34. They now carry the numbers the rest of the definitions cite: AC50 (adding a sign-in to yourself), AC51 and AC52 (the suspension Inbox item, and lifting), and AC56 (the server's own machine). No criterion's text changed.
+- 2026-12-04 — the ways in, as numbered scenarios S1 to S41 with decision charts, in place of the worked examples, which they take in (Jackson, 2026-12-04; [record](../../worklog/2026-12-04-j5-connect-ways-in.md)). Signing in pairs the device you sign in on, the same way on every client. An invitation decides what the account becomes and pairs nothing by itself, and someone who is already a person and opens one is never sent through a sign-in that leads nowhere new. The Definition's ways in reworded; AC21 to AC23 rewritten; AC52 says a sign-in confirms the account too; AC57 to AC59 added.
