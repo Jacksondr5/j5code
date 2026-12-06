@@ -870,7 +870,7 @@ function MadeLink({
                 ? gt("Invitation for one person")
                 : gt("Invitation for “{label}”", { label: link.label }),
             description: gt(
-              "Send it only to the person it's for. They sign in with {host} to use it, and whichever account signs in first is the one that joins. They'll appear under the name their account gives.",
+              "Send it only to the person it's for. They sign in with {host} to use it, and the first account to sign in that isn't already on this server is the one that joins. They'll appear under the name their account gives.",
               { host },
             ),
           }

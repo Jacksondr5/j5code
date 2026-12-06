@@ -14371,7 +14371,7 @@
   "1ae112f9ac36b03a": "Anyone new who opens it can sign in with {host} and join as a Viewer. People already here keep the access they have.",
   "af475ccca7e760b9": "Invitation for one person",
   "a65ef1fa28ac92d9": "Invitation for “{label}”",
-  "4277d16ab4b7d7a6": "Send it only to the person it's for. They sign in with {host} to use it, and whichever account signs in first is the one that joins. They'll appear under the name their account gives.",
+  "ac708f501ad98ab5": "Send it only to the person it's for. They sign in with {host} to use it, and the first account to sign in that isn't already on this server is the one that joins. They'll appear under the name their account gives.",
   "a1dce82fe77b3838": "Link para qualquer pessoa",
   "b8c4b8f8bd39a0a2": "Link para uma pessoa",
   "55d7849be0ba1ae4": "Link para {person}",
