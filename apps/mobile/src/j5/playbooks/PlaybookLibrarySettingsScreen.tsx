@@ -93,6 +93,10 @@ function PlaybookLibrary({
   const navigation = useSettingsFormNavigation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const shownError =
+    error ??
+    (connected && !sources.isPending ? sources.error : null) ??
+    (connected && !query.isPending ? query.error : null);
   const startConversation = useStartPlaybookConversation(environmentId);
   const openConversation = (playbook: string | null) =>
     void act(() => startConversation({ playbook, projects, projectId: project?.id ?? null }));
@@ -169,10 +173,7 @@ function PlaybookLibrary({
           )}
         />
       ) : null}
-      {error ||
-      (connected && !sources.isPending && !query.isPending && (sources.error || query.error)) ? (
-        <InfoRow borderTop tone="danger" text={error ?? sources.error ?? query.error ?? ""} />
-      ) : null}
+      {shownError ? <InfoRow borderTop tone="danger" text={shownError} /> : null}
       {query.isPending && !query.data ? (
         <InfoRow borderTop text={gt("Loading playbooks…")} />
       ) : null}
