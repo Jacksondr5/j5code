@@ -127,7 +127,10 @@ import {
   providerSectionIsCollapsed,
   visibleCatalogModels,
 } from "./thread-settings-sheet-state";
-import { formatProviderUpdateRequiredNotice } from "@t3tools/client-runtime/providerUpdateRequiredModels";
+import {
+  formatProviderRestrictedModelsNotice,
+  formatProviderUpdateRequiredNotice,
+} from "@t3tools/client-runtime/providerUpdateRequiredModels";
 import type { MessageResolver } from "../../i18n/messages";
 
 const PRIMARY_PROVIDER_DRIVERS: ReadonlySet<string> = new Set([
@@ -978,7 +981,8 @@ function buildThreadSettingsCatalogItems(
       if (session.providerFilter !== null && group.providerKey !== session.providerFilter) {
         return [];
       }
-      const driver = group.models[0]?.providerDriver ?? group.providerKey;
+      const driver =
+        group.models[0]?.providerDriver ?? group.withheldModels?.driver ?? group.providerKey;
       const visibleModels = visibleCatalogModels({
         models: group.models,
         providerLabel: group.providerLabel,
@@ -988,16 +992,14 @@ function buildThreadSettingsCatalogItems(
         showLegacy: session.manageHidden || session.showLegacy,
         isDisplayed: session.isDisplayed,
       });
-      const updateRequiredNotice =
-        group.updateRequired && !session.favoritesOnly
-          ? formatProviderUpdateRequiredNotice(
-              group.updateRequired,
-              session.searchQuery,
-              resolve,
-              locale,
-            )
-          : null;
-      if (visibleModels.length === 0 && !updateRequiredNotice) {
+      const withheldModels = session.favoritesOnly ? undefined : group.withheldModels;
+      const updateRequiredNotice = withheldModels
+        ? formatProviderUpdateRequiredNotice(withheldModels, session.searchQuery, resolve, locale)
+        : null;
+      const restrictedNotice = withheldModels
+        ? formatProviderRestrictedModelsNotice(withheldModels, session.searchQuery, resolve, locale)
+        : null;
+      if (visibleModels.length === 0 && !updateRequiredNotice && !restrictedNotice) {
         return [];
       }
       const isPrimary = driver !== undefined && PRIMARY_PROVIDER_DRIVERS.has(driver);
@@ -1036,6 +1038,15 @@ function buildThreadSettingsCatalogItems(
                 kind: "notice" as const,
                 key: `notice:${group.providerKey}`,
                 text: updateRequiredNotice,
+              },
+            ]
+          : []),
+        ...(!collapsed && restrictedNotice
+          ? [
+              {
+                kind: "notice" as const,
+                key: `restricted:${group.providerKey}`,
+                text: restrictedNotice,
               },
             ]
           : []),

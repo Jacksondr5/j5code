@@ -11,8 +11,14 @@ import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { deriveEffectiveComposerModelState } from "./composerDraftStore";
 import { getComposerProviderState } from "./components/chat/composerProviderState";
 import { resolveComposerProviderSelection } from "./components/ChatView.logic";
-import { NO_PROVIDER_MODEL_SELECTION, providerInstanceEntriesFor } from "./providerInstances";
 import {
+  deriveProviderInstanceEntries,
+  NO_PROVIDER_MODEL_SELECTION,
+  providerInstanceEntriesFor,
+} from "./providerInstances";
+import {
+  getAppModelOptionsForInstance,
+  resolveAppModelSelection,
   resolveAppModelSelectionForInstance,
   resolveAppModelSelectionState,
   resolveEffectiveDefaultModelSelection,
@@ -69,6 +75,37 @@ function settingsWithProviderInstances(): UnifiedSettings {
 }
 
 describe("instance-scoped model selection", () => {
+  it("does not restore organization-restricted custom models from settings", () => {
+    const driver = ProviderDriverKind.make("claudeAgent");
+    const restricted = "claude-opus-4-1-20250805";
+    const settings: UnifiedSettings = {
+      ...settingsWithProviderInstances(),
+      providerInstances: {
+        [ProviderInstanceId.make("claudeAgent")]: {
+          driver,
+          config: { customModels: [restricted, "proxy/allowed"] },
+        },
+      },
+    };
+    const providers = [
+      {
+        ...provider({ provider: driver, instanceId: "claudeAgent", models: ["claude-opus-5-5"] }),
+        restrictedModels: [{ slug: restricted, name: restricted }],
+      },
+    ];
+    const entry = deriveProviderInstanceEntries(providers)[0]!;
+    expect(getAppModelOptionsForInstance(settings, entry).map((option) => option.slug)).toEqual([
+      "claude-opus-5-5",
+      "proxy/allowed",
+    ]);
+    expect(
+      resolveAppModelSelectionForInstance(entry.instanceId, settings, providers, restricted),
+    ).toBe("claude-opus-5-5");
+    expect(resolveAppModelSelection(driver, settings, providers, restricted)).toBe(
+      "claude-opus-5-5",
+    );
+  });
+
   it("falls back when the selected model is hidden", () => {
     const providers = [
       provider({

@@ -118,6 +118,8 @@ export function formatProviderUpdateRequiredNotice(
 export function formatProviderRestrictedModelsNotice(
   provider: Pick<ServerProvider, "restrictedModels">,
   searchQuery = "",
+  resolve: M = mFallback,
+  locale = "en",
 ): string | null {
   const query = searchQuery.trim().toLocaleLowerCase();
   const models = (provider.restrictedModels ?? []).filter(
@@ -127,5 +129,10 @@ export function formatProviderRestrictedModelsNotice(
       model.slug.toLocaleLowerCase().includes(query),
   );
   if (models.length === 0) return null;
-  return `Your organization has turned off ${formatModelList(models.map((model) => model.name))}.`;
+  const names = formatConjunctionList(
+    models.map((model) => model.name),
+    locale,
+    resolve,
+  );
+  return resolve(msg`Your organization has turned off ${{ names }}.`);
 }

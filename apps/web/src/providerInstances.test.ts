@@ -205,6 +205,18 @@ describe("resolveSelectableProviderInstance", () => {
 
     expect(resolveSelectableProviderInstance(providers, undefined)).toBeUndefined();
   });
+
+  it("does not return an instance whose every model the organization turned off", () => {
+    const claude = ProviderInstanceId.make("claudeAgent");
+    const codex = ProviderInstanceId.make("codex");
+    const restricted = {
+      ...provider({ provider: ProviderDriverKind.make("claudeAgent"), instanceId: claude }),
+      restrictedModels: [{ slug: "claude-opus-5-5", name: "Claude Opus 5.5" }],
+    };
+    expect(resolveSelectableProviderInstance([restricted], claude)).toBeUndefined();
+    const allowed = provider({ provider: ProviderDriverKind.make("codex"), instanceId: codex });
+    expect(resolveSelectableProviderInstance([restricted, allowed], claude)).toBe(codex);
+  });
 });
 
 describe("getDefaultProviderInstanceModel", () => {

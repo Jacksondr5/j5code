@@ -291,7 +291,12 @@ const mergeProviderModels = (
   nextModels: ReadonlyArray<ServerProvider["models"][number]>,
 ): ReadonlyArray<ServerProvider["models"][number]> => {
   const shouldRetainMissingModels = shouldRetainMissingProviderModels(provider);
-  const updateRequiredSlugs = new Set(provider.updateRequiredModels?.map((model) => model.slug));
+  const restrictedSlugs = new Set(provider.restrictedModels?.map((model) => model.slug));
+  // The pending snapshot lists every catalog model; retaining a gated one would make it selectable.
+  const withheldSlugs = new Set([
+    ...restrictedSlugs,
+    ...(provider.updateRequiredModels ?? []).map((model) => model.slug),
+  ]);
   const unavailableSubProviders = new Set(
     provider.subProviders?.flatMap((subProvider) =>
       subProvider.unavailableReason === undefined ? [] : [subProvider.name],
@@ -300,7 +305,7 @@ const mergeProviderModels = (
   const retainablePreviousModels = previousModels.filter(
     (model) =>
       !model.isCustom &&
-      !updateRequiredSlugs.has(model.slug) &&
+      !withheldSlugs.has(model.slug) &&
       !unavailableSubProviders.has(model.subProvider ?? ""),
   );
   const entitledNextModels = nextModels.filter((model) => !restrictedSlugs.has(model.slug));
@@ -315,8 +320,8 @@ const mergeProviderModels = (
 
   const previousBySlug = new Map(previousModels.map((model) => [model.slug, model] as const));
   const preserveDefault =
-    nextModels.length > 0 && !nextModels.some((model) => model.isDefault === true);
-  const mergedModels = nextModels.map((model) => {
+    entitledNextModels.length > 0 && !entitledNextModels.some((model) => model.isDefault === true);
+  const mergedModels = entitledNextModels.map((model) => {
     const previousModel = previousBySlug.get(model.slug);
     if (!previousModel) {
       return model;
@@ -394,8 +399,14 @@ export const mergeProviderSnapshot = (
     return nextProvider;
   }
   const savedAccount = carrySavedAntigravityAccount(previousProvider, nextProvider);
-  const { message: _uncheckedMessage, ...nextWithoutMessage } = nextProvider;
-  const models = mergeProviderModels(nextProvider, previousProvider.models, nextProvider.models);
+  // A snapshot that never reached the account, like the pending one at boot,
+  // keeps the last known restrictions.
+  const restrictedModels =
+    nextProvider.restrictedModels ??
+    (nextProvider.auth.status === "unknown" ? previousProvider.restrictedModels : undefined);
+  const next = restrictedModels ? { ...nextProvider, restrictedModels } : nextProvider;
+  const { message: _uncheckedMessage, ...nextWithoutMessage } = next;
+  const models = mergeProviderModels(next, previousProvider.models, next.models);
   // Folder catalogs were compared with the old machine catalog, so every folder rescans.
   const previousWorkspaceSnapshots = Equal.equals(models, previousProvider.models)
     ? previousProvider.workspaceSnapshots

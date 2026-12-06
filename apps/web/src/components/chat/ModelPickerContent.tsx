@@ -11,6 +11,7 @@ import {
 import { resolveSelectableModel } from "@t3tools/shared/model";
 import { useAtomValue } from "@effect/atom-react";
 import {
+  formatProviderRestrictedModelsNotice,
   formatProviderUpdateRequiredNotice,
   providerUpdateChannelLags,
 } from "@t3tools/client-runtime/providerUpdateRequiredModels";
@@ -212,11 +213,7 @@ function ModelPickerProviderNotices({
 }: {
   setupEntries: ReadonlyArray<ProviderInstanceEntry>;
   emptyLabel: string;
-  updateRequiredNotices: ReadonlyArray<{
-    instanceId: ProviderInstanceId;
-    notice: string;
-    canUpdateInSettings: boolean;
-  }>;
+  modelNotices: ReadonlyArray<{ key: string; notice: string; opensProviderSettings: boolean }>;
   onRequestClose: (() => void) | undefined;
   onOpenProviderSetup: ((instanceId: ProviderInstanceId) => void) | undefined;
 }) {
@@ -249,27 +246,29 @@ function ModelPickerProviderNotices({
       ) : (
         <ComboboxEmpty className="empty:h-0">{emptyLabel}</ComboboxEmpty>
       )}
-      {updateRequiredNotices.map(({ instanceId, notice, canUpdateInSettings }) => (
-        <p
-          key={key}
-          className="shrink-0 border-t border-border/70 px-3 py-2 text-xs leading-snug text-muted-foreground"
-        >
-          {notice}
-          {canUpdateInSettings ? (
-            <>
-              {" "}
-              <InlineButton
-                onClick={() => {
-                  onRequestClose?.();
-                  void navigate({ to: "/settings/providers" });
-                }}
-              >
-                <T>Provider settings</T>
-              </InlineButton>
-            </>
-          ) : null}
-        </p>
-      ))}
+      <div className="max-h-[40%] shrink-0 overflow-y-auto">
+        {modelNotices.map(({ key, notice, opensProviderSettings }) => (
+          <p
+            key={key}
+            className="shrink-0 border-t border-border/70 px-3 py-2 text-xs leading-snug text-muted-foreground"
+          >
+            {notice}
+            {opensProviderSettings ? (
+              <>
+                {" "}
+                <InlineButton
+                  onClick={() => {
+                    onRequestClose?.();
+                    void navigate({ to: "/settings/providers" });
+                  }}
+                >
+                  <T>Provider settings</T>
+                </InlineButton>
+              </>
+            ) : null}
+          </p>
+        ))}
+      </div>
     </>
   );
 }
@@ -829,24 +828,31 @@ export const ModelPickerContent = memo(function ModelPickerContent(props: {
     const shown = isSearching
       ? matchesLockedProvider(entry)
       : entry.instanceId === selectedEntry?.instanceId;
-    const notice = shown
-      ? formatProviderUpdateRequiredNotice(entry.snapshot, searchQuery, messages, locale)
-      : null;
-    return notice
-      ? [
-          {
-            instanceId: entry.instanceId,
-            notice,
-            canUpdateInSettings: !providerUpdateChannelLags(entry.snapshot, searchQuery),
-          },
-        ]
-      : [];
+    if (!shown || !isProviderInstancePickerVisible(entry)) return [];
+    const updateRequired = formatProviderUpdateRequiredNotice(
+      entry.snapshot,
+      searchQuery,
+      messages,
+      locale,
+    );
+    const restricted = formatProviderRestrictedModelsNotice(
+      entry.snapshot,
+      searchQuery,
+      messages,
+      locale,
+    );
+    const notices = [
+      ...(updateRequired ? [{ kind: "update", text: updateRequired }] : []),
+      ...(restricted ? [{ kind: "restricted", text: restricted }] : []),
+    ];
+    return notices.length > 0 ? [{ entry, notices }] : [];
   });
   const modelNotices = noticesByEntry.flatMap(({ entry, notices }) =>
     notices.map(({ kind, text }) => ({
       key: `${kind}:${entry.instanceId}`,
       notice: isSearching ? `${entry.displayName}: ${text}` : text,
-      opensProviderSettings: kind === "update",
+      opensProviderSettings:
+        kind === "update" && !providerUpdateChannelLags(entry.snapshot, searchQuery),
     })),
   );
 

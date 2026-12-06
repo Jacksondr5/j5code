@@ -55,21 +55,21 @@ export type ModelOption = {
   readonly canHide?: boolean;
   readonly capabilities: ModelCapabilities | null;
   readonly selection: ModelSelection;
-  readonly providerUpdateRequired?: ProviderUpdateRequired;
+  readonly providerWithheldModels?: ProviderWithheldModels;
   readonly providerSubProviders?: T3ServerConfig["providers"][number]["subProviders"];
 };
 
 /** The provider fields naming models it never offers, which pickers explain instead. */
 type ProviderWithheldModels = Pick<
   T3ServerConfig["providers"][number],
-  "driver" | "updateRequiredModels" | "versionAdvisory"
+  "driver" | "updateRequiredModels" | "versionAdvisory" | "restrictedModels"
 >;
 
 export type ProviderGroup = {
   readonly providerKey: string;
   readonly providerLabel: string;
   readonly models: ReadonlyArray<ModelOption>;
-  readonly updateRequired?: ProviderUpdateRequired;
+  readonly withheldModels?: ProviderWithheldModels;
   readonly subProviders?: ModelOption["providerSubProviders"];
 };
 
@@ -175,6 +175,32 @@ function normalizeSelectionOptions(
       };
 }
 
+function providerWithheldModels(
+  provider: T3ServerConfig["providers"][number],
+): ProviderWithheldModels | undefined {
+  if (!provider.updateRequiredModels?.length && !provider.restrictedModels?.length) {
+    return undefined;
+  }
+  return {
+    driver: provider.driver,
+    ...(provider.updateRequiredModels?.length
+      ? {
+          updateRequiredModels: provider.updateRequiredModels,
+          ...(provider.versionAdvisory ? { versionAdvisory: provider.versionAdvisory } : {}),
+        }
+      : {}),
+    ...(provider.restrictedModels ? { restrictedModels: provider.restrictedModels } : {}),
+  };
+}
+
+/** Claude Code answers a model the organization turned off with a different one. */
+function isRestrictedModel(
+  provider: T3ServerConfig["providers"][number] | undefined,
+  model: string,
+): boolean {
+  return provider?.restrictedModels?.some((restricted) => restricted.slug === model) === true;
+}
+
 const configsForCwd = new WeakMap<T3ServerConfig, Map<string | null, T3ServerConfig>>();
 
 /**
@@ -268,10 +294,16 @@ export function describeUnavailableModelSelection(
       ),
     };
   }
-  return isDisabledForProject(config, provider, selection.instanceId, projectId)
+  if (isDisabledForProject(config, provider, selection.instanceId, projectId)) {
+    return {
+      title: m(msg("Model turned off for this project")),
+      detail: m(msg("Turn it back on from web or desktop, or choose another model.")),
+    };
+  }
+  return isRestrictedModel(provider, selection.model)
     ? {
-        title: m(msg("Model turned off for this project")),
-        detail: m(msg("Turn it back on from web or desktop, or choose another model.")),
+        title: m(msg("Model turned off by your organization")),
+        detail: m(msg("Choose another model.")),
       }
     : {
         title: m(msg`${{ provider: "Antigravity" }} model unavailable`),
@@ -350,6 +382,21 @@ export function withStoredThreadModelOptions(
     return selection;
   }
   return { ...selection, options: stored.options };
+}
+
+function matchesLockedProvider(
+  config: T3ServerConfig | null | undefined,
+  provider: T3ServerConfig["providers"][number],
+  providerInstanceId: ModelSelection["instanceId"] | undefined,
+): boolean {
+  if (providerInstanceId === undefined || provider.instanceId === providerInstanceId) return true;
+  const lockedProvider = config?.providers.find(
+    (candidate) => candidate.instanceId === providerInstanceId,
+  );
+  if (!lockedProvider || provider.driver !== lockedProvider.driver) return false;
+  const groupKey = lockedProvider.continuation?.groupKey;
+  if (groupKey) return provider.continuation?.groupKey === groupKey;
+  return provider.driver !== "antigravity";
 }
 
 // A config is replaced, never changed, when the server pushes one. Thread screens, drafts and
@@ -461,13 +508,7 @@ function computeModelOptions(
 
     const providerLabel = providerDisplayLabel(provider);
     const providerBadge = providerBadgeFor(provider.instanceId);
-    const updateRequired = provider.updateRequiredModels?.length
-      ? {
-          driver: provider.driver,
-          updateRequiredModels: provider.updateRequiredModels,
-          ...(provider.versionAdvisory ? { versionAdvisory: provider.versionAdvisory } : {}),
-        }
-      : undefined;
+    const withheldModels = providerWithheldModels(provider);
     const preferences = config?.settings?.providerModelPreferences?.[provider.instanceId];
     const hiddenModels = new Set(preferences?.hiddenModels ?? []);
     const order = new Map((preferences?.modelOrder ?? []).map((slug, index) => [slug, index]));
@@ -497,7 +538,7 @@ function computeModelOptions(
         canHide: !model.isCustom,
         isDefault: model.isDefault === true,
         isLegacy: model.isLegacy === true,
-        ...(updateRequired ? { providerUpdateRequired: updateRequired } : {}),
+        ...(withheldModels ? { providerWithheldModels: withheldModels } : {}),
         ...(provider.subProviders?.length ? { providerSubProviders: provider.subProviders } : {}),
         capabilities: model.capabilities,
         selection: normalizeSelectionOptions(
@@ -538,6 +579,7 @@ function computeModelOptions(
       ]?.hiddenModels?.includes(slug)
     ) {
       const instanceConfig = config?.settings?.providerInstances[fallbackModelSelection.instanceId];
+      const withheldModels = provider ? providerWithheldModels(provider) : undefined;
       const providerDriver =
         provider?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
       const providerLabel = providerDisplayLabel({
@@ -551,7 +593,12 @@ function computeModelOptions(
       options.set(key, {
         key,
         slug,
-        label: model?.name ?? fallbackModelSelection.model,
+        label:
+          model?.name ??
+          [...(provider?.updateRequiredModels ?? []), ...(provider?.restrictedModels ?? [])].find(
+            (withheld) => withheld.slug === slug,
+          )?.name ??
+          fallbackModelSelection.model,
         ...(shortName ? { shortName } : {}),
         subtitle: model?.subProvider ?? "",
         providerKey: fallbackModelSelection.instanceId,
@@ -586,7 +633,7 @@ export function groupByProvider(
     {
       providerLabel: string;
       models: ModelOption[];
-      updateRequired: ProviderUpdateRequired | undefined;
+      withheldModels: ProviderWithheldModels | undefined;
       subProviders: ModelOption["providerSubProviders"];
     }
   >();
@@ -594,13 +641,13 @@ export function groupByProvider(
     const existing = groups.get(option.providerKey);
     if (existing) {
       existing.models.push(option);
-      existing.updateRequired ??= option.providerUpdateRequired;
+      existing.withheldModels ??= option.providerWithheldModels;
       existing.subProviders ??= option.providerSubProviders;
     } else {
       groups.set(option.providerKey, {
         providerLabel: option.providerLabel,
         models: [option],
-        updateRequired: option.providerUpdateRequired,
+        withheldModels: option.providerWithheldModels,
         subProviders: option.providerSubProviders,
       });
     }
@@ -623,6 +670,7 @@ export function groupByProvider(
       providerLabel: providerDisplayLabel(provider),
       models: [],
       withheldModels,
+      subProviders: undefined,
     });
   }
 
@@ -630,7 +678,7 @@ export function groupByProvider(
     providerKey,
     providerLabel: group.providerLabel,
     models: group.models,
-    ...(group.updateRequired ? { updateRequired: group.updateRequired } : {}),
+    ...(group.withheldModels ? { withheldModels: group.withheldModels } : {}),
     ...(group.subProviders ? { subProviders: group.subProviders } : {}),
   }));
 }

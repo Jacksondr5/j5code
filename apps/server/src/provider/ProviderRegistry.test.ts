@@ -319,6 +319,7 @@ type TestClaudeCapabilities = {
   readonly apiKeySource: string | undefined;
   readonly apiProvider: string | undefined;
   readonly slashCommands: ReadonlyArray<ServerProviderSlashCommand>;
+  readonly restrictedModels?: ReadonlySet<string>;
   readonly models?: ReadonlyArray<ModelInfo>;
 };
 
@@ -989,6 +990,71 @@ it.layer(
         ProviderRegistry.mergeProviderSnapshot(previousProvider, refreshedProvider).skills,
         [],
       );
+    });
+
+    it("keeps models the organization turned off hidden until the account is probed again", () => {
+      const opus = {
+        slug: "claude-opus-5-5",
+        name: "Claude Opus 5.5",
+        isCustom: false,
+        capabilities: null,
+      } as const;
+      const fable = { ...opus, slug: "claude-fable-5-1", name: "Claude Fable 5.1" };
+      const restrictedModels = [{ slug: fable.slug, name: fable.name }];
+      const pendingProvider = {
+        instanceId: ProviderInstanceId.make("claudeAgent"),
+        driver: ProviderDriverKind.make("claudeAgent"),
+        status: "warning",
+        enabled: true,
+        installed: false,
+        auth: { status: "unknown" },
+        checkedAt: "2026-04-14T00:00:00.000Z",
+        version: null,
+        models: [opus, fable],
+        slashCommands: [],
+        skills: [],
+      } as const satisfies ServerProvider;
+      const probedProvider = {
+        ...pendingProvider,
+        status: "ready",
+        installed: true,
+        auth: { status: "authenticated" },
+        version: "2.1.293",
+        models: [opus],
+        restrictedModels,
+      } satisfies ServerProvider;
+      const { restrictedModels: _restricted, ...probedWithoutRestrictions } = probedProvider;
+      const failedProbe = {
+        ...probedWithoutRestrictions,
+        status: "warning",
+        auth: { status: "unknown" },
+        models: [opus, fable],
+      } satisfies ServerProvider;
+
+      const hydrated = hydrateCachedProvider({
+        cachedProvider: probedProvider,
+        fallbackProvider: pendingProvider,
+      });
+      assert.deepStrictEqual(hydrated.models, [opus]);
+      const afterBoot = ProviderRegistry.mergeProviderSnapshot(hydrated, pendingProvider);
+      const afterProbe = ProviderRegistry.mergeProviderSnapshot(pendingProvider, probedProvider);
+      const afterFailedProbe = ProviderRegistry.mergeProviderSnapshot(afterProbe, failedProbe);
+
+      for (const merged of [afterBoot, afterProbe, afterFailedProbe]) {
+        assert.deepStrictEqual(merged.models, [opus]);
+        assert.deepStrictEqual(merged.restrictedModels, restrictedModels);
+      }
+
+      // A probe that reaches the account, or a sign-out, replaces them.
+      for (const auth of [{ status: "authenticated" }, { status: "unauthenticated" }] as const) {
+        const merged = ProviderRegistry.mergeProviderSnapshot(afterFailedProbe, {
+          ...probedWithoutRestrictions,
+          auth,
+          models: [opus, fable],
+        });
+        assert.deepStrictEqual(merged.models, [opus, fable]);
+        assert.strictEqual(merged.restrictedModels, undefined);
+      }
     });
 
     it("retains ACP Registry models while discovery has not completed", () => {
@@ -3413,6 +3479,7 @@ it.layer(
         ),
       ),
     );
+
     const fableTurnedOff = new Set(["claude-fable-5-1", "claude-fable-5"]);
     const claudeVersion = (version: string) =>
       layerMockSpawner((args) => {
@@ -3443,7 +3510,7 @@ it.layer(
             status.message,
             "Your organization has turned off Claude Fable 5.1 and Claude Fable 5.",
           );
-        }).pipe(Effect.provide(claudeVersion("2.1.293"))),
+        }).pipe(Effect.provide(claudeVersion("2.1.321"))),
     );
 
     it.effect.each([
@@ -3463,7 +3530,7 @@ it.layer(
         );
         assert.strictEqual(status.restrictedModels, undefined);
         assert.strictEqual(status.message, undefined);
-      }).pipe(Effect.provide(claudeVersion("2.1.293"))),
+      }).pipe(Effect.provide(claudeVersion("2.1.321"))),
     );
 
     it.effect("withholds a turned-off custom model, whatever release date it carries", () =>
@@ -3485,7 +3552,7 @@ it.layer(
           status.restrictedModels?.map((model) => model.slug),
           ["claude-opus-4-1-20250805"],
         );
-      }).pipe(Effect.provide(claudeVersion("2.1.293"))),
+      }).pipe(Effect.provide(claudeVersion("2.1.321"))),
     );
 
     it.effect("does not ask for a CLI update to unlock a model the organization turned off", () =>
@@ -3523,7 +3590,7 @@ it.layer(
         assert.deepStrictEqual(status.restrictedModels, [
           { slug: "claude-next-1[1m]", name: "Claude Next 1" },
         ]);
-      }).pipe(Effect.provide(claudeVersion("2.1.293"))),
+      }).pipe(Effect.provide(claudeVersion("2.1.321"))),
     );
   });
 });

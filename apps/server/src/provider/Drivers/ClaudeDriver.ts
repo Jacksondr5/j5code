@@ -244,8 +244,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       () =>
         probeClaudeCapabilities(effectiveConfig, processEnv, stateDir).pipe(
           Effect.flatMap((capabilities) =>
-            readOrganizationId.pipe(
-              Effect.map((workspaceId) => ({
+            Effect.all([readOrganizationId, readClaudeRestrictedModels(accountConfigPath)]).pipe(
+              Effect.map(([workspaceId, restrictedModels]) => ({
                 _tag: "fresh" as const,
                 capabilities: {
                   ...(workspaceId === undefined ? capabilities : { ...capabilities, workspaceId }),
