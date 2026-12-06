@@ -6,6 +6,7 @@ import { toastManager } from "../../components/ui/toast";
 import { ensureLocalApi } from "../../localApi";
 
 import { describeServer } from "./describeServer";
+import { machinePolicyRefusal } from "./machinePolicy";
 import {
   desktopAppScheme,
   serverBaseFromHost,
@@ -60,15 +61,12 @@ export function SignInToAddServer({
       });
       return;
     }
-    const allowed =
-      (await window.desktopBridge?.j5ConnectAllowed(described.issuer).catch(() => false)) ?? false;
-    if (!allowed) {
-      toastManager.add({
-        type: "error",
-        title: gt("Your organization doesn't allow signing in through {host}.", {
-          host: described.host ?? described.issuer,
-        }),
-      });
+    const refusal = await machinePolicyRefusal(
+      { issuer: described.issuer, host: described.host ?? described.issuer },
+      gt,
+    );
+    if (refusal !== null) {
+      toastManager.add({ type: "error", title: refusal });
       return;
     }
     try {

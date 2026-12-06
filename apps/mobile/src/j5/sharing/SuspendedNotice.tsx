@@ -18,9 +18,14 @@ import { environmentCatalog } from "../../connection/catalog";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { pairEnvironment } from "../../state/use-remote-environment-registry";
-import { appScheme, signInThroughBrowser } from "../connection/signInThroughBrowser";
+import {
+  appScheme,
+  describeServer,
+  signInThroughBrowser,
+} from "../connection/signInThroughBrowser";
 
 type Suspended = NonNullable<SuspensionAnswer["suspended"]> & { readonly httpBaseUrl: string };
+type Noticed = Suspended & { readonly registered: boolean };
 
 /**
  * Whether a saved server refuses this device because its person is suspended (J5 Connect AC31),
@@ -48,6 +53,17 @@ const suspensionCheck = Atom.family((key: string) =>
           }),
         ),
         Effect.orElseSucceed((): Suspended | null => null),
+        // Whether sign-in works at the saved address (AC78), asked before the notice offers it.
+        Effect.flatMap((suspended) =>
+          suspended === null
+            ? Effect.succeed(null)
+            : Effect.promise(() => describeServer(suspended.httpBaseUrl)).pipe(
+                Effect.map((described): Noticed => ({
+                  ...suspended,
+                  registered: described?.registered ?? true,
+                })),
+              ),
+        ),
       );
     }),
   ),
@@ -68,7 +84,7 @@ const failureId = (failure: object) => {
   return id;
 };
 
-const NOT_ASKED = Atom.make(AsyncResult.success<Suspended | null>(null)).pipe(
+const NOT_ASKED = Atom.make(AsyncResult.success<Noticed | null>(null)).pipe(
   Atom.withLabel("mobile-j5:suspension-not-asked"),
 );
 
@@ -108,7 +124,7 @@ function SuspensionWatch(props: { readonly environmentId: EnvironmentId }) {
   const result = useAtomValue(key === null ? NOT_ASKED : suspensionCheck(key));
   // A new failure's check keeps the notice up until it answers: on iOS, "Sign in again" makes the
   // app inactive, a new attempt fails, and remounting the sheet over the sign-in sheet blanks it.
-  const [shown, setShown] = useState<Suspended | null>(null);
+  const [shown, setShown] = useState<Noticed | null>(null);
   const next = key === null ? null : AsyncResult.isSuccess(result) ? result.value : shown;
   if (next !== shown) setShown(next);
   if (next === null) return null;
@@ -118,7 +134,7 @@ function SuspensionWatch(props: { readonly environmentId: EnvironmentId }) {
 /** What a suspended person's device shows in place of the server, the notice web shows. */
 function SuspendedNoticeSheet(props: {
   readonly environmentId: EnvironmentId;
-  readonly suspended: Suspended;
+  readonly suspended: Noticed;
 }) {
   const gt = useGT();
   const resolve = useMessages();
@@ -168,13 +184,19 @@ function SuspendedNoticeSheet(props: {
             <ScrollView contentContainerClassName="gap-4 px-6 py-8">
               <Text className="text-2xl font-t3-bold text-foreground">{notice.title}</Text>
               <Text className="text-base text-foreground-secondary">{notice.why}</Text>
-              <Text className="text-base text-foreground-secondary">{notice.next}</Text>
+              <Text className="text-base text-foreground-secondary">
+                {suspended.registered
+                  ? notice.next
+                  : gt("To sign in again, open {server} at its own address.", {
+                      server: suspended.server,
+                    })}
+              </Text>
               {note === null ? null : (
                 <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
                   {note}
                 </Text>
               )}
-              {scheme === null ? null : (
+              {scheme === null || !suspended.registered ? null : (
                 <Button
                   label={notice.signInAgain}
                   tone="primary"
