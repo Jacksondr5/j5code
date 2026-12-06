@@ -1214,7 +1214,10 @@ function JoinedRow({
 
   return (
     <>
-      <div className={`${ITEM_ROW_CLASSNAME} flex items-center gap-3`}>
+      {/* Breaks on the row's width, as JoinRow does: two buttons leave no room for the host. */}
+      <div
+        className={`${ITEM_ROW_CLASSNAME} @container/joined flex flex-col gap-3 @min-[28rem]/joined:flex-row @min-[28rem]/joined:items-center`}
+      >
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">
             {gt("People sign in with {host}", { host })}
@@ -1228,23 +1231,25 @@ function JoinedRow({
             </p>
           )}
         </div>
-        <Button
-          size="xs"
-          variant="outline"
-          aria-expanded={switching}
-          disabled={!canJoin || !warningRead}
-          onClick={() => setSwitching((open) => !open)}
-        >
-          <T context="verb, opens the form that switches to another J5 Connect">Switch…</T>
-        </Button>
-        <Button
-          size="xs"
-          variant="destructive-outline"
-          disabled={!canLeave || !warningRead}
-          onClick={() => void leaveConnect()}
-        >
-          <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
-        </Button>
+        <div className="flex items-center justify-end gap-3">
+          <Button
+            size="xs"
+            variant="outline"
+            aria-expanded={switching}
+            disabled={!canJoin || !warningRead}
+            onClick={() => setSwitching((open) => !open)}
+          >
+            <T context="verb, opens the form that switches to another J5 Connect">Switch…</T>
+          </Button>
+          <Button
+            size="xs"
+            variant="destructive-outline"
+            disabled={!canLeave || !warningRead}
+            onClick={() => void leaveConnect()}
+          >
+            <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
+          </Button>
+        </div>
       </div>
       {switching ? (
         <JoinRow
