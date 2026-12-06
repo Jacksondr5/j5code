@@ -117,7 +117,7 @@ const pairingCreateCommand = Command.make("create", {
   baseUrl: baseUrlFlag,
   json: jsonFlag,
   // J5: the person the device is for (FORK.md case 79).
-  ...j5PersonPairingFlags,
+  person: j5PersonPairingFlags.person,
 }).pipe(
   Command.withDescription("Issue a new client pairing token."),
   Command.withHandler((flags) =>

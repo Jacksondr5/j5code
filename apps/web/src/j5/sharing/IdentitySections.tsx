@@ -1,4 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  accessRequestSignedInThrough,
+  accessRequestTitle,
+  allOfServerLabel,
+  connectHost,
+  declinedToast,
+  isPersonNameHere,
+  letInToast,
+  requestName,
+} from "@t3tools/client-runtime/j5/access-requests";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
@@ -7,11 +17,9 @@ import {
   type PersonLevel,
   type PersonScope,
   type PersonSignIn,
-  SharingPersonName,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, LogInIcon } from "lucide-react";
 import { useState } from "react";
@@ -35,16 +43,18 @@ import { getActiveLocale, m } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { useProjects } from "../../state/entities";
 import { useEnvironment, usePrimaryEnvironmentId } from "../../state/environments";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentQuery } from "../../state/query";
 import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { useRegisteredAt } from "./describeServer";
 import { identityManage, identityQuery, refreshIdentity } from "./identityManage";
-import { levelLabel, raisesToWriting } from "./people.logic";
+import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
-import { refreshSharing, refusalMessage } from "./sharingManage";
+import { linksQuery, readFailureMessage, refreshSharing, refusalMessage } from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -61,7 +71,7 @@ function changeRunner(environmentId: EnvironmentId) {
       toastManager.add({
         type: "error",
         title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
     }
     refreshIdentity(environmentId);
@@ -75,19 +85,6 @@ function useServerLabel(environmentId: EnvironmentId): string {
   // Named by its label, never "this server"; the label is there once the server is listed.
   return useEnvironment(environmentId)?.label ?? "…";
 }
-
-/** The J5 Connect's host, from the address it was joined at. */
-export const connectHost = (issuer: string) => new URL(issuer).host;
-
-const emailName = (email: string | null) => {
-  const local = email?.split("@")[0]?.trim() ?? "";
-  return local === "" ? null : local;
-};
-
-/** The name a request is shown and let in by: the account's, else its email's local part. */
-const requestName = (request: AccessRequest) =>
-  (request.name?.trim() || null) ?? emailName(request.email);
-const isPersonNameHere = Schema.is(SharingPersonName);
 
 /**
  * Where a sign-in started from this client comes back to: the address it reached the server at
@@ -196,7 +193,7 @@ function RequestDecision({
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
     if (result._tag === "Success") {
-      toastManager.add({ type: "success", title: gt("{name} is in.", { name }) });
+      toastManager.add({ type: "success", title: letInToast(name, messages) });
       return;
     }
     const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
@@ -207,7 +204,7 @@ function RequestDecision({
     toastManager.add({
       type: "error",
       title: m(msg("Could not let {name} in", { name })),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
   const turnDown = async () => {
@@ -217,17 +214,13 @@ function RequestDecision({
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
     if (result._tag === "Success") {
-      toastManager.add({
-        type: "success",
-        title:
-          account === null ? gt("Declined the request.") : gt("Declined {account}.", { account }),
-      });
+      toastManager.add({ type: "success", title: declinedToast(account, messages) });
       return;
     }
     toastManager.add({
       type: "error",
       title: gt("Could not decline the request"),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
 
@@ -296,14 +289,14 @@ function RequestDecision({
               >
                 <SelectValue>
                   {where === "server"
-                    ? gt("All of {server}", { server })
+                    ? allOfServerLabel(server, messages)
                     : (projects.find((project) => project.id === where)?.title ??
                       gt("A project", { $context: "a project with no title" }))}
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup alignItemWithTrigger={false}>
                 <SelectItem hideIndicator value="server">
-                  {gt("All of {server}", { server })}
+                  {allOfServerLabel(server, messages)}
                 </SelectItem>
                 {projects.map((project) => (
                   <SelectItem hideIndicator key={project.id} value={project.id}>
@@ -435,13 +428,11 @@ function InboxAccessRequest({
   readonly request: AccessRequest;
   readonly nowMs: number;
 }) {
-  const gt = useGT();
+  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const identity = useEnvironmentQuery(identityQuery(environmentId));
   const connect = identity.data?.connect ?? null;
   const host = connect === null ? null : connectHost(connect.issuer);
-  const name =
-    requestName(request) ?? gt("Someone", { $context: "a waiting account with no name" });
   const age = formatRelativeTimeLabel(DateTime.formatIso(request.requestedAt), nowMs);
   return (
     <li className="border-b border-border/70 last:border-b-0">
@@ -461,7 +452,7 @@ function InboxAccessRequest({
               <span className="tabular-nums">{age}</span>
             </div>
             <h2 className="mt-1 break-words text-pretty text-base font-semibold leading-snug text-foreground">
-              {gt("{name} is waiting to be let in to {server}", { name, server })}
+              {accessRequestTitle({ name: requestName(request), server }, messages)}
             </h2>
           </div>
           <ChevronRightIcon
@@ -472,9 +463,7 @@ function InboxAccessRequest({
         <div className="flex flex-col gap-3 px-1 pb-4">
           {host === null ? null : (
             <p className="text-sm text-muted-foreground">
-              {request.email === null
-                ? gt("Signed in through {host}.", { host })
-                : gt("Signed in through {host} as {email}.", { host, email: request.email })}
+              {accessRequestSignedInThrough({ host, email: request.email }, messages)}
             </p>
           )}
           <RequestDecision environmentId={environmentId} server={server} request={request} />
@@ -741,11 +730,12 @@ function AddSignIn({
   const server = useServerLabel(environmentId);
   const servesPage = usePrimaryEnvironmentId() === environmentId;
   const returnAddress = useReturnAddress(environmentId);
+  const unregistered = useRegisteredAt(returnAddress) === false;
   const start = useAtomCommand(identityManage.startAddSignIn, { reportFailure: false });
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
-    if (returnAddress === null || busy) return;
+    if (returnAddress === null || unregistered || busy) return;
     const notAllowed = gt("Your organization doesn't allow signing in through {host}.", { host });
     const tab = reserveTab(servesPage);
     // A blocked tab must not turn into leaving this page.
@@ -769,7 +759,7 @@ function AddSignIn({
       toastManager.add({
         type: "error",
         title: gt("Could not start adding a sign-in"),
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
       return;
     }
@@ -787,11 +777,17 @@ function AddSignIn({
           ? gt("To add a sign-in, open {server} at its own address, not over SSH or a relay.", {
               server,
             })
-          : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
-              host,
-            })}
+          : unregistered
+            ? gt("To add a sign-in, open {server} at its own address.", { server })
+            : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
+                host,
+              })}
       </span>
-      <Button size="xs" disabled={returnAddress === null || busy} onClick={() => void add()}>
+      <Button
+        size="xs"
+        disabled={returnAddress === null || unregistered || busy}
+        onClick={() => void add()}
+      >
         <LogInIcon className="size-3" />
         <T context="verb, adds a sign-in to the person asking">Add sign-in</T>
       </Button>
@@ -812,6 +808,7 @@ export function SignInSection({
   readonly people: ReadonlyArray<PeopleEntry> | null;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const identity = useEnvironmentQuery(identityQuery(environmentId));
   const connect = identity.data?.connect ?? null;
@@ -830,7 +827,9 @@ export function SignInSection({
         : {})}
     >
       {identity.data === null ? (
-        <p className={ROW_NOTE_CLASSNAME}>{identity.error ?? gt("Reading sign-in…")}</p>
+        <p className={ROW_NOTE_CLASSNAME}>
+          {readFailureMessage(identity, environmentId, messages) ?? gt("Reading sign-in…")}
+        </p>
       ) : connect === null ? (
         <>
           {leftByPolicy === null ? null : (
@@ -936,12 +935,15 @@ function JoinRow({
           }),
         );
       } else if (code === "J5ConnectPolicyRefusedError") {
-        setFailure(refusalMessage(result as Parameters<typeof refusalMessage>[0]));
+        setFailure(notAllowed);
       } else {
         toastManager.add({
           type: "error",
           title: gt("Could not join {address}", { address: named }),
-          description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+          description: refusalMessage(
+            result as Parameters<typeof refusalMessage>[0],
+            environmentId,
+          ),
         });
       }
       return;
@@ -971,8 +973,8 @@ function JoinRow({
 
   return (
     <>
-      <div className={`${ITEM_ROW_CLASSNAME} flex flex-col gap-1.5`}>
-        <div className="flex items-center gap-3">
+      <div className={`${ITEM_ROW_CLASSNAME} @container/join flex flex-col gap-1.5`}>
+        <div className="flex flex-col gap-3 @min-[32rem]/join:flex-row @min-[32rem]/join:items-center">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
               {locked === null ? (
@@ -989,38 +991,41 @@ function JoinRow({
                   )}
             </p>
           </div>
-          {locked === null ? (
-            <div className="flex w-48 shrink-0">
-              <Input
-                size="sm"
-                aria-label={gt("J5 Connect address")}
-                value={address}
-                disabled={returnAddress === null}
-                onChange={(event) => setAddress(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void join();
-                }}
-              />
-            </div>
-          ) : null}
-          <Button
-            size="xs"
-            disabled={
-              !canJoin ||
-              busy ||
-              returnAddress === null ||
-              (locked === null && address.trim() === "")
-            }
-            onClick={() => void join()}
-          >
-            <LogInIcon className="size-3" />
-            <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
-          </Button>
+          {/* Breaks on the row's width, like upstream's SettingsRow: the settings dialog is narrower than the viewport. */}
+          <div className="flex flex-wrap items-center gap-3 @min-[32rem]/join:shrink-0 @min-[32rem]/join:flex-nowrap">
+            {locked === null ? (
+              <div className="flex min-w-40 flex-1 @min-[32rem]/join:w-48 @min-[32rem]/join:flex-none">
+                <Input
+                  size="sm"
+                  aria-label={gt("J5 Connect address")}
+                  value={address}
+                  disabled={returnAddress === null}
+                  onChange={(event) => setAddress(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void join();
+                  }}
+                />
+              </div>
+            ) : null}
+            <Button
+              size="xs"
+              disabled={
+                !canJoin ||
+                busy ||
+                returnAddress === null ||
+                (locked === null && address.trim() === "")
+              }
+              onClick={() => void join()}
+            >
+              <LogInIcon className="size-3" />
+              <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
+            </Button>
+          </div>
         </div>
         {problem === null ? null : (
           <p
             role="status"
-            className={`text-xs ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
+            className={`text-xs wrap-anywhere ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
           >
             {problem}
           </p>
@@ -1052,6 +1057,13 @@ function JoinedRow({
   const leave = useAtomCommand(identityManage.leave, { reportFailure: false });
   const canLeave = useAtomValue(identityManage.leave.permissionAtom(environmentId));
   const signingIn = (people ?? []).filter((person) => person.signIn !== null);
+  // Leaving ends every invitation still open (AC7).
+  const nowMs = minuteMs(useNowMinute());
+  // `null` until read, so Leave never warns of no invitations it hasn't counted.
+  const links = useEnvironmentQuery(linksQuery(environmentId)).data;
+  const invitations = (links?.links ?? []).filter(
+    (link) => link.signIn && linkInForce(link, nowMs),
+  ).length;
 
   const leaveConnect = async () => {
     const confirmed = await requestConfirmDialog(
@@ -1093,6 +1105,14 @@ function JoinedRow({
                 {gt(
                   "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
                   { count: waiting },
+                )}
+              </p>
+            )}
+            {invitations === 0 ? null : (
+              <p>
+                {gt(
+                  "{count, plural, one {{count} invitation is still open, and it ends.} other {{count} invitations are still open, and they end.}}",
+                  { count: invitations },
                 )}
               </p>
             )}
@@ -1142,7 +1162,7 @@ function JoinedRow({
       <Button
         size="xs"
         variant="destructive-outline"
-        disabled={!canLeave || people === null}
+        disabled={!canLeave || people === null || links === null}
         onClick={() => void leaveConnect()}
       >
         <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
