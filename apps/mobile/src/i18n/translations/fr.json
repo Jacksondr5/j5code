@@ -13745,5 +13745,8 @@
     ]
   ],
   "172bd168010e1783": "Aucun modèle vocal ne correspond.",
-  "15cf1e5f6faf65ee": "Aucune voix ne correspond."
+  "15cf1e5f6faf65ee": "Aucune voix ne correspond.",
+  "b651a0d8fb6e9aa8": ["Votre organisation a désactivé ", ["names"], "."],
+  "a15baeeb81476f4c": "Modèle désactivé par votre organisation",
+  "9ac2e6108b1e077c": "Choisissez un autre modèle."
 }

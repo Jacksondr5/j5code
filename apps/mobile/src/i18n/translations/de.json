@@ -13738,5 +13738,8 @@
     ]
   ],
   "172bd168010e1783": "Kein Sprachmodell passt.",
-  "15cf1e5f6faf65ee": "Keine Stimme passt."
+  "15cf1e5f6faf65ee": "Keine Stimme passt.",
+  "b651a0d8fb6e9aa8": ["Deine Organisation hat ", ["names"], " ausgeschaltet."],
+  "a15baeeb81476f4c": "Modell von deiner Organisation ausgeschaltet",
+  "9ac2e6108b1e077c": "Wähle ein anderes Modell."
 }

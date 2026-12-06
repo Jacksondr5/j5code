@@ -14755,5 +14755,8 @@
     ]
   ],
   "172bd168010e1783": "Żaden model mowy nie pasuje.",
-  "15cf1e5f6faf65ee": "Żaden głos nie pasuje."
+  "15cf1e5f6faf65ee": "Żaden głos nie pasuje.",
+  "b651a0d8fb6e9aa8": ["Twoja organizacja wyłączyła ", ["names"], "."],
+  "a15baeeb81476f4c": "Model wyłączony przez Twoją organizację",
+  "9ac2e6108b1e077c": "Wybierz inny model."
 }

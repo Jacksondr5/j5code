@@ -13700,5 +13700,8 @@
     ]
   ],
   "172bd168010e1783": "Ningún modelo de voz coincide.",
-  "15cf1e5f6faf65ee": "Ninguna voz coincide."
+  "15cf1e5f6faf65ee": "Ninguna voz coincide.",
+  "b651a0d8fb6e9aa8": ["Tu organización ha desactivado ", ["names"], "."],
+  "a15baeeb81476f4c": "Modelo desactivado por tu organización",
+  "9ac2e6108b1e077c": "Elige otro modelo."
 }

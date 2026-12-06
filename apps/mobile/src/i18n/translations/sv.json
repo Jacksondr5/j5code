@@ -13558,5 +13558,8 @@
     ]
   ],
   "172bd168010e1783": "Ingen talmodell matchar.",
-  "15cf1e5f6faf65ee": "Ingen röst matchar."
+  "15cf1e5f6faf65ee": "Ingen röst matchar.",
+  "b651a0d8fb6e9aa8": ["Din organisation har stängt av ", ["names"], "."],
+  "a15baeeb81476f4c": "Modellen är avstängd av din organisation",
+  "9ac2e6108b1e077c": "Välj en annan modell."
 }
