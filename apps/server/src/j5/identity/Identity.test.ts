@@ -230,7 +230,7 @@ it.effect("joining checks the client's secret and every return address before it
     if (missing._tag !== "ReturnUrlsNotRegisteredError") return assert.fail(missing._tag);
     assert.include(missing.toRegister, `${SECOND_ADDRESS}/api/j5/identity/callback`);
     assert.isTrue(missing.toRegister.every((url) => url.endsWith("/api/j5/identity/callback")));
-    assert.isNull((yield* identity.describe).signIn);
+    assert.isNull((yield* identity.describe(SECOND_ADDRESS)).signIn);
 
     for (const url of missing.toRegister.slice(1)) connect.returnUrls.add(url);
     const stillMissing = yield* Effect.flip(join(FakeConnect.CLIENT_SECRET));
@@ -259,9 +259,11 @@ it.effect("joining checks the client's secret and every return address before it
 
     const done = yield* join(FakeConnect.CLIENT_SECRET);
     assert.deepStrictEqual(done.returnUrls, missing.toRegister);
-    assert.deepStrictEqual(yield* identity.describe, {
-      signIn: { host: "connect.example.test", issuer: FakeConnect.ISSUER },
+    assert.deepStrictEqual(yield* identity.describe(SECOND_ADDRESS), {
+      signIn: { host: "connect.example.test", issuer: FakeConnect.ISSUER, registered: true },
     });
+    // J5 Connect AC10: at an address it didn't register, the server offers no sign-in.
+    assert.isFalse((yield* identity.describe("http://198.51.100.7:3773")).signIn?.registered);
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -309,7 +311,10 @@ it.effect("an owner joins by signing in, and from then on signs in as that accou
     assert.isTrue([...connect.returnUrls].some((url) => url.startsWith("http://localhost:")));
     const step = yield* identity.completeJoin(back);
     if (step.kind !== "sign-in") return assert.fail(step.kind);
-    assert.strictEqual((yield* identity.describe).signIn?.host, "connect.example.test");
+    assert.strictEqual(
+      (yield* identity.describe(SECOND_ADDRESS)).signIn?.host,
+      "connect.example.test",
+    );
     // A registration is claimed once.
     assert.strictEqual(
       (yield* Effect.flip(identity.completeJoin(back)))._tag,
@@ -358,7 +363,7 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
     connect.refusesRegistration = true;
     const back = yield* registeredAs(yield* start(SECOND_ADDRESS), "grace");
     assert.deepStrictEqual(yield* identity.completeJoin(back), { kind: "refused" });
-    assert.isNull((yield* identity.describe).signIn);
+    assert.isNull((yield* identity.describe(SECOND_ADDRESS)).signIn);
     assert.deepStrictEqual((yield* identity.state(null)).joinRefused, {
       host: "connect.example.test",
       account: "grace@example.test",
@@ -374,7 +379,7 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
       (yield* Effect.flip(identity.completeJoin(late)))._tag,
       "SignInExpiredError",
     );
-    assert.isNull((yield* identity.describe).signIn);
+    assert.isNull((yield* identity.describe(SECOND_ADDRESS)).signIn);
     // It never joined, so People still says nothing about sign-in (J5 Connect AC73).
     assert.isFalse((yield* identity.state(null)).left);
 
@@ -387,7 +392,7 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
     yield* identity.leave(null);
     yield* Deferred.succeed(probe.release, undefined);
     assert.isTrue(Exit.isFailure(yield* Fiber.await(finishing)));
-    assert.isNull((yield* identity.describe).signIn);
+    assert.isNull((yield* identity.describe(SECOND_ADDRESS)).signIn);
 
     // AC1: an Owner lowered before the join commits, even mid-way, can't finish it.
     const lowered = yield* person("Lowered", [{ scope: { kind: "server" }, level: "owner" }]);
@@ -414,7 +419,7 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
     const refused = yield* Fiber.await(lowering);
     assert.isTrue(Exit.isFailure(refused));
     assert.include(String(Exit.isFailure(refused) ? refused.cause : ""), "JoinerNotOwnerError");
-    assert.isNull((yield* identity.describe).signIn);
+    assert.isNull((yield* identity.describe(SECOND_ADDRESS)).signIn);
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -445,7 +450,7 @@ it.effect("a leave waits for a client switch to finish, so the secret matches th
     yield* Fiber.join(leaving);
 
     // The leave ran after the switch, so no secret is left behind for a server that left.
-    assert.isNull((yield* identity.describe).signIn);
+    assert.isNull((yield* identity.describe(SECOND_ADDRESS)).signIn);
     assert.isTrue(Option.isNone(yield* secrets.get("j5-connect-client-secret")));
   }).pipe(Effect.provide(makeLayer())),
 );
@@ -560,7 +565,10 @@ it.effect("a join binds only the account J5 Connect let add the server, and keep
       origin: SECOND_ADDRESS,
     });
     assert.deepStrictEqual(outcome, { kind: "add-failed" });
-    assert.strictEqual((yield* identity.describe).signIn?.host, "connect.example.test");
+    assert.strictEqual(
+      (yield* identity.describe(SECOND_ADDRESS)).signIn?.host,
+      "connect.example.test",
+    );
     assert.isNull(yield* signInPersonOf("grace"));
     assert.strictEqual(yield* countSignIns, 0);
   }).pipe(Effect.provide(makeLayer())),
@@ -1440,7 +1448,7 @@ it.effect(
         left: true,
       });
       assert.strictEqual(yield* countSignIns, 0);
-      assert.isNull((yield* identity.describe).signIn);
+      assert.isNull((yield* identity.describe(SECOND_ADDRESS)).signIn);
       // The person stays, with what they reach; only sign-in is gone.
       assert.isNotNull(yield* people.readPerson(adaId));
       const notJoined = yield* Effect.flip(

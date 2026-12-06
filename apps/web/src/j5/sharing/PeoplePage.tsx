@@ -103,6 +103,7 @@ import { openSharingDialog } from "./sharingDialogs";
 import {
   linksQuery,
   peopleQuery,
+  readFailureMessage,
   refreshSharing,
   refusalMessage,
   sharingManage,
@@ -121,7 +122,7 @@ function changeRunner(environmentId: EnvironmentId) {
       toastManager.add({
         type: "error",
         title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
     }
     refreshSharing(environmentId);
@@ -338,7 +339,8 @@ function OwnedServerPeople({
         </div>
         {people.data === null ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            {people.error ?? gt("Reading who is on this server…")}
+            {readFailureMessage(people, environmentId, messages) ??
+              gt("Reading who is on this server…")}
           </p>
         ) : shown.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
@@ -377,7 +379,9 @@ function OwnedServerPeople({
         }
       >
         {links.data === null ? (
-          <p className={ROW_NOTE_CLASSNAME}>{links.error ?? gt("Reading links…")}</p>
+          <p className={ROW_NOTE_CLASSNAME}>
+            {readFailureMessage(links, environmentId, messages) ?? gt("Reading links…")}
+          </p>
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
             {connect === null ? (
