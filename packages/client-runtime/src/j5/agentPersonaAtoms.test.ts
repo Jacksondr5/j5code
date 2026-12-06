@@ -52,14 +52,14 @@ const remounts: ReadonlyArray<{
   {
     name: "opening Agent Setup asks for the catalog again while the pickers hold a failed load",
     method: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog,
-    answer: { agents: [] },
+    answer: { personas: [] },
     held: (atoms, target) => atoms.catalog(target),
     opened: (atoms, target) => atoms.catalogForAgentSetup(target),
   },
   {
     name: "opening the folder page asks for the catalog again while Agent Setup holds a failed load",
     method: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog,
-    answer: { agents: [] },
+    answer: { personas: [] },
     held: (atoms, target) => atoms.catalogForAgentSetup(target),
     opened: (atoms, target) => atoms.catalogForFolderPage(target),
   },
