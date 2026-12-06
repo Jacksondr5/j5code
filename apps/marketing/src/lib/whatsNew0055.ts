@@ -47,14 +47,11 @@ const hostNodes = (host: string) =>
 
 /** A typed label in quotes: one line, shortened with "…" when it can't fit, and whole on hover. */
 function quotedLabel(label: string) {
-  const quoted = document.createElement("span");
-  quoted.className = "inv__quoted";
   const name = document.createElement("span");
   name.className = "inv__label-name";
   name.title = label;
-  name.textContent = keep(label);
-  quoted.append("“", name, "”");
-  return quoted;
+  name.textContent = keep(`“${label}”`);
+  return name;
 }
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

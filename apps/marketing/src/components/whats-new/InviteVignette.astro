@@ -697,14 +697,11 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     display: block;
   }
 
-  .inv__title :global(.inv__quoted) {
-    display: inline-flex;
+  /* The quotes are part of the label, so a shortened one ends in "…" with no gap before a quote. */
+  .inv__title :global(.inv__label-name) {
+    display: inline-block;
     max-width: 100%;
     vertical-align: bottom;
-  }
-
-  .inv__title :global(.inv__label-name) {
-    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
