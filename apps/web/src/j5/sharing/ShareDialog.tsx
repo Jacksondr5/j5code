@@ -295,7 +295,7 @@ export function AccessRowLine({
       toastManager.add({
         type: "error",
         title: m(msg("Could not change the level")),
-        description: refusalMessage(result),
+        description: refusalMessage(result, environmentId),
       });
     }
     refreshSharing(environmentId);
@@ -315,7 +315,7 @@ export function AccessRowLine({
       toastManager.add({
         type: "error",
         title: m(msg("Could not remove {name}", { name })),
-        description: refusalMessage(result),
+        description: refusalMessage(result, environmentId),
       });
     }
     refreshSharing(environmentId);
@@ -501,7 +501,7 @@ export function LinkLine({
         title: link.signIn
           ? m(msg("Could not revoke the invitation"))
           : m(msg("Could not revoke the link")),
-        description: refusalMessage(result),
+        description: refusalMessage(result, environmentId),
       });
     }
     refreshSharing(environmentId);
@@ -604,7 +604,7 @@ function AddForm({
         input: { personId: existing.personId, scope, level },
       });
       if (result._tag === "Failure") {
-        setError(refusalMessage(result));
+        setError(refusalMessage(result, environmentId));
         return;
       }
       setName("");
@@ -644,8 +644,16 @@ function AddForm({
     if (result._tag === "Failure") {
       setError(
         inviting
-          ? m(msg("The invitation could not be made. {reason}", { reason: refusalMessage(result) }))
-          : m(msg("The link could not be made. {reason}", { reason: refusalMessage(result) })),
+          ? m(
+              msg("The invitation could not be made. {reason}", {
+                reason: refusalMessage(result, environmentId),
+              }),
+            )
+          : m(
+              msg("The link could not be made. {reason}", {
+                reason: refusalMessage(result, environmentId),
+              }),
+            ),
       );
       return;
     }

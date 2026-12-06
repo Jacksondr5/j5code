@@ -48,12 +48,13 @@ import { useEnvironmentQuery } from "../../state/query";
 import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { useRegisteredAt } from "./describeServer";
 import { identityManage, identityQuery, refreshIdentity } from "./identityManage";
 import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
-import { linksQuery, refreshSharing, refusalMessage } from "./sharingManage";
+import { linksQuery, readFailureMessage, refreshSharing, refusalMessage } from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -70,7 +71,7 @@ function changeRunner(environmentId: EnvironmentId) {
       toastManager.add({
         type: "error",
         title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
     }
     refreshIdentity(environmentId);
@@ -203,7 +204,7 @@ function RequestDecision({
     toastManager.add({
       type: "error",
       title: m(msg("Could not let {name} in", { name })),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
   const turnDown = async () => {
@@ -219,7 +220,7 @@ function RequestDecision({
     toastManager.add({
       type: "error",
       title: gt("Could not decline the request"),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
 
@@ -729,11 +730,12 @@ function AddSignIn({
   const server = useServerLabel(environmentId);
   const servesPage = usePrimaryEnvironmentId() === environmentId;
   const returnAddress = useReturnAddress(environmentId);
+  const unregistered = useRegisteredAt(returnAddress) === false;
   const start = useAtomCommand(identityManage.startAddSignIn, { reportFailure: false });
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
-    if (returnAddress === null || busy) return;
+    if (returnAddress === null || unregistered || busy) return;
     const notAllowed = gt("Your organization doesn't allow signing in through {host}.", { host });
     const tab = reserveTab(servesPage);
     // A blocked tab must not turn into leaving this page.
@@ -757,7 +759,7 @@ function AddSignIn({
       toastManager.add({
         type: "error",
         title: gt("Could not start adding a sign-in"),
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
       return;
     }
@@ -775,11 +777,17 @@ function AddSignIn({
           ? gt("To add a sign-in, open {server} at its own address, not over SSH or a relay.", {
               server,
             })
-          : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
-              host,
-            })}
+          : unregistered
+            ? gt("To add a sign-in, open {server} at its own address.", { server })
+            : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
+                host,
+              })}
       </span>
-      <Button size="xs" disabled={returnAddress === null || busy} onClick={() => void add()}>
+      <Button
+        size="xs"
+        disabled={returnAddress === null || unregistered || busy}
+        onClick={() => void add()}
+      >
         <LogInIcon className="size-3" />
         <T context="verb, adds a sign-in to the person asking">Add sign-in</T>
       </Button>
@@ -800,6 +808,7 @@ export function SignInSection({
   readonly people: ReadonlyArray<PeopleEntry> | null;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const identity = useEnvironmentQuery(identityQuery(environmentId));
   const connect = identity.data?.connect ?? null;
@@ -818,7 +827,9 @@ export function SignInSection({
         : {})}
     >
       {identity.data === null ? (
-        <p className={ROW_NOTE_CLASSNAME}>{identity.error ?? gt("Reading sign-in…")}</p>
+        <p className={ROW_NOTE_CLASSNAME}>
+          {readFailureMessage(identity, environmentId, messages) ?? gt("Reading sign-in…")}
+        </p>
       ) : connect === null ? (
         <>
           {leftByPolicy === null ? null : (
@@ -924,12 +935,15 @@ function JoinRow({
           }),
         );
       } else if (code === "J5ConnectPolicyRefusedError") {
-        setFailure(refusalMessage(result as Parameters<typeof refusalMessage>[0]));
+        setFailure(notAllowed);
       } else {
         toastManager.add({
           type: "error",
           title: gt("Could not join {address}", { address: named }),
-          description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+          description: refusalMessage(
+            result as Parameters<typeof refusalMessage>[0],
+            environmentId,
+          ),
         });
       }
       return;
@@ -959,8 +973,8 @@ function JoinRow({
 
   return (
     <>
-      <div className={`${ITEM_ROW_CLASSNAME} flex flex-col gap-1.5`}>
-        <div className="flex items-center gap-3">
+      <div className={`${ITEM_ROW_CLASSNAME} @container/join flex flex-col gap-1.5`}>
+        <div className="flex flex-col gap-3 @min-[32rem]/join:flex-row @min-[32rem]/join:items-center">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
               {locked === null ? (
@@ -977,38 +991,41 @@ function JoinRow({
                   )}
             </p>
           </div>
-          {locked === null ? (
-            <div className="flex w-48 shrink-0">
-              <Input
-                size="sm"
-                aria-label={gt("J5 Connect address")}
-                value={address}
-                disabled={returnAddress === null}
-                onChange={(event) => setAddress(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void join();
-                }}
-              />
-            </div>
-          ) : null}
-          <Button
-            size="xs"
-            disabled={
-              !canJoin ||
-              busy ||
-              returnAddress === null ||
-              (locked === null && address.trim() === "")
-            }
-            onClick={() => void join()}
-          >
-            <LogInIcon className="size-3" />
-            <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
-          </Button>
+          {/* Breaks on the row's width, like upstream's SettingsRow: the settings dialog is narrower than the viewport. */}
+          <div className="flex flex-wrap items-center gap-3 @min-[32rem]/join:shrink-0 @min-[32rem]/join:flex-nowrap">
+            {locked === null ? (
+              <div className="flex min-w-40 flex-1 @min-[32rem]/join:w-48 @min-[32rem]/join:flex-none">
+                <Input
+                  size="sm"
+                  aria-label={gt("J5 Connect address")}
+                  value={address}
+                  disabled={returnAddress === null}
+                  onChange={(event) => setAddress(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void join();
+                  }}
+                />
+              </div>
+            ) : null}
+            <Button
+              size="xs"
+              disabled={
+                !canJoin ||
+                busy ||
+                returnAddress === null ||
+                (locked === null && address.trim() === "")
+              }
+              onClick={() => void join()}
+            >
+              <LogInIcon className="size-3" />
+              <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
+            </Button>
+          </div>
         </div>
         {problem === null ? null : (
           <p
             role="status"
-            className={`text-xs ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
+            className={`text-xs wrap-anywhere ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
           >
             {problem}
           </p>

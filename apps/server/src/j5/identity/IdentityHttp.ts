@@ -183,7 +183,10 @@ export const identityHttpRouteLayer = Layer.unwrap(
       J5_IDENTITY_DESCRIBE_PATH,
       Effect.gen(function* () {
         const label = yield* serverLabel;
-        return yield* identity.describe.pipe(
+        const url = requestUrl(yield* HttpServerRequest.HttpServerRequest);
+        if (Option.isNone(url))
+          return HttpServerResponse.jsonUnsafe({ signIn: null, serverLabel: label });
+        return yield* identity.describe(url.value.origin).pipe(
           Effect.map((description) =>
             HttpServerResponse.jsonUnsafe({ ...description, serverLabel: label }),
           ),

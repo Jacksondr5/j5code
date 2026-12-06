@@ -605,6 +605,10 @@
   "49957aa6107a9aab": "tem uma sessão ou um terminal aberto",
   "e2df0180d686562e": "não foi possível verificar",
   "7ab45dd708821316": "não foi possível remover",
+  "48f78da4f65990dd": "Worktrees de outras máquinas não aparecem aqui. Ao arquivar, cada máquina vinculada remove seus próprios worktrees limpos e mesclados que nada mais usa e mantém os demais. Ela pode perguntar na própria Caixa de entrada se deve remover os que contêm trabalho inacabado.",
+  "5b82e85895bf4093": "Esta é uma estimativa. Cada item será verificado novamente quando você arquivar. Os branches e pull requests permanecem.",
+  "947bea7f77f69c13": "Os branches e pull requests permanecem.",
+  "c8833f5c7df518b9": "Nenhum worktree foi criado para essas posições. Os branches e pull requests permanecem.",
   "f19dd4d766f72856": "Arquivar {threadTitle}?",
   "baa764fa108503cd": "Arquivar",
   "2ad3677253c45a4a": "Arquivar mesmo assim",
@@ -754,6 +758,11 @@
   "8c01fbf1f10eab54": "Não está mais aberto",
   "96767f528ae6f7c6": "Não foi possível entregar a resposta.",
   "c098445f24f1bb67": "A resposta foi entregue, mas não foi possível atualizar a Caixa de entrada. A lista pode estar desatualizada.",
+  "c61c63c3eed5200c": "Lendo o motivo do bloqueio por {machine}…",
+  "adb28f148947b254": "{machine} bloqueou a Persona. Conecte-se a {machine} para ver o motivo.",
+  "60417757234ee4ec": "{machine} bloqueou a Persona. Seu acesso em {machine} não permite ver o motivo.",
+  "4ca552e99bfee661": "Conecte-se a {machine} para permitir isso.",
+  "3e1c82026fd39262": "Com seu acesso em {machine}, você não pode permitir isso.",
   "5571572457a5a41d": "Permitir desta vez",
   "5a52bdeaa02b47a0": "Permitindo…",
   "277a043d7cae8642": "Não foi possível permitir desta vez.",
@@ -847,7 +856,33 @@
   "a392b0f99de4903c": "Certifique-se de confiar nessa pessoa. Ela pode pedir ao agente qualquer coisa que ele possa fazer.",
   "c36618da856756aa": "Certifique-se de confiar nessa pessoa. {who} pode pedir ao agente qualquer coisa que ele possa fazer.",
   "b2f6cf8f5e2fcb08": "Use um nome de uma linha, com até 80 caracteres, sem caracteres invisíveis, sem colchetes nem sinais de menor e maior, e sem nível entre parênteses, como (owner).",
-  "eff78ad001908a9a": "Esse nome já está em uso neste servidor. Escolha outro.",
+  "523f8c119164daf9": "This device doesn't belong to anyone on {server} yet. Say who you are first.",
+  "b7488a42fa0a4ff5": "Signing in through the J5 Connect that {server} uses didn't work. Try again, and if it keeps happening, ask whoever runs that J5 Connect to take a look.",
+  "4d28dc7f02c3f666": "{server} hasn't joined a J5 Connect. An owner can join one in Settings › People.",
+  "17408e751c8951da": "Your organization doesn't allow J5 Connect sign-in on {server}.",
+  "35ae03d7fe4d4a9e": "Para ingressar, abra {server} no próprio endereço, sem usar SSH nem relay.",
+  "656ecb3220f5380e": "That request isn't waiting to be let in anymore. Another owner may have already decided it, or it ran out of time.",
+  "4e5ae5911680cbf8": "This account has no name, verified email or username, so {server} can't tell who is signing in. Ask them to add a name or email with their identity provider, then sign in again.",
+  "139de844e4b15d91": "You already sign in to {server} with an account. To use a different one, remove that sign-in first.",
+  "424db80a95b2d2ae": "That person's sign-in on {server} is already gone, so there's nothing to remove.",
+  "8fa8164e4c60c33e": "Sign-in isn't set up for this address. Open {server} at an address it joined J5 Connect from, or ask an owner to join again from this one.",
+  "94533f419b88c921": "The sign-in is gone, but some devices are still signed in to {server}. Sign them out in Settings › People.",
+  "2eb736ed19e3c819": "That person isn't on {server} anymore.",
+  "884d7ef53545d89b": "This person's name comes from their J5 Connect account, so it can't be changed on {server}. To change it, they can update their name with their identity provider.",
+  "67c8a8611cc226d9": "{server} runs on the first owner's machine, so that person always stays an owner.",
+  "909e545b512b4972": "There's nothing of your own to leave here. You reach this through wider access on {server}.",
+  "611c9c2bac022a62": "Only the first owner of {server} can set that name.",
+  "2ef38180e3c240db": "Owner covers all of {server}, so it can't be given for one project or thread. Pick another level here.",
+  "cfe54ee2ecc16b2c": "That project or thread isn't on {server} anymore.",
+  "fefbb5ae6d0d6acd": "This isn't shared with you on {server}.",
+  "b5eede0b441f65c9": "That device doesn't belong to anyone on {server}.",
+  "6cebf2607a5d1771": "A link for many people always gives Viewer. To bring someone in at a higher level, make a link for one person.",
+  "eb6c248a2666317b": "That link isn't on {server} anymore.",
+  "1287b504a33f9d30": "The first owner of {server} needs to set a name before anyone new is brought in, so people know whose server it is.",
+  "425bce65e57a7bca": "{server} isn't joined to a J5 Connect anymore, so it can't make an invitation.",
+  "ae3c81894d93d74a": "Nothing was changed, because a device couldn't be updated. Try again in a moment.",
+  "71edfc9600720ec4": "The change is saved, but a device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
+  "0971d59f1f569286": "This person wasn't removed, because one of their devices couldn't be signed out of {server}. Try again.",
   "368f872651daaddd": "Somente um Proprietário pode alterar isso",
   "137c4977e018c94d": "Peça a um Proprietário deste servidor ou a um agente em uma thread em que você pode escrever.",
   "58f8d3b145cdb2e1": "Peça a um Proprietário deste servidor.",
@@ -12507,8 +12542,6 @@
   "184977127c9830e6": "Sem urgência",
   "c37aa4af35c2f66d": "Worktrees removidos, se ainda estiverem limpos e mesclados no momento do arquivamento:",
   "5f895ed5d4436d3e": "Worktrees mantidos:",
-  "c8833f5c7df518b9": "Nenhum worktree foi criado para essas posições. Os branches e pull requests permanecem.",
-  "5b82e85895bf4093": "Esta é uma estimativa. Cada item será verificado novamente quando você arquivar. Os branches e pull requests permanecem.",
   "16b718f87d07fbf6": "De",
   "273606502b80df6c": "Para",
   "9614559c8982736e": "não foi possível verificar há quanto tempo",
@@ -13245,6 +13278,39 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "Em outra máquina · acompanhamento encerrado",
+  "0a6be20db055e319": [
+    "Em ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · acompanhamento encerrado"
+  ],
+  "0b7d62ad9f8c0c30": [
+    "Em ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · ainda não lido"
+  ],
+  "a2e477686c865adb": [
+    "Em ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · estado de ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "8c1984e3c03238ff": [
     "Iniciado por",
     " ",
@@ -13273,6 +13339,20 @@
     },
     " da Equipe",
     " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    "Posição de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Capitão em ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14038,6 +14118,7 @@
   "3e84541e68c537ef": "Não foi possível começar a adicionar um login",
   "6df23d0789715b58": "Não foi possível abrir o navegador para entrar",
   "f4206bb60c5acc2e": "Para adicionar um login, abra {server} no próprio endereço, sem usar SSH nem relay.",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Adicione um login para que seus outros dispositivos possam entrar com {host} sem precisar de link.",
   "efdf85b067771d53": "Login",
   "f1efa4e07dd4746e": "Permita que as pessoas entrem em {server} com uma conta, em vez de enviar um link a cada uma.",
@@ -14047,7 +14128,6 @@
   "041f42f40f6a3985": "Sua organização não permite ingressar em {address}.",
   "a87e2bda61ee1ae1": "Não foi possível acessar um J5 Connect em {address}. Verifique o endereço e tente novamente.",
   "d76f391e5afa866b": "Não foi possível ingressar em {address}",
-  "35ae03d7fe4d4a9e": "Para ingressar, abra {server} no próprio endereço, sem usar SSH nem relay.",
   "c698465ccdbfd154": "{host} não permite que essa conta adicione servidores. Peça a quem o administra.",
   "23e815ced05d4177": "{host} não permite que {account} adicione servidores. Peça a quem o administra.",
   "7f6e12d3c5c02286": "Use o J5 Connect público ou digite o endereço da sua empresa.",
@@ -14255,8 +14335,6 @@
   "300a19b11982cc18": "Sair",
   "07bfa7df2f1d1b17": "Expires in",
   "9fe14b434d7286fb": "O link expira em",
-  "405363b3d351f4f8": "Alguém neste servidor já tem esse nome.",
-  "7624ddbbb719d585": "Alguém em {server} já tem esse nome.",
   "d6faf3f1b04f102c": "Como as pessoas e os agentes neste servidor devem chamar você?",
   "82149ce82638b7c3": [
     "Como as pessoas e os agentes em ",
@@ -14507,7 +14585,11 @@
   "9bf7166b6d83aa90": "{host} didn't give {server} a name for you. Add a name or email to your account there, then try again.",
   "54789628a737f557": "Entrar em {server}",
   "37cd902a5beeaf6f": "Entre com sua conta em {host}. Se essa conta for nova aqui, os Proprietários recebem um pedido para permitir sua entrada.",
+  "377617d4b20c58b5": "Sign-in isn't available at this address",
+  "6019368a546695c2": "To sign in, open {server} at its own address.",
+  "582ef13689b9a946": "To sign in, open {server} at its own address. A pairing token still works here.",
   "d831a1aaef2b941e": "Entrar com {host} em vez disso",
+  "22128841bd3fd877": "Back",
   "1a57dee3ff436389": "Login adicionado",
   "66b916c1b6d8139f": "Essa conta já é o login de outra pessoa",
   "ffba354dd336ebcc": "Essa conta já é o login de {name}",
@@ -14526,6 +14608,7 @@
   "6098aecd398fa6ec": "Em vez disso, peça um link de pareamento a um Proprietário.",
   "54ba8c87cc339103": "Não foi possível acessar {host}. Verifique o endereço e tente novamente.",
   "559590db9c112c33": "{host} ainda não ingressou em um J5 Connect. Em vez disso, adicione-o com um código de pareamento.",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "3fb0017a17c733dd": "Entrar em vez disso",
   "ea35265f1cc6429e": "Se o servidor ingressou em um J5 Connect, você pode entrar pelo navegador em vez disso.",
   "d66a0701b1c0cce5": "Não é possível acessar {server}, ou apenas os Proprietários desse servidor podem remover pessoas.",
@@ -14556,6 +14639,7 @@
   "a30860fdb677d897": "As Skills são gerenciadas pelos Proprietários de um servidor.",
   "631c69a268c744fe": "Como as pessoas e os agentes em {server} devem chamar você?",
   "c9d7d864f85ba909": "Este link não funciona. Ele pode ter sido usado, expirado ou revogado. Peça um novo link a quem o enviou.",
+  "7624ddbbb719d585": "Alguém em {server} já tem esse nome.",
   "0ce93a2089151124": "Alguém em {server} já tem esse nome. Se for o seu, abra o link no dispositivo que você pareou antes ou peça um link para este dispositivo.",
   "d2a1ce476c694e2a": "Alguém em {server} já tem esse nome. Se for o seu, peça a quem enviou este link um link para este dispositivo.",
   "c5538d92e0c2e7d9": "Informe o nome que as pessoas e os agentes devem usar para chamar você e entre.",
@@ -14969,6 +15053,14 @@
   "982e1319cdef4c1d": "Ocioso",
   "c8a7d2583c67412e": "Parar",
   "a4f1a0b1e44be56c": "Desconhecido",
+  "504bc0b26332cb4e": [
+    "estado de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "051e731d95e5f0b7": "o servidor é anterior às verificações de banco de dados de {product}. Atualize-o primeiro em {from}",
   "d90467c828049acb": "{version} é anterior às verificações de banco de dados de {product}. Aguarde uma versão mais recente de {to}",
   "18b00768a8779935": "Este app não pode trocar de canal: o servidor do app é anterior às verificações de banco de dados de {product}. Atualize-o primeiro em {from}.",

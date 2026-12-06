@@ -278,6 +278,7 @@ describe("skill catalog tool", () => {
           /could not start git.*is Git installed|timed out after five minutes/,
         );
         assert.match(failure.message, /no checkout was published/);
+        assert.notInclude(failure.message, "ProcessSpawnError");
       }
     }));
 

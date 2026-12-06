@@ -47,7 +47,7 @@ export function AgentFolderPickerScreen() {
     }),
   );
   const catalog = useEnvironmentQuery(
-    agentPersonaEnvironment.catalog({ environmentId: props.environmentId, input: {} }),
+    agentPersonaEnvironment.catalogForFolderPage({ environmentId: props.environmentId, input: {} }),
   );
   const setLibraryFolders = useAtomCommand(agentPersonaEnvironment.setLibraryFolders, {
     reportFailure: false,

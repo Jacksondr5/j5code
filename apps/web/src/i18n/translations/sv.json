@@ -605,6 +605,10 @@
   "49957aa6107a9aab": "en session eller terminal är öppen där",
   "e2df0180d686562e": "gick inte att kontrollera",
   "7ab45dd708821316": "gick inte att ta bort",
+  "48f78da4f65990dd": "Worktrees på andra datorer visas inte här. När du arkiverar tar varje länkad dator bort sina egna rena, sammanslagna worktrees som inget annat använder och behåller resten. Den kan fråga i sin Inkorg om worktrees med oavslutat arbete ska tas bort.",
+  "5b82e85895bf4093": "Det här är en uppskattning. Varje worktree kontrolleras igen när du arkiverar. Grenar och pull requests finns kvar.",
+  "947bea7f77f69c13": "Grenar och pull requests finns kvar.",
+  "c8833f5c7df518b9": "Inga worktrees skapades för de här platserna. Grenar och pull requests finns kvar.",
   "f19dd4d766f72856": "Arkivera {threadTitle}?",
   "baa764fa108503cd": "Arkivera",
   "2ad3677253c45a4a": "Arkivera ändå",
@@ -754,6 +758,11 @@
   "8c01fbf1f10eab54": "Inte längre öppen",
   "96767f528ae6f7c6": "Det gick inte att leverera svaret.",
   "c098445f24f1bb67": "Svaret levererades, men Inkorgen kunde inte uppdateras. Listan kan vara inaktuell.",
+  "c61c63c3eed5200c": "Läser varför {machine} blockerade den…",
+  "adb28f148947b254": "{machine} blockerade den. Anslut till {machine} för att se varför.",
+  "60417757234ee4ec": "{machine} blockerade den. Din åtkomst på {machine} räcker inte för att se varför.",
+  "4ca552e99bfee661": "Anslut till {machine} för att tillåta det här.",
+  "3e1c82026fd39262": "Din åtkomst på {machine} räcker inte för att tillåta det här.",
   "5571572457a5a41d": "Tillåt den här gången",
   "5a52bdeaa02b47a0": "Tillåter…",
   "277a043d7cae8642": "Det gick inte att tillåta den här gången.",
@@ -847,7 +856,33 @@
   "a392b0f99de4903c": "Se till att du litar på personen. Personen kan be agenten att göra allt som agenten kan göra.",
   "c36618da856756aa": "Se till att du litar på personen. {who} kan be agenten att göra allt som agenten kan göra.",
   "b2f6cf8f5e2fcb08": "Använd ett namn på en rad med högst 80 tecken, utan osynliga tecken, hak- eller vinkelparenteser och utan åtkomstnivå inom parentes, till exempel (Ägare).",
-  "eff78ad001908a9a": "Det namnet används redan på den här servern. Välj ett annat.",
+  "523f8c119164daf9": "This device doesn't belong to anyone on {server} yet. Say who you are first.",
+  "b7488a42fa0a4ff5": "Signing in through the J5 Connect that {server} uses didn't work. Try again, and if it keeps happening, ask whoever runs that J5 Connect to take a look.",
+  "4d28dc7f02c3f666": "{server} hasn't joined a J5 Connect. An owner can join one in Settings › People.",
+  "17408e751c8951da": "Your organization doesn't allow J5 Connect sign-in on {server}.",
+  "35ae03d7fe4d4a9e": "Öppna {server} på dess egen adress, utan SSH eller relä, för att gå med.",
+  "656ecb3220f5380e": "That request isn't waiting to be let in anymore. Another owner may have already decided it, or it ran out of time.",
+  "4e5ae5911680cbf8": "This account has no name, verified email or username, so {server} can't tell who is signing in. Ask them to add a name or email with their identity provider, then sign in again.",
+  "139de844e4b15d91": "You already sign in to {server} with an account. To use a different one, remove that sign-in first.",
+  "424db80a95b2d2ae": "That person's sign-in on {server} is already gone, so there's nothing to remove.",
+  "8fa8164e4c60c33e": "Sign-in isn't set up for this address. Open {server} at an address it joined J5 Connect from, or ask an owner to join again from this one.",
+  "94533f419b88c921": "The sign-in is gone, but some devices are still signed in to {server}. Sign them out in Settings › People.",
+  "2eb736ed19e3c819": "That person isn't on {server} anymore.",
+  "884d7ef53545d89b": "This person's name comes from their J5 Connect account, so it can't be changed on {server}. To change it, they can update their name with their identity provider.",
+  "67c8a8611cc226d9": "{server} runs on the first owner's machine, so that person always stays an owner.",
+  "909e545b512b4972": "There's nothing of your own to leave here. You reach this through wider access on {server}.",
+  "611c9c2bac022a62": "Only the first owner of {server} can set that name.",
+  "2ef38180e3c240db": "Owner covers all of {server}, so it can't be given for one project or thread. Pick another level here.",
+  "cfe54ee2ecc16b2c": "That project or thread isn't on {server} anymore.",
+  "fefbb5ae6d0d6acd": "This isn't shared with you on {server}.",
+  "b5eede0b441f65c9": "That device doesn't belong to anyone on {server}.",
+  "6cebf2607a5d1771": "A link for many people always gives Viewer. To bring someone in at a higher level, make a link for one person.",
+  "eb6c248a2666317b": "That link isn't on {server} anymore.",
+  "1287b504a33f9d30": "The first owner of {server} needs to set a name before anyone new is brought in, so people know whose server it is.",
+  "425bce65e57a7bca": "{server} isn't joined to a J5 Connect anymore, so it can't make an invitation.",
+  "ae3c81894d93d74a": "Nothing was changed, because a device couldn't be updated. Try again in a moment.",
+  "71edfc9600720ec4": "The change is saved, but a device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
+  "0971d59f1f569286": "This person wasn't removed, because one of their devices couldn't be signed out of {server}. Try again.",
   "368f872651daaddd": "Bara en Ägare kan ändra detta",
   "137c4977e018c94d": "Fråga en Ägare av den här servern eller en agent i en tråd där du kan skriva.",
   "58f8d3b145cdb2e1": "Fråga en Ägare av den här servern.",
@@ -12516,8 +12551,6 @@
   "184977127c9830e6": "Inte brådskande",
   "c37aa4af35c2f66d": "Worktrees som tas bort, om de fortfarande är rena och sammanslagna vid arkiveringen:",
   "5f895ed5d4436d3e": "Worktrees som behålls:",
-  "c8833f5c7df518b9": "Inga worktrees skapades för de här platserna. Grenar och pull requests finns kvar.",
-  "5b82e85895bf4093": "Det här är en uppskattning. Varje worktree kontrolleras igen när du arkiverar. Grenar och pull requests finns kvar.",
   "16b718f87d07fbf6": "Från",
   "273606502b80df6c": "Till",
   "9614559c8982736e": "kunde inte kontrollera åldern",
@@ -13254,6 +13287,39 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "På en annan dator · följs inte längre",
+  "0a6be20db055e319": [
+    "På ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · följs inte längre"
+  ],
+  "0b7d62ad9f8c0c30": [
+    "På ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · ännu inte avläst"
+  ],
+  "a2e477686c865adb": [
+    "På ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · status från ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "8c1984e3c03238ff": [
     "Startad av",
     " ",
@@ -13282,6 +13348,20 @@
     },
     " i Teamet",
     " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    "Plats i Teamet ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Kapten på ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14050,6 +14130,7 @@
   "3e84541e68c537ef": "Kunde inte börja lägga till en inloggning",
   "6df23d0789715b58": "Kunde inte öppna webbläsaren för att logga in",
   "f4206bb60c5acc2e": "Öppna {server} på dess egen adress, utan SSH eller relä, för att lägga till en inloggning.",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Lägg till en inloggning så kan dina andra enheter logga in med {host} utan länk.",
   "efdf85b067771d53": "Inloggning",
   "f1efa4e07dd4746e": "Låt personer logga in på {server} med ett konto i stället för att skicka en länk till var och en.",
@@ -14059,7 +14140,6 @@
   "041f42f40f6a3985": "Din organisation tillåter inte att du går med i {address}.",
   "a87e2bda61ee1ae1": "Kunde inte nå någon J5 Connect på {address}. Kontrollera adressen och försök igen.",
   "d76f391e5afa866b": "Kunde inte gå med i {address}",
-  "35ae03d7fe4d4a9e": "Öppna {server} på dess egen adress, utan SSH eller relä, för att gå med.",
   "c698465ccdbfd154": "{host} tillåter inte att det kontot lägger till servrar. Fråga den som driver den.",
   "23e815ced05d4177": "{host} tillåter inte att {account} lägger till servrar. Fråga den som driver den.",
   "7f6e12d3c5c02286": "Använd den publika eller ange ditt företags adress.",
@@ -14267,8 +14347,6 @@
   "300a19b11982cc18": "Lämna",
   "07bfa7df2f1d1b17": "Expires in",
   "9fe14b434d7286fb": "Länken löper ut om",
-  "405363b3d351f4f8": "Någon på den här servern har redan det namnet.",
-  "7624ddbbb719d585": "Någon på {server} har redan det namnet.",
   "d6faf3f1b04f102c": "Vad ska personer och agenter på den här servern kalla dig?",
   "82149ce82638b7c3": [
     "Vad ska personer och agenter på ",
@@ -14519,7 +14597,11 @@
   "9bf7166b6d83aa90": "{host} didn't give {server} a name for you. Add a name or email to your account there, then try again.",
   "54789628a737f557": "Logga in på {server}",
   "37cd902a5beeaf6f": "Logga in med ditt konto hos {host}. Om det kontot är nytt här ombeds Ägarna att släppa in dig.",
+  "377617d4b20c58b5": "Sign-in isn't available at this address",
+  "6019368a546695c2": "To sign in, open {server} at its own address.",
+  "582ef13689b9a946": "To sign in, open {server} at its own address. A pairing token still works here.",
   "d831a1aaef2b941e": "Logga in med {host} i stället",
+  "22128841bd3fd877": "Back",
   "1a57dee3ff436389": "Inloggning tillagd",
   "66b916c1b6d8139f": "Det kontot är redan någon annans inloggning",
   "ffba354dd336ebcc": "Det kontot är redan inloggningen för {name}",
@@ -14538,6 +14620,7 @@
   "6098aecd398fa6ec": "Be en Ägare om en parkopplingslänk i stället.",
   "54ba8c87cc339103": "Kunde inte nå {host}. Kontrollera adressen och försök igen.",
   "559590db9c112c33": "{host} har inte gått med i en J5 Connect. Lägg till den med en parkopplingskod i stället.",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "3fb0017a17c733dd": "Logga in i stället",
   "ea35265f1cc6429e": "Om servern har gått med i en J5 Connect kan du logga in från webbläsaren i stället.",
   "d66a0701b1c0cce5": "Det går inte att nå {server}, eller så kan bara dess Ägare ta bort personer.",
@@ -14568,6 +14651,7 @@
   "a30860fdb677d897": "Färdigheter hanteras av serverns Ägare.",
   "631c69a268c744fe": "Vad ska personer och agenter på {server} kalla dig?",
   "c9d7d864f85ba909": "Den här länken fungerar inte. Den kan ha använts, löpt ut eller återkallats. Be den som skickade den om en ny.",
+  "7624ddbbb719d585": "Någon på {server} har redan det namnet.",
   "0ce93a2089151124": "Någon på {server} har redan det namnet. Om det är ditt öppnar du länken på enheten du parkopplade tidigare eller ber om en länk för den här enheten.",
   "d2a1ce476c694e2a": "Någon på {server} har redan det namnet. Om det är ditt ber du den som skickade länken om en länk för den här enheten.",
   "c5538d92e0c2e7d9": "Ange namnet som personer och agenter ska kalla dig och gå sedan med.",
@@ -14981,6 +15065,14 @@
   "982e1319cdef4c1d": "Inaktiv",
   "c8a7d2583c67412e": "Stoppa",
   "a4f1a0b1e44be56c": "Okänd",
+  "504bc0b26332cb4e": [
+    "status från ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "051e731d95e5f0b7": "servern är äldre än databaskontrollerna i {product}. Uppdatera den på {from} först",
   "d90467c828049acb": "{version} är äldre än databaskontrollerna i {product}. Vänta på en nyare version i {to}",
   "18b00768a8779935": "Appen kan inte byta: servern är äldre än databaskontrollerna i {product}. Uppdatera den på {from} först.",

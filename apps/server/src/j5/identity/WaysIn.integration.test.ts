@@ -1414,3 +1414,100 @@ describe("J5 Connect S36: the server leaves its J5 Connect", () => {
     }),
   );
 });
+
+describe("J5 Connect S34: an Owner pairs a new device from the server's own machine with `j5 pair`", () => {
+  it.effect(
+    "People and access AC4, AC65, AC82, AC85, AC86: the Owner is chosen by email, and leaving keeps the device",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* startServer;
+        yield* server.joinFromCli;
+        const owner = yield* firstOwnerDevice(server);
+        const ownerReach = yield* personOf(owner);
+        server.addAccount("root", "Root");
+        assert.deepStrictEqual(yield* addSignIn(server, owner, "root"), {
+          kind: "add-sign-in",
+          outcome: "added",
+        });
+        yield* letIn(server, owner, "grace", "Grace", "collaborator");
+        // The laptop that signed in is wiped, and J5 Connect is down.
+        server.connect.down = true;
+
+        // A Collaborator's email chooses no one, and the refusal lists the Owners.
+        const collaborator = yield* server.pairOnMachine({ email: "grace@example.test" });
+        if (collaborator.kind !== "refused") return assert.fail("made a link for a Collaborator");
+        assert.strictEqual(collaborator.status, 400);
+        assert.include(collaborator.message, ": --email root@example.test");
+        assert.notInclude(collaborator.message, "--email grace@example.test");
+
+        const made = yield* server.pairOnMachine({ email: "root@example.test" });
+        if (made.kind !== "link") return assert.fail(made.message);
+        const laptop = makeDevice(server);
+        const scopes: ReadonlyArray<string> = yield* laptop.pair(made.credential);
+        assert.isTrue(scopes.includes(AuthAccessWriteScope));
+        const laptopReach = yield* personOf(laptop);
+        assert.strictEqual(laptopReach.personId, ownerReach.personId);
+        assert.isTrue(laptopReach.owner);
+
+        // AC86: the pairing has no sign-in, so leaving J5 Connect doesn't end it.
+        server.connect.down = false;
+        yield* owner.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.leave]({}));
+        assert.isTrue(yield* getsIn(laptop));
+        assert.strictEqual((yield* personOf(laptop)).personId, ownerReach.personId);
+      }),
+  );
+});
+
+describe("J5 Connect S42: on a joined server, a new person gets an invitation and never a pairing link", () => {
+  it.effect(
+    "People and access AC82, AC84, AC85: `j5 pair` refuses the teammate and adds no one (the command's part)",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* startServer;
+        yield* server.joinFromCli;
+        const owner = yield* firstOwnerDevice(server);
+        server.addAccount("tess", "Tess");
+        const before = yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.listPeople]({}));
+
+        for (const flags of [{ email: "tess@example.test" }, { person: "Tess" }]) {
+          const refused = yield* server.pairOnMachine(flags);
+          if (refused.kind !== "refused")
+            return assert.fail(`made a link for ${JSON.stringify(flags)}`);
+          assert.strictEqual(refused.status, 400);
+          assert.include(refused.message, "Owners on this server:");
+        }
+        const after = yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.listPeople]({}));
+        assert.deepStrictEqual(
+          after.people.map((entry) => entry.personId),
+          before.people.map((entry) => entry.personId),
+        );
+      }),
+  );
+});
+
+describe("J5 Connect S9: a browser opens a joined server at an address it didn't register", () => {
+  it.effect("AC10: sign-in is offered only where the server registered, and nothing pairs", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer;
+      yield* server.joinFromCli;
+      const registered = (yield* makeDevice(server).describe).signIn;
+      assert.strictEqual(registered?.registered, true);
+
+      // The same server, reached by a name it didn't register when it joined.
+      const elsewhere = makeDevice(
+        server,
+        "browser",
+        server.origin.replace("127.0.0.1", "localhost"),
+      );
+      const description = yield* elsewhere.describe;
+      assert.strictEqual(description.signIn?.registered, false);
+      // A sign-in started there anyway goes back to the pairing page, which pairs nothing.
+      assert.deepStrictEqual(yield* elsewhere.startSignIn, {
+        kind: "sign-in",
+        outcome: "failed",
+        ticket: null,
+      });
+      assert.isFalse((yield* elsewhere.session).authenticated);
+    }),
+  );
+});

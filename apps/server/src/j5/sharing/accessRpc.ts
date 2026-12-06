@@ -6,6 +6,7 @@ import {
   type LeaveScopeRequest,
   type ThreadLevelRequest,
   levelReaches,
+  type J5PeopleRefusalCode,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -41,7 +42,7 @@ const refused = failAsJ5ActionError({
     "NotTheFirstOwnerError",
     "PersonNamedByAccountError",
     "AccessRenewalError",
-  ],
+  ] satisfies ReadonlyArray<J5PeopleRefusalCode>,
   failed: "Your access could not be read or changed.",
 });
 

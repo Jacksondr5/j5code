@@ -71,7 +71,7 @@ export class IdentityNotJoinedError extends Schema.TaggedError<IdentityNotJoined
   {},
 ) {
   override get message(): string {
-    return "This server trusts no J5 Connect. An Owner joins one with `j5 auth connect join` or in Settings.";
+    return "This server trusts no J5 Connect. An owner joins one with `j5 auth connect join` or in Settings.";
   }
 }
 
@@ -130,7 +130,7 @@ export class JoinerNotOwnerError extends Schema.TaggedError<JoinerNotOwnerError>
   {},
 ) {
   override get message(): string {
-    return "Only an Owner of this server can finish joining a J5 Connect.";
+    return "Only an owner of this server can finish joining a J5 Connect.";
   }
 }
 
@@ -150,7 +150,7 @@ export class AddressNotRegisteredError extends Schema.TaggedError<AddressNotRegi
   { origin: Schema.String },
 ) {
   override get message(): string {
-    return `Sign-in isn't set up for ${this.origin}. Open this server at an address an Owner registered when joining J5 Connect, or join again from this one.`;
+    return `Sign-in isn't set up for ${this.origin}. Open this server at an address an owner registered when joining J5 Connect, or join again from this one.`;
   }
 }
 
@@ -359,8 +359,10 @@ type ChangeFailure =
 export class Identity extends Context.Service<
   Identity,
   {
-    /** Whether this server offers sign-in, for the pairing page. */
-    readonly describe: Effect.Effect<Pick<IdentityDescription, "signIn">, IdentityStorageError>;
+    /** Whether this server offers sign-in at `origin`, the address a client asked at. */
+    readonly describe: (
+      origin: string,
+    ) => Effect.Effect<Pick<IdentityDescription, "signIn">, IdentityStorageError>;
     /**
      * The J5 Connect joined, the door and the requests waiting, for Owners, and whether the
      * asking device's session came from sign-in.
@@ -627,6 +629,10 @@ const toConnect = (row: ConnectRow): JoinedConnect => ({
 });
 
 const callbackUrl = (origin: string) => `${origin}${J5_IDENTITY_CALLBACK_PATH}`;
+
+/** Whether a sign-in can start at `origin`: J5 Connect returns only to an address registered. */
+const registeredAt = (row: ConnectRow, origin: string) =>
+  toConnect(row).returnUrls.includes(callbackUrl(origin));
 
 /** Tickets are kept by their hash, so a read of the database can't collect anyone's way in. */
 const hashTicket = (ticket: string) =>
@@ -1162,7 +1168,7 @@ const make = Effect.gen(function* () {
   }) {
     const connect = yield* requireConnect;
     const returnUrl = callbackUrl(input.origin);
-    if (!toConnect(connect).returnUrls.includes(returnUrl)) {
+    if (!registeredAt(connect, input.origin)) {
       return yield* new AddressNotRegisteredError({ origin: input.origin });
     }
     const discovery = yield* withHttp(Oidc.discover(connect.issuer));
@@ -1565,12 +1571,19 @@ const make = Effect.gen(function* () {
   });
 
   return Identity.of({
-    describe: readConnect.pipe(
-      Effect.map((row) => ({
-        signIn: row === null ? null : { host: new URL(row.issuer).host, issuer: row.issuer },
-      })),
-      Effect.withSpan("j5.identity.describe"),
-    ),
+    describe: Effect.fn("j5.identity.describe")(function* (origin) {
+      const row = yield* readConnect;
+      return {
+        signIn:
+          row === null
+            ? null
+            : {
+                host: new URL(row.issuer).host,
+                issuer: row.issuer,
+                registered: registeredAt(row, origin),
+              },
+      };
+    }),
 
     state: Effect.fn("j5.identity.state")(function* (sessionId) {
       const connect = yield* readConnect;

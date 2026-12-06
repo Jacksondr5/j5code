@@ -605,6 +605,10 @@
   "49957aa6107a9aab": "其中有打开的会话或终端",
   "e2df0180d686562e": "无法检查",
   "7ab45dd708821316": "无法移除",
+  "48f78da4f65990dd": "此处不列出其他机器上的工作树。归档时，每台已关联的机器会从各自的工作树中移除已合并、没有未提交更改且未被其他地方使用的工作树，其余则会保留。它可能会在自己的收件箱中询问是否移除仍有未完成工作的工作树。",
+  "5b82e85895bf4093": "这是估计结果；归档时会逐一复查。分支和 PR 会保留。",
+  "947bea7f77f69c13": "分支和 PR 会保留。",
+  "c8833f5c7df518b9": "未为这些席位创建工作树。分支和 PR 会保留。",
   "f19dd4d766f72856": "归档 {threadTitle}？",
   "baa764fa108503cd": "归档",
   "2ad3677253c45a4a": "仍要归档",
@@ -754,6 +758,11 @@
   "8c01fbf1f10eab54": "已不再开放",
   "96767f528ae6f7c6": "无法送达回复。",
   "c098445f24f1bb67": "回复已送达，但无法刷新收件箱。列表可能不是最新的。",
+  "c61c63c3eed5200c": "正在读取 {machine} 阻止此次启动的原因…",
+  "adb28f148947b254": "{machine} 阻止了此次启动。连接到 {machine} 即可查看原因。",
+  "60417757234ee4ec": "{machine} 阻止了此次启动。你在 {machine} 上的权限不足，无法查看原因。",
+  "4ca552e99bfee661": "连接到 {machine} 即可允许此操作。",
+  "3e1c82026fd39262": "你在 {machine} 上的权限不足，无法允许此操作。",
   "5571572457a5a41d": "仅允许这一次",
   "5a52bdeaa02b47a0": "正在授权…",
   "277a043d7cae8642": "无法授权一次。",
@@ -847,7 +856,33 @@
   "a392b0f99de4903c": "请确保你信任对方。对方可以要求智能体执行它能做的任何操作。",
   "c36618da856756aa": "请确保你信任对方。{who} 可以要求智能体执行它能做的任何操作。",
   "b2f6cf8f5e2fcb08": "名称须为单行，最多 80 个字符，不得含不可见字符、方括号或尖括号，也不得含括号中的权限级别，例如（所有者）。",
-  "eff78ad001908a9a": "该名称已在此服务器上使用。请选择其他名称。",
+  "523f8c119164daf9": "This device doesn't belong to anyone on {server} yet. Say who you are first.",
+  "b7488a42fa0a4ff5": "Signing in through the J5 Connect that {server} uses didn't work. Try again, and if it keeps happening, ask whoever runs that J5 Connect to take a look.",
+  "4d28dc7f02c3f666": "{server} hasn't joined a J5 Connect. An owner can join one in Settings › People.",
+  "17408e751c8951da": "Your organization doesn't allow J5 Connect sign-in on {server}.",
+  "35ae03d7fe4d4a9e": "要加入，请直接使用 {server} 自身的地址打开，不要通过 SSH 或中继。",
+  "656ecb3220f5380e": "That request isn't waiting to be let in anymore. Another owner may have already decided it, or it ran out of time.",
+  "4e5ae5911680cbf8": "This account has no name, verified email or username, so {server} can't tell who is signing in. Ask them to add a name or email with their identity provider, then sign in again.",
+  "139de844e4b15d91": "You already sign in to {server} with an account. To use a different one, remove that sign-in first.",
+  "424db80a95b2d2ae": "That person's sign-in on {server} is already gone, so there's nothing to remove.",
+  "8fa8164e4c60c33e": "Sign-in isn't set up for this address. Open {server} at an address it joined J5 Connect from, or ask an owner to join again from this one.",
+  "94533f419b88c921": "The sign-in is gone, but some devices are still signed in to {server}. Sign them out in Settings › People.",
+  "2eb736ed19e3c819": "That person isn't on {server} anymore.",
+  "884d7ef53545d89b": "This person's name comes from their J5 Connect account, so it can't be changed on {server}. To change it, they can update their name with their identity provider.",
+  "67c8a8611cc226d9": "{server} runs on the first owner's machine, so that person always stays an owner.",
+  "909e545b512b4972": "There's nothing of your own to leave here. You reach this through wider access on {server}.",
+  "611c9c2bac022a62": "Only the first owner of {server} can set that name.",
+  "2ef38180e3c240db": "Owner covers all of {server}, so it can't be given for one project or thread. Pick another level here.",
+  "cfe54ee2ecc16b2c": "That project or thread isn't on {server} anymore.",
+  "fefbb5ae6d0d6acd": "This isn't shared with you on {server}.",
+  "b5eede0b441f65c9": "That device doesn't belong to anyone on {server}.",
+  "6cebf2607a5d1771": "A link for many people always gives Viewer. To bring someone in at a higher level, make a link for one person.",
+  "eb6c248a2666317b": "That link isn't on {server} anymore.",
+  "1287b504a33f9d30": "The first owner of {server} needs to set a name before anyone new is brought in, so people know whose server it is.",
+  "425bce65e57a7bca": "{server} isn't joined to a J5 Connect anymore, so it can't make an invitation.",
+  "ae3c81894d93d74a": "Nothing was changed, because a device couldn't be updated. Try again in a moment.",
+  "71edfc9600720ec4": "The change is saved, but a device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
+  "0971d59f1f569286": "This person wasn't removed, because one of their devices couldn't be signed out of {server}. Try again.",
   "368f872651daaddd": "只有所有者可以更改此项",
   "137c4977e018c94d": "请询问此服务器的所有者，或你有权写入的会话中的智能体。",
   "58f8d3b145cdb2e1": "请询问此服务器的所有者。",
@@ -12533,8 +12568,6 @@
   "184977127c9830e6": "不紧急",
   "c37aa4af35c2f66d": "归档时仍无未提交更改且已合并的工作树将被移除：",
   "5f895ed5d4436d3e": "保留的工作树：",
-  "c8833f5c7df518b9": "未为这些席位创建工作树。分支和 PR 会保留。",
-  "5b82e85895bf4093": "这是估计结果；归档时会逐一复查。分支和 PR 会保留。",
   "16b718f87d07fbf6": "来自",
   "273606502b80df6c": "发给",
   "9614559c8982736e": "无法检查持续时间",
@@ -13270,6 +13303,40 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "在另一台机器上 · 已停止跟踪",
+  "0a6be20db055e319": [
+    "在 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " 上 · 已停止跟踪"
+  ],
+  "0b7d62ad9f8c0c30": [
+    "位于 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · 尚未读取"
+  ],
+  "a2e477686c865adb": [
+    "位于 ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    },
+    "时的状态"
+  ],
   "8c1984e3c03238ff": [
     "启动者：",
     " ",
@@ -13298,6 +13365,19 @@
     },
     "，所属小组：",
     " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " 的席位 · 队长位于 ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14066,6 +14146,7 @@
   "3e84541e68c537ef": "无法开始添加登录账户",
   "6df23d0789715b58": "无法打开浏览器进行登录",
   "f4206bb60c5acc2e": "要添加登录账户，请直接使用 {server} 自身的地址打开，不要通过 SSH 或中继。",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "添加登录账户后，你的其他设备就能通过 {host} 登录，无需链接。",
   "efdf85b067771d53": "登录",
   "f1efa4e07dd4746e": "让人员使用账户登录 {server}，无需逐一发送链接。",
@@ -14075,7 +14156,6 @@
   "041f42f40f6a3985": "你的组织不允许加入 {address}。",
   "a87e2bda61ee1ae1": "无法连接到 {address} 上的 J5 Connect。请检查地址后重试。",
   "d76f391e5afa866b": "无法加入 {address}",
-  "35ae03d7fe4d4a9e": "要加入，请直接使用 {server} 自身的地址打开，不要通过 SSH 或中继。",
   "c698465ccdbfd154": "{host} 不允许该账户添加服务器。请咨询其运营者。",
   "23e815ced05d4177": "{host} 不允许 {account} 添加服务器。请咨询其运营者。",
   "7f6e12d3c5c02286": "使用公开的 J5 Connect，或输入你公司的 J5 Connect 地址。",
@@ -14283,8 +14363,6 @@
   "300a19b11982cc18": "退出",
   "07bfa7df2f1d1b17": "Expires in",
   "9fe14b434d7286fb": "链接有效期还剩",
-  "405363b3d351f4f8": "此服务器上已有人员使用该名称。",
-  "7624ddbbb719d585": "{server} 上已有人员使用该名称。",
   "d6faf3f1b04f102c": "此服务器上的人员和智能体该怎么称呼你？",
   "82149ce82638b7c3": [
     "",
@@ -14535,7 +14613,11 @@
   "9bf7166b6d83aa90": "{host} didn't give {server} a name for you. Add a name or email to your account there, then try again.",
   "54789628a737f557": "登录 {server}",
   "37cd902a5beeaf6f": "使用你在 {host} 的账户登录。如果该账户在这里是新账户，系统会请求所有者批准你进入。",
+  "377617d4b20c58b5": "Sign-in isn't available at this address",
+  "6019368a546695c2": "To sign in, open {server} at its own address.",
+  "582ef13689b9a946": "To sign in, open {server} at its own address. A pairing token still works here.",
   "d831a1aaef2b941e": "改用 {host} 登录",
+  "22128841bd3fd877": "Back",
   "1a57dee3ff436389": "已添加登录账户",
   "66b916c1b6d8139f": "该账户已是其他人的登录账户",
   "ffba354dd336ebcc": "该账户已是 {name} 的登录账户",
@@ -14554,6 +14636,7 @@
   "6098aecd398fa6ec": "请改为向所有者索取配对链接。",
   "54ba8c87cc339103": "无法连接 {host}。请检查地址后重试。",
   "559590db9c112c33": "{host} 尚未加入 J5 Connect。请改用配对码添加它。",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "3fb0017a17c733dd": "改为登录",
   "ea35265f1cc6429e": "如果服务器已加入 J5 Connect，你可以改用浏览器登录。",
   "d66a0701b1c0cce5": "无法访问 {server}，或只有其所有者才能移除人员。",
@@ -14584,6 +14667,7 @@
   "a30860fdb677d897": "技能由服务器的所有者管理。",
   "631c69a268c744fe": "{server} 上的人员和智能体该怎么称呼你？",
   "c9d7d864f85ba909": "此链接无效。它可能已使用、过期或被撤销。请向发送者索取新链接。",
+  "7624ddbbb719d585": "{server} 上已有人员使用该名称。",
   "0ce93a2089151124": "{server} 上已有人员使用该名称。如果是你，请在之前配对的设备上打开链接，或为此设备索取链接。",
   "d2a1ce476c694e2a": "{server} 上已有人员使用该名称。如果是你，请向发送者索取适用于此设备的链接。",
   "c5538d92e0c2e7d9": "填写人员和智能体对你的称呼，然后加入。",
@@ -14997,6 +15081,14 @@
   "982e1319cdef4c1d": "闲置",
   "c8a7d2583c67412e": "停止",
   "a4f1a0b1e44be56c": "未知",
+  "504bc0b26332cb4e": [
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    "时的状态"
+  ],
   "051e731d95e5f0b7": "其服务器版本早于 {product} 引入数据库检查的版本；请先在 {from} 上更新它",
   "d90467c828049acb": "{version} 早于 {product} 引入数据库检查的版本；请等待更新的 {to} 版本发布",
   "18b00768a8779935": "此应用无法切换：其服务器版本早于 {product} 引入数据库检查的版本；请先在 {from} 上更新它。",

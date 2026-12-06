@@ -316,6 +316,33 @@ function SignInCard({
 }
 
 /**
+ * A joined server opened at an address it didn't register, where J5 Connect can't send a sign-in
+ * back (J5 Connect S9): no sign-in, a way to the token form, and where to go instead.
+ */
+function NotRegisteredHere({
+  server,
+  onToken,
+}: {
+  readonly server: string;
+  readonly onToken: (() => void) | null;
+}) {
+  const gt = useGT();
+  return (
+    <Page
+      server={server}
+      title={gt("Sign-in isn't available at this address")}
+      {...(onToken === null ? {} : { actions: <TokenLink onClick={onToken} /> })}
+    >
+      {onToken === null
+        ? gt("To sign in, open {server} at its own address.", { server })
+        : gt("To sign in, open {server} at its own address. A pairing token still works here.", {
+            server,
+          })}
+    </Page>
+  );
+}
+
+/**
  * The pairing page with no link in it, on a server joined to a J5 Connect: sign in, or pair with a
  * token as before. A server joined to none gets upstream's page alone.
  */
@@ -328,9 +355,8 @@ export function SignInPairing(props: ComponentProps<typeof PairingRouteSurface>)
   const door = pairingDoor(description, window.location.href);
   if (door.kind === "unreachable") return <CouldNotReach />;
   if (description === null || door.kind === "token") return <PairingRouteSurface {...props} />;
-  const host = door.host;
   if (withToken) {
-    // Upstream's card scrolls in its own space, with the way back to sign-in below it.
+    // Upstream's card scrolls in its own space, with the way back below it.
     return (
       <div className="flex h-full flex-col bg-background">
         <div className="min-h-0 flex-1">
@@ -338,13 +364,25 @@ export function SignInPairing(props: ComponentProps<typeof PairingRouteSurface>)
         </div>
         <div className="flex justify-center px-4 pb-6">
           <Button size="sm" variant="link" onClick={() => setWithToken(false)}>
-            {gt("Sign in with {host} instead", { host })}
+            {door.kind === "sign-in"
+              ? gt("Sign in with {host} instead", { host: door.host })
+              : gt("Back", { $context: "button, leaves the pairing token form" })}
           </Button>
         </div>
       </div>
     );
   }
-  return <SignInCard description={{ ...description, host }} onToken={() => setWithToken(true)} />;
+  if (door.kind === "elsewhere") {
+    return (
+      <NotRegisteredHere server={description.serverLabel} onToken={() => setWithToken(true)} />
+    );
+  }
+  return (
+    <SignInCard
+      description={{ ...description, host: door.host }}
+      onToken={() => setWithToken(true)}
+    />
+  );
 }
 
 /**
@@ -468,6 +506,10 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
   }
   if (description === null || host === null) {
     return <CouldNotReach />;
+  }
+  // An app too old to ask first started its sign-in here; trying again here fails the same way.
+  if (!description.registered) {
+    return <NotRegisteredHere server={server} onToken={null} />;
   }
   return <SignInCard description={{ ...description, host }} onToken={null} />;
 }

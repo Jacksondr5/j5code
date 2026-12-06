@@ -149,9 +149,17 @@ export const J5_IDENTITY_CLI_START_JOIN_PATH = "/api/j5/identity/cli/start-join"
 export const IdentityDescription = Schema.Struct({
   /**
    * The J5 Connect's host, to name it on the button, and its issuer, which a managed client
-   * checks against its own policy; `null` when the server joined none.
+   * checks against its own policy; `null` when the server joined none. `registered` says whether
+   * the address the client asked at is one the server registered, the only kind sign-in works at.
+   * Older servers leave it out, and clients offer sign-in there as before.
    */
-  signIn: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
+  signIn: Schema.NullOr(
+    Schema.Struct({
+      host: Schema.String,
+      issuer: Schema.String,
+      registered: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
   /** The server's label, which the page names it by before anyone is let in. */
   serverLabel: Schema.String,
 });

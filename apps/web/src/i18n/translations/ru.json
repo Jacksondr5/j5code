@@ -605,6 +605,10 @@
   "49957aa6107a9aab": "в нём открыт сеанс или терминал",
   "e2df0180d686562e": "не удалось проверить",
   "7ab45dd708821316": "не удалось удалить",
+  "48f78da4f65990dd": "Рабочие деревья на других компьютерах здесь не показаны. При архивации каждый привязанный компьютер удаляет свои рабочие деревья без незакоммиченных изменений и неслитых коммитов, если их больше ничто не использует, а остальные сохраняет. В своих «Входящих» он может спросить, удалять ли деревья с незавершённой работой.",
+  "5b82e85895bf4093": "Это предварительная оценка. При архивации каждое рабочее дерево будет проверено снова. Ветки и пул-реквесты сохраняются.",
+  "947bea7f77f69c13": "Ветки и пул-реквесты сохраняются.",
+  "c8833f5c7df518b9": "Для этих мест рабочие деревья не создавались. Ветки и пул-реквесты сохраняются.",
   "f19dd4d766f72856": "Архивировать {threadTitle}?",
   "baa764fa108503cd": "Архивировать",
   "2ad3677253c45a4a": "Всё равно архивировать",
@@ -754,6 +758,11 @@
   "8c01fbf1f10eab54": "Уже закрыт",
   "96767f528ae6f7c6": "Не удалось доставить ответ.",
   "c098445f24f1bb67": "Ответ доставлен, но обновить Входящие не удалось. Список может быть устаревшим.",
+  "c61c63c3eed5200c": "Загружаем причину блокировки запуска на {machine}…",
+  "adb28f148947b254": "На {machine} заблокирован запуск. Подключитесь к {machine}, чтобы узнать причину.",
+  "60417757234ee4ec": "На {machine} заблокирован запуск. Ваш уровень доступа на {machine} не позволяет узнать причину.",
+  "4ca552e99bfee661": "Подключитесь к {machine}, чтобы разрешить это.",
+  "3e1c82026fd39262": "Ваш уровень доступа на {machine} не позволяет разрешить это.",
   "5571572457a5a41d": "Разрешить один раз",
   "5a52bdeaa02b47a0": "Разрешаем…",
   "277a043d7cae8642": "Не удалось разрешить разовый запуск.",
@@ -847,7 +856,33 @@
   "a392b0f99de4903c": "Убедитесь, что доверяете этому человеку. Он может попросить агента сделать всё, на что тот способен.",
   "c36618da856756aa": "Убедитесь, что доверяете этому человеку. {who} может попросить агента сделать всё, на что тот способен.",
   "b2f6cf8f5e2fcb08": "Укажите имя в одну строку, не длиннее 80 символов, без невидимых символов, квадратных или угловых скобок и уровня доступа в скобках, например (Владелец).",
-  "eff78ad001908a9a": "Это имя уже используется на этом сервере. Выберите другое.",
+  "523f8c119164daf9": "This device doesn't belong to anyone on {server} yet. Say who you are first.",
+  "b7488a42fa0a4ff5": "Signing in through the J5 Connect that {server} uses didn't work. Try again, and if it keeps happening, ask whoever runs that J5 Connect to take a look.",
+  "4d28dc7f02c3f666": "{server} hasn't joined a J5 Connect. An owner can join one in Settings › People.",
+  "17408e751c8951da": "Your organization doesn't allow J5 Connect sign-in on {server}.",
+  "35ae03d7fe4d4a9e": "Чтобы присоединиться, откройте сервер {server} по его собственному адресу, без SSH и ретранслятора.",
+  "656ecb3220f5380e": "That request isn't waiting to be let in anymore. Another owner may have already decided it, or it ran out of time.",
+  "4e5ae5911680cbf8": "This account has no name, verified email or username, so {server} can't tell who is signing in. Ask them to add a name or email with their identity provider, then sign in again.",
+  "139de844e4b15d91": "You already sign in to {server} with an account. To use a different one, remove that sign-in first.",
+  "424db80a95b2d2ae": "That person's sign-in on {server} is already gone, so there's nothing to remove.",
+  "8fa8164e4c60c33e": "Sign-in isn't set up for this address. Open {server} at an address it joined J5 Connect from, or ask an owner to join again from this one.",
+  "94533f419b88c921": "The sign-in is gone, but some devices are still signed in to {server}. Sign them out in Settings › People.",
+  "2eb736ed19e3c819": "That person isn't on {server} anymore.",
+  "884d7ef53545d89b": "This person's name comes from their J5 Connect account, so it can't be changed on {server}. To change it, they can update their name with their identity provider.",
+  "67c8a8611cc226d9": "{server} runs on the first owner's machine, so that person always stays an owner.",
+  "909e545b512b4972": "There's nothing of your own to leave here. You reach this through wider access on {server}.",
+  "611c9c2bac022a62": "Only the first owner of {server} can set that name.",
+  "2ef38180e3c240db": "Owner covers all of {server}, so it can't be given for one project or thread. Pick another level here.",
+  "cfe54ee2ecc16b2c": "That project or thread isn't on {server} anymore.",
+  "fefbb5ae6d0d6acd": "This isn't shared with you on {server}.",
+  "b5eede0b441f65c9": "That device doesn't belong to anyone on {server}.",
+  "6cebf2607a5d1771": "A link for many people always gives Viewer. To bring someone in at a higher level, make a link for one person.",
+  "eb6c248a2666317b": "That link isn't on {server} anymore.",
+  "1287b504a33f9d30": "The first owner of {server} needs to set a name before anyone new is brought in, so people know whose server it is.",
+  "425bce65e57a7bca": "{server} isn't joined to a J5 Connect anymore, so it can't make an invitation.",
+  "ae3c81894d93d74a": "Nothing was changed, because a device couldn't be updated. Try again in a moment.",
+  "71edfc9600720ec4": "The change is saved, but a device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
+  "0971d59f1f569286": "This person wasn't removed, because one of their devices couldn't be signed out of {server}. Try again.",
   "368f872651daaddd": "Это может изменить только Владелец",
   "137c4977e018c94d": "Попросите Владельца этого сервера или агента из треда, в который вы можете писать.",
   "58f8d3b145cdb2e1": "Попросите Владельца этого сервера.",
@@ -12508,8 +12543,6 @@
   "184977127c9830e6": "Без срочности",
   "c37aa4af35c2f66d": "Рабочие деревья будут удалены, если при архивации в них по-прежнему не будет локальных и неслитых изменений:",
   "5f895ed5d4436d3e": "Рабочие деревья будут сохранены:",
-  "c8833f5c7df518b9": "Для этих мест рабочие деревья не создавались. Ветки и пул-реквесты сохраняются.",
-  "5b82e85895bf4093": "Это предварительная оценка. При архивации каждое рабочее дерево будет проверено снова. Ветки и пул-реквесты сохраняются.",
   "16b718f87d07fbf6": "От",
   "273606502b80df6c": "Кому",
   "9614559c8982736e": "не удалось проверить давность",
@@ -13246,6 +13279,39 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "На другом компьютере · больше не отслеживается",
+  "0a6be20db055e319": [
+    "На ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · больше не отслеживается"
+  ],
+  "0b7d62ad9f8c0c30": [
+    "На ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · ещё не прочитано"
+  ],
+  "a2e477686c865adb": [
+    "На ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · по состоянию на ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "8c1984e3c03238ff": [
     "Запустил(а)",
     " ",
@@ -13274,6 +13340,20 @@
     },
     " в Команде",
     " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    "Место в Команде ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Капитан на ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14039,6 +14119,7 @@
   "3e84541e68c537ef": "Не удалось начать добавление аккаунта для входа",
   "6df23d0789715b58": "Не удалось открыть браузер для входа",
   "f4206bb60c5acc2e": "Чтобы добавить аккаунт для входа, откройте сервер {server} по его собственному адресу, без SSH и ретранслятора.",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Добавьте аккаунт для входа, чтобы на других ваших устройствах можно было войти через {host} без ссылки.",
   "efdf85b067771d53": "Вход",
   "f1efa4e07dd4746e": "Разрешите людям входить на сервер {server} с аккаунтом вместо того, чтобы отправлять каждому ссылку.",
@@ -14048,7 +14129,6 @@
   "041f42f40f6a3985": "Ваша организация не разрешает присоединяться к {address}.",
   "a87e2bda61ee1ae1": "Не удалось связаться с J5 Connect по адресу {address}. Проверьте адрес и повторите попытку.",
   "d76f391e5afa866b": "Не удалось присоединиться к {address}",
-  "35ae03d7fe4d4a9e": "Чтобы присоединиться, откройте сервер {server} по его собственному адресу, без SSH и ретранслятора.",
   "c698465ccdbfd154": "{host} не разрешает добавлять серверы с того аккаунта. Обратитесь к администратору {host}.",
   "23e815ced05d4177": "{host} не разрешает добавлять серверы с аккаунта {account}. Обратитесь к администратору {host}.",
   "7f6e12d3c5c02286": "Используйте общедоступный J5 Connect или введите адрес J5 Connect вашей компании.",
@@ -14256,8 +14336,6 @@
   "300a19b11982cc18": "Выйти",
   "07bfa7df2f1d1b17": "Expires in",
   "9fe14b434d7286fb": "Срок действия ссылки истекает через",
-  "405363b3d351f4f8": "Кто-то на этом сервере уже использует это имя.",
-  "7624ddbbb719d585": "Кто-то на {server} уже использует это имя.",
   "d6faf3f1b04f102c": "Как людям и агентам на этом сервере к вам обращаться?",
   "82149ce82638b7c3": [
     "Как людям и агентам на ",
@@ -14508,7 +14586,11 @@
   "9bf7166b6d83aa90": "{host} didn't give {server} a name for you. Add a name or email to your account there, then try again.",
   "54789628a737f557": "Войти на сервер {server}",
   "37cd902a5beeaf6f": "Войдите с вашим аккаунтом в {host}. Если этот аккаунт здесь новый, Владельцы получат запрос на предоставление вам доступа.",
+  "377617d4b20c58b5": "Sign-in isn't available at this address",
+  "6019368a546695c2": "To sign in, open {server} at its own address.",
+  "582ef13689b9a946": "To sign in, open {server} at its own address. A pairing token still works here.",
   "d831a1aaef2b941e": "Вместо этого войти через {host}",
+  "22128841bd3fd877": "Back",
   "1a57dee3ff436389": "Аккаунт для входа добавлен",
   "66b916c1b6d8139f": "Тот аккаунт уже используется для входа другим человеком",
   "ffba354dd336ebcc": "Тот аккаунт уже используется для входа пользователем {name}",
@@ -14527,6 +14609,7 @@
   "6098aecd398fa6ec": "Вместо этого попросите у Владельца ссылку для сопряжения.",
   "54ba8c87cc339103": "Не удалось связаться с {host}. Проверьте адрес и повторите попытку.",
   "559590db9c112c33": "{host} не присоединился к J5 Connect. Вместо этого добавьте его с помощью кода сопряжения.",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "3fb0017a17c733dd": "Вместо этого войти",
   "ea35265f1cc6429e": "Если сервер присоединился к J5 Connect, вместо этого можно войти из браузера.",
   "d66a0701b1c0cce5": "Сервер {server} недоступен, или удалять людей могут только его Владельцы.",
@@ -14557,6 +14640,7 @@
   "a30860fdb677d897": "Навыками управляют Владельцы сервера.",
   "631c69a268c744fe": "Как людям и агентам на {server} к вам обращаться?",
   "c9d7d864f85ba909": "Эта ссылка не работает. Возможно, её уже использовали, срок её действия истёк или её отозвали. Попросите отправителя прислать новую.",
+  "7624ddbbb719d585": "Кто-то на {server} уже использует это имя.",
   "0ce93a2089151124": "Кто-то на {server} уже использует это имя. Если это ваше имя, откройте ссылку на ранее сопряжённом устройстве или попросите ссылку для этого устройства.",
   "d2a1ce476c694e2a": "Кто-то на {server} уже использует это имя. Если это ваше имя, попросите отправителя прислать ссылку для этого устройства.",
   "c5538d92e0c2e7d9": "Укажите, как людям и агентам к вам обращаться, затем присоединитесь.",
@@ -14970,6 +15054,14 @@
   "982e1319cdef4c1d": "Простаивает",
   "c8a7d2583c67412e": "Остановить",
   "a4f1a0b1e44be56c": "Неизвестно",
+  "504bc0b26332cb4e": [
+    "по состоянию на ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "051e731d95e5f0b7": "его сервер выпущен до появления проверок базы данных в {product}. Сначала обновите сервер в канале {from}",
   "d90467c828049acb": "версия {version} вышла до появления проверок базы данных в {product}. Дождитесь более нового выпуска в канале {to}",
   "18b00768a8779935": "Это приложение не может переключиться: его сервер выпущен до появления проверок базы данных в {product}. Сначала обновите сервер в канале {from}.",

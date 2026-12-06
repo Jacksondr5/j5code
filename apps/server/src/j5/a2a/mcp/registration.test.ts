@@ -36,7 +36,12 @@ import { CrewProposalService } from "../CrewProposalService.ts";
 import { AgentPersonaDrafts } from "../../agents/agentPersonaDrafts.ts";
 import { AgentPersonaEscalations } from "../../agents/agentPersonaEscalation.ts";
 import { CrewMemberModels } from "../../agents/crewMemberModels.ts";
+import { ArchiveAgentService } from "../ArchiveAgentService.ts";
+import { A2AArchiveFacts } from "../ArchiveFactsService.ts";
+import { CrewLaunchService } from "../CrewLaunchService.ts";
+import { CrewWorktrees } from "../CrewWorktrees.ts";
 import { CrewStopService } from "../CrewStopService.ts";
+import { LinkSessionService } from "../LinkSessionService.ts";
 import { PeerRegistryService } from "../PeerRegistryService.ts";
 import { PlaybookCrewRelay } from "../../playbooks/PlaybookCrewRelay.ts";
 import { PlaybookStore } from "../../playbooks/PlaybookStore.ts";
@@ -127,6 +132,11 @@ const layerStubServices = Layer.mergeAll(
   Layer.mock(AgentPersonaEscalations)({}),
   Layer.mock(AgentPersonaDrafts)({}),
   Layer.mock(CrewStopService)({}),
+  Layer.mock(ArchiveAgentService)({}),
+  Layer.mock(A2AArchiveFacts)({}),
+  Layer.mock(CrewLaunchService)({}),
+  Layer.mock(CrewWorktrees)({}),
+  Layer.mock(LinkSessionService)({}),
   Layer.mock(PeerRegistryService)({}),
   Layer.mock(PlaybookCrewRelay)({}),
   Layer.mock(PlaybookStore)({}),
@@ -515,7 +525,11 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         const text = yield* response.text;
         return yield* decodeToolCallPayload(lastRpcMessage(text));
       });
-      for (const [index, name] of ["t3_thread_launch", "t3_project_delete"].entries()) {
+      for (const [index, name] of [
+        "t3_thread_launch",
+        "t3_project_delete",
+        "j5_crew_seat",
+      ].entries()) {
         const response = yield* httpClient.post("/mcp", {
           headers: {
             accept: "application/json, text/event-stream",
@@ -536,7 +550,7 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         const responseText = yield* response.text;
         const refused = yield* decodeRpcFailure(decodeJson(lastRpcMessage(responseText)));
         expect(refused.error.code).toBe(-32602);
-        expect(refused.error.message).toContain(name);
+        expect(refused.error.message).toBe(`Tool '${name}' not found`);
       }
       // J5's tools were renamed with a `j5_` prefix and kept no aliases. An agent resumed from
       // before the rename may still call an old name; it gets the unknown-tool error by name.

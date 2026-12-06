@@ -83,7 +83,10 @@ function SuspensionItem({ item }: { readonly item: ScopedSuspension }) {
           title: gt("Could not remove {name}", {
             name: person.personName ?? gt("Someone without a name yet"),
           }),
-          description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+          description: refusalMessage(
+            result as Parameters<typeof refusalMessage>[0],
+            item.environmentId,
+          ),
         });
       }
     }

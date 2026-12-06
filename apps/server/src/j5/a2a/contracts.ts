@@ -1,5 +1,6 @@
 import {
   AgentPersonaDraftView,
+  AgentPersonaEscalationElsewhere,
   AgentPersonaEscalationView,
   ChatAttachment,
   ProviderInteractionMode,
@@ -576,6 +577,7 @@ export const HumanInboxItem = Schema.Struct({
   answeredBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** A refused persona launch this ask escalates, as the server recorded it. */
   escalation: Schema.optionalKey(AgentPersonaEscalationView),
+  escalationElsewhere: Schema.optionalKey(AgentPersonaEscalationElsewhere),
   /** A persona draft this ask carries for the Owner's "Save persona"; never with `escalation`. */
   personaDraft: Schema.optionalKey(AgentPersonaDraftView),
 });
