@@ -1277,7 +1277,7 @@ describe("J5 Connect S34: an Owner pairs a new device from the server's own mach
 
 describe("J5 Connect S42: on a joined server, a new person gets an invitation and never a pairing link", () => {
   it.effect(
-    "AC170; People and access AC82, AC84, AC85: `j5 pair` makes no link for the teammate",
+    "People and access AC82, AC84, AC85: `j5 pair` refuses the teammate and adds no one (the command's part)",
     () =>
       Effect.gen(function* () {
         const server = yield* startServer;
@@ -1288,7 +1288,10 @@ describe("J5 Connect S42: on a joined server, a new person gets an invitation an
 
         for (const flags of [{ email: "tess@example.test" }, { person: "Tess" }]) {
           const refused = yield* server.pairOnMachine(flags);
-          assert.strictEqual(refused.kind, "refused", JSON.stringify(flags));
+          if (refused.kind !== "refused")
+            return assert.fail(`made a link for ${JSON.stringify(flags)}`);
+          assert.strictEqual(refused.status, 400);
+          assert.include(refused.message, "Owners on this server:");
         }
         const after = yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.listPeople]({}));
         assert.deepStrictEqual(

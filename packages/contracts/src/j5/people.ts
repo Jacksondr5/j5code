@@ -331,11 +331,11 @@ export const JoinLinkResult = Schema.Union([
 export type JoinLinkResult = typeof JoinLinkResult.Type;
 
 /**
- * Where `j5 pair` and `j5 auth pairing create` make their link when a server is running
- * for the home, so the change reaches open clients as one made in the app does. Only the CLI's
- * own short-lived session with Manage access may call it.
+ * Where `j5 pair` and `j5 auth pairing create` make their link while a server runs for the home.
+ * Only the CLI's own short-lived Manage session may call it. Renamed whenever the request's
+ * meaning changes, so a CLI and a server of different builds get a 404 rather than misread it.
  */
-export const J5_CLI_PAIRING_PATH = "/api/j5/people/pair";
+export const J5_CLI_PAIRING_PATH = "/api/j5/people/pair-owner";
 
 /** The commands' flags, as given. */
 export const CliPairingRequest = Schema.Struct({

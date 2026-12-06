@@ -1497,7 +1497,7 @@ describe("guestRefusal", () => {
 describe("formatGuest", () => {
   const pairingUrl = "http://localhost:5000/pair#token=T";
 
-  it("says a new person was added, at what level where, and how to open the link", () => {
+  it("says the link adds a new person, at what level where, and how to open it", () => {
     assert.equal(
       formatGuest({
         peer: false,
@@ -1509,7 +1509,7 @@ describe("formatGuest", () => {
         },
         pairingUrl,
       }),
-      `Added a new person to the live-test server:
+      `Made a link that adds a new person to the live-test server when it is opened:
 
   Name          Priya
   Level         viewer on project p-1
@@ -1535,7 +1535,7 @@ Open it in a new tab.
       pairingUrl,
     });
     assert.include(output, "Made a link for a new device of someone already on");
-    assert.notInclude(output, "Added a new person");
+    assert.notInclude(output, "adds a new person");
   });
 
   it("in a peer build says the person went to Local, and that Remote is not reached", () => {

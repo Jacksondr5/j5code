@@ -181,81 +181,87 @@ export const pairingLinkForPerson = Effect.fn("j5.sharing.cliPairing.pairingLink
 
     // Only Owners at server scope are chosen, so the command adds no one and pairs no one below
     // Owner (AC84, AC85). Leaving a J5 Connect deletes its accounts, so who has one is read now.
-    const accounts = yield* sql<{ readonly person_id: string; readonly email: string | null }>`
+    const choose = Effect.gen(function* () {
+      const accounts = yield* sql<{ readonly person_id: string; readonly email: string | null }>`
       SELECT person_id, email FROM j5_identity_account WHERE person_id IS NOT NULL
     `;
-    const accountOf = new Map(accounts.map((row) => [row.person_id, row.email]));
-    const owners: ReadonlyArray<OwnerChoice> = (yield* people.listPeople)
-      .filter(
-        (record) =>
-          record.person.firstOwner ||
-          record.levels.some((held) => held.level === "owner" && held.scope.kind === "server"),
-      )
-      .map((record) => ({
-        person: record.person,
-        createdAt: record.createdAt,
-        account: accountOf.has(record.person.personId),
-        email: accountOf.get(record.person.personId) ?? null,
-      }));
-    const refuse = (...reason: ReadonlyArray<string>) =>
-      Effect.fail(
-        new PairingPersonError({ reason: [...reason, ...listOwners(owners)].join("\n") }),
-      );
+      const accountOf = new Map(accounts.map((row) => [row.person_id, row.email]));
+      const owners: ReadonlyArray<OwnerChoice> = (yield* people.listPeople)
+        .filter(
+          (record) =>
+            record.person.firstOwner ||
+            record.levels.some((held) => held.level === "owner" && held.scope.kind === "server"),
+        )
+        .map((record) => ({
+          person: record.person,
+          createdAt: record.createdAt,
+          account: accountOf.has(record.person.personId),
+          email: accountOf.get(record.person.personId) ?? null,
+        }));
+      const refuse = (...reason: ReadonlyArray<string>) =>
+        Effect.fail(
+          new PairingPersonError({ reason: [...reason, ...listOwners(owners)].join("\n") }),
+        );
 
-    let chosen: OwnerChoice;
-    if (Option.isSome(flags.person) && Option.isSome(email)) {
-      return yield* refuse("Give --email or --person, not both.");
-    } else if (Option.isSome(email)) {
-      const key = emailKey(email.value);
-      const matched = owners.filter(
-        (owner) => owner.email !== null && emailKey(owner.email) === key,
-      );
-      if (matched.length === 0) {
+      let chosen: OwnerChoice;
+      if (Option.isSome(flags.person) && Option.isSome(email)) {
+        return yield* refuse("Give --email or --person, not both.");
+      } else if (Option.isSome(email)) {
+        const key = emailKey(email.value);
+        const matched = owners.filter(
+          (owner) => owner.email !== null && emailKey(owner.email) === key,
+        );
+        if (matched.length === 0) {
+          return yield* refuse(
+            `No Owner on this server has an account with the email ${email.value}.`,
+          );
+        }
+        if (matched.length > 1) {
+          return yield* refuse(
+            `More than one Owner has an account with the email ${email.value}, so the CLI can't tell which one you mean.`,
+          );
+        }
+        chosen = matched[0]!;
+      } else if (Option.isSome(flags.person)) {
+        const key = personNameKey(flags.person.value);
+        const named = owners.filter(
+          (owner) =>
+            owner.person.displayName !== null && personNameKey(owner.person.displayName) === key,
+        );
+        const local = named.filter((owner) => !owner.account);
+        if (local.length > 1) {
+          return yield* refuse(
+            `More than one Owner with no account is called ${flags.person.value}, so the CLI can't tell which one you mean.`,
+          );
+        }
+        if (local.length === 0) {
+          return yield* refuse(
+            named.length > 0
+              ? `${flags.person.value} has a J5 Connect account, so choose them with \`j5 pair --email\`.`
+              : `No Owner on this server with no account is called ${flags.person.value}.`,
+          );
+        }
+        chosen = local[0]!;
+      } else {
         return yield* refuse(
-          `No Owner on this server has an account with the email ${email.value}.`,
+          "Choose the Owner this device is for: --email with the verified email of their J5 Connect account, or --person with the name of an Owner who has no account.",
         );
       }
-      if (matched.length > 1) {
-        return yield* refuse(
-          `More than one Owner has an account with the email ${email.value}, so the CLI can't tell which one you mean.`,
-        );
-      }
-      chosen = matched[0]!;
-    } else if (Option.isSome(flags.person)) {
-      const key = personNameKey(flags.person.value);
-      const named = owners.filter(
-        (owner) =>
-          owner.person.displayName !== null && personNameKey(owner.person.displayName) === key,
-      );
-      const local = named.filter((owner) => !owner.account);
-      if (local.length > 1) {
-        return yield* refuse(
-          `More than one Owner with no account is called ${flags.person.value}, so the CLI can't tell which one you mean.`,
-        );
-      }
-      if (local.length === 0) {
-        return yield* refuse(
-          named.length > 0
-            ? `${flags.person.value} has a J5 Connect account, so choose them with \`j5 pair --email\`.`
-            : `No Owner on this server with no account is called ${flags.person.value}.`,
-        );
-      }
-      chosen = local[0]!;
-    } else {
-      return yield* refuse(
-        "Choose the Owner this device is for: --email with the verified email of their J5 Connect account, or --person with the name of an Owner who has no account.",
-      );
-    }
+
+      return chosen;
+    });
 
     const granted = devicePermissions("owner", ceiling);
     if (granted.length === 0) {
       return yield* new PairingPersonError({ reason: "--scope gives nothing an Owner holds." });
     }
-    // The link and the record of whose it is commit together: a link made without it would pair
-    // a device the server could not place. Upstream's link is written through the same database
-    // client (`cliEnvironmentAuth` builds both over one runtime).
-    const link = yield* sql.withTransaction(
+    // The choice, the link and the record of whose it is commit together: a link made without
+    // the record would pair a device the server could not place, and one made after the Owner lost
+    // Owner would pair below it. Upstream's link is written through the same database client
+    // (`cliEnvironmentAuth` builds both over one runtime).
+    const { chosen, link } = yield* sql.withTransaction(
       Effect.gen(function* () {
+        const chosen = yield* choose;
         const made = yield* input.mint(granted);
         yield* intents.record({
           pairingLinkId: made.id,
@@ -264,7 +270,7 @@ export const pairingLinkForPerson = Effect.fn("j5.sharing.cliPairing.pairingLink
           linkId: null,
           ceiling,
         });
-        return made;
+        return { chosen, link: made };
       }),
     );
     const name = chosen.person.displayName ?? "the first owner";
