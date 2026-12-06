@@ -239,6 +239,8 @@ export const IdentityState = Schema.Struct({
   policy: J5ConnectPolicy,
   /** The J5 Connect this server left at startup because the policy no longer allows it (AC49). */
   leftByPolicy: Schema.NullOr(Schema.Struct({ host: Schema.String, leftAt: Schema.DateTimeUtc })),
+  /** Whether this server has ever left a J5 Connect (AC73). Optional for older servers. */
+  left: Schema.optionalKey(Schema.Boolean),
 });
 export type IdentityState = typeof IdentityState.Type;
 
@@ -254,6 +256,8 @@ export const OwnSignIn = Schema.Struct({
   /** The J5 Connect the server joined, by host and issuer; `null` when it joined none. */
   connect: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
   account: Schema.NullOr(SignInAccount),
+  /** Whether this server has ever left a J5 Connect (AC73). Optional for older servers. */
+  left: Schema.optionalKey(Schema.Boolean),
 });
 export type OwnSignIn = typeof OwnSignIn.Type;
 

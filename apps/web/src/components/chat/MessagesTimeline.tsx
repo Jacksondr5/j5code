@@ -129,7 +129,6 @@ import {
   ProposedPlanTimelineRow,
   HtmlRenderTimelineRow,
   SentMessageTimelineRow,
-  McpAppTimelineRow,
 } from "./TimelineAssistantRows";
 import { V2EventTimelineRow } from "./TimelineV2EventRow";
 import { startTimelinePositionRestore } from "./useTimelinePositionRestore";
@@ -145,6 +144,7 @@ import { useSharedConversationEntries } from "../../j5/sharing/sharedTimeline";
 import { withoutHiddenCrewNotices } from "../../j5/crew/crewNotices.logic";
 import { participantIdsForThreadA2ADelivery } from "../../j5/a2a/ThreadA2ARenderer";
 import { useParticipantIdentities } from "../../j5/a2a/ParticipantIdentitiesClient";
+import { J5McpAppRow } from "../../j5/mcpApps/J5McpAppRow";
 import {
   participantIdsForSpawnBrief,
   presentSpawnBrief,
@@ -1757,7 +1757,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
       {row.kind === "html-render" ? <HtmlRenderTimelineRow row={row} /> : null}
       {row.kind === "sent-message" ? <SentMessageTimelineRow row={row} /> : null}
       {row.kind === "viewed-images" ? <ViewedImagesTimelineRow row={row} /> : null}
-      {row.kind === "mcp-app" ? <McpAppTimelineRow row={row} /> : null}
+      {row.kind === "mcp-app" ? <J5McpAppRow row={row} /> : null}
       {row.kind === "working" ? <WorkingTimelineRow row={row} /> : null}
       {row.kind === "worktree-setup" ? <WorktreeSetupTimelineRow row={row} /> : null}
       {row.kind === "event" ? <V2EventTimelineRow row={row} /> : null}

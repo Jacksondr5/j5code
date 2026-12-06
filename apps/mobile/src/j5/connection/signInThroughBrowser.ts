@@ -20,7 +20,7 @@ export function appScheme(): J5AppLinkScheme | null {
 }
 
 /** What a server says about its J5 Connect; `null` when it doesn't answer. */
-async function describeServer(base: string) {
+export async function describeServer(base: string) {
   try {
     const response = await fetch(new URL(J5_IDENTITY_DESCRIBE_PATH, base), {
       signal: AbortSignal.timeout(DESCRIBE_TIMEOUT_MS),

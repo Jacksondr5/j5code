@@ -22,7 +22,7 @@ import {
   UserPlusIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { ConnectionStatusDot } from "../../components/ConnectionStatusDot";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
@@ -263,8 +263,11 @@ function OwnedServerPeople({
   const everyone = (people.data?.people ?? []).toSorted(byStanding);
   const shown = filterPeople(everyone, query, messages);
   const inForce = (links.data?.links ?? []).filter((link) => linkInForce(link, nowMs));
-  // On a server joined to a J5 Connect, each person's row says who they sign in as.
-  const connect = useEnvironmentQuery(identityQuery(environmentId)).data?.connect ?? null;
+  // On a server joined to a J5 Connect, each person's row says who they sign in as; after it
+  // leaves, that nobody has a sign-in (J5 Connect AC73).
+  const identity = useEnvironmentQuery(identityQuery(environmentId)).data;
+  const connect = identity?.connect ?? null;
+  const signInShown = connect !== null || identity?.left === true;
 
   return (
     <SettingsPageContainer width="wide">
@@ -352,6 +355,7 @@ function OwnedServerPeople({
               canManage={canManage}
               nowMs={nowMs}
               connect={connect}
+              signInShown={signInShown}
             />
           ))
         )}
@@ -550,10 +554,9 @@ function SummaryItem({
 }
 
 /**
- * One person on a server the asker owns. Expanded, each level they hold with its control and
- * remove, and their devices with Revoke. The first owner has no level control or removal, and
- * keeps rename and devices (AC51). The menu widens them to a project or the whole server at their
- * highest level, as the Share dialog would for someone already on the server (AC35).
+ * One person on a server the asker owns. The first owner has no level control or removal (AC51).
+ * The menu widens them to a project or the whole server at their highest level, or at a level the
+ * Owner chooses when they hold none (AC35).
  */
 function PersonRow({
   environmentId,
@@ -561,13 +564,16 @@ function PersonRow({
   canManage,
   nowMs,
   connect,
+  signInShown,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly canManage: boolean;
   readonly nowMs: number;
-  /** The J5 Connect the server joined; `null` for none, when rows say nothing about sign-in. */
+  /** The J5 Connect the server joined; `null` for none, when the row has no Sign-in block. */
   readonly connect: { readonly issuer: string } | null;
+  /** Whether the summary says who they sign in as: joined, or ever left (J5 Connect AC73). */
+  readonly signInShown: boolean;
 }) {
   const host = connect === null ? null : connectHost(connect.issuer);
   const gt = useGT();
@@ -584,9 +590,10 @@ function PersonRow({
   const widen = widenTargets(
     person.levels,
     projects.map((project) => project.id),
-  );
-  const widenProjects =
-    widen === null ? [] : projects.filter((project) => widen.projectIds.includes(project.id));
+  ).map((target) => ({
+    level: target.level,
+    projects: projects.filter((project) => target.projectIds.includes(project.id)),
+  }));
 
   /** `title` is the project's; `null` widens to the whole server. */
   const widenTo = async (level: PersonLevel, scope: PersonScope, title: string | null) => {
@@ -661,7 +668,15 @@ function PersonRow({
             environmentId={environmentId}
             levels={person.levels}
             devices={person.devices.length}
-            signIn={host === null ? null : signInSummaryLabel(person.signIn, messages)}
+            signIn={
+              signInShown
+                ? signInSummaryLabel(
+                    connect === null ? null : person.signIn,
+                    messages,
+                    connect !== null,
+                  )
+                : null
+            }
           />
         </div>
         <Menu>
@@ -689,39 +704,41 @@ function PersonRow({
             >
               <T context="verb, renames the person">Rename…</T>
             </MenuItem>
-            {widen === null ? null : (
-              <>
+            {widen.map((target) => (
+              <Fragment key={target.level}>
                 <MenuSeparator />
-                <MenuSub>
-                  <MenuSubTrigger disabled={!canManage || widenProjects.length === 0}>
-                    {widenLabel(widen.level, "project", messages)}
-                  </MenuSubTrigger>
-                  <MenuSubPopup>
-                    {widenProjects.map((project) => (
-                      <MenuItem
-                        key={project.id}
-                        onClick={() =>
-                          void widenTo(
-                            widen.level,
-                            { kind: "project", projectId: project.id },
-                            project.title,
-                          )
-                        }
-                      >
-                        <ProjectFavicon project={project} />
-                        {project.title}
-                      </MenuItem>
-                    ))}
-                  </MenuSubPopup>
-                </MenuSub>
+                {target.level === "owner" ? null : (
+                  <MenuSub>
+                    <MenuSubTrigger disabled={!canManage || target.projects.length === 0}>
+                      {widenLabel(target.level, "project", messages)}
+                    </MenuSubTrigger>
+                    <MenuSubPopup>
+                      {target.projects.map((project) => (
+                        <MenuItem
+                          key={project.id}
+                          onClick={() =>
+                            void widenTo(
+                              target.level,
+                              { kind: "project", projectId: project.id },
+                              project.title,
+                            )
+                          }
+                        >
+                          <ProjectFavicon project={project} />
+                          {project.title}
+                        </MenuItem>
+                      ))}
+                    </MenuSubPopup>
+                  </MenuSub>
+                )}
                 <MenuItem
                   disabled={!canManage}
-                  onClick={() => void widenTo(widen.level, { kind: "server" }, null)}
+                  onClick={() => void widenTo(target.level, { kind: "server" }, null)}
                 >
-                  {widenLabel(widen.level, "server", messages)}
+                  {widenLabel(target.level, "server", messages)}
                 </MenuItem>
-              </>
-            )}
+              </Fragment>
+            ))}
             {person.firstOwner ? null : (
               <>
                 <MenuSeparator />
@@ -1033,11 +1050,9 @@ function OwnRow({
             levels={levels}
             devices={null}
             signIn={
-              host === null || own === null
+              own === null || (host === null && !own.left)
                 ? null
-                : own.account === null
-                  ? signInSummaryLabel(null, messages)
-                  : signInSummaryLabel(own.account, messages)
+                : signInSummaryLabel(own.account, messages, host !== null)
             }
           />
         </div>
