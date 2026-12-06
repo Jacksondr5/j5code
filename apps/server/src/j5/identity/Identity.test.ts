@@ -1661,43 +1661,35 @@ const levelsOf = Effect.fn("test.levelsOf")(function* (name: string) {
   return found === undefined ? null : found.levels.map((held) => [held.scope.kind, held.level]);
 });
 
-// J5 Connect AC21, AC23, AC24; People and access AC31, AC32.
-it.effect("an invitation for one person is used by the first account to sign in with it", () =>
+// J5 Connect AC21, AC103, AC111; People and access AC53, AC68. The ways in themselves are walked
+// in `WaysIn.integration.test.ts`; this is the race between two new accounts.
+it.effect("an invitation for one person goes to the first new account to finish signing in", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     const links = yield* Links;
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const owner = yield* namedOwnerDesktop;
     yield* joined;
-    yield* grantAda;
-    for (const [subject, name] of [
-      ["linus", "Linus Torvalds"],
-      ["grace", "Grace Hopper"],
-    ] as const) {
-      yield* addUser(subject, name);
-    }
+    yield* addUser("linus", "Linus Torvalds");
+    yield* addUser("grace", "Grace Hopper");
     const invitation = yield* links.create(owner, {
       kind: "invite",
       scope: { kind: "server" },
       level: "collaborator",
       use: "one",
-      name: "Linus",
+      name: "Sam, design",
     });
-    assert.isTrue(invitation.signIn);
+    // The label is the Owner's alone: it names no one, and the invited person never sees it.
+    assert.strictEqual(invitation.label, "Sam, design");
+    assert.isNull(invitation.personName);
+    assert.isNull((yield* links.describe(invitation.token, null)).description.personName);
     // Holding it pairs nothing: it is used only by signing in.
     assert.strictEqual(
       (yield* Effect.flip(links.join({ token: invitation.token, name: undefined, session: null })))
         ._tag,
       "LinkRefusedError",
     );
-    const described = yield* links.describe(invitation.token, null);
-    assert.deepStrictEqual(described.description.signIn, { host: "connect.example.test" });
 
-    // An account already another person's signs in as them: the device is paired as Ada, her
-    // access is unchanged, and the invitation stays usable (S21 a).
-    assert.strictEqual((yield* signInWithInvitation(invitation.token, "ada")).kind, "pair");
-    assert.deepStrictEqual(yield* levelsOf("Ada"), [["server", "collaborator"]]);
-    assert.isTrue((yield* links.list).some((link) => link.linkId === invitation.linkId));
     // Grace starts first, but Linus finishes first: Grace is told it was used.
     const graceStarted = yield* startedWithInvitation(invitation.token, "grace");
     const linus = yield* signInWithInvitation(invitation.token, "linus");
@@ -1706,151 +1698,11 @@ it.effect("an invitation for one person is used by the first account to sign in 
       kind: "invitation-used",
       email: "grace@example.test",
     });
-    // In at once, under the invitation's name and level, signing in as that account.
     yield* auth.createBrowserSession(linus.credential, requestMetadata);
-    assert.deepStrictEqual(yield* levelsOf("Linus"), [["server", "collaborator"]]);
-    const sql = yield* SqlClient.SqlClient;
-    assert.deepStrictEqual(
-      yield* sql`
-        SELECT account.email FROM j5_identity_account AS account
-        JOIN j5_a2a_human_person AS person ON person.person_id = account.person_id
-        WHERE person.display_name = 'Linus'
-      `,
-      [{ email: "linus@example.test" }],
-    );
-    assert.strictEqual((yield* identity.state(null)).requests.length, 0);
-
-    // Used, and told apart from ended, before anyone signs in (AC23).
-    assert.strictEqual(
-      (yield* Effect.flip(links.describe(invitation.token, null)))._tag,
-      "InvitationUsedError",
-    );
-    // A browser paired here is told who it is, so it starts no sign-in (AC58).
-    const adaBrowser = yield* pairedBrowser("ada");
-    const told = yield* Effect.flip(
-      links.describe(invitation.token, { sessionId: adaBrowser.sessionId, subject: "j5:link" }),
-    );
-    assert.deepStrictEqual(told._tag === "InvitationUsedError" ? told.paired : told._tag, {
-      name: "Ada",
-    });
-    const origin = yield* firstOrigin;
-    assert.strictEqual(
-      (yield* Effect.flip(identity.startInvitationSignIn({ token: invitation.token, origin })))
-        ._tag,
-      "InvitationUsedError",
-    );
-    // Linus's next device just signs in (AC24).
-    assert.strictEqual((yield* signIn("linus")).kind, "pair");
-
-    // Its name taken by someone else since it was made: the person chooses one, which spends it.
-    const forMorgan = yield* links.create(owner, {
-      kind: "invite",
-      scope: { kind: "server" },
-      level: "viewer",
-      use: "one",
-      name: "Morgan",
-    });
-    yield* person("Morgan");
-    yield* addUser("morgan", "Morgan Example");
-    yield* addUser("morgan-too", "Morgan Too");
-    const asked = yield* signInWithInvitation(forMorgan.token, "morgan");
-    const alsoAsked = yield* signInWithInvitation(forMorgan.token, "morgan-too");
-    if (asked.kind !== "invitation-name") return assert.fail(asked.kind);
-    if (alsoAsked.kind !== "invitation-name") return assert.fail(alsoAsked.kind);
-    assert.strictEqual(asked.taken, "Morgan");
-    yield* identity.nameInvitation({ ticket: asked.ticket, name: "Morgan E" });
-    // The other account choosing a name for it after is told it was used.
-    assert.strictEqual(
-      (yield* Effect.flip(identity.nameInvitation({ ticket: alsoAsked.ticket, name: "Morgan T" })))
-        ._tag,
-      "InvitationUsedError",
-    );
-    assert.deepStrictEqual(yield* levelsOf("Morgan E"), [["server", "viewer"]]);
-    assert.strictEqual(
-      (yield* Effect.flip(links.describe(forMorgan.token, null)))._tag,
-      "InvitationUsedError",
-    );
-  }).pipe(Effect.provide(makeLayer())),
-);
-
-// J5 Connect AC19, AC22; People and access AC33, AC40.
-it.effect("an invitation for many names each account, or has the person choose a name", () =>
-  Effect.gen(function* () {
-    const identity = yield* Identity.Identity;
-    const links = yield* Links;
-    const owner = yield* namedOwnerDesktop;
-    yield* joined;
-    yield* grantAda;
-    const room = yield* thread("thread:room");
-    const invitation = yield* links.create(owner, {
-      kind: "invite",
-      scope: { kind: "thread", threadId: room },
-      level: "viewer",
-      use: "many",
-      name: null,
-    });
-    yield* addUser("grace", "Grace");
-    yield* addUser("grace-two", "Grace");
-    yield* addUser("dora", "Dora");
-    // Its name and its email's are both someone's.
-    (yield* FakeConnect.FakeConnect).users.set("grace-three", {
-      email: "GRACE@elsewhere.test",
-      name: "Grace",
-      active: true,
-    });
-
-    // Named from the account, at the invitation's scope and level.
-    assert.strictEqual((yield* signInWithInvitation(invitation.token, "grace")).kind, "pair");
-    assert.deepStrictEqual(yield* levelsOf("Grace"), [["thread", "viewer"]]);
-    // A name someone has already: from the verified email instead.
-    assert.strictEqual((yield* signInWithInvitation(invitation.token, "grace-two")).kind, "pair");
-    assert.deepStrictEqual(yield* levelsOf("grace-two"), [["thread", "viewer"]]);
-
-    // Neither free: the person chooses, and a taken one is refused.
-    const asked = yield* signInWithInvitation(invitation.token, "grace-three");
-    if (asked.kind !== "invitation-name") return assert.fail(asked.kind);
-    assert.strictEqual(asked.taken, "Grace");
-    assert.strictEqual(
-      (yield* Effect.flip(identity.nameInvitation({ ticket: asked.ticket, name: "grace" })))._tag,
-      "PersonNameTakenError",
-    );
-    yield* identity.nameInvitation({ ticket: asked.ticket, name: "Grace H" });
-    assert.deepStrictEqual(yield* levelsOf("Grace H"), [["thread", "viewer"]]);
-    // The ticket is spent; that ends this sign-in, not the invitation.
-    assert.strictEqual(
-      (yield* Effect.flip(identity.nameInvitation({ ticket: asked.ticket, name: "Grace I" })))._tag,
-      "SignInExpiredError",
-    );
-
-    // An account declined is let in by an invitation, its request gone.
-    assert.strictEqual((yield* signIn("dora")).kind, "waiting");
-    const request = (yield* identity.state(null)).requests[0]!;
-    yield* identity.decline(request.accountId);
-    assert.strictEqual((yield* signInWithInvitation(invitation.token, "dora")).kind, "pair");
-    assert.deepStrictEqual(yield* levelsOf("Dora"), [["thread", "viewer"]]);
-
-    // On Ada's paired browser it adds nothing, since she reaches the thread already (AC58).
-    const adaBrowser = yield* pairedBrowser("ada");
-    const described = yield* links.describe(invitation.token, {
-      sessionId: adaBrowser.sessionId,
-      subject: "j5:link",
-    });
-    assert.deepStrictEqual(described.description.device, {
-      state: "paired",
-      name: "Ada",
-      samePerson: false,
-      reaches: true,
-    });
-
-    // Someone already here joins as themselves, keeping their higher level.
-    const before = yield* countPeople;
-    assert.strictEqual((yield* signInWithInvitation(invitation.token, "ada")).kind, "pair");
-    assert.strictEqual(yield* countPeople, before);
-    assert.deepStrictEqual(yield* levelsOf("Ada"), [["server", "collaborator"]]);
-    assert.strictEqual(
-      (yield* links.list).find((link) => link.linkId === invitation.linkId)?.joined,
-      5,
-    );
+    // Named by the account, never by the label.
+    assert.deepStrictEqual(yield* levelsOf("Linus Torvalds"), [["server", "collaborator"]]);
+    assert.isNull(yield* levelsOf("Sam, design"));
+    assert.isNull(yield* levelsOf("Grace Hopper"));
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -1877,7 +1729,7 @@ it.effect("an invitation ends when revoked, when what it opens is gone, or on le
     const adaStarted = yield* startedWithInvitation(forLinus.token, "ada");
     const linusStarted = yield* startedWithInvitation(forLinus.token, "linus");
     yield* links.revoke(forLinus.linkId);
-    assert.strictEqual((yield* identity.completeSignIn(adaStarted)).kind, "pair");
+    assert.strictEqual((yield* identity.completeSignIn(adaStarted)).kind, "invitation-here");
     for (const started of [linusStarted]) {
       assert.deepStrictEqual(yield* identity.completeSignIn(started), {
         kind: "invitation-ended",

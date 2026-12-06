@@ -2,17 +2,13 @@ import { AuthAccessWriteScope } from "@t3tools/contracts";
 import {
   INVITATION_ADDRESS_REFUSAL,
   INVITATION_ENDED_REFUSAL,
-  INVITATION_SIGN_IN_EXPIRED_REFUSAL,
   INVITATION_USED_REFUSAL,
   type InvitationOutcome,
-  InvitationNameRequest,
   J5_IDENTITY_CALLBACK_PATH,
-  J5_IDENTITY_INVITATION_NAME_PATH,
   J5_IDENTITY_INVITATION_SIGN_IN_PATH,
   J5_INVITATION_ACCOUNT_FRAGMENT,
   J5_INVITATION_OUTCOME_PARAM,
   J5_INVITATION_PERSON_FRAGMENT,
-  J5_INVITATION_TICKET_FRAGMENT,
   LinkTokenRequest,
   J5_IDENTITY_CLI_JOIN_PATH,
   J5_IDENTITY_CLI_LEAVE_PATH,
@@ -71,7 +67,6 @@ const decodeStartJoin = Schema.decodeUnknownEffect(StartJoinRequest);
 const encodeJoined = Schema.encodeSync(JoinedConnectJson);
 const decodeRequestQuery = Schema.decodeUnknownEffect(SignInRequestQuery);
 const decodeInvitationToken = Schema.decodeUnknownEffect(LinkTokenRequest);
-const decodeInvitationName = Schema.decodeUnknownEffect(InvitationNameRequest);
 const encodeRequestStatus = Schema.encodeSync(SignInRequestStatusJson);
 const encodeSuspension = Schema.encodeSync(SuspensionAnswerJson);
 
@@ -153,10 +148,11 @@ const toOutcome = (outcome: Effect.Success<ReturnType<Identity["Service"]["compl
       return toInvitation("used", { [J5_INVITATION_ACCOUNT_FRAGMENT]: outcome.email });
     case "invitation-ended":
       return toInvitation("ended");
-    case "invitation-name":
-      return toInvitation("name", {
-        [J5_INVITATION_TICKET_FRAGMENT]: outcome.ticket,
-        [J5_INVITATION_PERSON_FRAGMENT]: outcome.taken,
+    case "invitation-here":
+      // Paired as themselves, then told who they are (J5 Connect AC171, AC172).
+      return toInvitation("here", {
+        token: outcome.credential,
+        [J5_INVITATION_PERSON_FRAGMENT]: outcome.personName,
       });
   }
 };
@@ -331,45 +327,6 @@ export const identityHttpRouteLayer = Layer.unwrap(
       }),
     );
 
-    // Someone an invitation for many couldn't name chooses one, with the ticket the sign-in left
-    // them; the credential that comes back pairs this browser.
-    const invitationNameRoute = HttpRouter.add(
-      "POST",
-      J5_IDENTITY_INVITATION_NAME_PATH,
-      Effect.gen(function* () {
-        const body = yield* readJsonBody;
-        if (Result.isFailure(body)) return requestFailure("The request body must be JSON.");
-        const decoded = yield* Effect.result(decodeInvitationName(body.success));
-        if (Result.isFailure(decoded)) {
-          return requestFailure(
-            "A name is one line of visible characters, up to 80 of them, with no square or angle brackets.",
-          );
-        }
-        return yield* identity.nameInvitation(decoded.success).pipe(
-          Effect.map((credential) =>
-            HttpServerResponse.jsonUnsafe({ credential }, { headers: NO_STORE }),
-          ),
-          Effect.catchTags({
-            InvitationEndedError: (error) =>
-              Effect.succeed(jsonError(404, INVITATION_ENDED_REFUSAL, error.message)),
-            InvitationUsedError: (error) =>
-              Effect.succeed(jsonError(410, INVITATION_USED_REFUSAL, error.message)),
-            SignInExpiredError: (error) =>
-              Effect.succeed(jsonError(410, INVITATION_SIGN_IN_EXPIRED_REFUSAL, error.message)),
-            PersonNameTakenError: (error) =>
-              Effect.succeed(jsonError(409, "name_taken", error.message)),
-            PersonNameError: (error) =>
-              Effect.succeed(jsonError(400, "invalid_request", error.message)),
-          }),
-          Effect.catch((cause) =>
-            Effect.logError("J5 invitation could not let an account in", { cause }).pipe(
-              Effect.as(jsonError(500, "join_failed", "Joining failed. Try again.")),
-            ),
-          ),
-        );
-      }),
-    );
-
     /** Only the `j5` CLI's own session, which holds Manage access, joins or leaves here. */
     const cliSession = Effect.gen(function* () {
       const session = yield* authenticate;
@@ -539,7 +496,6 @@ export const identityHttpRouteLayer = Layer.unwrap(
       signInRoute,
       callbackRoute,
       invitationSignInRoute,
-      invitationNameRoute,
       cliJoinRoute,
       cliStartJoinRoute,
       cliLeaveRoute,

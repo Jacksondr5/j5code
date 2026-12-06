@@ -11,7 +11,6 @@ import {
   type PersonScope,
   devicePermissions,
   highestLevel,
-  levelReaches,
 } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -289,11 +288,13 @@ const toLink = (row: LinkRow): PeopleLink => ({
   level: row.level,
   use: row.use,
   personId: row.person_id,
-  personName: row.kind === "device" ? row.person_name : row.offered_name,
+  // An invitation's offered name is the Owner's label, which never names anyone.
+  personName: row.kind === "device" ? row.person_name : row.sign_in === 1 ? null : row.offered_name,
   createdAt: DateTime.makeUnsafe(row.created_at),
   expiresAt: DateTime.makeUnsafe(row.expires_at),
   joined: row.joined,
   signIn: row.sign_in === 1,
+  label: row.kind === "invite" && row.sign_in === 1 ? row.offered_name : null,
 });
 
 const decodeChosenIcon = Schema.decodeUnknownOption(Schema.fromJsonString(StoredProjectIcon));
@@ -395,21 +396,6 @@ export const recordLinkJoin = Effect.fn("j5.sharing.links.recordJoin")(function*
     ),
   );
 });
-
-/** Whether someone already reaches a link's scope, at any level, so joining adds nothing. */
-export const reachesScope = (
-  people: PersonAccess["Service"],
-  personId: ParticipantId,
-  scope: PersonScope,
-) =>
-  scope.kind === "server"
-    ? people
-        .listLevels(personId)
-        .pipe(Effect.map((levels) => levels.some((held) => held.scope.kind === "server")))
-    : (scope.kind === "project"
-        ? people.projectLevel(personId, scope.projectId)
-        : people.threadLevel(personId, scope.threadId)
-      ).pipe(Effect.map((level) => levelReaches(level, "viewer")));
 
 /** What a scope opens, by the names a person knows it by; `null` for one no longer there. */
 const opensOf = Effect.fn("j5.sharing.links.opensOf")(function* (
@@ -580,9 +566,6 @@ const make = Effect.gen(function* () {
       Effect.map((credential) => ({ kind: "pair" as const, credential })),
     );
 
-  const reaches = (personId: ParticipantId, scope: PersonScope) =>
-    reachesScope(people, personId, scope);
-
   /** The J5 Connect this server joined, when it joined one. */
   const joinedConnect = sql<{ readonly issuer: string }>`
     SELECT issuer FROM j5_identity_connect
@@ -651,14 +634,15 @@ const make = Effect.gen(function* () {
           return yield* new LinkForManyIsViewerError({});
         }
         yield* requireScope(sql, request.scope);
-        // Someone already here is given more access in place, not a link (AC35).
-        if (request.use === "one") {
+        // Someone already here is given more access in place, not a link (AC35). On a joined
+        // server the name is an invitation's label, which names no one (AC53).
+        const offered = request.use === "one" ? (request.name ?? null) : null;
+        if (offered !== null && (yield* joinedConnect) === null) {
           const taken = yield* sql`
             SELECT 1 AS found FROM j5_a2a_human_person
-            WHERE name_key = ${personNameKey(request.name)} AND removed_at IS NULL
+            WHERE name_key = ${personNameKey(offered)} AND removed_at IS NULL
           `.pipe(Effect.mapError(storage("read who is on the server")));
-          if (taken.length > 0)
-            return yield* new PersonAlreadyHereError({ personName: request.name });
+          if (taken.length > 0) return yield* new PersonAlreadyHereError({ personName: offered });
         }
         const scope = scopeColumns(request.scope);
         // Whether the server is joined is read in the same statement, so a leave or a switch
@@ -670,7 +654,7 @@ const make = Effect.gen(function* () {
           )
           SELECT
             ${base.linkId}, ${base.token}, 'invite', ${scope.kind}, ${scope.id}, ${request.level},
-            ${request.use}, ${request.name}, ${base.createdBy}, ${base.createdAt}, ${base.expiresAt},
+            ${request.use}, ${offered}, ${base.createdBy}, ${base.createdAt}, ${base.expiresAt},
             EXISTS (SELECT 1 FROM j5_identity_connect)
           WHERE ${request.signIn === true ? 0 : 1} = 1 OR EXISTS (SELECT 1 FROM j5_identity_connect)
           RETURNING link_id
@@ -723,22 +707,15 @@ const make = Effect.gen(function* () {
           paired === null ? {} : { paired: { name: paired.displayName } },
         );
       }
-      // Whether the person this browser is already reaches what an invite opens (AC58).
-      const reaches =
-        paired === null || row.kind !== "invite"
-          ? false
-          : yield* reachesScope(
-              people,
-              paired.personId,
-              toScope(row.scope_kind, row.scope_id)!,
-            ).pipe(Effect.mapError(storage("read what a person reaches")));
       return {
         description: {
           kind: row.kind,
           use: row.use,
           opens: found.opens,
           level: row.level,
-          personName: row.kind === "device" ? row.person_name : row.offered_name,
+          // The invited person never sees an invitation's label (People and access AC68).
+          personName:
+            row.kind === "device" ? row.person_name : row.sign_in === 1 ? null : row.offered_name,
           device:
             paired === null
               ? { state: "unpaired" as const }
@@ -746,7 +723,6 @@ const make = Effect.gen(function* () {
                   state: "paired" as const,
                   name: paired.displayName,
                   samePerson: row.kind === "device" && paired.personId === row.person_id,
-                  reaches,
                 },
           expiresAt: DateTime.makeUnsafe(row.expires_at),
           signIn: connect === null ? null : { host: new URL(connect.issuer).host },
@@ -782,14 +758,8 @@ const make = Effect.gen(function* () {
           }
 
           const scope = toScope(row.scope_kind, row.scope_id)!;
-          if (row.use === "many" && paired !== null) {
-            // Someone already here joins as themselves, keeping anything higher (AC33).
-            if (!(yield* reaches(paired.personId, scope))) {
-              yield* access.setLevel({ personId: paired.personId, scope, level: "viewer" });
-            }
-            yield* recordJoin(row.link_id, paired.personId);
-            return { kind: "joined" as const };
-          }
+          // Someone already here keeps exactly the access they have (People and access AC33).
+          if (row.use === "many" && paired !== null) return { kind: "joined" as const };
           if (paired !== null) return yield* new LinkForSomeoneElseError({});
           const offered = input.name ?? (row.use === "one" ? row.offered_name : null);
           if (offered === null) return yield* new LinkNameNeededError({});

@@ -15,6 +15,7 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import { SuspendedDevices } from "../identity/SuspensionGate.ts";
 import { issueGuestProjectIconUrl } from "./GuestProjectIcons.ts";
 import { Links } from "./Links.ts";
 import { PAIRED_AS_SOMEONE_ELSE_REFUSAL } from "./PairingIntents.ts";
@@ -64,6 +65,21 @@ export const linkHttpRouteLayer = Layer.unwrap(
       Option.isNone(auth)
         ? Effect.succeed(null)
         : auth.value.authenticateHttpRequest(request).pipe(Effect.orElseSucceed(() => null));
+    const suspended = yield* Effect.serviceOption(SuspendedDevices);
+    /**
+     * Who a browser is, a suspended person's included: an invitation's page is the one page shown
+     * on their device (J5 Connect AC58, AC127). It only tells them they're already on the server.
+     */
+    const sessionPastSuspension = (request: HttpServerRequest.HttpServerRequest) =>
+      sessionOf(request).pipe(
+        Effect.filterOrElse(
+          (session) => session !== null || Option.isNone(suspended),
+          () =>
+            Option.isNone(suspended)
+              ? Effect.succeed(null)
+              : suspended.value.authenticate(request).pipe(Effect.orElseSucceed(() => null)),
+        ),
+      );
 
     const describeRoute = HttpRouter.add(
       "POST",
@@ -76,7 +92,7 @@ export const linkHttpRouteLayer = Layer.unwrap(
         const serverName = Option.isNone(environment)
           ? ""
           : (yield* environment.value.getDescriptor).label;
-        const session = yield* sessionOf(request);
+        const session = yield* sessionPastSuspension(request);
         return yield* links.describe(decoded.value.token, session).pipe(
           Effect.flatMap(({ description, faviconProject }) =>
             // The favicon link is the one a narrowed person's own client is given once paired

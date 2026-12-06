@@ -94,6 +94,8 @@ export const PeopleLink = Schema.Struct({
    * link made before the server joined one, which pairs whoever holds it.
    */
   signIn: Schema.Boolean,
+  /** An invitation for one person's label, which only Owners see; `null` for none. */
+  label: Schema.NullOr(Schema.String),
 });
 export type PeopleLink = typeof PeopleLink.Type;
 
@@ -205,8 +207,11 @@ export const CreateLinkRequest = Schema.Union([
     scope: PersonScope,
     level: PersonLevel,
     use: Schema.Literal("one"),
-    /** The name to offer whoever opens it; they may change it. */
-    name: SharingPersonName,
+    /**
+     * On a server joined to a J5 Connect, an optional label only Owners see, which never names
+     * anyone (People and access AC31, AC53, AC68); on one joined to none, the name to offer.
+     */
+    name: Schema.optionalKey(SharingPersonName),
     lifetime: Schema.optionalKey(SharingLinkLifetime),
     /** Made as an invitation: refused, rather than made as a link, on a server joined to none. */
     signIn: Schema.optionalKey(Schema.Literal(true)),
@@ -285,8 +290,6 @@ export const LinkDescription = Schema.Struct({
       state: Schema.Literal("paired"),
       name: Schema.NullOr(Schema.String),
       samePerson: Schema.Boolean,
-      /** Whether they already reach what an invite opens, so it would add nothing (AC58). */
-      reaches: Schema.Boolean,
     }),
   ]),
   expiresAt: Schema.DateTimeUtc,
@@ -307,8 +310,6 @@ export const INVITATION_USED_REFUSAL = "invitation_used";
 export const INVITATION_ENDED_REFUSAL = "invitation_ended";
 /** 409: an invitation opened at an address its J5 Connect doesn't send browsers back to. */
 export const INVITATION_ADDRESS_REFUSAL = "invitation_address_not_registered";
-/** 410: a sign-in through an invitation that ran out before the person chose a name. */
-export const INVITATION_SIGN_IN_EXPIRED_REFUSAL = "invitation_sign_in_expired";
 
 /** What someone sends to join; a browser already paired for a link for many sends no name. */
 export const JoinLinkRequest = Schema.Struct({

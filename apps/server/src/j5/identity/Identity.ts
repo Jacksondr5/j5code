@@ -50,7 +50,6 @@ import {
   InvitationEndedError,
   InvitationUsedError,
   mintPairingCredential,
-  reachesScope,
   recordLinkJoin,
   requireScope,
   spendLink,
@@ -58,7 +57,7 @@ import {
 } from "../sharing/Links.ts";
 import { PairingIntents } from "../sharing/PairingIntents.ts";
 import { checkedPersonName } from "../sharing/personNames.ts";
-import { PersonAccess, type SessionIdentity, personNameKey } from "../sharing/PersonAccess.ts";
+import { PersonAccess, type SessionIdentity } from "../sharing/PersonAccess.ts";
 import * as Oidc from "./Oidc.ts";
 import * as Registration from "./Registration.ts";
 import { sessionSuspension } from "./suspension.ts";
@@ -154,6 +153,16 @@ export class AddressNotRegisteredError extends Schema.TaggedError<AddressNotRegi
 ) {
   override get message(): string {
     return `Sign-in isn't set up for ${this.origin}. Open this server at an address an Owner registered when joining J5 Connect, or join again from this one.`;
+  }
+}
+
+/** An account that gives no name a person may have, joining through an invitation. */
+export class AccountUnnamedError extends Schema.TaggedError<AccountUnnamedError>()(
+  "AccountUnnamedError",
+  {},
+) {
+  override get message(): string {
+    return "The account gives no name to join with.";
   }
 }
 
@@ -255,16 +264,19 @@ export type SignInOutcome =
   /** The joining owner signed in with the server's new client (J5 Connect AC3). */
   | { readonly kind: "joined" }
   /**
-   * A sign-in through an invitation that didn't pair (J5 Connect AC21, AC22): already used by
-   * another account, ended, or waiting for the person to choose a name, with the ticket to do it.
+   * A sign-in through an invitation that didn't pair (J5 Connect AC21, AC103): already used by
+   * another account, or ended.
    */
   | { readonly kind: "invitation-used"; readonly email: string | null }
   | { readonly kind: "invitation-ended" }
+  /**
+   * Someone already here signed in with an invitation: the device pairs as them with the
+   * credential, and is told who they are (J5 Connect AC171, AC172).
+   */
   | {
-      readonly kind: "invitation-name";
-      readonly ticket: string;
-      /** The account's own name, when it gave one that someone here already has. */
-      readonly taken: string | null;
+      readonly kind: "invitation-here";
+      readonly credential: string;
+      readonly personName: string | null;
     };
 
 /**
@@ -292,7 +304,6 @@ const UNCHANGED_BY: ReadonlySet<SignInOutcome["kind"]> = new Set([
   "add-failed",
   "invitation-used",
   "invitation-ended",
-  "invitation-name",
 ]);
 
 const CLIENT_SECRET_NAME = "j5-connect-client-secret";
@@ -325,8 +336,8 @@ type InvitationFailure =
   | Effect.Error<ReturnType<Access["Service"]["setLevel"]>>
   | Effect.Error<ReturnType<typeof spendLink>>
   | Effect.Error<ReturnType<typeof recordLinkJoin>>
-  | Effect.Error<ReturnType<typeof reachesScope>>
-  | Effect.Error<ReturnType<typeof mintPairingCredential>>;
+  | Effect.Error<ReturnType<typeof mintPairingCredential>>
+  | AccountUnnamedError;
 
 type ChangeFailure =
   | IdentityStorageError
@@ -469,21 +480,6 @@ export class Identity extends Context.Service<
       | AddressNotRegisteredError
       | Oidc.OidcError
       | IdentityStorageError
-    >;
-    /**
-     * Lets in the account an invitation for many couldn't name, as a new person named `name`
-     * (J5 Connect AC22): the credential its browser pairs with.
-     */
-    readonly nameInvitation: (input: {
-      readonly ticket: string;
-      readonly name: string;
-    }) => Effect.Effect<
-      string,
-      | InvitationUsedError
-      | InvitationEndedError
-      | SignInExpiredError
-      | IdentityStorageError
-      | InvitationFailure
     >;
     /** Finishes a sign-in the J5 Connect sent back to `origin`, the address it started at. */
     readonly completeSignIn: (input: {
@@ -862,7 +858,6 @@ const make = Effect.gen(function* () {
         UPDATE j5_a2a_person_session SET sign_in_account_id = NULL WHERE session_id = ${keep}
       `;
     }
-    yield* sql`DELETE FROM j5_identity_invitation_ticket`;
     yield* sql`DELETE FROM j5_identity_account`;
     yield* sql`DELETE FROM j5_identity_sign_in`;
     yield* sql`
@@ -1071,7 +1066,6 @@ const make = Effect.gen(function* () {
       "tidy expired sign-ins and requests",
       Effect.gen(function* () {
         yield* sql`DELETE FROM j5_identity_sign_in WHERE expires_at <= ${now}`;
-        yield* sql`DELETE FROM j5_identity_invitation_ticket WHERE expires_at <= ${now}`;
         // A ticket says its request ran out for a week after it did, then goes.
         yield* sql`
           DELETE FROM j5_identity_request_ticket
@@ -1253,12 +1247,6 @@ const make = Effect.gen(function* () {
     return there ? ("open" as const) : ("ended" as const);
   });
 
-  const nameIsFree = (name: string) =>
-    sql`
-      SELECT 1 AS found FROM j5_a2a_human_person
-      WHERE name_key = ${personNameKey(name)} AND removed_at IS NULL
-    `.pipe(Effect.map((rows) => rows.length === 0));
-
   /**
    * Makes the account a new person through an invitation, inside the sign-in's transaction: under
    * `name`, at the invitation's scope and level, with the account as their sign-in, confirmed
@@ -1303,61 +1291,45 @@ const make = Effect.gen(function* () {
     readonly pair: Effect.Effect<SignInOutcome, E>;
   }) {
     const { account } = input;
+    // Someone already here signs in as themselves, whatever the invitation: the device is paired
+    // as them, nothing about their access changes, and an invitation for one person stays unused
+    // (AC171 to AC173, People and access AC33). The page then says who they are (AC172).
+    if (input.standing.kind === "bound") {
+      const paired = yield* input.pair;
+      if (paired.kind !== "pair") return paired;
+      const [person] = yield* sql<{ readonly display_name: string | null }>`
+        SELECT display_name FROM j5_a2a_human_person WHERE person_id = ${account.person_id!}
+      `;
+      return {
+        kind: "invitation-here" as const,
+        credential: paired.credential,
+        personName: person?.display_name ?? null,
+      };
+    }
     const invitation = yield* readInvitation(input.linkId);
     if (invitation === null) return { kind: "invitation-ended" as const };
     const standing = yield* invitationStanding(invitation);
-    // Someone already here signs in as themselves, whatever the invitation: the device is paired
-    // as them (AC21, AC57). Only an invitation for many still in force adds anything, and they keep
-    // anything higher (People and access AC33); one for one person stays for the person it names.
-    if (input.standing.kind === "bound") {
-      const personId = ParticipantId.make(account.person_id!);
-      if (invitation.use === "many" && standing === "open") {
-        const scope = toScope(invitation.scope_kind, invitation.scope_id)!;
-        if (!(yield* reachesScope(people, personId, scope))) {
-          yield* access.setLevel({ personId, scope, level: "viewer" });
-        }
-        yield* recordLinkJoin(sql, invitation.link_id, personId);
-      }
-      return yield* input.pair;
-    }
     if (standing === "used") return { kind: "invitation-used" as const, email: account.email };
     if (standing === "ended") return { kind: "invitation-ended" as const };
-    // Named by the invitation for one person; for many, from the account: its name, else its
-    // verified email's part before the @. The person chooses when none is free, as when someone
-    // here took the invitation's name after it was made.
-    const offered = (
-      invitation.use === "one"
-        ? [invitation.offered_name]
-        : [account.name, account.email?.split("@")[0]]
-    )
+    // The account names the new person: its name, else its verified email's part before the @.
+    // An invitation's label never does (People and access AC53).
+    const name = [account.name, account.email?.split("@")[0]]
       .map((candidate) => candidate?.trim() ?? "")
-      .filter(isPersonName);
-    for (const name of offered) {
-      if (!(yield* nameIsFree(name))) continue;
-      // Another sign-in spending it first, after this one read it as unused, is told it was used.
-      return yield* letInThrough({
-        account,
-        invitation,
-        name,
-        refreshToken: input.refreshToken,
-      }).pipe(
-        Effect.map((credential) => ({ kind: "pair" as const, credential, appLink: null })),
-        Effect.catchTags({
-          LinkRefusedError: () =>
-            Effect.succeed({ kind: "invitation-used" as const, email: account.email }),
-        }),
-      );
-    }
-    const ticket = NodeCrypto.randomBytes(32).toString("base64url");
-    yield* sql`
-      INSERT INTO j5_identity_invitation_ticket (
-        ticket_hash, account_id, link_id, refresh_token, expires_at
-      ) VALUES (
-        ${hashTicket(ticket)}, ${account.account_id}, ${invitation.link_id},
-        ${input.refreshToken}, ${addIso(yield* nowIso, SIGN_IN_LIFETIME)}
-      )
-    `;
-    return { kind: "invitation-name" as const, ticket, taken: offered[0] ?? null };
+      .find(isPersonName);
+    if (name === undefined) return yield* new AccountUnnamedError({});
+    // Another sign-in spending it first, after this one read it as unused, is told it was used.
+    return yield* letInThrough({
+      account,
+      invitation,
+      name,
+      refreshToken: input.refreshToken,
+    }).pipe(
+      Effect.map((credential) => ({ kind: "pair" as const, credential, appLink: null })),
+      Effect.catchTags({
+        LinkRefusedError: () =>
+          Effect.succeed({ kind: "invitation-used" as const, email: account.email }),
+      }),
+    );
   });
 
   type TicketStanding =
@@ -1742,46 +1714,6 @@ const make = Effect.gen(function* () {
           IdentityNotJoinedError: () => Effect.fail(new InvitationEndedError({})),
         }),
       );
-    }),
-
-    nameInvitation: Effect.fn("j5.identity.nameInvitation")(function* (input) {
-      const credential = yield* committed(
-        "let an invited account in",
-        Effect.gen(function* () {
-          const [ticket] = yield* sql<{
-            readonly account_id: string;
-            readonly link_id: string;
-            readonly refresh_token: string | null;
-          }>`
-            DELETE FROM j5_identity_invitation_ticket
-            WHERE ticket_hash = ${hashTicket(input.ticket)} AND expires_at > ${yield* nowIso}
-            RETURNING account_id, link_id, refresh_token
-          `;
-          // A ticket run out, spent, or for an account let in another way meanwhile is this
-          // sign-in's end, not the invitation's: signing in with it again starts afresh.
-          if (ticket === undefined) return yield* new SignInExpiredError({});
-          const account = yield* readAccount(ticket.account_id);
-          if (account === null || requestStanding(account, yield* nowIso).kind === "bound") {
-            return yield* new SignInExpiredError({});
-          }
-          const invitation = yield* readInvitation(ticket.link_id);
-          if (invitation === null) return yield* new InvitationEndedError({});
-          const standing = yield* invitationStanding(invitation);
-          if (standing === "used") return yield* new InvitationUsedError({});
-          if (standing === "ended") return yield* new InvitationEndedError({});
-          // Another account choosing a name for it at the same time may spend it first.
-          return yield* letInThrough({
-            account,
-            invitation,
-            name: input.name,
-            refreshToken: ticket.refresh_token,
-          }).pipe(
-            Effect.catchTags({ LinkRefusedError: () => Effect.fail(new InvitationUsedError({})) }),
-          );
-        }),
-      );
-      yield* peopleChanged;
-      return credential;
     }),
 
     startAddSignIn: Effect.fn("j5.identity.startAddSignIn")(function* (input) {
