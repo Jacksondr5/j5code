@@ -1,4 +1,5 @@
 import {
+  CommandId,
   EnvironmentId,
   ModelSelection,
   OrchestrationV2ProviderFailure,
@@ -9,10 +10,13 @@ import {
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import {
@@ -22,6 +26,7 @@ import {
   crewRosterOf,
   type CrewSeatHost,
 } from "./AgentCrewInstanceService.ts";
+import { ArchiveAgentConsequenceFacts } from "./ArchiveAgentService.ts";
 import { LedgerProjectId, ParticipantId } from "./contracts.ts";
 import { PeerRegistryService } from "./PeerRegistryService.ts";
 import { SpawnWorkspaceChoice } from "./spawnWorkspace.ts";
@@ -32,7 +37,16 @@ import { SpawnWorkspaceChoice } from "./spawnWorkspace.ts";
  * the tool list stays small, and is decoded per action.
  */
 export const CREW_SEAT_TOOL = "j5_crew_seat";
-export const CrewSeatAction = Schema.Literals(["launch", "roster", "watch"]);
+export const CrewSeatAction = Schema.Literals([
+  "launch",
+  "roster",
+  "watch",
+  "stop",
+  "facts",
+  "archive",
+  "settle",
+  "restore",
+]);
 export type CrewSeatAction = typeof CrewSeatAction.Type;
 
 /**
@@ -198,6 +212,24 @@ export class CrewSeatPeerError extends Schema.TaggedError<CrewSeatPeerError>()(
 }
 
 /**
+ * Whether a host's answer means this machine follows the seat no more: its link refuses or was
+ * removed here, or its thread is gone there once shown (one never shown may still be on its way).
+ * The follower, Stop and Archive all ask this, so none owes an act to a seat the others gave up.
+ */
+export const seatEnded = Effect.fn("j5.a2a.crewSeatPeer.seatEnded")(function* (
+  member: Pick<AgentCrewMember, "hostFollow"> & { readonly host: CrewSeatHost },
+  error: CrewSeatPeerError,
+  links: PeerLinks.PeerLinks["Service"] | undefined,
+) {
+  if (error.code === "capability_denied") return true;
+  if (error.code === "thread_not_found") return member.hostFollow?.readAt != null;
+  // A link removed here refuses as any bad request does, so the link itself says it is final.
+  if (error.code !== "invalid_request" || links === undefined) return false;
+  const link = yield* links.get(member.host.environmentId).pipe(Effect.option);
+  return Option.isSome(link) && Option.isNone(link.value);
+});
+
+/**
  * Whether a seat can live on that machine: linked here with Full access (a seat there uses J5's
  * tools), peered (it messages its Crew), and running a J5 that holds seats for another machine.
  * Returns the link's name.
@@ -352,3 +384,123 @@ export const sendSeatRoster = (input: {
     limits: input.captain.limits,
     success: CrewSeatRosterResult,
   });
+
+/** Every act on one seat names it, and the Crew it sits in, so the host checks both. */
+const SeatAct = {
+  thread_id: ThreadId,
+  crew_instance_id: Schema.String,
+};
+
+export const CrewSeatStopRequest = Schema.Struct({
+  ...SeatAct,
+  command_id: CommandId,
+  /** The Captain stopped it; a person's stop keeps upstream's "Stopped by user". */
+  by_agent: Schema.Boolean,
+});
+export type CrewSeatStopRequest = typeof CrewSeatStopRequest.Type;
+export const CrewSeatStopResult = Schema.Struct({
+  result: Schema.Literals(["interrupt_requested", "already_idle", "archived"]),
+});
+
+export const CrewSeatFactsRequest = Schema.Struct(SeatAct);
+export type CrewSeatFactsRequest = typeof CrewSeatFactsRequest.Type;
+/** What archiving the seat would end there, for the Crew's confirmation before anything retires. */
+export const CrewSeatFactsResult = Schema.Struct({
+  already_archived: Schema.Boolean,
+  // Lazy: ArchiveAgentService can still be initialising here through an import cycle.
+  facts: Schema.suspend((): typeof ArchiveAgentConsequenceFacts => ArchiveAgentConsequenceFacts),
+  delegating: Schema.Boolean,
+});
+
+export const CrewSeatArchiveRequest = Schema.Struct({
+  ...SeatAct,
+  request_key: Schema.String,
+  archived_at: Schema.String,
+  interrupt_command_id: CommandId,
+  archive_command_id: CommandId,
+  /** An owed archive stops the seat's delegated tasks first, where a Crew's archive refuses. */
+  stop_first: Schema.Boolean,
+});
+export type CrewSeatArchiveRequest = typeof CrewSeatArchiveRequest.Type;
+export const CrewSeatArchiveResult = Schema.Struct({
+  result: Schema.Literals(["archived", "already_archived"]),
+});
+
+export const CrewSeatSettleRequest = Schema.Struct({
+  ...SeatAct,
+  to: Schema.Literals(["settle", "unsettle"]),
+  command_id: CommandId,
+});
+export type CrewSeatSettleRequest = typeof CrewSeatSettleRequest.Type;
+export const CrewSeatSettleResult = Schema.Struct({ moved: Schema.Boolean });
+
+export const CrewSeatRestoreRequest = Schema.Struct({ ...SeatAct, command_id: CommandId });
+export type CrewSeatRestoreRequest = typeof CrewSeatRestoreRequest.Type;
+export const CrewSeatRestoreResult = Schema.Struct({ restored: Schema.Boolean });
+
+/** How long an act waits for the host before it is owed (stop, archive) or given up (the rest). */
+const SEAT_ACT_TIMEOUT = Duration.seconds(30);
+
+/**
+ * Who a Captain's server acts as on a seat's host: the Captain's thread, at its own modes. Its
+ * shell gone or unreadable, the Crew's name and the narrowest modes stand in.
+ */
+export const captainOf = Effect.fn("j5.a2a.crewSeat.captainOf")(function* (
+  instance: AgentCrewInstance,
+) {
+  const shell = yield* (yield* ThreadManagementService)
+    .getThreadShell(instance.captainThreadId)
+    .pipe(Effect.orElseSucceed(() => null));
+  return {
+    threadId: instance.captainThreadId,
+    title: shell?.title ?? instance.displayName,
+    limits: {
+      runtimeMode: shell?.runtimeMode ?? "approval-required",
+      interactionMode: shell?.interactionMode ?? "default",
+    },
+  } as const;
+});
+
+/**
+ * One act on a seat on another machine, run there by the same code a seat here gets. A host that
+ * doesn't answer in time fails unrefused, so the act's outcome there is unknown.
+ */
+export const actOnSeatHost = Effect.fn("j5.a2a.crewSeat.actOnSeatHost")(function* <
+  S extends Schema.Decoder<unknown>,
+>(input: {
+  readonly instance: AgentCrewInstance;
+  readonly member: { readonly threadId: ThreadId; readonly host: CrewSeatHost };
+  readonly action: Exclude<CrewSeatAction, "launch" | "roster" | "watch">;
+  readonly request: object;
+  readonly success: S;
+}) {
+  const here = yield* (yield* ServerEnvironment.ServerEnvironment).getEnvironmentId;
+  const captain = yield* captainOf(input.instance);
+  return yield* callCrewSeat({
+    environmentId: input.member.host.environmentId,
+    action: input.action,
+    request: {
+      thread_id: input.member.threadId,
+      crew_instance_id: input.instance.id,
+      ...input.request,
+    },
+    sender: { environmentId: here, threadId: captain.threadId, title: captain.title },
+    limits: captain.limits,
+    success: input.success,
+  }).pipe(
+    Effect.timeoutOption(SEAT_ACT_TIMEOUT),
+    Effect.flatMap(
+      Option.match({
+        onNone: () =>
+          Effect.fail(
+            new CrewSeatPeerError({
+              code: "peer_unreachable",
+              detail: `The seat's machine didn't answer within ${Duration.format(SEAT_ACT_TIMEOUT)}.`,
+              refused: false,
+            }),
+          ),
+        onSome: Effect.succeed,
+      }),
+    ),
+  );
+});
