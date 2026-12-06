@@ -43,17 +43,18 @@ import { getActiveLocale, m } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { useProjects } from "../../state/entities";
 import { useEnvironment, usePrimaryEnvironmentId } from "../../state/environments";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentQuery } from "../../state/query";
 import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { useRegisteredAt } from "./describeServer";
 import { identityManage, identityQuery, refreshIdentity } from "./identityManage";
-import { levelLabel, raisesToWriting } from "./people.logic";
+import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
-import { refreshSharing, refusalMessage } from "./sharingManage";
+import { linksQuery, refreshSharing, refusalMessage } from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -966,8 +967,8 @@ function JoinRow({
 
   return (
     <>
-      <div className={`${ITEM_ROW_CLASSNAME} flex flex-col gap-1.5`}>
-        <div className="flex items-center gap-3">
+      <div className={`${ITEM_ROW_CLASSNAME} @container/join flex flex-col gap-1.5`}>
+        <div className="flex flex-col gap-3 @min-[32rem]/join:flex-row @min-[32rem]/join:items-center">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
               {locked === null ? (
@@ -984,38 +985,41 @@ function JoinRow({
                   )}
             </p>
           </div>
-          {locked === null ? (
-            <div className="flex w-48 shrink-0">
-              <Input
-                size="sm"
-                aria-label={gt("J5 Connect address")}
-                value={address}
-                disabled={returnAddress === null}
-                onChange={(event) => setAddress(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void join();
-                }}
-              />
-            </div>
-          ) : null}
-          <Button
-            size="xs"
-            disabled={
-              !canJoin ||
-              busy ||
-              returnAddress === null ||
-              (locked === null && address.trim() === "")
-            }
-            onClick={() => void join()}
-          >
-            <LogInIcon className="size-3" />
-            <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
-          </Button>
+          {/* Breaks on the row's width, like upstream's SettingsRow: the settings dialog is narrower than the viewport. */}
+          <div className="flex flex-wrap items-center gap-3 @min-[32rem]/join:shrink-0 @min-[32rem]/join:flex-nowrap">
+            {locked === null ? (
+              <div className="flex min-w-40 flex-1 @min-[32rem]/join:w-48 @min-[32rem]/join:flex-none">
+                <Input
+                  size="sm"
+                  aria-label={gt("J5 Connect address")}
+                  value={address}
+                  disabled={returnAddress === null}
+                  onChange={(event) => setAddress(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void join();
+                  }}
+                />
+              </div>
+            ) : null}
+            <Button
+              size="xs"
+              disabled={
+                !canJoin ||
+                busy ||
+                returnAddress === null ||
+                (locked === null && address.trim() === "")
+              }
+              onClick={() => void join()}
+            >
+              <LogInIcon className="size-3" />
+              <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
+            </Button>
+          </div>
         </div>
         {problem === null ? null : (
           <p
             role="status"
-            className={`text-xs ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
+            className={`text-xs wrap-anywhere ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
           >
             {problem}
           </p>
@@ -1047,6 +1051,13 @@ function JoinedRow({
   const leave = useAtomCommand(identityManage.leave, { reportFailure: false });
   const canLeave = useAtomValue(identityManage.leave.permissionAtom(environmentId));
   const signingIn = (people ?? []).filter((person) => person.signIn !== null);
+  // Leaving ends every invitation still open (AC7).
+  const nowMs = minuteMs(useNowMinute());
+  // `null` until read, so Leave never warns of no invitations it hasn't counted.
+  const links = useEnvironmentQuery(linksQuery(environmentId)).data;
+  const invitations = (links?.links ?? []).filter(
+    (link) => link.signIn && linkInForce(link, nowMs),
+  ).length;
 
   const leaveConnect = async () => {
     const confirmed = await requestConfirmDialog(
@@ -1088,6 +1099,14 @@ function JoinedRow({
                 {gt(
                   "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
                   { count: waiting },
+                )}
+              </p>
+            )}
+            {invitations === 0 ? null : (
+              <p>
+                {gt(
+                  "{count, plural, one {{count} invitation is still open, and it ends.} other {{count} invitations are still open, and they end.}}",
+                  { count: invitations },
                 )}
               </p>
             )}
@@ -1137,7 +1156,7 @@ function JoinedRow({
       <Button
         size="xs"
         variant="destructive-outline"
-        disabled={!canLeave || people === null}
+        disabled={!canLeave || people === null || links === null}
         onClick={() => void leaveConnect()}
       >
         <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>

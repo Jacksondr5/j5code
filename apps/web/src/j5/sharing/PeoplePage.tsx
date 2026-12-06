@@ -356,7 +356,11 @@ function OwnedServerPeople({
       </SettingsSection>
 
       <SettingsSection
-        title={gt("Links", { $context: "section listing share links" })}
+        title={
+          connect === null
+            ? gt("Links", { $context: "section listing share links" })
+            : gt("Invitations", { $context: "section listing invitations to the server" })
+        }
         titleAction={
           links.data === null ? null : (
             <span className="text-xs text-muted-foreground">
@@ -372,7 +376,11 @@ function OwnedServerPeople({
           <p className={ROW_NOTE_CLASSNAME}>{links.error ?? gt("Reading links…")}</p>
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            <T>No links in force. Share the server, a project or a thread to make one.</T>
+            {connect === null ? (
+              <T>No links in force. Share the server, a project or a thread to make one.</T>
+            ) : (
+              <T>No invitations in force. Share the server, a project or a thread to make one.</T>
+            )}
           </p>
         ) : (
           <div className="py-1">
@@ -384,7 +392,22 @@ function OwnedServerPeople({
                 canManage={canManage}
                 nowMs={nowMs}
                 indent={false}
-                label={<LinkOpens environmentId={environmentId} link={link} />}
+                label={
+                  <>
+                    {/* A link made before the server joined still pairs whoever holds it. */}
+                    {connect !== null && !link.signIn ? (
+                      <>
+                        <Badge variant="outline" size="sm">
+                          {gt("link", {
+                            $context:
+                              "badge on a row, marks a pairing link made before the server joined a J5 Connect",
+                          })}
+                        </Badge>{" "}
+                      </>
+                    ) : null}
+                    <LinkOpens environmentId={environmentId} link={link} />
+                  </>
+                }
               />
             ))}
           </div>
@@ -422,7 +445,16 @@ function LinkOpens({
   return (
     <>
       {link.use === "one" ? (
-        <>{link.personName ?? gt("One person", { $context: "who a link is for" })} · </>
+        <>
+          {/* An invitation's label shows in quotes, so it never reads as a name. */}
+          {link.label !== null
+            ? gt("“{label}”", {
+                label: link.label,
+                $context: "an Owner's label on an invitation, in quotes",
+              })
+            : (link.personName ?? gt("One person", { $context: "who a link is for" }))}{" "}
+          ·{" "}
+        </>
       ) : null}
       {link.kind === "device" ? (
         <>{gt("another device", { $context: "what a link adds" })} · </>

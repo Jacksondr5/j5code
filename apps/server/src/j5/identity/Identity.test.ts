@@ -38,7 +38,7 @@ import { PairingIntents } from "../sharing/PairingIntents.ts";
 import * as PersonAccess from "../sharing/PersonAccess.ts";
 import { makeSessionRenewal } from "../sharing/SessionRenewal.ts";
 import { People } from "../sharing/People.ts";
-import { device, peopleLayer, person } from "../sharing/test-support/accessHarness.ts";
+import { device, peopleLayer, person, thread } from "../sharing/test-support/accessHarness.ts";
 import * as Identity from "./Identity.ts";
 import { layerSuspensionGate } from "./SuspensionGate.ts";
 import * as FakeConnect from "./test-support/fakeConnect.ts";
@@ -1628,4 +1628,195 @@ it.effect("the confirmation runs once at start and then each hour", () =>
       assert.strictEqual(yield* Queue.take(runs), 3);
     }).pipe(Effect.provide(Identity.confirmationLayer.pipe(Layer.provide(counting))));
   }),
+);
+
+/** The first owner's desktop app, named, as an Owner shares from. */
+const namedOwnerDesktop = Effect.gen(function* () {
+  const people = yield* PersonAccess.PersonAccess;
+  const owner = yield* people.firstOwner;
+  if (owner.displayName === null) {
+    yield* people.setName({ personId: owner.personId, displayName: "Jackson" });
+  }
+  return { sessionId: "session:owner" as AuthSessionId, subject: "desktop-bootstrap" };
+});
+
+/** Starts a sign-in with an invitation, as its page does; finish it with `identity.completeSignIn`. */
+const startedWithInvitation = Effect.fn("test.startedWithInvitation")(function* (
+  token: string,
+  subject: string,
+) {
+  const identity = yield* Identity.Identity;
+  const connect = yield* FakeConnect.FakeConnect;
+  const origin = yield* firstOrigin;
+  const url = yield* identity.startInvitationSignIn({ token, origin });
+  const state = new URL(url).searchParams.get("state")!;
+  // A failure on the way back goes to the invitation's own page.
+  assert.isTrue((yield* identity.signInStarted(state))?.invitation);
+  return { origin, state, code: connect.signIn(url, subject) };
+});
+
+const signInWithInvitation = Effect.fn("test.signInWithInvitation")(function* (
+  token: string,
+  subject: string,
+) {
+  const identity = yield* Identity.Identity;
+  return yield* identity.completeSignIn(yield* startedWithInvitation(token, subject));
+});
+
+const levelsOf = Effect.fn("test.levelsOf")(function* (name: string) {
+  const people = yield* PersonAccess.PersonAccess;
+  const found = (yield* people.listPeople).find((record) => record.person.displayName === name);
+  return found === undefined ? null : found.levels.map((held) => [held.scope.kind, held.level]);
+});
+
+// J5 Connect AC21, AC103, AC111; People and access AC53, AC68. The ways in themselves are walked
+// in `WaysIn.integration.test.ts`; this is the race between two new accounts.
+it.effect("an invitation for one person goes to the first new account to finish signing in", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const links = yield* Links;
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    const owner = yield* namedOwnerDesktop;
+    yield* joined;
+    yield* addUser("linus", "Linus Torvalds");
+    yield* addUser("grace", "Grace Hopper");
+    const invitation = yield* links.create(owner, {
+      kind: "invite",
+      scope: { kind: "server" },
+      level: "collaborator",
+      use: "one",
+      name: "Sam, design",
+    });
+    // The label is the Owner's alone: it names no one, and the invited person never sees it.
+    assert.strictEqual(invitation.label, "Sam, design");
+    assert.isNull(invitation.personName);
+    assert.isNull((yield* links.describe(invitation.token, null)).description.personName);
+    // Holding it pairs nothing: it is used only by signing in.
+    assert.strictEqual(
+      (yield* Effect.flip(links.join({ token: invitation.token, name: undefined, session: null })))
+        ._tag,
+      "LinkRefusedError",
+    );
+
+    // Grace starts first, but Linus finishes first: Grace is told it was used.
+    const graceStarted = yield* startedWithInvitation(invitation.token, "grace");
+    const linus = yield* signInWithInvitation(invitation.token, "linus");
+    if (linus.kind !== "pair") return assert.fail(linus.kind);
+    assert.deepStrictEqual(yield* identity.completeSignIn(graceStarted), {
+      kind: "invitation-used",
+      email: "grace@example.test",
+    });
+    yield* auth.createBrowserSession(linus.credential, requestMetadata);
+    // Named by the account, never by the label.
+    assert.deepStrictEqual(yield* levelsOf("Linus Torvalds"), [["server", "collaborator"]]);
+    assert.isNull(yield* levelsOf("Sam, design"));
+    assert.isNull(yield* levelsOf("Grace Hopper"));
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+// J5 Connect AC7, AC21, AC23; People and access AC39.
+it.effect("an invitation ends when revoked, when what it opens is gone, or on leaving", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const links = yield* Links;
+    const sql = yield* SqlClient.SqlClient;
+    const owner = yield* namedOwnerDesktop;
+    yield* joined;
+    yield* grantAda;
+    yield* addUser("linus", "Linus");
+
+    // Revoked while a sign-in with it is under way: ended for an account that is no one's;
+    // someone already here just signs in as themselves (AC21, AC57).
+    const forLinus = yield* links.create(owner, {
+      kind: "invite",
+      scope: { kind: "server" },
+      level: "viewer",
+      use: "one",
+      name: "Linus",
+    });
+    const adaStarted = yield* startedWithInvitation(forLinus.token, "ada");
+    const linusStarted = yield* startedWithInvitation(forLinus.token, "linus");
+    yield* links.revoke(forLinus.linkId);
+    assert.strictEqual((yield* identity.completeSignIn(adaStarted)).kind, "invitation-here");
+    for (const started of [linusStarted]) {
+      assert.deepStrictEqual(yield* identity.completeSignIn(started), {
+        kind: "invitation-ended",
+      });
+    }
+    assert.isNull(yield* levelsOf("Linus"));
+
+    // Revoked after it let someone in, before their browser paired: the pairing is the
+    // sign-in's, so it still works (AC57).
+    const forRoom = yield* links.create(owner, {
+      kind: "invite",
+      scope: { kind: "server" },
+      level: "viewer",
+      use: "many",
+      name: null,
+    });
+    yield* addUser("nora", "Nora");
+    const nora = yield* signInWithInvitation(forRoom.token, "nora");
+    if (nora.kind !== "pair") return assert.fail(nora.kind);
+    yield* links.revoke(forRoom.linkId);
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    yield* auth.createBrowserSession(nora.credential, requestMetadata);
+
+    // A thread deleted since: nobody joins it.
+    const room = yield* thread("thread:gone");
+    const toRoom = yield* links.create(owner, {
+      kind: "invite",
+      scope: { kind: "thread", threadId: room },
+      level: "viewer",
+      use: "one",
+      name: "Linus",
+    });
+    const started = yield* startedWithInvitation(toRoom.token, "linus");
+    yield* sql`
+      UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-01-01T00:00:00.000Z'
+      WHERE thread_id = ${room}
+    `;
+    assert.deepStrictEqual(yield* identity.completeSignIn(started), { kind: "invitation-ended" });
+    assert.isNull(yield* levelsOf("Linus"));
+  }).pipe(Effect.provide(makeLayer())),
+);
+
+// J5 Connect AC7, AC23; People and access AC39.
+it.effect("leaving ends every invitation, and a link made before joining keeps working", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const links = yield* Links;
+    const owner = yield* namedOwnerDesktop;
+    const forMany = {
+      kind: "invite" as const,
+      scope: { kind: "server" as const },
+      level: "viewer" as const,
+      use: "many" as const,
+      name: null,
+    };
+    const before = yield* links.create(owner, forMany);
+    assert.isFalse(before.signIn);
+    yield* joined;
+    const invitation = yield* links.create(owner, forMany);
+    yield* addUser("grace", "Grace");
+    const graceStarted = yield* startedWithInvitation(invitation.token, "grace");
+
+    yield* identity.leave(null);
+    assert.strictEqual(
+      (yield* Effect.flip(links.describe(invitation.token, null)))._tag,
+      "InvitationEndedError",
+    );
+    assert.isFalse((yield* links.list).some((link) => link.linkId === invitation.linkId));
+    assert.strictEqual(
+      (yield* Effect.flip(identity.completeSignIn(graceStarted)))._tag,
+      "SignInExpiredError",
+    );
+    const held = yield* links.describe(before.token, null);
+    assert.isNull(held.description.signIn);
+    // One asked for as an invitation, from a dialog that still showed the server joined, is
+    // refused rather than made as a link.
+    assert.strictEqual(
+      (yield* Effect.flip(links.create(owner, { ...forMany, signIn: true })))._tag,
+      "InvitationNeedsJ5ConnectError",
+    );
+  }).pipe(Effect.provide(makeLayer())),
 );

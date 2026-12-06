@@ -116,6 +116,23 @@ export type J5AppLinkScheme = (typeof J5_APP_LINK_SCHEMES)[number];
 export const isJ5AppLinkScheme = (value: string | null | undefined): value is J5AppLinkScheme =>
   (J5_APP_LINK_SCHEMES as ReadonlyArray<string | null | undefined>).includes(value);
 
+/**
+ * Where an invitation's page starts its sign-in (J5 Connect AC21, AC22): the token in the body,
+ * answered with where the browser goes. Takes no sign-in: the invitation is what it trusts.
+ */
+export const J5_IDENTITY_INVITATION_SIGN_IN_PATH = "/api/j5/identity/invitation/sign-in";
+/**
+ * A sign-in through an invitation that didn't end where a new person's does, on `/pair` as
+ * `j5-invitation=<outcome>`: it was already used, it ended, the account was someone already here
+ * (`here`: the device pairs with `token` and is told who they are, by `person`), or the sign-in
+ * failed. `account` in the fragment is a used invitation's email.
+ */
+export const InvitationOutcome = Schema.Literals(["used", "ended", "here", "failed"]);
+export type InvitationOutcome = typeof InvitationOutcome.Type;
+export const J5_INVITATION_OUTCOME_PARAM = "j5-invitation";
+export const J5_INVITATION_ACCOUNT_FRAGMENT = "account";
+export const J5_INVITATION_PERSON_FRAGMENT = "person";
+
 /** Where a join by signing in ends, on `/pair` as `j5-join=<outcome>`. */
 export const JoinOutcome = Schema.Literals(["joined", "refused", "failed"]);
 export type JoinOutcome = typeof JoinOutcome.Type;

@@ -2130,7 +2130,7 @@ function resolveBase(paths: LiveTestPaths, ref: string): BaseTarget {
 /**
  * The environment for the base checkout's script: the head's cleaned one,
  * plus the clock the head was built with, so a base that reads it dates its
- * threads the same. Given on every base start, not only the first.
+ * threads the same, and the capture's server name. Given on every base start.
  */
 export function baseEnvironment(
   environment: NodeJS.ProcessEnv,
@@ -2141,6 +2141,10 @@ export function baseEnvironment(
     ...liveTestEnvironment(environment, worktree),
     [HOME_INSIDE_ENV]: "1",
     ...(manifest.baseClock === undefined ? {} : { J5_LIVE_TEST_NOW: String(manifest.baseClock) }),
+    // The base's own script drops the inherited J5CODE_SERVER_NAME and names its server from this.
+    ...(environment.J5_LIVE_TEST_SERVER_NAME === undefined
+      ? {}
+      : { J5_LIVE_TEST_SERVER_NAME: environment.J5_LIVE_TEST_SERVER_NAME }),
   };
 }
 
