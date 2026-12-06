@@ -111,7 +111,7 @@ function OwnerAgentLibrarySettingsScreen() {
   const catalog = useEnvironmentQuery(
     effectiveEnvironmentId === null
       ? null
-      : agentPersonaEnvironment.catalog({
+      : agentPersonaEnvironment.catalogForAgentSetup({
           environmentId: effectiveEnvironmentId,
           input: {},
         }),
