@@ -1225,6 +1225,7 @@ explicitly marked.
 | `apps/web/src/components/onboarding/WelcomePage.import.browser.test.tsx`    | N       | 92                                                 |
 | `packages/provider-core/src/server/orchestrationInstructions.test.ts`       | N       | B, 8                                               |
 | `apps/server/src/cli/up.ts`                                                 | N       | B, 79                                              |
+| `apps/server/src/cli/up.test.ts`                                            | N       | B, 79                                              |
 | `apps/server/src/cliCompileCache.ts`                                        | N       | B, H                                               |
 | `packages/shared/src/managedPolicyFile.ts`                                  | N       | B, 133                                             |
 | `packages/shared/src/managedPolicyFile.test.ts`                             | N       | 133                                                |
