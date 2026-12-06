@@ -176,7 +176,7 @@ describe("CodexAdapterV2 runtime policy", () => {
       assert.notInclude(sharingInstructions, "`spawn_agent`");
 
       const local = yield* build(false);
-      assert.include(local.additionalContext?.["t3_code_orchestration_01"]?.value, "spawn_agent");
+      assert.include(local.additionalContext?.["t3_code_orchestration_01"]?.value, "`spawn_agent`");
     }),
   );
 
