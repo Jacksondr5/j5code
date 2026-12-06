@@ -10,33 +10,21 @@ import * as SessionStore from "../../auth/SessionStore.ts";
 import { pairingLinkForPerson } from "./cliPairing.ts";
 import { PairingIntents } from "./PairingIntents.ts";
 import * as PersonAccess from "./PersonAccess.ts";
-import { accessLayer, person, thread } from "./test-support/accessHarness.ts";
-
-/** What `--person`, `--level`, `--project` and `--thread` were given as. */
-const flags = (
-  input: {
-    readonly person?: string;
-    readonly level?: PersonLevel;
-    readonly project?: string;
-    readonly thread?: string;
-  } = {},
-) => ({
-  person: Option.fromUndefinedOr(input.person),
-  level: Option.fromUndefinedOr(input.level),
-  project: Option.fromUndefinedOr(input.project),
-  thread: Option.fromUndefinedOr(input.thread),
-});
+import { accessLayer, person } from "./test-support/accessHarness.ts";
 
 /** `--scope` as given; left out, the command's default. */
 const pair = (
-  given: Parameters<typeof flags>[0],
+  given: { readonly person?: string; readonly email?: string },
   scopes?: ReadonlyArray<(typeof AuthStandardClientScopes)[number]>,
   withoutPerson: "refuse" | "ask" = "refuse",
 ) =>
   Effect.gen(function* () {
     const grants = yield* PairingGrantStore.PairingGrantStore;
     return yield* pairingLinkForPerson({
-      flags: flags(given),
+      flags: {
+        person: Option.fromUndefinedOr(given.person),
+        email: Option.fromUndefinedOr(given.email),
+      },
       scopes: { scopes: scopes ?? AuthStandardClientScopes, given: scopes !== undefined },
       mint: (minted) => grants.issueOneTimeToken({ scopes: [...minted] }),
       withoutPerson,
@@ -49,18 +37,140 @@ const refusal = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.map((error) => (error as { readonly message: string }).message),
   );
 
-it.layer(accessLayer)("j5 pair --person", (it) => {
-  it.effect("refuses without a person, and lists the people it could be for", () =>
+const atServer = (level: PersonLevel) => [{ scope: { kind: "server" as const }, level }];
+
+/** Someone whose J5 Connect account is bound to them, with that account's verified email. */
+const withAccount = Effect.fn("test.withAccount")(function* (
+  name: string,
+  level: PersonLevel,
+  email: string | null,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  const created = yield* person(name, atServer(level));
+  yield* sql`
+    INSERT INTO j5_identity_account (account_id, issuer, subject, email, name, person_id, bound_at)
+    VALUES (
+      ${`account:${name}`}, 'https://connect.example.test', ${name}, ${email}, ${name},
+      ${created.personId}, '2026-12-01T00:00:00.000Z'
+    )
+  `;
+  return created;
+});
+
+const linksMade = PairingGrantStore.PairingGrantStore.pipe(
+  Effect.flatMap((grants) => grants.listActive()),
+  Effect.map((links) => links.length),
+);
+
+it.layer(accessLayer)("j5 pair chooses an Owner", (it) => {
+  it.effect("--email chooses an Owner with an account by its verified email (AC65)", () =>
     Effect.gen(function* () {
-      yield* person("Priya", [{ scope: { kind: "server" }, level: "collaborator" }]);
-      const message = yield* refusal(pair({}));
-      assert.include(message, "--person");
-      assert.include(message, "Priya (Collaborator on the server)");
+      const intents = yield* PairingIntents;
+      const grants = yield* PairingGrantStore.PairingGrantStore;
+      const ada = yield* withAccount("Ada", "owner", "ada@example.test");
+      const made = yield* pair({ email: " ADA@example.test " });
+      assert.strictEqual(
+        made.said,
+        "Made a link for a device of Ada, an Owner with the account ada@example.test. Whoever opens it pairs as them.",
+      );
+      assert.strictEqual((yield* intents.intentOf(made.link.credential))?.personId, ada.personId);
+      const minted = (yield* grants.listActive()).find((link) => link.id === made.link.id);
+      assert.deepStrictEqual([...(minted?.scopes ?? [])], [...LEVEL_PERMISSIONS.owner]);
+
+      // An Owner with an account is chosen only by email (AC65, AC82).
+      assert.include(
+        yield* refusal(pair({ person: "Ada" })),
+        "Ada has a J5 Connect account, so choose them with `j5 pair --email`.",
+      );
+      assert.include(
+        yield* refusal(pair({ person: "Ada", email: "ada@example.test" })),
+        "Give --email or --person, not both.",
+      );
+    }),
+  );
+
+  it.effect("--person chooses only an Owner with no account, by local name (AC66)", () =>
+    Effect.gen(function* () {
+      const intents = yield* PairingIntents;
+      const sam = yield* person("Sam", atServer("owner"));
+      const made = yield* pair({ person: " sam " });
+      assert.strictEqual(
+        made.said,
+        "Made a link for a device of Sam, an Owner. Whoever opens it pairs as them.",
+      );
+      assert.strictEqual((yield* intents.intentOf(made.link.credential))?.personId, sam.personId);
     }),
   );
 
   it.effect(
-    "lets auth pairing create make upstream's link for a device of the first owner's (People and access AC5)",
+    "refuses anyone but an Owner, adds no one, makes no link, and lists the Owners (AC82 to AC85)",
+    () =>
+      Effect.gen(function* () {
+        const people = yield* PersonAccess.PersonAccess;
+        yield* person("Owen", atServer("owner"));
+        yield* withAccount("Una", "owner", null);
+        yield* withAccount("Cora", "collaborator", "cora@example.test");
+        yield* person("Vic", atServer("viewer"));
+        const everyone = (yield* people.listPeople).length;
+        const links = yield* linksMade;
+
+        const refusals = [
+          yield* refusal(pair({})),
+          yield* refusal(pair({ email: "cora@example.test" })),
+          yield* refusal(pair({ person: "Vic" })),
+          yield* refusal(pair({ person: "Newcomer" })),
+          // `auth pairing create` with `--person` follows the same rules.
+          yield* refusal(pair({ person: "Vic" }, undefined, "ask")),
+        ];
+        assert.include(refusals[0], "Choose the Owner this device is for");
+        assert.include(refusals[1], "No Owner on this server has an account with the email");
+        assert.include(refusals[2], "No Owner on this server with no account is called Vic.");
+        for (const message of refusals) {
+          assert.include(message, "Owners on this server:");
+          assert.include(message, '  Owen: --person "Owen"');
+          assert.include(
+            message,
+            "  Una: has an account with no verified email, so the CLI can't choose them",
+          );
+          assert.notInclude(message, "Cora");
+          assert.notInclude(message, "Vic:");
+        }
+        assert.strictEqual((yield* people.listPeople).length, everyone);
+        assert.strictEqual(yield* linksMade, links);
+      }),
+  );
+
+  it.effect("refuses an email more than one Owner's account has, and lists the Owners", () =>
+    Effect.gen(function* () {
+      yield* withAccount("Twin one", "owner", "twin@example.test");
+      yield* withAccount("Twin two", "owner", "twin@example.test");
+      const links = yield* linksMade;
+      const message = yield* refusal(pair({ email: "twin@example.test" }));
+      assert.include(
+        message,
+        "More than one Owner has an account with the email twin@example.test",
+      );
+      assert.include(message, "  Twin one: --email twin@example.test");
+      assert.include(message, "  Twin two: --email twin@example.test");
+      assert.strictEqual(yield* linksMade, links);
+    }),
+  );
+
+  // quarantine: #1395 names are unique until it lands, so two Owners can't share a local name yet
+  it.effect.skip(
+    "refuses a name more than one Owner with no account has, and lists those Owners (AC67)",
+    () =>
+      Effect.gen(function* () {
+        yield* person("Pat", atServer("owner"));
+        yield* person("Pat", atServer("owner"));
+        const message = yield* refusal(pair({ person: "Pat" }));
+        assert.include(message, "More than one Owner with no account is called Pat");
+        assert.strictEqual(message.match(/ {2}Pat \(/g)?.length, 2);
+      }),
+  );
+
+  it.effect(
+    "lets auth pairing create make upstream's link for a device of the first owner's (People and access AC5, AC89)",
     () =>
       Effect.gen(function* () {
         const intents = yield* PairingIntents;
@@ -92,56 +202,28 @@ it.layer(accessLayer)("j5 pair --person", (it) => {
         `;
         assert.strictEqual(bound?.paired_on_machine, 1);
 
-        // `--scope` caps it, as for anyone's link.
+        // `--scope` caps it, as for anyone's link (AC90).
         const capped = yield* pair({}, [AuthOrchestrationReadScope], "ask");
         assert.deepStrictEqual(
           [...((yield* intents.intentOf(capped.link.credential))?.ceiling ?? [])],
           [AuthOrchestrationReadScope],
         );
-
-        // A level or scope without a person is still refused: there is no one to give it to.
-        assert.include(yield* refusal(pair({ level: "viewer" }, undefined, "ask")), "--person");
       }),
   );
 
-  it.effect("makes the link for someone already here, at their level, and says so", () =>
+  it.effect("keeps --scope as the ceiling only when it was given (AC90)", () =>
     Effect.gen(function* () {
       const intents = yield* PairingIntents;
-      const grants = yield* PairingGrantStore.PairingGrantStore;
-      const sam = yield* person("Sam", [{ scope: { kind: "server" }, level: "viewer" }]);
-      const made = yield* pair({ person: " sam " });
-      assert.strictEqual(made.said, "Made a link for Sam (Viewer on the server).");
-      assert.strictEqual((yield* intents.intentOf(made.link.credential))?.personId, sam.personId);
-      const minted = (yield* grants.listActive()).find((link) => link.id === made.link.id);
-      assert.deepStrictEqual([...(minted?.scopes ?? [])], [...LEVEL_PERMISSIONS.viewer]);
-
-      // Giving them more is done in place, not by a link.
-      assert.include(
-        yield* refusal(pair({ person: "Sam", level: "collaborator" })),
-        "already on this server",
+      yield* person("Ceiling owner", atServer("owner"));
+      const followsLevel = yield* pair({ person: "Ceiling owner" });
+      assert.isNull((yield* intents.intentOf(followsLevel.link.credential))?.ceiling);
+      // Every default named by hand is a ceiling all the same.
+      const capped = yield* pair({ person: "Ceiling owner" }, AuthStandardClientScopes);
+      assert.deepStrictEqual(
+        [...((yield* intents.intentOf(capped.link.credential))?.ceiling ?? [])],
+        [...AuthStandardClientScopes],
       );
     }),
-  );
-
-  it.effect(
-    "keeps --scope as the ceiling only when it was given, and refuses one that gives nothing",
-    () =>
-      Effect.gen(function* () {
-        const intents = yield* PairingIntents;
-        yield* person("Ceiling person", [{ scope: { kind: "server" }, level: "viewer" }]);
-        const followsLevel = yield* pair({ person: "Ceiling person" });
-        assert.isNull((yield* intents.intentOf(followsLevel.link.credential))?.ceiling);
-        // Every default named by hand is a ceiling all the same.
-        const capped = yield* pair({ person: "Ceiling person" }, AuthStandardClientScopes);
-        assert.deepStrictEqual(
-          [...((yield* intents.intentOf(capped.link.credential))?.ceiling ?? [])],
-          [...AuthStandardClientScopes],
-        );
-        assert.include(
-          yield* refusal(pair({ person: "Ceiling person" }, ["terminal:operate"])),
-          "--scope gives nothing within Ceiling person's level",
-        );
-      }),
   );
 
   it.effect("makes no link when whose it is cannot be recorded", () =>
@@ -149,11 +231,9 @@ it.layer(accessLayer)("j5 pair --person", (it) => {
       const grants = yield* PairingGrantStore.PairingGrantStore;
       const people = yield* PersonAccess.PersonAccess;
       const sql = yield* SqlClient.SqlClient;
-      const gone = yield* person("Removed meanwhile", [
-        { scope: { kind: "server" }, level: "viewer" },
-      ]);
+      const gone = yield* person("Removed meanwhile", atServer("owner"));
       const failed = yield* pairingLinkForPerson({
-        flags: flags({ person: "Removed meanwhile" }),
+        flags: { person: Option.some("Removed meanwhile") },
         scopes: { scopes: AuthStandardClientScopes, given: false },
         withoutPerson: "refuse",
         // Upstream makes the link; the person goes before it is recorded as theirs.
@@ -172,39 +252,6 @@ it.layer(accessLayer)("j5 pair --person", (it) => {
         (yield* grants.listActive()).some((link) => link.label === "Removed meanwhile"),
       );
       assert.isNotNull(yield* people.readPerson(gone.personId));
-    }),
-  );
-
-  it.effect("adds someone new only with a level, at the scope given", () =>
-    Effect.gen(function* () {
-      const people = yield* PersonAccess.PersonAccess;
-      const intents = yield* PairingIntents;
-      // The live-test rig's `guest` tells this refusal by its tag.
-      const unknown = yield* pair({ person: "Newcomer" }).pipe(Effect.flip);
-      assert.strictEqual(unknown._tag, "PairingPersonUnknownError");
-      // The rig reads the tag from the CLI's log line, which prints the error's name.
-      assert.strictEqual(unknown.name, "PairingPersonUnknownError");
-      assert.include(unknown.message, "--level");
-      const review = yield* thread("thread:review");
-      assert.strictEqual(
-        (yield* pair({ person: "Owner here", level: "owner", thread: review }).pipe(Effect.flip))
-          ._tag,
-        "OwnerOutsideServerError",
-      );
-
-      // `--scope` narrows the device within the level, and stays its ceiling.
-      const made = yield* pair({ person: "Newcomer", level: "collaborator", thread: review }, [
-        AuthOrchestrationReadScope,
-      ]);
-      assert.strictEqual(
-        made.said,
-        'Added Newcomer (Collaborator on thread "thread:review"), and made a link for them.',
-      );
-      const intent = yield* intents.intentOf(made.link.credential);
-      assert.deepStrictEqual(intent?.ceiling, [AuthOrchestrationReadScope]);
-      assert.deepStrictEqual(yield* people.listLevels(intent!.personId), [
-        { scope: { kind: "thread", threadId: review }, level: "collaborator" },
-      ]);
     }),
   );
 });

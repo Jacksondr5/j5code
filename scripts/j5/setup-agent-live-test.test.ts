@@ -19,7 +19,6 @@ import {
   pathFromLsofFields,
   guestRefusal,
   parseGuest,
-  refusedAsUnknownPerson,
   LiveTestRefusal,
   addRemoteUrl,
   baseEnvironment,
@@ -1465,21 +1464,6 @@ describe("parseGuest", () => {
 
   it("refuses the base server", () => {
     assert.throws(() => parseGuest(["Priya", "--base"]), LiveTestRefusal, /head server only/);
-  });
-});
-
-describe("refusedAsUnknownPerson", () => {
-  it("tells the CLI's refusal of a name no one has by its tag, and no other", () => {
-    assert.isTrue(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonUnknownError: No one on this server is called Priya.\n    at refuse (file:///cliPairing.ts:96:52)",
-      ),
-    );
-    assert.isFalse(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonError: Priya is already on this server.\n    at refuse",
-      ),
-    );
   });
 });
 

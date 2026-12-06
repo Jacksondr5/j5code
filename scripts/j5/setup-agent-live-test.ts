@@ -943,9 +943,9 @@ export const PAIRING_SCOPES = [
 ] as const;
 
 /**
- * The `pair` invocation for this home, as arguments to node. A link names the
- * person it pairs a device for (register D36): the owner the home was built
- * with, or a person `guest` adds.
+ * The `pair` invocation for this home, as arguments to node. `j5 pair` makes a
+ * link only for an Owner (register D36), here the owner the home was built with,
+ * who has no J5 Connect account.
  */
 const pairArguments = (
   paths: ServerPaths,
@@ -3030,27 +3030,19 @@ Open it in a new tab.
 `;
 }
 
-/**
- * Whether `pair --person` refused because no one has the name (`PairingPersonUnknownError` in
- * `apps/server/src/j5/sharing/cliPairing.ts`), told by its tag in the CLI's log line.
- */
-export const refusedAsUnknownPerson = (stdout: string) =>
-  /ERROR \(#\d+\): PairingPersonUnknownError: /.test(stdout);
-
-/** The reason the CLI gave for a refusal, which it logs on stdout with a stack. */
-const cliRefusal = (run: NodeChildProcess.SpawnSyncReturns<string>) =>
-  /ERROR \(#\d+\): \w+: ([\s\S]*?)\n\s+at /.exec(run.stdout ?? "")?.[1] ??
-  ((run.stderr ?? "")
+/** The reason a command gave for a refusal on stderr, less Node's warnings. */
+const refusalOf = (run: NodeChildProcess.SpawnSyncReturns<string>) =>
+  (run.stderr ?? "")
     .split("\n")
     .filter((line) => !/ExperimentalWarning|--trace-warnings/.test(line))
     .join("\n")
-    .trim() ||
-    String(run.error ?? "it gave no reason"));
+    .trim() || String(run.error ?? "it gave no reason");
 
 /**
- * Adds a person or device through the command a person would use (register D36), `j5 pair
- * --person`. In a peer build that server is Local, since a browser not paired with Local is not
- * served the app.
+ * Adds a person or device as an Owner's People page does: `j5 pair` makes links only for Owners,
+ * so a script with the Manage access upstream's `auth session issue` gives, which anyone on the
+ * server's machine has, makes the link (`liveTestGuest.ts`). In a peer build that server is
+ * Local, since a browser not paired with Local is not served the app.
  */
 function guest(paths: LiveTestPaths, request: GuestRequest): void {
   const built = builtMode(paths);
@@ -3069,48 +3061,86 @@ function guest(paths: LiveTestPaths, request: GuestRequest): void {
   if (refusal !== undefined) throw new LiveTestRefusal(refusal);
   // The refusal above covers this; it is here to tell the compiler so.
   if (state.kind !== "running") return;
-  const run = (args: ReadonlyArray<string>) =>
+  const run = (args: ReadonlyArray<string>, input?: string) =>
     NodeChildProcess.spawnSync(process.execPath, [...args], {
       cwd: paths.worktree,
       env: liveTestEnvironment(process.env, paths.worktree),
       encoding: "utf8",
       timeout: GUEST_TIMEOUT_MS,
+      ...(input === undefined ? {} : { input }),
     });
-  const refused = (made: NodeChildProcess.SpawnSyncReturns<string>) =>
-    new LiveTestRefusal(`The server did not make the link:\n${cliRefusal(made)}`);
-  const print = (outcome: GuestOutcome, pairingUrl: string) =>
-    console.log(formatGuest({ peer: isPeerMode(built ?? "default"), outcome, pairingUrl }));
 
-  const pairingUrlOf = (made: NodeChildProcess.SpawnSyncReturns<string>) =>
-    made.status === 0 ? /Pairing URL: (\S+)/.exec(made.stdout ?? "")?.[1] : undefined;
-  // With no level or scope asked for, someone already here gets a link for a further device.
-  if (request.level === undefined && request.scope === undefined) {
-    const forExisting = run(pairArguments(server, request.name));
-    const pairingUrl = pairingUrlOf(forExisting);
-    if (pairingUrl !== undefined) return print({ kind: "device", name: request.name }, pairingUrl);
-    if (!refusedAsUnknownPerson(forExisting.stdout ?? "")) throw refused(forExisting);
+  // Short-lived, so the token outlives the link by no more than a couple of minutes.
+  const session = run([
+    NodePath.join(paths.worktree, "apps/server/src/bin.ts"),
+    "auth",
+    "session",
+    "issue",
+    "--base-dir",
+    server.home,
+    "--scope",
+    "access:read",
+    "--scope",
+    "access:write",
+    "--ttl",
+    "2m",
+    "--label",
+    "live-test guest",
+    "--token-only",
+  ]);
+  const token = session.status === 0 ? (session.stdout ?? "").trim().split("\n").at(-1) : undefined;
+  if (token === undefined || token === "") {
+    throw new LiveTestRefusal(
+      `The server gave no session to make the link with:\n${refusalOf(session)}`,
+    );
   }
-  const level = request.level ?? "viewer";
+
   const manifest = upgraded
     ? readDefaultManifest(NodePath.dirname(paths.upgrade.home))
     : readManifest(paths);
+  // With no level or scope asked for, someone already here gets a link for a further device, and
+  // someone new is a Viewer on the test project.
+  const deviceIfHere = request.level === undefined && request.scope === undefined;
+  const level = request.level ?? "viewer";
   const scope: GuestScope | undefined =
     request.scope ??
     ("project" in manifest ? { kind: "project", id: manifest.project.id } : undefined);
-  if (scope === undefined) {
-    throw new LiveTestRefusal(
-      "This home has no test project to add someone to. Give --server, --project <id> or --thread <id>.",
-    );
+  const made = run(
+    [
+      NodePath.join(paths.worktree, "apps/server/src/j5/test-support/liveTestGuest.ts"),
+      "--server",
+      `http://127.0.0.1:${String(state.facts.serverPort)}`,
+      "--web",
+      `http://localhost:${String(state.facts.webPort)}`,
+      "--name",
+      request.name,
+      "--level",
+      level,
+      ...(scope === undefined
+        ? []
+        : ["--scope", scope.kind, ...(scope.kind === "server" ? [] : ["--scope-id", scope.id])]),
+      ...(deviceIfHere ? ["--device-if-here"] : []),
+    ],
+    token,
+  );
+  const outcome =
+    made.status === 0
+      ? (JSON.parse((made.stdout ?? "").trim().split("\n").at(-1) ?? "null") as {
+          readonly kind: "device" | "new";
+          readonly url: string;
+        } | null)
+      : null;
+  if (outcome === null) {
+    throw new LiveTestRefusal(`The server did not make the link:\n${refusalOf(made)}`);
   }
-  const added = run([
-    ...pairArguments(server, request.name),
-    "--level",
-    level,
-    ...(scope.kind === "server" ? [] : [`--${scope.kind}`, scope.id]),
-  ]);
-  const pairingUrl = pairingUrlOf(added);
-  if (pairingUrl === undefined) throw refused(added);
-  print({ kind: "new", name: request.name, level, scope }, pairingUrl);
+  // A new person's link was made only with a scope, so `scope` is set whenever it is new.
+  const result: GuestOutcome =
+    outcome.kind === "device"
+      ? { kind: "device", name: request.name }
+      : { kind: "new", name: request.name, level, scope: scope ?? { kind: "server" } };
+  console.log(
+    formatGuest({ peer: isPeerMode(built ?? "default"), outcome: result, pairingUrl: outcome.url }),
+  );
 }
 
 const USAGE = `Usage: node scripts/j5/setup-agent-live-test.ts [--skills | --fresh | --peer [--poll | --reachable] | --for-dev | --base <ref> | --mobile ios|android|phone]
