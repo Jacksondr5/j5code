@@ -354,6 +354,17 @@ const wireInvite: Wire = (piece) => {
         : "Anyone who opens it signs in to join. Nobody new can join after it ends.";
     const warn = one(piece, "[data-inv-warn]");
     if (warn) warn.hidden = !person || pickValue(levelPick) === "viewer";
+    // Until the invitation is made, the page it will open follows the dialog.
+    if (landing?.hasAttribute("data-preview"))
+      paintLanding(what, person ? pickValue(levelPick) : "viewer");
+  };
+
+  const landing = one(piece, '[data-inv-screen="landing"]');
+  const paintLanding = (what: string, level: string) => {
+    const sentence = one(piece, "[data-inv-sentence]");
+    if (sentence) invitedSentence(sentence, what, level);
+    const viewerNote = one(piece, "[data-inv-viewer-note]");
+    if (viewerNote) viewerNote.hidden = level !== "viewer";
   };
 
   whatPick.addEventListener("pick", paint);
@@ -387,10 +398,15 @@ const wireInvite: Wire = (piece) => {
           : `Send it only to the person it's for. They sign in with ${CONNECT_HOST} to use it, and the first account to sign in that isn't already on this server is the one that joins. They'll appear under the name their account gives.`;
     showView("made");
     one(piece, "[data-inv-copy]")?.focus({ preventScroll: true });
-    const sentence = one(piece, "[data-inv-sentence]");
-    if (sentence) invitedSentence(sentence, what, level);
-    const viewerNote = one(piece, "[data-inv-viewer-note]");
-    if (viewerNote) viewerNote.hidden = level !== "viewer";
+    paintLanding(what, level);
+    landing?.removeAttribute("data-preview");
+    const previewNote = one(piece, "[data-inv-preview-note]");
+    if (previewNote) previewNote.hidden = true;
+    const signIn = one<HTMLButtonElement>(piece, "[data-inv-signin]");
+    if (signIn) {
+      signIn.disabled = false;
+      signIn.setAttribute("data-hot", "");
+    }
     piece.dataset.what = what;
     showScreen("landing", `${CONNECT_SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`);
   });

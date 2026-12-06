@@ -152,23 +152,21 @@ const LINK = `https://${SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`;
   </div>
 
   <div class="app app--window piece inv__guest" data-vignette>
-    <div class="inv__bar"><span class="inv__address" data-inv-address>about:blank</span></div>
+    <div class="inv__bar"><span class="inv__address" data-inv-address>{SERVER}.lumenworks.dev/pair</span></div>
 
-    <div class="inv__screen inv__screen--idle" data-inv-screen="idle">
-      <p>Make an invitation, and the page the person opens shows here.</p>
-    </div>
-
-    <div class="inv__screen" data-inv-screen="landing" hidden>
+    <!-- Until the invitation is made, the page it opens is a preview that follows the dialog. -->
+    <div class="inv__screen" data-inv-screen="landing" data-preview>
       <div class="inv__card">
         <div class="inv__brand"><span class="inv__mark"><svg viewBox="0 0 94 57" aria-hidden="true"><path d={J5_MARK}></path></svg>Code</span><span class="t-muted">{SERVER}</span></div>
         <p class="inv__h1">Join {SERVER}</p>
-        <p class="inv__body" data-inv-sentence></p>
+        <p class="inv__body" data-inv-sentence>You have been invited to <strong>invoice-app</strong> as a <span class="inv__tag">Collaborator</span>.</p>
         <p class="inv__body" data-inv-viewer-note hidden>You can read it and watch the agent work; you cannot send it anything.</p>
         <p class="inv__body">Sign in with your account at {CONNECT_HOST} to join.</p>
         <div class="inv__actions">
-          <button type="button" class="btn-a btn-a--primary btn-a--sm" data-inv-signin data-hot><Icon name="log-in" class="ico-35" />Sign in with {CONNECT_HOST}</button>
+          <button type="button" class="btn-a btn-a--primary btn-a--sm" disabled data-inv-signin><Icon name="log-in" class="ico-35" />Sign in with {CONNECT_HOST}</button>
         </div>
       </div>
+      <p class="inv__preview-note" data-inv-preview-note>This is the page your invitation opens. Make the invitation to try it.</p>
     </div>
 
     <div class="inv__screen" data-inv-screen="idp" hidden>
@@ -555,11 +553,18 @@ const LINK = `https://${SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`;
     display: none;
   }
 
-  .inv__screen--idle p {
-    max-width: 30ch;
-    font-size: 14px;
+  .inv__preview-note {
+    max-width: 36ch;
+    margin-top: 16px;
+    font-size: 13px;
     text-align: center;
     color: var(--a-muted-fg);
+  }
+
+  /* The preview's button is the app's, drawn as it will be once the invitation exists. */
+  .app .inv__card button:disabled {
+    opacity: 0.64;
+    cursor: default;
   }
 
   .inv__screen--app {
@@ -568,7 +573,7 @@ const LINK = `https://${SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`;
     padding: 0;
   }
 
-  .wn-motion .inv__screen:not([hidden], .inv__screen--idle) {
+  .wn-motion .inv__screen:not([hidden], [data-preview]) {
     animation: wn-fade-in 0.25s ease;
   }
 
@@ -617,9 +622,22 @@ const LINK = `https://${SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`;
     color: var(--a-muted-fg);
   }
 
+  /* A name such as invoice-app stays on one line. */
   .inv__body :global(strong) {
     font-weight: 600;
+    white-space: nowrap;
     color: var(--a-fg);
+  }
+
+  /* On a narrow card the long sign-in label wraps inside its button. */
+  .app .inv__actions .btn-a {
+    max-width: 100%;
+    height: auto;
+    min-height: 28px;
+    padding-block: 4px;
+    white-space: normal;
+    text-align: left;
+    line-height: 1.3;
   }
 
   .inv__body :global(.inv__tag) {
