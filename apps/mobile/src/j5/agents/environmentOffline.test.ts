@@ -18,7 +18,17 @@ describe("environmentOffline", () => {
     },
   );
 
+  it("keeps a host that has yet to approve this device online", () => {
+    expect(
+      environmentOffline({
+        connectionState: "reconnecting",
+        connectionError: "Approve this device on the host",
+        connectionAwaitingApproval: true,
+      }),
+    ).toBe(false);
+  });
+
   it("knows nothing about a missing environment", () => {
-    expect(environmentOffline(undefined)).toBe(false);
+    expect(environmentOffline(null)).toBe(false);
   });
 });

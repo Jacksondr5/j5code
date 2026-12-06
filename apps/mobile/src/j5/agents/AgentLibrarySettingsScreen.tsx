@@ -49,7 +49,10 @@ import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { cn } from "../../lib/cn";
 import { agentPersonaEnvironment } from "./agentPersonaAtoms";
 import { useEnvironmentQuery } from "../../state/query";
-import { useRemoteConnectionStatus } from "../../state/use-remote-environment-registry";
+import {
+  useRemoteConnectionStatus,
+  useRemoteEnvironmentRuntime,
+} from "../../state/use-remote-environment-registry";
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
 import { SettingsScreen } from "../../features/settings/components/SettingsScreen";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
@@ -96,11 +99,7 @@ function OwnerAgentLibrarySettingsScreen() {
     ? selectedEnvironmentId
     : (connectedEnvironments[0]?.environmentId ?? null);
   // Every read of a server that isn't connected fails with its raw id, so the page says it once.
-  const offline = environmentOffline(
-    connectedEnvironments.find(
-      (environment) => environment.environmentId === effectiveEnvironmentId,
-    ),
-  );
+  const offline = environmentOffline(useRemoteEnvironmentRuntime(effectiveEnvironmentId));
   const providers = useAtomValue(
     effectiveEnvironmentId === null
       ? noProvidersAtom
