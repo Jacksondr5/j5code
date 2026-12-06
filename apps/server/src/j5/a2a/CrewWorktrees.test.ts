@@ -176,7 +176,11 @@ const fixture = Effect.gen(function* () {
             pullRequestLookups.push(branch);
             return pullRequestFails
               ? Effect.die("the host is unreachable")
-              : Effect.succeed(pullRequest as never);
+              : Effect.succeed(
+                  (pullRequest instanceof Map
+                    ? (pullRequest.get(branch) ?? null)
+                    : pullRequest) as never,
+                );
           },
           invalidateStatus: (cwd) => Effect.sync(() => void invalidated.push(cwd)),
         }),
@@ -315,6 +319,7 @@ const fixture = Effect.gen(function* () {
         WHERE thread_id = ${threadId}
       `,
     setSession,
+    /** One answer for every branch, or a Map of what the host says for each branch. */
     setPullRequest: (next: unknown) => {
       pullRequest = next;
     },
@@ -498,6 +503,73 @@ it.effect(
         assert.isTrue(yield* f.fs.exists(beyond.worktree));
         assert.isTrue(yield* f.fs.exists(ours.worktree));
         assert.isTrue(yield* f.fs.exists(reverted.worktree));
+      }),
+    ),
+);
+
+it.effect(
+  "removes a reviewer's worktree on its own branch at a commit inside a squash-merged pull request",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const f = yield* fixture;
+        const builder = yield* f.seat("builder");
+        const reviewer = yield* f.seat("reviewer");
+        const tracking = yield* f.seat("tracking");
+        const pending = yield* f.seat("pending");
+        const openReviewer = yield* f.seat("open-reviewer");
+        yield* f.fs.writeFileString(f.path.join(builder.worktree, "tracked.txt"), "one\n");
+        yield* f.run(builder.worktree, ["commit", "-am", "first"]);
+        const reviewed = (yield* f.run(builder.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* f.fs.writeFileString(f.path.join(builder.worktree, "tracked.txt"), "two\n");
+        yield* f.run(builder.worktree, ["commit", "-am", "second"]);
+        const merged = (yield* f.run(builder.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* f.run(builder.worktree, ["push", "origin", builder.branch]);
+        // Reviewers made their branches at the commit they reviewed; one tracks the pull request's branch.
+        yield* f.run(reviewer.worktree, ["reset", "--hard", reviewed]);
+        yield* f.run(tracking.worktree, ["reset", "--hard", reviewed]);
+        yield* f.fs.writeFileString(f.path.join(pending.worktree, "other.txt"), "open\n");
+        yield* f.run(pending.worktree, ["add", "other.txt"]);
+        yield* f.run(pending.worktree, ["commit", "-m", "still open"]);
+        yield* f.run(pending.worktree, ["push", "origin", pending.branch]);
+        const open = (yield* f.run(pending.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* f.run(openReviewer.worktree, ["reset", "--hard", open]);
+        yield* f.run(f.repo, ["fetch", "origin"]);
+        yield* f.run(tracking.worktree, [
+          "branch",
+          "--set-upstream-to",
+          `origin/${builder.branch}`,
+        ]);
+        yield* f.run(f.repo, ["merge", "--squash", builder.branch]);
+        yield* f.run(f.repo, ["commit", "-m", "work (#1)"]);
+        yield* f.run(f.repo, ["push", "origin", "main"]);
+        const mergedPullRequest = {
+          state: "merged",
+          headRef: builder.branch,
+          baseRef: "main",
+          headSha: merged,
+        };
+        f.setPullRequest(
+          new Map([
+            [builder.branch, mergedPullRequest],
+            // The host finds the pull request through the branch the reviewer's branch tracks.
+            [tracking.branch, mergedPullRequest],
+            [
+              pending.branch,
+              { state: "open", headRef: pending.branch, baseRef: "main", headSha: open },
+            ],
+          ]),
+        );
+        const result = yield* cleanup(f, [reviewer, tracking, openReviewer]);
+        assert.deepStrictEqual(
+          result.map((entry) => [entry.branch, entry.outcome, entry.reason]),
+          [
+            [reviewer.branch, "removed", null],
+            [tracking.branch, "removed", null],
+            [openReviewer.branch, "kept", "unmerged_commits"],
+          ],
+        );
+        assert.isTrue(yield* f.fs.exists(openReviewer.worktree));
       }),
     ),
 );

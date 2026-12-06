@@ -36,7 +36,6 @@ import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
-import { storageCleanupPullRequestMerged } from "../../storageCleanup.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { withWorkspaceLease } from "../../workspace/workspaceLease.ts";
@@ -492,7 +491,7 @@ const makeLayer = (daemon: boolean) =>
 
       /**
        * Merged into the project's default branch as last fetched, by commit or, while a branch or
-       * tag holds the commit, by content, or named by a merged pull request as exactly this commit.
+       * tag holds the commit, by content, or held by the head of a pull request merged into it.
        */
       const mergeKeepReason = Effect.fnUntraced(function* (input: {
         readonly worktreePath: string;
@@ -571,18 +570,53 @@ const makeLayer = (daemon: boolean) =>
           if (holders.exitCode === 0 && holders.stdout.trim() !== "") return null;
         }
         if (input.branch === null) return "unmerged_commits" as const;
-        const pullRequest = yield* gitManager.branchPullRequest(
-          { cwd: input.worktreePath, branch: input.branch },
-          { refresh: input.refresh },
-        );
-        return storageCleanupPullRequestMerged(pullRequest, {
-          branch: input.branch,
-          defaultBranch,
-          headSha: head.commitSha,
-          integrated: false,
-        })
-          ? null
-          : ("unmerged_commits" as const);
+        const mergedPullRequestHoldsHead = Effect.fnUntraced(function* (branch: string) {
+          const pullRequest = yield* gitManager.branchPullRequest(
+            { cwd: input.worktreePath, branch },
+            { refresh: input.refresh },
+          );
+          if (
+            pullRequest?.state !== "merged" ||
+            pullRequest.baseRef !== defaultBranch ||
+            !pullRequest.headSha
+          )
+            return false;
+          const held = yield* git.execute({
+            operation: "CrewWorktrees.pullRequestHoldsHead",
+            cwd: input.worktreePath,
+            args: ["merge-base", "--is-ancestor", head.commitSha, pullRequest.headSha],
+            allowNonZeroExit: true,
+          });
+          return held.exitCode === 0;
+        });
+        if (yield* mergedPullRequestHoldsHead(input.branch)) return null;
+        // A reviewer's or tester's branch starts inside another pull request under its own name, so
+        // look up the pushed branches that hold HEAD. The oldest is most likely that pull request's.
+        const remotePrefix = `refs/remotes/${remote}/`;
+        const holders = yield* git.execute({
+          operation: "CrewWorktrees.remoteBranchesHoldingHead",
+          cwd: input.worktreePath,
+          args: [
+            "for-each-ref",
+            "--sort=committerdate",
+            "--format=%(refname)",
+            "--contains",
+            head.commitSha,
+            remotePrefix,
+          ],
+          allowNonZeroExit: true,
+        });
+        const candidates = holders.stdout
+          .split("\n")
+          .filter((ref) => ref.startsWith(remotePrefix))
+          .map((ref) => ref.slice(remotePrefix.length))
+          .filter((branch) => branch !== "HEAD" && branch !== input.branch)
+          // Each is a host lookup; a commit deep in shared history sits in many branches.
+          .slice(0, 3);
+        for (const candidate of candidates)
+          if (yield* mergedPullRequestHoldsHead(candidate).pipe(Effect.orElseSucceed(() => false)))
+            return null;
+        return "unmerged_commits" as const;
       });
 
       interface CheckContext {
