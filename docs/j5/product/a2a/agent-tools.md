@@ -81,7 +81,8 @@ Agents have two ways to get help: a helper that reports back to them (their prov
 **Description (contract):** "Use this when the user explicitly asks for a Peer Agent or a standalone
 agent they will talk to, or when an outside agent or a skill you are following names it. When nobody
 asked for one, it is not a way to get help with your own work: create a subagent (your native
-Subagent tool, or delegate_task) or put members on a Crew (j5_propose_crew). Spawn a Peer Agent: a
+Subagent tool if your session has one, or delegate_task) or put members on a Crew (j5_propose_crew).
+Spawn a Peer Agent: a
 full-citizen teammate with its own top-level thread, starting on your brief as its first turn. It
 joins your project unless you name another with project_id or set scratch for none, and records you
 as its immutable spawner; in your own project it is placed under you. It is addressable the moment
