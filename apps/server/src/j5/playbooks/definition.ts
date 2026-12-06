@@ -48,6 +48,8 @@ export const decodePlaybookDocument = Effect.fn("decodePlaybookDocument")(
     return { definition, document, text };
   },
   Effect.mapError((error) =>
-    isPlaybookError(error) ? error : playbookError("invalid_definition", String(error)),
+    isPlaybookError(error)
+      ? error
+      : playbookError("invalid_definition", error instanceof Error ? error.message : String(error)),
   ),
 );

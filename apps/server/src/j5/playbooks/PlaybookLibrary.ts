@@ -101,7 +101,7 @@ export const makePlaybookLibrary = Effect.gen(function* () {
         configured._tag === "Failure" && entry.source.kind === "environment"
           ? playbookError(
               "invalid_configuration",
-              `Fix ${path.join(stateDir!, "playbooks.json")}: ${String(configured.failure)}`,
+              `Fix ${path.join(stateDir!, "playbooks.json")}: ${configured.failure instanceof Error ? configured.failure.message : String(configured.failure)}`,
             )
           : files._tag === "Failure" &&
               !(entry.source.kind !== "folder" && files.failure.reason._tag === "NotFound")
