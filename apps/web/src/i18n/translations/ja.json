@@ -14043,7 +14043,7 @@
   "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "サインイン用アカウントを追加すると、他のデバイスでもリンクなしで {host} を使ってサインインできます。",
   "efdf85b067771d53": "サインイン",
-  "f1efa4e07dd4746e": "一人ひとりにリンクを送る代わりに、ユーザーがアカウントを使って {server} にサインインできるようにします。",
+  "9f94e838aeb91336": "Let people sign in to {server} with an account.",
   "7bfb644e305b7ade": "サインイン情報を読み込み中…",
   "ccae4c7d69b19148": "組織のポリシーで参加が許可されていないため、{server} は {host} から退出しました。",
   "02324b1f5dd84b26": "組織が J5 Connect 経由のサインインを無効にしました。ユーザーはリンクでアクセスします。",

@@ -14048,7 +14048,7 @@
   "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "로그인 계정을 추가하면 다른 기기에서도 링크 없이 {host}을(를) 통해 로그인할 수 있습니다.",
   "efdf85b067771d53": "로그인",
-  "f1efa4e07dd4746e": "사용자마다 링크를 보내는 대신 계정으로 {server}에 로그인할 수 있게 하세요.",
+  "9f94e838aeb91336": "Let people sign in to {server} with an account.",
   "7bfb644e305b7ade": "로그인 정보 읽는 중…",
   "ccae4c7d69b19148": "소속 조직의 정책에서 허용하지 않아 {server}이(가) {host}에서 나갔습니다.",
   "02324b1f5dd84b26": "소속 조직에서 J5 Connect를 통한 로그인을 껐습니다. 사용자는 링크로 입장합니다.",

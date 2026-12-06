@@ -819,10 +819,7 @@ export function SignInSection({
       title={gt("Sign-in", { $context: "section about signing in with J5 Connect" })}
       {...(identity.data !== null && connect === null && policy?.kind !== "disabled"
         ? {
-            description: gt(
-              "Let people sign in to {server} with an account, instead of sending each one a link.",
-              { server },
-            ),
+            description: gt("Let people sign in to {server} with an account.", { server }),
           }
         : {})}
     >

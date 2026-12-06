@@ -245,8 +245,8 @@ const chosenIcon = (stored: string | null) =>
 
 /**
  * Upstream's single-use pairing credential for a device joining, holding what the person's
- * highest level gives, recorded with the person it pairs: from a J5 link, or from a sign-in
- * through J5 Connect (`identity/Identity.ts`), which the device exchanges just as it would a link.
+ * highest level gives, recorded with the person it pairs: from a sign-in through J5 Connect
+ * (`identity/Identity.ts`), which the device exchanges just as it would a pairing link.
  */
 export const mintPairingCredential = Effect.fn("j5.sharing.links.mint")(function* (input: {
   readonly linkId: string | null;

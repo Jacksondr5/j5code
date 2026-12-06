@@ -169,7 +169,7 @@ it.layer(peopleLayer)("Links", (it) => {
       }),
   );
 
-  it.effect("answers every invitation that does not work alike, and revoking removes no one", () =>
+  it.effect("answers every invitation that does not work alike", () =>
     Effect.gen(function* () {
       const links = yield* Links;
       const sql = yield* SqlClient.SqlClient;

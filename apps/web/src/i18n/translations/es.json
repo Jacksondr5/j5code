@@ -14116,7 +14116,7 @@
   "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Añade un inicio de sesión y tus otros dispositivos podrán iniciar sesión con {host} sin necesidad de un enlace.",
   "efdf85b067771d53": "Inicio de sesión",
-  "f1efa4e07dd4746e": "Permite que la gente inicie sesión en {server} con una cuenta en vez de enviar un enlace a cada persona.",
+  "9f94e838aeb91336": "Let people sign in to {server} with an account.",
   "7bfb644e305b7ade": "Leyendo el inicio de sesión…",
   "ccae4c7d69b19148": "{server} salió de {host} porque la política de tu organización no permite esa conexión.",
   "02324b1f5dd84b26": "Tu organización desactivó el inicio de sesión a través de un J5 Connect. La gente entra con enlaces.",

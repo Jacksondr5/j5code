@@ -31,15 +31,19 @@ any level. You can give it a label to remind you who it's for. Only Owners see t
 **Anyone with the link** makes an invitation many people can use, as Viewers.
 
 An invitation lasts an hour, a day, seven days or thirty days. Copy it again, or revoke it, from
-the dialog or from People, until it expires or is used. Revoking it stops new people joining. It
-removes no one.
+the dialog or from People:
 
-Whoever opens an invitation signs in at the server's J5 Connect, and their name comes from their
+- an invitation for one person, until it expires or is used;
+- an invitation for many, until it expires or you revoke it.
+
+Revoking an invitation stops new people joining with it. It removes no one.
+
+Whoever opens an invitation signs in at the server's J5 Connect. Their name comes from their
 account. An invitation never changes the access of someone already on the server. Give them more
 from their row in **Settings → People**.
 
-To add your own phone or laptop, sign in on it, or open a pairing link from **Settings →
-Connections** on it.
+To add your own phone or laptop on a server joined to a J5 Connect, sign in on the new device. An
+Owner can also open a pairing link from **Settings → Connections** on it.
 
 ## Pairing a device from the terminal
 
@@ -71,8 +75,9 @@ owner. Whoever opens it uses the server as the first owner, so hand it to no one
 ## People
 
 **Settings → People** lists everyone on a server you own, with their levels and devices, and the
-invitations in force. Use the picker to choose among your servers. Revoke a device paired with the wrong
-link, then pair it again with the right one.
+invitations in force. Use the picker to choose among your servers. Revoke a device that is paired
+as the wrong person. The person signs in on it again. For an Owner's own device, a new pairing link
+works too.
 
 To give someone who reaches a thread or a project more of the server, open the **…** menu on their
 row and make them their highest level on another project or the whole server. What they held
@@ -103,6 +108,7 @@ a fork or a new project is offered only where the person may start one.
 
 When a person's level changes, each of their devices reconnects once with the new level, the
 mobile app and web or desktop where that server was added as another environment included. A device
-that was offline longer than its session lasts is paired again with a new link. Someone who has
+that was offline longer than its session lasts asks to be paired again. The person signs in on it
+again. An Owner can also pair their own device with a new link. Someone who has
 lost everything they were given sees "Nothing is shared with you" until an Owner shares something
 again.

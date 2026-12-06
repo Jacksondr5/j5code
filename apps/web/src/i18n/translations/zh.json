@@ -14148,7 +14148,7 @@
   "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "添加登录账户后，你的其他设备就能通过 {host} 登录，无需链接。",
   "efdf85b067771d53": "登录",
-  "f1efa4e07dd4746e": "让人员使用账户登录 {server}，无需逐一发送链接。",
+  "9f94e838aeb91336": "Let people sign in to {server} with an account.",
   "7bfb644e305b7ade": "正在读取登录信息…",
   "ccae4c7d69b19148": "由于你的组织政策不允许，{server} 已退出 {host}。",
   "02324b1f5dd84b26": "你的组织已关闭通过 J5 Connect 登录的功能。人员可通过链接进入。",

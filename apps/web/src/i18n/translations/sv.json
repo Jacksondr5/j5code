@@ -14132,7 +14132,7 @@
   "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Lägg till en inloggning så kan dina andra enheter logga in med {host} utan länk.",
   "efdf85b067771d53": "Inloggning",
-  "f1efa4e07dd4746e": "Låt personer logga in på {server} med ett konto i stället för att skicka en länk till var och en.",
+  "9f94e838aeb91336": "Let people sign in to {server} with an account.",
   "7bfb644e305b7ade": "Läser in inloggningen…",
   "ccae4c7d69b19148": "{server} lämnade {host} eftersom din organisations policy inte tillåter det.",
   "02324b1f5dd84b26": "Din organisation har stängt av inloggning via en J5 Connect. Personer kommer in med länkar.",

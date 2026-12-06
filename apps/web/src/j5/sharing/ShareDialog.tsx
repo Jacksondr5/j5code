@@ -94,6 +94,9 @@ export function ShareDialog({
   const identity = useEnvironmentQuery(canManage ? identityQuery(environmentId) : null);
   const connect = identity.data?.connect ?? null;
   const host = connect === null ? null : new URL(connect.issuer).host;
+  // Opened from People, a server joined to none says so before asking what to share.
+  const unjoinedFromPeople =
+    givenScope === null && canManage && identity.data !== null && host === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- people join and links are used without this client, so each opening reads again.
   useEffect(() => refreshSharing(environmentId), [environmentId]);
   const nowMs = minuteMs(useNowMinute());
@@ -149,7 +152,7 @@ export function ShareDialog({
         </DialogHeader>
         <DialogPanel>
           {givenScope === null ? (
-            canManage && identity.data !== null && host === null ? (
+            unjoinedFromPeople ? (
               <JoinConnectNotice environmentId={environmentId} onClose={onClose} />
             ) : (
               <WhatPicker
@@ -215,7 +218,9 @@ export function ShareDialog({
                   <p className="text-xs text-destructive">{identity.error}</p>
                 )
               ) : host === null ? (
-                <JoinConnectNotice environmentId={environmentId} onClose={onClose} />
+                unjoinedFromPeople ? null : (
+                  <JoinConnectNotice environmentId={environmentId} onClose={onClose} />
+                )
               ) : (
                 <AddForm
                   environmentId={environmentId}

@@ -1200,7 +1200,7 @@ describe("J5 Connect S26: an invitation used by an account that is waiting or wa
 
 describe("J5 Connect S33: a server joined to no J5 Connect lets no one new in", () => {
   it.effect(
-    "AC8, AC75, AC76; P&A AC34: no invitation, no more access, and people already here stay",
+    "AC8, AC76; P&A AC34: no invitation, no more access, and people already here stay",
     () =>
       Effect.gen(function* () {
         const server = yield* startServer;
@@ -1238,12 +1238,25 @@ describe("J5 Connect S33: a server joined to no J5 Connect lets no one new in", 
           yield* refusalOf(setLevel({ kind: "thread", threadId }, "viewer")),
           "SharingNeedsJ5ConnectError",
         );
-        // Lowering what they hold is not.
+        // The refusals leave their device in on its existing session.
+        assert.isTrue(yield* getsIn(laptop));
+        const leesLevels = owner
+          .call((rpc) => rpc[J5_PEOPLE_WS_METHODS.listPeople]({}))
+          .pipe(
+            Effect.map(
+              ({ people }) => people.find((entry) => entry.personId === lee.personId)?.levels,
+            ),
+          );
+        // Lowering what they hold, or removing it, is not refused.
         yield* setLevel({ kind: "server" }, "viewer");
-        const { people } = yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.listPeople]({}));
-        assert.deepStrictEqual(people.find((entry) => entry.personId === lee.personId)?.levels, [
-          { scope: { kind: "server" }, level: "viewer" },
-        ]);
+        assert.deepStrictEqual(yield* leesLevels, [{ scope: { kind: "server" }, level: "viewer" }]);
+        yield* owner.call((rpc) =>
+          rpc[J5_PEOPLE_WS_METHODS.removeLevel]({
+            personId: lee.personId,
+            scope: { kind: "server" },
+          }),
+        );
+        assert.deepStrictEqual(yield* leesLevels, []);
       }),
   );
 });
