@@ -877,9 +877,9 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         yield* forgetAccounts(keep);
         yield* sql`
-          INSERT INTO j5_identity_left (singleton, left_at)
-          SELECT 1, ${yield* nowIso} FROM j5_identity_connect WHERE true
-          ON CONFLICT (singleton) DO UPDATE SET left_at = excluded.left_at
+          INSERT INTO j5_identity_left (singleton)
+          SELECT 1 FROM j5_identity_connect WHERE true
+          ON CONFLICT (singleton) DO NOTHING
         `;
         yield* sql`DELETE FROM j5_identity_connect`;
         // A join still on its way back would otherwise join again after this leave.

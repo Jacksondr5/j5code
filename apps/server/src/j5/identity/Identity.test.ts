@@ -1433,6 +1433,12 @@ it.effect(
         // AC73: People still says nobody has a sign-in, as it would not had the server never joined.
         left: true,
       });
+      // Their own row says so too.
+      assert.deepStrictEqual(yield* identity.ownSignIn({ sessionId: asker, subject: "j5:link" }), {
+        connect: null,
+        account: null,
+        left: true,
+      });
       assert.strictEqual(yield* countSignIns, 0);
       assert.isNull((yield* identity.describe).signIn);
       // The person stays, with what they reach; only sign-in is gone.

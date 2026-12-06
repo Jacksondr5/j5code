@@ -8,8 +8,7 @@ export default Effect.gen(function* () {
 
   yield* sql`
     CREATE TABLE j5_identity_left (
-      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
-      left_at TEXT NOT NULL
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1)
     )
   `;
 });
