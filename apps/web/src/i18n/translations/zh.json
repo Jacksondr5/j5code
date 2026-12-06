@@ -851,6 +851,8 @@
   "72a8ea5d1c9cd96a": "所有者",
   "f14d9ae83ab88517": "移除此人员？此人员的全部访问权限都会被收回，以其身份配对的所有设备会立即退出登录，其未使用的链接也会失效。其消息仍保留在原名称下。",
   "45f0f7bae3d5081e": "移除 {name}？此人员的全部访问权限都会被收回，以其身份配对的所有设备会立即退出登录，其未使用的链接也会失效。其消息仍保留在原名称下。",
+  "ad67c2b922d8e815": "You are giving them the ability to talk to and control an AI agent on your device.",
+  "08cef7a344816a04": "You are giving {who} the ability to talk to and control an AI agent on your device.",
   "b7e81194919132f0": "你正在邀请对方与设备上的 AI 智能体对话并控制它。",
   "7304bc75cfc98ac1": "你正在邀请 {who} 与你设备上的 AI 智能体对话并控制它。",
   "a392b0f99de4903c": "请确保你信任对方。对方可以要求智能体执行它能做的任何操作。",

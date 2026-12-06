@@ -321,7 +321,7 @@ function RequestDecision({
       {/* The writing warning comes under the controls, before the button that lets them in. */}
       {warns ? (
         <>
-          <WritingWarning name={name === "" ? null : name} />
+          <WritingWarning name={name === "" ? null : name} change="invite" />
           <div className="flex justify-end">{buttons}</div>
         </>
       ) : null}
