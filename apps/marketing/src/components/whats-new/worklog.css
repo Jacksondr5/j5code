@@ -142,6 +142,12 @@
   opacity: 1;
 }
 
+/* The page's ring on a row to try sits inside it, so rows that touch keep a ring each. */
+.wn[data-live] .piece .wl-row[data-hot] {
+  box-shadow: inset 0 0 0 2px var(--hot);
+  animation: none;
+}
+
 /* A work group's rows sit tighter than a lone row. */
 .app .wl-group {
   display: flex;
