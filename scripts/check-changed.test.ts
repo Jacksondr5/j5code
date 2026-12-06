@@ -21,6 +21,7 @@ import {
   docReaderTests,
   gitLines,
   ignoredCheckInputs,
+  j5GuestReadTests,
   runSteps,
   splitTests,
   type Step,
@@ -47,6 +48,20 @@ describe("check:changed", () => {
       "apps/server/src/cloud/ConnectReachability.test.ts",
     ]);
     assert.deepStrictEqual(decide(["docs/user/install.md"], packages, false).affected, []);
+  });
+
+  // J5: GuestArtifacts.test.ts checks every J5 client read against a project guest.
+  it("runs the guest read test when a J5 client read surface changes", () => {
+    for (const file of [
+      "packages/contracts/src/j5.ts",
+      "apps/server/src/j5/a2a/clientReadRpc.ts",
+      "apps/server/src/j5/sharing/AccessGate.ts",
+    ]) {
+      assert.deepStrictEqual(j5GuestReadTests([file]), [
+        "apps/server/src/j5/sharing/GuestArtifacts.test.ts",
+      ]);
+    }
+    assert.deepStrictEqual(j5GuestReadTests(["packages/contracts/src/orchestration.ts"]), []);
   });
 
   it.effect(
