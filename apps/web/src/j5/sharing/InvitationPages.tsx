@@ -207,8 +207,19 @@ export function InvitationResult() {
   return <SignInDidNotFinish server={description.serverLabel} host={description.host} />;
 }
 
-/** Credentials already sent: each can be exchanged once, and a remount must not send it again. */
-const exchanged = new Set<string>();
+/** Exchanges already started: each credential is exchanged once, and a remount waits on it. */
+const exchanges = new Map<string, Promise<void>>();
+
+const exchangeOnce = (credential: string) => {
+  const started = exchanges.get(credential);
+  if (started !== undefined) return started;
+  const exchange = submitServerAuthCredential(credential).then(() => {
+    // Paired: a reload opens the server rather than this sign-in's result again.
+    window.history.replaceState(null, "", "/");
+  });
+  exchanges.set(credential, exchange);
+  return exchange;
+};
 
 /**
  * Someone already on the server signed in with an invitation: the device pairs as them, then
@@ -221,18 +232,18 @@ function PairedAsThemselves({
   readonly credential: string;
   readonly name: string | null;
 }) {
-  const [state, setState] = useState<"pairing" | "paired" | "failed">(() =>
-    exchanged.has(credential) ? "paired" : "pairing",
-  );
+  const [state, setState] = useState<"pairing" | "paired" | "failed">("pairing");
   const description = useDescription();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exchanges the sign-in's credential with the server once, then shows who this device is.
   useEffect(() => {
-    if (exchanged.has(credential)) return;
-    exchanged.add(credential);
-    void submitServerAuthCredential(credential).then(
-      () => setState("paired"),
-      () => setState("failed"),
+    let current = true;
+    void exchangeOnce(credential).then(
+      () => current && setState("paired"),
+      () => current && setState("failed"),
     );
+    return () => {
+      current = false;
+    };
   }, [credential]);
   if (state === "pairing" || description === undefined) return <PairingPendingSurface />;
   if (state === "paired") return <AlreadyOnServer name={name} server={null} />;

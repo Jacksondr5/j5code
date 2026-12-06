@@ -863,9 +863,10 @@ function MadeLink({
       ? link.use === "many"
         ? {
             title: gt("Invitation for anyone"),
-            description: gt("Anyone who opens it can sign in with {host} and join as a Viewer.", {
-              host,
-            }),
+            description: gt(
+              "Anyone new who opens it can sign in with {host} and join as a Viewer. People already here keep the access they have.",
+              { host },
+            ),
           }
         : {
             // The label is the Owner's own words, never a name (People and access AC53).

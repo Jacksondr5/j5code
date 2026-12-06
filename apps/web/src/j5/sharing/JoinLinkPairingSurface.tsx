@@ -30,7 +30,6 @@ import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { SignInPairing } from "./SignInPairing";
 import {
   ALREADY_YOURS,
-  asYourselfWords,
   joinPageState,
   joinRefusal,
   joinView,
@@ -349,13 +348,7 @@ function JoinSurface({
     <StandalonePage>
       <StandalonePageHeader
         title={title}
-        description={
-          view.kind === "as-yourself" ? (
-            asYourselfWords(description, view.name, messages)
-          ) : (
-            <InvitationLine description={description} />
-          )
-        }
+        description={<InvitationLine description={description} />}
       />
       <form
         className="mt-6 space-y-4"
@@ -397,9 +390,7 @@ function JoinSurface({
         >
           {busy
             ? gt("Joining…")
-            : view.kind === "as-yourself"
-              ? gt("Continue")
-              : gt("Join", { $context: "verb, button that joins the server with this link" })}
+            : gt("Join", { $context: "verb, button that joins the server with this link" })}
           {busy ? null : <ArrowRightIcon className="size-3.5" />}
         </Button>
       </form>

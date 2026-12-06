@@ -2,13 +2,7 @@ import type { LinkDescription } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  asYourselfWords,
-  joinPageState,
-  joinRefusal,
-  joinView,
-  refusalWords,
-} from "./joinPage.logic";
+import { joinPageState, joinRefusal, joinView, refusalWords } from "./joinPage.logic";
 
 const link = (overrides: Partial<LinkDescription>): LinkDescription => ({
   serverName: "openclaw",
@@ -40,19 +34,6 @@ describe("what the join page asks", () => {
       prefill: "",
       placeholder: "What should people and agents on openclaw call you?",
     });
-  });
-
-  it("lets a browser already on the server join a link for many as itself", () => {
-    const description = link({
-      use: "many",
-      personName: null,
-      level: "viewer",
-      device: { state: "paired", name: "Priya K.", samePerson: false },
-    });
-    expect(joinView(description)).toEqual({ kind: "as-yourself", name: "Priya K." });
-    expect(asYourselfWords(description, "Priya K.")).toBe(
-      "You are already on openclaw as Priya K. This link adds Replay fixture: proposed_plan as a Viewer.",
-    );
   });
 
   it("refuses a link for one person on a device that is someone else's", () => {
@@ -100,6 +81,8 @@ describe("what the pairing page does with a link", () => {
     // For one person and for many alike, named by the description.
     expect(state(link({ signIn, device: paired }))).toEqual(here);
     expect(state(link({ signIn, use: "many", device: paired }))).toEqual(here);
+    // A link for many from before J5 Connect adds nothing for someone already here (AC33).
+    expect(state(link({ use: "many", device: paired }))).toEqual(here);
     // Used or ended, told with who this browser is; the page reads the server's name itself.
     expect(state({ error: "invitation_used", paired: { name: "Priya K." } }, 410)).toEqual({
       ...here,

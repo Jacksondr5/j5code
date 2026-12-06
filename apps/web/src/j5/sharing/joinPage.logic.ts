@@ -2,7 +2,6 @@ import {
   INVITATION_ENDED_REFUSAL,
   INVITATION_USED_REFUSAL,
   type LinkDescription,
-  type LinkOpens,
 } from "@t3tools/contracts/j5";
 import { msg } from "gt-react";
 
@@ -44,9 +43,10 @@ export function joinPageState(input: {
 }): JoinPageState {
   if (!input.marked) return { kind: "upstream" };
   if (input.status === 200 && isDescription(input.body)) {
-    const { device, signIn } = input.body;
-    // An invitation never changes the access of someone already here, so it starts no sign-in.
-    if (signIn !== null && device.state === "paired") {
+    const { device, signIn, use } = input.body;
+    // An invitation, or a link for many, never changes the access of someone already here, so
+    // nothing starts (People and access AC33).
+    if (device.state === "paired" && (signIn !== null || use === "many")) {
       return { kind: "already-here", name: device.name, server: input.body.serverName };
     }
     return { kind: "described", description: input.body };
@@ -87,13 +87,12 @@ export function invitationRefusal(
 
 /**
  * What the page asks of the person, from what the browser already is on the server (design §4):
- * a name to give, prefilled for a link that names someone; nothing for a browser already on the
- * server joining a link for many (AC33); or a refusal that leaves the link usable (AC32, AC43).
+ * a name to give, prefilled for a link that names someone; or a refusal that leaves the link
+ * usable (AC32, AC43). A browser already here opening one for many is `joinPageState`'s.
  */
 export type JoinView =
   | { readonly kind: "name"; readonly prefill: string; readonly placeholder: string | null }
   | { readonly kind: "confirm" }
-  | { readonly kind: "as-yourself"; readonly name: string | null }
   | { readonly kind: "someone-elses"; readonly name: string | null }
   | { readonly kind: "already-yours" };
 
@@ -103,9 +102,6 @@ export function joinView(description: LinkDescription, resolve: MessageResolver 
     return device.samePerson
       ? { kind: "already-yours" }
       : { kind: "someone-elses", name: description.personName };
-  }
-  if (description.use === "many" && device.state === "paired") {
-    return { kind: "as-yourself", name: device.name };
   }
   // A device link pairs a further device of someone already on the server, under their name.
   if (description.kind === "device") return { kind: "confirm" };
@@ -198,71 +194,6 @@ export const someoneElsesWords = (name: string | null, resolve: MessageResolver 
         msg("This link is for someone new, and this device is already someone's. Send it to them."),
       )
     : resolve(msg("This link is for {name}. Send it to them.", { name }));
-
-const opensWords = (opens: LinkOpens) => ({
-  title:
-    opens.kind === "server"
-      ? null
-      : opens.kind === "project"
-        ? opens.projectTitle
-        : opens.threadTitle,
-});
-
-/** "This link adds <thread> as a Viewer." for a browser already on the server (AC33). */
-export function asYourselfWords(
-  description: LinkDescription,
-  name: string | null,
-  resolve: MessageResolver = m,
-): string {
-  const { title } = opensWords(description.opens);
-  const server = description.serverName;
-  // Each level is its own sentence, so a language can make the level's words agree.
-  const level = description.level ?? "viewer";
-  if (name === null) {
-    return title === null
-      ? resolve(
-          msg(
-            "{level, select, viewer {You are already on {server}. This link adds the whole server as a Viewer.} collaborator {You are already on {server}. This link adds the whole server as a Collaborator.} other {You are already on {server}. This link adds the whole server as an Owner.}}",
-            { server, level },
-          ),
-        )
-      : resolve(
-          msg(
-            "{level, select, viewer {You are already on {server}. This link adds {title} as a Viewer.} collaborator {You are already on {server}. This link adds {title} as a Collaborator.} other {You are already on {server}. This link adds {title} as an Owner.}}",
-            { server, title, level },
-          ),
-        );
-  }
-  // A name that ends in a full stop, "Priya K.", ends the sentence itself.
-  if (name.endsWith(".")) {
-    return title === null
-      ? resolve(
-          msg(
-            "{level, select, viewer {You are already on {server} as {name} This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name} This link adds the whole server as a Collaborator.} other {You are already on {server} as {name} This link adds the whole server as an Owner.}}",
-            { server, name, level },
-          ),
-        )
-      : resolve(
-          msg(
-            "{level, select, viewer {You are already on {server} as {name} This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name} This link adds {title} as a Collaborator.} other {You are already on {server} as {name} This link adds {title} as an Owner.}}",
-            { server, name, title, level },
-          ),
-        );
-  }
-  return title === null
-    ? resolve(
-        msg(
-          "{level, select, viewer {You are already on {server} as {name}. This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name}. This link adds the whole server as a Collaborator.} other {You are already on {server} as {name}. This link adds the whole server as an Owner.}}",
-          { server, name, level },
-        ),
-      )
-    : resolve(
-        msg(
-          "{level, select, viewer {You are already on {server} as {name}. This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name}. This link adds {title} as a Collaborator.} other {You are already on {server} as {name}. This link adds {title} as an Owner.}}",
-          { server, name, title, level },
-        ),
-      );
-}
 
 function isDescription(body: unknown): body is LinkDescription {
   if (typeof body !== "object" || body === null) return false;
