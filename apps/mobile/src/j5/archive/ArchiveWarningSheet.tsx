@@ -2,11 +2,13 @@ import {
   ARCHIVE_WARNING_WORKSPACE_NOTE,
   archiveWarningAskHeader,
   archiveWarningSeatConsequences,
+  archiveWorktreeNotes,
   groupWorktreeEstimates,
   sentenceEnd,
   worktreeReasonLabel,
   worktreeShortPath,
   type ArchiveWarning,
+  type ArchiveWarningCrew,
   type ArchiveWarningPayload,
   type ArchiveWarningRow,
   type ArchiveWarningWorktrees,
@@ -167,8 +169,15 @@ function WorktreeList({
 }
 
 /** Which worktrees J5 made for the Crews' seats archiving would remove, and which stay. */
-function WorktreeSection({ worktrees }: { readonly worktrees: ArchiveWarningWorktrees }) {
+function WorktreeSection({
+  worktrees,
+  crews,
+}: {
+  readonly worktrees: ArchiveWarningWorktrees;
+  readonly crews: ReadonlyArray<ArchiveWarningCrew>;
+}) {
   const gt = useGT();
+  const m = useMessages();
   if (worktrees === null)
     return (
       <AppText textRole="footnote" className="text-foreground-muted">
@@ -183,16 +192,14 @@ function WorktreeSection({ worktrees }: { readonly worktrees: ArchiveWarningWork
         worktrees={removed}
       />
       <WorktreeList heading={gt("Worktrees kept:")} worktrees={kept} />
-      <AppText textRole="footnote" className="text-foreground-muted">
-        {worktrees.length === 0 ? (
-          <T>No worktrees were created for these seats. Branches and pull requests remain.</T>
-        ) : (
-          <T>
-            This is an estimate; each is checked again when you archive. Branches and pull requests
-            remain.
-          </T>
-        )}
-      </AppText>
+      {archiveWorktreeNotes(
+        worktrees.length,
+        crews.flatMap((crew) => crew.seats),
+      ).map((note) => (
+        <AppText key={note} textRole="footnote" className="text-foreground-muted">
+          {m(note)}
+        </AppText>
+      ))}
     </View>
   );
 }
@@ -282,7 +289,7 @@ function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayl
           {m(ARCHIVE_WARNING_WORKSPACE_NOTE)}
         </AppText>
       ) : (
-        <WorktreeSection worktrees={payload.worktrees} />
+        <WorktreeSection worktrees={payload.worktrees} crews={crews} />
       )}
     </View>
   );

@@ -516,9 +516,10 @@ describe("Fleet measured section states", () => {
       environmentId,
       agents: [agent("parent"), agent("child", { placementParentId: "parent" })],
     };
-    const section = (child: "settled" | "running" | "unknown") =>
+    const section = (child: "settled" | "archived" | "running" | "unknown") =>
       partitionFleet([project], (_, row) => (row.participantId === "parent" ? "settled" : child));
     expect(section("settled").settledAgentCount).toBe(2);
+    expect(section("archived").settledAgentCount).toBe(2);
     for (const child of ["running", "unknown"] as const) {
       expect(section(child).settledAgentCount).toBe(0);
       expect(section(child).active.map((entry) => entry.node.row.agent.participantId)).toEqual([

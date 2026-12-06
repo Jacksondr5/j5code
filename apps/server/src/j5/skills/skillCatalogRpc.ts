@@ -19,6 +19,7 @@ import { deriveProviderInstanceConfigMap } from "../../provider/ProviderInstance
 import { affectedSkillProviderIds, resolveSkillRoot } from "./skillRoots.ts";
 import { canonicalSkillRoot } from "./skillFileSystem.ts";
 import { refreshSkillProviders } from "./skillProviderRefresh.ts";
+import { errorText } from "../rpcActionError.ts";
 
 const METHODS = J5_SKILL_CATALOG_WS_METHODS;
 
@@ -49,7 +50,7 @@ export const makeSkillCatalogRpcHandlers = Effect.fn("j5.makeSkillCatalogRpcHand
     );
     const catalogContext = Effect.fn("j5.skills.catalogContext")(function* () {
       const settings = yield* serverSettings.getSettings.pipe(
-        Effect.mapError((cause) => new SkillCatalogError({ message: String(cause) })),
+        Effect.mapError((cause) => new SkillCatalogError({ message: errorText(cause) })),
       );
       const configurations = deriveProviderInstanceConfigMap(settings);
       const instances = Object.entries(configurations).filter(
@@ -65,7 +66,7 @@ export const makeSkillCatalogRpcHandlers = Effect.fn("j5.makeSkillCatalogRpcHand
             Effect.flatMap((root) =>
               Effect.tryPromise({
                 try: () => canonicalSkillRoot(root),
-                catch: (cause) => new SkillCatalogError({ message: String(cause) }),
+                catch: (cause) => new SkillCatalogError({ message: errorText(cause) }),
               }),
             ),
           ),
@@ -98,7 +99,9 @@ export const makeSkillCatalogRpcHandlers = Effect.fn("j5.makeSkillCatalogRpcHand
       const configured = yield* serverSettings.getSettings.pipe(
         Effect.mapError(
           (cause) =>
-            new SkillCatalogError({ message: `Could not read server settings: ${String(cause)}` }),
+            new SkillCatalogError({
+              message: `Could not read server settings: ${errorText(cause)}`,
+            }),
         ),
       );
       if (expectedSource !== configured.skillCatalogSource) {

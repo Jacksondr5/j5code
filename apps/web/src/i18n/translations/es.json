@@ -605,6 +605,10 @@
   "49957aa6107a9aab": "hay una sesión o terminal abierta en él",
   "e2df0180d686562e": "no se pudo comprobar",
   "7ab45dd708821316": "no se pudo eliminar",
+  "48f78da4f65990dd": "Aquí no se muestran los worktrees de otras máquinas. Al archivar, cada máquina vinculada elimina sus propios worktrees limpios y fusionados que no se usan para nada más y conserva el resto. Puede preguntar en su Bandeja de entrada si debe eliminar los que tienen trabajo sin terminar.",
+  "5b82e85895bf4093": "Es una estimación. Cada uno se vuelve a comprobar al archivar. Se conservan las ramas y las pull requests.",
+  "947bea7f77f69c13": "Se conservan las ramas y las pull requests.",
+  "c8833f5c7df518b9": "No se crearon worktrees para estos puestos. Se conservan las ramas y las pull requests.",
   "f19dd4d766f72856": "¿Archivar {threadTitle}?",
   "baa764fa108503cd": "Archivar",
   "2ad3677253c45a4a": "Archivar de todos modos",
@@ -754,6 +758,11 @@
   "8c01fbf1f10eab54": "Ya no está abierta",
   "96767f528ae6f7c6": "No se pudo entregar la respuesta.",
   "c098445f24f1bb67": "Se entregó la respuesta, pero no se pudo actualizar la Bandeja de entrada. La lista puede estar desactualizada.",
+  "c61c63c3eed5200c": "Consultando por qué {machine} lo bloqueó…",
+  "adb28f148947b254": "{machine} lo bloqueó. Conéctate a {machine} para ver por qué.",
+  "60417757234ee4ec": "{machine} lo bloqueó. Tu acceso en {machine} no te permite ver por qué.",
+  "4ca552e99bfee661": "Conéctate a {machine} para permitirlo.",
+  "3e1c82026fd39262": "Tu acceso en {machine} no te permite permitirlo.",
   "5571572457a5a41d": "Permitir esta vez",
   "5a52bdeaa02b47a0": "Permitiendo…",
   "277a043d7cae8642": "No se pudo permitir esta vez.",
@@ -12528,8 +12537,6 @@
   "184977127c9830e6": "Sin urgencia",
   "c37aa4af35c2f66d": "Worktrees eliminados si siguen limpios y fusionados al archivar:",
   "5f895ed5d4436d3e": "Worktrees conservados:",
-  "c8833f5c7df518b9": "No se crearon worktrees para estos puestos. Se conservan las ramas y las pull requests.",
-  "5b82e85895bf4093": "Es una estimación. Cada uno se vuelve a comprobar al archivar. Se conservan las ramas y las pull requests.",
   "16b718f87d07fbf6": "De",
   "273606502b80df6c": "A",
   "9614559c8982736e": "no se pudo comprobar la antigüedad",
@@ -13266,6 +13273,39 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "En otra máquina · ya sin seguimiento",
+  "0a6be20db055e319": [
+    "En ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · ya sin seguimiento"
+  ],
+  "0b7d62ad9f8c0c30": [
+    "En ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · aún sin leer"
+  ],
+  "a2e477686c865adb": [
+    "En ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · estado de ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "8c1984e3c03238ff": [
     "Iniciado por",
     " ",
@@ -13294,6 +13334,20 @@
     },
     " del Equipo",
     " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    "Puesto de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Capitán en ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14059,6 +14113,7 @@
   "3e84541e68c537ef": "No se pudo empezar a añadir un inicio de sesión",
   "6df23d0789715b58": "No se pudo abrir el navegador para iniciar sesión",
   "f4206bb60c5acc2e": "Para añadir un inicio de sesión, abre {server} en su propia dirección, sin usar SSH ni un relay.",
+  "c44a76d88ec909b2": "To add a sign-in, open {server} at its own address.",
   "a4021fe011a05971": "Añade un inicio de sesión y tus otros dispositivos podrán iniciar sesión con {host} sin necesidad de un enlace.",
   "efdf85b067771d53": "Inicio de sesión",
   "f1efa4e07dd4746e": "Permite que la gente inicie sesión en {server} con una cuenta en vez de enviar un enlace a cada persona.",
@@ -14474,7 +14529,11 @@
   "f0d46aa70d944ccf": "Algo salió mal entre {server} y {host}. Inténtalo de nuevo.",
   "54789628a737f557": "Iniciar sesión en {server}",
   "37cd902a5beeaf6f": "Inicia sesión con tu cuenta de {host}. Si esa cuenta es nueva aquí, se pide a los Propietarios que te den acceso.",
+  "377617d4b20c58b5": "Sign-in isn't available at this address",
+  "6019368a546695c2": "To sign in, open {server} at its own address.",
+  "582ef13689b9a946": "To sign in, open {server} at its own address. A pairing token still works here.",
   "d831a1aaef2b941e": "Iniciar sesión con {host} en su lugar",
+  "22128841bd3fd877": "Back",
   "1a57dee3ff436389": "Inicio de sesión añadido",
   "66b916c1b6d8139f": "Esa cuenta ya se usa como inicio de sesión de otra persona",
   "ffba354dd336ebcc": "Esa cuenta ya se usa como inicio de sesión de {name}",
@@ -14489,6 +14548,7 @@
   "6098aecd398fa6ec": "En su lugar, pide un enlace de emparejamiento a un Propietario.",
   "54ba8c87cc339103": "No se pudo acceder a {host}. Comprueba la dirección y vuelve a intentarlo.",
   "559590db9c112c33": "{host} no se ha unido a un J5 Connect. Añádelo con un código de emparejamiento en su lugar.",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "3fb0017a17c733dd": "Iniciar sesión en su lugar",
   "ea35265f1cc6429e": "Si el servidor se ha unido a un J5 Connect, puedes iniciar sesión desde tu navegador en su lugar.",
   "d66a0701b1c0cce5": "No se puede acceder a {server} o solo sus Propietarios pueden quitar personas.",
@@ -14924,6 +14984,14 @@
   "982e1319cdef4c1d": "Inactivo",
   "c8a7d2583c67412e": "Detener",
   "a4f1a0b1e44be56c": "Desconocido",
+  "504bc0b26332cb4e": [
+    "estado de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "051e731d95e5f0b7": "su servidor es anterior a las comprobaciones de base de datos de {product}. Actualízalo primero en {from}",
   "d90467c828049acb": "{version} es anterior a las comprobaciones de base de datos de {product}. Espera una versión más reciente de {to}",
   "18b00768a8779935": "Esta app no puede cambiar de canal: su servidor es anterior a las comprobaciones de base de datos de {product}. Actualízalo primero en {from}.",

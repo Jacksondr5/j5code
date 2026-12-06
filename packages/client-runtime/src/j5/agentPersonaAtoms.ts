@@ -26,26 +26,31 @@ export function createAgentPersonaEnvironmentAtoms<R, E>(
     tag: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaLibrarySources,
     staleTimeMs: 0,
   });
-  return {
-    catalog: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:j5-agent-personas:catalog",
-      tag: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog,
-      // Pickers all over the chat view mount this. Personas are the server's (People and access
-      // AC23), so once the connection is known to reach less than the server it is not sent.
-      execute: Effect.fn("j5.agentPersonas.catalog")(function* (
-        input: EnvironmentRpcInput<typeof J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog>,
-      ) {
-        if (yield* connectionIsKnownNarrow) {
-          const supervisor = yield* EnvironmentSupervisor;
-          return yield* new EnvironmentRpcUnavailableError({
-            environmentId: supervisor.target.environmentId,
-            ...translatableMessage(msg("Personas are not shared with you on this server.")),
-          });
-        }
-        return yield* request(J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog, input);
-      }),
-      staleTimeMs: 0,
+  const catalog = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:j5-agent-personas:catalog",
+    tag: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog,
+    // Pickers all over the chat view mount this. Personas are the server's (People and access
+    // AC23), so once the connection is known to reach less than the server it is not sent.
+    execute: Effect.fn("j5.agentPersonas.catalog")(function* (
+      input: EnvironmentRpcInput<typeof J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog>,
+    ) {
+      if (yield* connectionIsKnownNarrow) {
+        const supervisor = yield* EnvironmentSupervisor;
+        return yield* new EnvironmentRpcUnavailableError({
+          environmentId: supervisor.target.environmentId,
+          ...translatableMessage(msg("Personas are not shared with you on this server.")),
+        });
+      }
+      return yield* request(J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog, input);
     }),
+    staleTimeMs: 0,
+  });
+  return {
+    catalog,
+    /** Its own mount, so opening Agent Setup reads again under the pickers' reader. */
+    catalogForAgentSetup: (target: Parameters<typeof catalog>[0]) => catalog(target, "agent-setup"),
+    /** Its own mount, so opening the folder page reads again under Agent Setup's reader. */
+    catalogForFolderPage: (target: Parameters<typeof catalog>[0]) => catalog(target, "folder-page"),
     importAgentPersonas: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:j5-agent-personas:import",
       tag: J5_AGENT_PERSONA_WS_METHODS.importAgentPersonas,

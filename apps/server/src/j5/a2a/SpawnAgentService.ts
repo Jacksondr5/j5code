@@ -1,5 +1,9 @@
 import * as SpawnCompositionService from "./SpawnCompositionService.ts";
-import { AgentPersonaEscalations } from "../agents/agentPersonaEscalation.ts";
+import {
+  AgentPersonaEscalations,
+  allowOnceTooOldThere,
+  newEscalationId,
+} from "../agents/agentPersonaEscalation.ts";
 import * as AgentCrewInstanceService from "./AgentCrewInstanceService.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
@@ -209,6 +213,8 @@ const prepareSpawnPersona = Effect.fn("j5.a2a.mcp.prepareSpawnPersona")(function
     readonly projectId: ProjectId;
     readonly reviewAuthors: ReviewAuthorsRequest;
     readonly escalateFor: string | undefined;
+    readonly elsewhereEscalationId: string | undefined;
+    readonly ceiling: RuntimeMode | undefined;
     /** The definition a linked server sent from its library. */
     readonly definition?: AgentPersonaDefinition | undefined;
     /** The spawner is on a linked server, so a block is lifted here, not there. */
@@ -243,7 +249,9 @@ const prepareSpawnPersona = Effect.fn("j5.a2a.mcp.prepareSpawnPersona")(function
         code: error.code,
         state,
         nextCommand: blockedElsewhere
-          ? personaBlockedThereNextStep
+          ? error.escalationId === undefined
+            ? personaBlockedThereNextStep
+            : "Or run the work on your own machine."
           : error.constraint !== null && "approvedLevel" in pick.caller
             ? "Or retry with a persona within that level, or sign in again and have the person approve a higher one."
             : `Or choose another persona from j5_list_personas that fits the work, or ask the person to pick this one themselves with @persona:${input.persona}.`,
@@ -425,11 +433,6 @@ const spawnOnPeer = Effect.fn("j5.a2a.spawnOnPeer")(function* (
         : "An outside agent starts agents on this machine only: another machine would have no agent to name as the spawner, and no way to reach you with a reply.",
       "Retry j5_spawn_agent without environment_id.",
     );
-  if (input.allow_once !== undefined)
-    return yield* stateError(
-      "Allow this once lifts a block on this machine only; a persona blocked on another machine is unblocked there.",
-      "Retry without allow_once, or run the persona here without environment_id.",
-    );
   if (input.attachments !== undefined)
     return yield* stateError(
       "Attachments are uploads waiting on this machine, so they can't go with an agent started on another one.",
@@ -492,6 +495,9 @@ const spawnOnPeer = Effect.fn("j5.a2a.spawnOnPeer")(function* (
         : `"${label}" runs an older J5 that can't start a Peer Agent with a persona from another machine.`,
       "Update J5 there, or start the agent on your own machine without environment_id. If it was just updated, try again once the two machines have reconnected.",
     );
+  if (input.allow_once !== undefined && there.personaAllowOnce !== true)
+    return yield* stateError(allowOnceTooOldThere(label), "Retry without allow_once.");
+  const escalationId = there.personaAllowOnce === true ? newEscalationId() : undefined;
   // The persona goes from this library; one it lacks or has turned off is refused here.
   const definition =
     input.persona === undefined
@@ -562,6 +568,7 @@ const spawnOnPeer = Effect.fn("j5.a2a.spawnOnPeer")(function* (
         },
         author_models: authors.models,
         authors_partly_unknown: authors.partlyUnknown,
+        ...(escalationId === undefined ? {} : { escalation_id: escalationId }),
       } satisfies J5LinkedSpawnFacts,
     },
     // A persona never runs there above the link or the thread it is asked from, a person's pick
@@ -574,6 +581,27 @@ const spawnOnPeer = Effect.fn("j5.a2a.spawnOnPeer")(function* (
     success: J5SpawnAgentResult,
   });
   const unanswered = yield* Effect.serviceOption(UnreachableCalls);
+  const escalations = yield* AgentPersonaEscalations;
+  const toldHere = (error: OrchestratorMcpFailure) => {
+    // J5's own refusals there aren't upstream failure codes, so they arrive as their JSON text.
+    const refused =
+      error.code === "orchestration_error" ? decodeRemoteJ5Failure(error.message) : Option.none();
+    return new J5PeerToolError(
+      Option.isSome(refused)
+        ? {
+            code: refused.value.code,
+            // A retry key that machine names is its own derived one, which this caller can't pass.
+            message: `On "${label}": ${refused.value.message} Retry j5_spawn_agent with client_request_id "${requestKey}"; it returns the same agent if the spawn already started.`,
+          }
+        : {
+            code: error.code,
+            message:
+              error.code === "peer_unreachable"
+                ? `"${label}": ${error.message} Retry j5_spawn_agent with client_request_id "${requestKey}"; it returns the same agent if the spawn already started.`
+                : `"${label}": ${error.message}`,
+          },
+    );
+  };
   const result = yield* (
     Option.isSome(unanswered)
       ? unanswered.value.observe(
@@ -582,26 +610,26 @@ const spawnOnPeer = Effect.fn("j5.a2a.spawnOnPeer")(function* (
         )
       : call
   ).pipe(
-    Effect.mapError((error) => {
-      // J5's own refusals there aren't upstream failure codes, so they arrive as their JSON text.
-      const refused =
-        error.code === "orchestration_error" ? decodeRemoteJ5Failure(error.message) : Option.none();
-      return new J5PeerToolError(
-        Option.isSome(refused)
-          ? {
-              code: refused.value.code,
-              // A retry key that machine names is its own derived one, which this caller can't pass.
-              message: `On "${label}": ${refused.value.message} Retry j5_spawn_agent with client_request_id "${requestKey}"; it returns the same agent if the spawn already started.`,
-            }
-          : {
-              code: error.code,
-              message:
-                error.code === "peer_unreachable"
-                  ? `"${label}": ${error.message} Retry j5_spawn_agent with client_request_id "${requestKey}"; it returns the same agent if the spawn already started.`
-                  : `"${label}": ${error.message}`,
-            },
-      );
-    }),
+    Effect.catch((error) =>
+      (input.persona === undefined || escalationId === undefined
+        ? Effect.void
+        : escalations.noteElsewhere({
+            escalationId,
+            callerParticipantId: spawner.participantId,
+            personaId: input.persona,
+            hostEnvironmentId: environmentId,
+            refusal: error.message,
+          })
+      ).pipe(
+        Effect.mapError((cause) =>
+          stateError(
+            `"${label}" refused the persona: ${error.message} It could not be noted here, so it can't be asked about: ${cause.message}`,
+            "Retry j5_spawn_agent.",
+          ),
+        ),
+        Effect.andThen(Effect.fail(toldHere(error))),
+      ),
+    ),
   );
   // So a message to the new agent goes there at once, before any traffic has shown the way.
   yield* recordPeerRoute(yield* SqlClient.SqlClient, {
@@ -868,8 +896,14 @@ const spawn = Effect.fn("j5.a2a.spawnAgent")(function* (
                 ? { approvedLevel: limits.runtimeMode }
                 : { thread: home.thread },
           projectId: target,
-          // An outside agent can't ask the person, so its refusal records no escalation.
-          escalateFor: home === undefined ? undefined : spawner.participantId,
+          // An outside agent can't ask the person, so its refusal records no escalation. A linked
+          // machine's agent asks there, about the id its server sent.
+          escalateFor:
+            home !== undefined || linked?.facts.escalation_id !== undefined
+              ? spawner.participantId
+              : undefined,
+          elsewhereEscalationId: linked?.facts.escalation_id,
+          ceiling: linked === undefined ? undefined : limits.runtimeMode,
           // An outside agent has no thread of its own, so with none named its authors are unknown.
           // A linked server sends the models of the threads it named, or of its caller's own.
           reviewAuthors:

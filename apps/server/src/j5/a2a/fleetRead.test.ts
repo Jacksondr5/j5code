@@ -318,3 +318,98 @@ it("carries a run whose playbook can't be read, with its issue, for the header t
   });
   assert.deepStrictEqual(projected.crews[0]?.playbookRun, playbookRun);
 });
+
+it("carries a seat on another machine as its host last showed it, and a seat held here for one elsewhere", () => {
+  const sitterThread = ThreadId.make("thread:sitter");
+  const sitter = participantIdForThread(sitterThread);
+  const shell = {
+    id: sitterThread,
+    projectId: "project:mac-app",
+    title: "sitter",
+    providerInstanceId: "codex",
+    modelSelection: { instanceId: "codex", model: "gpt-6-luna" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    activeProviderThreadId: null,
+    lineage: { rootThreadId: sitterThread, parentThreadId: null, relationshipToParent: null },
+    forkedFrom: null,
+    createdBy: "agent",
+    creationSource: "mcp",
+    activeRunId: "run:1",
+    latestRunId: "run:1",
+    status: "running",
+    pendingRuntimeRequest: null,
+    latestVisibleMessage: null,
+    latestUserMessageAt: null,
+    hasActionableProposedPlan: false,
+    itemCount: 2,
+    visibleItemCount: 2,
+    createdAt: "2026-11-29T12:00:00.000Z",
+    updatedAt: "2026-11-29T12:05:00.000Z",
+    archivedAt: null,
+    settledOverride: null,
+    settledAt: null,
+    lastVisitedAt: null,
+    deletedAt: null,
+  };
+  const projected = projectFleetProject({
+    project: { id: projectId, name: "Fleet" },
+    participants: [
+      agentRow(captain, captainThread, { kind: "unrecorded" }, null),
+      // Held here for a Crew whose Captain is on the work server.
+      agentRow(builder, builderThread, spawnedBy(captain), null),
+    ],
+    crews: [
+      {
+        ...crew,
+        members: [
+          ...crew.members,
+          {
+            seatName: "sitter",
+            agentId: null,
+            participantId: sitter,
+            threadId: sitterThread,
+            addedVersion: 2,
+            reason: "Runs the iOS build",
+            host: { environmentId: "environment:mac", projectId: "project:mac-app" } as never,
+            hostFollow: {
+              shellJson: JSON.stringify(shell),
+              notStarted: false,
+              readAt: "2026-11-29T12:05:01.000Z",
+              goneAt: null,
+              goneReason: null,
+              toldRunId: null,
+              runOrdinal: null,
+            },
+          },
+        ],
+      },
+    ],
+    openAsks: new Map(),
+    machines: new Map([["environment:mac", "Mac"]]),
+    hostedSeats: new Map([
+      [builder, { crewName: "Release", seat: "builder", captainMachine: "Work VM" }],
+    ]),
+  });
+  const remote = projected.agents.find((agent) => agent.participantId === sitter)!;
+  assert.equal(remote.threadId, null);
+  assert.deepInclude(remote.host!, {
+    environmentId: "environment:mac",
+    machine: "Mac",
+    threadId: sitterThread,
+    notStarted: false,
+    readAt: "2026-11-29T12:05:01.000Z",
+    goneAt: null,
+  });
+  assert.equal(remote.host!.shell?.status, "running");
+  assert.deepStrictEqual(
+    projected.agents.find((agent) => agent.participantId === builder)?.hostedFor,
+    {
+      crewName: "Release",
+      seat: "builder",
+      captainMachine: "Work VM",
+    },
+  );
+});
