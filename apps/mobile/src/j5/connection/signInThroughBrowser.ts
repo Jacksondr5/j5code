@@ -83,6 +83,16 @@ export async function signInThroughBrowser(
       ),
     };
   }
+  if (!described.registered) {
+    return {
+      note: resolve(
+        msg(
+          "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
+          { host: typed, server: described.serverLabel },
+        ),
+      ),
+    };
+  }
   const returnUrl = `${scheme}://pair`;
   try {
     const result = await WebBrowser.openAuthSessionAsync(signInUrl(base, scheme), returnUrl);
