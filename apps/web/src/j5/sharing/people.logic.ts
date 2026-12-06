@@ -526,24 +526,31 @@ export function peopleServerState(input: {
 }
 
 /**
- * Where an Owner can widen a person at their highest level: the server, then each listed project
- * not yet reached at it, in server order. `null` when they hold nothing, already hold the server at
- * that level, or are an Owner (server scope only). Narrower levels stay for the Owner to remove.
+ * Where an Owner can widen a person, by level: at their highest level, the server and then each
+ * listed project not yet reached at it, in server order; nothing when they already hold the server
+ * at that level, as an Owner does. Narrower levels stay for the Owner to remove. Someone who holds
+ * no level gets every level for the Owner to choose from, Owner at the server only (AC8, AC35).
  */
 export function widenTargets(
   levels: ReadonlyArray<HeldPersonLevel>,
   listedProjectIds: ReadonlyArray<string>,
-): { readonly level: PersonLevel; readonly projectIds: ReadonlyArray<string> } | null {
+): ReadonlyArray<{ readonly level: PersonLevel; readonly projectIds: ReadonlyArray<string> }> {
   const level = levels
     .map((held) => held.level)
     .toSorted((left, right) => RANK[left] - RANK[right])[0];
-  if (level === undefined) return null;
+  if (level === undefined) {
+    return [
+      { level: "viewer", projectIds: listedProjectIds },
+      { level: "collaborator", projectIds: listedProjectIds },
+      { level: "owner", projectIds: [] },
+    ];
+  }
   const reachedAt = (scope: (held: HeldPersonLevel) => boolean) =>
     levels.some((held) => scope(held) && levelReaches(held.level, level));
-  if (reachedAt((held) => held.scope.kind === "server")) return null;
+  if (reachedAt((held) => held.scope.kind === "server")) return [];
   const projectIds = listedProjectIds.filter(
     (projectId) =>
       !reachedAt((held) => held.scope.kind === "project" && held.scope.projectId === projectId),
   );
-  return { level, projectIds };
+  return [{ level, projectIds }];
 }
