@@ -5,6 +5,7 @@ import {
   appSignInRetryOf,
   desktopAppScheme,
   invitationResultOf,
+  isSignInReturn,
   joinAddresses,
   pairingDoor,
   requestStatusOf,
@@ -54,6 +55,20 @@ describe("sign-in on the pairing page", () => {
     }
     expect(signInOutcomeOf("https://j5.example.test/pair?j5-sign-in=not-let-in")).toBeNull();
     expect(signInOutcomeOf("https://j5.example.test/pair#token=abc")).toBeNull();
+  });
+
+  it("knows a sign-in's return, so a signed-out browser's old refusal doesn't cover it (S36)", () => {
+    for (const returned of [
+      "/pair?j5-sign-in=waiting#request=ticket-1",
+      "/pair?j5-sign-in=failed",
+      "/pair?j5-invitation=used",
+      "/pair?j5-join=refused",
+      "/pair?j5-add-sign-in=added",
+    ]) {
+      expect(isSignInReturn(`https://j5.example.test${returned}`), returned).toBe(true);
+    }
+    expect(isSignInReturn("https://j5.example.test/pair")).toBe(false);
+    expect(isSignInReturn("https://j5.example.test/pair?j5-sign-in=not-let-in")).toBe(false);
   });
 
   it("finds the request's ticket in the fragment only", () => {

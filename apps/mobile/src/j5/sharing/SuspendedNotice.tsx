@@ -11,7 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
@@ -95,7 +95,7 @@ const NOT_ASKED = Atom.make(AsyncResult.success<Noticed | null>(null)).pipe(
   Atom.withLabel("mobile-j5:suspension-not-asked"),
 );
 
-/** The servers put off with "Not now", until the app next starts. */
+/** The servers put off with "Not now" or OK, until they next connect or the app next starts. */
 const putOffAtom = Atom.make(new Set<EnvironmentId>()).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile-j5:suspension-put-off"),
@@ -107,9 +107,8 @@ const putOffAtom = Atom.make(new Set<EnvironmentId>()).pipe(
  */
 export function SuspendedNoticeHost() {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
-  const putOff = useAtomValue(putOffAtom);
   return [...catalog.entries.entries()]
-    .filter(([environmentId, entry]) => entry.enabled && !putOff.has(environmentId))
+    .filter(([, entry]) => entry.enabled)
     .map(([environmentId]) => (
       <SuspensionWatch key={environmentId} environmentId={environmentId} />
     ));
@@ -126,7 +125,18 @@ function SuspensionWatch(props: { readonly environmentId: EnvironmentId }) {
     useAtomValue(environmentCatalog.stateAtom(environmentId)),
     () => AVAILABLE_CONNECTION_STATE,
   );
-  const failure = state.phase === "connected" ? null : state.lastFailure;
+  const connected = state.phase === "connected";
+  const putOff = useAtomValue(putOffAtom).has(environmentId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a server put off asks again once it has connected, so the next refusal, such as a later leave, is shown.
+  useEffect(() => {
+    if (!connected || !putOff) return;
+    appAtomRegistry.update(putOffAtom, (ids) => {
+      const next = new Set(ids);
+      next.delete(environmentId);
+      return next;
+    });
+  }, [connected, putOff, environmentId]);
+  const failure = connected || putOff ? null : state.lastFailure;
   const key = failure === null ? null : `${environmentId}#${failureId(failure)}`;
   const result = useAtomValue(key === null ? NOT_ASKED : suspensionCheck(key));
   // A new failure's check keeps the notice up until it answers: on iOS, "Sign in again" makes the

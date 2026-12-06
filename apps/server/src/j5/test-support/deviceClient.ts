@@ -399,6 +399,21 @@ export const makeDevice = (
     }),
 
     /**
+     * The same, with an app's token sent as a key-bound one with no proof, as a phone whose
+     * session can't renew asks (J5 Connect AC72).
+     */
+    suspensionAsDpop: Effect.gen(function* () {
+      if (token === null) return yield* Effect.die(new Error("only an app holds a token"));
+      const response = yield* send(
+        HttpClientRequest.get(`${origin}${J5_IDENTITY_SUSPENSION_PATH}`).pipe(
+          HttpClientRequest.setHeader("authorization", `DPoP ${token}`),
+        ),
+      );
+      if (response.status === 401) return "not-paired" as const;
+      return yield* expectOk(SuspensionAnswerJson)(response);
+    }),
+
+    /**
      * Opens the socket for the test's scope and answers how the upgrade went: `open`, with
      * whether it still is and an effect that waits for the server to close it, or the HTTP
      * status it was refused with.

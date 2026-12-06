@@ -14,7 +14,7 @@ const warning = {
   invitations: 2,
 };
 
-it("j5 auth connect asks for --yes before it leaves or switches, and only then (AC7, AC66)", () => {
+it("j5 auth connect warns, and asks for --yes, only when the command would leave (AC7, AC66)", () => {
   const leave = unconfirmedLeave(warning, null);
   assert.isNotNull(leave);
   assert.include(leave!.join("\n"), "  Ada (ada@example.test)\n  grace@example.test");

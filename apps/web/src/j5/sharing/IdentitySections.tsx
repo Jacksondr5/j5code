@@ -885,6 +885,21 @@ export function SignInSection({
 /** The public J5 Connect, which the address starts on when no company policy names one. */
 const PUBLIC_CONNECT = "connect.j5.codes";
 
+/** Why the J5 Connect an Owner signed in at to join didn't let them add the server (AC63). */
+function joinRefusedText(
+  gt: ReturnType<typeof useGT>,
+  refused: { readonly host: string; readonly account: string | null },
+) {
+  return refused.account === null
+    ? gt("{host} doesn't let that account add servers. Ask whoever runs it.", {
+        host: refused.host,
+      })
+    : gt("{host} doesn't let {account} add servers. Ask whoever runs it.", {
+        host: refused.host,
+        account: refused.account,
+      });
+}
+
 /**
  * Joining a J5 Connect by signing in there (admin design, section 1): one field and one button.
  * The server registers itself, and the owner's account becomes their sign-in.
@@ -980,14 +995,7 @@ function JoinRow({
         ? failure
         : refused === null
           ? null
-          : refused.account === null
-            ? gt("{host} doesn't let that account add servers. Ask whoever runs it.", {
-                host: refused.host,
-              })
-            : gt("{host} doesn't let {account} add servers. Ask whoever runs it.", {
-                host: refused.host,
-                account: refused.account,
-              });
+          : joinRefusedText(gt, refused);
 
   return (
     <>
@@ -1215,41 +1223,47 @@ function JoinedRow({
   return (
     <>
       {/* Breaks on the row's width, as JoinRow does: two buttons leave no room for the host. */}
-      <div
-        className={`${ITEM_ROW_CLASSNAME} @container/joined flex flex-col gap-3 @min-[28rem]/joined:flex-row @min-[28rem]/joined:items-center`}
-      >
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">
-            {gt("People sign in with {host}", { host })}
-          </p>
-          {people === null ? null : (
-            <p className="truncate text-xs text-muted-foreground">
-              {gt(
-                "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
-                { count: signingIn.length },
-              )}
+      <div className={`${ITEM_ROW_CLASSNAME} @container/joined flex flex-col gap-1.5`}>
+        <div className="flex flex-col gap-3 @min-[28rem]/joined:flex-row @min-[28rem]/joined:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">
+              {gt("People sign in with {host}", { host })}
             </p>
-          )}
+            {people === null ? null : (
+              <p className="truncate text-xs text-muted-foreground">
+                {gt(
+                  "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
+                  { count: signingIn.length },
+                )}
+              </p>
+            )}
+          </div>
+          <div className="flex items-center justify-end gap-3">
+            <Button
+              size="xs"
+              variant="outline"
+              aria-expanded={switching}
+              disabled={!canJoin || !warningRead}
+              onClick={() => setSwitching((open) => !open)}
+            >
+              <T context="verb, opens the form that switches to another J5 Connect">Switch…</T>
+            </Button>
+            <Button
+              size="xs"
+              variant="destructive-outline"
+              disabled={!canLeave || !warningRead}
+              onClick={() => void leaveConnect()}
+            >
+              <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
+            </Button>
+          </div>
         </div>
-        <div className="flex items-center justify-end gap-3">
-          <Button
-            size="xs"
-            variant="outline"
-            aria-expanded={switching}
-            disabled={!canJoin || !warningRead}
-            onClick={() => setSwitching((open) => !open)}
-          >
-            <T context="verb, opens the form that switches to another J5 Connect">Switch…</T>
-          </Button>
-          <Button
-            size="xs"
-            variant="destructive-outline"
-            disabled={!canLeave || !warningRead}
-            onClick={() => void leaveConnect()}
-          >
-            <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
-          </Button>
-        </div>
+        {/* A switch the new J5 Connect refused comes back here, still joined (AC63). */}
+        {switching || refused === null ? null : (
+          <p role="status" className="text-xs wrap-anywhere text-destructive">
+            {joinRefusedText(gt, refused)}
+          </p>
+        )}
       </div>
       {switching ? (
         <JoinRow

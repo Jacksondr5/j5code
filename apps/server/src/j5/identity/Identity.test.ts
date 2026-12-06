@@ -1425,10 +1425,15 @@ it.effect("rejoining with another client forgets the accounts; the same client k
     yield* rejoin(FakeConnect.CLIENT_ID);
     assert.strictEqual(yield* countSignIns, 1);
     assert.isTrue(yield* isLive(sessionId));
+    assert.isNull(yield* identity.leftOf(sessionId));
 
     yield* rejoin(FakeConnect.OTHER_CLIENT_ID);
     assert.strictEqual(yield* countSignIns, 0);
     assert.isFalse(yield* isLive(sessionId));
+    // AC66, AC72: a switch is a leave, so the device is told which J5 Connect it left.
+    assert.deepStrictEqual(yield* identity.leftOf(sessionId), {
+      host: new URL(FakeConnect.ISSUER).host,
+    });
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -1442,6 +1447,9 @@ it.effect(
       const adaId = yield* grantAda;
       const { sessionId } = yield* pairedBrowser("ada");
       const asker = (yield* pairedBrowser("ada")).sessionId;
+      // Signed out before the leave, so the leave didn't end it and it isn't told.
+      const endedBefore = (yield* pairedBrowser("ada")).sessionId;
+      yield* (yield* SessionStore.SessionStore).revoke(endedBefore);
       yield* addUser("grace", "Grace");
       yield* signIn("grace");
       // J5 Connect AC7, admin-ux item 9: the Leave dialog knows this device signed in.
@@ -1465,6 +1473,7 @@ it.effect(
         host: new URL(FakeConnect.ISSUER).host,
       });
       assert.isNull(yield* identity.leftOf(asker));
+      assert.isNull(yield* identity.leftOf(endedBefore));
       assert.deepStrictEqual(yield* identity.leaveWarning, { warning: null });
       assert.isFalse(yield* isLive(sessionId));
       // The device that left stays, as a plain device of its person's, tied to no sign-in.
