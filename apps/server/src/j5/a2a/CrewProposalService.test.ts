@@ -1700,6 +1700,7 @@ it.effect(
       yield* Effect.gen(function* () {
         const gate = withPreview(yield* CrewProposalService);
         const crews = yield* AgentCrewInstanceService;
+        const proposals = yield* AgentCrewProposalService;
         const seat = (name: string) => ({
           workspace: { type: "shared" as const },
           seat: name,
@@ -1730,33 +1731,102 @@ it.effect(
           assert.isNotNull(yield* crews.read(crewInstanceId));
 
           // A member added now would outlive a decline, or drop off a renamed roster, unstopped.
-          const refused = yield* gate
-            .requestMember({
-              requestKey: `${requestKey}-docs`,
-              captain,
-              crewInstanceId,
-              seat: seat("docs"),
-              brief: null,
-            })
-            .pipe(Effect.flip);
-          assert.equal(refused._tag, "CrewProposalRequestError");
-          assert.include(refused.message, "still waiting for the person to approve");
-          assert.deepStrictEqual(
-            (yield* crews.read(crewInstanceId))!.members.map(({ seatName }) => seatName),
-            [maker],
-          );
-
-          // Once the card is approved, the same request adds the member.
-          yield* gate.resolve({ proposalId: opened.proposal.id, decision: "approve" });
-          const added = yield* gate.requestMember({
+          const addDocs = gate.requestMember({
             requestKey: `${requestKey}-docs`,
             captain,
             crewInstanceId,
             seat: seat("docs"),
             brief: null,
           });
-          assert.equal(added.proposal.status, "approved");
+          const refused = yield* addDocs.pipe(Effect.flip);
+          assert.equal(refused._tag, "CrewProposalRequestError");
+          assert.include(refused.message, "still waiting for the person to approve");
+          assert.isNull(
+            yield* proposals.read(
+              lifecycleId({
+                kind: "crew",
+                operation: "proposal",
+                providerSessionId: CREW_PROPOSAL_SESSION,
+                requestKey: `${requestKey}-docs`,
+              }),
+            ),
+          );
+          assert.deepStrictEqual(
+            (yield* crews.read(crewInstanceId))!.members.map(({ seatName }) => seatName),
+            [maker],
+          );
+
+          if (failure === attachFailure) {
+            // Declining the card retires the Crew, so the same request still adds nobody.
+            yield* gate.resolve({ proposalId: opened.proposal.id, decision: "decline" });
+            assert.isNotNull((yield* crews.read(crewInstanceId))!.archivedAt);
+            const retried = yield* addDocs.pipe(Effect.flip);
+            assert.equal(retried._tag, "CrewProposalRequestError");
+            assert.include(retried.message, "You command no live crew");
+          } else {
+            // Once the card is approved, the same request adds the member.
+            yield* gate.resolve({ proposalId: opened.proposal.id, decision: "approve" });
+            const added = yield* addDocs;
+            assert.equal(added.proposal.status, "approved");
+          }
         }
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "an automatic roster whose approval failed after it was recorded sends its Captain back to propose",
+  () =>
+    Effect.gen(function* () {
+      const { layer, attachFailure } = yield* fixtureWithSettings({ crewAutoApprove: true });
+      yield* Effect.gen(function* () {
+        const gate = yield* CrewProposalService;
+        const crews = yield* AgentCrewInstanceService;
+        const seat = (name: string) => ({
+          workspace: { type: "shared" as const },
+          seat: name,
+          agentId: "builder",
+          reason: `Does the ${name} work`,
+        });
+        const roster = {
+          requestKey: "automatic-unlinked",
+          captain,
+          displayName: "Invoice Export Crew",
+          brief: "Export invoices.",
+          seats: [seat("maker")],
+        };
+        yield* Ref.set(attachFailure, true);
+        yield* gate.propose(roster).pipe(Effect.flip);
+        yield* Ref.set(attachFailure, false);
+        const crewInstanceId = spawnCrewInstanceId({
+          providerSessionId: CREW_PROPOSAL_SESSION,
+          requestKey: lifecycleId({
+            kind: "crew",
+            operation: "proposal",
+            providerSessionId: CREW_PROPOSAL_SESSION,
+            requestKey: roster.requestKey,
+          }),
+        });
+        assert.isNotNull(yield* crews.read(crewInstanceId));
+
+        // No card reaches the person, so the refusal sends the Captain to finish the start itself.
+        const addDocs = gate.requestMember({
+          requestKey: "automatic-unlinked-docs",
+          captain,
+          crewInstanceId,
+          seat: seat("docs"),
+          brief: null,
+        });
+        const refused = yield* addDocs.pipe(Effect.flip);
+        assert.equal(refused._tag, "CrewProposalRequestError");
+        assert.include(refused.message, "didn't finish starting");
+        assert.notInclude(refused.message, "approve");
+
+        const started = yield* gate.propose(roster);
+        assert.equal(started.proposal.status, "approved");
+        assert.equal(started.instance!.id, crewInstanceId);
+        const added = yield* addDocs;
+        assert.equal(added.proposal.status, "approved");
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped),
 );

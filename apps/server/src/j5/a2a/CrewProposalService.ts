@@ -329,6 +329,11 @@ type ProposalRequest = Omit<CreateCrewProposalInput, "playbook"> & {
   readonly playbook?: Pick<CrewPlaybookRef, "name"> | null | undefined;
 };
 
+/** A roster's Crew, found by the id the launcher derives when the link write never landed. */
+const rosterCrewId = (proposal: CrewProposal) =>
+  proposal.crewInstanceId ??
+  spawnCrewInstanceId({ providerSessionId: PROPOSAL_SESSION, requestKey: proposal.id });
+
 // Proposal rows preserve original intent across upgrades; human edits go to approvedSeats.
 const proposalRequest = (proposal: ProposalRequest) => ({
   projectId: proposal.projectId,
@@ -1048,26 +1053,28 @@ export const layer = Layer.effect(
             );
           // An approval that failed after recording the Crew leaves its card open; declining or
           // re-approving that card would lose a member added now without stopping it.
-          const ownCardOpen = yield* proposals.listForCaptain(input.captain.participantId).pipe(
+          const ownCard = yield* proposals.listForCaptain(input.captain.participantId).pipe(
             Effect.map((own) =>
-              own.some(
+              own.find(
                 (proposal) =>
                   proposal.kind === "roster" &&
                   proposal.status === "open" &&
-                  (proposal.crewInstanceId ??
-                    spawnCrewInstanceId({
-                      providerSessionId: PROPOSAL_SESSION,
-                      requestKey: proposal.id,
-                    })) === instance.id,
+                  rosterCrewId(proposal) === instance.id,
               ),
             ),
             Effect.mapError(operationError("reading the crew's roster card")),
           );
-          if (ownCardOpen)
+          if (ownCard?.approvalMode === "automatic")
+            return yield* new CrewProposalRequestError({
+              detail: `Crew ${instance.displayName} didn't finish starting, so it can't take a new member yet.`,
+              nextStep:
+                "Call j5_propose_crew again with the same arguments and its original client_request_id, then call j5_request_crew_member again with the same client_request_id.",
+            });
+          if (ownCard !== undefined)
             return yield* new CrewProposalRequestError({
               detail: `Crew ${instance.displayName} is still waiting for the person to approve its roster card, so it can't take a new member yet.`,
               nextStep:
-                "Wait until the person approves the card, then call j5_request_crew_member again with the same client_request_id.",
+                "Once they approve it, call j5_request_crew_member again with the same client_request_id. If they decline it, the Crew is retired.",
             });
           const refusal = replacementRefusal(instance, [input.seat], input.captain.thread.title);
           if (refusal !== null) return yield* refusal;
@@ -1122,9 +1129,9 @@ export const layer = Layer.effect(
     const retireUnlaunchedCrew = Effect.fn("j5.a2a.crewProposal.retireUnlaunchedCrew")(function* (
       proposal: CrewProposal,
     ) {
-      if (proposal.kind !== "roster" || proposal.crewInstanceId === null) return;
+      if (proposal.kind !== "roster") return;
       const instance = yield* crews
-        .read(proposal.crewInstanceId)
+        .read(rosterCrewId(proposal))
         .pipe(Effect.mapError(operationError("reading the crew")));
       if (instance === null || instance.archivedAt !== null) return;
       yield* crews
