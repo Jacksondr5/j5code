@@ -78,6 +78,7 @@ export const addSignInAs = Effect.fn("test.addSignInAs")(function* (
   assert.deepStrictEqual(yield* identity.signInStarted(state), {
     purpose: "attach",
     appScheme: null,
+    invitation: false,
   });
   return yield* identity.completeSignIn({ origin, state, code: connect.signIn(url, subject) });
 });

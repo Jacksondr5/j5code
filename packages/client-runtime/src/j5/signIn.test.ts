@@ -4,6 +4,7 @@ import {
   addSignInResultOf,
   appSignInRetryOf,
   desktopAppScheme,
+  invitationResultOf,
   joinAddresses,
   pairingDoor,
   requestStatusOf,
@@ -89,6 +90,20 @@ describe("sign-in on the pairing page", () => {
       ),
     ).toEqual({ outcome: "taken", personName: "Grace Hopper" });
     expect(addSignInResultOf("https://j5.example.test/pair?j5-add-sign-in=maybe")).toBeNull();
+  });
+
+  it("reads an invitation's result, with its details from the fragment only", () => {
+    expect(
+      invitationResultOf(
+        "https://j5.example.test/pair?j5-invitation=here&account=leak#token=c1&person=Kai",
+      ),
+    ).toEqual({ outcome: "here", email: null, personName: "Kai", credential: "c1" });
+    expect(
+      invitationResultOf(
+        "https://j5.example.test/pair?j5-invitation=used#account=a%40example.test",
+      ),
+    ).toEqual({ outcome: "used", email: "a@example.test", personName: null, credential: null });
+    expect(invitationResultOf("https://j5.example.test/pair?j5-invitation=maybe")).toBeNull();
   });
 
   it("starts at the server's sign-in path, carrying an app's scheme when it has one", () => {
