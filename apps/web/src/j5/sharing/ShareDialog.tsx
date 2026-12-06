@@ -17,6 +17,7 @@ import {
 } from "../../components/ui/autocomplete";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import {
   Dialog,
   DialogDescription,
@@ -53,8 +54,7 @@ import {
   linkMeta,
   minuteMs,
   placeLinks,
-  peopleMatching,
-  personNamed,
+  addingFor,
   raisesToWriting,
   sameScope,
   writingWarning,
@@ -74,6 +74,7 @@ import {
   refusalMessage,
   sharingManage,
 } from "./sharingManage";
+import { identityQuery } from "./identityManage";
 import { WhatPicker } from "./WhatPicker";
 
 type AddMode = "person" | "anyone";
@@ -103,6 +104,12 @@ export function ShareDialog({
   const access = useAccessRows(environmentId, scope);
   const people = useEnvironmentQuery(canManage ? peopleQuery(environmentId) : null);
   const links = useEnvironmentQuery(canManage ? linksQuery(environmentId) : null);
+  // A server joined to a J5 Connect makes invitations, used by signing in there.
+  // Nothing is made until it is known which, so what was made is never described as the other.
+  const identity = useEnvironmentQuery(canManage ? identityQuery(environmentId) : null);
+  const connect = identity.data?.connect ?? null;
+  const host = connect === null ? null : new URL(connect.issuer).host;
+  const doorKnown = identity.data !== null ? true : identity.error;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- people join and links are used without this client, so each opening reads again.
   useEffect(() => refreshSharing(environmentId), [environmentId]);
   const nowMs = minuteMs(useNowMinute());
@@ -128,6 +135,7 @@ export function ShareDialog({
       <MadeLink
         environmentId={environmentId}
         link={made}
+        host={host}
         scopeTitle={titles.title}
         nowMs={nowMs}
         onBack={() => setMade(null)}
@@ -195,11 +203,18 @@ export function ShareDialog({
                     canManage={canManage}
                     nowMs={nowMs}
                     indent={false}
-                    // A link for one person who is not on the server yet names who it is for.
+                    // A link for one person who is not on the server yet names who it is for; an
+                    // invitation shows its label in quotes, so it never reads as a name.
                     label={
                       link.use === "one" ? (
                         <>
-                          {link.personName ?? gt("One person", { $context: "who a link is for" })}{" "}
+                          {link.label !== null
+                            ? gt("“{label}”", {
+                                label: link.label,
+                                $context: "an Owner's label on an invitation, in quotes",
+                              })
+                            : (link.personName ??
+                              gt("One person", { $context: "who a link is for" }))}{" "}
                           ·{" "}
                         </>
                       ) : null
@@ -216,6 +231,8 @@ export function ShareDialog({
                     access.rows?.find((row) => row.personId === personId)?.level ?? null
                   }
                   onMade={setMade}
+                  host={host}
+                  doorKnown={doorKnown}
                   onShared={() => refreshSharing(environmentId)}
                 />
               ) : null}
@@ -455,11 +472,16 @@ export function LinkLine({
   const gt = useGT();
   const messages = useMessages();
   const addressFor = useLinkAddress(environmentId);
+  const copyLabel = link.signIn ? gt("Copy invitation") : gt("Copy link");
   const revokeLink = useAtomCommand(sharingManage.revokeLink, { reportFailure: false });
   const [busy, setBusy] = useState(false);
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: namedClipboardTarget("link"),
-    onCopy: () => toastManager.add({ type: "success", title: m(msg("Link copied")) }),
+    onCopy: () =>
+      toastManager.add({
+        type: "success",
+        title: link.signIn ? m(msg("Invitation copied")) : m(msg("Link copied")),
+      }),
     onError: (error) =>
       toastManager.add({
         type: "error",
@@ -476,7 +498,9 @@ export function LinkLine({
     if (result._tag === "Failure") {
       toastManager.add({
         type: "error",
-        title: m(msg("Could not revoke the link")),
+        title: link.signIn
+          ? m(msg("Could not revoke the invitation"))
+          : m(msg("Could not revoke the link")),
         description: refusalMessage(result, environmentId),
       });
     }
@@ -493,11 +517,9 @@ export function LinkLine({
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-1">
         <IconAction
-          label={gt("Copy link")}
+          label={copyLabel}
           tooltip={
-            isCopied
-              ? gt("Copied", { $context: "tooltip after the link was copied" })
-              : gt("Copy link")
+            isCopied ? gt("Copied", { $context: "tooltip after the link was copied" }) : copyLabel
           }
           disabled={address === null}
           onClick={() => (address === null ? undefined : copyToClipboard(address, undefined))}
@@ -522,10 +544,10 @@ export function LinkLine({
 }
 
 /**
- * Bringing someone in (AC31, AC35, AC40). "Add a person" makes a link for one. For someone
- * already on the server it gives them the level here with no link when that is more than they
- * reach it with, and otherwise makes a link that pairs one more device as them. "Anyone with the
- * link" makes a link for many, at Viewer.
+ * Bringing someone in (AC31, AC35, AC40). "Add a person" makes a link for one, or on a joined
+ * server an invitation. On a server that makes links, for someone already on it, it gives them the
+ * level here with no link when that is more than they reach it with, and otherwise makes a link
+ * that pairs one more device as them. "Anyone with the link" makes a link for many, at Viewer.
  */
 function AddForm({
   environmentId,
@@ -534,6 +556,8 @@ function AddForm({
   reachOf,
   onMade,
   onShared,
+  host,
+  doorKnown,
 }: {
   readonly environmentId: EnvironmentId;
   readonly scope: PersonScope;
@@ -542,6 +566,13 @@ function AddForm({
   readonly reachOf: (personId: string) => PersonLevel | null;
   readonly onMade: (link: PeopleLink) => void;
   readonly onShared: () => void;
+  /** The J5 Connect a joined server's invitations are used at; `null` for a server that makes links. */
+  readonly host: string | null;
+  /**
+   * Whether it is known if the server is joined: `true`, `null` while reading, or why it couldn't
+   * be read.
+   */
+  readonly doorKnown: true | string | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -554,13 +585,15 @@ function AddForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const existing = mode === "person" ? personNamed(people, name) : null;
-  const matches = existing === null ? peopleMatching(people, name) : [];
+  const { existing, matches } =
+    mode === "person" ? addingFor(people, name, host !== null) : { existing: null, matches: [] };
   const typed = name.trim();
   const heldHere = existing?.levels.find((held) => sameScope(held.scope, scope))?.level ?? null;
   // Someone who already reaches the thing at this level gains nothing; the link adds a device.
   const addsDevice = existing !== null && levelReaches(reachOf(existing.personId), level);
   const raises = existing !== null && !addsDevice;
+  // On a joined server, "Add a person" always makes an invitation.
+  const inviting = host !== null;
   const warn =
     mode === "person" && !addsDevice && raisesToWriting(existing === null ? null : heldHere, level);
 
@@ -578,7 +611,8 @@ function AddForm({
       onShared();
       return;
     }
-    if (mode === "person" && !isPersonName(typed)) {
+    // An invitation's label is optional; a link's name isn't.
+    if (mode === "person" && (typed !== "" || !inviting) && !isPersonName(typed)) {
       setError(m(NAME_NOT_USABLE));
       return;
     }
@@ -588,23 +622,38 @@ function AddForm({
         existing !== null
           ? { kind: "device", personId: existing.personId, lifetime }
           : mode === "anyone"
-            ? { kind: "invite", scope, level: "viewer", use: "many", name: null, lifetime }
+            ? {
+                kind: "invite",
+                scope,
+                level: "viewer",
+                use: "many",
+                name: null,
+                lifetime,
+                ...(inviting ? { signIn: true as const } : {}),
+              }
             : {
                 kind: "invite",
                 scope,
                 level,
                 use: "one",
-                name: typed,
+                ...(typed === "" ? {} : { name: typed }),
                 lifetime,
+                ...(inviting ? { signIn: true as const } : {}),
               },
     });
     if (result._tag === "Failure") {
       setError(
-        m(
-          msg("The link could not be made. {reason}", {
-            reason: refusalMessage(result, environmentId),
-          }),
-        ),
+        inviting
+          ? m(
+              msg("The invitation could not be made. {reason}", {
+                reason: refusalMessage(result, environmentId),
+              }),
+            )
+          : m(
+              msg("The link could not be made. {reason}", {
+                reason: refusalMessage(result, environmentId),
+              }),
+            ),
       );
       return;
     }
@@ -641,40 +690,67 @@ function AddForm({
         <>
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-foreground">
-              <T context="a person's name">Name</T>
+              {host === null ? (
+                <T context="a person's name">Name</T>
+              ) : (
+                <T context="an invitation's optional label">Who it's for (optional)</T>
+              )}
             </span>
-            <Autocomplete
-              items={matches}
-              itemToStringValue={(person: PeopleEntry) => person.name ?? ""}
-              mode="none"
-              value={name}
-              onValueChange={(value) => {
-                setName(value);
-                setError(null);
-              }}
-            >
-              <AutocompleteInput
-                placeholder={gt("Their name on this server")}
+            {/* A label never picks a person, so it offers no one (People and access AC53). */}
+            {inviting ? (
+              <Input
                 disabled={busy}
                 maxLength={80}
-                required
+                nativeInput
+                placeholder={gt("A reminder of who it's for")}
+                value={name}
+                onChange={(event) => {
+                  setName(event.currentTarget.value);
+                  setError(null);
+                }}
               />
-              {matches.length > 0 ? (
-                <AutocompletePopup>
-                  <AutocompleteList>
-                    {matches.map((person) => (
-                      <AutocompleteItem key={person.personId} value={person}>
-                        <span className="min-w-0 truncate">{person.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          <T>Already on this server</T>
-                        </span>
-                      </AutocompleteItem>
-                    ))}
-                  </AutocompleteList>
-                </AutocompletePopup>
-              ) : null}
-            </Autocomplete>
+            ) : (
+              <Autocomplete
+                items={matches}
+                itemToStringValue={(person: PeopleEntry) => person.name ?? ""}
+                mode="none"
+                value={name}
+                onValueChange={(value) => {
+                  setName(value);
+                  setError(null);
+                }}
+              >
+                <AutocompleteInput
+                  placeholder={gt("Their name on this server")}
+                  disabled={busy}
+                  maxLength={80}
+                  required
+                />
+                {matches.length > 0 ? (
+                  <AutocompletePopup>
+                    <AutocompleteList>
+                      {matches.map((person) => (
+                        <AutocompleteItem key={person.personId} value={person}>
+                          <span className="min-w-0 truncate">{person.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            <T>Already on this server</T>
+                          </span>
+                        </AutocompleteItem>
+                      ))}
+                    </AutocompleteList>
+                  </AutocompletePopup>
+                ) : null}
+              </Autocomplete>
+            )}
           </label>
+          {inviting ? (
+            <p className="text-xs text-muted-foreground">
+              <T>
+                A label is only a reminder for owners. The person you invite never sees it, and
+                their name comes from their account.
+              </T>
+            </p>
+          ) : null}
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs font-medium text-foreground">
               <T context="access level a person gets">Level</T>
@@ -704,12 +780,20 @@ function AddForm({
                   ? gt("{name} already reaches this. The link pairs one more device as them.", {
                       name: existing.name,
                     })
-                  : gt("One use, one device.")
+                  : host === null
+                    ? gt("One use, one device.")
+                    : gt("One person, on any of their devices.")
               }
               disabled={busy}
+              invitation={inviting}
             />
           )}
-          {warn ? <WritingWarning name={existing?.name ?? (typed === "" ? null : typed)} /> : null}
+          {warn ? (
+            <WritingWarning
+              // An invitation's label names no one (People and access AC53).
+              name={existing?.name ?? (inviting || typed === "" ? null : typed)}
+            />
+          ) : null}
         </>
       ) : (
         <>
@@ -722,26 +806,39 @@ function AddForm({
           <LinkLifetimeRow
             value={lifetime}
             onChange={setLifetime}
-            helper={gt("Anyone who opens it joins; nobody new after that.")}
+            helper={
+              host === null
+                ? gt("Anyone who opens it joins; nobody new after that.")
+                : gt("Anyone who opens it signs in to join. Nobody new can join after it ends.")
+            }
+            invitation={host !== null}
             disabled={busy}
           />
         </>
       )}
       {error === null ? null : <p className="text-xs text-destructive">{error}</p>}
+      {typeof doorKnown === "string" ? (
+        <p className="text-xs text-destructive">{doorKnown}</p>
+      ) : null}
       <div className="flex justify-end">
         <Button
           size="sm"
-          // A link for one person names who it is for, so the links in force say so.
-          disabled={busy || (mode === "person" && typed === "")}
+          // A link for one person names who it is for, so the links in force say so; an
+          // invitation's label is optional.
+          disabled={busy || doorKnown !== true || (mode === "person" && typed === "" && !inviting)}
           onClick={() => void submit()}
         >
           {raises
             ? busy
               ? gt("Sharing…")
               : gt("Share", { $context: "verb, gives someone the level with no link" })
-            : busy
-              ? gt("Making link…")
-              : gt("Make link")}
+            : inviting
+              ? busy
+                ? gt("Making invitation…")
+                : gt("Make invitation")
+              : busy
+                ? gt("Making link…")
+                : gt("Make link")}
         </Button>
       </div>
     </div>
@@ -756,11 +853,13 @@ function MadeLink({
   nowMs,
   onBack,
   onClose,
+  host,
 }: {
   readonly environmentId: EnvironmentId;
   readonly link: PeopleLink;
   readonly scopeTitle: ScopeTitle;
   readonly nowMs: number;
+  readonly host: string | null;
   readonly onBack: () => void;
   readonly onClose: () => void;
 }) {
@@ -775,43 +874,69 @@ function MadeLink({
   const access = link.level === null ? "none" : "level";
   const person = link.personName;
   const scope = { where: scopeTitle.where, scope: scopeTitle.title };
+  const invitation =
+    link.signIn && host !== null
+      ? link.use === "many"
+        ? {
+            title: gt("Invitation for anyone"),
+            description: gt(
+              "Anyone new who opens it can sign in with {host} and join as a Viewer. People already here keep the access they have.",
+              { host },
+            ),
+          }
+        : {
+            // The label is the Owner's own words, never a name (People and access AC53).
+            title:
+              link.label === null
+                ? gt("Invitation for one person")
+                : gt("Invitation for “{label}”", { label: link.label }),
+            description: gt(
+              "Send it only to the person it's for. They sign in with {host} to use it, and the first account to sign in that isn't already on this server is the one that joins. They'll appear under the name their account gives.",
+              { host },
+            ),
+          }
+      : null;
   const title =
-    link.use === "many"
-      ? gt("Link for anyone")
-      : person === null
-        ? gt("Link for one person")
-        : gt("Link for {person}", { person });
-  const description =
-    link.use === "many"
-      ? gt(
-          "{where, select, server {Anyone who opens it joins as a Viewer of this server until it expires in {soon, select, yes {moments} other {{left}}}.} project {Anyone who opens it joins as a Viewer of A project that is no longer listed until it expires in {soon, select, yes {moments} other {{left}}}.} thread {Anyone who opens it joins as a Viewer of A thread that is no longer listed until it expires in {soon, select, yes {moments} other {{left}}}.} other {Anyone who opens it joins as a Viewer of {scope} until it expires in {soon, select, yes {moments} other {{left}}}.}}",
-          { ...scope, left, soon },
-        )
-      : link.kind === "device"
-        ? person === null
-          ? gt(
-              "Open it on the device to add. It pairs one more device as them, and expires in {soon, select, yes {moments} other {{left}}}.",
-              { left, soon },
-            )
-          : gt(
-              "Open it on the device to add. It pairs one more device as {person}, and expires in {soon, select, yes {moments} other {{left}}}.",
-              { person, left, soon },
-            )
+    invitation !== null
+      ? invitation.title
+      : link.use === "many"
+        ? gt("Link for anyone")
         : person === null
-          ? gt(
-              "{where, select, server {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on this server, expires in {soon, select, yes {moments} other {{left}}}.} project {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A project that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} thread {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A thread that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} other {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on {scope}, expires in {soon, select, yes {moments} other {{left}}}.}}",
-              { ...scope, level, left, soon, access },
-            )
-          : // A name that ends in a full stop, "Marco R.", ends the sentence itself.
-            person.endsWith(".")
+          ? gt("Link for one person")
+          : gt("Link for {person}", { person });
+  const description =
+    invitation !== null
+      ? invitation.description
+      : link.use === "many"
+        ? gt(
+            "{where, select, server {Anyone who opens it joins as a Viewer of this server until it expires in {soon, select, yes {moments} other {{left}}}.} project {Anyone who opens it joins as a Viewer of A project that is no longer listed until it expires in {soon, select, yes {moments} other {{left}}}.} thread {Anyone who opens it joins as a Viewer of A thread that is no longer listed until it expires in {soon, select, yes {moments} other {{left}}}.} other {Anyone who opens it joins as a Viewer of {scope} until it expires in {soon, select, yes {moments} other {{left}}}.}}",
+            { ...scope, left, soon },
+          )
+        : link.kind === "device"
+          ? person === null
             ? gt(
-                "{where, select, server {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on this server, expires in {soon, select, yes {moments} other {{left}}}.} project {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A project that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} thread {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A thread that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} other {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on {scope}, expires in {soon, select, yes {moments} other {{left}}}.}}",
-                { ...scope, person, level, left, soon, access },
+                "Open it on the device to add. It pairs one more device as them, and expires in {soon, select, yes {moments} other {{left}}}.",
+                { left, soon },
               )
             : gt(
-                "{where, select, server {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on this server, expires in {soon, select, yes {moments} other {{left}}}.} project {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A project that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} thread {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A thread that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} other {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on {scope}, expires in {soon, select, yes {moments} other {{left}}}.}}",
-                { ...scope, person, level, left, soon, access },
-              );
+                "Open it on the device to add. It pairs one more device as {person}, and expires in {soon, select, yes {moments} other {{left}}}.",
+                { person, left, soon },
+              )
+          : person === null
+            ? gt(
+                "{where, select, server {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on this server, expires in {soon, select, yes {moments} other {{left}}}.} project {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A project that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} thread {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A thread that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} other {Send it to them. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on {scope}, expires in {soon, select, yes {moments} other {{left}}}.}}",
+                { ...scope, level, left, soon, access },
+              )
+            : // A name that ends in a full stop, "Marco R.", ends the sentence itself.
+              person.endsWith(".")
+              ? gt(
+                  "{where, select, server {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on this server, expires in {soon, select, yes {moments} other {{left}}}.} project {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A project that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} thread {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A thread that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} other {Send it to {person} Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on {scope}, expires in {soon, select, yes {moments} other {{left}}}.}}",
+                  { ...scope, person, level, left, soon, access },
+                )
+              : gt(
+                  "{where, select, server {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on this server, expires in {soon, select, yes {moments} other {{left}}}.} project {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A project that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} thread {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on A thread that is no longer listed, expires in {soon, select, yes {moments} other {{left}}}.} other {Send it to {person}. Opening it pairs one device as them. {access, select, none {Access} other {{level}}} on {scope}, expires in {soon, select, yes {moments} other {{left}}}.}}",
+                  { ...scope, person, level, left, soon, access },
+                );
   return (
     <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
       <DialogPopup className="max-w-md">

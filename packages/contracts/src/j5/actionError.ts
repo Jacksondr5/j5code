@@ -40,6 +40,7 @@ export type J5PeopleRefusalCode =
   | "LinkForManyIsViewerError"
   | "LinkNotFoundError"
   | "OwnerNameNeededError"
+  | "InvitationNeedsJ5ConnectError"
   | "AccessRenewalError"
   | "AccessRenewalUnchangedError"
   | "AccessRenewalSavedError"

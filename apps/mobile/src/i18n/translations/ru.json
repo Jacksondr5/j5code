@@ -870,6 +870,7 @@
   "6cebf2607a5d1771": "A link for many people always gives Viewer. To bring someone in at a higher level, make a link for one person.",
   "eb6c248a2666317b": "That link isn't on {server} anymore.",
   "1287b504a33f9d30": "The first owner of {server} needs to set a name before anyone new is brought in, so people know whose server it is.",
+  "425bce65e57a7bca": "{server} isn't joined to a J5 Connect anymore, so it can't make an invitation.",
   "ae3c81894d93d74a": "Nothing was changed, because a device couldn't be updated. Try again in a moment.",
   "71edfc9600720ec4": "The change is saved, but a device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
   "0971d59f1f569286": "This person wasn't removed, because one of their devices couldn't be signed out of {server}. Try again.",

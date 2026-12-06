@@ -60,6 +60,7 @@ const refused = failAsJ5ActionError({
     "LinkForManyIsViewerError",
     "LinkNotFoundError",
     "OwnerNameNeededError",
+    "InvitationNeedsJ5ConnectError",
     "AccessRenewalError",
   ] satisfies ReadonlyArray<J5PeopleRefusalCode>,
   failed: "People and links could not be read or changed.",

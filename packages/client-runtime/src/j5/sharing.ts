@@ -338,6 +338,10 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
       "The first owner of {server} needs to set a name before anyone new is brought in, so people know whose server it is.",
       { server },
     ),
+  InvitationNeedsJ5ConnectError: (server) =>
+    msg("{server} isn't joined to a J5 Connect anymore, so it can't make an invitation.", {
+      server,
+    }),
   AccessRenewalError: null,
   AccessRenewalUnchangedError: () =>
     msg("Nothing was changed, because a device couldn't be updated. Try again in a moment."),
