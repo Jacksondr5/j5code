@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
-import { RunId } from "@t3tools/contracts";
+import { EnvironmentId, RunId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
 import {
   classifyCrewSeat,
   crewAgentStatus,
   crewHasRunningSeat,
+  crewSeatThreadRef,
   formatCrewStateSummary,
   hostSeatThread,
   seatQuietLabel,
@@ -95,6 +96,40 @@ describe("crew state", () => {
     expect(
       classifyCrewSeat(hostSeatThread({ ...host, notStarted: true, shell: v2ThreadShell })),
     ).toBe("not-started");
+  });
+
+  it("opens a seat on another machine on its host, and one with no facts nowhere", () => {
+    const captainEnvironment = EnvironmentId.make("environment:captain");
+    const host = {
+      environmentId: "environment:mac",
+      machine: "Mac",
+      threadId: v2ThreadShell.id,
+      notStarted: false,
+      readAt: "2026-06-20T00:00:05.000Z",
+      goneAt: null,
+      shell: v2ThreadShell,
+    };
+    expect(crewSeatThreadRef(captainEnvironment, { threadId: v2ThreadShell.id, host })).toEqual({
+      environmentId: "environment:mac",
+      threadId: v2ThreadShell.id,
+    });
+    expect(
+      crewSeatThreadRef(captainEnvironment, { threadId: "thread:here", host: undefined }),
+    ).toEqual({ environmentId: captainEnvironment, threadId: "thread:here" });
+    // Not read yet, or no longer followed: like the sidebar, there is no thread to open.
+    expect(
+      crewSeatThreadRef(captainEnvironment, {
+        threadId: v2ThreadShell.id,
+        host: { ...host, shell: null },
+      }),
+    ).toBeNull();
+    expect(
+      crewSeatThreadRef(captainEnvironment, {
+        threadId: v2ThreadShell.id,
+        host: { ...host, goneAt: "2026-06-20T00:01:00.000Z" },
+      }),
+    ).toBeNull();
+    expect(crewSeatThreadRef(captainEnvironment, { threadId: null, host: undefined })).toBeNull();
   });
 
   it("counts not-started seats separately and treats lifecycle overrides like idle seats", () => {

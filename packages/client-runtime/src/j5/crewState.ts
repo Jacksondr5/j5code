@@ -1,8 +1,9 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { CrewSeatHostView } from "@t3tools/contracts/j5";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
+import { scopeThreadRef } from "../environment/scoped.ts";
 import {
   type EnvironmentThreadShell,
   presentThreadShell,
@@ -210,4 +211,21 @@ export const hostSeatThread = (
     ...presentThreadShell(EnvironmentId.make(host.environmentId), host.shell),
     notStarted: host.notStarted,
   };
+};
+
+/**
+ * The thread a Crew seat's row opens: a seat on another machine opens on its host, where its
+ * thread lives. A seat with no thread to show (one not read yet or no longer followed) opens none.
+ */
+export const crewSeatThreadRef = (
+  environmentId: EnvironmentId,
+  seat: { readonly threadId: string | null; readonly host?: CrewSeatHostView | undefined },
+): ScopedThreadRef | null => {
+  if (seat.host !== undefined) {
+    const thread = hostSeatThread(seat.host);
+    return thread === undefined ? null : scopeThreadRef(thread.environmentId, thread.id);
+  }
+  return seat.threadId === null
+    ? null
+    : scopeThreadRef(environmentId, ThreadId.make(seat.threadId));
 };
