@@ -6,7 +6,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
 import { setMcpAppDisplay, useMcpAppDisplay } from "./mcpAppDisplay";
-import { MCP_APP_DISPLAYS, type McpAppDisplay } from "./mcpAppDisplay.logic";
+import { MCP_APP_DISPLAYS, type McpAppDisplay } from "@t3tools/client-runtime/j5/mcp-app-display";
 
 const LABELS: Record<McpAppDisplay, string> = {
   inline: msg("Inline"),

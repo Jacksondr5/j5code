@@ -1,9 +1,4 @@
-export const MCP_APP_DISPLAYS = ["inline", "collapsed", "off"] as const;
-export type McpAppDisplay = (typeof MCP_APP_DISPLAYS)[number];
-
-export function readMcpAppDisplay(raw: string | null): McpAppDisplay {
-  return MCP_APP_DISPLAYS.find((value) => value === raw) ?? "inline";
-}
+import type { McpAppDisplay } from "@t3tools/client-runtime/j5/mcp-app-display";
 
 /** Off drops the app's entry before rows are built, so the tool rows around it group as if it never came. */
 export function visibleTimelineEntries<Entry extends { readonly kind: string }>(

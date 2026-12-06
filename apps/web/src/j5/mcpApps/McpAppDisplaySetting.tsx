@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from "../../components/ui/select";
 import { setMcpAppDisplay, useMcpAppDisplay } from "./mcpAppDisplay";
-import { MCP_APP_DISPLAYS, type McpAppDisplay } from "./mcpAppDisplay.logic";
+import { MCP_APP_DISPLAYS, type McpAppDisplay } from "@t3tools/client-runtime/j5/mcp-app-display";
 
 const LABELS: Record<McpAppDisplay, string> = {
   inline: msg("Inline"),
