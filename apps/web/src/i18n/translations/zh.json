@@ -605,9 +605,9 @@
   "49957aa6107a9aab": "其中有打开的会话或终端",
   "e2df0180d686562e": "无法检查",
   "7ab45dd708821316": "无法移除",
-  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "此处不列出其他机器上的工作树。归档时，每台已关联的机器会从各自的工作树中移除已合并、没有未提交更改且未被其他地方使用的工作树，其余则会保留。它可能会在自己的收件箱中询问是否移除仍有未完成工作的工作树。",
   "5b82e85895bf4093": "这是估计结果；归档时会逐一复查。分支和 PR 会保留。",
-  "947bea7f77f69c13": "Branches and pull requests remain.",
+  "947bea7f77f69c13": "分支和 PR 会保留。",
   "c8833f5c7df518b9": "未为这些席位创建工作树。分支和 PR 会保留。",
   "f19dd4d766f72856": "归档 {threadTitle}？",
   "baa764fa108503cd": "归档",
@@ -758,11 +758,11 @@
   "8c01fbf1f10eab54": "已不再开放",
   "96767f528ae6f7c6": "无法送达回复。",
   "c098445f24f1bb67": "回复已送达，但无法刷新收件箱。列表可能不是最新的。",
-  "c61c63c3eed5200c": "Reading why {machine} blocked it…",
-  "adb28f148947b254": "{machine} blocked it. Connect to {machine} to see why.",
-  "60417757234ee4ec": "{machine} blocked it. Your access on {machine} doesn't let you see why.",
-  "4ca552e99bfee661": "Connect to {machine} to allow this.",
-  "3e1c82026fd39262": "Your access on {machine} doesn't let you allow this.",
+  "c61c63c3eed5200c": "正在读取 {machine} 阻止此次启动的原因…",
+  "adb28f148947b254": "{machine} 阻止了此次启动。连接到 {machine} 即可查看原因。",
+  "60417757234ee4ec": "{machine} 阻止了此次启动。你在 {machine} 上的权限不足，无法查看原因。",
+  "4ca552e99bfee661": "连接到 {machine} 即可允许此操作。",
+  "3e1c82026fd39262": "你在 {machine} 上的权限不足，无法允许此操作。",
   "5571572457a5a41d": "仅允许这一次",
   "5a52bdeaa02b47a0": "正在授权…",
   "277a043d7cae8642": "无法授权一次。",
@@ -13303,14 +13303,15 @@
       "v": "v"
     }
   ],
-  "805b487a0940925f": "No longer followed on another machine",
+  "805b487a0940925f": "在另一台机器上 · 已停止跟踪",
   "0a6be20db055e319": [
-    "No longer followed on ",
+    "在 ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    " 上 · 已停止跟踪"
   ],
   "0b7d62ad9f8c0c30": [
     "位于 ",

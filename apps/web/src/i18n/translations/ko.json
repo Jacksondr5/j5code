@@ -605,9 +605,9 @@
   "49957aa6107a9aab": "내부에 열린 세션 또는 터미널 있음",
   "e2df0180d686562e": "확인할 수 없음",
   "7ab45dd708821316": "제거할 수 없음",
-  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "다른 머신의 워크트리는 여기에 표시되지 않습니다. 보관할 때 연결된 각 머신은 자체 워크트리 중 커밋되지 않은 변경 사항이 없고 병합되었으며 다른 곳에서 사용하지 않는 것만 제거하고 나머지는 유지합니다. 끝나지 않은 작업이 있는 워크트리를 제거할지 해당 머신의 인박스에서 물을 수 있습니다.",
   "5b82e85895bf4093": "이는 예상 결과입니다. 보관할 때 각각 다시 확인합니다. 브랜치와 풀 리퀘스트는 유지됩니다.",
-  "947bea7f77f69c13": "Branches and pull requests remain.",
+  "947bea7f77f69c13": "브랜치와 풀 리퀘스트는 유지됩니다.",
   "c8833f5c7df518b9": "이 자리에는 워크트리가 생성되지 않았습니다. 브랜치와 풀 리퀘스트는 유지됩니다.",
   "f19dd4d766f72856": "{threadTitle} 스레드를 보관하시겠습니까?",
   "baa764fa108503cd": "보관",
@@ -758,11 +758,11 @@
   "8c01fbf1f10eab54": "더 이상 열려 있지 않음",
   "96767f528ae6f7c6": "답변을 전달할 수 없습니다.",
   "c098445f24f1bb67": "답변을 전달했지만 인박스를 새로 고칠 수 없습니다. 목록이 최신 상태가 아닐 수 있습니다.",
-  "c61c63c3eed5200c": "Reading why {machine} blocked it…",
-  "adb28f148947b254": "{machine} blocked it. Connect to {machine} to see why.",
-  "60417757234ee4ec": "{machine} blocked it. Your access on {machine} doesn't let you see why.",
-  "4ca552e99bfee661": "Connect to {machine} to allow this.",
-  "3e1c82026fd39262": "Your access on {machine} doesn't let you allow this.",
+  "c61c63c3eed5200c": "{machine}에서 차단한 이유를 불러오는 중…",
+  "adb28f148947b254": "{machine}에서 차단했습니다. 이유를 보려면 {machine}에 연결하세요.",
+  "60417757234ee4ec": "{machine}에서 차단했습니다. {machine}에 대한 액세스 권한으로는 이유를 볼 수 없습니다.",
+  "4ca552e99bfee661": "허용하려면 {machine}에 연결하세요.",
+  "3e1c82026fd39262": "{machine}에 대한 액세스 권한으로는 이를 허용할 수 없습니다.",
   "5571572457a5a41d": "이번만 허용",
   "5a52bdeaa02b47a0": "허용 중…",
   "277a043d7cae8642": "이번만 허용하지 못했습니다.",
@@ -13220,14 +13220,14 @@
       "v": "v"
     }
   ],
-  "805b487a0940925f": "No longer followed on another machine",
+  "805b487a0940925f": "다른 머신에 있음 · 추적 종료",
   "0a6be20db055e319": [
-    "No longer followed on ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    "에 있음 · 추적 종료"
   ],
   "0b7d62ad9f8c0c30": [
     {

@@ -605,9 +605,9 @@
   "49957aa6107a9aab": "enthält eine offene Sitzung oder ein offenes Terminal",
   "e2df0180d686562e": "konnte nicht geprüft werden",
   "7ab45dd708821316": "konnte nicht entfernt werden",
-  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "Worktrees auf anderen Rechnern werden hier nicht aufgeführt. Beim Archivieren entfernt jeder verknüpfte Rechner seine eigenen sauberen, gemergten Worktrees, die anderweitig nicht genutzt werden, und behält den Rest. Er kann im eigenen Posteingang fragen, ob er Worktrees mit unerledigter Arbeit entfernen soll.",
   "5b82e85895bf4093": "Das ist eine Schätzung. Beim Archivieren wird jeder Worktree erneut geprüft. Branches und Pull Requests bleiben erhalten.",
-  "947bea7f77f69c13": "Branches and pull requests remain.",
+  "947bea7f77f69c13": "Branches und Pull Requests bleiben erhalten.",
   "c8833f5c7df518b9": "Für diese Plätze wurden keine Worktrees erstellt. Branches und Pull Requests bleiben erhalten.",
   "f19dd4d766f72856": "{threadTitle} archivieren?",
   "baa764fa108503cd": "Archivieren",
@@ -758,11 +758,11 @@
   "8c01fbf1f10eab54": "Nicht mehr offen",
   "96767f528ae6f7c6": "Die Antwort konnte nicht zugestellt werden.",
   "c098445f24f1bb67": "Die Antwort wurde zugestellt. Der Posteingang konnte nicht aktualisiert werden und zeigt möglicherweise einen älteren Stand.",
-  "c61c63c3eed5200c": "Reading why {machine} blocked it…",
-  "adb28f148947b254": "{machine} blocked it. Connect to {machine} to see why.",
-  "60417757234ee4ec": "{machine} blocked it. Your access on {machine} doesn't let you see why.",
-  "4ca552e99bfee661": "Connect to {machine} to allow this.",
-  "3e1c82026fd39262": "Your access on {machine} doesn't let you allow this.",
+  "c61c63c3eed5200c": "Grund für die Blockierung durch {machine} wird abgerufen…",
+  "adb28f148947b254": "{machine} hat es blockiert. Verbinde dich mit {machine}, um den Grund zu sehen.",
+  "60417757234ee4ec": "{machine} hat es blockiert. Mit deinem Zugriff auf {machine} kannst du den Grund nicht sehen.",
+  "4ca552e99bfee661": "Verbinde dich mit {machine}, um das zu erlauben.",
+  "3e1c82026fd39262": "Mit deinem Zugriff auf {machine} kannst du das nicht erlauben.",
   "5571572457a5a41d": "Einmalig erlauben",
   "5a52bdeaa02b47a0": "Wird erlaubt…",
   "277a043d7cae8642": "Die einmalige Freigabe ist fehlgeschlagen.",
@@ -13281,14 +13281,15 @@
       "v": "v"
     }
   ],
-  "805b487a0940925f": "No longer followed on another machine",
+  "805b487a0940925f": "Auf einem anderen Rechner · nicht mehr verfolgt",
   "0a6be20db055e319": [
-    "No longer followed on ",
+    "Auf ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    " · nicht mehr verfolgt"
   ],
   "0b7d62ad9f8c0c30": [
     "Auf ",

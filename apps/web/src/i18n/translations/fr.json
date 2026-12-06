@@ -605,9 +605,9 @@
   "49957aa6107a9aab": "une session ou un terminal y est ouvert",
   "e2df0180d686562e": "impossible à vérifier",
   "7ab45dd708821316": "impossible à supprimer",
-  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "Les worktrees des autres machines ne sont pas affichés ici. À l’archivage, chaque machine associée supprime ses propres worktrees lorsqu’ils sont fusionnés et sans modifications locales, et que rien d’autre ne les utilise. Elle conserve les autres et peut demander dans sa Boîte de réception s’il faut supprimer ceux qui contiennent du travail inachevé.",
   "5b82e85895bf4093": "Il s’agit d’une estimation. Chaque worktree est revérifié à l’archivage. Les branches et les pull requests sont conservées.",
-  "947bea7f77f69c13": "Branches and pull requests remain.",
+  "947bea7f77f69c13": "Les branches et les pull requests sont conservées.",
   "c8833f5c7df518b9": "Aucun worktree n’a été créé pour ces postes. Les branches et les pull requests sont conservées.",
   "f19dd4d766f72856": "Archiver {threadTitle} ?",
   "baa764fa108503cd": "Archiver",
@@ -758,11 +758,11 @@
   "8c01fbf1f10eab54": "N’est plus ouverte",
   "96767f528ae6f7c6": "Impossible de livrer la réponse.",
   "c098445f24f1bb67": "Réponse livrée, mais la Boîte de réception n’a pas pu être actualisée. La liste n’est peut-être plus à jour.",
-  "c61c63c3eed5200c": "Reading why {machine} blocked it…",
-  "adb28f148947b254": "{machine} blocked it. Connect to {machine} to see why.",
-  "60417757234ee4ec": "{machine} blocked it. Your access on {machine} doesn't let you see why.",
-  "4ca552e99bfee661": "Connect to {machine} to allow this.",
-  "3e1c82026fd39262": "Your access on {machine} doesn't let you allow this.",
+  "c61c63c3eed5200c": "Lecture du motif du blocage par {machine}…",
+  "adb28f148947b254": "{machine} l’a bloquée. Connectez-vous à {machine} pour savoir pourquoi.",
+  "60417757234ee4ec": "{machine} l’a bloquée. Votre accès sur {machine} ne vous permet pas de savoir pourquoi.",
+  "4ca552e99bfee661": "Connectez-vous à {machine} pour l’autoriser.",
+  "3e1c82026fd39262": "Votre accès sur {machine} ne permet pas de l’autoriser.",
   "5571572457a5a41d": "Autoriser cette fois",
   "5a52bdeaa02b47a0": "Autorisation…",
   "277a043d7cae8642": "Impossible d’autoriser cette fois.",
@@ -13279,14 +13279,15 @@
       "v": "v"
     }
   ],
-  "805b487a0940925f": "No longer followed on another machine",
+  "805b487a0940925f": "Sur une autre machine · n’est plus suivi ici",
   "0a6be20db055e319": [
-    "No longer followed on ",
+    "Sur ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    " · n’est plus suivi ici"
   ],
   "0b7d62ad9f8c0c30": [
     "Sur ",

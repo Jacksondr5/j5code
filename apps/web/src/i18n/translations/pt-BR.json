@@ -605,9 +605,9 @@
   "49957aa6107a9aab": "tem uma sessão ou um terminal aberto",
   "e2df0180d686562e": "não foi possível verificar",
   "7ab45dd708821316": "não foi possível remover",
-  "48f78da4f65990dd": "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+  "48f78da4f65990dd": "Worktrees de outras máquinas não aparecem aqui. Ao arquivar, cada máquina vinculada remove seus próprios worktrees limpos e mesclados que nada mais usa e mantém os demais. Ela pode perguntar na própria Caixa de entrada se deve remover os que contêm trabalho inacabado.",
   "5b82e85895bf4093": "Esta é uma estimativa. Cada item será verificado novamente quando você arquivar. Os branches e pull requests permanecem.",
-  "947bea7f77f69c13": "Branches and pull requests remain.",
+  "947bea7f77f69c13": "Os branches e pull requests permanecem.",
   "c8833f5c7df518b9": "Nenhum worktree foi criado para essas posições. Os branches e pull requests permanecem.",
   "f19dd4d766f72856": "Arquivar {threadTitle}?",
   "baa764fa108503cd": "Arquivar",
@@ -758,11 +758,11 @@
   "8c01fbf1f10eab54": "Não está mais aberto",
   "96767f528ae6f7c6": "Não foi possível entregar a resposta.",
   "c098445f24f1bb67": "A resposta foi entregue, mas não foi possível atualizar a Caixa de entrada. A lista pode estar desatualizada.",
-  "c61c63c3eed5200c": "Reading why {machine} blocked it…",
-  "adb28f148947b254": "{machine} blocked it. Connect to {machine} to see why.",
-  "60417757234ee4ec": "{machine} blocked it. Your access on {machine} doesn't let you see why.",
-  "4ca552e99bfee661": "Connect to {machine} to allow this.",
-  "3e1c82026fd39262": "Your access on {machine} doesn't let you allow this.",
+  "c61c63c3eed5200c": "Lendo o motivo do bloqueio por {machine}…",
+  "adb28f148947b254": "{machine} bloqueou a Persona. Conecte-se a {machine} para ver o motivo.",
+  "60417757234ee4ec": "{machine} bloqueou a Persona. Seu acesso em {machine} não permite ver o motivo.",
+  "4ca552e99bfee661": "Conecte-se a {machine} para permitir isso.",
+  "3e1c82026fd39262": "Com seu acesso em {machine}, você não pode permitir isso.",
   "5571572457a5a41d": "Permitir desta vez",
   "5a52bdeaa02b47a0": "Permitindo…",
   "277a043d7cae8642": "Não foi possível permitir desta vez.",
@@ -13278,14 +13278,15 @@
       "v": "v"
     }
   ],
-  "805b487a0940925f": "No longer followed on another machine",
+  "805b487a0940925f": "Em outra máquina · acompanhamento encerrado",
   "0a6be20db055e319": [
-    "No longer followed on ",
+    "Em ",
     {
       "i": 1,
       "k": "_gt_value_1",
       "v": "v"
-    }
+    },
+    " · acompanhamento encerrado"
   ],
   "0b7d62ad9f8c0c30": [
     "Em ",
