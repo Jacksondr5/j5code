@@ -40,6 +40,7 @@ import { answerToDeliver, useAnswerSends } from "./answerSends";
 import { ownFileDropTargetProps } from "./answerFileDrop";
 import { useClaimedComposerShortcuts } from "./claimedComposerShortcuts";
 import { OwnerAskAction } from "./OwnerAskAction";
+import { PersonaBlockPanel } from "./personaBlock";
 import { answerHumanExchange, type HumanInboxItem } from "./humanInboxClient";
 import { setInboxAnswerText, useInboxAnswerTexts } from "./inboxAnswerDrafts";
 import { scopedInboxItemKey } from "@t3tools/contracts/j5";
@@ -234,6 +235,9 @@ export function AdjudicationDock(props: {
             {questionText(shown.message)}
             {shown.escalation === undefined ? null : (
               <J5RecordPanel text={shown.escalation.summary} />
+            )}
+            {shown.escalationElsewhere === undefined ? null : (
+              <PersonaBlockPanel elsewhere={shown.escalationElsewhere} />
             )}
             {shown.personaDraft === undefined ? null : (
               <J5RecordPanel text={shown.personaDraft.summary} />

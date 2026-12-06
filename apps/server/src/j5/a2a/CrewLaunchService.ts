@@ -30,7 +30,11 @@ import * as Result from "effect/Result";
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
-import { AgentPersonaEscalations } from "../agents/agentPersonaEscalation.ts";
+import {
+  AgentPersonaEscalations,
+  allowOnceTooOldThere,
+  newEscalationId,
+} from "../agents/agentPersonaEscalation.ts";
 import { findAgentPersonaDefinition } from "../agents/agentPersonaLaunch.ts";
 import { CrewMemberModels } from "../agents/crewMemberModels.ts";
 import {
@@ -42,6 +46,7 @@ import {
   personaToSend,
   pickAgentPersona,
   resolveCallerAccess,
+  RUNTIME_MODE_LABEL,
 } from "../agents/agentPersonaPick.ts";
 import {
   resolveReviewAuthors,
@@ -149,8 +154,12 @@ export interface CrewSeatOrigin {
   readonly modelSelection: ModelSelection;
   /** Whose access an agent's pick is held to. */
   readonly caller: AgentPersonaPickCaller;
-  /** Whose refusals are recorded as escalations; none for a seat a Captain on another machine sent. */
+  /** Whose refusals are recorded as escalations; none for a Captain whose server can't ask about one. */
   readonly escalateFor: ParticipantId | undefined;
+  /** The id a Captain's server on another machine chose for a refusal here. */
+  readonly elsewhereEscalationId?: string | undefined;
+  /** The link's level, for a Captain on another machine. */
+  readonly ceiling?: RuntimeMode | undefined;
   /** Personas sent from the Captain's library, in place of this one's. */
   readonly definitions?: ReadonlyMap<string, AgentPersonaDefinition> | undefined;
   /** The models of the work a reviewer reviews, sent with seats from another machine. */
@@ -214,6 +223,8 @@ export interface CrewHostSeatLaunchInput {
   readonly reviewAuthorModels: ReadonlyArray<string>;
   readonly threadId: ThreadId;
   readonly project: { readonly id: ProjectId; readonly title: string };
+  /** The id the Captain's server chose for a refusal here; none from an older J5. */
+  readonly escalationId?: string | undefined;
 }
 
 const homeOf = (captain: CrewCaptain): CrewSeatHome => ({
@@ -356,6 +367,8 @@ export class CrewLaunchSeatUnavailableError extends Schema.TaggedError<CrewLaunc
     detail: Schema.String,
     /** Why a persona seat was refused, the same code its other launch paths give. */
     blockCode: Schema.optional(AgentPersonaBlockCode),
+    /** The block recorded for it, when one was. */
+    escalationId: Schema.optional(Schema.String),
     /** What to do instead, for a refusal that isn't about the persona. */
     nextStep: Schema.optional(Schema.String),
   },
@@ -373,6 +386,8 @@ class CrewLaunchModelNotEligibleError extends Schema.TaggedError<CrewLaunchModel
     detail: Schema.String,
     /** For a persona seat, the code its other launch paths give the same block. */
     blockCode: Schema.optional(AgentPersonaBlockCode),
+    /** The block recorded for it, when one was. */
+    escalationId: Schema.optional(Schema.String),
   },
 ) {
   override get message(): string {
@@ -729,6 +744,7 @@ export const layer = Layer.effect(
             agentId: agentId ?? "custom seat",
             detail: error.message,
             blockCode: error.code,
+            escalationId: error.escalationId,
           });
         if (agentId === null) {
           const selection = seat.modelSelection ?? origin.modelSelection;
@@ -786,6 +802,8 @@ export const layer = Layer.effect(
               // A card the person previews shows the refusal to them, so only the Captain's
               // own pick escalates.
               escalateFor: agentPick ? origin.escalateFor : undefined,
+              elsewhereEscalationId: origin.elsewhereEscalationId,
+              ceiling: origin.ceiling,
               allowOnce: seat.allowOnce,
             });
             return {
@@ -911,12 +929,14 @@ export const layer = Layer.effect(
                     seatName: seat.name,
                     detail: error.message,
                     blockCode: error.code,
+                    escalationId: error.escalationId,
                   })
                 : new CrewLaunchSeatUnavailableError({
                     seatName: seat.name,
                     agentId,
                     detail: error.message,
                     blockCode: "code" in error ? error.code : undefined,
+                    escalationId: "escalationId" in error ? error.escalationId : undefined,
                   }),
           ),
         );
@@ -1692,11 +1712,6 @@ export const layer = Layer.effect(
           "A seat on another machine can't take over a seat or own playbook steps yet.",
           { nextStep: "Request it without replaces and steps." },
         );
-      if (seat.allowOnce !== undefined)
-        return yield* refuse(
-          "Allow this once lifts a block on this machine only; a persona blocked on another machine is unblocked there.",
-          { nextStep: "Retry without allow_once." },
-        );
       const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
       const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
       const peers = yield* Effect.serviceOption(PeerRegistryService);
@@ -1721,6 +1736,18 @@ export const layer = Layer.effect(
           refuse(error.detail, { nextStep: error.next ?? retry.nextStep }),
         ),
       );
+      const { personaAllowOnce } = yield* peers.value
+        .capabilities(host.environmentId)
+        .pipe(
+          Effect.mapError((error) =>
+            refuse(`What "${label}" can do cannot be read now: ${error.message}`, retry),
+          ),
+        );
+      if (seat.allowOnce !== undefined && personaAllowOnce !== true)
+        return yield* refuse(allowOnceTooOldThere(label), {
+          nextStep: "Retry without allow_once.",
+        });
+      const escalationId = personaAllowOnce === true ? newEscalationId() : undefined;
       if (seat.workspace.type === "shared")
         return yield* refuse(`workspace {"type":"shared"} is your own checkout, on this machine.`, {
           nextStep: `Retry with a new worktree in the project on "${label}", or one of its worktrees.`,
@@ -1813,7 +1840,9 @@ export const layer = Layer.effect(
           ...(seat.runtimeMode === undefined ? {} : { runtime_mode: seat.runtimeMode }),
           ...(seat.reviews === undefined ? {} : { reviews: seat.reviews }),
           workspace: seat.workspace,
+          ...(seat.allowOnce === undefined ? {} : { allow_once: seat.allowOnce }),
         },
+        ...(escalationId === undefined ? {} : { escalation_id: escalationId }),
         thread_id: threadId,
         project_id: host.projectId,
         pick_source: input.pick,
@@ -1844,6 +1873,23 @@ export const layer = Layer.effect(
       if (Result.isFailure(launched) && launched.failure.refused) {
         // Refused there, so nothing was made: the row goes, as a seat refused here never had one.
         yield* crews.removeMembers(reserved.id, [seat.name]).pipe(Effect.ignore);
+        if (seat.agentId !== null && escalationId !== undefined)
+          yield* escalations
+            .noteElsewhere({
+              escalationId,
+              callerParticipantId: captain.participantId,
+              personaId: seat.agentId,
+              hostEnvironmentId: host.environmentId,
+              refusal: launched.failure.detail,
+            })
+            .pipe(
+              Effect.mapError((error) =>
+                refuse(
+                  `On "${label}": ${launched.failure.detail} It could not be noted here, so it can't be asked about: ${error.message}`,
+                  retry,
+                ),
+              ),
+            );
         return yield* refuse(`On "${label}": ${launched.failure.detail}`, {
           nextStep: `Retry j5_request_crew_member once that is resolved on "${label}", or seat the member on this machine.`,
         });
@@ -1934,8 +1980,11 @@ export const layer = Layer.effect(
           worktreePath: null,
           modelSelection: input.captain.modelSelection,
           caller: { access: input.captainServer.access },
-          // The Captain can't answer an escalation here: a block is lifted on this machine.
-          escalateFor: undefined,
+          // Recorded here for its Captain to ask about there, unless its server can't.
+          escalateFor: input.escalationId === undefined ? undefined : input.captain.participantId,
+          elsewhereEscalationId: input.escalationId,
+          // A grant never lifts a seat above its Captain's mode, already within the link's level.
+          ceiling: input.captainServer.access.runtimeMode,
           definitions: new Map(
             input.definition === undefined ? [] : [[input.definition.id, input.definition]],
           ),
@@ -1944,8 +1993,19 @@ export const layer = Layer.effect(
         [input.seat],
         input.pick,
       );
-      // An agent's pick is already held to the Captain's access. A person's pick runs as configured, as
-      // the person approved each seat's access on the card, but never above the link's own level (AC37).
+      // An agent's pick never runs above its Captain's mode now, a grant recorded earlier included.
+      if (
+        input.pick === "agent" &&
+        runtimeModeRank(resolved!.runtimeMode) >
+          runtimeModeRank(input.captainServer.access.runtimeMode)
+      )
+        return yield* new CrewLaunchSeatUnavailableError({
+          seatName: input.seat.name,
+          agentId: input.seat.agentId ?? "custom seat",
+          detail: `It would run with ${RUNTIME_MODE_LABEL[resolved!.runtimeMode]}, broader than its Captain's own mode (${RUNTIME_MODE_LABEL[input.captainServer.access.runtimeMode]}). Pick a persona within that mode, or ask the person to raise the Captain's mode.`,
+        });
+      // A person's pick runs as configured, as the person approved each seat's access on the card,
+      // but never above the link's own level (AC37).
       if (runtimeModeRank(resolved!.runtimeMode) > runtimeModeRank(input.captainServer.linkLevel))
         return yield* new CrewLaunchSeatUnavailableError({
           seatName: input.seat.name,
@@ -1977,6 +2037,7 @@ export const layer = Layer.effect(
           serverName: input.captainServer.name,
         },
       };
+      yield* spendAllowances([member]);
       // Recorded before the thread exists, as a Crew is recorded before its seats: the seat rules
       // apply from its first turn.
       const recorded = yield* crews

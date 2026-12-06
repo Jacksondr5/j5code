@@ -358,6 +358,9 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   // Their handlers check the person writes to the asking agent's thread.
   [J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce]: narrowed,
   [J5_CLIENT_ACTION_WS_METHODS.declinePersona]: narrowed,
+  // Theirs check the project the refused launch was for.
+  [J5_CLIENT_READ_WS_METHODS.readPersonaBlock]: narrowed,
+  [J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewProposals]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewMemberships]: narrowed,

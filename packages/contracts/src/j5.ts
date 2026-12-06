@@ -35,6 +35,7 @@ import { ChatAttachment } from "./chatAttachment.ts";
 import { J5ActionError } from "./j5/actionError.ts";
 import {
   AgentPersonaDraftView,
+  AgentPersonaEscalationElsewhere,
   AgentPersonaEscalationView,
   AgentPersonaId,
 } from "./j5/agentPersona.ts";
@@ -63,6 +64,8 @@ export const HumanInboxItem = Schema.Struct({
   answeredBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** A refused persona launch this ask escalates, as the server recorded it. */
   escalation: Schema.optionalKey(AgentPersonaEscalationView),
+  /** The same, refused on another machine, which holds the record; never with `escalation`. */
+  escalationElsewhere: Schema.optionalKey(AgentPersonaEscalationElsewhere),
   /** A persona draft this ask carries for the Owner's "Save persona"; never with `escalation`. */
   personaDraft: Schema.optionalKey(AgentPersonaDraftView),
 });
@@ -113,6 +116,19 @@ export const DeclinePersonaRequest = Schema.Struct({
   clientRequestId: Schema.String.check(Schema.isNonEmpty()),
 });
 export type DeclinePersonaRequest = typeof DeclinePersonaRequest.Type;
+
+/** A persona launch this server refused for an agent on another machine, read by a person here. */
+export const PersonaBlockRequest = Schema.Struct({
+  escalationId: Schema.String.check(Schema.isNonEmpty()),
+});
+export type PersonaBlockRequest = typeof PersonaBlockRequest.Type;
+
+export const PersonaBlockResponse = Schema.Struct({
+  escalation: AgentPersonaEscalationView,
+  /** Whether this person may allow it once: they write to threads in the project it was for. */
+  mayAllow: Schema.Boolean,
+});
+export type PersonaBlockResponse = typeof PersonaBlockResponse.Type;
 
 /** The Owner's "Save persona" on an ask carrying an agent's persona draft. */
 export const SavePersonaDraftRequest = Schema.Struct({
@@ -1038,6 +1054,11 @@ export const PeerCapabilities = Schema.Struct({
   personaDefinition: Schema.optionalKey(Schema.Boolean),
   /** This server holds Crew seats whose Captain is on a linked J5 machine (`j5_crew_seat`). */
   crewSeat: Schema.optionalKey(Schema.Boolean),
+  /**
+   * This server records a persona it refuses a linked J5 machine's agent, for a person to allow
+   * once here, and takes the retry's `allow_once`.
+   */
+  personaAllowOnce: Schema.optionalKey(Schema.Boolean),
 });
 export type PeerCapabilities = typeof PeerCapabilities.Type;
 
@@ -1281,6 +1302,7 @@ export const J5_CLIENT_ACTION_WS_METHODS = {
   answerHumanExchange: "j5.inbox.answer",
   allowPersonaOnce: "j5.inbox.allowPersonaOnce",
   declinePersona: "j5.inbox.declinePersona",
+  allowPersonaBlock: "j5.inbox.allowPersonaBlock",
   savePersonaDraft: "j5.inbox.savePersonaDraft",
   answerCrewWorktreeCleanup: "j5.crews.answerWorktreeCleanup",
   issuePeerCredential: "j5.peers.issueCredential",
@@ -1333,6 +1355,11 @@ export const J5ClientActionRpcGroup = RpcGroup.make(
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.declinePersona, {
     payload: DeclinePersonaRequest,
     success: AnswerHumanExchangeResponse,
+    error: clientActionError,
+  }),
+  Rpc.make(J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock, {
+    payload: PersonaBlockRequest,
+    success: PersonaBlockResponse,
     error: clientActionError,
   }),
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.savePersonaDraft, {
@@ -1476,6 +1503,7 @@ export type ThreadHomesRequest = typeof ThreadHomesRequest.Type;
 export const J5_CLIENT_READ_WS_METHODS = {
   listHumanInbox: "j5.inbox.list",
   readOpenInboxCount: "j5.inbox.openCount",
+  readPersonaBlock: "j5.inbox.readPersonaBlock",
   listCrewProposals: "j5.crews.listProposals",
   listCrewRuntimeRequests: "j5.crews.listRuntimeRequests",
   listCrewMemberships: "j5.crews.listMemberships",
@@ -1533,6 +1561,7 @@ export const J5ClientReadRpcGroup = RpcGroup.make(
     OpenInboxCountRequest,
     OpenInboxCountResponse,
   ),
+  clientRead(J5_CLIENT_READ_WS_METHODS.readPersonaBlock, PersonaBlockRequest, PersonaBlockResponse),
   clientRead(J5_CLIENT_READ_WS_METHODS.listCrewProposals, Schema.Struct({}), CrewProposalsResponse),
   clientRead(
     J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests,

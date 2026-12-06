@@ -10,6 +10,7 @@ import { EnvironmentToolkit } from "../../../mcp/toolkits/environment/tools.ts";
 import { OrchestratorToolkit } from "../../../mcp/toolkits/orchestrator/tools.ts";
 import { ProjectToolkit } from "../../../mcp/toolkits/project/tools.ts";
 import { ThreadToolkit } from "../../../mcp/toolkits/thread/tools.ts";
+import { AgentPersonaEscalations } from "../../agents/agentPersonaEscalation.ts";
 
 // Original tool objects reuse upstream's handlers, and with them upstream's access
 // declarations, without registering their excluded siblings. Keep this catalog explicit when
@@ -58,7 +59,10 @@ export const J5ProjectToolkit = Toolkit.make(
   ProjectToolkit.tools.t3_project_create,
   ProjectToolkit.tools.t3_project_update,
   ProjectToolkit.tools.t3_project_clone,
-  ProjectToolkit.tools.t3_thread_launch.annotate(McpSchema.EnabledWhen, linkSessionsOnly),
+  ProjectToolkit.tools.t3_thread_launch
+    .annotate(McpSchema.EnabledWhen, linkSessionsOnly)
+    // A persona delegated here and refused is recorded, and a granted one is spent.
+    .addDependency(AgentPersonaEscalations),
 );
 
 // Raw send and bulk-create stay out: `j5_send_message` and `j5_spawn_agent` are their doors
