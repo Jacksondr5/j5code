@@ -13,6 +13,24 @@ export const connectKind = (issuer: string): ConnectKind =>
 /** Where a sign-in failed: starting it, J5 Connect sending the person back, or finishing it. */
 export type SignInStage = "start" | "j5-connect" | "finish";
 
+/**
+ * The sign-ins that finish on a page telling the person it failed, with their bucket. Every other
+ * outcome finished: paired, waiting, told of a decline or a request that ran out, added, joined.
+ */
+export const REFUSED_OUTCOMES: Readonly<Record<string, string>> = {
+  "add-failed": "add-failed",
+  taken: "account-taken",
+  "invitation-used": "invitation",
+  "invitation-ended": "invitation",
+};
+
+/**
+ * The bucket for the OAuth `error` J5 Connect sends a browser back with. `access_denied` is the
+ * person cancelling there; any other is J5 Connect failing or refusing the request.
+ */
+export const callbackErrorReason = (error: string) =>
+  error === "access_denied" ? "cancelled" : "j5-connect";
+
 /** A sign-in failure in broad buckets, from the error's tag alone. */
 export const failureReason = (error: unknown): string => {
   const tag =

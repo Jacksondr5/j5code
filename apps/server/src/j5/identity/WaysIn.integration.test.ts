@@ -285,6 +285,12 @@ describe("J5 Connect usage data", () => {
           ["j5.connect.sign_in_started", { purpose: "pair", invitation: false }],
           ["j5.connect.sign_in_failed", { stage: "j5-connect", reason: "cancelled" }],
         ]);
+        // Any other error is J5 Connect failing, not the person cancelling.
+        yield* makeDevice(server).cancelSignIn(1, "temporarily_unavailable");
+        assert.deepStrictEqual(connectEvents(server).at(-1), [
+          "j5.connect.sign_in_failed",
+          { stage: "j5-connect", reason: "j5-connect" },
+        ]);
       }),
   );
 
@@ -590,26 +596,32 @@ describe("J5 Connect S17: nobody answers for seven days", () => {
       assert.strictEqual((yield* device.requestStatus(ticket)).kind, "waiting");
       assert.strictEqual((yield* waiting(owner)).length, 1);
       yield* TestClock.adjust("1 minute");
-      // AC53: the hourly check counts the request that ran out, and telling the device doesn't
-      // count it again.
-      yield* server.hourlyPasses(1);
       const told = yield* device.requestStatus(ticket);
       if (told.kind !== "ran-out") return assert.fail(told.kind);
       assert.strictEqual(DateTime.toEpochMillis(told.requestedAt), requestedAt);
-      assert.deepStrictEqual(
-        connectEvents(server).filter(([event]) => event === "j5.connect.request_ran_out"),
-        [["j5.connect.request_ran_out", {}]],
-      );
       assert.deepStrictEqual(yield* waiting(owner), []);
       assert.isFalse((yield* device.session).authenticated);
+      // AC53: telling the device counts the request that ran out, and the hourly check that
+      // follows doesn't count it again.
+      const ranOut = () =>
+        connectEvents(server).filter(([event]) => event === "j5.connect.request_ran_out");
+      yield* server.hourlyPasses(1);
+      assert.lengthOf(ranOut(), 1);
 
       // Asking again at once files a new request.
-      yield* waitAs(device, "ola");
+      const again = yield* waitAs(device, "ola");
       const [request] = yield* waiting(owner);
       assert.strictEqual(
         request && DateTime.toEpochMillis(request.requestedAt),
         yield* Clock.currentTimeMillis,
       );
+      // AC53: when the hourly check finds that one ran out first, it counts it, and telling the
+      // device doesn't count it again.
+      yield* TestClock.adjust("7 days");
+      yield* server.hourlyPasses(1);
+      assert.lengthOf(ranOut(), 2);
+      assert.strictEqual((yield* device.requestStatus(again)).kind, "ran-out");
+      assert.lengthOf(ranOut(), 2);
     }),
   );
 });
@@ -741,11 +753,14 @@ describe("J5 Connect S27: a suspended Owner's devices, removed or restored", () 
         "j5.connect.people",
         { people: 2, withAccount: 1, withoutAccount: 1, connect: "company" },
       ]);
-      // Leaving then lifts no one: Bo is gone, not lifted.
+      // Removing Bo's sign-in, or leaving, then lifts no one: Bo is gone, not lifted.
+      const beforeRemoving = server.connectEvents().length;
+      yield* owner.call((rpc) =>
+        rpc[J5_IDENTITY_WS_METHODS.removeSignIn]({ personId: bo.personId }),
+      );
       yield* owner.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.leave]({}));
-      assert.deepStrictEqual(connectEvents(server).at(-1), [
-        "j5.connect.left",
-        { connect: "company" },
+      assert.deepStrictEqual(connectEvents(server, beforeRemoving), [
+        ["j5.connect.left", { connect: "company" }],
       ]);
       // Ended, not still suspended: the server no longer holds their sessions.
       for (const device of [bo.laptop, bo.phone]) {
@@ -981,6 +996,11 @@ describe("J5 Connect S31: the sign-in they add is someone else's", () => {
         outcome: "taken",
         name: "Pat",
       });
+      // AC53: told it failed, so counted as failed, in its own bucket.
+      assert.deepStrictEqual(connectEvents(server).at(-1), [
+        "j5.connect.sign_in_failed",
+        { stage: "finish", reason: "account-taken" },
+      ]);
       assert.isNull(
         (yield* laptop.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getOwnSignIn]({}))).account,
       );

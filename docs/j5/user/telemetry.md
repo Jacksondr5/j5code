@@ -19,15 +19,22 @@ reports how many seats started when it launches. Every fifteen minutes the serve
 of working threads, live Crews and waiting asks.
 
 A server that has joined a J5 Connect, the service people sign in with, also reports how J5 Connect
-is used. When a server joins or leaves, the event says only whether it is the public J5 Connect or
-one a company runs. Each sign-in is reported when it starts, finishes or fails, and a failure
-carries a broad reason such as expired, cancelled or J5 Connect unreachable. The server also
-reports waiting requests that are let in, declined or run out, invitations that are made or used,
-a person adding a sign-in to themselves, and people being suspended or having a suspension lifted.
-For now, while servers move their people onto J5 Connect, every server reports how many people it
-has and how many of them have a J5 Connect account. It reports this a few minutes after it starts,
-and once a day after that. These reports never include names, email addresses, the address of the
-J5 Connect, or account IDs.
+is used. It reports on:
+
+- joining and leaving a J5 Connect. The report says only whether it is the public J5 Connect or one
+  a company runs.
+- sign-ins that start, finish or fail. A failure carries a broad reason, such as expired, cancelled,
+  or J5 Connect unreachable or refusing.
+- waiting requests that are let in, declined or run out.
+- invitations that are made or used.
+- a person adding a sign-in to themselves.
+- people being suspended, or having a suspension lifted.
+
+For now, while servers move their people onto J5 Connect, every server with usage data on reports
+how many people it has. It also reports how many of them have a J5 Connect account, and how many
+don't. It reports these counts fifteen minutes after it starts, and once a day after that.
+
+These reports never include names, email addresses, the address of the J5 Connect, or account IDs.
 
 Events do not include prompts, responses, file contents, authentication tokens, conversation IDs,
 raw provider events, or child-agent output. Child-agent token use is excluded from the totals.

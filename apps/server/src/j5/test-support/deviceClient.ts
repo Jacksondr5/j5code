@@ -261,13 +261,17 @@ export const makeDevice = (
     }),
 
     /**
-     * Starts a sign-in and cancels it at J5 Connect, which sends the browser back with `error`;
-     * `returns` more than once is the browser reloading that page. The last landing.
+     * Starts a sign-in that J5 Connect sends back with OAuth `error`, `access_denied` being the
+     * person cancelling there; `returns` more than once is the browser reloading that page. The
+     * last landing.
      */
-    cancelSignIn: Effect.fn("test.device.cancelSignIn")(function* (returns = 1) {
+    cancelSignIn: Effect.fn("test.device.cancelSignIn")(function* (
+      returns = 1,
+      error = "access_denied",
+    ) {
       const sent = new URL(yield* hop(`${origin}${J5_IDENTITY_SIGN_IN_PATH}`));
       const callback = new URL(sent.searchParams.get("redirect_uri")!);
-      callback.searchParams.set("error", "access_denied");
+      callback.searchParams.set("error", error);
       callback.searchParams.set("state", sent.searchParams.get("state")!);
       let landing = yield* hop(callback.toString());
       for (let more = 1; more < returns; more += 1) landing = yield* hop(callback.toString());
