@@ -132,7 +132,7 @@ Either kind of check suspends the person of every account that has by then gone 
 
 So no one is suspended sooner than 24 hours after that person's account was last confirmed. On a running server, the person of a disabled account is suspended at the first answered check after those 24 hours. While the J5 Connect doesn't answer, that person is suspended within about two days at worst.
 
-**A suspended person has no access at all.** Every device of a suspended person is refused, apart from the invitation page (AC58). The MCP clients that person approved are refused too. The person's sessions and approvals stay. Owners are asked in their Inbox whether to remove the suspended person.
+**A suspended person has no access at all.** Every request from a suspended person's devices is refused, apart from the invitation page (AC58). The MCP clients that person approved are refused too. The person's sessions and approvals stay. Owners are asked in their Inbox whether to remove the suspended person.
 
 A suspension lifts by itself in two cases:
 
@@ -141,7 +141,7 @@ A suspension lifts by itself in two cases:
 
 Devices the first owner paired from the server's own machine are never suspended. The server's own machine is the root of trust, so that machine is always a way back in.
 
-Nothing fails open. An answered check, or the 24th unanswered check in a row, suspends the person of an account that has gone 24 hours unconfirmed (AC27, AC119). That person has no access. The one exception is the devices the first owner paired from the server's own machine (AC56).
+Nothing fails open. An answered check, or an unanswered check from the 24th in a row on, suspends the person of an account that has gone 24 hours unconfirmed (AC27, AC119). That person has no access, apart from the invitation page (AC58) and the devices the first owner paired from the server's own machine (AC56).
 
 Removing a person cuts that person off for good. Removal is how an Owner offboards someone whose GitHub or Google account outlives the job. Neither GitHub nor Google says when someone leaves.
 
@@ -344,7 +344,7 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 
 #### The invitation page
 
-108. On a device that isn't paired with the server, the invitation page tells an invitation that was already used apart from an invitation that has ended, by expiring, by being revoked, because the thread or project it opens was deleted (AC180), or because the server left its J5 Connect (AC68).
+108. On a device that isn't paired with the server, the invitation page tells an invitation that was already used apart from an invitation that has ended, by expiring, by being revoked, because the thread or project it opens was deleted (AC180), or because the server left its J5 Connect while the invitation was unused (AC68).
 109. On a device that isn't paired with the server, the page of an invitation that was used or has ended offers no sign-in. On a paired device, AC172 applies.
 110. Retired 2026-12-05: a used invitation's page offers no sign-in, as an ended invitation's page doesn't (AC109).
 
@@ -914,14 +914,15 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Start:** an Owner made a thirty-day invitation for many, as a Viewer on one thread in Billing Migration. A colleague's account isn't on the server yet.
 - **Steps:** the colleague opens the invitation and signs in.
 - **Outcome:**
-  - The colleague becomes a new person, a Viewer on that thread.
-  - The new person shows the name the account gives. No one chooses a name.
-  - When another person already has that name, and both people's accounts have verified emails, the sign-in is not refused. Both people keep the name. Each person shows their own avatar beside the name. Each person's card shows that person's own verified email. Agents are told each name with that person's id.
+  - When the sign-in succeeds:
+    - The colleague becomes a new person, a Viewer on that thread.
+    - The new person shows the name the account gives. No one chooses a name.
+    - The device is paired as the new person.
+    - The invitation stays usable for the next person until the invitation expires or is revoked.
+  - When another person already has that name, the sign-in is not refused ([People and access](people-and-access.md) AC61). Both people keep the name. Each person shows their own avatar beside the name. When both accounts have verified emails, each person's card shows that person's own verified email. Agents are told each name with that person's id.
   - When the account gives no name and has a verified email, the new person's name is the local part of that verified email.
-  - When the account gives no name and no verified email, the new person's name is the account's username.
-  - When the account gives no name, no verified email and no username, the sign-in is refused, and nothing is paired.
-  - The device is paired as the new person.
-  - The invitation stays usable for the next person until the invitation expires or is revoked.
+  - When the account gives no name and no verified email, and has a username, the new person's name is the account's username.
+  - When the account gives no name, no verified email and no username, the sign-in is refused. No person is made, and nothing is paired.
 - **Criteria:** AC22, AC57, AC104, AC111; [People and access](people-and-access.md) AC40, AC41, AC54, AC55, AC61, AC62, AC73, AC74, AC76, AC78, AC81.
 
 #### S21. An invitation opened on a new device by someone already on the server
@@ -1196,4 +1197,4 @@ Retired 2026-12-05: an invitation never adds access to someone already on the se
 - 2026-12-05 — Jackson's review of the criteria ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). A J5 Connect names the people who sign in, so an Owner no longer names anyone: AC22, AC89, AC99 and AC100 rewritten, and AC105, the step for choosing a name, retired ([People and access](people-and-access.md) owns the rules for names). Joining ends links for people, stated once in its own paragraph, with AC170 and S42 added. The waiting-room bullets split. The count of people with an account (AC54) tells J5 when adding a sign-in to yourself can go, and goes with it, for now. Push moved to its own definition: AC41 to AC45 retired as [Push](push.md) AC1 to AC5, and AC154 to AC160 as Push AC6 to AC12. From an automated review: AC111 covers only an invitation still in force; the desktop and mobile charts check for a registered address, so S9 covers every client; S36 keeps only Connections-link devices made with no sign-in; S41 turns the laptop's own gateway on.
 - 2026-12-05 — Jackson's decisions on the names questions ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)), with [People and access](people-and-access.md) owning the rules. A name change reaches the server at the next successful confirmation of the account, normally within the hour, or at the next sign-in. Only Owners see an invitation's label. `j5 pair` chooses an Owner with an account by email (S34, S42, and the charts' labels). A person whose account is cleared keeps the last name as a local name (S29, S36). S20 shows two people with one name apart by avatar, email on the card, and person id for agents.
 - 2026-12-05 — Jackson's evening review ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). An invitation never changes the access of someone already on the server. The page says the person is already on the server, and to ask an Owner; an Owner changes access directly, never with a link. AC58, AC59 and AC99 rewritten; AC101, AC102, AC106, AC107 and AC112 to AC115 retired; AC171 to AC173 added; S21, S24 and S38 rewritten, S25 retired, and charts 4 and 5 changed. A server joined to no J5 Connect lets in no one but its Owners' own devices and, for now, devices people already have (AC8). The pages of a used and an ended invitation both offer no sign-in: AC109 rewritten, AC110 retired, S10 and S22 changed. A gateway address is a random `<adjective>-<noun>` name (AC174, AC175). In S4, the waiting page hands back to the app by itself. Criteria about invitations say "an account that isn't on the server yet" (AC22, AC99, AC100, AC103). A name refreshes at the next successful check, normally within the hour.
-- 2026-12-05 — a council's review, with Jackson's approval ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). For now, someone already on the server with no sign-in who uses an invitation becomes a second person, and an Owner removes the duplicate (AC176, S21 case c, chart 5). Adding a sign-in to yourself settles a waiting request and lifts a decline (AC177), and the waiting page's hint is a criterion (AC178). Turning the gateway on registers its address for sign-in (AC179), and the J5 Connect picks the gateway name (AC175). Deleting what an invitation opens ends the invitation (AC180). AC6, AC8, AC18, AC49, AC56, AC58, AC97, AC108, AC109, AC127, AC169 and AC173 rewritten; AC79 retired. The Definition's lines on failing open, joining and the gateway reworded. Scenarios S2, S4, S8, S9, S12, S15, S18, S20, S21, S23, S24, S29, S30, S34, S36, S37, S38, S40 and S42 brought in step, and the preamble lists every way a device gets in with no sign-in.
+- 2026-12-05 — a council's review, with Jackson's approval ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). For now, someone already on the server with no sign-in who uses an invitation becomes a second person, and an Owner removes the duplicate (AC176, S21 case c, chart 5). Adding a sign-in to yourself settles a waiting request and lifts a decline (AC177), and the waiting page's hint is a criterion (AC178). Turning the gateway on registers its address for sign-in (AC179), and the J5 Connect picks the gateway name (AC175). Deleting what an invitation opens ends the invitation (AC180). AC6, AC8, AC18, AC31, AC49, AC56, AC58, AC97, AC108, AC109, AC127, AC169 and AC173 rewritten; AC79 retired. The Definition's lines on failing open, joining and the gateway reworded. Scenarios S2, S4, S8, S9, S12, S15, S18, S20, S21, S23, S24, S29, S30, S34, S36, S37, S38, S40 and S42 brought in step, and the preamble lists every way a device gets in with no sign-in.
