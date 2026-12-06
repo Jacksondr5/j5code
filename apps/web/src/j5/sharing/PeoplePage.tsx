@@ -664,7 +664,9 @@ function PersonRow({
             environmentId={environmentId}
             levels={person.levels}
             devices={person.devices.length}
-            signIn={signInShown ? signInSummaryLabel(person.signIn, messages) : null}
+            signIn={
+              signInShown ? signInSummaryLabel(person.signIn, messages, connect !== null) : null
+            }
           />
         </div>
         <Menu>
@@ -1038,7 +1040,7 @@ function OwnRow({
             signIn={
               own === null || (host === null && !own.left)
                 ? null
-                : signInSummaryLabel(own.account, messages)
+                : signInSummaryLabel(own.account, messages, host !== null)
             }
           />
         </div>

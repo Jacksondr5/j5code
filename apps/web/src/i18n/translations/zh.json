@@ -14031,6 +14031,7 @@
   "8f24a5a35ae6c433": "无法导入“{fileName}”：YAML 文件不得超过 {size} KiB。",
   "2fc1d033ef4fed24": "无法批准 {name} 进入",
   "15662539f9b9a4d9": "尚无登录账户",
+  "580649d768f2d184": "no sign-in",
   "16bea6bf0f0e9a7c": "账户自 {date} 起未确认",
   "ab19df0b4b9ecd0b": "使用没有名称的账户登录",
   "067579ae87537901": "以 {account} 身份登录",

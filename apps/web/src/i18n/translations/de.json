@@ -14004,6 +14004,7 @@
   "8f24a5a35ae6c433": "„{fileName}“ kann nicht importiert werden. YAML-Dateien dürfen höchstens {size} KiB groß sein.",
   "2fc1d033ef4fed24": "{name} konnte kein Zutritt gewährt werden",
   "15662539f9b9a4d9": "noch keine Anmeldung",
+  "580649d768f2d184": "no sign-in",
   "16bea6bf0f0e9a7c": "Konto seit {date} nicht bestätigt",
   "ab19df0b4b9ecd0b": "meldet sich mit einem Konto ohne Namen an",
   "067579ae87537901": "meldet sich als {account} an",
