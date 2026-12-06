@@ -96,40 +96,27 @@ describe("crew state", () => {
     expect(
       classifyCrewSeat(hostSeatThread({ ...host, notStarted: true, shell: v2ThreadShell })),
     ).toBe("not-started");
-  });
-
-  it("opens a seat on another machine on its host, and one with no facts nowhere", () => {
-    const captainEnvironment = EnvironmentId.make("environment:captain");
-    const host = {
-      environmentId: "environment:mac",
-      machine: "Mac",
-      threadId: v2ThreadShell.id,
-      notStarted: false,
-      readAt: "2026-06-20T00:00:05.000Z",
-      goneAt: null,
-      shell: v2ThreadShell,
-    };
-    expect(crewSeatThreadRef(captainEnvironment, { threadId: v2ThreadShell.id, host })).toEqual({
+    // Its row opens on its host; the Captain's Fleet read names no thread here for it.
+    const captain = EnvironmentId.make("environment:captain");
+    expect(crewSeatThreadRef(captain, { threadId: null, host })).toEqual({
       environmentId: "environment:mac",
       threadId: v2ThreadShell.id,
     });
-    expect(
-      crewSeatThreadRef(captainEnvironment, { threadId: "thread:here", host: undefined }),
-    ).toEqual({ environmentId: captainEnvironment, threadId: "thread:here" });
-    // Not read yet, or no longer followed: like the sidebar, there is no thread to open.
-    expect(
-      crewSeatThreadRef(captainEnvironment, {
-        threadId: v2ThreadShell.id,
-        host: { ...host, shell: null },
-      }),
-    ).toBeNull();
-    expect(
-      crewSeatThreadRef(captainEnvironment, {
-        threadId: v2ThreadShell.id,
-        host: { ...host, goneAt: "2026-06-20T00:01:00.000Z" },
-      }),
-    ).toBeNull();
-    expect(crewSeatThreadRef(captainEnvironment, { threadId: null, host: undefined })).toBeNull();
+    // Not read yet, no longer followed, or archived there: like the sidebar, nothing opens.
+    for (const unopenable of [
+      { ...host, shell: null },
+      { ...host, goneAt: "2026-06-20T00:01:00.000Z" },
+      {
+        ...host,
+        shell: { ...host.shell, archivedAt: DateTime.makeUnsafe("2026-06-20T00:02:00.000Z") },
+      },
+    ])
+      expect(crewSeatThreadRef(captain, { threadId: null, host: unopenable })).toBeNull();
+    expect(crewSeatThreadRef(captain, { threadId: "thread:here" })).toEqual({
+      environmentId: captain,
+      threadId: "thread:here",
+    });
+    expect(crewSeatThreadRef(captain, { threadId: null })).toBeNull();
   });
 
   it("counts not-started seats separately and treats lifecycle overrides like idle seats", () => {

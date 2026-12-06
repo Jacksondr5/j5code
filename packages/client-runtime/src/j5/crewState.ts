@@ -215,7 +215,8 @@ export const hostSeatThread = (
 
 /**
  * The thread a Crew seat's row opens: a seat on another machine opens on its host, where its
- * thread lives. A seat with no thread to show (one not read yet or no longer followed) opens none.
+ * thread lives. A seat with no thread to show (not read yet, no longer followed, or archived
+ * there) opens none.
  */
 export const crewSeatThreadRef = (
   environmentId: EnvironmentId,
@@ -223,7 +224,10 @@ export const crewSeatThreadRef = (
 ): ScopedThreadRef | null => {
   if (seat.host !== undefined) {
     const thread = hostSeatThread(seat.host);
-    return thread === undefined ? null : scopeThreadRef(thread.environmentId, thread.id);
+    // The chat route treats an archived thread as missing, so an archived seat opens none.
+    return thread === undefined || thread.archivedAt !== null
+      ? null
+      : scopeThreadRef(thread.environmentId, thread.id);
   }
   return seat.threadId === null
     ? null
