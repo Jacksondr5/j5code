@@ -108,6 +108,7 @@ it.layer(accessLayer)("j5 pair chooses an Owner", (it) => {
       Effect.gen(function* () {
         const people = yield* PersonAccess.PersonAccess;
         yield* person("Owen", atServer("owner"));
+        yield* person('Jo "JJ" Ray', atServer("owner"));
         yield* withAccount("Una", "owner", null);
         yield* withAccount("Cora", "collaborator", "cora@example.test");
         yield* person("Vic", atServer("viewer"));
@@ -121,13 +122,22 @@ it.layer(accessLayer)("j5 pair chooses an Owner", (it) => {
           yield* refusal(pair({ person: "Newcomer" })),
           // `auth pairing create` with `--person` follows the same rules.
           yield* refusal(pair({ person: "Vic" }, undefined, "ask")),
+          // An account with no verified email can't be chosen at all, so no `--email` is offered.
+          yield* refusal(pair({ person: "Una" })),
         ];
         assert.include(refusals[0], "Choose the Owner this device is for");
         assert.include(refusals[1], "No Owner on this server has an account with the email");
         assert.include(refusals[2], "No Owner on this server with no account is called Vic.");
+        assert.include(
+          refusals[5],
+          "Una has a J5 Connect account with no verified email, so the CLI can't choose them.",
+        );
+        assert.notInclude(refusals[5], "j5 pair --email");
         for (const message of refusals) {
           assert.include(message, "Owners on this server:");
           assert.include(message, '  Owen: --person "Owen"');
+          // A name with a quote in it is printed as one shell word.
+          assert.include(message, `  Jo "JJ" Ray: --person 'Jo "JJ" Ray'`);
           assert.include(
             message,
             "  Una: has an account with no verified email, so the CLI can't choose them",

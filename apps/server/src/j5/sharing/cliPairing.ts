@@ -120,9 +120,13 @@ const describeOwner = (owner: OwnerChoice, sameName: boolean) => {
       : `--email ${owner.email}`
     : displayName === null
       ? "the CLI can choose them once they give a name"
-      : `--person "${displayName}"`;
+      : `--person ${shellWord(displayName)}`;
   return `  ${displayName ?? "The first owner, with no name yet"}${which}: ${how}`;
 };
+
+/** A name as one shell word to paste: double-quoted, or single-quoted when it holds `"$\``. */
+const shellWord = (name: string) =>
+  /["$`\\]/.test(name) ? `'${name.replaceAll("'", `'\\''`)}'` : `"${name}"`;
 
 /** The Owners a refusal lists, so whoever ran the command can choose one (AC67, AC82, AC83). */
 const listOwners = (owners: ReadonlyArray<OwnerChoice>) => {
@@ -236,9 +240,11 @@ export const pairingLinkForPerson = Effect.fn("j5.sharing.cliPairing.pairingLink
         }
         if (local.length === 0) {
           return yield* refuse(
-            named.length > 0
-              ? `${flags.person.value} has a J5 Connect account, so choose them with \`j5 pair --email\`.`
-              : `No Owner on this server with no account is called ${flags.person.value}.`,
+            named.length === 0
+              ? `No Owner on this server with no account is called ${flags.person.value}.`
+              : named.some((owner) => owner.email !== null)
+                ? `${flags.person.value} has a J5 Connect account, so choose them with \`j5 pair --email\`.`
+                : `${flags.person.value} has a J5 Connect account with no verified email, so the CLI can't choose them.`,
           );
         }
         chosen = local[0]!;
