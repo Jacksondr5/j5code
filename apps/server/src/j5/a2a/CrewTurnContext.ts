@@ -71,16 +71,7 @@ export const deliveryContext = (context: string) =>
 const conversationOf = (providerThread: CrewDelivery["providerThread"]) =>
   `${providerThread.id}:${providerThread.nativeThreadRef?.nativeId ?? ""}`;
 
-const Roster = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Struct({
-      seat: Schema.String,
-      participantId: Schema.String,
-      agentDisplayName: Schema.String,
-      reason: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
+const Roster = Schema.fromJsonString(Schema.Array(Crews.CrewRosterEntry));
 const encodeRoster = Schema.encodeSync(Roster);
 const decodeRoster = Schema.decodeUnknownEffect(Roster);
 const line = (value: string) => value.replace(/\s+/g, " ").replace(/<\//g, "<\\/").trim();
@@ -90,6 +81,33 @@ const make = Effect.gen(function* () {
   const crews = yield* Crews.AgentCrewInstanceService;
   const changes = yield* ReadChanges.ReadChanges;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
+  /**
+   * The Crew as a seat is told it: from the Crew here, or, for a seat whose Captain is on another
+   * machine, from the seat record that machine keeps current here.
+   */
+  const crewRoster = Effect.fn("j5.crewTurnContext.crewRoster")(function* (
+    threadId: ThreadId,
+    crewInstanceId: string,
+  ) {
+    const crew = yield* crews.read(crewInstanceId);
+    if (crew === null) {
+      const seat = yield* crews.readHostSeat(threadId);
+      return seat === null || seat.crewInstanceId !== crewInstanceId
+        ? null
+        : {
+            displayName: seat.crewDisplayName,
+            id: seat.crewInstanceId,
+            captainParticipantId: seat.captainParticipantId,
+            roster: seat.roster,
+          };
+    }
+    return {
+      displayName: crew.displayName,
+      id: crew.id,
+      captainParticipantId: crew.captainParticipantId,
+      roster: Crews.crewRosterOf(crew),
+    };
+  });
   const prepare = Effect.fn("j5.crewTurnContext.prepare")(function* (delivery: CrewDelivery) {
     const { threadId } = delivery;
     const conversation = conversationOf(delivery.providerThread);
@@ -108,24 +126,9 @@ const make = Effect.gen(function* () {
         if (context.delivered_roster === null) return yield* new CrewTurnContextError({ threadId });
         return null;
       }
-      const crew = yield* crews.read(membership.crewInstanceId);
+      const crew = yield* crewRoster(threadId, membership.crewInstanceId);
       if (crew === null) return yield* new CrewTurnContextError({ threadId });
-      // The name each seat was launched with; a seat from before it was recorded falls back to
-      // its persona id.
-      const launched = yield* sql<{
-        readonly thread_id: string;
-        readonly agent_display_name: string | null;
-      }>`
-        SELECT thread_id, agent_display_name FROM j5_crew_seat_context
-        WHERE thread_id IN ${sql.in(crew.members.map((member) => member.threadId))}
-      `;
-      const displayNames = new Map(launched.map((row) => [row.thread_id, row.agent_display_name]));
-      const roster = crew.members.map((member) => ({
-        seat: member.seatName,
-        participantId: member.participantId,
-        agentDisplayName: displayNames.get(member.threadId) ?? member.agentId ?? "custom",
-        reason: member.reason,
-      }));
+      const { roster } = crew;
       const rosterJson = encodeRoster(roster);
       let prefix = "";
       // A conversation the introduction never reached (first turn, or the provider rebuilt it

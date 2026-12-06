@@ -1005,6 +1005,8 @@ export const PeerCapabilities = Schema.Struct({
    * with the call, not from its own library.
    */
   personaDefinition: Schema.optionalKey(Schema.Boolean),
+  /** This server holds Crew seats whose Captain is on a linked J5 machine (`j5_crew_seat`). */
+  crewSeat: Schema.optionalKey(Schema.Boolean),
 });
 export type PeerCapabilities = typeof PeerCapabilities.Type;
 
