@@ -7,6 +7,7 @@ import {
   J5_PEOPLE_WS_METHODS,
   LEVEL_PERMISSIONS,
 } from "@t3tools/contracts/j5";
+import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -156,12 +157,14 @@ const pairedFromAppLink = Effect.fn("test.pairedFromAppLink")(function* (
   server: TestServer,
   link: string,
 ) {
-  const appLink = new URL(link);
-  assert.strictEqual(`${appLink.protocol}//${appLink.host}`, "j5code://pair");
-  const pairingUrl = new URL(appLink.searchParams.get("pairingUrl")!);
-  assert.strictEqual(pairingUrl.origin, server.origin);
+  // Read as the desktop app reads a pairing link it is opened with.
+  assert.strictEqual(new URL(link).protocol, "j5code:");
+  const pairingUrl = readPairingAppLink(link);
+  if (pairingUrl === null) return assert.fail(`the app would not open ${link}`);
+  const target = resolveRemotePairingTarget({ pairingUrl });
+  assert.strictEqual(new URL(target.httpBaseUrl).origin, server.origin);
   const desktop = makeDevice(server, "app");
-  yield* desktop.pair(new URLSearchParams(pairingUrl.hash.slice(1)).get("token")!);
+  yield* desktop.pair(target.credential);
   return desktop;
 });
 
@@ -172,10 +175,16 @@ const lastConfirmed = Effect.fn("test.lastConfirmed")(function* (owner: Device, 
   return at ? DateTime.toEpochMillis(at) : null;
 });
 
-/** Whether `device` still gets in: its session holds, and its socket opens. */
+/**
+ * Whether `device` still gets in: its session holds and its socket opens, or it is signed out and
+ * its socket refused with 401. Anything between fails the test.
+ */
 const getsIn = Effect.fn("test.getsIn")(function* (device: Device) {
   const socket = yield* device.openSocket;
-  return (yield* device.session).authenticated && socket.kind === "open";
+  const authenticated = (yield* device.session).authenticated;
+  if (!authenticated) assert.deepStrictEqual(socket, { kind: "refused", status: 401 });
+  else assert.strictEqual(socket.kind, "open");
+  return authenticated;
 });
 
 describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
