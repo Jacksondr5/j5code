@@ -663,13 +663,13 @@ Upstream's T3 Connect itself stays hidden: its sign-in, linking a server to an a
 
 There are no per-server exceptions. Upstream's waiting rule is kept: an app open in full screen returns inline while the thread waits for the person. Collapsed and Off apps stay as they are while the thread waits, because approvals and questions never render inside an app.
 
-The setting is in Settings › Chat › Activity on web and desktop, and in Settings › Appearance on mobile.
+The setting is in Settings › Chat › Activity on web and desktop.
 
 **Why:** Atlassian's and Trello's connectors attach a whole ticket or card to tools an agent calls only to read context. One or two calls push the agent's reply out of view ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)).
 
 **Consequences:**
 
-- FORK.md case 136 carries the web seams: the timeline-entries hook, the MCP App row, the Chat settings mount and a search entry. Mobile's seams join it when mobile ships.
+- FORK.md case 136 carries the web seams: the timeline-entries hook, the MCP App row, the Chat settings mount and a search entry.
 - Upstream's MCP App frames, the server and the provider adapters are unchanged.
 - The setting is stored on each device outside upstream's settings. It doesn't sync between devices, and upstream's Restore defaults doesn't reset it.
 - It retires when upstream ships its own control. J5 then follows upstream's control and drops its own setting.
