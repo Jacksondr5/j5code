@@ -73,9 +73,8 @@ import {
   crewSeatLink,
   crewSeatRoutes,
   CrewSeatLaunchResult,
-  CrewSeatRosterResult,
+  sendSeatRoster,
   type CrewSeatLaunchRequest,
-  type CrewSeatRosterRequest,
 } from "./CrewSeatPeer.ts";
 import { recordPeerRoute } from "./peerCounterparty.ts";
 import { PeerRegistryService } from "./PeerRegistryService.ts";
@@ -1210,34 +1209,21 @@ export const layer = Layer.effect(
       const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
       if (Option.isNone(peerClient) || Option.isNone(environment)) return;
       const here = yield* environment.value.getEnvironmentId;
-      const roster = crewRosterOf(instance);
       yield* Effect.forEach(
         hosted,
         (member) =>
-          callCrewSeat({
-            environmentId: member.host!.environmentId,
-            action: "roster",
-            request: {
-              thread_id: member.threadId,
-              crew_instance_id: instance.id,
-              roster,
-              routes: crewSeatRoutes({
-                instance,
-                here,
-                hostEnvironmentId: member.host!.environmentId,
-                seatParticipantId: member.participantId,
-              }),
-            } satisfies CrewSeatRosterRequest,
-            sender: {
-              environmentId: here,
+          sendSeatRoster({
+            instance,
+            member: { ...member, host: member.host! },
+            here,
+            captain: {
               threadId: captain.thread.id,
               title: captain.thread.title,
+              limits: {
+                runtimeMode: captain.thread.runtimeMode,
+                interactionMode: captain.thread.interactionMode,
+              },
             },
-            limits: {
-              runtimeMode: captain.thread.runtimeMode,
-              interactionMode: captain.thread.interactionMode,
-            },
-            success: CrewSeatRosterResult,
           }).pipe(
             Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
             Effect.catchCause((cause) =>

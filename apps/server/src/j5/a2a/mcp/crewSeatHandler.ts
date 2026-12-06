@@ -1,10 +1,13 @@
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type OrchestrationV2Run, type ThreadId } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Stream from "effect/Stream";
 
 import { runtimeModeRank } from "../../../mcp/delegatedTaskModes.ts";
 import { clientModeCeiling, McpInvocationContext } from "../../../mcp/McpInvocationContext.ts";
@@ -21,7 +24,15 @@ import {
   CrewSeatRosterRequest,
   type CrewSeatAction,
   type CrewSeatRoute,
+  CREW_SEAT_WATCH_MAX_MS,
+  CrewSeatWatchRequest,
+  CrewSeatWatchResult,
 } from "../CrewSeatPeer.ts";
+import { seatRunFacts } from "../CrewSeatFinishNotifier.ts";
+import {
+  isTerminalRunStatus,
+  ThreadManagementService,
+} from "../../../orchestration-v2/ThreadManagementService.ts";
 import { LinkSessionService } from "../LinkSessionService.ts";
 import { PeerDirectory } from "../PeerDirectory.ts";
 import { recordPeerRoute } from "../peerCounterparty.ts";
@@ -29,6 +40,29 @@ import { j5Writes } from "./outsideAgent.ts";
 
 const decodeLaunch = Schema.decodeUnknownEffect(CrewSeatLaunchRequest);
 const decodeRoster = Schema.decodeUnknownEffect(CrewSeatRosterRequest);
+const decodeWatch = Schema.decodeUnknownEffect(CrewSeatWatchRequest);
+/** The most failed runs one watch tells of; the rest follow in the next answers, oldest first. */
+const FAILED_RUNS_MAX = 10;
+
+/**
+ * The failed runs to tell the Captain after `runsAfter`, oldest first, and the ordinal it has then
+ * heard through: never past a run still going, so its failure is told once it ends. On the first
+ * look (`runsAfter` null) only a failed latest run is told, never the seat's history.
+ */
+export const runsToTell = (runs: ReadonlyArray<OrchestrationV2Run>, runsAfter: number | null) => {
+  const ordered = runs.toSorted((a, b) => a.ordinal - b.ordinal);
+  const failed: Array<OrchestrationV2Run> = [];
+  let seenThrough = runsAfter;
+  for (const run of ordered) {
+    if (runsAfter !== null && run.ordinal <= runsAfter) continue;
+    if (!isTerminalRunStatus(run.status)) break;
+    if (run.status === "failed" && (runsAfter !== null || run === ordered.at(-1))) failed.push(run);
+    seenThrough = run.ordinal;
+    if (failed.length === FAILED_RUNS_MAX) break;
+  }
+  return { failed, seenThrough };
+};
+const encodeWatchResult = Schema.encodeEffect(Schema.toCodecJson(CrewSeatWatchResult));
 
 class CrewSeatRefusal extends Schema.TaggedError<CrewSeatRefusal>()("CrewSeatRefusal", {
   code: Schema.String,
@@ -211,6 +245,136 @@ const recordRoutes = Effect.fn("j5.a2a.crewSeat.recordRoutes")(function* (
   );
 });
 
+/** The seat here a request names. A seat answers only to the server of its own Captain. */
+const ownSeat = Effect.fn("j5.a2a.crewSeat.ownSeat")(function* (
+  captainEnvironmentId: EnvironmentId,
+  threadId: ThreadId,
+  crewInstanceId: string,
+) {
+  const seat = yield* (yield* AgentCrewInstanceService)
+    .readHostSeat(threadId)
+    .pipe(
+      Effect.mapError(
+        (error) => new CrewSeatRefusal({ code: "orchestration_error", message: error.message }),
+      ),
+    );
+  if (
+    seat === null ||
+    seat.crewInstanceId !== crewInstanceId ||
+    seat.captainEnvironmentId !== captainEnvironmentId
+  )
+    return yield* refuse("thread_not_found", `No seat of crew ${crewInstanceId} is here.`);
+  return seat;
+});
+
+/**
+ * What the seat's Captain shows of it: answered at once without `seen`, else once that differs
+ * from `seen` or the wait runs out. A gone thread is final for the Captain's follower.
+ */
+const watch = Effect.fn("j5.a2a.crewSeat.watch")(function* (raw: unknown) {
+  const server = yield* captainServer();
+  const request = yield* decodeWatch(raw).pipe(
+    Effect.mapError(
+      () =>
+        new CrewSeatRefusal({
+          code: "invalid_request",
+          message: "The watch didn't match this version of J5. Update both machines.",
+        }),
+    ),
+  );
+  yield* ownSeat(server.environmentId, request.thread_id, request.crew_instance_id);
+  const threads = yield* ThreadManagementService;
+  const sql = yield* SqlClient.SqlClient;
+  return yield* Effect.gen(function* () {
+    const threadId = request.thread_id;
+    // What the Captain shows of the seat, without its folder or who opened it here.
+    const read = Effect.gen(function* () {
+      const shell = yield* threads.getThreadShell(threadId);
+      if (shell === null || shell.deletedAt !== null)
+        return yield* refuse("thread_not_found", `Seat thread ${threadId} is gone from here.`);
+      const { opens: _opens, ...rest } = shell;
+      const shown = { ...rest, worktreePath: null };
+      const [context] = yield* sql<{ readonly delivered_roster: string | null }>`
+        SELECT delivered_roster FROM j5_crew_seat_context WHERE thread_id = ${threadId}
+      `;
+      const notStarted = context !== undefined && context.delivered_roster === null;
+      const at = (value: DateTime.Utc | null | undefined) =>
+        value == null ? "" : DateTime.formatIso(value);
+      const key = [
+        shown.title,
+        shown.status,
+        shown.activityRunStatus ?? "",
+        shown.latestRunId ?? "",
+        shown.activeRunId ?? "",
+        shown.lastError ?? "",
+        shown.pendingRuntimeRequest?.id ?? "",
+        at(shown.archivedAt),
+        shown.settledOverride ?? "",
+        at(shown.settledAt),
+        String(notStarted),
+      ].join("\u0000");
+      return { shell: shown, notStarted, key };
+    });
+    let sequence = yield* threads.getThreadEventSequence(threadId);
+    let current = yield* read;
+    const deadline =
+      (yield* Clock.currentTimeMillis) + Math.min(request.timeout_ms, CREW_SEAT_WATCH_MAX_MS);
+    const tell = threads
+      .getThreadRecords(threadId, ["runs"])
+      .pipe(Effect.map(({ runs }) => runsToTell(runs, request.runs_after)));
+    let telling = yield* tell;
+    let waited = false;
+    // Each event wakes an unchanged seat's wait, which answers only once what the Captain shows
+    // has changed or the wait runs out. Failures still to tell, as a next page, answer at once.
+    while (request.seen !== null && current.key === request.seen && telling.failed.length === 0) {
+      const remaining = deadline - (yield* Clock.currentTimeMillis);
+      if (remaining <= 0) break;
+      const moved = yield* threads
+        .streamStoredEventsFrom({ threadId, afterSequence: sequence })
+        .pipe(Stream.runHead, Effect.timeoutOption(Duration.millis(remaining)));
+      if (Option.isNone(moved) || Option.isNone(moved.value)) break;
+      waited = true;
+      sequence = yield* threads.getThreadEventSequence(threadId);
+      current = yield* read;
+    }
+    if (waited) telling = yield* tell;
+    const { failed, seenThrough } = telling;
+    const failedRuns = yield* Effect.forEach(failed, (run) =>
+      threads
+        .getThreadRecords(threadId, ["runs", "turnItems", "messages"], {
+          turnItemRunId: run.id,
+          turnItemTypes: ["error", "assistant_message"],
+          messageRoles: ["assistant"],
+          messageRunIds: [run.id],
+        })
+        .pipe(
+          Effect.map((projection) => {
+            const facts = seatRunFacts(projection, run);
+            return {
+              run_id: run.id,
+              ordinal: run.ordinal,
+              failure: facts.failure,
+              reply: facts.reply,
+            };
+          }),
+        ),
+    );
+    return yield* encodeWatchResult({
+      state_key: current.key,
+      shell: current.shell,
+      not_started: current.notStarted,
+      runs_seen_through: seenThrough,
+      failed_runs: failedRuns,
+    });
+  }).pipe(
+    Effect.mapError((error) =>
+      error._tag === "CrewSeatRefusal"
+        ? error
+        : new CrewSeatRefusal({ code: "orchestration_error", message: String(error) }),
+    ),
+  );
+});
+
 const roster = Effect.fn("j5.a2a.crewSeat.roster")(function* (raw: unknown) {
   const server = yield* captainServer();
   const request = yield* decodeRoster(raw).pipe(
@@ -223,23 +387,7 @@ const roster = Effect.fn("j5.a2a.crewSeat.roster")(function* (raw: unknown) {
     ),
   );
   const crews = yield* AgentCrewInstanceService;
-  const seat = yield* crews
-    .readHostSeat(request.thread_id)
-    .pipe(
-      Effect.mapError(
-        (error) => new CrewSeatRefusal({ code: "orchestration_error", message: error.message }),
-      ),
-    );
-  // A seat answers only to the server of its own Captain.
-  if (
-    seat === null ||
-    seat.crewInstanceId !== request.crew_instance_id ||
-    seat.captainEnvironmentId !== server.environmentId
-  )
-    return yield* refuse(
-      "thread_not_found",
-      `No seat of crew ${request.crew_instance_id} is here.`,
-    );
+  const seat = yield* ownSeat(server.environmentId, request.thread_id, request.crew_instance_id);
   yield* crews
     .updateHostSeatRoster(request.thread_id, request.roster)
     .pipe(
@@ -255,7 +403,7 @@ const roster = Effect.fn("j5.a2a.crewSeat.roster")(function* (raw: unknown) {
 });
 
 /** Each action, for its tests. */
-export const crewSeatActions = { launch, roster };
+export const crewSeatActions = { launch, roster, watch };
 
 /** `j5_crew_seat` on the machine a seat lives on: each action runs the Crew code a seat here gets. */
 export const crewSeatHandler = j5Writes(
@@ -263,6 +411,8 @@ export const crewSeatHandler = j5Writes(
     Effect.gen(function* () {
       return input.action === "launch"
         ? yield* launch(input.request)
-        : yield* roster(input.request);
+        : input.action === "roster"
+          ? yield* roster(input.request)
+          : yield* watch(input.request);
     }).pipe(Effect.mapError((error) => ({ code: error.code, message: error.message }))),
 );

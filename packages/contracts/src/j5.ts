@@ -21,6 +21,7 @@ import { FleetAgentFacts, FleetDeliveryProblem } from "./j5/fleet.ts";
 import { SuspendedPeople } from "./j5/identity.ts";
 
 import { ModelSelection } from "./modelSelection.ts";
+import { OrchestrationV2ThreadShell } from "./orchestrationV2.ts";
 import {
   ProviderApprovalDecision,
   ProviderApprovalOption,
@@ -369,9 +370,25 @@ export const ReplacedCrewSeat = Schema.Struct({
 export type ReplacedCrewSeat = typeof ReplacedCrewSeat.Type;
 
 /** One agent placed directly under a visible thread, with its Crew seat when it has one. */
+/**
+ * A Crew seat on another machine, its host: which, its thread there, and that thread as the host
+ * last showed it, as of `readAt`. `goneAt` is set once its link or thread ended there.
+ */
+export const CrewSeatHostView = Schema.Struct({
+  environmentId: Schema.String,
+  machine: Schema.NullOr(Schema.String),
+  threadId: Schema.String,
+  notStarted: Schema.Boolean,
+  readAt: Schema.NullOr(Schema.String),
+  goneAt: Schema.NullOr(Schema.String),
+  shell: Schema.NullOr(OrchestrationV2ThreadShell),
+});
+export type CrewSeatHostView = typeof CrewSeatHostView.Type;
+
 export const SpawnedChild = Schema.Struct({
   threadId: ThreadId,
   participantId: Schema.String,
+  host: Schema.optionalKey(CrewSeatHostView),
   seat: Schema.NullOr(
     Schema.Struct({
       crewInstanceId: Schema.String,
@@ -471,6 +488,12 @@ export const FleetAgent = Schema.Struct({
   ),
   /** Set when its Captain replaced it on a live Crew; `crew` is then null. */
   replaced: Schema.optionalKey(ReplacedCrewSeat),
+  /** Set for a seat on another machine. */
+  host: Schema.optionalKey(CrewSeatHostView),
+  /** Set on the host for a seat whose Crew and Captain are on another machine. */
+  hostedFor: Schema.optionalKey(
+    Schema.Struct({ crewName: Schema.String, seat: Schema.String, captainMachine: Schema.String }),
+  ),
   /** Open Exchanges this agent owes a reply on. */
   openAsks: Schema.Number,
   /** Absent on older environments; clients must show unknown, never healthy. */

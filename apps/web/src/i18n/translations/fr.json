@@ -13272,6 +13272,38 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "No longer followed on another machine",
+  "0a6be20db055e319": [
+    "No longer followed on ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "0b7d62ad9f8c0c30": [
+    "Sur ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · pas encore lu"
+  ],
+  "a2e477686c865adb": [
+    "Sur ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · état relevé ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "8c1984e3c03238ff": [
     "Démarré par",
     " ",
@@ -13300,6 +13332,20 @@
     },
     " de l’Équipe",
     " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    "Poste de ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Capitaine sur ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14992,6 +15038,14 @@
   "982e1319cdef4c1d": "Inactif",
   "c8a7d2583c67412e": "Arrêter",
   "a4f1a0b1e44be56c": "Inconnu",
+  "504bc0b26332cb4e": [
+    "état relevé ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "051e731d95e5f0b7": "son serveur est antérieur aux vérifications de base de données de {product} ; mettez-le d’abord à jour sur {from}",
   "d90467c828049acb": "{version} est antérieure aux vérifications de base de données de {product} ; attendez une version {to} plus récente",
   "18b00768a8779935": "Cette application ne peut pas changer de canal : son serveur est antérieur aux vérifications de base de données de {product}. Mettez-le d’abord à jour sur {from}.",

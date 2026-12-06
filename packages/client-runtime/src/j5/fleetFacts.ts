@@ -190,6 +190,7 @@ export const deriveFleetFacts = (input: {
   readonly shell: OrchestrationV2ThreadShell | undefined;
   readonly ledger: FleetAgentFacts | undefined;
   readonly pendingSubagentRequest?: "approval" | "user_input" | null | undefined;
+  readonly hosted?: boolean | undefined;
   readonly now: number;
   readonly problemsIncomplete?: boolean | undefined;
 }): { readonly facts: FleetDerivedFacts; readonly nextDeadline?: number } => {
@@ -219,7 +220,10 @@ export const deriveFleetFacts = (input: {
     (shell.activeRunId !== null && shell.activeRunId !== shell.latestRunId) ||
     shell.activityRunStatus === "running" ||
     shell.activityRunStatus === "waiting";
+  // An agent here leaves the ledger when archived; a seat elsewhere stays, archived alone there.
+  const archived = input.hosted === true && shell.archivedAt !== null;
   const undispatched =
+    !archived &&
     shell.latestRunId !== null &&
     !otherRunInProgress &&
     requestedAt !== null &&
@@ -228,7 +232,7 @@ export const deriveFleetFacts = (input: {
   const dueIn = undispatched
     ? Date.parse(requestedAt) + FLEET_DISPATCH_THRESHOLD_MS - input.now
     : null;
-  if (!missingRunTimes && shell.status === "failed" && shell.latestRunId !== null) {
+  if (!archived && !missingRunTimes && shell.status === "failed" && shell.latestRunId !== null) {
     problems.push({
       kind: "failed-run",
       runId: shell.latestRunId,
@@ -281,25 +285,27 @@ export const deriveFleetFacts = (input: {
   const needsInput =
     input.pendingSubagentRequest === "user_input" ||
     shell.pendingRuntimeRequest?.kind === "user_input";
-  const status = undispatched
-    ? "waiting-to-start"
-    : approval
-      ? "approval"
-      : needsInput
-        ? "input"
-        : shell.pendingRuntimeRequest?.kind === "auth_refresh"
-          ? "waiting"
-          : activity === "running"
-            ? "working"
-            : activity === "waiting"
-              ? "waiting"
-              : activity === "preparing" || activity === "starting" || shell.status === "queued"
+  const status = archived
+    ? "archived"
+    : undispatched
+      ? "waiting-to-start"
+      : approval
+        ? "approval"
+        : needsInput
+          ? "input"
+          : shell.pendingRuntimeRequest?.kind === "auth_refresh"
+            ? "waiting"
+            : activity === "running"
+              ? "working"
+              : activity === "waiting"
                 ? "waiting"
-                : shell.status === "failed"
-                  ? "failed"
-                  : backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
-                    ? "waiting"
-                    : "idle";
+                : activity === "preparing" || activity === "starting" || shell.status === "queued"
+                  ? "waiting"
+                  : shell.status === "failed"
+                    ? "failed"
+                    : backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])
+                      ? "waiting"
+                      : "idle";
   const unknownRuntimeReason = missingRunTimes
     ? msg("This environment does not report run timestamps.")
     : otherRunInProgress &&
@@ -316,13 +322,16 @@ export const deriveFleetFacts = (input: {
       : {
           state: "known",
           status,
-          since: undispatched
-            ? requestedAt
-            : status === "idle"
-              ? shell.latestRunId === null
-                ? iso(shell.createdAt)
-                : completedAt
-              : iso(shell.activityRunStartedAt),
+          since:
+            status === "archived"
+              ? iso(shell.archivedAt)
+              : undispatched
+                ? requestedAt
+                : status === "idle"
+                  ? shell.latestRunId === null
+                    ? iso(shell.createdAt)
+                    : completedAt
+                  : iso(shell.activityRunStartedAt),
           settled:
             status === "idle" &&
             (shell.settledOverride === "settled" ||
@@ -340,6 +349,8 @@ export interface FleetFactRow {
   readonly ledger: FleetAgentFacts | undefined;
   readonly live: boolean;
   readonly pendingSubagentRequest?: "approval" | "user_input" | null | undefined;
+  /** A seat on another machine, whose shell is what its host last showed. */
+  readonly hosted?: boolean | undefined;
   readonly problemsIncomplete?: boolean | undefined;
 }
 
@@ -411,6 +422,7 @@ export const createFleetFactsAtom = (rows: Atom.Atom<ReadonlyArray<FleetFactRow>
         shell: row.shell,
         ledger: row.ledger,
         pendingSubagentRequest: row.pendingSubagentRequest,
+        hosted: row.hosted,
         problemsIncomplete: row.problemsIncomplete,
         now,
       });

@@ -13282,6 +13282,39 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "No longer followed on another machine",
+  "0a6be20db055e319": [
+    "No longer followed on ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
+  "0b7d62ad9f8c0c30": [
+    "On ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · not read yet"
+  ],
+  "a2e477686c865adb": [
+    "On ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · as of",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "8c1984e3c03238ff": [
     "Started by",
     " ",
@@ -13309,6 +13342,21 @@
       "v": "v"
     },
     " of crew",
+    " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    "Seat of ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Captain on",
     " ",
     {
       "i": 2,
@@ -15006,6 +15054,15 @@
   "982e1319cdef4c1d": "Idle",
   "c8a7d2583c67412e": "Stop",
   "a4f1a0b1e44be56c": "Unknown",
+  "504bc0b26332cb4e": [
+    "as of",
+    " ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "051e731d95e5f0b7": "its server predates {product}'s database checks; update it on {from} first",
   "d90467c828049acb": "{version} predates {product}'s database checks; wait for a newer {to} release",
   "18b00768a8779935": "This app cannot switch: its server predates {product}'s database checks; update it on {from} first.",

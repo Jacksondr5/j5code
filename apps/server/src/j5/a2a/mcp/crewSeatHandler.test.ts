@@ -1,8 +1,17 @@
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  type OrchestrationV2Run,
+  type OrchestrationV2ThreadShell,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
+import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import {
@@ -15,8 +24,11 @@ import { LinkSessionService } from "../LinkSessionService.ts";
 import { runJ5A2AMigrations } from "../Migrations.ts";
 import { LedgerProjectId } from "../contracts.ts";
 import { findPeerRoute } from "../peerCounterparty.ts";
+import { crewSeatActions, launchRefusal, runsToTell } from "./crewSeatHandler.ts";
+import { CrewSeatWatchResult } from "../CrewSeatPeer.ts";
+import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
+import { agentThreadShell } from "../../test-support/threadShell.ts";
 import { CrewLaunchSeatUnavailableError } from "../CrewLaunchService.ts";
-import { crewSeatActions, launchRefusal } from "./crewSeatHandler.ts";
 
 const database = NodeSqliteClient.layer({ filename: ":memory:" });
 const seatThread = ThreadId.make("thread:hosted");
@@ -35,6 +47,38 @@ const layer = Layer.mergeAll(
   Layer.mock(LinkSessionService)({
     holderOf: (sessionId) => Effect.succeed(holders.get(sessionId) ?? null),
   }),
+  // The seat's thread here, in its folder and searched for here. Each event it waits on moves it
+  // to the next status.
+  Layer.mock(ThreadManagementService)({
+    getThreadEventSequence: () => Effect.succeed(waits.count),
+    getThreadShell: () =>
+      Effect.succeed({
+        ...agentThreadShell(seatThread, waits.statuses[waits.count] ?? "running"),
+        worktreePath: "/Users/someone/app",
+        opens: { openedAt: 1, score: 1, picks: [{ query: "signing", at: 1 }] },
+      }),
+    getThreadRecords: () =>
+      Effect.succeed({
+        thread: { id: seatThread },
+        runs: waits.runs,
+        turnItems: [],
+        messages: [],
+      } as never),
+    streamStoredEventsFrom: () => {
+      waits.count += 1;
+      return Stream.make({} as never);
+    },
+  }),
+);
+const waits = {
+  count: 0,
+  statuses: ["completed", "completed", "running"] as const satisfies ReadonlyArray<
+    OrchestrationV2ThreadShell["status"]
+  >,
+  runs: [] as Array<OrchestrationV2Run>,
+};
+const decodeOverTheLink = Schema.decodeEffect(
+  Schema.fromJsonString(Schema.toCodecJson(CrewSeatWatchResult)),
 );
 const scope = (client: McpInvocationScope["client"]): McpInvocationScope => ({
   environmentId: EnvironmentId.make("environment:mac"),
@@ -117,6 +161,100 @@ it.effect("a seat here answers only to the server its Captain's link session nam
     assert.isNull(yield* findPeerRoute(sql, outsider));
   }).pipe(Effect.provide(layer)),
 );
+
+it.effect("a watch answers the seat's shell in a form its Captain's server decodes", () =>
+  Effect.gen(function* () {
+    yield* runJ5A2AMigrations();
+    yield* (yield* AgentCrewInstanceService).recordHostSeat({
+      threadId: seatThread,
+      participantId: participantIdForThread(seatThread),
+      crewInstanceId: "crew:far",
+      crewDisplayName: "Release",
+      seatName: "sitter",
+      captainEnvironmentId: work,
+      captainParticipantId: participantIdForThread(ThreadId.make("thread:far-captain")),
+      captainThreadId: ThreadId.make("thread:far-captain"),
+      roster: [],
+      createdAt: "2026-11-28T12:00:00.000Z",
+    });
+    const watch = (seen: string | null, runsAfter: number | null = null) =>
+      crewSeatActions
+        .watch({
+          thread_id: seatThread,
+          crew_instance_id: "crew:far",
+          seen,
+          runs_after: runsAfter,
+          timeout_ms: 1_000,
+        })
+        .pipe(Effect.provideService(McpInvocationContext, linked("work-session")));
+    // Over the link the answer is JSON text, decoded there by the result's own codec.
+    const text = JSON.stringify(yield* watch(null));
+    const decoded = yield* decodeOverTheLink(text);
+    assert.equal(decoded.shell.status, "completed");
+    assert.isTrue(DateTime.isDateTime(decoded.shell.createdAt));
+    assert.deepStrictEqual(decoded.failed_runs, []);
+    assert.equal(waits.count, 0, "with nothing seen, it answers at once");
+    // Neither the seat's folder nor what was searched for here leaves this machine.
+    assert.isNull(decoded.shell.worktreePath);
+    assert.notInclude(text, "/Users/someone");
+    assert.notInclude(text, "signing");
+    // Caught up: an event that changes nothing shown waits on; it answers once the seat runs.
+    const moved = yield* decodeOverTheLink(JSON.stringify(yield* watch(decoded.state_key)));
+    assert.equal(waits.count, 2);
+    assert.equal(moved.shell.status, "running");
+    assert.notEqual(moved.state_key, decoded.state_key);
+    // Twelve failures over a sleep, nothing shown changing since: both pages answer at once.
+    waits.runs = Array.from(
+      { length: 12 },
+      (_, index) =>
+        ({
+          id: RunId.make(`run:${index + 2}`),
+          ordinal: index + 2,
+          status: "failed",
+        }) as OrchestrationV2Run,
+    );
+    const first = yield* decodeOverTheLink(JSON.stringify(yield* watch(moved.state_key, 1)));
+    assert.lengthOf(first.failed_runs, 10);
+    assert.equal(first.runs_seen_through, 11);
+    const second = yield* decodeOverTheLink(
+      JSON.stringify(yield* watch(first.state_key, first.runs_seen_through)),
+    );
+    assert.deepStrictEqual(
+      second.failed_runs.map((run) => run.ordinal),
+      [12, 13],
+    );
+    assert.equal(waits.count, 2, "owed failures never wait on a change");
+  }).pipe(Effect.provide(layer)),
+);
+
+it("tells each failed run once it ends, oldest page first, never moving past a run still going", () => {
+  const run = (ordinal: number, status: OrchestrationV2Run["status"]) =>
+    ({ id: RunId.make(`run:${ordinal}`), ordinal, status }) as OrchestrationV2Run;
+  const told = (result: ReturnType<typeof runsToTell>) => ({
+    failed: result.failed.map((failed) => failed.ordinal),
+    seenThrough: result.seenThrough,
+  });
+  // First look: only a failed latest run, never the history before it.
+  assert.deepStrictEqual(told(runsToTell([run(1, "failed"), run(2, "failed")], null)), {
+    failed: [2],
+    seenThrough: 2,
+  });
+  // Seen running, then failed: the cursor waited before it, so its failure is told.
+  const running = told(runsToTell([run(1, "completed"), run(2, "running")], null));
+  assert.deepStrictEqual(running, { failed: [], seenThrough: 1 });
+  assert.deepStrictEqual(told(runsToTell([run(1, "completed"), run(2, "failed")], 1)), {
+    failed: [2],
+    seenThrough: 2,
+  });
+  // Twelve missed failures: the oldest ten, then the rest from where that page ended.
+  const missed = Array.from({ length: 12 }, (_, index) => run(index + 2, "failed"));
+  const page = told(runsToTell(missed, 1));
+  assert.deepStrictEqual(page, { failed: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], seenThrough: 11 });
+  assert.deepStrictEqual(told(runsToTell(missed, page.seenThrough)), {
+    failed: [12, 13],
+    seenThrough: 13,
+  });
+});
 
 it("tells the Captain's server only why a seat here was refused, once", () => {
   const detail =
