@@ -434,10 +434,31 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
                       name: result.added.personName,
                     })
                 : result.added.outcome === "unnamed"
-                  ? host === null
-                    ? gt("Your account needs a name first")
-                    : gt("Your account at {host} needs a name first", { host })
+                  ? gt("Your account needs a name")
                   : gt("Sign-in didn't finish"),
+          ...(result.added.outcome === "unnamed"
+            ? host === null
+              ? {
+                  detail: gt(
+                    "Your account didn't give {server} a name for you. Add a name or email to your account, then add your sign-in again. You can close this tab.",
+                    { server },
+                  ),
+                  toast: gt(
+                    "Your account didn't give {server} a name for you. Add a name or email to your account, then add your sign-in again.",
+                    { server },
+                  ),
+                }
+              : {
+                  detail: gt(
+                    "{host} didn't give {server} a name for you. Add a name or email to your account there, then add your sign-in again. You can close this tab.",
+                    { server, host },
+                  ),
+                  toast: gt(
+                    "{host} didn't give {server} a name for you. Add a name or email to your account there, then add your sign-in again.",
+                    { server, host },
+                  ),
+                }
+            : {}),
         }
       : result.joined !== null
         ? {
@@ -451,14 +472,8 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
                   ? gt("Joining didn't work")
                   : result.joined === "unnamed"
                     ? host === null
-                      ? gt(
-                          "{server} joined its J5 Connect. Add your sign-in once your account there has a name.",
-                          { server },
-                        )
-                      : gt(
-                          "{server} joined {host}. Add your sign-in once your account there has a name.",
-                          { server, host },
-                        )
+                      ? gt("{server} joined its J5 Connect", { server })
+                      : gt("{server} joined {host}", { server, host })
                     : gt("Joining didn't finish"),
             // People says why a join was refused, under the field.
             quiet: result.joined === "refused",
@@ -466,7 +481,24 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
             toast:
               result.joined === "joined" && host !== null
                 ? gt("People can now sign in to {server} with {host}.", { server, host })
-                : null,
+                : result.joined === "unnamed"
+                  ? host === null
+                    ? gt(
+                        "{server} joined its J5 Connect. Add a name or email to your account there, then add your sign-in.",
+                        { server },
+                      )
+                    : gt(
+                        "{server} joined {host}. Add a name or email to your account there, then add your sign-in.",
+                        { server, host },
+                      )
+                  : null,
+            ...(result.joined === "unnamed"
+              ? {
+                  detail: gt(
+                    "Your account there needs a name before it can be your sign-in. Add a name or email to your account, then go to Settings › People to add your sign-in. You can close this tab.",
+                  ),
+                }
+              : {}),
           }
         : null;
   if (told !== null) {
@@ -482,11 +514,13 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
           {...(server === "" ? {} : { context: server })}
           title={told.title}
           description={
-            result.joined === "refused"
-              ? gt(
-                  "The reason is in Settings › People, where you started joining. You can close this tab.",
-                )
-              : gt("You can close this tab.")
+            "detail" in told
+              ? told.detail
+              : result.joined === "refused"
+                ? gt(
+                    "The reason is in Settings › People, where you started joining. You can close this tab.",
+                  )
+                : gt("You can close this tab.")
           }
         />
       </StandalonePage>

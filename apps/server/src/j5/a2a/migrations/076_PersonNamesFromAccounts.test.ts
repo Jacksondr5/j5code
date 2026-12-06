@@ -47,3 +47,49 @@ it.effect("lets two people share a name, keeping the names recorded (People and 
     );
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );
+
+it.effect("names everyone already bound by their account, exactly as sent (AC55, AC70)", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* runJ5A2AMigrations({ toMigrationInclusive: 69 });
+    const at = "2026-12-01T00:00:00.000Z";
+    for (const [id, name] of [
+      ["human:named", "Owner-given"],
+      ["human:email", "Typed"],
+      ["human:blank", "Kept"],
+      ["human:unbound", "Local"],
+    ] as const) {
+      yield* sql`
+        INSERT INTO j5_a2a_human_person (person_id, is_local_operator, created_at, display_name)
+        VALUES (${id}, 0, ${at}, ${name})
+      `;
+    }
+    for (const [account, person, email, name] of [
+      ["account:named", "human:named", "dana@example.test", " Dana [ops] "],
+      ["account:email", "human:email", "rowan.ito@example.test", null],
+      ["account:blank", "human:blank", null, "  "],
+      ["account:waiting", null, "new@example.test", "New"],
+    ] as const) {
+      yield* sql`
+        INSERT INTO j5_identity_account (
+          account_id, issuer, subject, email, name, person_id, bound_at
+        ) VALUES (
+          ${account}, 'https://connect.example.test', ${account}, ${email}, ${name}, ${person},
+          ${person === null ? null : at}
+        )
+      `;
+    }
+
+    yield* runJ5A2AMigrations();
+
+    assert.deepStrictEqual(
+      yield* sql`SELECT person_id, display_name FROM j5_a2a_human_person ORDER BY person_id`,
+      [
+        { person_id: "human:blank", display_name: "Kept" },
+        { person_id: "human:email", display_name: "rowan.ito" },
+        { person_id: "human:named", display_name: " Dana [ops] " },
+        { person_id: "human:unbound", display_name: "Local" },
+      ],
+    );
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);

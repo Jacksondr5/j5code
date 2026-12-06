@@ -271,6 +271,44 @@ describe("J5 Connect S15: a new account waits, and an Owner lets them in as a Vi
       assert.strictEqual(refused._tag, "EnvironmentAuthorizationError");
     }),
   );
+
+  it.effect("P&A AC55: an account with only a username is named by it wherever it's shown", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer;
+      yield* server.joinFromCli;
+      const owner = yield* firstOwnerDevice(server);
+      server.connect.users.set("kai", {
+        email: "kai@example.test",
+        emailVerified: false,
+        username: "kai_n",
+        active: true,
+      });
+      const device = makeDevice(server);
+      const ticket = yield* waitAs(device, "kai");
+
+      // The Owner's request and Let in name Kai by the username.
+      const [request] = yield* waiting(owner);
+      assert.strictEqual(request?.name, "kai_n");
+      const { personId } = yield* owner.call((rpc) =>
+        rpc[J5_IDENTITY_WS_METHODS.grant]({
+          accountId: request!.accountId,
+          scope: { kind: "server" },
+          level: "viewer",
+        }),
+      );
+      const status = yield* device.requestStatus(ticket);
+      if (status.kind !== "let-in") return assert.fail(status.kind);
+      yield* device.pair(status.credential);
+
+      // People and Kai's own sign-in show the same name.
+      const { people } = yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.listPeople]({}));
+      const kai = people.find((entry) => entry.personId === personId);
+      assert.strictEqual(kai?.name, "kai_n");
+      assert.strictEqual(kai?.signIn?.name, "kai_n");
+      const own = yield* device.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getOwnSignIn]({}));
+      assert.deepStrictEqual(own.account, { email: null, name: "kai_n" });
+    }),
+  );
 });
 
 describe("J5 Connect S27: a suspended person's paired device is refused", () => {

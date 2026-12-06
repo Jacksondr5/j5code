@@ -27,6 +27,7 @@ import { Links, type LinkStorageError, type ScopeNotFoundError, requireScope } f
 import {
   type PersonNameError,
   type PersonNamedByAccountError,
+  accountName,
   checkedPersonName,
 } from "./personNames.ts";
 import {
@@ -338,10 +339,11 @@ export const layer: Layer.Layer<
             readonly account_id: string;
             readonly email: string | null;
             readonly name: string | null;
+            readonly username: string | null;
             readonly last_confirmed_at: string | null;
             readonly suspended_at: string | null;
           }>`
-            SELECT person_id, account_id, email, name, last_confirmed_at, suspended_at
+            SELECT person_id, account_id, email, name, username, last_confirmed_at, suspended_at
             FROM j5_identity_account WHERE person_id IS NOT NULL
           `.pipe(
             Effect.mapError(
@@ -352,7 +354,7 @@ export const layer: Layer.Layer<
             {
               accountId: row.account_id,
               email: row.email,
-              name: row.name,
+              name: accountName(row),
               lastConfirmedAt:
                 row.last_confirmed_at === null ? null : DateTime.makeUnsafe(row.last_confirmed_at),
               suspendedAt: row.suspended_at === null ? null : DateTime.makeUnsafe(row.suspended_at),

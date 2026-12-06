@@ -56,6 +56,7 @@ import {
 } from "../sharing/Links.ts";
 import { PairingIntents } from "../sharing/PairingIntents.ts";
 import { PersonAccess, type SessionIdentity } from "../sharing/PersonAccess.ts";
+import { accountName } from "../sharing/personNames.ts";
 import * as Oidc from "./Oidc.ts";
 import * as Registration from "./Registration.ts";
 import { sessionSuspension } from "./suspension.ts";
@@ -163,20 +164,6 @@ export class AccountUnnamedError extends Schema.TaggedError<AccountUnnamedError>
     return "J5 Connect gave no name for this account.";
   }
 }
-
-/**
- * The name an account gives its person (People and access AC55): its name, else its verified
- * email's local part, else its username, exactly as sent (AC69). `null` when it gives none.
- */
-const accountName = (account: {
-  readonly name: string | null;
-  readonly email: string | null;
-  readonly username: string | null;
-}): string | null => {
-  const given = (value: string | null) => (value === null || value.trim() === "" ? null : value);
-  const localPart = account.email?.replace(/@[^@]*$/u, "") ?? null;
-  return given(account.name) ?? given(localPart) ?? given(account.username);
-};
 
 /** The sign-in's state was never issued here, was used, or is more than ten minutes old. */
 export class SignInExpiredError extends Schema.TaggedError<SignInExpiredError>()(
@@ -950,7 +937,7 @@ const make = Effect.gen(function* () {
       requests.push({
         accountId: row.account_id,
         email: row.email,
-        name: row.name,
+        name: accountName(row),
         requestedAt: DateTime.makeUnsafe(row.requested_at!),
       });
     }
@@ -2005,13 +1992,18 @@ const make = Effect.gen(function* () {
     ownSignIn: Effect.fn("j5.identity.ownSignIn")(function* (session) {
       const personId = yield* personOf(session);
       const connect = yield* readConnect;
-      const [account] = yield* sql<{ readonly email: string | null; readonly name: string | null }>`
-        SELECT email, name FROM j5_identity_account WHERE person_id = ${personId}
+      const [account] = yield* sql<{
+        readonly email: string | null;
+        readonly name: string | null;
+        readonly username: string | null;
+      }>`
+        SELECT email, name, username FROM j5_identity_account WHERE person_id = ${personId}
       `.pipe(Effect.mapError(storage("read a person's sign-in")));
       return {
         connect:
           connect === null ? null : { host: new URL(connect.issuer).host, issuer: connect.issuer },
-        account: account === undefined ? null : { email: account.email, name: account.name },
+        account:
+          account === undefined ? null : { email: account.email, name: accountName(account) },
       };
     }),
 
