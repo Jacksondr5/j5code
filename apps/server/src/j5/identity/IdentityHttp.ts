@@ -282,7 +282,9 @@ export const identityHttpRouteLayer = Layer.unwrap(
                 : toPairing("failed", started?.appScheme ?? null);
         if (Option.isNone(url) || state === null || code === null) {
           // J5 Connect sends `error` back when the person cancelled or was refused there.
-          if (state !== null && code === null) yield* identity.signInCancelled(state);
+          if (Option.isSome(url) && state !== null && url.value.searchParams.has("error")) {
+            yield* identity.signInCancelled({ state, origin: url.value.origin });
+          }
           return failed;
         }
         return yield* identity.completeSignIn({ state, code, origin: url.value.origin }).pipe(

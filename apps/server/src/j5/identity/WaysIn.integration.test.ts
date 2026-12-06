@@ -741,6 +741,12 @@ describe("J5 Connect S27: a suspended Owner's devices, removed or restored", () 
         "j5.connect.people",
         { people: 2, withAccount: 1, withoutAccount: 1, connect: "company" },
       ]);
+      // Leaving then lifts no one: Bo is gone, not lifted.
+      yield* owner.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.leave]({}));
+      assert.deepStrictEqual(connectEvents(server).at(-1), [
+        "j5.connect.left",
+        { connect: "company" },
+      ]);
       // Ended, not still suspended: the server no longer holds their sessions.
       for (const device of [bo.laptop, bo.phone]) {
         assert.strictEqual(yield* device.suspension, "not-paired");

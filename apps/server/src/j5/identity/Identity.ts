@@ -481,7 +481,10 @@ export class Identity extends Context.Service<
      * Ends a sign-in J5 Connect sent back with no code, cancelled or refused there, and counts it
      * once (AC53). A state this server doesn't hold, or a replay, counts nothing.
      */
-    readonly signInCancelled: (state: string) => Effect.Effect<void>;
+    readonly signInCancelled: (input: {
+      readonly state: string;
+      readonly origin: string;
+    }) => Effect.Effect<void>;
     /**
      * Where a browser at `origin` goes to sign in with an invitation (J5 Connect AC21, AC22).
      * One that no longer works is told apart as used or ended (AC23).
@@ -905,15 +908,20 @@ const make = Effect.gen(function* () {
       `;
     }
     // Clearing a suspended person's account lifts the suspension (AC70); how many, for usage data.
-    const forgotten = yield* sql<{ readonly suspended: number }>`
-      DELETE FROM j5_identity_account RETURNING suspended_at IS NOT NULL AS suspended
+    // A removed person's account keeps its mark, but they are gone, not lifted.
+    const [suspended] = yield* sql<{ readonly people: number }>`
+      SELECT COUNT(*) AS people FROM j5_identity_account AS account
+      JOIN j5_a2a_human_person AS person
+        ON person.person_id = account.person_id AND person.removed_at IS NULL
+      WHERE account.suspended_at IS NOT NULL
     `;
+    yield* sql`DELETE FROM j5_identity_account`;
     yield* sql`DELETE FROM j5_identity_sign_in`;
     yield* sql`
       UPDATE j5_a2a_link SET revoked_at = ${yield* nowIso}
       WHERE sign_in = 1 AND revoked_at IS NULL
     `;
-    return forgotten.filter((row) => row.suspended === 1).length;
+    return suspended?.people ?? 0;
   });
 
   const leave = Effect.fn("j5.identity.leave")(function* (keep: AuthSessionId | null) {
@@ -1864,9 +1872,13 @@ const make = Effect.gen(function* () {
           };
     }),
 
-    signInCancelled: Effect.fn("j5.identity.signInCancelled")(function* (state) {
+    signInCancelled: Effect.fn("j5.identity.signInCancelled")(function* ({ state, origin }) {
+      // Only at the address it started from, as finishing one is (`completeSignIn`).
       const ended = yield* sql`
-        DELETE FROM j5_identity_sign_in WHERE state = ${state} RETURNING state
+        DELETE FROM j5_identity_sign_in
+        WHERE state = ${state} AND expires_at > ${yield* nowIso}
+          AND return_url = ${callbackUrl(origin)}
+        RETURNING state
       `.pipe(
         // Only counted; one that can't be read is left to expire.
         Effect.orElseSucceed(() => []),

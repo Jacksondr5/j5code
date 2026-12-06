@@ -1,5 +1,5 @@
 /**
- * Records `j5.connect.people` when the server starts and once a day after: how many people the
+ * Records `j5.connect.people` soon after the server starts and once a day after: how many people the
  * server has, and how many of them have a J5 Connect account (J5 Connect AC54). It says how many
  * servers still have people to move, and goes when adding a sign-in to yourself goes.
  */
@@ -13,6 +13,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import { connectKind } from "../identity/connectAnalytics.ts";
+
+const FIRST_COUNT_AFTER = Duration.minutes(15);
 
 const Counts = Schema.Struct({
   people: Schema.Number,
@@ -64,8 +66,13 @@ const makeLayer = (daemon: boolean) =>
         ),
       );
 
+      // The first count waits a while: until the desktop app's shell says whether usage data is
+      // on, the server sends nothing, and a count dropped then would wait a day for the next.
       if (daemon) {
-        yield* record.pipe(Effect.repeat(Schedule.spaced(Duration.days(1))), Effect.forkScoped);
+        yield* Effect.sleep(FIRST_COUNT_AFTER).pipe(
+          Effect.andThen(record.pipe(Effect.repeat(Schedule.spaced(Duration.days(1))))),
+          Effect.forkScoped,
+        );
       }
 
       return ConnectPeopleCount.of({ record });
