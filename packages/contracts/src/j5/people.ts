@@ -89,6 +89,13 @@ export const PeopleLink = Schema.Struct({
   expiresAt: Schema.DateTimeUtc,
   /** How many people have joined with it. */
   joined: Schema.Number,
+  /**
+   * An invitation, used by signing in at the server's J5 Connect (J5 Connect AC21); `false` for a
+   * link made before the server joined one, which pairs whoever holds it.
+   */
+  signIn: Schema.Boolean,
+  /** An invitation for one person's label, which only Owners see; `null` for none. */
+  label: Schema.NullOr(Schema.String),
 });
 export type PeopleLink = typeof PeopleLink.Type;
 
@@ -200,9 +207,14 @@ export const CreateLinkRequest = Schema.Union([
     scope: PersonScope,
     level: PersonLevel,
     use: Schema.Literal("one"),
-    /** The name to offer whoever opens it; they may change it. */
-    name: SharingPersonName,
+    /**
+     * On a server joined to a J5 Connect, an optional label only Owners see, which never names
+     * anyone (People and access AC31, AC53, AC68); on one joined to none, the name to offer.
+     */
+    name: Schema.optionalKey(SharingPersonName),
     lifetime: Schema.optionalKey(SharingLinkLifetime),
+    /** Made as an invitation: refused, rather than made as a link, on a server joined to none. */
+    signIn: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({
     kind: Schema.Literal("invite"),
@@ -211,6 +223,8 @@ export const CreateLinkRequest = Schema.Union([
     use: Schema.Literal("many"),
     name: Schema.Null,
     lifetime: Schema.optionalKey(SharingLinkLifetime),
+    /** Made as an invitation: refused, rather than made as a link, on a server joined to none. */
+    signIn: Schema.optionalKey(Schema.Literal(true)),
   }),
 ]);
 export type CreateLinkRequest = typeof CreateLinkRequest.Type;
@@ -279,8 +293,23 @@ export const LinkDescription = Schema.Struct({
     }),
   ]),
   expiresAt: Schema.DateTimeUtc,
+  /**
+   * For an invitation, the J5 Connect it is used at by signing in, named by its host (J5 Connect
+   * AC23); `null` for a link joined by holding it.
+   */
+  signIn: Schema.NullOr(Schema.Struct({ host: Schema.String })),
 });
 export type LinkDescription = typeof LinkDescription.Type;
+
+/**
+ * An invitation that no longer works, told apart for whoever holds it (J5 Connect AC23): 410
+ * `invitation_used` for one for one person that someone used, 404 `invitation_ended` for one
+ * that expired, was revoked, or ended when the server left its J5 Connect.
+ */
+export const INVITATION_USED_REFUSAL = "invitation_used";
+export const INVITATION_ENDED_REFUSAL = "invitation_ended";
+/** 409: an invitation opened at an address its J5 Connect doesn't send browsers back to. */
+export const INVITATION_ADDRESS_REFUSAL = "invitation_address_not_registered";
 
 /** What someone sends to join; a browser already paired for a link for many sends no name. */
 export const JoinLinkRequest = Schema.Struct({
@@ -302,26 +331,26 @@ export const JoinLinkResult = Schema.Union([
 export type JoinLinkResult = typeof JoinLinkResult.Type;
 
 /**
- * Where `j5 pair --person` and `j5 auth pairing create` make their link when a server is running
- * for the home, so the change reaches open clients as one made in the app does. Only the CLI's
- * own short-lived session with Manage access may call it.
+ * Where `j5 pair` and `j5 auth pairing create` make their link while a server runs for the home.
+ * Only the CLI's own short-lived Manage session may call it. Renamed whenever the request's
+ * meaning changes, so a CLI and a server of different builds get a 404 rather than misread it.
  */
-export const J5_CLI_PAIRING_PATH = "/api/j5/people/pair";
+export const J5_CLI_PAIRING_PATH = "/api/j5/people/pair-owner";
 
 /** The commands' flags, as given. */
 export const CliPairingRequest = Schema.Struct({
+  /** `--person`: an Owner with no J5 Connect account, by local name. */
   person: Schema.optionalKey(Schema.String),
-  level: Schema.optionalKey(PersonLevel),
-  project: Schema.optionalKey(Schema.String),
-  thread: Schema.optionalKey(Schema.String),
+  /** `--email`: an Owner with an account, by its verified email. Only `j5 pair` sends it. */
+  email: Schema.optionalKey(Schema.String),
   /** `--scope`, or the command's default; `scopesGiven` says whether it was given. */
   scopes: Schema.Array(AuthGrantScope),
   scopesGiven: Schema.Boolean,
   ttlMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   label: Schema.optionalKey(Schema.String),
   /**
-   * What a link without `--person` is: refused, or one for a device of the first owner's. `ask`
-   * keeps its older wire name, so a CLI and a running server of different builds still agree.
+   * What a link without `--email` or `--person` is: refused, or one for a device of the first
+   * owner's.
    */
   withoutPerson: Schema.Literals(["refuse", "ask"]),
 });
@@ -329,7 +358,7 @@ export type CliPairingRequest = typeof CliPairingRequest.Type;
 
 /**
  * The link made, and what the command says it did. A refusal carries a status, `error` (the
- * refusal's tag) and `message`; `PairingPersonUnknownError` also carries `personName`.
+ * refusal's tag) and `message`.
  */
 export const CliPairingResponse = Schema.Struct({
   id: Schema.String,

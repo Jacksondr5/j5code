@@ -65,7 +65,7 @@ export function RenameDialog({
           });
     setBusy(false);
     if (result._tag === "Failure") {
-      setError(refusalMessage(result));
+      setError(refusalMessage(result, environmentId));
       return;
     }
     refreshSharing(environmentId);
