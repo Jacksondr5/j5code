@@ -71,6 +71,7 @@ import {
 import { retainComposerAttachmentFileForPreview } from "../lib/composerAttachmentPreviewRetention";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { buildThreadFeed, createThreadFeedCache } from "../lib/threadActivity";
+import { useMcpAppDisplay } from "../j5/mcpApps/mcpAppDisplay";
 import {
   acknowledgedThreadMessagesAtom,
   pruneCaughtUpAcknowledgedThreadMessages,
@@ -306,6 +307,8 @@ export function useThreadComposerState(input: {
   // cannot be an either/or with the loaded messages.
   const pendingCreationMessage = selectedThreadCreation?.message ?? null;
   const [feedCache] = useState(createThreadFeedCache);
+  // J5 (FORK.md case 136): the MCP apps setting's Off drops app entries.
+  const hideMcpApps = useMcpAppDisplay() === "off";
   const selectedThreadFeed = (() => {
     const pendingCreation =
       pendingCreationMessage !== null &&
@@ -320,6 +323,7 @@ export function useThreadComposerState(input: {
       cache: feedCache,
       resolve,
       locale,
+      hideMcpApps,
     });
     const pendingAcknowledgments = selectPendingAcknowledgedMessages(acknowledgedMessages, {
       threadKey: selectedThreadKey,

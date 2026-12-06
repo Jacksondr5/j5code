@@ -176,12 +176,16 @@ each pair in turn.
 ## MCP apps
 
 The MCP apps section of [Visual replies](../../user/html-renders.md#mcp-apps) works as described.
-On web and desktop, you can also choose how apps show in chat, in
-**Settings → Chat → Activity → MCP apps**:
+You can also choose how apps show in chat:
+
+- On web and desktop, go to **Settings → Chat → Activity → MCP apps**.
+- In the mobile app, go to **Settings → Appearance → MCP apps**.
+
+The setting has three values:
 
 - **Inline** shows each app in full below its tool call, as T3 Code does. This is the default.
-- **Collapsed** shows each app as one line with the server's and the tool's names. Click the line
-  to open the app, and click it again to close it. An app doesn't load until you open it.
+- **Collapsed** shows each app as one line with the server's and the tool's names. Click or tap
+  the line to open the app, and do it again to close it. An app doesn't load until you open it.
 - **Off** shows only the tool call.
 
 The setting is saved only on the device you choose it on. Switching back to Inline or Collapsed
