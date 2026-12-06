@@ -37,11 +37,13 @@ export function joinResultOf(href: string): JoinOutcome | null {
 
 /**
  * What the pairing page names: the server's label, and the J5 Connect's host when the server
- * offers sign-in (`null` when it doesn't). `null` for an answer that isn't a description.
+ * has joined one (`null` when it hasn't), with whether sign-in works at the address asked
+ * (J5 Connect AC10). `null` for an answer that isn't a description.
  */
 export function signInDescription(body: unknown): {
   readonly host: string | null;
   readonly issuer: string | null;
+  readonly registered: boolean;
   readonly serverLabel: string;
 } | null {
   const description = decodeDescription(body);
@@ -49,6 +51,7 @@ export function signInDescription(body: unknown): {
     ? {
         host: description.value.signIn?.host ?? null,
         issuer: description.value.signIn?.issuer ?? null,
+        registered: description.value.signIn?.registered ?? true,
         serverLabel: description.value.serverLabel,
       }
     : null;
@@ -68,21 +71,24 @@ export function requestTicketOf(href: string): string | null {
 
 /**
  * What the pairing page opens on. A server that offers no sign-in, or doesn't answer, gets the
- * token form, except that someone waiting has no token to type: they get a way to try again.
+ * token form, except that someone waiting has no token to type: they get a way to try again. At
+ * an address the server didn't register, the page says to open it at its own (S9).
  */
 export function pairingDoor(
-  description: { readonly host: string | null } | null,
+  description: { readonly host: string | null; readonly registered: boolean } | null,
   href: string,
 ):
   | { readonly kind: "sign-in"; readonly host: string }
+  | { readonly kind: "elsewhere" }
   | { readonly kind: "token" }
   | { readonly kind: "unreachable" } {
   if (description === null) {
     return requestTicketOf(href) === null ? { kind: "token" } : { kind: "unreachable" };
   }
-  return description.host === null
-    ? { kind: "token" }
-    : { kind: "sign-in", host: description.host };
+  if (description.host === null) return { kind: "token" };
+  return description.registered
+    ? { kind: "sign-in", host: description.host }
+    : { kind: "elsewhere" };
 }
 
 /**

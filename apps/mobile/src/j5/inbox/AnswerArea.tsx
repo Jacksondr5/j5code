@@ -64,6 +64,9 @@ export function AnswerArea(props: {
           {props.error}
         </Text>
       )}
+      {owner === null || owner.unavailable === null || props.closedText !== null ? null : (
+        <Text className="text-sm text-foreground-muted">{owner.unavailable}</Text>
+      )}
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <View pointerEvents={held ? "none" : "auto"}>{props.leading}</View>
         {props.closedText !== null ? (
@@ -76,7 +79,7 @@ export function AnswerArea(props: {
                 label={button.label}
                 loading={button.loading}
                 inactive={props.busy || props.sending || (owner.pending && !button.loading)}
-                disabled={!item.sourceReady}
+                disabled={!item.sourceReady || button.disabled}
                 // What it does, which web shows on hover.
                 accessibilityHint={button.detail}
                 onPress={() => void button.run()}

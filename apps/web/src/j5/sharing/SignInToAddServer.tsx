@@ -4,27 +4,13 @@ import { LogInIcon } from "lucide-react";
 import { Button } from "../../components/ui/button";
 import { toastManager } from "../../components/ui/toast";
 import { ensureLocalApi } from "../../localApi";
-import { J5_IDENTITY_DESCRIBE_PATH } from "@t3tools/contracts/j5";
 
-import { DESCRIBE_TIMEOUT_MS } from "./joinPage.logic";
+import { describeServer } from "./describeServer";
 import {
   desktopAppScheme,
   serverBaseFromHost,
-  signInDescription,
   signInUrl,
 } from "@t3tools/client-runtime/j5/sign-in";
-
-/** What the server typed in says about its J5 Connect; `null` when it doesn't answer. */
-async function describeServer(base: string) {
-  try {
-    const response = await fetch(new URL(J5_IDENTITY_DESCRIBE_PATH, base), {
-      signal: AbortSignal.timeout(DESCRIBE_TIMEOUT_MS),
-    });
-    return response.ok ? signInDescription(await response.json()) : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * In the desktop app's Add environment dialog: sign in at the server typed in, through the system
@@ -61,6 +47,16 @@ export function SignInToAddServer({
         title: gt("{host} hasn't joined a J5 Connect. Add it with a pairing code instead.", {
           host: typed,
         }),
+      });
+      return;
+    }
+    if (!described.registered) {
+      toastManager.add({
+        type: "error",
+        title: gt(
+          "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
+          { host: typed, server: described.serverLabel },
+        ),
       });
       return;
     }

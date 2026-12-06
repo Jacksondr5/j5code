@@ -59,6 +59,13 @@ describe("configured skill roots", () => {
           ),
           path.join(home, ".agents", "skills"),
         );
+        const invalid = yield* Effect.flip(
+          resolveSkillRoot(
+            { ...claude, driver: ProviderDriverKind.make("codex"), config: { homePath: 5 } },
+            "user",
+          ),
+        );
+        assert.notInclude(invalid.message, "SchemaError");
       }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

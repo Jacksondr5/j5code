@@ -21,6 +21,7 @@ import { layer as agentPersonaEscalationsLayer } from "../agents/agentPersonaEsc
 import { layer as agentPersonaDraftsLayer } from "../agents/agentPersonaDrafts.ts";
 import { layer as crewProposalLayer } from "./CrewProposalService.ts";
 import { layer as crewSeatFinishNotifierLayer } from "./CrewSeatFinishNotifier.ts";
+import { layer as crewSeatFollowerLayer } from "./CrewSeatFollower.ts";
 import * as NativeQuestionNotifier from "./NativeQuestionNotifier.ts";
 import { layer as captainArchiveCascadeLayer } from "./CrewCaptainArchiveCascade.ts";
 import { layer as crewStopLayer } from "./CrewStopService.ts";
@@ -250,6 +251,12 @@ const makeJ5A2AAuxiliaryLayer = (
     crewStopProvided,
     crewRuntimeRequestProvided,
     crewSeatFinishNotifierProvided,
+    // Follows each seat this server's Captains keep on another machine.
+    crewSeatFollowerLayer.pipe(
+      Layer.provide(crewSeatFinishNotifierProvided),
+      Layer.provide(readChangesLayer),
+      Layer.provide(agentCrewInstanceLayer),
+    ),
     NativeQuestionNotifier.layer.pipe(Layer.provide(agentCrewInstanceLayer)),
     threadAnalyticsLayer.pipe(Layer.provide(agentCrewInstanceLayer)),
     exchangeAnalyticsLayer,

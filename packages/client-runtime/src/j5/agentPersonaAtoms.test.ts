@@ -26,20 +26,59 @@ import { createAgentPersonaEnvironmentAtoms } from "./agentPersonaAtoms.ts";
 
 const environmentId = EnvironmentId.make("persona-environment");
 
-it.effect("opening the folder page asks again while Agent Setup holds a failed load", () =>
+type PersonaAtoms = ReturnType<typeof createAgentPersonaEnvironmentAtoms<never, never>>;
+type Target = Parameters<PersonaAtoms["catalog"]>[0];
+type Reader = (
+  atoms: PersonaAtoms,
+  target: Target,
+) => Atom.Atom<AsyncResult.AsyncResult<unknown, Error>>;
+
+const remounts: ReadonlyArray<{
+  readonly name: string;
+  readonly method: string;
+  readonly answer: unknown;
+  /** The reader that keeps the failed load. */
+  readonly held: Reader;
+  /** The page whose own mount should ask again. */
+  readonly opened: Reader;
+}> = [
+  {
+    name: "opening the folder page asks for the folders again while Agent Setup holds a failed load",
+    method: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaLibrarySources,
+    answer: { configured: true, folders: [] },
+    held: (atoms, target) => atoms.librarySources(target),
+    opened: (atoms, target) => atoms.librarySourcesForFolderPage(target),
+  },
+  {
+    name: "opening Agent Setup asks for the catalog again while the pickers hold a failed load",
+    method: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog,
+    answer: { personas: [] },
+    held: (atoms, target) => atoms.catalog(target),
+    opened: (atoms, target) => atoms.catalogForAgentSetup(target),
+  },
+  {
+    name: "opening the folder page asks for the catalog again while Agent Setup holds a failed load",
+    method: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog,
+    answer: { personas: [] },
+    held: (atoms, target) => atoms.catalogForAgentSetup(target),
+    opened: (atoms, target) => atoms.catalogForFolderPage(target),
+  },
+];
+
+it.effect.each(remounts)("$name", ({ method, answer, held, opened }) =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<number>();
     let sent = 0;
     const session = {
       client: {
-        [J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaLibrarySources]: () =>
+        [method]: () =>
           Effect.suspend(() => {
             const request = ++sent;
             return Queue.offer(requests, request).pipe(
               Effect.andThen(
                 request === 1
                   ? Effect.fail(new AgentPersonaCatalogError({ message: "unreadable" }))
-                  : Effect.succeed({ configured: true, folders: [] }),
+                  : Effect.succeed(answer),
               ),
             );
           }),
@@ -83,10 +122,10 @@ it.effect("opening the folder page asks again while Agent Setup holds a failed l
     const registry = AtomRegistry.make();
     yield* Effect.addFinalizer(() => Effect.sync(() => registry.dispose()));
 
-    const agentSetup = atoms.librarySources(target);
+    const heldReader = held(atoms, target);
     const failed = yield* Deferred.make<void>();
     registry.subscribe(
-      agentSetup,
+      heldReader,
       (result) => {
         if (result._tag === "Failure" && !result.waiting) Deferred.doneUnsafe(failed, Effect.void);
       },
@@ -96,14 +135,14 @@ it.effect("opening the folder page asks again while Agent Setup holds a failed l
     yield* Deferred.await(failed);
     yield* Effect.yieldNow;
 
-    const folderPage = atoms.librarySourcesForFolderPage(target);
-    registry.mount(folderPage);
+    const openedReader = opened(atoms, target);
+    registry.mount(openedReader);
     // The refetch is a task on the registry scheduler; this read queues behind it.
     yield* Effect.yieldNow;
-    yield* AtomRegistry.getResult(registry, folderPage, { suspendOnWaiting: true }).pipe(
+    yield* AtomRegistry.getResult(registry, openedReader, { suspendOnWaiting: true }).pipe(
       Effect.exit,
     );
     expect(sent).toBe(2);
-    expect(AsyncResult.isSuccess(registry.get(agentSetup))).toBe(true);
+    expect(AsyncResult.isSuccess(registry.get(heldReader))).toBe(true);
   }),
 );
