@@ -2,6 +2,7 @@ import * as CrewTurnContext from "./CrewTurnContext.ts";
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
+  EnvironmentId,
   MessageId,
   RunId,
   ThreadId,
@@ -490,6 +491,44 @@ it.effect("the roster names each seat as it was launched, not by its persona id"
     assert.notInclude(prompt, "builder-persona");
     assert.include(prompt, "- reviewer (you):");
     assert.include(prompt, "persona=custom");
+  }).pipe(Effect.provide(base)),
+);
+
+it.effect("a seat whose Captain is on another machine is briefed from its seat record", () =>
+  Effect.gen(function* () {
+    const f = yield* fixture;
+    // The Crew lives with its Captain on the other machine; here there is only the seat record.
+    yield* f.sql`DELETE FROM j5_agent_crew_member`;
+    yield* f.sql`DELETE FROM j5_agent_crew_instance`;
+    const entry = (name: string, agentDisplayName: string) => ({
+      seat: name,
+      participantId: participantIdForThread(ThreadId.make(`thread:${name}`)),
+      agentDisplayName,
+      reason: `Responsibility of ${name}`,
+    });
+    yield* f.crews.recordHostSeat({
+      threadId: seatId,
+      participantId: participantIdForThread(seatId),
+      crewInstanceId: "crew:test",
+      crewDisplayName: "Test crew",
+      seatName: "reviewer",
+      captainEnvironmentId: EnvironmentId.make("environment:work"),
+      captainParticipantId: participantIdForThread(captainThreadId),
+      captainThreadId,
+      roster: [entry("reviewer", "custom"), entry("builder", "Team Builder")],
+      createdAt: "2026-10-27T12:00:00.000Z",
+    });
+    const first = (yield* f.deliver("first"))!;
+    assert.include(first, "- reviewer (you):");
+    assert.include(first, "persona=Team Builder");
+    // Its Captain's server sends the roster as it changes; the next delivery tells the change.
+    yield* f.crews.updateHostSeatRoster(seatId, [
+      entry("reviewer", "custom"),
+      entry("builder", "Team Builder"),
+      entry("critic", "Critic"),
+    ]);
+    const second = (yield* f.deliver("second"))!;
+    assert.include(second, "<j5_crew_roster_changed>\njoined: critic:");
   }).pipe(Effect.provide(base)),
 );
 

@@ -58,6 +58,7 @@ import {
   WorktreeCleanupsSection,
 } from "./InboxWorktreeCleanups";
 import { J5RecordPanel } from "./J5RecordPanel";
+import { PersonaBlockPanel } from "./personaBlock";
 import {
   answeredInboxQueryAtom,
   answeredInboxSourcesAtom,
@@ -423,6 +424,9 @@ function InboxItem(props: {
       {expanded ? (
         <View className="mt-3 gap-3 border-t border-border-subtle pt-3">
           <InboxMessage item={item} markdown={item.message} />
+          {item.escalationElsewhere === undefined ? null : (
+            <PersonaBlockPanel elsewhere={item.escalationElsewhere} />
+          )}
           {[item.escalation?.summary, item.personaDraft?.summary].map((record) =>
             record === undefined ? null : <J5RecordPanel key={record} text={record} />,
           )}

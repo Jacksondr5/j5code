@@ -540,6 +540,43 @@ describe("ownerAskAction", () => {
     expect(ownerAskAction({ escalation: { ...escalation, status: "granted" } })).toBeNull();
   });
 
+  it("answers a block another machine holds, and says why when it can't be allowed from here", () => {
+    const escalationElsewhere = {
+      escalationId: "esc:2",
+      personaId: "reviewer",
+      environmentId: EnvironmentId.make("mac"),
+      environmentLabel: "Mac",
+      status: "open" as const,
+    };
+    const read = (
+      mayAllow: boolean,
+      held: Partial<Omit<typeof escalation, "waivable" | "status">> & {
+        readonly waivable?: typeof escalation.waivable | null;
+        readonly status?: "open" | "granted" | "used";
+      } = {},
+    ) => ({ kind: "read" as const, block: { escalation: { ...escalation, ...held }, mayAllow } });
+    const act = (
+      seen: Parameters<typeof ownerAskAction>[2],
+      status: "open" | "granted" | "used" = "open",
+    ) =>
+      ownerAskAction({ escalationElsewhere: { ...escalationElsewhere, status } }, undefined, seen);
+    expect(act(read(true))).toMatchObject({ kind: "allow-once", unavailable: null });
+    // "Don't allow" never needs the other machine.
+    expect(act({ kind: "not-connected" })).toMatchObject({
+      unavailable: "Connect to Mac to allow this.",
+      decline: { label: "Don't allow" },
+    });
+    expect(act(read(false))?.unavailable).toBe("Your access on Mac doesn't let you allow this.");
+    expect(act({ kind: "refused" })?.unavailable).toBe(
+      "Your access on Mac doesn't let you allow this.",
+    );
+    // Allowed there, but the reply to this ask was lost.
+    expect(act(read(true, { status: "granted" }))?.unavailable).toBeNull();
+    expect(act(read(true, { status: "used" }))).toBeNull();
+    expect(act(read(true, { waivable: null }))).toBeNull();
+    expect(act(read(true), "granted")).toBeNull();
+  });
+
   it("offers Save persona for an open draft, saying what it saves", () => {
     expect(ownerAskAction({ personaDraft: draft })?.detail).toBe(
       "Adds reviewer to this server's persona library, for everyone on it.",

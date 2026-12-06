@@ -92,6 +92,7 @@ const READS_A_NARROW_PERSON_SENDS: ReadonlySet<string> = new Set([
   J5_CLIENT_READ_WS_METHODS.listHumanInbox,
   J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
   J5_CLIENT_READ_WS_METHODS.listCrewProposals,
+  J5_CLIENT_READ_WS_METHODS.readPersonaBlock,
   J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests,
   J5_CLIENT_READ_WS_METHODS.listCrewMemberships,
   J5_CLIENT_READ_WS_METHODS.listSpawnedChildren,
@@ -229,6 +230,14 @@ export function createJ5EnvironmentAtoms<R, E>(
       staleTimeMs: 7_500,
       refreshTrigger: rereadOn("inbox"),
     }),
+    // A block this environment holds, for an ask on another one.
+    personaBlock: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "j5:persona-block",
+      tag: J5_CLIENT_READ_WS_METHODS.readPersonaBlock,
+      execute: (input) => j5Read(J5_CLIENT_READ_WS_METHODS.readPersonaBlock, input),
+      staleTimeMs: 7_500,
+      refreshTrigger: rereadOn("inbox"),
+    }),
     openCount: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "j5:inbox-count",
       tag: J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
@@ -343,6 +352,11 @@ export function createJ5EnvironmentAtoms<R, E>(
       runtime,
       "j5:allow-persona-once",
       J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce,
+    ),
+    allowPersonaBlock: createJ5ActionCommand(
+      runtime,
+      "j5:allow-persona-block",
+      J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock,
     ),
     declinePersona: createJ5ActionCommand(
       runtime,

@@ -4,6 +4,7 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { EnvironmentAuthorizationError } from "../auth.ts";
 import {
+  EnvironmentId,
   NonNegativeInt,
   PositiveInt,
   ProjectId,
@@ -98,6 +99,17 @@ export const AgentPersonaEscalationView = Schema.Struct({
   summary: Schema.String,
 });
 export type AgentPersonaEscalationView = typeof AgentPersonaEscalationView.Type;
+
+/** A block another machine holds, as an ask here carries it. The person's client reads it there. */
+export const AgentPersonaEscalationElsewhere = Schema.Struct({
+  escalationId: Schema.String,
+  personaId: Schema.String,
+  environmentId: EnvironmentId,
+  /** That machine's name, as this server knows it. */
+  environmentLabel: Schema.String,
+  status: Schema.Literals(["open", "granted", "used"]),
+});
+export type AgentPersonaEscalationElsewhere = typeof AgentPersonaEscalationElsewhere.Type;
 
 /**
  * A persona create or edit an agent drafted, as an ask to the person shows it. "Save persona"
@@ -301,6 +313,14 @@ export const OrchestrationV2DelegatedPersonaPick = Schema.Struct({
   authorModels: Schema.Array(Schema.String),
   authorsPartlyUnknown: Schema.Boolean,
   linkLevel: Schema.optional(RuntimeMode),
+  /** The id a refusal is recorded under and the agent it is for; `allowOnce` retries a granted one. */
+  escalation: Schema.optional(
+    Schema.Struct({
+      id: Schema.String,
+      callerParticipantId: Schema.String,
+      allowOnce: Schema.optional(Schema.String),
+    }),
+  ),
 });
 export type OrchestrationV2DelegatedPersonaPick = typeof OrchestrationV2DelegatedPersonaPick.Type;
 

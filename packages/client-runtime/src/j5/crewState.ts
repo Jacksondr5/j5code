@@ -1,7 +1,14 @@
+import { EnvironmentId } from "@t3tools/contracts";
+import type { CrewSeatHostView } from "@t3tools/contracts/j5";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
-import { threadRuntimeIsActive, type ThreadRuntimeSummary } from "../state/models.ts";
+import {
+  type EnvironmentThreadShell,
+  presentThreadShell,
+  threadRuntimeIsActive,
+  type ThreadRuntimeSummary,
+} from "../state/models.ts";
 
 /** The seat facts a Crew summary reads; every field is something the client already holds. */
 export interface CrewSeatThread {
@@ -187,4 +194,20 @@ export const crewAgentStatus = (
     : resolve(msg("Idle", { $context: "agent status" }));
   const completed = agent.isSeat && seatRunLabel(thread?.runtime?.status) === "Completed";
   return { tone: completed ? "completed" : "stopped", label };
+};
+
+/**
+ * A seat on another machine as its Crew's views read it: its thread there as the host last
+ * showed it, through the same presentation a seat here gets. One this machine no longer follows
+ * (its link or thread ended there) may still run there, and like one never read yet it has no
+ * facts and reads as unknown.
+ */
+export const hostSeatThread = (
+  host: CrewSeatHostView,
+): (EnvironmentThreadShell & { readonly notStarted: boolean }) | undefined => {
+  if (host.shell === null || host.goneAt !== null) return undefined;
+  return {
+    ...presentThreadShell(EnvironmentId.make(host.environmentId), host.shell),
+    notStarted: host.notStarted,
+  };
 };

@@ -152,6 +152,10 @@ export class ClientActionsService extends Context.Service<
       typeof AnswerHumanExchangeResponse.Type,
       Failure<A2AHumanInbox["Service"]["answer"]> | AgentPersonaEscalationError | SqlError
     >;
+    /** "Allow this once" on a block held here, for a person whose ask is on another machine. */
+    readonly allowPersonaBlock: AgentPersonaEscalations["Service"]["grantForElsewhere"];
+    /** That block, and the project whose writers may allow it. */
+    readonly personaBlock: AgentPersonaEscalations["Service"]["readForElsewhere"];
     /**
      * The Owner's "Save persona": writes the ask's persona draft to the library, then answers the
      * ask with the fixed reply. A retry of the same request replays the answer.
@@ -372,6 +376,8 @@ const make = Effect.gen(function* () {
         return { result };
       },
     ),
+    allowPersonaBlock: escalations.grantForElsewhere,
+    personaBlock: escalations.readForElsewhere,
     savePersonaDraft: Effect.fn("j5.a2a.clientActions.savePersonaDraft")(
       function* (input, beforeReply) {
         const draft = (yield* drafts.forExchanges([input.exchangeId])).get(input.exchangeId);

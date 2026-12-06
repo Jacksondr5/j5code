@@ -6,7 +6,7 @@ import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
-import { ThreadId, type EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon, RefreshCwIcon } from "lucide-react";
@@ -25,6 +25,7 @@ import { isElectron } from "../../env";
 import { cn } from "../../lib/utils";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useAllEnvironmentShellsBootstrapped, useThreadShells } from "../../state/entities";
+import { useEnvironment } from "../../state/environments";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeAge } from "../RelativeAge";
 import { CaptainMark } from "../crew/CaptainMark";
@@ -42,6 +43,7 @@ import { archiveCrew } from "../crew/crewArchiveClient";
 import {
   classifyCrewSeat,
   crewHasRunningSeat,
+  hostSeatThread,
   seatQuietLabel,
   summarizeCrewState,
 } from "@t3tools/client-runtime/j5/crew-state";
@@ -68,7 +70,7 @@ import {
 } from "./fleetClient";
 
 import { fleetSeatStatesAtom, fleetProblemSummaryAtom } from "./fleetState";
-import { fleetAgentKey, fleetProblemNotices } from "./fleetPresentation";
+import { fleetAgentKey, fleetProblemNotices, hostedSeatMachine } from "./fleetPresentation";
 import {
   FleetFactCells,
   FleetFactDetails,
@@ -88,6 +90,8 @@ const threadFor = (
   environmentId: EnvironmentId,
   agent: FleetAgent,
 ): (EnvironmentThreadShell & { readonly notStarted?: boolean }) | undefined => {
+  // A seat on another machine has no thread here: its state is what its host last showed.
+  if (agent.host !== undefined) return hostSeatThread(agent.host);
   const thread =
     agent.threadId === null
       ? undefined
@@ -418,6 +422,7 @@ function FleetNodeRows(
               : { displayName, tooltipParticipantId: null },
           runningTurn: threadRuntimeIsActive(thread?.runtime),
           openAsks: agent.openAsks,
+          elsewhere: agent.host !== undefined,
         };
       }),
     };
@@ -440,7 +445,7 @@ function FleetNodeRows(
               )}
             </p>
             <ArchiveWarningCrewSeats crew={warning} />
-            <ArchiveWarningWorktreeSection worktrees={worktrees} />
+            <ArchiveWarningWorktreeSection worktrees={worktrees} crews={[warning]} />
             <p className="text-muted-foreground">
               <T>The roster stays readable under Retired crews.</T>
             </p>
@@ -750,6 +755,43 @@ function RetiredCrewCaptain(
 }
 
 /**
+ * Where a seat on another machine lives, and how fresh its state is: read from its host as of
+ * when that host last answered, never shown as idle or gone while it is only unreachable.
+ */
+function HostedSeatNote(props: { readonly host: NonNullable<FleetAgent["host"]> }) {
+  const { host } = props;
+  const known = useEnvironment(EnvironmentId.make(host.environmentId));
+  const name = hostedSeatMachine(host, known?.label ?? null);
+  const machine = name ?? host.environmentId;
+  return (
+    <span className="text-xs text-muted-foreground">
+      {host.goneAt !== null ? (
+        name === null ? (
+          <T>No longer followed on another machine</T>
+        ) : (
+          <T>
+            No longer followed on <Var>{machine}</Var>
+          </T>
+        )
+      ) : host.readAt === null ? (
+        <T>
+          On <Var>{machine}</Var> · not read yet
+        </T>
+      ) : (
+        <T>
+          On <Var>{machine}</Var> · as of{" "}
+          <Var>
+            <time dateTime={host.readAt}>
+              <RelativeAge timestamp={host.readAt} fallback="?" />
+            </time>
+          </Var>
+        </T>
+      )}
+    </span>
+  );
+}
+
+/**
  * The project a row belongs to, with upstream's icon and display name. The row's own machine
  * follows once several are connected, since each machine keeps its own ledger. While the project
  * is unresolved the title the read carries stands in.
@@ -849,7 +891,27 @@ export function FleetRowItem(
           )}
         </span>
         {/* A placement tree lives in one project, so only its root names it. */}
-        {props.row.depth === 0 ? <ProjectLabel {...props} agent={agent} /> : <span />}
+        {agent.host === undefined && agent.hostedFor === undefined ? (
+          props.row.depth === 0 ? (
+            <ProjectLabel {...props} agent={agent} />
+          ) : (
+            <span />
+          )
+        ) : (
+          // Where a seat across machines lives goes under its project, wrapping, never cut off.
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {props.row.depth === 0 ? <ProjectLabel {...props} agent={agent} /> : null}
+            {agent.host === undefined ? null : <HostedSeatNote host={agent.host} />}
+            {agent.hostedFor === undefined ? null : (
+              <span className="text-xs text-muted-foreground">
+                <T>
+                  Seat of <Var>{agent.hostedFor.crewName}</Var> · Captain on{" "}
+                  <Var>{agent.hostedFor.captainMachine}</Var>
+                </T>
+              </span>
+            )}
+          </span>
+        )}
         <FleetFactCells
           environmentId={environmentId}
           agent={agent}

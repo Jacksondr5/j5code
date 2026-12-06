@@ -605,6 +605,10 @@
   "49957aa6107a9aab": "enthält eine offene Sitzung oder ein offenes Terminal",
   "e2df0180d686562e": "konnte nicht geprüft werden",
   "7ab45dd708821316": "konnte nicht entfernt werden",
+  "48f78da4f65990dd": "Worktrees auf anderen Rechnern werden hier nicht aufgeführt. Beim Archivieren entfernt jeder verknüpfte Rechner seine eigenen sauberen, gemergten Worktrees, die anderweitig nicht genutzt werden, und behält den Rest. Er kann im eigenen Posteingang fragen, ob er Worktrees mit unerledigter Arbeit entfernen soll.",
+  "5b82e85895bf4093": "Das ist eine Schätzung. Beim Archivieren wird jeder Worktree erneut geprüft. Branches und Pull Requests bleiben erhalten.",
+  "947bea7f77f69c13": "Branches und Pull Requests bleiben erhalten.",
+  "c8833f5c7df518b9": "Für diese Plätze wurden keine Worktrees erstellt. Branches und Pull Requests bleiben erhalten.",
   "f19dd4d766f72856": "{threadTitle} archivieren?",
   "baa764fa108503cd": "Archivieren",
   "2ad3677253c45a4a": "Trotzdem archivieren",
@@ -754,6 +758,11 @@
   "8c01fbf1f10eab54": "Nicht mehr offen",
   "96767f528ae6f7c6": "Die Antwort konnte nicht zugestellt werden.",
   "c098445f24f1bb67": "Die Antwort wurde zugestellt. Der Posteingang konnte nicht aktualisiert werden und zeigt möglicherweise einen älteren Stand.",
+  "c61c63c3eed5200c": "Grund für die Blockierung durch {machine} wird abgerufen…",
+  "adb28f148947b254": "{machine} hat es blockiert. Verbinde dich mit {machine}, um den Grund zu sehen.",
+  "60417757234ee4ec": "{machine} hat es blockiert. Mit deinem Zugriff auf {machine} kannst du den Grund nicht sehen.",
+  "4ca552e99bfee661": "Verbinde dich mit {machine}, um das zu erlauben.",
+  "3e1c82026fd39262": "Mit deinem Zugriff auf {machine} kannst du das nicht erlauben.",
   "5571572457a5a41d": "Einmalig erlauben",
   "5a52bdeaa02b47a0": "Wird erlaubt…",
   "277a043d7cae8642": "Die einmalige Freigabe ist fehlgeschlagen.",
@@ -12536,8 +12545,6 @@
   "184977127c9830e6": "Keine Dringlichkeit",
   "c37aa4af35c2f66d": "Worktrees, die entfernt werden, sofern sie beim Archivieren sauber und gemergt sind:",
   "5f895ed5d4436d3e": "Beibehaltene Worktrees:",
-  "c8833f5c7df518b9": "Für diese Plätze wurden keine Worktrees erstellt. Branches und Pull Requests bleiben erhalten.",
-  "5b82e85895bf4093": "Das ist eine Schätzung. Beim Archivieren wird jeder Worktree erneut geprüft. Branches und Pull Requests bleiben erhalten.",
   "16b718f87d07fbf6": "Von",
   "273606502b80df6c": "An",
   "9614559c8982736e": "Alter konnte nicht geprüft werden",
@@ -13274,6 +13281,39 @@
       "v": "v"
     }
   ],
+  "805b487a0940925f": "Auf einem anderen Rechner · nicht mehr verfolgt",
+  "0a6be20db055e319": [
+    "Auf ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · nicht mehr verfolgt"
+  ],
+  "0b7d62ad9f8c0c30": [
+    "Auf ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · noch nicht abgerufen"
+  ],
+  "a2e477686c865adb": [
+    "Auf ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Stand ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
   "8c1984e3c03238ff": [
     "Gestartet von",
     " ",
@@ -13302,6 +13342,20 @@
     },
     " in Crew",
     " ",
+    {
+      "i": 2,
+      "k": "_gt_value_2",
+      "v": "v"
+    }
+  ],
+  "7b4a9b4b1211e552": [
+    "Platz in der Crew ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    },
+    " · Kapitän auf ",
     {
       "i": 2,
       "k": "_gt_value_2",
@@ -14061,8 +14115,9 @@
   "3cbbbe88baba412a": "noch nicht bestätigt",
   "c68c01fd5d6ddefb": "{age} bestätigt",
   "81a5eed861fb28fb": "{name} kann {server} erst wieder erreichen, wenn {host} dieses Konto erneut bestätigt.",
-  "122610a7fd0bea8f": "Deine Organisation erlaubt die Anmeldung über {host} nicht.",
   "11518dff6504176d": "Dein Browser hat den Anmelde-Tab blockiert. Erlaube hier Pop-ups und versuche es erneut.",
+  "122610a7fd0bea8f": "Deine Organisation erlaubt die Anmeldung über {host} nicht.",
+  "4378da2727beb85e": "Your organization turned off signing in through a J5 Connect.",
   "3e84541e68c537ef": "Das Hinzufügen einer Anmeldung konnte nicht gestartet werden",
   "6df23d0789715b58": "Der Browser konnte zur Anmeldung nicht geöffnet werden",
   "f4206bb60c5acc2e": "Um eine Anmeldung hinzuzufügen, öffne {server} unter seiner eigenen Adresse, nicht über SSH oder ein Relay.",
@@ -14072,8 +14127,7 @@
   "f1efa4e07dd4746e": "Lass Personen sich mit einem Konto bei {server} anmelden, statt jeder Person einen Link zu schicken.",
   "7bfb644e305b7ade": "Anmeldung wird gelesen…",
   "ccae4c7d69b19148": "{server} hat {host} verlassen, weil die Richtlinie deiner Organisation das nicht erlaubt.",
-  "02324b1f5dd84b26": "Deine Organisation hat die Anmeldung über einen J5 Connect deaktiviert. Personen erhalten per Link Zutritt.",
-  "041f42f40f6a3985": "Deine Organisation erlaubt den Beitritt zu {address} nicht.",
+  "e9059ef85eee0b00": "Your organization turned off signing in through a J5 Connect. No one new can get into {server} until that changes.",
   "a87e2bda61ee1ae1": "Unter {address} war kein J5 Connect erreichbar. Prüfe die Adresse und versuche es erneut.",
   "d76f391e5afa866b": "Beitritt zu {address} nicht möglich",
   "c698465ccdbfd154": "{host} erlaubt dem Konto nicht, Server hinzuzufügen. Frag beim Betreiber nach.",
@@ -14551,6 +14605,7 @@
   "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "3fb0017a17c733dd": "Stattdessen anmelden",
   "ea35265f1cc6429e": "Wenn der Server einem J5 Connect beigetreten ist, kannst du dich stattdessen über deinen Browser anmelden.",
+  "310502e81b8fa533": "To sign in again, open {server} at its own address.",
   "d66a0701b1c0cce5": "{server} ist nicht erreichbar oder nur seine Besitzer können Personen entfernen.",
   "e880eb42d5ae545e": "Personen entfernen",
   "d67b2829616ad469": "Personen gesperrt",
@@ -14993,6 +15048,14 @@
   "982e1319cdef4c1d": "Inaktiv",
   "c8a7d2583c67412e": "Stoppen",
   "a4f1a0b1e44be56c": "Unbekannt",
+  "504bc0b26332cb4e": [
+    "Stand ",
+    {
+      "i": 1,
+      "k": "_gt_value_1",
+      "v": "v"
+    }
+  ],
   "051e731d95e5f0b7": "sein Server ist älter als die Datenbankprüfungen von {product}. Aktualisiere ihn zuerst auf {from}",
   "d90467c828049acb": "{version} ist älter als die Datenbankprüfungen von {product}. Warte auf ein neueres {to}-Release",
   "18b00768a8779935": "Diese App kann nicht wechseln. Ihr Server ist älter als die Datenbankprüfungen von {product}. Aktualisiere ihn zuerst auf {from}.",

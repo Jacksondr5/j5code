@@ -36,7 +36,7 @@ import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
-import { storageCleanupPullRequestMerged } from "../../storageCleanup.ts";
+import { sourceControlDefinitions } from "../../sourceControl/sourceControlDefinitions.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { withWorkspaceLease } from "../../workspace/workspaceLease.ts";
@@ -490,14 +490,35 @@ const makeLayer = (daemon: boolean) =>
         return held.exitCode === 0;
       });
 
+      /** The worktree's HEAD goes with it, so a commit no local branch or tag holds would be lost. */
+      const heldLocally = Effect.fnUntraced(function* (worktreePath: string, commitSha: string) {
+        const holders = yield* git.execute({
+          operation: "CrewWorktrees.headHeld",
+          cwd: worktreePath,
+          args: [
+            "for-each-ref",
+            // Only a direct ref holds it: a symbolic tag may point into this worktree's refs.
+            "--format=%(if)%(symref)%(then)%(else)%(refname)%(end)",
+            "--contains",
+            commitSha,
+            "refs/heads",
+            "refs/tags",
+          ],
+          allowNonZeroExit: true,
+        });
+        return holders.exitCode === 0 && holders.stdout.trim() !== "";
+      });
+
       /**
-       * Merged into the project's default branch as last fetched, by commit or, while a branch or
-       * tag holds the commit, by content, or named by a merged pull request as exactly this commit.
+       * Null when `headSha` is merged into the project's default branch as last fetched, by commit
+       * or, while a local branch or tag holds it, by content or by the head of a pull request
+       * merged into that branch of that repository.
        */
       const mergeKeepReason = Effect.fnUntraced(function* (input: {
         readonly worktreePath: string;
         readonly repositoryRoot: string;
         readonly branch: string | null;
+        readonly headSha: string;
         readonly refresh: boolean;
         readonly fetched: Set<string>;
       }) {
@@ -513,7 +534,6 @@ const makeLayer = (daemon: boolean) =>
           });
           input.fetched.add(fetchKey);
         }
-        const head = yield* git.resolveCommit({ cwd: input.worktreePath, revision: "HEAD" });
         const base = yield* git.resolveCommit({
           cwd: input.worktreePath,
           revision: `refs/remotes/${remote}/${defaultBranch}`,
@@ -521,7 +541,7 @@ const makeLayer = (daemon: boolean) =>
         const ancestor = yield* git.execute({
           operation: "CrewWorktrees.integrated",
           cwd: input.worktreePath,
-          args: ["merge-base", "--is-ancestor", head.commitSha, base.commitSha],
+          args: ["merge-base", "--is-ancestor", input.headSha, base.commitSha],
           allowNonZeroExit: true,
         });
         if (ancestor.exitCode === 0) return null;
@@ -531,7 +551,7 @@ const makeLayer = (daemon: boolean) =>
           git.execute({
             operation: "CrewWorktrees.contentMerged",
             cwd: input.worktreePath,
-            args: ["merge-tree", "--write-tree", base.commitSha, head.commitSha],
+            args: ["merge-tree", "--write-tree", base.commitSha, input.headSha],
             allowNonZeroExit: true,
           }),
           git.execute({
@@ -553,36 +573,68 @@ const makeLayer = (daemon: boolean) =>
           baseTree.exitCode === 0 &&
           merged.stdout.split("\n", 1)[0] === baseTree.stdout.trim()
         ) {
-          // The worktree's HEAD goes with it, so a commit no branch or tag holds would be lost.
-          const holders = yield* git.execute({
-            operation: "CrewWorktrees.headHeld",
+          if (yield* heldLocally(input.worktreePath, input.headSha)) return null;
+        }
+        // The thread's branch can be set while Git is detached, so it proves nothing holds HEAD.
+        if (input.branch === null || !(yield* heldLocally(input.worktreePath, input.headSha)))
+          return "unmerged_commits" as const;
+        // A host CLI may answer from the upstream of a fork, so the pull request must have merged
+        // into the default branch of the remote compared above.
+        const remoteUrl = yield* git.readConfigValue(input.repositoryRoot, `remote.${remote}.url`);
+        if (remoteUrl === null) return "unmerged_commits" as const;
+        const repositoryKey = sourceControlDefinitions.canonicalRepositoryKey(
+          sourceControlDefinitions.repositoryKeyFromRemote(remoteUrl),
+        );
+        const mergedPullRequestHoldsHead = Effect.fnUntraced(function* (branch: string) {
+          const pullRequest = yield* gitManager.branchPullRequest(
+            { cwd: input.worktreePath, branch },
+            { refresh: input.refresh },
+          );
+          if (
+            pullRequest?.state !== "merged" ||
+            pullRequest.baseRef !== defaultBranch ||
+            pullRequest.repositoryKey === null ||
+            sourceControlDefinitions.canonicalRepositoryKey(pullRequest.repositoryKey) !==
+              repositoryKey ||
+            !pullRequest.headSha
+          )
+            return false;
+          const held = yield* git.execute({
+            operation: "CrewWorktrees.pullRequestHoldsHead",
             cwd: input.worktreePath,
-            args: [
-              "for-each-ref",
-              // Only a direct ref holds it: a symbolic tag may point into this worktree's refs.
-              "--format=%(if)%(symref)%(then)%(else)%(refname)%(end)",
-              "--contains",
-              head.commitSha,
-              "refs/heads",
-              "refs/tags",
-            ],
+            args: ["merge-base", "--is-ancestor", input.headSha, pullRequest.headSha],
             allowNonZeroExit: true,
           });
-          if (holders.exitCode === 0 && holders.stdout.trim() !== "") return null;
-        }
-        if (input.branch === null) return "unmerged_commits" as const;
-        const pullRequest = yield* gitManager.branchPullRequest(
-          { cwd: input.worktreePath, branch: input.branch },
-          { refresh: input.refresh },
-        );
-        return storageCleanupPullRequestMerged(pullRequest, {
-          branch: input.branch,
-          defaultBranch,
-          headSha: head.commitSha,
-          integrated: false,
-        })
-          ? null
-          : ("unmerged_commits" as const);
+          return held.exitCode === 0;
+        });
+        if (yield* mergedPullRequestHoldsHead(input.branch)) return null;
+        // A reviewer's or tester's branch starts inside another pull request under its own name, so
+        // look up the pushed branches that hold HEAD. The oldest is most likely that pull request's.
+        const remotePrefix = `refs/remotes/${remote}/`;
+        const holders = yield* git.execute({
+          operation: "CrewWorktrees.remoteBranchesHoldingHead",
+          cwd: input.worktreePath,
+          args: [
+            "for-each-ref",
+            "--sort=committerdate",
+            "--format=%(refname)",
+            "--contains",
+            input.headSha,
+            remotePrefix,
+          ],
+          allowNonZeroExit: true,
+        });
+        const candidates = holders.stdout
+          .split("\n")
+          .filter((ref) => ref.startsWith(remotePrefix))
+          .map((ref) => ref.slice(remotePrefix.length))
+          .filter((branch) => branch !== "HEAD" && branch !== input.branch)
+          // Each is a host lookup; a commit deep in shared history sits in many branches.
+          .slice(0, 3);
+        for (const candidate of candidates)
+          if (yield* mergedPullRequestHoldsHead(candidate).pipe(Effect.orElseSucceed(() => false)))
+            return null;
+        return "unmerged_commits" as const;
       });
 
       interface CheckContext {
@@ -640,18 +692,20 @@ const makeLayer = (daemon: boolean) =>
           );
         if (yield* hasBlockingChanges(worktreePath))
           return yield* unfinished("uncommitted_changes");
+        // The commit the merge check passed is the one the removal compares against.
+        const head = yield* git.resolveCommit({ cwd: worktreePath, revision: "HEAD" });
         const unmerged = context.checkMerged
           ? yield* mergeKeepReason({
               worktreePath,
               repositoryRoot,
               branch,
+              headSha: head.commitSha,
               refresh: context.refresh,
               fetched: context.fetched,
             })
           : null;
         if (unmerged === "unmerged_commits") return yield* unfinished(unmerged);
         if (unmerged !== null) return { kind: "keep", reason: unmerged } satisfies Verdict;
-        const head = yield* git.resolveCommit({ cwd: worktreePath, revision: "HEAD" });
         return { kind: "remove", headSha: head.commitSha } satisfies Verdict;
       });
 

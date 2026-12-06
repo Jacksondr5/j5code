@@ -1,8 +1,13 @@
-import type { ChatAttachment, EnvironmentId } from "@t3tools/contracts";
+import type {
+  AgentPersonaEscalationElsewhere,
+  ChatAttachment,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import {
   type ConnectionAccess,
   type HumanInboxItem,
   type HumanInboxResponse,
+  type PersonaBlockResponse,
   type ScopedHumanInboxItem,
   scopedInboxItemKey,
 } from "@t3tools/contracts/j5";
@@ -386,25 +391,110 @@ export function answerAttachmentSupport(
     : null;
 }
 
+/** What this client could read, on the machine that holds it, of a block an ask here carries. */
+export type PersonaBlockRead =
+  | { readonly kind: "not-connected" }
+  | { readonly kind: "reading" }
+  | { readonly kind: "refused" }
+  | { readonly kind: "read"; readonly block: PersonaBlockResponse };
+
+/** `permitted` is the connection's own grant there; the machine checks the project as well. */
+export function personaBlockRead(input: {
+  readonly connected: boolean;
+  readonly permitted: boolean;
+  readonly data: PersonaBlockResponse | null;
+  readonly failed: boolean;
+}): PersonaBlockRead {
+  if (!input.connected) return { kind: "not-connected" };
+  if (input.failed) return { kind: "refused" };
+  return input.data === null
+    ? { kind: "reading" }
+    : {
+        kind: "read",
+        block: { ...input.data, mayAllow: input.data.mayAllow && input.permitted },
+      };
+}
+
+/** That machine's own record of the block, or why it can't be shown. */
+export function blockElsewhereRecord(
+  elsewhere: AgentPersonaEscalationElsewhere,
+  read: PersonaBlockRead,
+  resolve: MFunctionType = mFallback,
+): string {
+  const machine = elsewhere.environmentLabel;
+  switch (read.kind) {
+    case "read":
+      return read.block.escalation.summary;
+    case "reading":
+      return resolve(msg("Reading why {machine} blocked it…", { machine }));
+    case "not-connected":
+      return resolve(msg("{machine} blocked it. Connect to {machine} to see why.", { machine }));
+    case "refused":
+      return resolve(
+        msg("{machine} blocked it. Your access on {machine} doesn't let you see why.", { machine }),
+      );
+  }
+}
+
+/** Why this client can't send "Allow this once" to the machine that holds the block; null if it can. */
+function cannotAllowElsewhere(
+  elsewhere: AgentPersonaEscalationElsewhere,
+  read: PersonaBlockRead,
+  resolve: MFunctionType,
+): string | null {
+  const machine = elsewhere.environmentLabel;
+  if (read.kind === "not-connected")
+    return resolve(msg("Connect to {machine} to allow this.", { machine }));
+  if (read.kind === "reading")
+    return resolve(msg("Reading why {machine} blocked it…", { machine }));
+  return read.kind === "read" && read.block.mayAllow
+    ? null
+    : resolve(msg("Your access on {machine} doesn't let you allow this.", { machine }));
+}
+
+/** The block an ask carries while a person may still answer it: its limit, if this client knows it. */
+function openBlock(item: OwnerAskItem, read: PersonaBlockRead) {
+  const { escalation, escalationElsewhere } = item;
+  if (escalation?.status === "open" && escalation.waivable !== null)
+    return { personaId: escalation.personaId, waivable: escalation.waivable };
+  if (escalationElsewhere?.status !== "open") return null;
+  if (read.kind !== "read") return { personaId: escalationElsewhere.personaId, waivable: null };
+  // Granted there with this ask still open is a reply that was lost: the person sends it again.
+  const { waivable, status } = read.block.escalation;
+  return waivable === null || status === "used"
+    ? null
+    : { personaId: escalationElsewhere.personaId, waivable };
+}
+
+type OwnerAskItem = Pick<HumanInboxItem, "escalation" | "escalationElsewhere" | "personaDraft">;
+
 /**
  * The one server action an ask carries while it is still open to take: "Allow this once" for a
  * blocked persona launch, beside its "Don't allow", or "Save persona" for an agent's persona
- * draft. `detail` says what it does.
+ * draft. `detail` says what it does, and `unavailable` why this client can't take it.
  */
 export function ownerAskAction(
-  item: Pick<HumanInboxItem, "escalation" | "personaDraft">,
+  item: OwnerAskItem,
   resolve: MFunctionType = mFallback,
+  read: PersonaBlockRead = { kind: "not-connected" },
 ) {
-  const { escalation, personaDraft } = item;
-  if (escalation?.status === "open" && escalation.waivable !== null) {
-    const persona = escalation.personaId;
+  const { escalationElsewhere, personaDraft } = item;
+  const block = openBlock(item, read);
+  if (block !== null) {
+    const persona = block.personaId;
+    const unavailable =
+      escalationElsewhere === undefined
+        ? null
+        : cannotAllowElsewhere(escalationElsewhere, read, resolve);
     return {
       kind: "allow-once" as const,
       label: resolve(msg("Allow this once")),
       pendingLabel: resolve(msg("Allowing…")),
       failed: resolve(msg("Could not allow it once.")),
+      unavailable,
       detail:
-        escalation.waivable === "model-not-eligible"
+        unavailable ??
+        (block.waivable === "model-not-eligible"
           ? resolve(
               msg(
                 "Lets {persona} start once on a model Models for custom members doesn't check. Later launches keep its usual limits.",
@@ -416,7 +506,7 @@ export function ownerAskAction(
                 "Lets {persona} start once on broader access than the agent asking runs with. Later launches keep its usual limits.",
                 { persona },
               ),
-            ),
+            )),
       decline: {
         label: resolve(msg("Don't allow")),
         pendingLabel: resolve(msg("Declining…")),
@@ -433,6 +523,7 @@ export function ownerAskAction(
     const persona = personaDraft.personaId;
     return {
       kind: "save-persona" as const,
+      unavailable: null,
       label: resolve(msg("Save persona")),
       pendingLabel: resolve(msg("Saving…")),
       failed: resolve(msg("Could not save the persona.")),
