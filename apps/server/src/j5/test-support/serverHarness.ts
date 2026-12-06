@@ -4,13 +4,26 @@ import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AuthOrchestrationReadScope, EnvironmentHttpApi } from "@t3tools/contracts";
+import {
+  AuthAccessWriteScope,
+  AuthOrchestrationReadScope,
+  AuthStandardClientScopes,
+  EnvironmentHttpApi,
+} from "@t3tools/contracts";
+import { type CliPairingRequest, J5_CLI_PAIRING_PATH } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpClientRequest,
+  HttpRouter,
+  HttpServer,
+  HttpServerRequest,
+} from "effect/http";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
@@ -33,6 +46,8 @@ import * as FakeConnect from "../identity/test-support/fakeConnect.ts";
 import { joinedAt } from "../identity/test-support/signIn.ts";
 import { Access } from "../sharing/Access.ts";
 import { gateEnvironmentAuthUnconfirmed } from "../sharing/AccessGate.ts";
+import { CLI_SESSION_SUBJECT } from "../sharing/cliPairing.ts";
+import { cliPairingHttpRouteLayer } from "../sharing/CliPairingHttp.ts";
 import { linkHttpRouteLayer } from "../sharing/LinkHttp.ts";
 import { peopleLayer as peopleRecordsLayer } from "../sharing/PairingIntents.ts";
 import { thread } from "../sharing/test-support/accessHarness.ts";
@@ -55,6 +70,7 @@ const routes = Layer.mergeAll(
   ),
   identityHttpRouteLayer,
   linkHttpRouteLayer,
+  cliPairingHttpRouteLayer,
   Ws.layer,
 );
 
@@ -110,6 +126,39 @@ export const startServer = Effect.gen(function* () {
         Effect.map((issued) => issued.credential),
         Effect.orDie,
       ),
+    /**
+     * `j5 pair` run on the server's own machine with `flags`, as the CLI asks a running server:
+     * the link's credential, or the refusal's message.
+     */
+    pairOnMachine: Effect.fn("test.pairOnMachine")(function* (flags: {
+      readonly person?: string;
+      readonly email?: string;
+    }) {
+      const issued = yield* Context.get(services, EnvironmentAuth.EnvironmentAuth).issueSession({
+        subject: CLI_SESSION_SUBJECT,
+        scopes: [AuthAccessWriteScope],
+      });
+      const request = yield* HttpClientRequest.post(`${origin}${J5_CLI_PAIRING_PATH}`).pipe(
+        HttpClientRequest.bearerToken(issued.token),
+        HttpClientRequest.bodyJson({
+          ...flags,
+          scopes: [...AuthStandardClientScopes],
+          scopesGiven: false,
+          withoutPerson: "refuse",
+        } satisfies CliPairingRequest),
+      );
+      const response = yield* HttpClient.HttpClient.pipe(
+        Effect.flatMap((client) => client.execute(request)),
+        Effect.provide(FetchHttpClient.layer),
+      );
+      const body = (yield* response.json) as {
+        readonly credential?: string;
+        readonly message?: string;
+      };
+      return response.status === 200
+        ? { kind: "link" as const, credential: body.credential! }
+        : { kind: "refused" as const, status: response.status, message: body.message ?? "" };
+    }, Effect.orDie),
     /** Joins J5 Connect as `j5 auth connect join` does, at this address too. */
     joinFromCli: joinedAt([origin]).pipe(Effect.provideContext(services)),
     /**

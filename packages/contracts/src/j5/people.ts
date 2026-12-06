@@ -331,26 +331,26 @@ export const JoinLinkResult = Schema.Union([
 export type JoinLinkResult = typeof JoinLinkResult.Type;
 
 /**
- * Where `j5 pair --person` and `j5 auth pairing create` make their link when a server is running
- * for the home, so the change reaches open clients as one made in the app does. Only the CLI's
- * own short-lived session with Manage access may call it.
+ * Where `j5 pair` and `j5 auth pairing create` make their link while a server runs for the home.
+ * Only the CLI's own short-lived Manage session may call it. Renamed whenever the request's
+ * meaning changes, so a CLI and a server of different builds get a 404 rather than misread it.
  */
-export const J5_CLI_PAIRING_PATH = "/api/j5/people/pair";
+export const J5_CLI_PAIRING_PATH = "/api/j5/people/pair-owner";
 
 /** The commands' flags, as given. */
 export const CliPairingRequest = Schema.Struct({
+  /** `--person`: an Owner with no J5 Connect account, by local name. */
   person: Schema.optionalKey(Schema.String),
-  level: Schema.optionalKey(PersonLevel),
-  project: Schema.optionalKey(Schema.String),
-  thread: Schema.optionalKey(Schema.String),
+  /** `--email`: an Owner with an account, by its verified email. Only `j5 pair` sends it. */
+  email: Schema.optionalKey(Schema.String),
   /** `--scope`, or the command's default; `scopesGiven` says whether it was given. */
   scopes: Schema.Array(AuthGrantScope),
   scopesGiven: Schema.Boolean,
   ttlMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   label: Schema.optionalKey(Schema.String),
   /**
-   * What a link without `--person` is: refused, or one for a device of the first owner's. `ask`
-   * keeps its older wire name, so a CLI and a running server of different builds still agree.
+   * What a link without `--email` or `--person` is: refused, or one for a device of the first
+   * owner's.
    */
   withoutPerson: Schema.Literals(["refuse", "ask"]),
 });
@@ -358,7 +358,7 @@ export type CliPairingRequest = typeof CliPairingRequest.Type;
 
 /**
  * The link made, and what the command says it did. A refusal carries a status, `error` (the
- * refusal's tag) and `message`; `PairingPersonUnknownError` also carries `personName`.
+ * refusal's tag) and `message`.
  */
 export const CliPairingResponse = Schema.Struct({
   id: Schema.String,
