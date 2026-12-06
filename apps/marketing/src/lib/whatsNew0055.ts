@@ -45,6 +45,8 @@ function wireWorkLog(piece: HTMLElement) {
     const target = piece.querySelector<HTMLElement>(`#${toggle.dataset.wlToggle}`);
     if (!target) continue;
     const flip = () => {
+      // Used from the keyboard too, so the ring goes here rather than only on a click.
+      toggle.removeAttribute("data-hot");
       const open = toggle.getAttribute("aria-expanded") !== "true";
       toggle.setAttribute("aria-expanded", String(open));
       target.hidden = !open;
@@ -334,7 +336,7 @@ function invitedSentence(target: HTMLElement, what: string, level: string) {
   tag.className = "inv__tag";
   tag.textContent = LEVEL_LABEL[level] ?? "";
   const parts: Array<Node | string> = ["You have been invited to "];
-  if (what === "server") parts.push(CONNECT_SERVER);
+  if (what === "server") parts.push(keep(CONNECT_SERVER));
   else {
     const strong = document.createElement("strong");
     strong.textContent = keep(what);
@@ -393,7 +395,7 @@ const wireInvite: Wire = (piece) => {
         : "Anyone who opens it signs in to join. Nobody new can join after it ends.";
     const warn = one(piece, "[data-inv-warn]");
     if (warn) warn.hidden = !person || pickValue(levelPick) === "viewer";
-    // On a project, people who hold the whole server show that level; on the server it's theirs to change.
+    // On a project, people who hold the whole server show where their level comes from.
     for (const wider of select(piece, "[data-inv-wider]")) wider.hidden = what === "server";
     for (const here of select(piece, "[data-inv-here]")) here.hidden = what !== "server";
     // Until the invitation is made, the page it will open follows the dialog.
@@ -409,11 +411,6 @@ const wireInvite: Wire = (piece) => {
     if (viewerNote) viewerNote.hidden = level !== "viewer";
   };
 
-  for (const remove of select(piece, "[data-inv-who-remove]"))
-    remove.addEventListener("click", () => {
-      remove.closest("[data-inv-who]")?.remove();
-      one(whatPick, "[data-pick-trigger]")?.focus({ preventScroll: true });
-    });
   whatPick.addEventListener("pick", paint);
   levelPick.addEventListener("pick", paint);
   for (const toggle of select(piece, "[data-inv-mode]")) {
@@ -436,7 +433,7 @@ const wireInvite: Wire = (piece) => {
           ? "Invitation for anyone"
           : typed === ""
             ? "Invitation for one person"
-            : `Invitation for “${typed}”`;
+            : keep(`Invitation for “${typed}”`);
     const madeDesc = one(piece, "[data-inv-made-desc]");
     if (madeDesc)
       madeDesc.textContent =
@@ -461,10 +458,12 @@ const wireInvite: Wire = (piece) => {
 
   const copyLabel = one(piece, "[data-inv-copy-label]");
   // Copy puts the invented link on the clipboard and says whether it got there.
+  let copyReset = 0;
   one(piece, "[data-inv-copy]")?.addEventListener("click", () => {
     const report = (text: string) => {
       if (copyLabel) copyLabel.textContent = text;
-      window.setTimeout(() => {
+      window.clearTimeout(copyReset);
+      copyReset = window.setTimeout(() => {
         if (copyLabel) copyLabel.textContent = "Copy";
       }, 1500);
     };

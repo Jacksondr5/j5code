@@ -52,37 +52,26 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
 
             <div class="inv__who">
               <p class="inv__who-head">Who has it</p>
-              <div class="inv__who-row">
-                <PersonAvatar name="Dana Whitfield" size="sm" />
-                <span class="truncate">Dana Whitfield</span>
-                <span class="inv__you">· you</span>
-                <span class="badge-a badge-a--outline inv__badge">first owner</span>
-                <span class="inv__level t-muted" data-inv-wider>Owner · server</span>
-                <span class="inv__level t-muted" data-inv-here hidden>Owner</span>
-              </div>
               {
                 [
-                  { name: "Marcus Bell", level: "owner" },
-                  { name: "Sam Okafor", level: "viewer" },
+                  { name: "Dana Whitfield", level: "Owner", you: true },
+                  { name: "Marcus Bell", level: "Owner", you: false },
+                  { name: "Sam Okafor", level: "Viewer", you: false },
                 ].map((person) => (
-                  <div class="inv__who-row" data-inv-who>
-                    <PersonAvatar name={person.name} size="sm" />
-                    <span class="truncate">{person.name}</span>
-                    <span class="inv__level t-muted" data-inv-wider>{person.level === "owner" ? "Owner" : "Viewer"} · server</span>
-                    <span class="inv__here" data-inv-here hidden>
-                      <Pick
-                        name={`who-${person.level}`}
-                        label={`${person.name}'s level on this server`}
-                        value={person.level}
-                        size="xs"
-                        options={[
-                          { value: "viewer", label: "Viewer" },
-                          { value: "collaborator", label: "Collaborator" },
-                          { value: "owner", label: "Owner" },
-                        ]}
-                      />
-                      <button type="button" class="btn-a btn-a--ghost btn-a--icon-xs" aria-label={`Remove ${person.name}`} data-inv-who-remove><Icon name="x" /></button>
+                  <div class="inv__who-row">
+                    <span class="inv__who-name">
+                      <PersonAvatar name={person.name} size="sm" />
+                      <span class="truncate">{person.name}</span>
+                      {person.you ? (
+                        <>
+                          <span class="inv__you">· you</span>
+                          <span class="badge-a badge-a--outline inv__badge">first owner</span>
+                        </>
+                      ) : null}
                     </span>
+                    {/* The page shows each level, as the app does without the controls it offers an Owner. */}
+                    <span class="inv__level t-muted" data-inv-wider>{person.level} · server</span>
+                    <span class="inv__level t-muted" data-inv-here hidden>{person.level}</span>
                   </div>
                 ))
               }
@@ -384,8 +373,8 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     width: 100%;
   }
 
-  /* Not clipped, so a row's level list can hang past the box. */
   .inv__who {
+    overflow: hidden;
     border: 1px solid var(--a-border);
     border-radius: 8px;
   }
@@ -394,23 +383,7 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     border-top: 1px solid var(--a-border);
   }
 
-  .inv__here {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-left: auto;
-  }
-
-  .inv__here[hidden] {
-    display: none;
-  }
-
-  .inv__here :global(.select-a--xs) {
-    min-width: 112px;
-  }
-
   .inv__who-head {
-    border-radius: 7px 7px 0 0;
     padding: 6px 10px 2px;
     background: color-mix(in srgb, var(--a-muted) 40%, transparent);
     font-size: 11px;
@@ -418,13 +391,24 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     color: var(--a-muted-fg);
   }
 
+  /* AccessRowLine: the name group and the level group share a line, and when they can't, the
+     level drops under the name whole. */
   .inv__who-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 4px 8px;
     min-height: 36px;
     padding: 4px 10px;
     font-size: 14px;
+  }
+
+  .inv__who-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    max-width: 100%;
   }
 
   .inv__you {
@@ -434,11 +418,18 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
   }
 
   .inv__level {
+    flex-shrink: 0;
     margin-left: auto;
     font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .inv__level[hidden] {
+    display: none;
   }
 
   .app .inv__badge {
+    flex-shrink: 0;
     height: 16px;
     font-size: 10px;
   }
