@@ -1,7 +1,7 @@
 ---
 import Icon from "./Icon.astro";
 import PersonAvatar from "./PersonAvatar.astro";
-import { CONNECT_HOST, SERVER } from "./people";
+import { CONNECT_HOST, LOGIN_HOST, SERVER } from "./people";
 
 /**
  * J5 Connect in three beats: an invitation opens on the server (InvitationPages.tsx), sign-in
@@ -15,7 +15,7 @@ const J5_MARK =
 
 <div class="app app--window cs" data-vignette role="img" aria-label="An invitation opens, Priya signs in with her company account, and lands in the shared thread under her own name">
   <div class="cs__beat seq-from" style="--at: 2.6s">
-    <div class="cs__bar"><span>{SERVER}.lumenworks.dev/pair#token=…</span></div>
+    <div class="cs__bar"><span>{SERVER}.lumenworks.example/pair#token=…</span></div>
     <div class="cs__center">
       <div class="cs__card">
         <div class="cs__brand"><span class="cs__mark"><svg viewBox="0 0 94 57" aria-hidden="true"><path d={J5_MARK}></path></svg>Code</span><span class="t-muted">{SERVER}</span></div>
@@ -28,7 +28,7 @@ const J5_MARK =
   </div>
 
   <div class="cs__beat cs__mid">
-    <div class="cs__bar"><span>{CONNECT_HOST}</span></div>
+    <div class="cs__bar"><span>{LOGIN_HOST}</span></div>
     <div class="cs__center">
       <div class="cs__idp">
         <p class="cs__idp-brand">Lumenworks</p>
@@ -36,7 +36,7 @@ const J5_MARK =
         <p class="cs__idp-sub">to continue to {SERVER}</p>
         <span class="cs__account">
           <PersonAvatar name="Priya Natarajan" size="md" />
-          <span><b>Priya Natarajan</b><span>priya.natarajan@lumenworks.dev</span></span>
+          <span><b>Priya Natarajan</b><span>priya.natarajan@lumenworks.example</span></span>
           <span class="cs__pick seq" style="--at: 4.1s" aria-hidden="true"></span>
         </span>
       </div>
@@ -57,10 +57,10 @@ const J5_MARK =
       </div>
       <div class="cs__people">
         <p class="detail-a__heading">People</p>
-        <p class="cs__person"><PersonAvatar name="Dana Whitfield" size="xs" /><span>Dana Whitfield</span></p>
+        <p class="cs__person"><PersonAvatar name="Dana Whitfield" size="xs" /><span>Dana Whitfield</span><span class="badge-a badge-a--outline cs__badge">first owner</span></p>
         <p class="cs__level">Owner · server</p>
         <p class="cs__person seq" style="--at: 5.6s"><PersonAvatar name="Priya Natarajan" size="xs" /><span>Priya Natarajan</span><span class="t-muted">· you</span></p>
-        <p class="cs__level seq" style="--at: 5.6s">Collaborator · thread</p>
+        <p class="cs__level seq" style="--at: 5.6s">Collaborator</p>
       </div>
     </div>
   </div>
@@ -136,7 +136,7 @@ const J5_MARK =
     display: grid;
     flex: 1;
     place-items: center;
-    padding: 20px 16px 48px;
+    padding: 20px 16px;
   }
 
   .cs__card {
@@ -311,14 +311,14 @@ const J5_MARK =
   .cs__thread {
     display: grid;
     flex: 1;
-    grid-template-columns: minmax(0, 1fr) 190px;
+    grid-template-columns: minmax(0, 1fr) 216px;
   }
 
   .cs__timeline {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 18px 18px 48px;
+    padding: 18px;
   }
 
   .cs__author {
@@ -339,10 +339,12 @@ const J5_MARK =
     background: var(--a-card);
   }
 
+  /* A badge that doesn't fit beside the name moves under it, whole. */
   .cs__person {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 8px;
+    gap: 2px 8px;
     padding: 6px 10px 0;
     font-size: 13px;
   }
@@ -368,6 +370,21 @@ const J5_MARK =
     display: inline-flex;
   }
 
+  /* Room for Play again only where it shows: with the script running and motion allowed. */
+  :global(.wn-motion) .cs .cs__center {
+    padding-bottom: 48px;
+  }
+
+  :global(.wn-motion) .cs .cs__timeline {
+    padding-bottom: 48px;
+  }
+
+  .app .cs__badge {
+    height: 16px;
+    padding: 0 4px;
+    font-size: 10px;
+  }
+
   @media (max-width: 640px) {
     .cs__thread {
       grid-template-columns: 1fr;
@@ -376,11 +393,15 @@ const J5_MARK =
     .cs__people {
       border-left: 0;
       border-top: 1px solid var(--a-border);
-      padding-bottom: 44px;
+      padding-bottom: 8px;
     }
 
-    .cs__timeline {
+    :global(.wn-motion) .cs .cs__timeline {
       padding-bottom: 12px;
+    }
+
+    :global(.wn-motion) .cs .cs__people {
+      padding-bottom: 44px;
     }
   }
 </style>

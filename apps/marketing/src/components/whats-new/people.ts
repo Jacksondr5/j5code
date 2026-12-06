@@ -32,6 +32,10 @@ export function avatarFor(name: string) {
   return { initials: initials.toUpperCase(), color: PALETTE[Math.abs(hash) % PALETTE.length] };
 }
 
-/** The company the J5 Connect pieces invent, and the address its J5 Connect answers at. */
-export const CONNECT_HOST = "connect.lumenworks.dev";
+/**
+ * The company the J5 Connect pieces invent, on a reserved domain: its server, the J5 Connect it
+ * runs, and its own sign-in, which J5 Connect hands people to.
+ */
 export const SERVER = "work-server";
+export const CONNECT_HOST = "connect.lumenworks.example";
+export const LOGIN_HOST = "login.lumenworks.example";

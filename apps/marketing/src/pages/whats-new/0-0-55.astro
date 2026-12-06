@@ -54,7 +54,7 @@ const more: ReadonlyArray<Item> = [
   },
   {
     title: "Full access Codex stops asking",
-    body: "Codex with Full access no longer stops to ask before a forced delete. It still asks about network access.",
+    body: "Codex with Full access no longer stops to ask before a command it flags as dangerous, such as a forced delete. It still asks about network access that's managed for it.",
     origin: "t3",
   },
   {
@@ -186,7 +186,8 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
         </div>
         <p class="try live-only">
           Try it: stop the Crew, or{" "}
-          <button type="button" class="try__inline" data-fl-unlink>remove the link</button>.
+          <button type="button" class="try__inline" data-fl-unlink>remove the link</button>.{" "}
+          <span class="try__narrow">Scroll the table sideways to reach Stop crew.</span>
           <button type="button" data-piece-reset="fleet">Start over</button>
         </p>
         <FleetVignette />
@@ -224,8 +225,7 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
           <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
           <h2 class="display">Keep MCP app cards from taking over a thread</h2>
           <p class="feature__intro">
-            Some MCP tools draw an app in the thread. Choose how those apps show in Settings › Chat › Activity, under
-            Tool calls in chat.
+            Some MCP tools draw an app in the thread. Choose how those apps show in Settings › Chat › Activity.
           </p>
         </div>
         <div class="sheet">
@@ -429,6 +429,13 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
 
   /* A sentence's own control, which needs no gap before it. */
   .try .try__inline { margin-left: 0; }
+
+  /* Fleet's table scrolls sideways in its window, as the app's does, so a phone reader is told. */
+  .try__narrow { display: none; }
+
+  @media (max-width: 640px) {
+    .try__narrow { display: inline; }
+  }
 
   .sheet--after { margin-top: 40px; }
 

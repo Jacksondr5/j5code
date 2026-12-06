@@ -216,9 +216,9 @@ const seats: ReadonlyArray<Seat> = [
                     <span class="fl__project"><span class="fl__favicon" aria-hidden="true">IN</span>invoice-ios</span>
                     <span class="fl__where">Seat of Invoice export · Captain on work-server</span>
                   </span>
-                  <span class="fl__cell">Working</span>
+                  <span class="fl__cell" data-fl-away-status>Working</span>
                   <span class="fl__cell fl__r tnum">Owes 0 · Awaiting 0</span>
-                  <span class="fl__cell fl__r t-muted">Turn started 3m ago</span>
+                  <span class="fl__cell fl__r t-muted" data-fl-away-activity>Turn started 3m ago</span>
                 </div>
               </li>
             </ul>
@@ -336,6 +336,11 @@ const seats: ReadonlyArray<Seat> = [
     align-items: center;
     gap: 8px;
     min-width: 0;
+  }
+
+  /* The title gives way to its seat badge, which keeps its whole outline. */
+  .fl__name .badge-a {
+    flex-shrink: 0;
   }
 
   .fl__anchor {

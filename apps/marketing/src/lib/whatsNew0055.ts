@@ -1,14 +1,43 @@
 /**
- * The 0.0.55 page's pieces: Fleet with a Crew seat on another machine, the tool rows of a thread
- * that starts work there, and the MCP apps setting beside a thread it changes. Each piece can be
- * put back as it started; whatsNew0052.ts mounts them.
+ * The 0.0.55 page's pieces: J5 Connect's invitation and People, Fleet with a Crew seat on another
+ * machine, the tool rows of a thread that starts work there, and the MCP apps setting beside a
+ * thread it changes. Each piece can be put back as it started; whatsNew0052.ts mounts them.
  */
 import { select } from "./whatsNew";
 import { mountPieces, setPick, type Wire } from "./whatsNew0052";
-import { avatarFor, CONNECT_HOST, SERVER as CONNECT_SERVER } from "../components/whats-new/people";
+import {
+  avatarFor,
+  CONNECT_HOST,
+  LOGIN_HOST,
+  SERVER as CONNECT_SERVER,
+} from "../components/whats-new/people";
 
 const one = <T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string) =>
   root.querySelector<T>(selector);
+
+const SERVER_HOST = `${CONNECT_SERVER}.lumenworks.example`;
+const INVITE_URL = `${SERVER_HOST}/pair#token=k7Rq2mPz9VwX4bTn`;
+
+// A word joiner after a hyphen keeps a word such as "studio-mac" on one line.
+const HYPHEN = /(?<=[\p{L}\p{N}])-(?=[\p{L}\p{N}])/gu;
+const keep = (text: string) => text.replaceAll(HYPHEN, "-⁠");
+
+/** Keeps every hyphenated word on the page whole, before the pieces take their Start over copies. */
+function keepHyphenatedWords(root: HTMLElement) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.parentElement?.closest("pre, code, script, style, textarea, .mono")
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  });
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node.textContent ?? "";
+    if (HYPHEN.test(text)) node.textContent = keep(text);
+    HYPHEN.lastIndex = 0;
+  }
+}
+
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Work-log rows that open what they name, by id, as the app's rows and groups do. */
 function wireWorkLog(piece: HTMLElement) {
@@ -106,8 +135,8 @@ const wireFleet: Wire = (piece, signal) => {
       const where = one(seat, "[data-fl-where]");
       if (where)
         where.textContent = known
-          ? `On studio-mac · as of ${state.fresh ? "just now" : "1m"}`
-          : "No longer followed on studio-mac";
+          ? keep(`On studio-mac · as of ${state.fresh ? "just now" : "1m"}`)
+          : keep("No longer followed on studio-mac");
       const problems = one(seat, "[data-fl-problems]");
       if (problems) problems.hidden = known;
     }
@@ -161,6 +190,16 @@ const wireFleet: Wire = (piece, signal) => {
     if (unlink) unlink.disabled = true;
     const away = one(piece, "[data-fl-away]");
     if (away) away.hidden = false;
+    // studio-mac keeps the state the seat had when the link ended; nothing from here reaches it now.
+    const awayStatus = one(piece, "[data-fl-away-status]");
+    if (awayStatus)
+      awayStatus.textContent = state.archived
+        ? "Archived"
+        : state.running
+          ? "Working"
+          : "Idle just now";
+    const awayActivity = one(piece, "[data-fl-away-activity]");
+    if (awayActivity && !state.running) awayActivity.textContent = "Turn ended just now";
     paint();
     one(piece, "[data-fl-summary]")?.closest("li")?.scrollIntoView({ block: "nearest" });
   });
@@ -298,7 +337,7 @@ function invitedSentence(target: HTMLElement, what: string, level: string) {
   if (what === "server") parts.push(CONNECT_SERVER);
   else {
     const strong = document.createElement("strong");
-    strong.textContent = what;
+    strong.textContent = keep(what);
     parts.push(strong);
   }
   parts.push(level === "owner" ? " as an " : " as a ", tag, ".");
@@ -328,7 +367,7 @@ const wireInvite: Wire = (piece) => {
   const paint = () => {
     const what = pickValue(whatPick);
     const title = one(piece, "[data-inv-title]");
-    if (title) title.textContent = what === "server" ? "Share this server" : `Share ${what}`;
+    if (title) title.textContent = what === "server" ? "Share this server" : keep(`Share ${what}`);
     const favicon = one(piece, "[data-inv-favicon]");
     if (favicon) {
       favicon.hidden = what === "server";
@@ -354,6 +393,9 @@ const wireInvite: Wire = (piece) => {
         : "Anyone who opens it signs in to join. Nobody new can join after it ends.";
     const warn = one(piece, "[data-inv-warn]");
     if (warn) warn.hidden = !person || pickValue(levelPick) === "viewer";
+    // On a project, people who hold the whole server show that level; on the server it's theirs to change.
+    for (const wider of select(piece, "[data-inv-wider]")) wider.hidden = what === "server";
+    for (const here of select(piece, "[data-inv-here]")) here.hidden = what !== "server";
     // Until the invitation is made, the page it will open follows the dialog.
     if (landing?.hasAttribute("data-preview"))
       paintLanding(what, person ? pickValue(levelPick) : "viewer");
@@ -367,6 +409,11 @@ const wireInvite: Wire = (piece) => {
     if (viewerNote) viewerNote.hidden = level !== "viewer";
   };
 
+  for (const remove of select(piece, "[data-inv-who-remove]"))
+    remove.addEventListener("click", () => {
+      remove.closest("[data-inv-who]")?.remove();
+      one(whatPick, "[data-pick-trigger]")?.focus({ preventScroll: true });
+    });
   whatPick.addEventListener("pick", paint);
   levelPick.addEventListener("pick", paint);
   for (const toggle of select(piece, "[data-inv-mode]")) {
@@ -408,15 +455,25 @@ const wireInvite: Wire = (piece) => {
       signIn.setAttribute("data-hot", "");
     }
     piece.dataset.what = what;
-    showScreen("landing", `${CONNECT_SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`);
+    piece.dataset.level = level;
+    showScreen("landing", INVITE_URL);
   });
 
   const copyLabel = one(piece, "[data-inv-copy-label]");
+  // Copy puts the invented link on the clipboard and says whether it got there.
   one(piece, "[data-inv-copy]")?.addEventListener("click", () => {
-    if (copyLabel) copyLabel.textContent = "Copied";
-    window.setTimeout(() => {
-      if (copyLabel) copyLabel.textContent = "Copy";
-    }, 1500);
+    const report = (text: string) => {
+      if (copyLabel) copyLabel.textContent = text;
+      window.setTimeout(() => {
+        if (copyLabel) copyLabel.textContent = "Copy";
+      }, 1500);
+    };
+    const written = navigator.clipboard?.writeText(`https://${INVITE_URL}`);
+    if (!written) return report("Couldn't copy");
+    written.then(
+      () => report("Copied"),
+      () => report("Couldn't copy"),
+    );
   });
   one(piece, "[data-inv-back]")?.addEventListener("click", () => {
     showView("form");
@@ -446,14 +503,23 @@ const wireInvite: Wire = (piece) => {
   });
 
   one(piece, "[data-inv-signin]")?.addEventListener("click", () => {
-    showScreen("idp", CONNECT_HOST);
+    showScreen("idp", LOGIN_HOST);
     one(piece, '[data-inv-account="new"]')?.focus({ preventScroll: true });
   });
+  // A Viewer's composer says it can't send, as the app's does (sharing/viewOnlyComposer.logic.ts).
+  const showServer = (viewer: boolean) => {
+    const prompt = one(piece, "[data-inv-composer]");
+    if (prompt)
+      prompt.textContent = viewer
+        ? "You can read this thread, but not send anything to it."
+        : "Ask anything. @ files, $ skills, / commands";
+    showScreen("server", SERVER_HOST);
+  };
   const landed = () => {
     const what = piece.dataset.what ?? "server";
-    if (what === "server") return showScreen("server", `${CONNECT_SERVER}.lumenworks.dev`);
+    if (what === "server") return showServer(piece.dataset.level === "viewer");
     const project = one(piece, "[data-inv-shared-project]");
-    if (project) project.textContent = what;
+    if (project) project.textContent = keep(what);
     const favicon = one(piece, "[data-inv-shared-favicon]");
     if (favicon) favicon.textContent = FAVICON[what] ?? "";
     const threads = select(piece, "[data-inv-shared-thread]");
@@ -461,16 +527,15 @@ const wireInvite: Wire = (piece) => {
       what === "billing-api"
         ? ["Retry failed card charges", "Rate-limit the webhooks"]
         : ["Fix the export totals", "Add a CSV export"];
-    threads.forEach((thread, index) => (thread.textContent = titles[index] ?? ""));
-    showScreen("shared", `${CONNECT_SERVER}.lumenworks.dev`);
+    threads.forEach((thread, index) => (thread.textContent = keep(titles[index] ?? "")));
+    showScreen("shared", SERVER_HOST);
   };
   one(piece, '[data-inv-account="new"]')?.addEventListener("click", landed);
   one(piece, '[data-inv-account="existing"]')?.addEventListener("click", () =>
-    showScreen("already", `${CONNECT_SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`),
+    showScreen("already", INVITE_URL),
   );
-  one(piece, "[data-inv-open-server]")?.addEventListener("click", () =>
-    showScreen("server", `${CONNECT_SERVER}.lumenworks.dev`),
-  );
+  // Sam is a Viewer of the whole server.
+  one(piece, "[data-inv-open-server]")?.addEventListener("click", () => showServer(true));
   paint();
 };
 
@@ -508,10 +573,14 @@ const wirePeople: Wire = (piece, signal) => {
     search?.focus();
   });
 
+  // Share… opens the Share dialog, which this page draws in the piece above.
   one(piece, "[data-ppl-share]")?.addEventListener("click", () => {
     const invite = one(document, '[data-piece="invite"]');
-    invite?.scrollIntoView({ block: "center", behavior: "smooth" });
-    one(invite ?? document, "[data-pick-trigger]")?.focus({ preventScroll: true });
+    if (!invite) return;
+    if (one(invite, ".inv__owner")?.hasAttribute("data-closed"))
+      one(invite, "[data-inv-reopen]")?.click();
+    invite.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    one(invite, "[data-pick-trigger]")?.focus({ preventScroll: true });
   });
 
   const menuButton = one(piece, "[data-ppl-menu-button]");
@@ -576,7 +645,7 @@ const wirePeople: Wire = (piece, signal) => {
   }) => {
     showMenu(false);
     if (!dialog || !title || !desc || !confirm) return;
-    title.textContent = options.title;
+    title.textContent = keep(options.title);
     desc.textContent = options.desc;
     desc.hidden = options.desc === "";
     if (warn) {
@@ -645,12 +714,15 @@ const wirePeople: Wire = (piece, signal) => {
                 favicon.textContent = FAVICON[scope] ?? "";
                 where.push(favicon);
               }
-              where.push(scope);
+              where.push(keep(scope));
             }
             summary.replaceChildren(`${level} · `, ...where, " · 1 device");
           }
           row.dataset.rank = String(LEVEL_RANK[level] ?? 4);
           sortRows();
+          // Holding a level now, Leo's row is like the others: this page offers no menu there.
+          one(row, ".ppl__menuwrap")?.remove();
+          search?.focus({ preventScroll: true });
         },
       });
     });
@@ -668,7 +740,7 @@ const wirePeople: Wire = (piece, signal) => {
         if (!row || next === "") return;
         row.dataset.name = next;
         const label = one(row, "[data-ppl-name]");
-        if (label) label.textContent = next;
+        if (label) label.textContent = keep(next);
         const avatar = one(row, "[data-ppl-avatar] > span");
         if (avatar) {
           const { initials, color } = avatarFor(next);
@@ -709,6 +781,7 @@ function wireReplay(root: HTMLElement) {
 }
 
 export function startPieces0055(root: HTMLElement) {
+  keepHyphenatedWords(root);
   wireReplay(root);
   mountPieces(root, {
     fleet: wireFleet,

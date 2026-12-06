@@ -164,8 +164,16 @@ const tickets: ReadonlyArray<Ticket> = [
       gap: 12px;
     }
 
+    .mcp__settings :global(.pick) {
+      justify-self: start;
+    }
+  }
+
+  /* SelectTrigger "w-full sm:w-40": full width only on a narrow screen, 160px from 640px up. */
+  @media (max-width: 639px) {
     .mcp__settings :global(.pick),
     .mcp__settings :global(.select-a) {
+      justify-self: stretch;
       width: 100%;
     }
   }

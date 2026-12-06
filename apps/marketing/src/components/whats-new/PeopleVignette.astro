@@ -71,10 +71,10 @@ const levels = ["Viewer", "Collaborator"] as const;
                       person.summary
                     )}
                   </span>
-                  <span>
+                  <span class="truncate ppl__signin">
                     {person.suspended
                       ? "· account not confirmed since November 27"
-                      : `· signs in as ${person.email}@lumenworks.dev`}
+                      : `· signs in as ${person.email}@lumenworks.example`}
                   </span>
                 </p>
               </div>
@@ -271,8 +271,14 @@ const levels = ["Viewer", "Collaborator"] as const;
     flex-wrap: wrap;
     align-items: center;
     gap: 0 6px;
+    min-width: 0;
     font-size: 12px;
     color: var(--a-muted-fg);
+  }
+
+  /* The sign-in part shortens with an ellipsis rather than wrapping, as the app's does. */
+  .ppl__signin {
+    max-width: 100%;
   }
 
   .ppl__favicon {
