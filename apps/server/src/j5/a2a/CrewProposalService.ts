@@ -56,7 +56,7 @@ import { CREW_PROPOSAL_SESSION, crewSeatThreadId } from "./crewSeatIds.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
 import { AGENT_STOP_REASON, stopThread } from "./stopThread.ts";
 import { A2ALedger } from "./LedgerService.ts";
-import { lifecycleCommandId, lifecycleId } from "./spawnIds.ts";
+import { lifecycleCommandId, lifecycleId, spawnCrewInstanceId } from "./spawnIds.ts";
 import type { ResolvedSpawnWorkspace, SpawnWorkspaceChoice } from "./spawnWorkspace.ts";
 import { requestDigest, requestReplayConflict } from "./RequestReplayService.ts";
 import { worktreePathKey } from "./spawnWorkspace.ts";
@@ -1037,6 +1037,29 @@ export const layer = Layer.effect(
             return yield* replayProposal(existing, request).pipe(
               Effect.tap((outcome) => finishReplacement(outcome, proposalId, input.seat)),
             );
+          // An approval that failed after recording the Crew leaves its card open; declining or
+          // re-approving that card would lose a member added now without stopping it.
+          const ownCardOpen = yield* proposals.listForCaptain(input.captain.participantId).pipe(
+            Effect.map((own) =>
+              own.some(
+                (proposal) =>
+                  proposal.kind === "roster" &&
+                  proposal.status === "open" &&
+                  (proposal.crewInstanceId ??
+                    spawnCrewInstanceId({
+                      providerSessionId: PROPOSAL_SESSION,
+                      requestKey: proposal.id,
+                    })) === instance.id,
+              ),
+            ),
+            Effect.mapError(operationError("reading the crew's roster card")),
+          );
+          if (ownCardOpen)
+            return yield* new CrewProposalRequestError({
+              detail: `Crew ${instance.displayName} is still waiting for the person to approve its roster card, so it can't take a new member yet.`,
+              nextStep:
+                "Wait until the person approves the card, then call j5_request_crew_member again with the same client_request_id.",
+            });
           const refusal = replacementRefusal(instance, [input.seat], input.captain.thread.title);
           if (refusal !== null) return yield* refusal;
           const live = withoutReplaced(instance, [input.seat]);
