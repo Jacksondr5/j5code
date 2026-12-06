@@ -24,8 +24,9 @@ one a company runs. Each sign-in is reported when it starts, finishes or fails, 
 carries a broad reason such as expired, cancelled or J5 Connect unreachable. The server also
 reports waiting requests that are let in, declined or run out, invitations that are made or used,
 a person adding a sign-in to themselves, and people being suspended or having a suspension lifted.
-For now, while servers move their people onto J5 Connect, every server reports once a day how many
-people it has and how many of them have a J5 Connect account. These reports never include names,
+For now, while servers move their people onto J5 Connect, every server reports how many people it
+has and how many of them have a J5 Connect account. It reports this when it starts and once a day
+after that. These reports never include names,
 email addresses, the address of the J5 Connect, or account IDs.
 
 Events do not include prompts, responses, file contents, authentication tokens, conversation IDs,

@@ -273,16 +273,41 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
 });
 
 describe("J5 Connect usage data", () => {
-  it.effect("AC53: a sign-in cancelled at J5 Connect is counted as failed there", () =>
+  it.effect(
+    "AC53: a sign-in cancelled at J5 Connect is counted once, however often it returns",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* startServer;
+        yield* server.joinFromCli;
+        const landing = yield* makeDevice(server).cancelSignIn(2);
+        assert.strictEqual(landing.kind === "sign-in" && landing.outcome, "failed");
+        assert.deepStrictEqual(connectEvents(server).slice(-2), [
+          ["j5.connect.sign_in_started", { purpose: "pair", invitation: false }],
+          ["j5.connect.sign_in_failed", { stage: "j5-connect", reason: "cancelled" }],
+        ]);
+      }),
+  );
+
+  it.effect("AC53: adding the same sign-in from two tabs counts it once", () =>
     Effect.gen(function* () {
       const server = yield* startServer;
       yield* server.joinFromCli;
-      const landing = yield* makeDevice(server).cancelSignIn;
-      assert.strictEqual(landing.kind === "sign-in" && landing.outcome, "failed");
-      assert.deepStrictEqual(connectEvents(server).slice(-2), [
-        ["j5.connect.sign_in_started", { purpose: "pair", invitation: false }],
-        ["j5.connect.sign_in_failed", { stage: "j5-connect", reason: "cancelled" }],
-      ]);
+      const owner = yield* firstOwnerDevice(server);
+      server.addAccount("root", "Root");
+      const startTab = owner.call((rpc) =>
+        rpc[J5_IDENTITY_WS_METHODS.startAddSignIn]({
+          returnAddress: `${server.origin}/settings/people`,
+        }),
+      );
+      const tabs = [yield* startTab, yield* startTab];
+      for (const tab of tabs) {
+        assert.deepStrictEqual(yield* owner.returnFrom(tab.authorizationUrl, "root"), {
+          kind: "add-sign-in",
+          outcome: "added",
+        });
+      }
+      const added = connectEvents(server).filter(([event]) => event === "j5.connect.sign_in_added");
+      assert.lengthOf(added, 1);
     }),
   );
 });
@@ -395,6 +420,15 @@ describe("J5 Connect S27: a suspended person's paired device is refused", () => 
       const { requests } = yield* owner.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getIdentity]({}));
       assert.deepStrictEqual(requests, []);
       assert.isTrue((yield* owner.session).authenticated);
+
+      // AC70: leaving clears both accounts, which lifts both suspensions.
+      const beforeLeaving = server.connectEvents().length;
+      yield* owner.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.leave]({}));
+      assert.deepStrictEqual(connectEvents(server, beforeLeaving), [
+        ["j5.connect.left", { connect: "company" }],
+        ["j5.connect.suspension_lifted", { by: "left" }],
+        ["j5.connect.suspension_lifted", { by: "left" }],
+      ]);
     }),
   );
 });
@@ -701,6 +735,12 @@ describe("J5 Connect S27: a suspended Owner's devices, removed or restored", () 
       const { server, owner, bo } = yield* suspended;
       yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.removePerson]({ personId: bo.personId }));
       assert.deepStrictEqual((yield* suspendedList(owner)).people, []);
+      // AC54: a removed person isn't counted, nor is the account still tied to them.
+      yield* server.countPeople;
+      assert.deepStrictEqual(connectEvents(server).at(-1), [
+        "j5.connect.people",
+        { people: 2, withAccount: 1, withoutAccount: 1, connect: "company" },
+      ]);
       // Ended, not still suspended: the server no longer holds their sessions.
       for (const device of [bo.laptop, bo.phone]) {
         assert.strictEqual(yield* device.suspension, "not-paired");
