@@ -740,12 +740,23 @@ const make = Effect.gen(function* () {
             }
             const name = input.name === undefined ? null : yield* checkedPersonName(input.name);
             yield* spend(row.link_id);
-            // The person confirms or corrects their name as they pair (AC42).
-            if (name !== null && name !== row.person_name) {
-              yield* access.rename({ personId, displayName: name });
-            }
+            // The person confirms or corrects their local name as they pair (AC42); a person
+            // with an account keeps its name, and still pairs (AC59).
+            const renamed =
+              name !== null && name !== row.person_name
+                ? yield* access
+                    .rename({ personId, displayName: name })
+                    .pipe(
+                      Effect.as(true),
+                      Effect.catchTags({ PersonNamedByAccountError: () => Effect.succeed(false) }),
+                    )
+                : false;
             yield* recordJoin(row.link_id, personId);
-            return yield* mint({ linkId: row.link_id, personId, name: name ?? row.person_name });
+            return yield* mint({
+              linkId: row.link_id,
+              personId,
+              name: renamed ? name : row.person_name,
+            });
           }
 
           const scope = toScope(row.scope_kind, row.scope_id)!;

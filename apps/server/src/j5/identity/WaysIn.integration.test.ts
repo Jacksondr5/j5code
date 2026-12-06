@@ -220,8 +220,16 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
           kind: "join",
           outcome: "joined",
         });
-        // P&A AC58: the account's name replaces the local name the user gave.
+        // P&A AC58: the account's name replaces the local name the user gave, and the first
+        // owner's name question can't change it back (AC59).
         assert.strictEqual((yield* personOf(owner)).name, "Ada Lovelace");
+        const renamed = yield* Effect.flip(
+          owner.call((rpc) => rpc[J5_ACCESS_WS_METHODS.setFirstOwnerName]({ name: "Root" })),
+        );
+        assert.strictEqual(
+          renamed._tag === "J5ActionError" && renamed.code,
+          "PersonNamedByAccountError",
+        );
 
         // AC3, AC12: a new browser and a new app sign in as Ada, and are the first owner, never
         // waiting, with Manage access.
@@ -830,59 +838,80 @@ describe("J5 Connect S30: someone already on the server adds a sign-in", () => {
     }),
   );
 
-  it.effect("P&A AC57, AC59, AC63: the account's name replaces the local name, for good", () =>
-    Effect.gen(function* () {
-      const server = yield* startServer;
-      const owner = yield* firstOwnerDevice(server);
-      const laptop = yield* pairedWithNoSignIn(server, owner, "Eli");
-      const eli = yield* personOf(laptop);
-      // With no account, an Owner may correct Eli's local name (AC63).
-      yield* owner.call((rpc) =>
-        rpc[J5_PEOPLE_WS_METHODS.renamePerson]({ personId: eli.personId, name: "Eli N" }),
-      );
-      assert.strictEqual((yield* personOf(laptop)).name, "Eli N");
-
-      yield* server.joinFromCli;
-      server.addAccount("eli", "Elias Ng");
-      yield* addSignIn(server, laptop, "eli");
-      assert.strictEqual((yield* personOf(laptop)).name, "Elias Ng");
-
-      // From now on the account names Eli: neither Eli nor an Owner renames them in J5 (AC59).
-      for (const rename of [
-        laptop.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.renameSelf]({ name: "Eli" })),
-        owner.call((rpc) =>
-          rpc[J5_PEOPLE_WS_METHODS.renamePerson]({ personId: eli.personId, name: "Eli" }),
-        ),
-      ]) {
-        const refused = yield* Effect.flip(rename);
-        assert.strictEqual(
-          refused._tag === "J5ActionError" && refused.code,
-          "PersonNamedByAccountError",
+  it.effect(
+    "P&A AC57, AC59, AC63, AC81: the account's name replaces the local name, for good",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* startServer;
+        const owner = yield* firstOwnerDevice(server);
+        const laptop = yield* pairedWithNoSignIn(server, owner, "Eli");
+        const eli = yield* personOf(laptop);
+        // With no account, an Owner may correct Eli's local name (AC63).
+        yield* owner.call((rpc) =>
+          rpc[J5_PEOPLE_WS_METHODS.renamePerson]({ personId: eli.personId, name: "Eli N" }),
         );
-      }
-      assert.strictEqual((yield* personOf(laptop)).name, "Elias Ng");
-    }),
+        assert.strictEqual((yield* personOf(laptop)).name, "Eli N");
+
+        yield* server.joinFromCli;
+        // An account with no name, verified email or username is refused, and nothing changes (AC81).
+        server.connect.users.set("eli", {
+          email: "eli@example.test",
+          emailVerified: false,
+          active: true,
+        });
+        assert.deepStrictEqual(yield* addSignIn(server, laptop, "eli"), {
+          kind: "add-sign-in",
+          outcome: "unnamed",
+        });
+        assert.isNull(
+          (yield* laptop.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getOwnSignIn]({}))).account,
+        );
+        assert.strictEqual((yield* personOf(laptop)).name, "Eli N");
+
+        server.addAccount("eli", "Elias Ng");
+        yield* addSignIn(server, laptop, "eli");
+        assert.strictEqual((yield* personOf(laptop)).name, "Elias Ng");
+
+        // From now on the account names Eli: neither Eli nor an Owner renames them in J5 (AC59).
+        for (const rename of [
+          laptop.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.renameSelf]({ name: "Eli" })),
+          owner.call((rpc) =>
+            rpc[J5_PEOPLE_WS_METHODS.renamePerson]({ personId: eli.personId, name: "Eli" }),
+          ),
+        ]) {
+          const refused = yield* Effect.flip(rename);
+          assert.strictEqual(
+            refused._tag === "J5ActionError" && refused.code,
+            "PersonNamedByAccountError",
+          );
+        }
+        assert.strictEqual((yield* personOf(laptop)).name, "Elias Ng");
+      }),
   );
 });
 
 describe("J5 Connect S31: the sign-in they add is someone else's", () => {
-  it.effect("AC83, AC96: they are told whose it is, and nothing changes", () =>
+  it.effect("AC83, AC96; P&A AC56: told whose it is, and only that account's name moves", () =>
     Effect.gen(function* () {
       const server = yield* startServer;
       const owner = yield* firstOwnerDevice(server);
       const laptop = yield* pairedWithNoSignIn(server, owner, "Eli");
       yield* server.joinFromCli;
       const pat = yield* letIn(server, owner, "pat", "Pat", "viewer");
+      // Pat's name changed at the identity provider since.
+      server.addAccount("pat", "Pat Moreno");
 
       assert.deepStrictEqual(yield* addSignIn(server, laptop, "pat"), {
         kind: "add-sign-in",
         outcome: "taken",
-        name: "Pat",
+        name: "Pat Moreno",
       });
       assert.isNull(
         (yield* laptop.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getOwnSignIn]({}))).account,
       );
       assert.strictEqual((yield* personOf(laptop)).name, "Eli");
+      // The refused sign-in's verified token still names its account's person (P&A AC56).
+      assert.strictEqual((yield* personOf(pat.device)).name, "Pat Moreno");
       const patAgain = yield* signedIn(server, "pat");
       assert.strictEqual((yield* personOf(patAgain.device)).personId, pat.personId);
     }),
@@ -1060,6 +1089,7 @@ describe("J5 Connect S20: an invitation for many", () => {
         account("other-alex", { name: "Alex Kim" });
         account("mo", { name: " Mo [ops]  " });
         account("rowan.ito", {});
+        account("blank", { name: "   " });
         account("kai", { emailVerified: false, username: "kai_n" });
         account("nobody", { emailVerified: false });
 
@@ -1067,7 +1097,7 @@ describe("J5 Connect S20: an invitation for many", () => {
           string,
           { readonly personId: string; readonly name: string | null }
         >();
-        for (const subject of ["alex", "other-alex", "mo", "rowan.ito", "kai"]) {
+        for (const subject of ["alex", "other-alex", "mo", "rowan.ito", "blank", "kai"]) {
           const { device, landing } = yield* pairedThroughInvitation(
             server,
             invitation.token,
@@ -1085,6 +1115,8 @@ describe("J5 Connect S20: an invitation for many", () => {
         // Exactly as sent (AC69), then the verified email's local part, then the username (AC55).
         assert.strictEqual(named.get("mo")?.name, " Mo [ops]  ");
         assert.strictEqual(named.get("rowan.ito")?.name, "rowan.ito");
+        // A name of only spaces is no name.
+        assert.strictEqual(named.get("blank")?.name, "blank");
         assert.strictEqual(named.get("kai")?.name, "kai_n");
 
         // None of the three: refused, with no person made and nothing paired (AC81), through the

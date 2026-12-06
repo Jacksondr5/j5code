@@ -39,6 +39,7 @@ const refused = failAsJ5ActionError({
     "FirstOwnerFixedError",
     "NotYoursToLeaveError",
     "NotTheFirstOwnerError",
+    "PersonNamedByAccountError",
     "AccessRenewalError",
   ],
   failed: "Your access could not be read or changed.",

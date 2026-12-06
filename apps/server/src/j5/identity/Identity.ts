@@ -1881,6 +1881,9 @@ const make = Effect.gen(function* () {
           `;
           if (account === undefined) return yield* Effect.die("account just written is missing");
           const standing = requestStanding(account, at);
+          // A verified token names its account's person, whatever this sign-in was for, even one
+          // that is then refused (People and access AC56).
+          if (standing.kind === "bound") yield* nameFromAccount(account.person_id!, name);
           if (pending.purpose === "attach" && pending.person_id !== null) {
             return yield* attach({
               account,
@@ -1911,7 +1914,6 @@ const make = Effect.gen(function* () {
                 suspended_at = NULL
               WHERE account_id = ${account.account_id}
             `;
-            yield* nameFromAccount(account.person_id!, name);
             const credential = yield* mintFor(account);
             return {
               kind: "pair" as const,

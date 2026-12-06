@@ -27,6 +27,17 @@ it.effect("lets two people share a name, keeping the names recorded (People and 
         { person_id: "human:other-alex", display_name: "Alex Kim" },
       ],
     );
+    const personColumns = yield* sql<{ readonly name: string }>`
+      SELECT name FROM pragma_table_info('j5_a2a_human_person')
+    `;
+    assert.notInclude(
+      personColumns.map((column) => column.name),
+      "name_key",
+    );
+    assert.deepStrictEqual(
+      yield* sql`SELECT name FROM sqlite_master WHERE name = 'j5_a2a_human_person_name_key_idx'`,
+      [],
+    );
     const accountColumns = yield* sql<{ readonly name: string }>`
       SELECT name FROM pragma_table_info('j5_identity_account')
     `;

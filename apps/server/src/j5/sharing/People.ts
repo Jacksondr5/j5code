@@ -24,7 +24,11 @@ import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { Access, type AccessRenewalError } from "./Access.ts";
 import { Links, type LinkStorageError, type ScopeNotFoundError, requireScope } from "./Links.ts";
-import { type PersonNameError, checkedPersonName } from "./personNames.ts";
+import {
+  type PersonNameError,
+  type PersonNamedByAccountError,
+  checkedPersonName,
+} from "./personNames.ts";
 import {
   type FirstOwnerFixedError,
   type OwnerOutsideServerError,
@@ -65,16 +69,6 @@ export class DeviceNotAPersonsError extends Schema.TaggedError<DeviceNotAPersons
 export class NotAPersonError extends Schema.TaggedError<NotAPersonError>()("NotAPersonError", {}) {
   override get message(): string {
     return "This device is no one's on this server yet. Say who you are first.";
-  }
-}
-
-/** A person with an account is named by it, and renamed at its identity provider (AC59). */
-export class PersonNamedByAccountError extends Schema.TaggedError<PersonNamedByAccountError>()(
-  "PersonNamedByAccountError",
-  {},
-) {
-  override get message(): string {
-    return "This person's name comes from their J5 Connect account. Change it there.";
   }
 }
 
@@ -194,19 +188,11 @@ export const layer: Layer.Layer<
         ? Effect.succeed(personId)
         : Effect.fail(new PersonNotFoundError({ personId }));
 
-    /** A typed local name, for a person with no account; one with an account is refused (AC59). */
+    /** A typed local name; `Access` refuses it for a person with an account (AC59). */
     const renameLocal = Effect.fn("j5.sharing.people.renameLocal")(function* (
       personId: ParticipantId,
       name: string,
     ) {
-      const accounts = yield* sql`
-        SELECT 1 AS found FROM j5_identity_account WHERE person_id = ${personId}
-      `.pipe(
-        Effect.mapError(
-          (cause) => new PeopleStorageError({ operation: "read a person's sign-in", cause }),
-        ),
-      );
-      if (accounts.length > 0) return yield* new PersonNamedByAccountError({});
       const displayName = yield* checkedPersonName(name);
       yield* access.rename({ personId, displayName });
     });

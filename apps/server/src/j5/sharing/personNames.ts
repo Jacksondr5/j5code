@@ -16,3 +16,13 @@ export const checkedPersonName = (name: string): Effect.Effect<string, PersonNam
   const trimmed = name.trim();
   return isPersonName(trimmed) ? Effect.succeed(trimmed) : Effect.fail(new PersonNameError({}));
 };
+
+/** A person with an account is named by it, and renamed at its identity provider (AC59). */
+export class PersonNamedByAccountError extends Schema.TaggedError<PersonNamedByAccountError>()(
+  "PersonNamedByAccountError",
+  {},
+) {
+  override get message(): string {
+    return "This person's name comes from their J5 Connect account. Change it there.";
+  }
+}

@@ -6,7 +6,6 @@ import { TrimmedNonEmptyString } from "../baseSchemas.ts";
 import { J5ActionError } from "./actionError.ts";
 import { HttpUrl, J5ConnectPolicy } from "./j5ConnectPolicy.ts";
 import { PersonLevel, PersonScope } from "./levels.ts";
-import { SharingPersonName } from "./sharing.ts";
 
 /**
  * Sign-in through the one J5 Connect a server trusts (artifacts/j5-connect/design.md, Identity).
@@ -262,7 +261,7 @@ export type AccountIdRequest = typeof AccountIdRequest.Type;
 export const GrantAccountRequest = Schema.Struct({
   accountId: TrimmedNonEmptyString,
   /** Ignored: the account names the person (People and access AC54). Older clients send one. */
-  name: Schema.optionalKey(SharingPersonName),
+  name: Schema.optionalKey(Schema.String),
   scope: PersonScope,
   level: PersonLevel,
 });
