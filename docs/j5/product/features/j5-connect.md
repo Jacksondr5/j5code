@@ -26,7 +26,7 @@ J5 publishes J5 Connect as one container image that anyone can run. A company ru
   - The first owner pairs further devices with upstream's pairing link from Connections. That link records each device as the first owner's ([People and access](people-and-access.md)).
   - A J5 Connect adds reach, through the gateway. The gateway is for using the server off the server's network, for hosted agents and for webhooks.
 - **Multiplayer.** Sharing with another person, or with a guest, needs the server to be joined to a J5 Connect. The J5 Connect can be the public one or a company's.
-  - A server joined to no J5 Connect lets no one new in.
+  - A server joined to no J5 Connect lets no one else in. That server's Owners pair their own devices with links. For now, people who came in by a link before links for people retired keep the devices they have, until adding a sign-in to yourself is retired.
   - Where an Owner would share, that server says to join a J5 Connect, and nothing else.
 
 **Identity comes first for multiplayer.** Two goals sometimes pull apart: making it easy to bring someone in, and knowing who that someone is. When the two goals pull apart, J5 chooses knowing who the person is. So an Owner can't hand anyone a code that pairs a device as a person. A code proves nothing about who opens the code. A code also outlives the job of whoever holds the code.
@@ -52,7 +52,7 @@ Authority never replicates ([cross-device](../cross-device.md)). A J5 Connect ho
 
 **An account is who a J5 Connect says someone is.** An account is known by that J5 Connect and by the id that J5 Connect gives the person. An account is never known by a name or an email ([People and access](people-and-access.md)). Signing in never makes a person by itself.
 
-**A J5 Connect names the people who sign in.** A J5 Connect acts as the identity provider for names. A person with an account shows the name that the person's J5 Connect gives for the account. Nobody renames that person in J5. A name change at the identity provider reaches the server at most an hour after it changes, or at the next sign-in. [People and access](people-and-access.md) holds the rules for names.
+**A J5 Connect names the people who sign in.** A J5 Connect acts as the identity provider for names. A person with an account shows the name that the person's J5 Connect gives for the account. Nobody renames that person in J5. A name change at the identity provider reaches the server at the next successful confirmation of the account, normally within the hour, or at the next sign-in. [People and access](people-and-access.md) holds the rules for names.
 
 **Signing in pairs the device you sign in on.** On a joined server, every device a person uses gets in the same way: the person signs in on that device.
 
@@ -70,20 +70,21 @@ What happens to the account depends on what the sign-in carries.
 
 **Invitations.** An Owner makes an invitation and chooses its scope and level. An invitation names no person.
 
-- When the invitation is for one person, the first account that is no one's and uses the invitation becomes a new person. An invitation for one person works once.
-- When the invitation is for many people, each account that is no one's and uses the invitation becomes a new person.
-- When an account that is already a person's uses an invitation, the account stays that person.
+- When the invitation is for one person, the first account that isn't on the server yet and uses the invitation becomes a new person. An invitation for one person works once.
+- When the invitation is for many people, each account that isn't on the server yet and uses the invitation becomes a new person.
 
 The new person gets the scope and level the Owner chose. The account names the new person.
+
+**An invitation never changes the access of someone already on the server.** An Owner changes that person's access directly, and never with a link. When someone already on the server opens an invitation, the page says the person is already on the server, and as whom. The page offers a way to open the server, and says to ask an Owner to change the person's access.
+
+- When the device is already paired as that person, no sign-in starts.
+- When the device is new, the person signs in as themselves. The sign-in pairs the device, as every sign-in does.
+
+Nothing else changes. An unused invitation for one person stays unused.
 
 An invitation for one person can carry a label. The label reminds the Owner who the invitation is for. Only Owners see the label. The invited person never sees the label ([People and access](people-and-access.md)).
 
 Opening an invitation does not pair the device. Signing in pairs the device.
-
-Someone already on the server who opens an invitation never signs in for nothing.
-
-- When the device is already paired as that person, no sign-in starts. The invitation page adds what the invitation grants, or says the person is already on the server.
-- When the device is new, the person signs in as themselves.
 
 **No invitation.**
 
@@ -150,7 +151,7 @@ Removing a person cuts that person off for good. Removal is how an Owner offboar
 - over a network both are on (a LAN, a tailnet, a company's private access);
 - through the server's gateway.
 
-The gateway is off until an Owner of the server turns the gateway on. The gateway gives the server one address, on a domain the server's J5 Connect serves for gateways. That domain is kept apart from the domain people sign in at. The server holds the gateway address through one connection that the server makes outward, so no port is opened.
+The gateway is off until an Owner of the server turns the gateway on. The gateway gives the server one address, on a domain the server's J5 Connect serves for gateways. The address starts with a random two-word name, such as `brave-otter`. That domain is kept apart from the domain people sign in at. The server holds the gateway address through one connection that the server makes outward, so no port is opened.
 
 The public J5 Connect runs a gateway. A company's J5 Connect runs a gateway only if the company turns the gateway on.
 
@@ -208,7 +209,7 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 5. A server refuses to join a J5 Connect whose issuer or endpoints are not HTTPS, except on the machine itself.
 6. Joining is offered only from a client that reached the server at an address people can reach the server at.
 7. Leaving a J5 Connect is confirmed only after a warning that names who will be signed out.
-8. A server joined to no J5 Connect lets no one new in.
+8. A server joined to no J5 Connect lets in no one but its Owners' own devices, paired with links, and, for now, the devices that people already have from links made before links for people retired.
 9. For now, only an account on the public J5 Connect's allow-list can add a server to the public J5 Connect.
 
 #### Who joins and leaves
@@ -314,36 +315,36 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 ### Invitations
 
 21. An invitation for one person works once.
-22. Each account that is no one's and signs in with an invitation for many becomes a new person.
+22. Each account that isn't on the server yet and signs in with an invitation for many becomes a new person.
 23. The page an invitation opens names the server, what the invitation opens, the level, and the J5 Connect to sign in with.
 24. An invited person signs in on each further device, with no invitation.
 
 #### An invitation for one person
 
-99. The first account that is no one's and signs in with an invitation for one person becomes a new person, at the invitation's scope and level.
-100. The device that first account signed in on is paired as that new person.
-101. When an account that is already a person's signs in with an invitation for one person, the device is paired as the person that account already is.
-102. An invitation for one person stays usable after an account that is already a person's signs in with that invitation.
-103. An account that is no one's and signs in with an invitation for one person after the invitation was used is told the invitation was already used.
+99. The first person to sign in with an invitation for one person, using an account that isn't on the server yet, joins the server at the invitation's scope and level.
+100. The device that first person signed in on is paired as the new person.
+101. Retired 2026-12-05: an invitation never changes the access of someone already on the server (AC171 to AC173).
+102. Retired 2026-12-05: an unused invitation for one person stays unused when someone already on the server opens it (AC171 to AC173).
+103. An account that isn't on the server yet and signs in with an invitation for one person after the invitation was used is told the invitation was already used.
 
 #### An invitation for many
 
 104. When an account becomes a new person through an invitation for many, the device the account signed in on is paired as the new person.
 105. Retired 2026-12-05: no one chooses a name at sign-in. The account names the new person ([People and access](people-and-access.md) AC54, AC55, AC61).
-106. An account that is already a person's and signs in with an invitation for many signs in as that person.
-107. A person who signs in with an invitation for many while already on the server also gets what the invitation opens ([People and access](people-and-access.md) AC33).
+106. Retired 2026-12-05: someone already on the server who opens an invitation for many is shown that they are already on the server (AC171 to AC173).
+107. Retired 2026-12-05: an invitation never adds access to someone already on the server (AC171 to AC173).
 
 #### The invitation page
 
 108. The invitation page tells an invitation that was already used apart from an invitation that has expired or been revoked.
-109. The page of an ended invitation offers no sign-in.
-110. The page of a used invitation offers only signing in as yourself.
+109. The page of an invitation that was used, has expired or was revoked offers no sign-in.
+110. Retired 2026-12-05: a used invitation's page offers no sign-in, as an ended invitation's page doesn't (AC109).
 
 #### Opening an invitation
 
 57. Opening an invitation pairs no device.
-58. An invitation opened on a device that is already paired with the server, as a person who isn't suspended, starts no sign-in.
-59. An account that is waiting to be let in, or was declined, uses an invitation as any account that is no one's does.
+58. An invitation opened on a device that is already paired with the server, as a person who isn't suspended, starts no sign-in, and the page shows what AC172 says.
+59. An account that is waiting to be let in, or was declined, isn't on the server yet. So that account uses an invitation as any account that isn't on the server yet does.
 
 #### Signing in with an invitation
 
@@ -351,12 +352,16 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 
 #### An invitation on a paired device
 
-These criteria apply to an invitation opened on a device that is already paired with the server, as a person who isn't suspended (AC58).
+112. Retired 2026-12-05: an invitation never changes the access of someone already on the server (AC171 to AC173).
+113. Retired 2026-12-05: the page a person already on the server sees is AC172.
+114. Retired 2026-12-05: no invitation adds access to someone already on the server, so there is no button that adds it (AC171).
+115. Retired 2026-12-05: an unused invitation for one person stays unused (AC173).
 
-112. On such a device, an invitation adds nothing to what the person reaches when the invitation is for one person, has ended, was used, or opens only what that person already reaches.
-113. On such a device, when the invitation adds nothing, the page says only that the person is already on the server, and as whom, with a way to open the server.
-114. On such a device, when an invitation for many that is still in force adds to what the person reaches, the page names what the invitation adds, and one button adds it.
-115. On such a device, an unused invitation for one person stays usable, whatever the page shows.
+#### Someone already on the server
+
+171. When an account that is already a person's on the server opens or uses an invitation, nothing about that person's access changes. When the device wasn't paired yet, the sign-in pairs the device as that person, as every sign-in does (AC12).
+172. The page then says the person is already on the server, and as whom. The page offers a way to open the server, and says to ask an Owner to change the person's access.
+173. An unused invitation for one person stays unused when someone already on the server opens it or signs in with it.
 
 #### An invitation used while waiting or declined
 
@@ -458,6 +463,11 @@ These criteria apply to an invitation opened on a device that is already paired 
 146. A gateway that is on gives the server one gateway address, on the gateway domain of the server's J5 Connect.
 147. The gateway domain is apart from the domain people sign in at.
 148. The gateway address ends when the gateway is turned off, when the server leaves the J5 Connect, or when the J5 Connect removes the server.
+
+#### The gateway address's name
+
+174. A gateway address has the form `<adjective>-<noun>.<gateway domain>`, with the adjective and the noun taken from fixed word lists, for example `brave-otter.<gateway domain>`.
+175. The server picks the adjective and the noun at random, and picks again when the name is already taken. The Owner doesn't choose the name.
 
 #### Offline servers, and a company's gateway
 
@@ -622,9 +632,7 @@ S4, S8, S10 and S12 end in a sign-in or an invitation page. From there, every cl
 flowchart TD
   P(["On a device already paired with the server"]) --> Pwhat{"What happens on it?"}
   Pwhat -->|"Its person is suspended"| S27["S27: told why, with Sign in again, which goes to S28"]
-  Pwhat -->|"It opens an invitation"| adds{"Is it an invitation for many, still in force, that adds to what its person reaches?"}
-  adds -->|No| S24["S24: a message, and nothing changes"]
-  adds -->|Yes| S25["S25: one button adds it"]
+  Pwhat -->|"It opens an invitation"| S24["S24: told they are already on the server, and nothing changes"]
   Pwhat -->|"Its person adds a sign-in to themselves"| take{"Whose is the account?"}
   take -->|"No one's"| S30["S30: the account becomes theirs"]
   take -->|"Someone else's"| S31["S31: refused"]
@@ -636,9 +644,9 @@ flowchart TD
 flowchart TD
   N(["Signing in on a device that isn't paired"]) --> inv{"Does the sign-in carry an invitation?"}
   inv -->|"Yes, but it has ended"| S23["S23: told it ended"]
-  inv -->|"Yes, for one person, and it was used"| S22["S22: sign in with no invitation"]
+  inv -->|"Yes, for one person, and it was used"| S22["S22: told it was used"]
   inv -->|"Yes, and it is good"| Iacct{"Whose is the account?"}
-  Iacct -->|"Already a person's"| S21["S21: paired as them, with what it adds"]
+  Iacct -->|"Already a person's"| S21["S21: paired as them, and told they are already on the server"]
   Iacct -->|"Waiting, or declined"| S26b["S26: becomes the invited person"]
   Iacct -->|"No one's"| kind{"For one person, or for many?"}
   kind -->|"One"| S19["S19: becomes a new person, and the invitation is used"]
@@ -708,8 +716,9 @@ S40 and S41 are about reaching a server, not getting into a server. S42 is about
 
 - **Start:** a teammate's laptop has the desktop app and no managed policy. The laptop has never reached the server.
 - **Steps:** in Add environment, the teammate enters an address the server registered, and chooses to sign in. The teammate's system browser opens the J5 Connect. The teammate signs in. The browser hands the teammate back to the app.
-- **Sees:** the app asks to add the server, then opens the server. If the teammate has to wait (S15), the browser page waits. Once the teammate is let in, the browser page sends the teammate back to the app.
+- **Sees:** the app asks to add the server, then opens the server. If the teammate has to wait (S15), the browser page waits. Once the teammate is let in, the browser page sends the teammate back to the app by itself. The teammate doesn't press anything.
 - **Outcome:** the app is paired as the person the teammate's account is or becomes. S14 to S29 say which person. The system browser that carried the sign-in isn't paired.
+  - If the teammate closes the waiting browser page, the teammate signs in again from Add environment once let in. By then the teammate's account is a person's, so that sign-in goes straight through (S14).
 - **Criteria:** AC10, AC12, AC18, AC77.
 
 #### S5. An invitation link on a computer with the desktop app
@@ -760,13 +769,13 @@ This scenario applies to every client: a browser, the desktop app and the mobile
 
 #### S10. A browser opens an invitation link
 
-- **Start:** someone has an invitation. That person's browser isn't paired with the server. (A paired browser goes to S24 or S25.)
+- **Start:** someone has an invitation. That person's browser isn't paired with the server. (A paired browser goes to S24.)
 - **Sees:** the invitation page.
   - The page names the server, what the invitation opens, the level, and the J5 Connect to sign in with.
   - The page has one button to sign in at that J5 Connect.
-  - An invitation that was used or has ended says so instead (S22, S23).
-- **Outcome:** opening the invitation pairs nothing. Signing in pairs this browser. S19 to S22 and S26 say as whom.
-- **Criteria:** AC23, AC57, AC108, AC109, AC110, AC111.
+  - An invitation that was used or has ended says which instead, and offers no sign-in (S22, S23).
+- **Outcome:** opening the invitation pairs nothing. Signing in pairs this browser. S19 to S21 and S26 say as whom.
+- **Criteria:** AC23, AC57, AC108, AC109, AC111.
 
 ### The mobile app
 
@@ -889,23 +898,22 @@ These scenarios hold on every client. "The device" is the device that signed in.
   - (a) an invitation for one person, made for someone else; or
   - (b) an invitation for many, as a Viewer on a Billing Migration thread.
 - **Steps:** the teammate signs in, once.
-- **Outcome:** the laptop is paired as the teammate.
-  - (a) The teammate's access is unchanged. The invitation stays unused, and still works once.
-  - (b) The teammate also reaches that Billing Migration thread as a Viewer. A higher level the teammate already holds on that thread stays.
-- **Criteria:** AC57, AC101, AC102, AC106, AC107, AC111; [People and access](people-and-access.md) AC33.
+- **Sees:** a page that says the teammate is already on the server, and as whom. The page offers a way to open the server, and says to ask an Owner to change the teammate's access.
+- **Outcome:** the laptop is paired as the teammate, a Collaborator on Website Redesign. Nothing else changes.
+  - (a) The invitation stays unused, and still works once.
+  - (b) The teammate doesn't gain the Billing Migration thread.
+- **Criteria:** AC12, AC57, AC171, AC172, AC173; [People and access](people-and-access.md) AC33.
 
 #### S22. An invitation for one person that was already used
 
-- **Start:** Sam used an invitation (S19). Later, the link is opened on a device that isn't paired, and one of these happens:
-  - (a) Sam presses the button and signs in.
-  - (b) Someone else presses the button and signs in.
-  - (c) An account that is no one's had started signing in with the invitation before Sam used the invitation, and finishes signing in after.
-- **Sees:** in (a) and (b), a page that says the invitation was already used. The page's only button signs in with no invitation.
+- **Start:** Sam used an invitation (S19). Later, either:
+  - (a) Sam, or anyone else, opens the link on a device that isn't paired; or
+  - (b) an account that isn't on the server yet had started signing in with the invitation before Sam used the invitation, and finishes signing in after.
+- **Sees:** in (a), a page that says the invitation was already used. The page offers no sign-in.
 - **Outcome:**
-  - (a) The device is paired as Sam (S14).
-  - (b) The other person goes as if there were no invitation (S14 or S15).
-  - (c) The account is told the invitation was already used. Nothing is paired, and no request is filed.
-- **Criteria:** AC21, AC103, AC108, AC110.
+  - (a) Nothing is paired, and no request is filed. Sam signs in at the server's own address instead (S8, S14).
+  - (b) The account is told the invitation was already used. Nothing is paired, and no request is filed.
+- **Criteria:** AC21, AC103, AC108, AC109.
 
 #### S23. An invitation that has ended
 
@@ -918,22 +926,19 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Outcome:** nothing is paired, and no request is filed.
 - **Criteria:** AC68, AC108, AC109; [People and access](people-and-access.md) AC39.
 
-#### S24. An invitation on a device already paired, when it adds nothing
+#### S24. An invitation on a device already paired
 
 - **Start:** a teammate's browser is paired as the teammate, a Collaborator on Website Redesign. The teammate opens one of:
   - (a) an unused invitation for one person;
-  - (b) an invitation for many to a Website Redesign thread; or
+  - (b) an invitation for many, to a Website Redesign thread or to a Billing Migration thread the teammate doesn't reach; or
   - (c) an invitation that was used or has ended.
-- **Sees:** a page that says the teammate is already on the server, and as whom, with a button to open the server. No sign-in starts.
-- **Outcome:** nothing changes. In (a), the invitation stays unused, and still works once.
-- **Criteria:** AC58, AC112, AC113, AC115.
+- **Sees:** a page that says the teammate is already on the server, and as whom. The page offers a way to open the server, and says to ask an Owner to change the teammate's access. No sign-in starts.
+- **Outcome:** nothing changes. The teammate doesn't gain the Billing Migration thread. In (a), the invitation stays unused, and still works once.
+- **Criteria:** AC58, AC171, AC172, AC173; [People and access](people-and-access.md) AC33.
 
-#### S25. An invitation for many on a device already paired, when it adds something
+#### S25. Retired
 
-- **Start:** as S24, but the teammate opens an invitation for many, as a Viewer on a Billing Migration thread that the teammate doesn't reach.
-- **Sees:** a page that names what the invitation adds, with one button to add it. No sign-in starts.
-- **Outcome:** the teammate also reaches that thread as a Viewer. The browser stays paired as the teammate.
-- **Criteria:** AC58, AC114; [People and access](people-and-access.md) AC32, AC33.
+Retired 2026-12-05: an invitation never adds access to someone already on the server, so a paired device has no button that adds it (S24).
 
 #### S26. An invitation used by an account that is waiting or was declined
 
@@ -1089,9 +1094,9 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - **Outcome:**
   - The Collaborator is still a person, with the same sign-in.
   - The Collaborator's devices stay paired, and show "Nothing is shared with you".
-  - The Collaborator comes back in one of two ways. An Owner gives the Collaborator a level again from the Collaborator's row. Or the Collaborator opens an invitation for many, which adds what the invitation opens (S21, S25).
-  - An invitation for one person doesn't bring back someone already on the server.
-- **Criteria:** [People and access](people-and-access.md) AC30, AC33, AC35, AC48.
+  - The Collaborator comes back only when an Owner gives the Collaborator a level again from the Collaborator's row.
+  - No invitation brings back someone already on the server (S21, S24).
+- **Criteria:** AC171; [People and access](people-and-access.md) AC30, AC33, AC35, AC48.
 
 #### S39. A guest follows a guest link
 
@@ -1153,4 +1158,5 @@ These scenarios hold on every client. "The device" is the device that signed in.
 - 2026-12-04 — the ways in, as numbered scenarios S1 to S41 with decision charts, in place of the worked examples, and cover what those did (Jackson, 2026-12-04; [record](../../worklog/2026-12-04-j5-connect-ways-in.md)). Signing in pairs the device you sign in on, the same way on every client. An invitation decides what the account becomes and pairs nothing by itself, and someone who is already a person and opens one is never sent through a sign-in that leads nowhere new. The Definition's ways in reworded; AC21 to AC23 rewritten; AC52 says a sign-in confirms the account too; AC57 to AC59 added; [People and access](people-and-access.md) AC32 names the one invitation used without signing in.
 - 2026-12-05 — rewritten for clarity, with one requirement per sentence, a named subject in each, and cases in lists (Jackson's review, 2026-12-05; [record](../../worklog/2026-12-04-j5-connect-ways-in.md)). No behavior changed. Each compound criterion was split. Its first part keeps the old number, and each other part takes a new one: AC1 → AC60, AC61; AC2 → AC62, AC63; AC3 → AC64; AC6 → AC65; AC7 → AC66 to AC74; AC8 → AC75, AC76; AC10 → AC77, AC78; AC11 → AC79 to AC81; AC50 → AC82 to AC85; AC15 → AC86, AC87; AC16 → AC88 to AC91; AC19 → AC92 to AC95; AC20 → AC96 to AC98; AC21 → AC99 to AC103; AC22 → AC104 to AC107; AC23 → AC108 to AC110; AC57 → AC111; AC58 → AC112 to AC115; AC59 → AC116, AC117; AC26 → AC118, its People-page clause already being AC30; AC27 → AC119 to AC121; AC28 → AC122 to AC124; AC30 → AC125, AC126; AC31 → AC127 to AC131; AC51 → AC132 to AC135; AC52 → AC136 to AC138; AC32 → AC139, AC140; AC33 → AC141 to AC143; AC34 → AC144, AC145; AC35 → AC146 to AC148; AC36 → AC149; AC38 → AC150; AC39 → AC151; AC40 → AC152, AC153; AC42 → AC154; AC43 → AC155 to AC158; AC44 → AC159, AC160; AC46 → AC161, AC162; AC47 → AC163 to AC165; AC48 → AC166; AC49 → AC167, AC168; AC55 → AC169.
 - 2026-12-05 — Jackson's review of the criteria ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). A J5 Connect names the people who sign in, so an Owner no longer names anyone: AC22, AC89, AC99 and AC100 rewritten, and AC105, the step for choosing a name, retired ([People and access](people-and-access.md) owns the rules for names). Joining ends links for people, stated once in its own paragraph, with AC170 and S42 added. The waiting-room bullets split. The count of people with an account (AC54) tells J5 when adding a sign-in to yourself can go, and goes with it, for now. Push moved to its own definition: AC41 to AC45 retired as [Push](push.md) AC1 to AC5, and AC154 to AC160 as Push AC6 to AC12. From an automated review: AC111 covers only an invitation still in force; the desktop and mobile charts check for a registered address, so S9 covers every client; S36 keeps only Connections-link devices made with no sign-in; S41 turns the laptop's own gateway on.
-- 2026-12-05 — Jackson's decisions on the names questions ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)), with [People and access](people-and-access.md) owning the rules. A name change reaches the server at the next confirmation of the account: at most an hour after it changes, or at the next sign-in. Only Owners see an invitation's label. `j5 pair` chooses an Owner with an account by email (S34, S42, and the charts' labels). A person whose account is cleared keeps the last name as a local name (S29, S36). S20 shows two people with one name apart by avatar, email on the card, and person id for agents.
+- 2026-12-05 — Jackson's decisions on the names questions ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)), with [People and access](people-and-access.md) owning the rules. A name change reaches the server at the next successful confirmation of the account, normally within the hour, or at the next sign-in. Only Owners see an invitation's label. `j5 pair` chooses an Owner with an account by email (S34, S42, and the charts' labels). A person whose account is cleared keeps the last name as a local name (S29, S36). S20 shows two people with one name apart by avatar, email on the card, and person id for agents.
+- 2026-12-05 — Jackson's evening review ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). An invitation never changes the access of someone already on the server. The page says the person is already on the server, and to ask an Owner; an Owner changes access directly, never with a link. AC58, AC59 and AC99 rewritten; AC101, AC102, AC106, AC107 and AC112 to AC115 retired; AC171 to AC173 added; S21, S24 and S38 rewritten, S25 retired, and charts 4 and 5 changed. A server joined to no J5 Connect lets in no one but its Owners' own devices and, for now, devices people already have (AC8). The pages of a used and an ended invitation both offer no sign-in: AC109 rewritten, AC110 retired, S10 and S22 changed. A gateway address is a random `<adjective>-<noun>` name (AC174, AC175). In S4, the waiting page hands back to the app by itself. Criteria about invitations say "an account that isn't on the server yet" (AC22, AC99, AC100, AC103). A name refreshes at the next successful check, normally within the hour.

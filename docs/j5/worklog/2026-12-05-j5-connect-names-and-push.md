@@ -39,8 +39,19 @@ The names change raised eight questions. Jackson decided all of them the same da
   - Every person is keyed by the id the server makes, and an account links to it by issuer and subject. A name is never a key.
   - People see a full name and an avatar. When the J5 Connect supplies no picture, the avatar is generated from the initials on a colour derived from the person id. The person card shows the account's email. Text-only places, such as push notifications, show the name alone.
   - Agents get a name with the person id whenever that name has ever been shared by two people on the server, never the email, and address people by person id.
-- **Name refresh.** A name refreshes at every confirmation of the account, because each verified ID token the server receives carries it. So a name change reaches the server at most an hour after it changes, or at the next sign-in. The server makes no separate name sync.
+- **Name refresh.** A name refreshes at every confirmation of the account, because each verified ID token the server receives carries it. So a name change reaches the server at the next successful check, normally within the hour, or at the next sign-in. The server makes no separate name sync.
 - **No separate refusal of a rename.** J5 simply offers no rename for a person with an account.
 - **The label is private.** Only Owners see an invitation's label. The invited person never does.
 
 Jackson then settled the two questions left over. Names refresh at every confirmation, the hourly check included, since each check already receives a verified ID token. And the uniqueness of a typed local name went too: AC44 was retired, so any local name may match another person's.
+
+## The evening review
+
+Jackson read the next version that evening and decided the rest.
+
+- **An existing person can't use an invitation.** When someone already on the server opens or uses an invitation, the page says they're already on the server, and as whom, with a way to open it, and to ask an Owner to change their access. Nothing is added. An unused invitation for one person stays unused. An Owner changes someone's access by changing it, never with a link. This reversed the reading of 2026-12-04 that kept an invitation for many adding access to an existing person, and with it the one-button upgrade on a paired device.
+- **A server joined to no J5 Connect** lets in no one but its Owners' own devices and, until adding a sign-in to yourself retires, the devices people already have. Jackson didn't want "no one new" to read as a permanent way to run.
+- **Used and ended invitations** show the same kind of page. Neither offers a sign-in, and each says which it is.
+- **The gateway address** is a random `<adjective>-<noun>` name from fixed word lists, picked again when taken. The Owner doesn't choose it.
+- **The waiting page** in the desktop app's sign-in hands back to the app by itself. Jackson had asked whether a person must go back to the J5 Connect page and press a button. They don't. If they close the page, they sign in again once let in, and that sign-in goes straight through.
+- **Names refresh** at the next successful check, normally within the hour, since a check that gets no answer brings no new name.

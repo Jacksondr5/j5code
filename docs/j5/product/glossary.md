@@ -98,6 +98,7 @@ These entries are the distinctions the whole team must share; the glossary owns 
 | gateway                     | The address a J5 Connect gives a server whose Owner turns it on                                    | [features/j5-connect.md](features/j5-connect.md)                     |
 | shared conversation         | A thread more than one person can write to                                                         | [features/shared-conversations.md](features/shared-conversations.md) |
 | inbox                       | The person's queue of open asks addressed to them                                                  | [features/inbox.md](features/inbox.md)                               |
+| push                        | How a server tells a person's phone that something needs that person                               | [features/push.md](features/push.md)                                 |
 | **Fleet page**              | The page that shows every agent with its measured status                                           | [features/fleet-page.md](features/fleet-page.md)                     |
 | **Memo**                    | A small self-addressed note an agent keeps through the platform, visible to the person             | [features/memos.md](features/memos.md)                               |
 | backlog pane                | The person's view of all agents' Memos                                                             | [features/memos.md](features/memos.md)                               |

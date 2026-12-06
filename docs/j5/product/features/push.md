@@ -73,7 +73,7 @@ This item is set aside on purpose. The item is tracked in the issue it links. Th
 ## Scenarios
 
 - **A phone, and no J5 Connect.** The user runs Billing Migration on the desktop app and nothing else. The server is joined to no J5 Connect. The user pairs the mobile app on the user's phone by scanning a Connections code ([J5 Connect](j5-connect.md) S11). Later, an agent in Billing Migration asks the user a question. The phone gets a notification. (AC1, AC3, AC6, AC7)
-- **Only the threads a person reaches.** A teammate is a Collaborator on Website Redesign, and signs in on the mobile app ([J5 Connect](j5-connect.md) S12). An agent in Website Redesign needs someone, and the teammate's phone gets a notification. An agent in L2 Support Rotation needs someone, and the teammate's phone gets nothing. (AC1, AC2)
+- **Only the threads a person reaches.** A teammate is a Collaborator on Website Redesign, reaches nothing else, and signs in on the mobile app ([J5 Connect](j5-connect.md) S12). An agent in Website Redesign asks the teammate a question, and the teammate's phone gets a notification. An agent in L2 Support Rotation needs someone, and the teammate's phone gets nothing. (AC1, AC2)
 - **What the relay sees.** A company's server runs L2 Support Rotation and notifies an engineer's phone. The relay gets ciphertext, the phone's push address and the timing, and nothing else. The relay stores no contents. The phone decrypts the notification and shows the notification's text. A phone that can't decrypt the notification shows generic text. (AC4, AC11, AC12)
 - **Signing out.** The engineer signs out of the server on the phone. The server drops the phone's push address. The phone gets no more notifications from that server. (AC9)
 
