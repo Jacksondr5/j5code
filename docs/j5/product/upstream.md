@@ -651,6 +651,33 @@ Upstream's T3 Connect itself stays hidden: its sign-in, linking a server to an a
 
 **Decided:** Jackson, 2026-11-22 ([#1152](https://github.com/Jacksondr5/j5code/issues/1152), PR [#1153](https://github.com/Jacksondr5/j5code/pull/1153)). Recorded in FORK.md case 126.
 
+#### D55. MCP Apps can be collapsed or hidden on each device
+
+**Upstream:** an MCP App that a tool call attaches always shows inline below its tool row, at the height it asks for, up to 2,000px. The only host control is full screen. There is no setting, no collapse control and no per-server option. The request is open as discussion pingdotgg/t3code#31591, with no maintainer reply.
+
+**J5:** a device setting, **MCP apps**, offers three values:
+
+- **Inline** is the default and upstream's behaviour, unchanged.
+- **Collapsed** shows each app as one grey line in the look of J5's notice lines: an app icon, the server's name, the tool's name and a chevron. Clicking the line opens the app beneath it, and clicking again closes it. The app loads only when its line is opened. Whether a line is open isn't saved.
+- **Off** shows only the tool row. The server still captures the app, so switching back brings every app back.
+
+There are no per-server exceptions. Upstream's waiting rule is kept: an app open in full screen returns inline while the thread waits for the person. Collapsed and Off apps stay as they are while the thread waits, because approvals and questions never render inside an app.
+
+The setting is in Settings › Chat › Activity on web and desktop, and in Settings › Appearance on mobile.
+
+**Why:** Atlassian's and Trello's connectors attach a whole ticket or card to tools an agent calls only to read context. One or two calls push the agent's reply out of view ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)).
+
+**Consequences:**
+
+- FORK.md case 136 carries the web seams: the timeline-entries hook, the MCP App row, the Chat settings mount and a search entry. Mobile's seams join it when mobile ships.
+- Upstream's MCP App frames, the server and the provider adapters are unchanged.
+- The setting is stored on each device outside upstream's settings. It doesn't sync between devices, and upstream's Restore defaults doesn't reset it.
+- It retires when upstream ships its own control. J5 then follows upstream's control and drops its own setting.
+
+**Alternatives considered:** follow upstream, and apps stay inline; support #31591 and wait; take the community branch `Niklas-Mezynski:feat/mcp-app-collapse` with Off added, which edits about 12 upstream files, including the MCP App frames that upstream is changing.
+
+**Decided:** Jackson, 2026-12-06 ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)). Recorded in FORK.md case 136.
+
 ### Awaiting a decision
 
 These already diverge on `j5/main`, but no human ruling is on record. Each landed as an implementer's call inside a merged PR. The person rules on each one; an approved entry moves up into its section, and a rejected one becomes a fix. None is waiting now.
@@ -809,3 +836,4 @@ J5 kept a run from resuming after a usage-limit reset when the person had presse
 - 2026-11-28 — D54 added: the standing text keeps the delegate re-check rule and leaves review method to skills; D1 says a delegate's re-check is a new `delegate_task`, without the review method ([#1283](https://github.com/Jacksondr5/j5code/issues/1283)).
 - 2026-11-29 — D25: J5's own screens are translated like upstream's, and upstream's rule against untranslated copy checks J5's folders too ([#1180](https://github.com/Jacksondr5/j5code/issues/1180)).
 - 2026-11-30 — the Eng Lead's calls in D33, D36, D40, D52 and D53 are approved, invitations used by signing in among them; a device paired from a link for a person before links retire keeps working and falls under its person's offboarding once they add a sign-in (Jackson, 2026-11-29/30).
+- 2026-12-06 — D55 added: MCP Apps can be collapsed or hidden on each device ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)).
