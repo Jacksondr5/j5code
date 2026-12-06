@@ -536,7 +536,7 @@ migrations after upstream migrations.
 
     It also runs J5's guest access tests when a file that decides a guest's access changes ([#1363](https://github.com/Jacksondr5/j5code/issues/1363)). No test sits beside those files to select them.
     - `apps/server/src/j5/sharing/GuestArtifacts.test.ts` checks every J5 client read against a project guest, except the reads whose handlers narrow them.
-    - `apps/server/src/j5/a2a/crewAccessRpc.test.ts` covers those narrowed reads, such as `readPersonaBlock`.
+    - `apps/server/src/j5/a2a/crewAccessRpc.test.ts` covers the Crew reads and `readPersonaBlock` with their real handlers.
 
     `j5GuestReadTests` maps each test to its trigger files. A change to a test itself already selects it. `check-changed.test.ts` checks the map, and checks that a run adds the tests. On every rebase, keep the `j5GuestReadTests` line, marked `J5 (FORK.md case 93)`, beside `docReaderTests`.
 

@@ -58,7 +58,7 @@ describe("check:changed", () => {
       ["packages/contracts/src/j5.ts", [guest]],
       ["apps/server/src/j5/a2a/clientReadRpc.ts", [guest, crew]],
       ["apps/server/src/j5/sharing/AccessGate.ts", [guest]],
-      ["apps/server/src/j5/sharing/PersonAccess.ts", [guest]],
+      ["apps/server/src/j5/sharing/PersonAccess.ts", [guest, crew]],
       ["apps/server/src/j5/sharing/connectionWriter.ts", [guest, crew]],
       ["apps/server/src/j5/a2a/clientActionRpc.ts", [crew]],
       ["packages/contracts/src/orchestration.ts", []],

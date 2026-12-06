@@ -270,6 +270,7 @@ const j5GuestAccessTriggers = {
   "apps/server/src/j5/a2a/crewAccessRpc.test.ts": [
     "apps/server/src/j5/a2a/clientReadRpc.ts",
     "apps/server/src/j5/a2a/clientActionRpc.ts",
+    "apps/server/src/j5/sharing/PersonAccess.ts",
     "apps/server/src/j5/sharing/connectionWriter.ts",
   ],
 };
