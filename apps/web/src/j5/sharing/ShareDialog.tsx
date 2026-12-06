@@ -17,6 +17,7 @@ import {
 } from "../../components/ui/autocomplete";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import {
   Dialog,
   DialogDescription,
@@ -687,39 +688,52 @@ function AddForm({
                 <T context="an invitation's optional label">Who it's for (optional)</T>
               )}
             </span>
-            <Autocomplete
-              items={matches}
-              itemToStringValue={(person: PeopleEntry) => person.name ?? ""}
-              mode="none"
-              value={name}
-              onValueChange={(value) => {
-                setName(value);
-                setError(null);
-              }}
-            >
-              <AutocompleteInput
-                placeholder={
-                  host === null ? gt("Their name on this server") : gt("A reminder of who it's for")
-                }
+            {/* A label never picks a person, so it offers no one (People and access AC53). */}
+            {inviting ? (
+              <Input
                 disabled={busy}
                 maxLength={80}
-                required={host === null}
+                nativeInput
+                placeholder={gt("A reminder of who it's for")}
+                value={name}
+                onChange={(event) => {
+                  setName(event.currentTarget.value);
+                  setError(null);
+                }}
               />
-              {matches.length > 0 ? (
-                <AutocompletePopup>
-                  <AutocompleteList>
-                    {matches.map((person) => (
-                      <AutocompleteItem key={person.personId} value={person}>
-                        <span className="min-w-0 truncate">{person.name}</span>
-                        <span className="text-xs text-muted-foreground">
-                          <T>Already on this server</T>
-                        </span>
-                      </AutocompleteItem>
-                    ))}
-                  </AutocompleteList>
-                </AutocompletePopup>
-              ) : null}
-            </Autocomplete>
+            ) : (
+              <Autocomplete
+                items={matches}
+                itemToStringValue={(person: PeopleEntry) => person.name ?? ""}
+                mode="none"
+                value={name}
+                onValueChange={(value) => {
+                  setName(value);
+                  setError(null);
+                }}
+              >
+                <AutocompleteInput
+                  placeholder={gt("Their name on this server")}
+                  disabled={busy}
+                  maxLength={80}
+                  required
+                />
+                {matches.length > 0 ? (
+                  <AutocompletePopup>
+                    <AutocompleteList>
+                      {matches.map((person) => (
+                        <AutocompleteItem key={person.personId} value={person}>
+                          <span className="min-w-0 truncate">{person.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            <T>Already on this server</T>
+                          </span>
+                        </AutocompleteItem>
+                      ))}
+                    </AutocompleteList>
+                  </AutocompletePopup>
+                ) : null}
+              </Autocomplete>
+            )}
           </label>
           {inviting ? (
             <p className="text-xs text-muted-foreground">
@@ -852,7 +866,6 @@ function MadeLink({
   const access = link.level === null ? "none" : "level";
   const person = link.personName;
   const scope = { where: scopeTitle.where, scope: scopeTitle.title };
-  // An invitation is used by signing in at the J5 Connect, by whichever account does it first.
   const invitation =
     link.signIn && host !== null
       ? link.use === "many"

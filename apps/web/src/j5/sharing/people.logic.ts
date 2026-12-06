@@ -197,7 +197,7 @@ export function personNamed(people: ReadonlyArray<PeopleEntry>, typed: string): 
 
 /**
  * Who "Add a person" is for, and the people offered as the Owner types. On a joined server the
- * field is an invitation's label, which never picks a person (People and access AC53, AC170): an
+ * field is an invitation's label, which never picks a person (People and access AC53; J5 Connect AC170): an
  * Owner raises someone already here from their row in People (AC35).
  */
 export function addingFor(
