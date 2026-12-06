@@ -5780,6 +5780,7 @@
   "88c2c65f33b0cb19": "Se este servidor ingressou em um J5 Connect, entre pelo navegador.",
   "54ba8c87cc339103": "Não foi possível acessar {host}. Verifique o endereço e tente novamente.",
   "559590db9c112c33": "{host} ainda não ingressou em um J5 Connect. Em vez disso, adicione-o com um código de pareamento.",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "db9fda3b490d69ee": "Você ainda não entrou. Se estiver aguardando um Proprietário de {server} permitir sua entrada, entre novamente aqui assim que ele permitir.",
   "fcc42ed5b8d32582": "O login retornou sem uma forma de adicionar {server}. Tente novamente.",
   "6df23d0789715b58": "Não foi possível abrir o navegador para entrar",

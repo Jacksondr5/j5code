@@ -5784,6 +5784,7 @@
   "88c2c65f33b0cb19": "Logga in från webbläsaren om den här servern har gått med i en sådan.",
   "54ba8c87cc339103": "Kunde inte nå {host}. Kontrollera adressen och försök igen.",
   "559590db9c112c33": "{host} har inte gått med i en J5 Connect. Lägg till den med en parkopplingskod i stället.",
+  "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "db9fda3b490d69ee": "Du är inte inloggad ännu. Om du väntar på att en Ägare av {server} ska släppa in dig, logga in här igen när Ägaren har gjort det.",
   "fcc42ed5b8d32582": "Svaret från inloggningen innehöll inget sätt att lägga till {server}. Försök igen.",
   "6df23d0789715b58": "Kunde inte öppna webbläsaren för att logga in",

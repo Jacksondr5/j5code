@@ -48,6 +48,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { useRegisteredAt } from "./describeServer";
 import { identityManage, identityQuery, refreshIdentity } from "./identityManage";
 import { joinConnect } from "./joinConnect.logic";
 import { machinePolicyRefusal } from "./machinePolicy";
@@ -734,11 +735,12 @@ function AddSignIn({
   const server = useServerLabel(environmentId);
   const servesPage = usePrimaryEnvironmentId() === environmentId;
   const returnAddress = useReturnAddress(environmentId);
+  const unregistered = useRegisteredAt(returnAddress) === false;
   const start = useAtomCommand(identityManage.startAddSignIn, { reportFailure: false });
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
-    if (returnAddress === null || busy) return;
+    if (returnAddress === null || unregistered || busy) return;
     const tab = reserveTab(servesPage);
     // A blocked tab must not turn into leaving this page.
     if (tab === "blocked") {
@@ -779,11 +781,17 @@ function AddSignIn({
           ? gt("To add a sign-in, open {server} at its own address, not over SSH or a relay.", {
               server,
             })
-          : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
-              host,
-            })}
+          : unregistered
+            ? gt("To add a sign-in, open {server} at its own address.", { server })
+            : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
+                host,
+              })}
       </span>
-      <Button size="xs" disabled={returnAddress === null || busy} onClick={() => void add()}>
+      <Button
+        size="xs"
+        disabled={returnAddress === null || unregistered || busy}
+        onClick={() => void add()}
+      >
         <LogInIcon className="size-3" />
         <T context="verb, adds a sign-in to the person asking">Add sign-in</T>
       </Button>

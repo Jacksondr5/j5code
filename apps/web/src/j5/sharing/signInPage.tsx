@@ -13,6 +13,7 @@ import { DESCRIBE_TIMEOUT_MS } from "./joinPage.logic";
 
 export interface Description {
   readonly host: string | null;
+  readonly registered: boolean;
   readonly serverLabel: string;
 }
 
