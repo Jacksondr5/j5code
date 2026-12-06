@@ -111,8 +111,9 @@ const toAddSignIn = (outcome: AddSignInOutcome, personName: string | null = null
   );
 
 /**
- * Where a sign-in through an invitation that didn't pair comes back to: the pairing page, told
- * how in the query, with whose account and the naming ticket in the fragment, which no log holds.
+ * Where a sign-in through an invitation that made no new person comes back to: the pairing page,
+ * told how in the query. The fragment, which no log holds, carries the account's email for `used`,
+ * or the credential and the person's name for `here`.
  */
 const toInvitation = (
   outcome: InvitationOutcome,

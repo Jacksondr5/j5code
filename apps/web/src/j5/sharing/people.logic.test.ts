@@ -14,6 +14,7 @@ import {
   rosterProjectIds,
   linkMeta,
   minuteMs,
+  addingFor,
   personNamed,
   raisesToWriting,
   summaryParts,
@@ -165,6 +166,12 @@ describe("a typed name that is already someone's", () => {
   it("matches without case and surrounding or repeated whitespace", () => {
     expect(personNamed(people, "  priya k. ")?.personId).toBe("p1");
     expect(personNamed(people, "Priya")).toBeNull();
+  });
+
+  it("is never looked up from an invitation's label (People and access AC53)", () => {
+    expect(addingFor(people, "priya k.", false).existing?.personId).toBe("p1");
+    expect(addingFor(people, "priya k.", true)).toEqual({ existing: null, matches: [] });
+    expect(addingFor(people, "Pri", true).matches).toEqual([]);
   });
 });
 

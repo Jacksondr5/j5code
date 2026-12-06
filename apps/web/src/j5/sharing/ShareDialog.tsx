@@ -53,8 +53,7 @@ import {
   linkMeta,
   minuteMs,
   placeLinks,
-  peopleMatching,
-  personNamed,
+  addingFor,
   raisesToWriting,
   sameScope,
   writingWarning,
@@ -544,10 +543,10 @@ export function LinkLine({
 }
 
 /**
- * Bringing someone in (AC31, AC35, AC40). "Add a person" makes a link for one. For someone
- * already on the server it gives them the level here with no link when that is more than they
- * reach it with, and otherwise makes a link that pairs one more device as them. "Anyone with the
- * link" makes a link for many, at Viewer.
+ * Bringing someone in (AC31, AC35, AC40). "Add a person" makes a link for one, or on a joined
+ * server an invitation. On a server that makes links, for someone already on it, it gives them the
+ * level here with no link when that is more than they reach it with, and otherwise makes a link
+ * that pairs one more device as them. "Anyone with the link" makes a link for many, at Viewer.
  */
 function AddForm({
   environmentId,
@@ -585,15 +584,15 @@ function AddForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const existing = mode === "person" ? personNamed(people, name) : null;
-  const matches = existing === null ? peopleMatching(people, name) : [];
+  const { existing, matches } =
+    mode === "person" ? addingFor(people, name, host !== null) : { existing: null, matches: [] };
   const typed = name.trim();
   const heldHere = existing?.levels.find((held) => sameScope(held.scope, scope))?.level ?? null;
   // Someone who already reaches the thing at this level gains nothing; the link adds a device.
   const addsDevice = existing !== null && levelReaches(reachOf(existing.personId), level);
   const raises = existing !== null && !addsDevice;
-  // Bringing someone new in on a joined server makes an invitation, not a link.
-  const inviting = host !== null && existing === null;
+  // On a joined server, "Add a person" always makes an invitation.
+  const inviting = host !== null;
   const warn =
     mode === "person" && !addsDevice && raisesToWriting(existing === null ? null : heldHere, level);
 
@@ -685,9 +684,7 @@ function AddForm({
               {host === null ? (
                 <T context="a person's name">Name</T>
               ) : (
-                <T context="field for someone already here, or an invitation's optional label">
-                  Who it's for (optional)
-                </T>
+                <T context="an invitation's optional label">Who it's for (optional)</T>
               )}
             </span>
             <Autocomplete
@@ -702,9 +699,7 @@ function AddForm({
             >
               <AutocompleteInput
                 placeholder={
-                  host === null
-                    ? gt("Their name on this server")
-                    : gt("Someone here, or a label for someone new")
+                  host === null ? gt("Their name on this server") : gt("A reminder of who it's for")
                 }
                 disabled={busy}
                 maxLength={80}
