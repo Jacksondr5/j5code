@@ -6,6 +6,7 @@ import {
   J5_IDENTITY_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   LEVEL_PERMISSIONS,
+  type PersonScope,
 } from "@t3tools/contracts/j5";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Clock from "effect/Clock";
@@ -28,6 +29,10 @@ import * as FakeConnect from "./test-support/fakeConnect.ts";
 /** What the server says a device reaches, asked over its socket. */
 const reach = (device: Device) =>
   device.call((rpc) => rpc[J5_ACCESS_WS_METHODS.getConnectionAccess]({}));
+
+/** The levels a device's person holds; none when it is no one's. */
+const levelsOf = (device: Device) =>
+  reach(device).pipe(Effect.map((reached) => (reached.kind === "person" ? reached.levels : [])));
 
 /** The server's first owner, on the device they paired with the link the server printed. */
 const firstOwnerDevice = Effect.fn("test.firstOwnerDevice")(function* (server: TestServer) {
@@ -53,12 +58,13 @@ const waitAs = Effect.fn("test.waitAs")(function* (device: Device, subject: stri
   return landing.ticket;
 });
 
-/** `owner` lets `subject`'s waiting account in at `level` on the server; the new person's ID. */
+/** `owner` lets `subject`'s waiting account in at `level` on `scope`; the new person's ID. */
 const grantFrom = Effect.fn("test.grantFrom")(function* (
   owner: Device,
   subject: string,
   name: string,
   level: Level,
+  scope: PersonScope = { kind: "server" },
 ) {
   const request = (yield* waiting(owner)).find(
     (entry) => entry.email === `${subject}@example.test`,
@@ -68,26 +74,27 @@ const grantFrom = Effect.fn("test.grantFrom")(function* (
     rpc[J5_IDENTITY_WS_METHODS.grant]({
       accountId: request.accountId,
       name,
-      scope: { kind: "server" },
+      scope,
       level,
     }),
   );
   return personId;
 });
 
-/** `subject` signs in, waits, and an Owner lets them in from `owner` at `level` on the server. */
+/** `subject` signs in, waits, and an Owner lets them in from `owner` at `level` on `scope`. */
 const letIn = Effect.fn("test.letIn")(function* (
   server: TestServer,
   owner: Device,
   subject: string,
   name: string,
   level: Level,
+  scope: PersonScope = { kind: "server" },
 ) {
   server.addAccount(subject, name);
   const device = makeDevice(server);
   const ticket = yield* waitAs(device, subject);
   assert.strictEqual((yield* device.requestStatus(ticket)).kind, "waiting");
-  const personId = yield* grantFrom(owner, subject, name, level);
+  const personId = yield* grantFrom(owner, subject, name, level, scope);
 
   // The waiting page reads its request again and is given the way in.
   const status = yield* device.requestStatus(ticket);
@@ -843,7 +850,7 @@ const invite = (
   owner: Device,
   invitation:
     | { readonly use: "one"; readonly label?: string; readonly level: "viewer" | "collaborator" }
-    | { readonly use: "many" },
+    | { readonly use: "many"; readonly scope?: PersonScope },
 ) =>
   owner.call((rpc) =>
     rpc[J5_PEOPLE_WS_METHODS.createLink](
@@ -858,7 +865,7 @@ const invite = (
           }
         : {
             kind: "invite",
-            scope: { kind: "server" },
+            scope: invitation.scope ?? { kind: "server" },
             level: "viewer",
             use: "many",
             name: null,
@@ -935,15 +942,58 @@ describe("J5 Connect S19: an invitation for one person", () => {
   );
 });
 
+describe("J5 Connect S20: an invitation for many", () => {
+  it.effect("AC22, AC104; P&A AC40, AC41: each new account becomes its own person", () =>
+    Effect.gen(function* () {
+      const { server, owner } = yield* joinedServerWithOwner;
+      const threadId = yield* server.seedThread("thread-billing");
+      const invitation = yield* invite(owner, { use: "many", scope: { kind: "thread", threadId } });
+      const people: Array<string> = [];
+      // Names differ: two people cannot share one yet.
+      for (const [subject, name] of [
+        ["sam", "Sam Okafor"],
+        ["lee", "Lee Park"],
+      ] as const) {
+        server.addAccount(subject, name);
+        const { device, landing } = yield* pairedThroughInvitation(
+          server,
+          invitation.token,
+          subject,
+        );
+        if (landing.kind !== "credential") return assert.fail(JSON.stringify(landing));
+        yield* device.pair(landing.credential);
+        const reached = yield* reach(device);
+        if (reached.kind !== "person") return assert.fail(reached.kind);
+        assert.strictEqual(reached.name, name);
+        assert.deepStrictEqual(reached.levels, [
+          { scope: { kind: "thread", threadId }, level: "viewer" },
+        ]);
+        people.push(reached.personId);
+      }
+      assert.notStrictEqual(people[0], people[1]);
+      assert.include(yield* invitationsInForce(owner), invitation.linkId);
+    }),
+  );
+});
+
 describe("J5 Connect S21: an invitation opened on a new device by someone already on the server", () => {
   it.effect("AC171 to AC173, AC176; P&A AC33: paired as themselves, and nothing changes", () =>
     Effect.gen(function* () {
       const { server, owner } = yield* joinedServerWithOwner;
-      const teammate = yield* letIn(server, owner, "kai", "Kai", "collaborator");
+      // Kai reaches one thread; the invitation for many opens another.
+      const kaisThread = yield* server.seedThread("thread-kai");
+      const otherThread = yield* server.seedThread("thread-other");
+      const teammate = yield* letIn(server, owner, "kai", "Kai", "collaborator", {
+        kind: "thread",
+        threadId: kaisThread,
+      });
       const kai = yield* reach(teammate.device);
       if (kai.kind !== "person") return assert.fail(kai.kind);
       const forSomeoneElse = yield* invite(owner, { use: "one", level: "viewer" });
-      const forMany = yield* invite(owner, { use: "many" });
+      const forMany = yield* invite(owner, {
+        use: "many",
+        scope: { kind: "thread", threadId: otherThread },
+      });
 
       for (const [scenario, token] of [
         ["(a) one person, for someone else", forSomeoneElse.token],
@@ -961,6 +1011,9 @@ describe("J5 Connect S21: an invitation opened on a new device by someone alread
         assert.strictEqual(laptop.personId, kai.personId, scenario);
         assert.deepStrictEqual(laptop.levels, kai.levels, scenario);
       }
+      assert.deepStrictEqual(yield* levelsOf(teammate.device), [
+        { scope: { kind: "thread", threadId: kaisThread }, level: "collaborator" },
+      ]);
       // (a): the invitation for someone else stays unused, and still works once.
       assert.include(yield* invitationsInForce(owner), forSomeoneElse.linkId);
     }),
@@ -1047,9 +1100,24 @@ describe("J5 Connect S24: an invitation on a device already paired", () => {
   it.effect("AC58, AC127, AC172: the page says who they are, suspended or not", () =>
     Effect.gen(function* () {
       const { server, owner } = yield* joinedServerWithOwner;
-      const teammate = yield* letIn(server, owner, "kai", "Kai", "collaborator");
+      const kaisThread = yield* server.seedThread("thread-kai");
+      const otherThread = yield* server.seedThread("thread-other");
+      const kaisLevels = [
+        { scope: { kind: "thread", threadId: kaisThread }, level: "collaborator" },
+      ] as const;
+      const teammate = yield* letIn(
+        server,
+        owner,
+        "kai",
+        "Kai",
+        "collaborator",
+        kaisLevels[0].scope,
+      );
       const unused = yield* invite(owner, { use: "one", level: "viewer" });
-      const forMany = yield* invite(owner, { use: "many" });
+      const forMany = yield* invite(owner, {
+        use: "many",
+        scope: { kind: "thread", threadId: otherThread },
+      });
       const revoked = yield* invite(owner, { use: "many" });
       yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.revokeLink]({ linkId: revoked.linkId }));
 
@@ -1066,8 +1134,9 @@ describe("J5 Connect S24: an invitation on a device already paired", () => {
       for (const token of [unused.token, forMany.token, revoked.token]) {
         assert.strictEqual(yield* told(token), "Kai");
       }
-      // (a): the invitation stays unused.
+      // (a): the invitation stays unused. (b): Kai reaches only what they did before.
       assert.include(yield* invitationsInForce(owner), unused.linkId);
+      assert.deepStrictEqual(yield* levelsOf(teammate.device), kaisLevels);
 
       // (d) Suspended: every other request is refused, and the invitation's page still says who.
       server.connect.users.get("kai")!.active = false;
@@ -1086,9 +1155,18 @@ describe("J5 Connect S26: an invitation used by an account that is waiting or wa
       const forMany = yield* invite(owner, { use: "many" });
       server.addAccount("waits", "Wren Waits");
       server.addAccount("declined", "Dee Clined");
+      const waitingPages: Array<{ readonly device: Device; readonly ticket: string }> = [];
       for (const subject of ["waits", "declined"]) {
-        const landing = yield* makeDevice(server).signInAs(subject);
-        assert.strictEqual(landing.kind === "sign-in" ? landing.outcome : landing.kind, "waiting");
+        const device = makeDevice(server);
+        const landing = yield* device.signInAs(subject);
+        if (
+          landing.kind !== "sign-in" ||
+          landing.outcome !== "waiting" ||
+          landing.ticket === null
+        ) {
+          return assert.fail(JSON.stringify(landing));
+        }
+        waitingPages.push({ device, ticket: landing.ticket });
       }
       yield* owner.call((rpc) =>
         Effect.gen(function* () {
@@ -1112,6 +1190,11 @@ describe("J5 Connect S26: an invitation used by an account that is waiting or wa
       const { requests } = yield* owner.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getIdentity]({}));
       assert.deepStrictEqual(requests, []);
       assert.notInclude(yield* invitationsInForce(owner), forOne.linkId);
+      // AC111: only the device that signed in pairs; the waiting page left open elsewhere ends.
+      for (const { device, ticket } of waitingPages) {
+        assert.deepStrictEqual(yield* device.requestStatus(ticket), { kind: "ended" });
+        assert.isFalse((yield* device.session).authenticated);
+      }
     }),
   );
 });

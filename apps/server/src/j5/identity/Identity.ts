@@ -1274,6 +1274,9 @@ const make = Effect.gen(function* () {
         last_confirmed_at = ${at}, requested_at = NULL, declined_at = NULL, suspended_at = NULL
       WHERE account_id = ${input.account.account_id}
     `;
+    // A waiting page the account left open elsewhere is not let in by this: only the device that
+    // signed in pairs (AC111).
+    yield* sql`DELETE FROM j5_identity_request_ticket WHERE account_id = ${input.account.account_id}`;
     yield* recordLinkJoin(sql, invitation.link_id, person.personId);
     return yield* mintFor({ account_id: input.account.account_id, person_id: person.personId });
   });
@@ -1317,7 +1320,7 @@ const make = Effect.gen(function* () {
       .map((candidate) => candidate?.trim() ?? "")
       .find(isPersonName);
     if (name === undefined) return yield* new AccountUnnamedError({});
-    // Another sign-in spending it first, after this one read it as unused, is told it was used.
+    // Refused after reading it as open: another sign-in used it first, or it expired meanwhile.
     return yield* letInThrough({
       account,
       invitation,
@@ -1327,7 +1330,13 @@ const make = Effect.gen(function* () {
       Effect.map((credential) => ({ kind: "pair" as const, credential, appLink: null })),
       Effect.catchTags({
         LinkRefusedError: () =>
-          Effect.succeed({ kind: "invitation-used" as const, email: account.email }),
+          readInvitation(input.linkId).pipe(
+            Effect.map((reread) =>
+              reread !== null && reread.use === "one" && reread.used_at !== null
+                ? { kind: "invitation-used" as const, email: account.email }
+                : { kind: "invitation-ended" as const },
+            ),
+          ),
       }),
     );
   });

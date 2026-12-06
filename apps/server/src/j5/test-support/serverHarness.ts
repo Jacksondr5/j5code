@@ -35,6 +35,7 @@ import { Access } from "../sharing/Access.ts";
 import { gateEnvironmentAuthUnconfirmed } from "../sharing/AccessGate.ts";
 import { linkHttpRouteLayer } from "../sharing/LinkHttp.ts";
 import { peopleLayer as peopleRecordsLayer } from "../sharing/PairingIntents.ts";
+import { thread } from "../sharing/test-support/accessHarness.ts";
 import { layerUpstreamWsServices } from "./upstreamWsServices.ts";
 
 /**
@@ -151,6 +152,8 @@ export const startServer = Effect.gen(function* () {
           ),
           Effect.orDie,
         ),
+    /** A thread in the server's projection, for links and levels scoped to it. */
+    seedThread: (id: string) => thread(id).pipe(Effect.provideContext(services), Effect.orDie),
     /** The server's hourly confirmation, run `hours` times an hour apart. */
     hourlyPasses: Effect.fn("test.hourlyPasses")(function* (hours: number) {
       for (let hour = 0; hour < hours; hour += 1) {

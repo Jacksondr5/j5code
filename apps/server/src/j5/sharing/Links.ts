@@ -479,13 +479,25 @@ const make = Effect.gen(function* () {
   `;
 
   /**
-   * In force: not revoked, not expired, not used if it is for one person, and, for a device
-   * link, for someone still on the server.
+   * In force: not revoked, not expired, not used if it is for one person, for a device link
+   * someone still on the server, and for an invite a project or thread still there (J5 Connect
+   * AC180).
    */
   const inForce = (at: string) => sql`
     link.revoked_at IS NULL AND link.expires_at > ${at}
     AND (link.use = 'many' OR link.used_at IS NULL)
     AND (link.person_id IS NULL OR person.removed_at IS NULL)
+    AND (
+      link.scope_kind IS NULL OR link.scope_kind = 'server'
+      OR (link.scope_kind = 'project' AND EXISTS (
+        SELECT 1 FROM projection_projects
+        WHERE project_id = link.scope_id AND deleted_at IS NULL
+      ))
+      OR (link.scope_kind = 'thread' AND EXISTS (
+        SELECT 1 FROM orchestration_v2_projection_threads
+        WHERE thread_id = link.scope_id AND deleted_at IS NULL
+      ))
+    )
   `;
 
   const list: LinksShape["list"] = Effect.gen(function* () {
