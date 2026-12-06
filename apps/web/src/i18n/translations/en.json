@@ -14564,6 +14564,7 @@
   "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "3fb0017a17c733dd": "Sign in instead",
   "ea35265f1cc6429e": "If the server has joined a J5 Connect, you can sign in from your browser instead.",
+  "310502e81b8fa533": "To sign in again, open {server} at its own address.",
   "d66a0701b1c0cce5": "{server} can't be reached, or only its owners can remove people.",
   "e880eb42d5ae545e": "Remove people",
   "d67b2829616ad469": "People suspended",

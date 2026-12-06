@@ -14473,6 +14473,7 @@
   "f41af4b892d4aa5c": "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
   "3fb0017a17c733dd": "대신 로그인",
   "ea35265f1cc6429e": "서버가 J5 Connect에 참여한 경우 대신 브라우저에서 로그인할 수 있습니다.",
+  "310502e81b8fa533": "To sign in again, open {server} at its own address.",
   "d66a0701b1c0cce5": "{server}에 접속할 수 없거나 해당 서버의 소유자만 사용자를 제거할 수 있습니다.",
   "e880eb42d5ae545e": "사용자 제거",
   "d67b2829616ad469": "액세스가 일시 중단된 사용자",
