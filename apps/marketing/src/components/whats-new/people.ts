@@ -37,8 +37,5 @@ export function avatarFor(name: string) {
  * runs, and its own sign-in, which J5 Connect hands people to.
  */
 export const SERVER = "work-server";
-export const CONNECT_HOST = "connect.lumenworks.example";
+export const CONNECT_HOST = "j5.lumenworks.example";
 export const LOGIN_HOST = "login.lumenworks.example";
-
-/** A hostname that may break only after its dots, for running text and buttons. Hosts are ours. */
-export const hostWithBreaks = (host: string) => host.replaceAll(".", ".<wbr>");

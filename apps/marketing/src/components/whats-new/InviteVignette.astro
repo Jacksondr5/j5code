@@ -2,7 +2,7 @@
 import Icon from "./Icon.astro";
 import PersonAvatar from "./PersonAvatar.astro";
 import Pick from "./Pick.astro";
-import { CONNECT_HOST, SERVER, hostWithBreaks } from "./people";
+import { CONNECT_HOST, SERVER } from "./people";
 
 /**
  * The Share dialog from Settings › People beside what the invitee sees, from sharing/ShareDialog.tsx
@@ -178,9 +178,9 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
         <p class="inv__h1">Join {SERVER}</p>
         <p class="inv__body" data-inv-sentence>You have been invited to <strong>invoice-app</strong> as a <span class="inv__tag">Collaborator</span>.</p>
         <p class="inv__body" data-inv-viewer-note hidden>You can read it and watch the agent work; you cannot send it anything.</p>
-        <p class="inv__body">Sign in with your account at <Fragment set:html={hostWithBreaks(CONNECT_HOST)} /> to join.</p>
+        <p class="inv__body">Sign in with your account at <span class="inv__host">{CONNECT_HOST}</span> to join.</p>
         <div class="inv__actions">
-          <button type="button" class="btn-a btn-a--primary btn-a--sm" disabled data-inv-signin><Icon name="log-in" class="ico-35" /><span>Sign in with <Fragment set:html={hostWithBreaks(CONNECT_HOST)} /></span></button>
+          <button type="button" class="btn-a btn-a--primary btn-a--sm" disabled data-inv-signin><Icon name="log-in" class="ico-35" /><span>Sign in with <span class="inv__host">{CONNECT_HOST}</span></span></button>
         </div>
       </div>
       <p class="inv__preview-note" data-inv-preview-note>This is the page your invitation opens. Make the invitation to try it.</p>
@@ -331,7 +331,6 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
   .inv__desc {
     font-size: 14px;
     color: var(--a-muted-fg);
-    overflow-wrap: anywhere;
   }
 
   .inv__favicon {
@@ -621,6 +620,11 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     animation: wn-fade-in 0.25s ease;
   }
 
+  /* A hostname never breaks: the line wraps before it and it moves down whole. */
+  .inv :global(.inv__host) {
+    white-space: nowrap;
+  }
+
   /* StandalonePage: one card in the middle of the page. */
   .inv__card {
     width: min(100%, 576px);
@@ -660,12 +664,10 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     line-height: 1.25;
   }
 
-  /* A hostname longer than a narrow card wraps inside it. */
   .inv__body {
     margin-top: 8px;
     font-size: 14px;
     color: var(--a-muted-fg);
-    overflow-wrap: anywhere;
   }
 
   /* A name such as invoice-app stays on one line. */
@@ -683,7 +685,6 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     padding-block: 4px;
     white-space: normal;
     text-align: left;
-    overflow-wrap: anywhere;
     line-height: 1.3;
   }
 
@@ -869,6 +870,13 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
 
     .inv__row {
       flex-wrap: wrap;
+    }
+  }
+
+  /* On the narrowest phones the card gives its text the room to keep the sign-in label to two lines. */
+  @media (max-width: 359px) {
+    .inv__card {
+      padding-inline: 12px;
     }
   }
 </style>

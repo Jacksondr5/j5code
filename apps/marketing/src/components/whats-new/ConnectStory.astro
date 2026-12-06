@@ -1,7 +1,7 @@
 ---
 import Icon from "./Icon.astro";
 import PersonAvatar from "./PersonAvatar.astro";
-import { CONNECT_HOST, LOGIN_HOST, SERVER, hostWithBreaks } from "./people";
+import { CONNECT_HOST, LOGIN_HOST, SERVER } from "./people";
 
 /**
  * J5 Connect in three beats: an invitation opens on the server (InvitationPages.tsx), sign-in
@@ -21,8 +21,8 @@ const J5_MARK =
         <div class="cs__brand"><span class="cs__mark"><svg viewBox="0 0 94 57" aria-hidden="true"><path d={J5_MARK}></path></svg>Code</span><span class="t-muted">{SERVER}</span></div>
         <p class="cs__h1">Join {SERVER}</p>
         <p class="cs__body">You have been invited to <strong>Fix the export totals</strong> in <span class="cs__nowrap">invoice-app</span> as a <span class="cs__tag">Collaborator</span>.</p>
-        <p class="cs__body">Sign in with your account at <Fragment set:html={hostWithBreaks(CONNECT_HOST)} /> to join.</p>
-        <span class="btn-a btn-a--primary btn-a--sm cs__signin"><Icon name="log-in" class="ico-35" /><span>Sign in with <Fragment set:html={hostWithBreaks(CONNECT_HOST)} /></span></span>
+        <p class="cs__body">Sign in with your account at <span class="cs__host">{CONNECT_HOST}</span> to join.</p>
+        <span class="btn-a btn-a--primary btn-a--sm cs__signin"><Icon name="log-in" class="ico-35" /><span>Sign in with <span class="cs__host">{CONNECT_HOST}</span></span></span>
       </div>
     </div>
   </div>
@@ -174,12 +174,15 @@ const J5_MARK =
     font-weight: 600;
   }
 
-  /* A hostname longer than a narrow card wraps inside it. */
+  /* A hostname never breaks: the line wraps before it and it moves down whole. */
+  .cs__host {
+    white-space: nowrap;
+  }
+
   .cs__body {
     margin-top: 6px;
     font-size: 13.5px;
     color: var(--a-muted-fg);
-    overflow-wrap: anywhere;
   }
 
   .cs__body strong {
@@ -208,7 +211,6 @@ const J5_MARK =
     margin-top: 20px;
     padding-block: 4px;
     white-space: normal;
-    overflow-wrap: anywhere;
     line-height: 1.3;
     cursor: default;
   }

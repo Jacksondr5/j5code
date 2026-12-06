@@ -37,13 +37,13 @@ function keepHyphenatedWords(root: HTMLElement) {
   }
 }
 
-/** A hostname as text with a break allowed only after each dot, as people.ts's hostWithBreaks. */
-const hostNodes = (host: string) =>
-  host
-    .split(".")
-    .flatMap((part, index, parts): Array<Node | string> =>
-      index === parts.length - 1 ? [part] : [`${part}.`, document.createElement("wbr")],
-    );
+/** A hostname that never breaks: the invite piece's .inv__host is white-space: nowrap. */
+const hostSpan = (host: string) => {
+  const span = document.createElement("span");
+  span.className = "inv__host";
+  span.textContent = host;
+  return span;
+};
 
 /** A typed label in quotes: one line, shortened with "…" when it can't fit, and whole on hover. */
 function quotedLabel(label: string) {
@@ -455,12 +455,12 @@ const wireInvite: Wire = (piece) => {
         ...(mode === "anyone"
           ? [
               "Anyone new who opens it can sign in with ",
-              ...hostNodes(CONNECT_HOST),
+              hostSpan(CONNECT_HOST),
               " and join as a Viewer. People already here keep the access they have.",
             ]
           : [
               "Send it only to the person it's for. They sign in with ",
-              ...hostNodes(CONNECT_HOST),
+              hostSpan(CONNECT_HOST),
               " to use it, and the first account to sign in that isn't already on this server is the one that joins. They'll appear under the name their account gives.",
             ]),
       );
