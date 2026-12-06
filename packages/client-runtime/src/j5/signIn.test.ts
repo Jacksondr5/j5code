@@ -4,6 +4,7 @@ import {
   addSignInResultOf,
   appSignInRetryOf,
   desktopAppScheme,
+  invitationResultOf,
   joinAddresses,
   pairingDoor,
   requestStatusOf,
@@ -25,11 +26,23 @@ describe("sign-in on the pairing page", () => {
     ).toEqual({
       host: "connect.example.test",
       issuer: "https://connect.example.test",
+      registered: true,
       serverLabel: "Test",
     });
+    expect(
+      signInDescription({
+        signIn: {
+          host: "connect.example.test",
+          issuer: "https://connect.example.test",
+          registered: false,
+        },
+        serverLabel: "Test",
+      })?.registered,
+    ).toBe(false);
     expect(signInDescription({ signIn: null, serverLabel: "Test" })).toEqual({
       host: null,
       issuer: null,
+      registered: true,
       serverLabel: "Test",
     });
     expect(signInDescription("not a description")).toBeNull();
@@ -56,10 +69,14 @@ describe("sign-in on the pairing page", () => {
     const waiting = `${plain}?j5-sign-in=waiting#request=ticket-1`;
     expect(pairingDoor(null, waiting)).toEqual({ kind: "unreachable" });
     expect(pairingDoor(null, plain)).toEqual({ kind: "token" });
-    expect(pairingDoor({ host: null }, waiting)).toEqual({ kind: "token" });
-    expect(pairingDoor({ host: "connect.example.test" }, waiting)).toEqual({
+    expect(pairingDoor({ host: null, registered: true }, waiting)).toEqual({ kind: "token" });
+    expect(pairingDoor({ host: "connect.example.test", registered: true }, waiting)).toEqual({
       kind: "sign-in",
       host: "connect.example.test",
+    });
+    // J5 Connect S9: no sign-in at an address the server didn't register.
+    expect(pairingDoor({ host: "connect.example.test", registered: false }, plain)).toEqual({
+      kind: "elsewhere",
     });
   });
 
@@ -89,6 +106,20 @@ describe("sign-in on the pairing page", () => {
       ),
     ).toEqual({ outcome: "taken", personName: "Grace Hopper" });
     expect(addSignInResultOf("https://j5.example.test/pair?j5-add-sign-in=maybe")).toBeNull();
+  });
+
+  it("reads an invitation's result, with its details from the fragment only", () => {
+    expect(
+      invitationResultOf(
+        "https://j5.example.test/pair?j5-invitation=here&account=leak#token=c1&person=Kai",
+      ),
+    ).toEqual({ outcome: "here", email: null, personName: "Kai", credential: "c1" });
+    expect(
+      invitationResultOf(
+        "https://j5.example.test/pair?j5-invitation=used#account=a%40example.test",
+      ),
+    ).toEqual({ outcome: "used", email: "a@example.test", personName: null, credential: null });
+    expect(invitationResultOf("https://j5.example.test/pair?j5-invitation=maybe")).toBeNull();
   });
 
   it("starts at the server's sign-in path, carrying an app's scheme when it has one", () => {
