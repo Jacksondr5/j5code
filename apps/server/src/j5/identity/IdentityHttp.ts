@@ -1,6 +1,15 @@
 import { AuthAccessWriteScope } from "@t3tools/contracts";
 import {
+  INVITATION_ADDRESS_REFUSAL,
+  INVITATION_ENDED_REFUSAL,
+  INVITATION_USED_REFUSAL,
+  type InvitationOutcome,
   J5_IDENTITY_CALLBACK_PATH,
+  J5_IDENTITY_INVITATION_SIGN_IN_PATH,
+  J5_INVITATION_ACCOUNT_FRAGMENT,
+  J5_INVITATION_OUTCOME_PARAM,
+  J5_INVITATION_PERSON_FRAGMENT,
+  LinkTokenRequest,
   J5_IDENTITY_CLI_JOIN_PATH,
   J5_IDENTITY_CLI_LEAVE_PATH,
   J5_IDENTITY_CLI_RETURN_URLS_PATH,
@@ -57,6 +66,7 @@ const decodeReturnUrls = Schema.decodeUnknownEffect(ReturnUrlsRequest);
 const decodeStartJoin = Schema.decodeUnknownEffect(StartJoinRequest);
 const encodeJoined = Schema.encodeSync(JoinedConnectJson);
 const decodeRequestQuery = Schema.decodeUnknownEffect(SignInRequestQuery);
+const decodeInvitationToken = Schema.decodeUnknownEffect(LinkTokenRequest);
 const encodeRequestStatus = Schema.encodeSync(SignInRequestStatusJson);
 const encodeSuspension = Schema.encodeSync(SuspensionAnswerJson);
 
@@ -100,6 +110,25 @@ const toAddSignIn = (outcome: AddSignInOutcome, personName: string | null = null
     })}`,
   );
 
+/**
+ * Where a sign-in through an invitation that made no new person comes back to: the pairing page,
+ * told how in the query. The fragment, which no log holds, carries the account's email for `used`,
+ * or the credential and the person's name for `here`.
+ */
+const toInvitation = (
+  outcome: InvitationOutcome,
+  fragment: Readonly<Record<string, string | null>> = {},
+) => {
+  const kept = Object.entries(fragment).filter(
+    (entry): entry is [string, string] => entry[1] !== null,
+  );
+  return redirect(
+    `/pair?${new URLSearchParams({ [J5_INVITATION_OUTCOME_PARAM]: outcome })}${
+      kept.length === 0 ? "" : `#${new URLSearchParams(kept)}`
+    }`,
+  );
+};
+
 const toOutcome = (outcome: Effect.Success<ReturnType<Identity["Service"]["completeSignIn"]>>) => {
   switch (outcome.kind) {
     case "pair":
@@ -116,6 +145,16 @@ const toOutcome = (outcome: Effect.Success<ReturnType<Identity["Service"]["compl
       return toAddSignIn("failed");
     case "joined":
       return toJoined("joined");
+    case "invitation-used":
+      return toInvitation("used", { [J5_INVITATION_ACCOUNT_FRAGMENT]: outcome.email });
+    case "invitation-ended":
+      return toInvitation("ended");
+    case "invitation-here":
+      // Paired as themselves, then told who they are (J5 Connect AC171, AC172).
+      return toInvitation("here", {
+        token: outcome.credential,
+        [J5_INVITATION_PERSON_FRAGMENT]: outcome.personName,
+      });
   }
 };
 
@@ -235,7 +274,9 @@ export const identityHttpRouteLayer = Layer.unwrap(
             ? toAddSignIn("failed")
             : started?.purpose === "join"
               ? toJoined("failed")
-              : toPairing("failed", started?.appScheme ?? null);
+              : started?.invitation === true
+                ? toInvitation("failed")
+                : toPairing("failed", started?.appScheme ?? null);
         if (Option.isNone(url) || state === null || code === null) {
           // J5 Connect sends `error` back when the person cancelled or was refused there.
           return failed;
@@ -246,6 +287,44 @@ export const identityHttpRouteLayer = Layer.unwrap(
             Effect.logWarning("J5 sign-in could not finish", { cause }).pipe(Effect.as(failed)),
           ),
         );
+      }),
+    );
+
+    // An invitation's page starts its sign-in with the token in the body, never in an address a
+    // server logs; the invitation is all it trusts, as with a link (J5 Connect AC21, AC22).
+    const invitationSignInRoute = HttpRouter.add(
+      "POST",
+      J5_IDENTITY_INVITATION_SIGN_IN_PATH,
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const url = requestUrl(request);
+        const body = yield* readJsonBody;
+        if (Option.isNone(url) || Result.isFailure(body)) {
+          return requestFailure("An invitation is needed.");
+        }
+        const decoded = yield* Effect.result(decodeInvitationToken(body.success));
+        if (Result.isFailure(decoded)) return requestFailure("An invitation is needed.");
+        return yield* identity
+          .startInvitationSignIn({ token: decoded.success.token, origin: url.value.origin })
+          .pipe(
+            Effect.map((authorizationUrl) =>
+              HttpServerResponse.jsonUnsafe({ authorizationUrl }, { headers: NO_STORE }),
+            ),
+            Effect.catchTags({
+              InvitationUsedError: (error) =>
+                Effect.succeed(jsonError(410, INVITATION_USED_REFUSAL, error.message)),
+              InvitationEndedError: (error) =>
+                Effect.succeed(jsonError(404, INVITATION_ENDED_REFUSAL, error.message)),
+              // The invitation was copied at an address the J5 Connect doesn't send back to.
+              AddressNotRegisteredError: (error) =>
+                Effect.succeed(jsonError(409, INVITATION_ADDRESS_REFUSAL, error.message)),
+            }),
+            Effect.catch((cause) =>
+              Effect.logWarning("J5 invitation sign-in could not start", { cause }).pipe(
+                Effect.as(jsonError(500, "sign_in_failed", "Signing in could not start.")),
+              ),
+            ),
+          );
       }),
     );
 
@@ -417,6 +496,7 @@ export const identityHttpRouteLayer = Layer.unwrap(
       requestRoute,
       signInRoute,
       callbackRoute,
+      invitationSignInRoute,
       cliJoinRoute,
       cliStartJoinRoute,
       cliLeaveRoute,

@@ -259,49 +259,55 @@ it.layer(peopleLayer)("Links", (it) => {
     }),
   );
 
-  it.effect("lets someone already paired join a link for many as themselves, keeping more", () =>
-    Effect.gen(function* () {
-      const links = yield* Links;
-      yield* namedOwner;
-      const demo = yield* thread("thread:demo");
-      const scope = { kind: "thread" as const, threadId: demo };
-      const lead = yield* person("Lead", [{ scope: { kind: "server" }, level: "collaborator" }]);
-      const visitor = yield* person("Visitor", [
-        { scope: { kind: "thread", threadId: yield* thread("thread:other") }, level: "viewer" },
-      ]);
-      const leadLaptop = yield* device(lead.personId, LEVEL_PERMISSIONS.collaborator);
-      const visitorLaptop = yield* device(visitor.personId, LEVEL_PERMISSIONS.viewer);
-      const link = yield* links.create(ownerDesktop, {
-        kind: "invite",
-        scope,
-        level: "viewer",
-        use: "many",
-        name: null,
-      });
+  it.effect(
+    "leaves someone already paired with exactly the access they had (People and access AC33)",
+    () =>
+      Effect.gen(function* () {
+        const links = yield* Links;
+        yield* namedOwner;
+        const demo = yield* thread("thread:demo");
+        const scope = { kind: "thread" as const, threadId: demo };
+        const lead = yield* person("Lead", [{ scope: { kind: "server" }, level: "collaborator" }]);
+        const visitor = yield* person("Visitor", [
+          { scope: { kind: "thread", threadId: yield* thread("thread:other") }, level: "viewer" },
+        ]);
+        const leadLaptop = yield* device(lead.personId, LEVEL_PERMISSIONS.collaborator);
+        const visitorLaptop = yield* device(visitor.personId, LEVEL_PERMISSIONS.viewer);
+        const link = yield* links.create(ownerDesktop, {
+          kind: "invite",
+          scope,
+          level: "viewer",
+          use: "many",
+          name: null,
+        });
 
-      assert.deepStrictEqual(
-        yield* links.join({ token: link.token, name: undefined, session: leadLaptop.identity }),
-        { kind: "joined" },
-      );
-      assert.deepStrictEqual(
-        yield* links.join({ token: link.token, name: undefined, session: visitorLaptop.identity }),
-        { kind: "joined" },
-      );
-      const people = yield* PersonAccess.PersonAccess;
-      // The Collaborator already reaches the thread, and is given nothing lower beside it.
-      assert.deepStrictEqual(yield* people.listLevels(lead.personId), [
-        { scope: { kind: "server" }, level: "collaborator" },
-      ]);
-      assert.strictEqual(yield* people.threadLevel(visitor.personId, demo), "viewer");
+        assert.deepStrictEqual(
+          yield* links.join({ token: link.token, name: undefined, session: leadLaptop.identity }),
+          { kind: "joined" },
+        );
+        assert.deepStrictEqual(
+          yield* links.join({
+            token: link.token,
+            name: undefined,
+            session: visitorLaptop.identity,
+          }),
+          { kind: "joined" },
+        );
+        const people = yield* PersonAccess.PersonAccess;
+        // Neither is given anything: the Collaborator keeps what they hold, the visitor gains nothing.
+        assert.deepStrictEqual(yield* people.listLevels(lead.personId), [
+          { scope: { kind: "server" }, level: "collaborator" },
+        ]);
+        assert.isNull(yield* people.threadLevel(visitor.personId, demo));
 
-      // Someone new types a name and becomes a person of their own.
-      yield* links.join({ token: link.token, name: "Guest in the room", session: null });
-      assert.isNotNull(yield* personNamed("Guest in the room"));
-      assert.strictEqual(
-        (yield* links.list).find((entry) => entry.linkId === link.linkId)?.joined,
-        3,
-      );
-    }),
+        // Someone new types a name and becomes a person of their own.
+        yield* links.join({ token: link.token, name: "Guest in the room", session: null });
+        assert.isNotNull(yield* personNamed("Guest in the room"));
+        assert.strictEqual(
+          (yield* links.list).find((entry) => entry.linkId === link.linkId)?.joined,
+          1,
+        );
+      }),
   );
 
   it.effect("answers every link that does not work alike, and revoking removes no one", () =>

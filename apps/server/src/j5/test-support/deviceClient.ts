@@ -16,6 +16,12 @@ import {
   type AddSignInOutcome,
   J5_ADD_SIGN_IN_NAME_PARAM,
   J5_ADD_SIGN_IN_PARAM,
+  J5_IDENTITY_INVITATION_SIGN_IN_PATH,
+  J5_INVITATION_ACCOUNT_FRAGMENT,
+  J5_INVITATION_OUTCOME_PARAM,
+  J5_INVITATION_PERSON_FRAGMENT,
+  J5_LINK_DESCRIBE_PATH,
+  type InvitationOutcome,
   J5_IDENTITY_REQUEST_PATH,
   J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_SUSPENSION_PATH,
@@ -23,6 +29,7 @@ import {
   J5_LINK_JOIN_PATH,
   JoinLinkResult,
   J5_SIGN_IN_APP_PARAM,
+  LinkDescription,
   J5_SIGN_IN_OUTCOME_PARAM,
   J5_SIGN_IN_TICKET_FRAGMENT,
   type JoinOutcome,
@@ -62,6 +69,17 @@ export type Landing =
       /** Whose sign-in the account already is, when it is taken. */
       readonly name?: string;
     }
+  /**
+   * A sign-in through an invitation that didn't end as a new person: `here` carries the
+   * credential the device pairs with and who it is; `used` the account's email.
+   */
+  | {
+      readonly kind: "invitation";
+      readonly outcome: InvitationOutcome;
+      readonly credential: string | null;
+      readonly person: string | null;
+      readonly email: string | null;
+    }
   | { readonly kind: "elsewhere"; readonly location: string };
 
 /** Where `location` lands a browser that is at `origin`; only this server's pairing page counts. */
@@ -69,6 +87,16 @@ const readLanding = (origin: string, location: string): Landing => {
   const url = new URL(location, origin);
   if (url.origin !== origin || url.pathname !== "/pair") return { kind: "elsewhere", location };
   const fragment = new URLSearchParams(url.hash.slice(1));
+  const invitation = url.searchParams.get(J5_INVITATION_OUTCOME_PARAM);
+  if (invitation !== null) {
+    return {
+      kind: "invitation",
+      outcome: invitation as InvitationOutcome,
+      credential: fragment.get("token"),
+      person: fragment.get(J5_INVITATION_PERSON_FRAGMENT),
+      email: fragment.get(J5_INVITATION_ACCOUNT_FRAGMENT),
+    };
+  }
   const token = fragment.get("token");
   if (token !== null) return { kind: "credential", credential: token };
   const signIn = url.searchParams.get(J5_SIGN_IN_OUTCOME_PARAM);
@@ -137,6 +165,14 @@ const AuthAccessTokenJson = Schema.toCodecJson(AuthAccessTokenResult);
 const AuthSessionStateJson = Schema.toCodecJson(AuthSessionState);
 const AuthPairingCredentialJson = Schema.toCodecJson(AuthPairingCredentialResult);
 const WebSocketTicketJson = Schema.Struct({ ticket: Schema.String });
+const decodeDescription = Schema.decodeUnknownEffect(Schema.toCodecJson(LinkDescription));
+/** A refused link: why, and who the browser is when it is paired (J5 Connect AC58). */
+const decodeRefusal = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    error: Schema.String,
+    paired: Schema.optionalKey(Schema.Struct({ name: Schema.NullOr(Schema.String) })),
+  }),
+);
 
 const makeRpcClient = RpcClient.make(WsRpcGroup);
 export type DeviceRpc = Effect.Success<typeof makeRpcClient>;
@@ -230,6 +266,41 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
       const back = server.connect.register(authorizeUrl, subject);
       const onward = yield* hop(back);
       return onward.startsWith("/") ? readLanding(new URL(back).origin, onward) : onward;
+    }),
+
+    /**
+     * What the page an invitation or link opens is told, as that page asks: the status and the
+     * body, a refusal's included. The device's own session goes with it, as a browser's cookie.
+     */
+    describeLink: Effect.fn("test.device.describeLink")(function* (token: string) {
+      const request = yield* HttpClientRequest.bodyJson(
+        HttpClientRequest.post(`${server.origin}${J5_LINK_DESCRIBE_PATH}`),
+        { token },
+      ).pipe(Effect.orDie);
+      const response = yield* fromDevice(request);
+      const body = yield* response.json.pipe(Effect.orDie);
+      if (response.status === 200) {
+        return { status: 200, description: yield* decodeDescription(body).pipe(Effect.orDie) };
+      }
+      return {
+        status: response.status,
+        ...(yield* decodeRefusal(body).pipe(Effect.orDie)),
+      };
+    }),
+
+    /** Signs in with an invitation as its page does, finishing at J5 Connect as `subject`. */
+    signInWithInvitation: Effect.fn("test.device.signInWithInvitation")(function* (
+      token: string,
+      subject: string,
+    ) {
+      const request = yield* HttpClientRequest.bodyJson(
+        HttpClientRequest.post(`${server.origin}${J5_IDENTITY_INVITATION_SIGN_IN_PATH}`),
+        { token },
+      ).pipe(Effect.orDie);
+      const { authorizationUrl } = yield* fromDevice(request).pipe(
+        Effect.flatMap(expectOk(Schema.Struct({ authorizationUrl: Schema.String }))),
+      );
+      return yield* returnFrom(authorizationUrl, subject);
     }),
 
     /** Joins with a link's token, as the page a link opens does; pair with what it gives. */

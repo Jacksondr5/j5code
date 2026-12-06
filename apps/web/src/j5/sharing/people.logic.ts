@@ -161,6 +161,12 @@ export function linkMeta(link: PeopleLink, nowMs: number, resolve: MessageResolv
   const left = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, resolve);
   const { joined } = link;
   if (link.use === "one") {
+    // An invitation's list never calls it a link.
+    if (link.signIn) {
+      return left === null
+        ? resolve(msg("not used yet · expired"))
+        : resolve(msg("not used yet · {left} left", { left }));
+    }
     return left === null
       ? resolve(msg("link unused · expired"))
       : resolve(msg("link unused · {left} left", { left }));
@@ -189,8 +195,23 @@ export function personNamed(people: ReadonlyArray<PeopleEntry>, typed: string): 
   return people.find((person) => person.name !== null && nameKey(person.name) === key) ?? null;
 }
 
+/**
+ * Who "Add a person" is for, and the people offered as the Owner types. On a joined server the
+ * field is an invitation's label, which never picks a person (People and access AC53; J5 Connect AC170): an
+ * Owner raises someone already here from their row in People (AC35).
+ */
+export function addingFor(
+  people: ReadonlyArray<PeopleEntry>,
+  typed: string,
+  joined: boolean,
+): { readonly existing: PeopleEntry | null; readonly matches: ReadonlyArray<PeopleEntry> } {
+  if (joined) return { existing: null, matches: [] };
+  const existing = personNamed(people, typed);
+  return { existing, matches: existing === null ? peopleMatching(people, typed) : [] };
+}
+
 /** The people whose name holds what was typed, offered as the Owner types. */
-export function peopleMatching(
+function peopleMatching(
   people: ReadonlyArray<PeopleEntry>,
   typed: string,
 ): ReadonlyArray<PeopleEntry> {
