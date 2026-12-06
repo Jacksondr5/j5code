@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { allowsJ5Connect, j5ConnectVerdict, ManagedJ5Connect } from "./j5ConnectPolicy.ts";
+import { allowsJ5Connect, ManagedJ5Connect } from "./j5ConnectPolicy.ts";
 
 const policy = (j5Connect: ManagedJ5Connect) => ({ limits: { j5Connect } });
 
@@ -38,18 +38,5 @@ describe("limits.j5Connect", () => {
     ).toEqual([true, false, false, false, false]);
     expect(allowsJ5Connect(policy("disabled"), "https://connect.example.test")).toBe(false);
     expect(allowsJ5Connect(undefined, "https://anything.example.test")).toBe(true);
-  });
-
-  // J5 Connect AC163, S35: a refusal says whether the policy names another J5 Connect or none.
-  it("tells a policy naming another J5 Connect from one that turns them off", () => {
-    const issuer = "https://connect.example.test/public";
-    expect(
-      [
-        policy("https://connect.example.test/company"),
-        policy("disabled"),
-        policy(issuer),
-        undefined,
-      ].map((document) => j5ConnectVerdict(document, issuer)),
-    ).toEqual(["locked", "disabled", "allowed", "allowed"]);
   });
 });

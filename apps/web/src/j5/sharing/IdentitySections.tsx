@@ -114,7 +114,8 @@ async function machineAllows(
   connect: { readonly issuer: string; readonly host: string },
   gt: ReturnType<typeof useGT>,
 ): Promise<boolean> {
-  if (!inDesktopApp()) return true;
+  // By scheme alone, so a desktop page that lost its bridge is refused rather than let through.
+  if (desktopAppScheme(window.location.protocol) === null) return true;
   const refusal = await machinePolicyRefusal(connect, gt);
   if (refusal !== null) toastManager.add({ type: "error", title: refusal });
   return refusal === null;
