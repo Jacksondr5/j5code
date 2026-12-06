@@ -10,6 +10,7 @@ import {
 import * as Dialog from "../../components/ui/Dialog";
 import { PersonaSheet, type PersonaSheetActionRow } from "./PersonaSheet";
 import { useSettingsFormNavigation } from "./SettingsFormScreen";
+import { environmentOffline } from "./environmentOffline";
 import { sendWhenReconnected } from "./watchEnvironmentSessions";
 import { personaRowMarker, personaSheetActions } from "./personaSheetActions";
 import { Menu } from "../../components/ui/Menu";
@@ -94,15 +95,12 @@ function OwnerAgentLibrarySettingsScreen() {
   )
     ? selectedEnvironmentId
     : (connectedEnvironments[0]?.environmentId ?? null);
-  const connectionState = connectedEnvironments.find(
-    (environment) => environment.environmentId === effectiveEnvironmentId,
-  )?.connectionState;
   // Every read of a server that isn't connected fails with its raw id, so the page says it once.
-  const offline =
-    connectionState !== undefined &&
-    connectionState !== "connected" &&
-    connectionState !== "connecting" &&
-    connectionState !== "reconnecting";
+  const offline = environmentOffline(
+    connectedEnvironments.find(
+      (environment) => environment.environmentId === effectiveEnvironmentId,
+    ),
+  );
   const providers = useAtomValue(
     effectiveEnvironmentId === null
       ? noProvidersAtom
