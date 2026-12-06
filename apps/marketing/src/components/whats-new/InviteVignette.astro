@@ -1,0 +1,789 @@
+---
+import Icon from "./Icon.astro";
+import PersonAvatar from "./PersonAvatar.astro";
+import Pick from "./Pick.astro";
+import { CONNECT_HOST, SERVER } from "./people";
+
+/**
+ * The Share dialog from Settings › People beside what the invitee sees, from sharing/ShareDialog.tsx
+ * and InvitationPages.tsx. The account chooser stands for the company's own sign-in, not J5's.
+ * Names come from people.ts so they're easy to change when J5 Connect settles.
+ */
+const J5_MARK =
+  "M0 0H44V34C44 48.5 36 57 22 57C8.8 57 1 49.5 0 36H13C14 42.2 17.2 45.5 23 45.5C28.6 45.5 31 41.5 31 34V11H13V0H0ZM51 0H91V11H63L62 21C66.2 19 70.7 18 76 18C87.2 18 94 25.2 94 36.5C94 49.3 84.2 57 70 57C60.7 57 52.8 54.3 47 49L53 39C58.1 43.3 64 46 70 46C77 46 81 42.4 81 37C81 31.3 77.2 28 70 28C65 28 60.8 29 56 31L50 27L51 0Z";
+const LINK = `https://${SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`;
+---
+
+<div class="inv" data-piece="invite">
+  <div class="app app--window piece inv__owner" data-vignette>
+    <div class="inv__page" aria-hidden="true" data-inv-page>
+      <p class="inv__crumbs"><span class="t-muted">Settings</span><i>/</i>People</p>
+      <div class="inv__pagehead">
+        <p><b>People</b> <span class="t-muted">6 people</span></p>
+        <button type="button" class="btn-a btn-a--primary btn-a--xs" tabindex="-1" data-inv-reopen><Icon name="user-plus" class="ico-3" />Share…</button>
+      </div>
+    </div>
+
+    <div class="inv__scrim" data-inv-dialog>
+      <div class="inv__dialog" role="dialog" aria-labelledby="wn-inv-title">
+        <button type="button" class="btn-a btn-a--ghost btn-a--icon-xs inv__close" aria-label="Close" data-inv-close><Icon name="x" /></button>
+
+        <div data-inv-view="form">
+          <div class="inv__head">
+            <p class="inv__title" id="wn-inv-title"><span class="inv__favicon" aria-hidden="true" data-inv-favicon>IA</span><span data-inv-title>Share invoice-app</span></p>
+          </div>
+          <div class="inv__panel">
+            <div class="inv__field">
+              <p class="inv__label">What</p>
+              <Pick
+                name="invite-what"
+                label="What"
+                value="invoice-app"
+                align="start"
+                class="inv__what"
+                options={[
+                  { value: "server", label: "The whole server" },
+                  { value: "invoice-app", label: "invoice-app" },
+                  { value: "billing-api", label: "billing-api" },
+                ]}
+              />
+            </div>
+
+            <div class="inv__who">
+              <p class="inv__who-head">Who has it</p>
+              <div class="inv__who-row">
+                <PersonAvatar name="Dana Whitfield" size="sm" />
+                <span class="truncate">Dana Whitfield</span>
+                <span class="inv__you">· you</span>
+                <span class="badge-a badge-a--outline inv__badge">first owner</span>
+                <span class="inv__level t-muted">Owner</span>
+              </div>
+            </div>
+
+            <div class="inv__add">
+              <div class="inv__toggles" role="group" aria-label="Who the link is for">
+                <button type="button" class="inv__toggle" aria-pressed="true" data-inv-mode="person">Add a person</button>
+                <button type="button" class="inv__toggle" aria-pressed="false" data-inv-mode="anyone">Anyone with the link</button>
+              </div>
+
+              <div data-inv-person>
+                <label class="inv__labelled">
+                  <span class="inv__label">Who it's for (optional)</span>
+                  <input class="inv__input" type="text" maxlength="80" placeholder="A reminder of who it's for" autocomplete="off" spellcheck="false" data-inv-label />
+                </label>
+                <p class="inv__help">
+                  A label is only a reminder for owners. The person you invite never sees it, and their name comes from their
+                  account.
+                </p>
+              </div>
+
+              <div class="inv__row">
+                <p class="inv__label">Level</p>
+                <div data-inv-level-pick>
+                  <Pick
+                    name="invite-level"
+                    label="Level"
+                    value="collaborator"
+                    hot
+                    class="inv__narrow"
+                    options={[
+                      { value: "viewer", label: "Viewer" },
+                      { value: "collaborator", label: "Collaborator" },
+                      { value: "owner", label: "Owner", only: "server" },
+                    ]}
+                  />
+                </div>
+                <p class="inv__help" data-inv-level-fixed hidden>Viewer</p>
+              </div>
+
+              <div class="inv__row">
+                <div>
+                  <p class="inv__label">Expires in</p>
+                  <p class="inv__help" data-inv-expiry-help>One person, on any of their devices.</p>
+                </div>
+                <Pick
+                  name="invite-expiry"
+                  label="Expires in"
+                  value="7d"
+                  class="inv__narrow"
+                  options={[
+                    { value: "1h", label: "1 hour" },
+                    { value: "24h", label: "24 hours" },
+                    { value: "7d", label: "7 days" },
+                    { value: "30d", label: "30 days" },
+                  ]}
+                />
+              </div>
+
+              <div class="inv__warn" data-inv-warn>
+                <p><b>You are inviting them to talk to and control an AI agent on your device.</b> Make sure you trust them. Anything the agent can do, they can ask it to do.</p>
+              </div>
+
+              <div class="inv__make">
+                <button type="button" class="btn-a btn-a--primary btn-a--sm" data-inv-make>Make invitation</button>
+              </div>
+            </div>
+
+            <p class="inv__note" data-inv-history>Sharing a project shares every thread in it and its artifacts, including any agents they spawned.</p>
+          </div>
+          <div class="inv__foot">
+            <button type="button" class="btn-a btn-a--outline btn-a--sm" data-inv-done>Done</button>
+          </div>
+        </div>
+
+        <div data-inv-view="made" hidden>
+          <div class="inv__head">
+            <p class="inv__title" data-inv-made-title>Invitation for one person</p>
+            <p class="inv__desc" data-inv-made-desc></p>
+          </div>
+          <div class="inv__panel">
+            <div class="inv__url">
+              <code class="mono truncate">{LINK}</code>
+              <button type="button" class="btn-a btn-a--outline btn-a--xs" data-inv-copy><Icon name="copy" class="ico-3" /><span data-inv-copy-label>Copy</span></button>
+            </div>
+          </div>
+          <div class="inv__foot">
+            <button type="button" class="btn-a btn-a--outline btn-a--sm" data-inv-back>Back</button>
+            <button type="button" class="btn-a btn-a--outline btn-a--sm" data-inv-done>Done</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app app--window piece inv__guest" data-vignette>
+    <div class="inv__bar"><span class="inv__address" data-inv-address>about:blank</span></div>
+
+    <div class="inv__screen inv__screen--idle" data-inv-screen="idle">
+      <p>Make an invitation, and the page the person opens shows here.</p>
+    </div>
+
+    <div class="inv__screen" data-inv-screen="landing" hidden>
+      <div class="inv__card">
+        <div class="inv__brand"><span class="inv__mark"><svg viewBox="0 0 94 57" aria-hidden="true"><path d={J5_MARK}></path></svg>Code</span><span class="t-muted">{SERVER}</span></div>
+        <p class="inv__h1">Join {SERVER}</p>
+        <p class="inv__body" data-inv-sentence></p>
+        <p class="inv__body" data-inv-viewer-note hidden>You can read it and watch the agent work; you cannot send it anything.</p>
+        <p class="inv__body">Sign in with your account at {CONNECT_HOST} to join.</p>
+        <div class="inv__actions">
+          <button type="button" class="btn-a btn-a--primary btn-a--sm" data-inv-signin data-hot><Icon name="log-in" class="ico-35" />Sign in with {CONNECT_HOST}</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="inv__screen" data-inv-screen="idp" hidden>
+      <div class="inv__idp">
+        <p class="inv__idp-brand">Lumenworks</p>
+        <p class="inv__idp-title">Choose an account</p>
+        <p class="inv__idp-sub">to continue to {SERVER}</p>
+        <button type="button" class="inv__account" data-inv-account="new" data-hot>
+          <PersonAvatar name="Priya Natarajan" size="md" />
+          <span><b>Priya Natarajan</b><span>priya.natarajan@lumenworks.dev</span></span>
+        </button>
+        <button type="button" class="inv__account" data-inv-account="existing">
+          <PersonAvatar name="Sam Okafor" size="md" />
+          <span><b>Sam Okafor</b><span>sam.okafor@lumenworks.dev</span></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="inv__screen" data-inv-screen="already" hidden>
+      <div class="inv__card">
+        <div class="inv__brand"><span class="inv__mark"><svg viewBox="0 0 94 57" aria-hidden="true"><path d={J5_MARK}></path></svg>Code</span><span class="t-muted">{SERVER}</span></div>
+        <p class="inv__h1">You're already on {SERVER} as Sam Okafor</p>
+        <p class="inv__body">
+          This invitation doesn't change what you can reach. If you need more, ask an owner of {SERVER} to change your
+          access.
+        </p>
+        <div class="inv__actions">
+          <button type="button" class="btn-a btn-a--primary btn-a--sm" data-inv-open-server>Open {SERVER}</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="inv__screen inv__screen--app" data-inv-screen="shared" hidden>
+      <div class="topbar-a inv__apphead">Shared with you</div>
+      <div class="inv__shared">
+        <p class="inv__group"><span class="inv__favicon" aria-hidden="true" data-inv-shared-favicon>IA</span><span data-inv-shared-project>invoice-app</span><span class="inv__group-kind">· project</span></p>
+        <p class="inv__thread" data-inv-shared-thread>Fix the export totals</p>
+        <p class="inv__thread" data-inv-shared-thread>Add a CSV export</p>
+      </div>
+    </div>
+
+    <div class="inv__screen inv__screen--app" data-inv-screen="server" hidden>
+      <div class="inv__composer">
+        <p>Ask anything. @ files, $ skills, / commands</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .inv {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 28px;
+  }
+
+  /* People and the dialog over it share one place, so the window is as tall as the dialog. */
+  .inv__owner {
+    display: grid;
+  }
+
+  .inv__page,
+  .inv__scrim {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .inv__page {
+    padding: 0 20px;
+  }
+
+  .inv__crumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .inv__crumbs i {
+    font-style: normal;
+    color: var(--a-muted-fg);
+  }
+
+  .inv__pagehead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 4px;
+    font-size: 16px;
+  }
+
+  .inv__pagehead b {
+    font-weight: 600;
+  }
+
+  .inv__pagehead .t-muted {
+    font-size: 12px;
+  }
+
+  .inv__scrim {
+    z-index: 2;
+    display: grid;
+    align-items: start;
+    justify-items: center;
+    padding: 16px;
+    background: color-mix(in srgb, var(--a-bg) 60%, transparent);
+    backdrop-filter: blur(4px);
+  }
+
+  .inv__dialog {
+    position: relative;
+    width: min(100%, 512px);
+    border: 1px solid color-mix(in srgb, var(--a-fg) 10%, transparent);
+    border-radius: 16px;
+    background: var(--a-bg);
+    box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+  }
+
+  .inv__close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+  }
+
+  .inv__head {
+    display: grid;
+    gap: 8px;
+    padding: 24px 24px 8px;
+  }
+
+  .inv__title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding-right: 24px;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.375;
+  }
+
+  .inv__desc {
+    font-size: 14px;
+    color: var(--a-muted-fg);
+  }
+
+  .inv__favicon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    border-radius: 4px;
+    background: oklch(94% 0.04 300);
+    font-size: 8px;
+    font-weight: 700;
+    color: oklch(48% 0.2 300);
+  }
+
+  .inv__panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 4px 24px 24px;
+  }
+
+  .inv__field {
+    display: grid;
+    gap: 6px;
+  }
+
+  .inv__label {
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .inv__help {
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .inv__what :global(.select-a) {
+    width: 100%;
+  }
+
+  .inv__who {
+    overflow: hidden;
+    border: 1px solid var(--a-border);
+    border-radius: 8px;
+  }
+
+  .inv__who-head {
+    padding: 6px 10px 2px;
+    background: color-mix(in srgb, var(--a-muted) 40%, transparent);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--a-muted-fg);
+  }
+
+  .inv__who-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 4px 10px;
+    font-size: 14px;
+  }
+
+  .inv__you {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .inv__level {
+    margin-left: auto;
+    font-size: 12px;
+  }
+
+  .app .inv__badge {
+    height: 16px;
+    font-size: 10px;
+  }
+
+  .inv__add {
+    display: grid;
+    gap: 12px;
+    padding: 12px;
+    border: 1px dashed var(--a-border);
+    border-radius: 8px;
+  }
+
+  .inv__toggles {
+    display: flex;
+    flex-wrap: wrap;
+    width: fit-content;
+    gap: 2px;
+  }
+
+  .inv__toggle {
+    height: 32px;
+    padding: 0 9px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: none;
+    font: 500 14px/1 var(--a-font);
+    color: var(--a-muted-fg);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .inv__toggle:hover {
+    background: var(--a-accent);
+  }
+
+  .inv__toggle[aria-pressed="true"] {
+    background: var(--a-input);
+    color: var(--a-fg);
+  }
+
+  .inv__labelled {
+    display: grid;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+
+  .inv__input {
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--a-input);
+    border-radius: 8px;
+    background: var(--a-control);
+    font: 400 14px var(--a-font);
+    color: var(--a-fg);
+  }
+
+  .inv__input:focus-visible {
+    outline: 2px solid var(--a-primary);
+    outline-offset: -1px;
+  }
+
+  .inv__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .inv__narrow :global(.select-a) {
+    min-width: 144px;
+    width: 144px;
+  }
+
+  /* Alert variant="warning": the amber box the app raises for writing access. */
+  .inv__warn {
+    padding: 10px 12px;
+    border: 1px solid oklch(87.9% 0.169 91.605 / 60%);
+    border-radius: 10px;
+    background: oklch(98.7% 0.022 95.277);
+    font-size: 13px;
+    line-height: 1.5;
+    color: oklch(55.5% 0.163 48.998);
+  }
+
+  .inv__warn b {
+    font-weight: 600;
+  }
+
+  .inv__make {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .inv__note {
+    padding: 10px 12px;
+    border: 1px solid var(--a-border);
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--a-muted-fg);
+  }
+
+  .inv__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 0 24px 20px;
+  }
+
+  .inv__url {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 6px 6px 10px;
+    border: 1px solid color-mix(in srgb, var(--a-border) 60%, transparent);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--a-muted) 30%, transparent);
+  }
+
+  .inv__url code {
+    flex: 1;
+    font-size: 11px;
+    color: var(--a-muted-fg);
+  }
+
+  /* The invitee's browser: an address line over the page the link opens. */
+  .inv__guest {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .inv__bar {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--a-border);
+    background: var(--a-muted);
+  }
+
+  .inv__address {
+    display: block;
+    overflow: hidden;
+    padding: 5px 12px;
+    border-radius: 999px;
+    background: var(--a-accent);
+    font-size: 12px;
+    color: var(--a-muted-fg);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .inv__screen {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 16px;
+  }
+
+  .inv__screen[hidden] {
+    display: none;
+  }
+
+  .inv__screen--idle p {
+    max-width: 30ch;
+    font-size: 14px;
+    text-align: center;
+    color: var(--a-muted-fg);
+  }
+
+  .inv__screen--app {
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 0;
+  }
+
+  .wn-motion .inv__screen:not([hidden], .inv__screen--idle) {
+    animation: wn-fade-in 0.25s ease;
+  }
+
+  /* StandalonePage: one card in the middle of the page. */
+  .inv__card {
+    width: min(100%, 576px);
+    padding: 24px;
+    border: 1px solid color-mix(in srgb, var(--a-fg) 10%, transparent);
+    border-radius: 16px;
+    background: var(--a-bg);
+    box-shadow: 0 24px 64px -24px rgb(0 0 0 / 35%);
+  }
+
+  .inv__brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+  }
+
+  .inv__mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 18px;
+    font-weight: 500;
+    letter-spacing: -0.015em;
+  }
+
+  .inv__mark svg {
+    height: 12px;
+    fill: currentColor;
+  }
+
+  .inv__h1 {
+    margin-top: 24px;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .inv__body {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--a-muted-fg);
+  }
+
+  .inv__body :global(strong) {
+    font-weight: 600;
+    color: var(--a-fg);
+  }
+
+  .inv__body :global(.inv__tag) {
+    display: inline-flex;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--a-accent);
+    font-size: 12px;
+    color: var(--a-fg);
+  }
+
+  .inv__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 24px;
+  }
+
+  /* The company's own sign-in: invented, and deliberately not J5's look. */
+  .inv__idp {
+    display: grid;
+    gap: 10px;
+    width: min(100%, 340px);
+    padding: 28px 24px;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 2px 16px rgb(20 30 60 / 12%);
+    font-family: Georgia, "Times New Roman", serif;
+    color: #1d2a44;
+  }
+
+  .inv__idp-brand {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #2b4c9b;
+  }
+
+  .inv__idp-title {
+    margin-top: 6px;
+    font-size: 22px;
+  }
+
+  .inv__idp-sub {
+    margin-top: -6px;
+    font-size: 14px;
+    color: #56627a;
+  }
+
+  .inv__account {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid #d5dbe6;
+    border-radius: 4px;
+    background: #fff;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .inv__account:hover {
+    background: #f3f6fb;
+  }
+
+  .inv__account span:last-child {
+    display: grid;
+    min-width: 0;
+  }
+
+  .inv__account b {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .inv__account span span {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    color: #56627a;
+  }
+
+  .inv__apphead {
+    border-bottom: 1px solid var(--a-border);
+  }
+
+  .inv__shared {
+    display: grid;
+    gap: 4px;
+    width: min(100%, 576px);
+    margin: 0 auto;
+    padding: 32px 16px;
+  }
+
+  .inv__group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--a-muted-fg);
+  }
+
+  .inv__group-kind {
+    font-weight: 400;
+  }
+
+  .inv__thread {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    padding: 0 10px 0 32px;
+    border-radius: 8px;
+    font-size: 14px;
+  }
+
+  .inv__composer {
+    width: min(100% - 32px, 560px);
+    margin: auto;
+    padding: 14px 16px 40px;
+    border: 1px solid var(--a-border);
+    border-radius: 16px;
+    background: var(--a-card);
+    font-size: 14px;
+    color: var(--a-muted-fg);
+  }
+
+  @media (max-width: 1000px) {
+    .inv {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .inv__guest {
+      min-height: 420px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .inv__scrim {
+      padding: 12px;
+    }
+
+    .inv__owner:not([data-closed]) .inv__page {
+      display: none;
+    }
+
+    .inv__head {
+      padding: 20px 16px 8px;
+    }
+
+    .inv__panel {
+      padding: 4px 16px 20px;
+    }
+
+    .inv__foot {
+      padding: 0 16px 16px;
+    }
+
+    .inv__row {
+      flex-wrap: wrap;
+    }
+  }
+</style>

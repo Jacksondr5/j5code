@@ -5,6 +5,7 @@
  */
 import { select } from "./whatsNew";
 import { mountPieces, setPick, type Wire } from "./whatsNew0052";
+import { avatarFor, CONNECT_HOST, SERVER as CONNECT_SERVER } from "../components/whats-new/people";
 
 const one = <T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string) =>
   root.querySelector<T>(selector);
@@ -109,12 +110,6 @@ const wireFleet: Wire = (piece, signal) => {
           : "No longer followed on studio-mac";
       const problems = one(seat, "[data-fl-problems]");
       if (problems) problems.hidden = known;
-      const open = one<HTMLButtonElement>(seat, "[data-fl-open]");
-      if (open) {
-        // A seat this machine no longer follows has no thread here to open.
-        open.disabled = !known;
-        if (!known) open.removeAttribute("data-hot");
-      }
     }
     const counts = new Map<string, number>();
     for (const id of SEATS) {
@@ -134,25 +129,6 @@ const wireFleet: Wire = (piece, signal) => {
     paintFacts();
   };
 
-  const views = select(piece, "[data-fl-view]");
-  const back = one(document, "[data-fl-back]");
-  const show = (view: string) => {
-    for (const each of views) each.hidden = each.dataset.flView !== view;
-    if (back) back.hidden = view !== "thread";
-  };
-  one(piece, '[data-fl-open="ios"]')?.addEventListener("click", () => {
-    show("thread");
-    back?.focus({ preventScroll: true });
-  });
-  back?.addEventListener(
-    "click",
-    () => {
-      show("roster");
-      one(piece, '[data-fl-open="ios"]')?.focus({ preventScroll: true });
-    },
-    { signal },
-  );
-
   let returnFocus: HTMLElement | null = null;
   const dialogs = select(piece, "[data-fl-dialog]");
   const closeDialogs = () => {
@@ -161,7 +137,6 @@ const wireFleet: Wire = (piece, signal) => {
     returnFocus = null;
   };
   const openDialog = (name: string, from: HTMLElement | null) => {
-    show("roster");
     returnFocus = from;
     const dialog = one(piece, `[data-fl-dialog="${name}"]`);
     if (!dialog) return;
@@ -257,10 +232,9 @@ const wireFleet: Wire = (piece, signal) => {
     paint();
   });
 
-  // Start over puts the page's own controls back too.
+  // Start over puts the page's own control back too.
   signal.addEventListener("abort", () => {
     if (unlink) unlink.disabled = false;
-    if (back) back.hidden = true;
   });
   paint();
 };
@@ -299,6 +273,432 @@ const wireMcpApps: Wire = (piece) => {
   }
 };
 
+const pickValue = (pick: HTMLElement | null) =>
+  pick?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.dataset.value ?? "";
+
+const LEVEL_LABEL: Record<string, string> = {
+  viewer: "Viewer",
+  collaborator: "Collaborator",
+  owner: "Owner",
+};
+
+const historyNote = (what: string) =>
+  what === "server"
+    ? "Sharing the server shares every project and thread on it, including any agents they spawned."
+    : "Sharing a project shares every thread in it and its artifacts, including any agents they spawned.";
+
+const FAVICON: Record<string, string> = { "invoice-app": "IA", "billing-api": "BA" };
+
+/** A sentence with the app's level tag in it, built from fixed words only. */
+function invitedSentence(target: HTMLElement, what: string, level: string) {
+  const tag = document.createElement("span");
+  tag.className = "inv__tag";
+  tag.textContent = LEVEL_LABEL[level] ?? "";
+  const parts: Array<Node | string> = ["You have been invited to "];
+  if (what === "server") parts.push(CONNECT_SERVER);
+  else {
+    const strong = document.createElement("strong");
+    strong.textContent = what;
+    parts.push(strong);
+  }
+  parts.push(level === "owner" ? " as an " : " as a ", tag, ".");
+  target.replaceChildren(...parts);
+}
+
+const wireInvite: Wire = (piece) => {
+  const owner = one(piece, ".inv__owner");
+  const scrim = one(piece, "[data-inv-dialog]");
+  const whatPick = one(piece, '[data-pick="invite-what"]');
+  const levelPick = one(piece, '[data-pick="invite-level"]');
+  const label = one<HTMLInputElement>(piece, "[data-inv-label]");
+  if (!owner || !scrim || !whatPick || !levelPick) return;
+  let mode = "person";
+
+  const views = select(piece, "[data-inv-view]");
+  const showView = (name: string) => {
+    for (const view of views) view.hidden = view.dataset.invView !== name;
+  };
+  const screens = select(piece, "[data-inv-screen]");
+  const address = one(piece, "[data-inv-address]");
+  const showScreen = (name: string, url: string) => {
+    for (const screen of screens) screen.hidden = screen.dataset.invScreen !== name;
+    if (address) address.textContent = url;
+  };
+
+  const paint = () => {
+    const what = pickValue(whatPick);
+    const title = one(piece, "[data-inv-title]");
+    if (title) title.textContent = what === "server" ? "Share this server" : `Share ${what}`;
+    const favicon = one(piece, "[data-inv-favicon]");
+    if (favicon) {
+      favicon.hidden = what === "server";
+      favicon.textContent = FAVICON[what] ?? "";
+    }
+    const history = one(piece, "[data-inv-history]");
+    if (history) history.textContent = historyNote(what);
+    // Owner is offered only for the whole server.
+    const ownerOption = one(levelPick, '[data-value="owner"]');
+    if (ownerOption) ownerOption.hidden = what !== "server";
+    if (what !== "server" && pickValue(levelPick) === "owner") setPick(levelPick, "collaborator");
+    const person = mode === "person";
+    const personFields = one(piece, "[data-inv-person]");
+    if (personFields) personFields.hidden = !person;
+    const levelControl = one(piece, "[data-inv-level-pick]");
+    if (levelControl) levelControl.hidden = !person;
+    const levelFixed = one(piece, "[data-inv-level-fixed]");
+    if (levelFixed) levelFixed.hidden = person;
+    const expiry = one(piece, "[data-inv-expiry-help]");
+    if (expiry)
+      expiry.textContent = person
+        ? "One person, on any of their devices."
+        : "Anyone who opens it signs in to join. Nobody new can join after it ends.";
+    const warn = one(piece, "[data-inv-warn]");
+    if (warn) warn.hidden = !person || pickValue(levelPick) === "viewer";
+  };
+
+  whatPick.addEventListener("pick", paint);
+  levelPick.addEventListener("pick", paint);
+  for (const toggle of select(piece, "[data-inv-mode]")) {
+    toggle.addEventListener("click", () => {
+      mode = toggle.dataset.invMode ?? "person";
+      for (const each of select(piece, "[data-inv-mode]"))
+        each.setAttribute("aria-pressed", String(each === toggle));
+      paint();
+    });
+  }
+
+  one(piece, "[data-inv-make]")?.addEventListener("click", () => {
+    const what = pickValue(whatPick);
+    const level = mode === "anyone" ? "viewer" : pickValue(levelPick);
+    const typed = label?.value.trim() ?? "";
+    const madeTitle = one(piece, "[data-inv-made-title]");
+    if (madeTitle)
+      madeTitle.textContent =
+        mode === "anyone"
+          ? "Invitation for anyone"
+          : typed === ""
+            ? "Invitation for one person"
+            : `Invitation for “${typed}”`;
+    const madeDesc = one(piece, "[data-inv-made-desc]");
+    if (madeDesc)
+      madeDesc.textContent =
+        mode === "anyone"
+          ? `Anyone new who opens it can sign in with ${CONNECT_HOST} and join as a Viewer. People already here keep the access they have.`
+          : `Send it only to the person it's for. They sign in with ${CONNECT_HOST} to use it, and the first account to sign in that isn't already on this server is the one that joins. They'll appear under the name their account gives.`;
+    showView("made");
+    one(piece, "[data-inv-copy]")?.focus({ preventScroll: true });
+    const sentence = one(piece, "[data-inv-sentence]");
+    if (sentence) invitedSentence(sentence, what, level);
+    const viewerNote = one(piece, "[data-inv-viewer-note]");
+    if (viewerNote) viewerNote.hidden = level !== "viewer";
+    piece.dataset.what = what;
+    showScreen("landing", `${CONNECT_SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`);
+  });
+
+  const copyLabel = one(piece, "[data-inv-copy-label]");
+  one(piece, "[data-inv-copy]")?.addEventListener("click", () => {
+    if (copyLabel) copyLabel.textContent = "Copied";
+    window.setTimeout(() => {
+      if (copyLabel) copyLabel.textContent = "Copy";
+    }, 1500);
+  });
+  one(piece, "[data-inv-back]")?.addEventListener("click", () => {
+    showView("form");
+    one(piece, "[data-inv-make]")?.focus({ preventScroll: true });
+  });
+
+  const reopen = one(piece, "[data-inv-reopen]");
+  const page = one(piece, "[data-inv-page]");
+  const close = () => {
+    scrim.hidden = true;
+    owner.toggleAttribute("data-closed", true);
+    page?.removeAttribute("aria-hidden");
+    if (reopen) {
+      reopen.tabIndex = 0;
+      reopen.focus({ preventScroll: true });
+    }
+  };
+  for (const done of select(piece, "[data-inv-done], [data-inv-close]"))
+    done.addEventListener("click", close);
+  reopen?.addEventListener("click", () => {
+    scrim.hidden = false;
+    owner.toggleAttribute("data-closed", false);
+    page?.setAttribute("aria-hidden", "true");
+    reopen.tabIndex = -1;
+    showView("form");
+    one(whatPick, "[data-pick-trigger]")?.focus({ preventScroll: true });
+  });
+
+  one(piece, "[data-inv-signin]")?.addEventListener("click", () => {
+    showScreen("idp", CONNECT_HOST);
+    one(piece, '[data-inv-account="new"]')?.focus({ preventScroll: true });
+  });
+  const landed = () => {
+    const what = piece.dataset.what ?? "server";
+    if (what === "server") return showScreen("server", `${CONNECT_SERVER}.lumenworks.dev`);
+    const project = one(piece, "[data-inv-shared-project]");
+    if (project) project.textContent = what;
+    const favicon = one(piece, "[data-inv-shared-favicon]");
+    if (favicon) favicon.textContent = FAVICON[what] ?? "";
+    const threads = select(piece, "[data-inv-shared-thread]");
+    const titles =
+      what === "billing-api"
+        ? ["Retry failed card charges", "Rate-limit the webhooks"]
+        : ["Fix the export totals", "Add a CSV export"];
+    threads.forEach((thread, index) => (thread.textContent = titles[index] ?? ""));
+    showScreen("shared", `${CONNECT_SERVER}.lumenworks.dev`);
+  };
+  one(piece, '[data-inv-account="new"]')?.addEventListener("click", landed);
+  one(piece, '[data-inv-account="existing"]')?.addEventListener("click", () =>
+    showScreen("already", `${CONNECT_SERVER}.lumenworks.dev/pair#token=k7Rq2mPz9VwX4bTn`),
+  );
+  one(piece, "[data-inv-open-server]")?.addEventListener("click", () =>
+    showScreen("server", `${CONNECT_SERVER}.lumenworks.dev`),
+  );
+  paint();
+};
+
+const LEVEL_RANK: Record<string, number> = { Owner: 1, Collaborator: 2, Viewer: 3 };
+
+const wirePeople: Wire = (piece, signal) => {
+  const list = one(piece, "[data-ppl-rows]");
+  const count = one(piece, "[data-ppl-count]");
+  const search = one<HTMLInputElement>(piece, "[data-ppl-search]");
+  const clear = one(piece, "[data-ppl-clear]");
+  const empty = one(piece, "[data-ppl-empty]");
+  if (!list) return;
+  const rows = () => select(list, "[data-ppl-person]");
+  const filter = () => {
+    const query = search?.value.trim().toLowerCase() ?? "";
+    let shown = 0;
+    for (const row of rows()) {
+      const match = (row.dataset.name ?? "").toLowerCase().includes(query);
+      row.hidden = !match;
+      if (match) shown += 1;
+    }
+    const total = rows().length;
+    if (count)
+      count.textContent =
+        query === ""
+          ? `${total} ${total === 1 ? "person" : "people"}`
+          : `${shown} of ${total} people`;
+    if (clear) clear.hidden = query === "";
+    if (empty) empty.hidden = shown > 0;
+  };
+  search?.addEventListener("input", filter);
+  clear?.addEventListener("click", () => {
+    if (search) search.value = "";
+    filter();
+    search?.focus();
+  });
+
+  one(piece, "[data-ppl-share]")?.addEventListener("click", () => {
+    const invite = one(document, '[data-piece="invite"]');
+    invite?.scrollIntoView({ block: "center", behavior: "smooth" });
+    one(invite ?? document, "[data-pick-trigger]")?.focus({ preventScroll: true });
+  });
+
+  const menuButton = one(piece, "[data-ppl-menu-button]");
+  const menu = one(piece, "[data-ppl-menu]");
+  const subs = select(piece, "[data-ppl-projects]");
+  const showMenu = (open: boolean) => {
+    if (!menu || !menuButton) return;
+    menu.hidden = !open;
+    menuButton.setAttribute("aria-expanded", String(open));
+    for (const sub of subs) sub.hidden = true;
+    if (open) one(menu, '[role="menuitem"]')?.focus();
+  };
+  menuButton?.addEventListener("click", () => showMenu(menu?.hidden !== false));
+  for (const toggle of select(piece, "[data-ppl-submenu]")) {
+    toggle.addEventListener("click", () => {
+      const sub = one(piece, `[data-ppl-projects="${toggle.dataset.pplSubmenu}"]`);
+      for (const other of subs) if (other !== sub) other.hidden = true;
+      if (!sub) return;
+      sub.hidden = !sub.hidden;
+      toggle.setAttribute("aria-expanded", String(!sub.hidden));
+      if (!sub.hidden) one(sub, '[role="menuitem"]')?.focus();
+    });
+  }
+  menu?.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    showMenu(false);
+    menuButton?.focus();
+  });
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      const target = event.target as Node;
+      if (menu && !menu.hidden && !menu.contains(target) && !menuButton?.contains(target))
+        showMenu(false);
+    },
+    { signal },
+  );
+
+  const row = one(piece, '[data-ppl-person="leo"]');
+  const nameOf = () => row?.dataset.name ?? "";
+  const dialog = one(piece, "[data-ppl-dialog]");
+  const title = one(piece, "[data-ppl-dialog-title]");
+  const desc = one(piece, "[data-ppl-dialog-desc]");
+  const warn = one(piece, "[data-ppl-dialog-warn]");
+  const input = one<HTMLInputElement>(piece, "[data-ppl-rename-input]");
+  const confirm = one(piece, "[data-ppl-confirm]");
+  let onConfirm: (() => void) | null = null;
+  const closeDialog = () => {
+    if (dialog) dialog.hidden = true;
+    onConfirm = null;
+    if (row?.isConnected) menuButton?.focus({ preventScroll: true });
+    else search?.focus({ preventScroll: true });
+  };
+  const ask = (options: {
+    title: string;
+    desc: string;
+    warn?: boolean;
+    rename?: boolean;
+    confirm: string;
+    destructive?: boolean;
+    run: () => void;
+  }) => {
+    showMenu(false);
+    if (!dialog || !title || !desc || !confirm) return;
+    title.textContent = options.title;
+    desc.textContent = options.desc;
+    desc.hidden = options.desc === "";
+    if (warn) {
+      warn.hidden = options.warn !== true;
+      const name = nameOf();
+      const lead = one(warn, "[data-ppl-warn-lead]");
+      if (lead)
+        lead.textContent = `You are inviting ${name} to talk to and control an AI agent on your device.`;
+      const rest = one(warn, "[data-ppl-warn-rest]");
+      if (rest)
+        rest.textContent = `Make sure you trust them. Anything the agent can do, ${name} can ask it to do.`;
+    }
+    if (input) {
+      input.hidden = options.rename !== true;
+      input.value = nameOf();
+    }
+    confirm.textContent = options.confirm;
+    confirm.classList.toggle("ppl__destructive", options.destructive === true);
+    onConfirm = options.run;
+    dialog.hidden = false;
+    (options.rename ? input : one(dialog, "[data-ppl-cancel]"))?.focus({ preventScroll: true });
+  };
+  one(piece, "[data-ppl-cancel]")?.addEventListener("click", closeDialog);
+  dialog?.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeDialog();
+    if (event.key === "Enter" && event.target === input) confirm?.click();
+  });
+  confirm?.addEventListener("click", () => {
+    const run = onConfirm;
+    closeDialog();
+    run?.();
+  });
+
+  const sortRows = () => {
+    // As People sorts: by level, then by name.
+    const sorted = rows().toSorted(
+      (left, right) =>
+        Number(left.dataset.rank) - Number(right.dataset.rank) ||
+        (left.dataset.name ?? "").localeCompare(right.dataset.name ?? ""),
+    );
+    list.append(...sorted);
+  };
+
+  for (const item of select(piece, "[data-ppl-make]")) {
+    item.addEventListener("click", () => {
+      const level = item.dataset.pplMake ?? "Viewer";
+      const scope = item.dataset.pplScope ?? "server";
+      const name = nameOf();
+      ask({
+        title: `Make ${name} ${level} on ${scope === "server" ? "the whole server" : scope}?`,
+        desc: historyNote(scope),
+        warn: level !== "Viewer",
+        confirm: `Make ${level}`,
+        run: () => {
+          if (!row) return;
+          const summary = one(row, "[data-ppl-summary]");
+          if (summary) {
+            const where: Array<Node | string> = [];
+            if (scope === "server") where.push("whole server");
+            else {
+              // A copy keeps the scoped style attribute a new element wouldn't have.
+              const favicon = one(piece, ".ppl__favicon")?.cloneNode(true) as
+                | HTMLElement
+                | undefined;
+              if (favicon) {
+                favicon.textContent = FAVICON[scope] ?? "";
+                where.push(favicon);
+              }
+              where.push(scope);
+            }
+            summary.replaceChildren(`${level} · `, ...where, " · 1 device");
+          }
+          row.dataset.rank = String(LEVEL_RANK[level] ?? 4);
+          sortRows();
+        },
+      });
+    });
+  }
+
+  one(piece, "[data-ppl-rename]")?.addEventListener("click", () => {
+    const name = nameOf();
+    ask({
+      title: `Rename ${name}`,
+      desc: "What people and agents on this server call them. Their earlier messages keep the name they had.",
+      rename: true,
+      confirm: "Rename",
+      run: () => {
+        const next = input?.value.trim() ?? "";
+        if (!row || next === "") return;
+        row.dataset.name = next;
+        const label = one(row, "[data-ppl-name]");
+        if (label) label.textContent = next;
+        const avatar = one(row, "[data-ppl-avatar] > span");
+        if (avatar) {
+          const { initials, color } = avatarFor(next);
+          avatar.textContent = initials;
+          avatar.style.setProperty("--av", color ?? "");
+        }
+        menuButton?.setAttribute("aria-label", `More for ${next}`);
+      },
+    });
+  });
+
+  one(piece, "[data-ppl-remove]")?.addEventListener("click", () => {
+    const name = nameOf();
+    ask({
+      title: `Remove ${name}? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.`,
+      desc: "",
+      confirm: "Remove person",
+      destructive: true,
+      run: () => {
+        row?.remove();
+        filter();
+      },
+    });
+  });
+};
+
+/** The hero story's Play again: the window plays its sequence once more. */
+function wireReplay(root: HTMLElement) {
+  for (const button of select(root, "[data-replay]")) {
+    button.addEventListener("click", () => {
+      const vignette = button.closest<HTMLElement>("[data-vignette]");
+      if (!vignette) return;
+      vignette.removeAttribute("data-play");
+      void vignette.offsetWidth;
+      vignette.setAttribute("data-play", "");
+    });
+  }
+}
+
 export function startPieces0055(root: HTMLElement) {
-  mountPieces(root, { fleet: wireFleet, "remote-tools": wireRemoteTools, "mcp-apps": wireMcpApps });
+  wireReplay(root);
+  mountPieces(root, {
+    fleet: wireFleet,
+    "remote-tools": wireRemoteTools,
+    "mcp-apps": wireMcpApps,
+    invite: wireInvite,
+    people: wirePeople,
+  });
 }

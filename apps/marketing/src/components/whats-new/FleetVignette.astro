@@ -5,7 +5,7 @@ import Icon from "./Icon.astro";
  * The Fleet page with a Crew whose reviewer seat runs on another machine (j5/fleet/FleetPage.tsx,
  * FleetFacts.tsx and fleetPresentation.ts at v0.0.55-nightly.20261206.40, with the link removal
  * dialog from j5/links/LinkPairRow.tsx and the archive dialog from a2a/ArchiveWarningContent.tsx).
- * lib/whatsNew0055.ts plays it: follow the remote seat, stop or archive the Crew, end the link.
+ * lib/whatsNew0055.ts plays it: stop or archive the Crew, and end the link to studio-mac.
  */
 interface Seat {
   id: string;
@@ -30,7 +30,6 @@ const seats: ReadonlyArray<Seat> = [
 
 <div class="fl" data-piece="fleet">
   <div class="app app--window piece fl__window" data-vignette>
-    <div class="fl__view" data-fl-view="roster">
       <div class="topbar-a">Fleet</div>
       <div class="fl__main">
         <div class="fl__head">
@@ -82,19 +81,9 @@ const seats: ReadonlyArray<Seat> = [
                 </div>
                 <ul class="fl__members" data-fl-members>
                   {
-                    seats.map((seat) => {
-                      // Only the seat on studio-mac opens here; the page has no thread for the others.
-                      const Row = seat.remote ? "button" : "div";
-                      return (
-                      <li data-fl-agent={seat.id} data-remote={seat.remote ? "" : undefined}>
-                        <Row
-                          type={seat.remote ? "button" : undefined}
-                          class:list={["fl__cols fl__row", { "fl__row--static": !seat.remote }]}
-                          style="--depth: 2"
-                          aria-label={seat.remote ? `${seat.title}, on studio-mac` : undefined}
-                          data-fl-open={seat.remote ? seat.id : undefined}
-                          data-hot={seat.remote ? "" : undefined}
-                        >
+                    seats.map((seat) => (
+                      <li data-fl-agent={seat.id}>
+                        <div class="fl__cols fl__row fl__row--static" style="--depth: 2">
                           <span class="fl__name">
                             <span class="truncate">{seat.title}</span>
                             <span class="badge-a badge-a--outline">{seat.seat}</span>
@@ -108,14 +97,13 @@ const seats: ReadonlyArray<Seat> = [
                           <span class="fl__cell fl__r tnum">Owes 0 · Awaiting 0</span>
                           <span class="fl__cell fl__r t-muted" data-fl-activity>{seat.activity}</span>
                           {seat.remote ? <span class="fl__problems" data-fl-problems hidden>Problems ?</span> : null}
-                        </Row>
+                        </div>
                         <div class="fl__facts">
                           <button type="button" class="btn-a btn-a--ghost btn-a--xs" aria-expanded="false" aria-label={`Facts for ${seat.title}`} data-fl-facts>Facts</button>
                           <div class="fl__facts-body" hidden data-fl-facts-body></div>
                         </div>
                       </li>
-                      );
-                    })
+                    ))
                   }
                 </ul>
               </li>
@@ -146,29 +134,6 @@ const seats: ReadonlyArray<Seat> = [
           </div>
         </div>
       </div>
-    </div>
-
-    <div class="fl__view" data-fl-view="thread" hidden>
-      <div class="topbar-a fl__crumbs">
-        <span class="fl__project"><span class="fl__favicon" aria-hidden="true">IN</span>invoice-ios</span>
-        <i>/</i>
-        <span class="truncate">Check the iOS share sheet</span>
-      </div>
-      <div class="fl__thread">
-        <p class="fl__author"><Icon name="bot" class="ico-35" /><b>Ship the invoice export</b><span>· brief</span></p>
-        <div class="bubble-a">
-          You're the ios-reviewer seat of Invoice export. Build the share sheet change on the iPhone simulator, run its
-          tests, and send me what fails.
-        </div>
-        <div class="fl__work">
-          <div class="work-a"><Icon name="file-text" /><span>Read ShareSheetView.swift</span><Icon name="chevron-right" /></div>
-          <div class="work-a"><Icon name="square-terminal" /><span>xcodebuild test -scheme Invoice -destination "platform=iOS Simulator"</span><Icon name="chevron-right" /></div>
-        </div>
-        <p class="reply-a" data-fl-reply>
-          The build passes. I'm running the share sheet tests on the simulator now, and four of nine have passed so far.
-        </p>
-      </div>
-    </div>
 
     <div class="fl__scrim" data-fl-dialog="unlink" hidden>
       <div class="fl__dialog" role="alertdialog" aria-modal="true" aria-labelledby="wn-fl-unlink-title" aria-describedby="wn-fl-unlink-desc">
@@ -265,16 +230,6 @@ const seats: ReadonlyArray<Seat> = [
 </div>
 
 <style>
-  .fl__window {
-    display: grid;
-  }
-
-  /* The roster and the followed seat's thread take turns in one window. */
-  .fl__view {
-    grid-area: 1 / 1;
-    min-width: 0;
-  }
-
   .fl__main {
     padding: 28px 32px 32px;
   }
@@ -369,32 +324,11 @@ const seats: ReadonlyArray<Seat> = [
     border-top: 1px solid color-mix(in srgb, var(--a-border) 60%, transparent);
   }
 
+  /* The page has no thread to open, so a row is drawn without the app's button. */
   .fl__row {
-    width: 100%;
     padding: 8px 12px;
     padding-inline-start: calc(12px + var(--depth) * 20px);
-    border: 0;
-    background: none;
-    font: inherit;
     font-size: 14px;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .fl__row:hover:not(:disabled, .fl__row--static) {
-    background: color-mix(in srgb, var(--a-accent) 40%, transparent);
-  }
-
-  .fl__row:disabled,
-  .fl__row--static {
-    cursor: default;
-  }
-
-  .fl__row:focus-visible {
-    outline: 2px solid var(--a-primary);
-    outline-offset: -2px;
-    border-radius: 0;
   }
 
   .fl__name {
@@ -601,57 +535,6 @@ const seats: ReadonlyArray<Seat> = [
     letter-spacing: 0.025em;
     text-transform: uppercase;
     color: var(--a-muted-fg);
-  }
-
-  /* The followed seat's thread, as its own machine shows it. */
-  .fl__crumbs {
-    gap: 10px;
-    font-weight: 500;
-  }
-
-  .fl__crumbs .fl__project {
-    font-size: 14px;
-    font-weight: 400;
-  }
-
-  .fl__crumbs i {
-    font-style: normal;
-    color: var(--a-muted-fg);
-  }
-
-  .fl__thread {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-width: 768px;
-    margin: 0 auto;
-    padding: 20px 24px 32px;
-  }
-
-  .fl__author {
-    display: flex;
-    align-self: flex-end;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-    color: var(--a-muted-fg);
-  }
-
-  .fl__author b {
-    font-weight: 500;
-    color: var(--a-fg);
-  }
-
-  .fl__work {
-    display: flex;
-    flex-direction: column;
-    margin-top: 12px;
-  }
-
-  .fl__work .work-a span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   /* The app's confirm dialog: AlertDialogPopup over its backdrop, inside the window. */

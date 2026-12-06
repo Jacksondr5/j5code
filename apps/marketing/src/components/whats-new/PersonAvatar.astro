@@ -1,0 +1,46 @@
+---
+import { avatarFor } from "./people";
+
+/** sharing/PersonAvatar.tsx: initials on a coloured circle, md on People and sm in a dialog. */
+interface Props {
+  name: string;
+  size?: "xs" | "sm" | "md";
+  class?: string;
+}
+
+const { name, size = "md", class: className } = Astro.props;
+const { initials, color } = avatarFor(name);
+---
+
+<span class:list={["person-a", `person-a--${size}`, className]} style={`--av: ${color}`} aria-hidden="true">{initials}</span>
+
+<style>
+  .person-a {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--av);
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .person-a--xs {
+    width: 20px;
+    height: 20px;
+    font-size: 8px;
+  }
+
+  .person-a--sm {
+    width: 24px;
+    height: 24px;
+    font-size: 9px;
+  }
+
+  .person-a--md {
+    width: 28px;
+    height: 28px;
+    font-size: 11px;
+  }
+</style>

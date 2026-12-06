@@ -1,0 +1,375 @@
+---
+import Icon from "./Icon.astro";
+import PersonAvatar from "./PersonAvatar.astro";
+import { CONNECT_HOST, SERVER } from "./people";
+
+/**
+ * J5 Connect in three beats: an invitation opens on the server (InvitationPages.tsx), sign-in
+ * hands off to the company's own page, and the person lands in the shared thread under their
+ * account's name (the thread's People list, ThreadPeople.tsx). Plays once when it comes into
+ * view; the markup alone is the finished state.
+ */
+const J5_MARK =
+  "M0 0H44V34C44 48.5 36 57 22 57C8.8 57 1 49.5 0 36H13C14 42.2 17.2 45.5 23 45.5C28.6 45.5 31 41.5 31 34V11H13V0H0ZM51 0H91V11H63L62 21C66.2 19 70.7 18 76 18C87.2 18 94 25.2 94 36.5C94 49.3 84.2 57 70 57C60.7 57 52.8 54.3 47 49L53 39C58.1 43.3 64 46 70 46C77 46 81 42.4 81 37C81 31.3 77.2 28 70 28C65 28 60.8 29 56 31L50 27L51 0Z";
+---
+
+<div class="app app--window cs" data-vignette role="img" aria-label="An invitation opens, Priya signs in with her company account, and lands in the shared thread under her own name">
+  <div class="cs__beat seq-from" style="--at: 2.6s">
+    <div class="cs__bar"><span>{SERVER}.lumenworks.dev/pair#token=…</span></div>
+    <div class="cs__center">
+      <div class="cs__card">
+        <div class="cs__brand"><span class="cs__mark"><svg viewBox="0 0 94 57" aria-hidden="true"><path d={J5_MARK}></path></svg>Code</span><span class="t-muted">{SERVER}</span></div>
+        <p class="cs__h1">Join {SERVER}</p>
+        <p class="cs__body">You have been invited to <strong>Fix the export totals</strong> in invoice-app as a <span class="cs__tag">Collaborator</span>.</p>
+        <p class="cs__body">Sign in with your account at {CONNECT_HOST} to join.</p>
+        <span class="btn-a btn-a--primary btn-a--sm cs__signin"><Icon name="log-in" class="ico-35" />Sign in with {CONNECT_HOST}</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="cs__beat cs__mid">
+    <div class="cs__bar"><span>{CONNECT_HOST}</span></div>
+    <div class="cs__center">
+      <div class="cs__idp">
+        <p class="cs__idp-brand">Lumenworks</p>
+        <p class="cs__idp-title">Choose an account</p>
+        <p class="cs__idp-sub">to continue to {SERVER}</p>
+        <span class="cs__account">
+          <PersonAvatar name="Priya Natarajan" size="md" />
+          <span><b>Priya Natarajan</b><span>priya.natarajan@lumenworks.dev</span></span>
+          <span class="cs__pick seq" style="--at: 4.1s" aria-hidden="true"></span>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="cs__beat cs__beat--thread seq-to" style="--at: 5s">
+    <div class="topbar-a cs__crumbs">
+      <span class="cs__project"><span class="cs__favicon" aria-hidden="true">IA</span>invoice-app</span>
+      <i>/</i>
+      <span class="truncate">Fix the export totals</span>
+    </div>
+    <div class="cs__thread">
+      <div class="cs__timeline">
+        <p class="cs__author"><PersonAvatar name="Dana Whitfield" size="xs" /><b>Dana Whitfield</b></p>
+        <div class="bubble-a">The CSV export drops the last row's tax. Priya, can you take it from here?</div>
+        <p class="reply-a">The totals skip the final row when a page ends exactly on it. I have a fix ready to review.</p>
+      </div>
+      <div class="cs__people">
+        <p class="detail-a__heading">People</p>
+        <p class="cs__person"><PersonAvatar name="Dana Whitfield" size="xs" /><span>Dana Whitfield</span></p>
+        <p class="cs__level">Owner · server</p>
+        <p class="cs__person seq" style="--at: 5.6s"><PersonAvatar name="Priya Natarajan" size="xs" /><span>Priya Natarajan</span><span class="t-muted">· you</span></p>
+        <p class="cs__level seq" style="--at: 5.6s">Collaborator · thread</p>
+      </div>
+    </div>
+  </div>
+
+  <button type="button" class="btn-a btn-a--ghost-muted btn-a--xs cs__replay" data-replay>
+    <Icon name="refresh-cw" />Play again
+  </button>
+</div>
+
+<style>
+  .cs {
+    display: grid;
+    min-height: 360px;
+  }
+
+  /* The three beats share one place in the window and take turns there. */
+  .cs__beat {
+    grid-area: 1 / 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* The sign-in beat shows only while it plays: from 2.6s until the thread takes over at 5s. */
+  .cs__mid {
+    opacity: 0;
+  }
+
+  :global(.wn-motion) [data-play] .cs__mid {
+    animation: cs-mid 2.4s linear 2.6s both;
+  }
+
+  @keyframes cs-mid {
+    0% {
+      opacity: 0;
+    }
+
+    12%,
+    88% {
+      opacity: 1;
+    }
+
+    100% {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :global(.wn-motion) [data-play] .cs__mid {
+      animation: none;
+    }
+  }
+
+  .cs__bar {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--a-border);
+    background: var(--a-muted);
+  }
+
+  .cs__bar span {
+    display: block;
+    overflow: hidden;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: var(--a-accent);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--a-muted-fg);
+  }
+
+  .cs__center {
+    display: grid;
+    flex: 1;
+    place-items: center;
+    padding: 20px 16px 48px;
+  }
+
+  .cs__card {
+    width: min(100%, 440px);
+    padding: 22px;
+    border: 1px solid color-mix(in srgb, var(--a-fg) 10%, transparent);
+    border-radius: 16px;
+    background: var(--a-bg);
+    box-shadow: 0 24px 64px -24px rgb(0 0 0 / 35%);
+  }
+
+  .cs__brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+  }
+
+  .cs__mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 17px;
+    font-weight: 500;
+  }
+
+  .cs__mark svg {
+    height: 11px;
+    fill: currentColor;
+  }
+
+  .cs__h1 {
+    margin-top: 20px;
+    font-size: 19px;
+    font-weight: 600;
+  }
+
+  .cs__body {
+    margin-top: 6px;
+    font-size: 13.5px;
+    color: var(--a-muted-fg);
+  }
+
+  .cs__body strong {
+    font-weight: 600;
+    color: var(--a-fg);
+  }
+
+  .cs__tag {
+    display: inline-flex;
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--a-accent);
+    font-size: 12px;
+    color: var(--a-fg);
+  }
+
+  .app .cs__signin {
+    margin-top: 20px;
+    cursor: default;
+  }
+
+  .cs__idp {
+    display: grid;
+    gap: 8px;
+    width: min(100%, 320px);
+    padding: 26px 22px;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 2px 16px rgb(20 30 60 / 12%);
+    font-family: Georgia, "Times New Roman", serif;
+    color: #1d2a44;
+  }
+
+  .cs__idp-brand {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: #2b4c9b;
+  }
+
+  .cs__idp-title {
+    margin-top: 4px;
+    font-size: 21px;
+  }
+
+  .cs__idp-sub {
+    margin-top: -6px;
+    font-size: 13px;
+    color: #56627a;
+  }
+
+  .cs__account {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid #d5dbe6;
+    border-radius: 4px;
+  }
+
+  .cs__account > span:nth-child(2) {
+    display: grid;
+    min-width: 0;
+  }
+
+  .cs__account b {
+    font-size: 15px;
+    font-weight: 600;
+  }
+
+  .cs__account span span {
+    overflow: hidden;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    color: #56627a;
+  }
+
+  /* The choice being made: the row lights as it is picked. */
+  .cs__pick {
+    position: absolute;
+    inset: -1px;
+    border: 2px solid #2b4c9b;
+    border-radius: 4px;
+    background: rgb(43 76 155 / 6%);
+  }
+
+  .cs__crumbs {
+    gap: 10px;
+    border-bottom: 1px solid var(--a-border);
+  }
+
+  .cs__crumbs i {
+    font-style: normal;
+    color: var(--a-muted-fg);
+  }
+
+  .cs__project {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-weight: 400;
+    color: var(--a-muted-fg);
+  }
+
+  .cs__favicon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: oklch(94% 0.04 300);
+    font-size: 7px;
+    font-weight: 700;
+    color: oklch(48% 0.2 300);
+  }
+
+  .cs__thread {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr) 190px;
+  }
+
+  .cs__timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 18px 18px 48px;
+  }
+
+  .cs__author {
+    display: flex;
+    align-self: flex-end;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .cs__author b {
+    font-weight: 500;
+  }
+
+  .cs__people {
+    padding: 4px 8px;
+    border-left: 1px solid var(--a-border);
+    background: var(--a-card);
+  }
+
+  .cs__person {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px 0;
+    font-size: 13px;
+  }
+
+  .cs__person span {
+    white-space: nowrap;
+  }
+
+  .cs__level {
+    padding: 2px 10px 6px 38px;
+    font-size: 11.5px;
+    color: var(--a-muted-fg);
+  }
+
+  .cs .cs__replay {
+    position: absolute;
+    right: 12px;
+    bottom: 10px;
+    display: none;
+  }
+
+  :global(.wn-motion) .cs .cs__replay {
+    display: inline-flex;
+  }
+
+  @media (max-width: 640px) {
+    .cs__thread {
+      grid-template-columns: 1fr;
+    }
+
+    .cs__people {
+      border-left: 0;
+      border-top: 1px solid var(--a-border);
+      padding-bottom: 44px;
+    }
+
+    .cs__timeline {
+      padding-bottom: 12px;
+    }
+  }
+</style>
