@@ -7,7 +7,6 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { AuthOrchestrationReadScope, EnvironmentHttpApi } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
@@ -127,15 +126,20 @@ export const startServer = Effect.gen(function* () {
       );
       return issued.token;
     }, Effect.orDie),
-    /** Whether `/mcp` lets in the MCP client holding `token`. */
-    mcpClientAdmitted: (token: string) =>
+    /** Why `/mcp` refuses the MCP client holding `token`: `null` when it lets it in. */
+    mcpClientRefusal: (token: string) =>
       Context.get(services, EnvironmentAuth.EnvironmentAuth)
         .authenticateMcpClient(
           HttpServerRequest.fromWeb(
             new Request(`${origin}/mcp`, { headers: { authorization: `Bearer ${token}` } }),
           ),
         )
-        .pipe(Effect.exit, Effect.map(Exit.isSuccess)),
+        .pipe(
+          Effect.as(null),
+          Effect.catch((error) =>
+            Effect.succeed("diagnostic" in error ? String(error.diagnostic) : error._tag),
+          ),
+        ),
     /** The server's hourly confirmation, run `hours` times an hour apart. */
     hourlyPasses: Effect.fn("test.hourlyPasses")(function* (hours: number) {
       for (let hour = 0; hour < hours; hour += 1) {
