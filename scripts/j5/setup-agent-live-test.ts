@@ -35,7 +35,7 @@ const START_BUDGET_MS = 100_000;
 const STOP_TIMEOUT_MS = 20_000;
 /** How long `status` waits for both servers' peer lists together. Each read takes about four seconds on a busy host. */
 const PEER_LIST_TIMEOUT_MS = 20_000;
-/** How long `guest` waits for each CLI command it runs to make a link. */
+/** How long `guest` waits for each CLI command it runs to make an invitation. */
 const GUEST_TIMEOUT_MS = 30_000;
 /** `scripts/hold.sh` in the test repository waits for this file in the repository root. */
 const HOLD_RELEASE_FILE = ".hold-release";
@@ -2607,7 +2607,7 @@ Commands:
   ${selfCommand(paths, "status")}    say whether it is running
   ${selfCommand(paths, "restart")}   stop, then start the upgraded server on the same home
   ${selfCommand(paths, "stop")}      stop the server
-  ${selfCommand(paths, 'guest "<name>"')}   add a second person, with their pairing URL
+  ${selfCommand(paths, 'guest "<name>"')}   add a second person, with their invitation URL
                                       (flags: --thread <id> or --project <id>, --level view|collaborate)
   ${selfCommand(paths, "rebuild")}   stop, delete ${paths.root} and the base checkout, build and start again
                                       (flags as for a first start)
@@ -2792,6 +2792,8 @@ async function stop(
     NodeFS.rmSync(server.record, { force: true });
     console.log(`J5 Code live-test server${name}: STOPPED`);
   }
+  // A restart keeps it, so the server's sign-ins keep working.
+  if (!keepMobile) await stopConnect(paths);
   if (NodeFS.existsSync(NodePath.join(paths.base, LIVE_TEST_SCRIPT))) {
     const stopped = baseScriptNow(paths, ["stop"], BASE_STATUS_TIMEOUT_MS + STOP_TIMEOUT_MS);
     console.log(`Base: ${stopped.stdout.trim()}`);
@@ -3000,33 +3002,35 @@ export type GuestOutcome =
       readonly level: string;
       readonly scope: GuestScope;
     }
-  | { readonly kind: "device"; readonly name: string };
+  | { readonly kind: "signIn"; readonly name: string };
 
-/** What `guest` prints: what it made, for whom, and the URL that pairs a browser. */
+/** What `guest` prints: what it made, for whom, the URL to open, and the account to sign in as. */
 export function formatGuest(input: {
   /** Whether the build has a Remote server too. */
   readonly peer: boolean;
   readonly outcome: GuestOutcome;
-  readonly pairingUrl: string;
+  readonly url: string;
+  readonly account: { readonly name: string; readonly email: string };
+  readonly issuer: string;
 }): string {
   const server = `the live-test server${input.peer ? " Local" : ""}`;
   const { outcome } = input;
   const body =
     outcome.kind === "new"
-      ? `Made a link that adds a new person to ${server} once someone opens it and presses Join:
+      ? `Made an invitation that adds a new person to ${server} once someone opens it and signs in:
 
-  Name          ${outcome.name}
-  Level         ${outcome.level} on ${
+  Level           ${outcome.level} on ${
     outcome.scope.kind === "server" ? "the server" : `${outcome.scope.kind} ${outcome.scope.id}`
   }
-  Pairing URL   ${input.pairingUrl}`
-      : `Made a link for a new device of someone already on ${server}:
+  Invitation URL  ${input.url}`
+      : `${outcome.name} is already on ${server}. A new device of theirs signs in:
 
-  Name          ${outcome.name}
-  Pairing URL   ${input.pairingUrl}`;
+  Sign-in URL     ${input.url}`;
   return `${body}
+  Sign in as      ${input.account.name} (${input.account.email})
 ${input.peer ? "\nPeople are added to Local only; this command does not reach Remote.\n" : ""}
-Open it in a new tab.
+Open it in a new tab. The sign-in page is the live-test J5 Connect at ${input.issuer}, which only a
+browser on this machine reaches; pick the account above there.
 `;
 }
 
@@ -3038,13 +3042,86 @@ const refusalOf = (run: NodeChildProcess.SpawnSyncReturns<string>) =>
     .join("\n")
     .trim() || String(run.error ?? "it gave no reason");
 
+/** What `connect` writes when it spawns the live-test J5 Connect, and all that stops it. */
+interface ConnectRecord {
+  /** Spawned detached, so this is also its process group id. */
+  readonly pid: number;
+  readonly startTime: string;
+}
+
+const CONNECT_START_TIMEOUT_MS = 15_000;
+
+/** Where the live-test J5 Connect keeps its key, secret, port and accounts. */
+const connectDir = (paths: LiveTestPaths) => NodePath.join(paths.root, "connect");
+const connectRecordPath = (paths: LiveTestPaths) =>
+  NodePath.join(connectDir(paths), "process.json");
+
+/** The live-test J5 Connect's group when the recorded process is still the one spawned here. */
+function runningConnect(paths: LiveTestPaths): number | undefined {
+  const file = connectRecordPath(paths);
+  if (!NodeFS.existsSync(file)) return undefined;
+  const record = JSON.parse(NodeFS.readFileSync(file, "utf8")) as ConnectRecord;
+  const cwd = cwdOf(record.pid);
+  return startTimeOf(record.pid) === record.startTime &&
+    cwd !== undefined &&
+    isInside(cwd, NodeFS.realpathSync(paths.worktree))
+    ? record.pid
+    : undefined;
+}
+
+/** Stops the live-test J5 Connect if it runs; the server stays joined to it. */
+async function stopConnect(paths: LiveTestPaths): Promise<void> {
+  const group = runningConnect(paths);
+  if (group !== undefined) {
+    await stopGroups([group]);
+    console.log("Live-test J5 Connect: STOPPED (a start or `guest` starts it again)");
+  }
+  NodeFS.rmSync(connectRecordPath(paths), { force: true });
+}
+
+/** Starts the live-test J5 Connect unless it runs, and returns its issuer. */
+async function ensureConnect(paths: LiveTestPaths): Promise<string> {
+  const dir = connectDir(paths);
+  const log = NodePath.join(dir, "log");
+  // `liveTestConnect.ts` says where it listens as it starts.
+  const issuerOf = () => /^listening (\S+)$/m.exec(NodeFS.readFileSync(log, "utf8"))?.[1];
+  const running = runningConnect(paths) === undefined ? undefined : issuerOf();
+  if (running !== undefined) return running;
+  NodeFS.mkdirSync(dir, { recursive: true });
+  const out = NodeFS.openSync(log, "w");
+  const child = NodeChildProcess.spawn(
+    process.execPath,
+    [NodePath.join(paths.worktree, "apps/server/src/j5/test-support/liveTestConnect.ts"), dir],
+    { cwd: paths.worktree, detached: true, stdio: ["ignore", out, out] },
+  );
+  NodeFS.closeSync(out);
+  const startTime = child.pid === undefined ? undefined : startTimeOf(child.pid);
+  if (child.pid === undefined || startTime === undefined) {
+    throw new LiveTestRefusal("The live-test J5 Connect could not be spawned.");
+  }
+  const record: ConnectRecord = { pid: child.pid, startTime };
+  NodeFS.writeFileSync(connectRecordPath(paths), `${JSON.stringify(record)}\n`);
+  child.unref();
+  const deadline = Date.now() + CONNECT_START_TIMEOUT_MS;
+  for (;;) {
+    const issuer = issuerOf();
+    if (issuer !== undefined) return issuer;
+    if (Date.now() > deadline || membersOfGroup(child.pid).length === 0) {
+      await stopConnect(paths);
+      throw new LiveTestRefusal(
+        `The live-test J5 Connect did not start:\n${NodeFS.readFileSync(log, "utf8").trim()}`,
+      );
+    }
+    await NodeTimersPromises.setTimeout(100);
+  }
+}
+
 /**
- * Adds a person or device as an Owner's People page does: `j5 pair` makes links only for Owners,
- * so a script with the Manage access upstream's `auth session issue` gives, which anyone on the
- * server's machine has, makes the link (`liveTestGuest.ts`). In a peer build that server is
- * Local, since a browser not paired with Local is not served the app.
+ * Adds a person through an invitation, joining the live-test J5 Connect first if needed, with the
+ * Manage access upstream's `auth session issue` gives anyone on the machine (`liveTestGuest.ts`).
+ * In a peer build that server is Local, since a browser not paired with Local is not served the app.
  */
-function guest(paths: LiveTestPaths, request: GuestRequest): void {
+async function guest(paths: LiveTestPaths, request: GuestRequest): Promise<void> {
   const built = builtMode(paths);
   // After `upgrade` the server running here is this worktree's build on the base's home, whose
   // test project the base's own generator recorded.
@@ -3091,20 +3168,21 @@ function guest(paths: LiveTestPaths, request: GuestRequest): void {
   const token = session.status === 0 ? (session.stdout ?? "").trim().split("\n").at(-1) : undefined;
   if (token === undefined || token === "") {
     throw new LiveTestRefusal(
-      `The server gave no session to make the link with:\n${refusalOf(session)}`,
+      `The server gave no session to make the invitation with:\n${refusalOf(session)}`,
     );
   }
 
   const manifest = upgraded
     ? readDefaultManifest(NodePath.dirname(paths.upgrade.home))
     : readManifest(paths);
-  // With no level or scope asked for, someone already here gets a link for a further device, and
+  // With no level or scope asked for, someone already here signs in on a further device, and
   // someone new is a Viewer on the test project.
-  const deviceIfHere = request.level === undefined && request.scope === undefined;
+  const signInIfHere = request.level === undefined && request.scope === undefined;
   const level = request.level ?? "viewer";
   const scope: GuestScope | undefined =
     request.scope ??
     ("project" in manifest ? { kind: "project", id: manifest.project.id } : undefined);
+  const issuer = await ensureConnect(paths);
   const made = run(
     [
       NodePath.join(paths.worktree, "apps/server/src/j5/test-support/liveTestGuest.ts"),
@@ -3116,30 +3194,41 @@ function guest(paths: LiveTestPaths, request: GuestRequest): void {
       request.name,
       "--level",
       level,
+      "--issuer",
+      issuer,
+      "--connect-dir",
+      connectDir(paths),
       ...(scope === undefined
         ? []
         : ["--scope", scope.kind, ...(scope.kind === "server" ? [] : ["--scope-id", scope.id])]),
-      ...(deviceIfHere ? ["--device-if-here"] : []),
+      ...(signInIfHere ? ["--sign-in-if-here"] : []),
     ],
     token,
   );
   const outcome =
     made.status === 0
       ? (JSON.parse((made.stdout ?? "").trim().split("\n").at(-1) ?? "null") as {
-          readonly kind: "device" | "new";
+          readonly kind: "signIn" | "new";
           readonly url: string;
+          readonly account: { readonly name: string; readonly email: string };
         } | null)
       : null;
   if (outcome === null) {
-    throw new LiveTestRefusal(`The server did not make the link:\n${refusalOf(made)}`);
+    throw new LiveTestRefusal(`The server did not make the invitation:\n${refusalOf(made)}`);
   }
-  // A new person's link was made only with a scope, so `scope` is set whenever it is new.
+  // A new person's invitation was made only with a scope, so `scope` is set whenever it is new.
   const result: GuestOutcome =
-    outcome.kind === "device"
-      ? { kind: "device", name: request.name }
+    outcome.kind === "signIn"
+      ? { kind: "signIn", name: request.name }
       : { kind: "new", name: request.name, level, scope: scope ?? { kind: "server" } };
   console.log(
-    formatGuest({ peer: isPeerMode(built ?? "default"), outcome: result, pairingUrl: outcome.url }),
+    formatGuest({
+      peer: isPeerMode(built ?? "default"),
+      outcome: result,
+      url: outcome.url,
+      account: outcome.account,
+      issuer,
+    }),
   );
 }
 
@@ -3262,10 +3351,13 @@ async function main(): Promise<void> {
     NodeFS.rmSync(paths.root, { recursive: true, force: true });
   }
   // A restart keeps the mode that is built; only a start or rebuild chooses one.
-  if (command === "restart") {
-    return start(paths, builtMode(paths) ?? "default", builtBaseRef(paths), mobile);
+  await (command === "restart"
+    ? start(paths, builtMode(paths) ?? "default", builtBaseRef(paths), mobile)
+    : start(paths, mode, baseRef, mobile));
+  // A server that joined the live-test J5 Connect needs it back for its sign-ins.
+  if (NodeFS.existsSync(NodePath.join(connectDir(paths), "port"))) {
+    console.log(`Live-test J5 Connect: RUNNING at ${await ensureConnect(paths)}`);
   }
-  await start(paths, mode, baseRef, mobile);
 }
 
 if (import.meta.main) {
