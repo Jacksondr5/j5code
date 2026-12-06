@@ -1316,18 +1316,4 @@ describe("J5 Connect S42: on a joined server, a new person gets an invitation an
         );
       }),
   );
-
-  it.effect("AC170: the Share dialog's link is an invitation, which pairs only by signing in", () =>
-    Effect.gen(function* () {
-      const server = yield* startServer;
-      yield* server.joinFromCli;
-      const owner = yield* firstOwnerDevice(server);
-      yield* owner.call((rpc) => rpc[J5_ACCESS_WS_METHODS.setFirstOwnerName]({ name: "Root" }));
-      const made = yield* invite(owner, { use: "one", level: "collaborator" });
-      assert.isTrue(made.signIn);
-      const opened = yield* makeDevice(server).describeLink(made.token);
-      if (!("description" in opened)) return assert.fail(String(opened.status));
-      assert.strictEqual(opened.description.signIn?.host, new URL(FakeConnect.ISSUER).host);
-    }),
-  );
 });

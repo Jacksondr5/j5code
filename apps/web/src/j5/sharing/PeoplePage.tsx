@@ -12,6 +12,7 @@ import type {
   PersonScope,
 } from "@t3tools/contracts/j5";
 import { levelReaches } from "@t3tools/contracts/j5";
+import { useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   ChevronDownIcon,
@@ -142,9 +143,11 @@ export function PeoplePage() {
   const { environments, isReady } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const [hasOwnServer] = useState(() => readPrimaryEnvironmentTarget() !== null);
+  const asked = (useSearch({ strict: false }) as { readonly server?: string }).server;
   const [chosen, setChosen] = useState<EnvironmentId | null>(null);
   const environmentId =
     chosen ??
+    environments.find((environment) => environment.environmentId === asked)?.environmentId ??
     (environments.some((environment) => environment.environmentId === primaryEnvironmentId)
       ? primaryEnvironmentId
       : (environments[0]?.environmentId ?? null));
@@ -377,7 +380,11 @@ function OwnedServerPeople({
           </p>
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            <T>No invitations in force. Share the server, a project or a thread to make one.</T>
+            {connect === null ? (
+              <T>No invitations. To invite people, this server needs to join a J5 Connect.</T>
+            ) : (
+              <T>No invitations in force. Share the server, a project or a thread to make one.</T>
+            )}
           </p>
         ) : (
           <div className="py-1">

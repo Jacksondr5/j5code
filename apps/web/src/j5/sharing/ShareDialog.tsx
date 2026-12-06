@@ -149,11 +149,15 @@ export function ShareDialog({
         </DialogHeader>
         <DialogPanel>
           {givenScope === null ? (
-            <WhatPicker
-              environmentId={environmentId}
-              value={pickedScope}
-              onChange={setPickedScope}
-            />
+            canManage && identity.data !== null && host === null ? (
+              <JoinConnectNotice environmentId={environmentId} onClose={onClose} />
+            ) : (
+              <WhatPicker
+                environmentId={environmentId}
+                value={pickedScope}
+                onChange={setPickedScope}
+              />
+            )
           ) : null}
           {scope === null ? null : (
             <>
@@ -211,7 +215,7 @@ export function ShareDialog({
                   <p className="text-xs text-destructive">{identity.error}</p>
                 )
               ) : host === null ? (
-                <JoinConnectNotice />
+                <JoinConnectNotice environmentId={environmentId} onClose={onClose} />
               ) : (
                 <AddForm
                   environmentId={environmentId}
@@ -694,7 +698,13 @@ function AddForm({
  * Where a server joined to no J5 Connect would share, it says to join one instead (J5 Connect
  * AC75; People and access AC34). Joining is on the People page.
  */
-function JoinConnectNotice() {
+function JoinConnectNotice({
+  environmentId,
+  onClose,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly onClose: () => void;
+}) {
   const navigate = useNavigate();
   return (
     <Alert>
@@ -709,7 +719,10 @@ function JoinConnectNotice() {
           <Button
             size="sm"
             variant="outline"
-            onClick={() => void navigate({ to: "/settings/people" })}
+            onClick={() => {
+              onClose();
+              void navigate({ to: "/settings/people", search: { server: environmentId } });
+            }}
           >
             <T context="button, opens the People settings page">Open People</T>
           </Button>

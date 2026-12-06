@@ -4,10 +4,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
-import * as SessionStore from "../../auth/SessionStore.ts";
-import { Links, mintPairingCredential } from "./Links.ts";
-import { PairingIntents } from "./PairingIntents.ts";
+import { Links } from "./Links.ts";
 import { People } from "./People.ts";
 import * as PersonAccess from "./PersonAccess.ts";
 import { anySessionId, peopleLayer, person, thread } from "./test-support/accessHarness.ts";
@@ -202,68 +199,5 @@ it.layer(peopleLayer)("Links", (it) => {
       }
       assert.strictEqual(yield* failure(links.describe("no-such-link", null)), "LinkRefusedError");
     }),
-  );
-
-  it.effect(
-    "pairs nothing once an invitation is revoked, whether its credential was taken or not",
-    () =>
-      Effect.gen(function* () {
-        const links = yield* Links;
-        const grants = yield* PairingGrantStore.PairingGrantStore;
-        const intents = yield* PairingIntents;
-        const sessions = yield* SessionStore.SessionStore;
-        yield* namedOwner;
-        yield* joined;
-        // A sign-in with the invitation mints its credential with the invitation's link id.
-        const signedInWith = Effect.fn("test.signedInWith")(function* (name: string) {
-          const invite = yield* links.create(ownerDesktop, forMany({ kind: "server" }));
-          const newcomer = yield* person(name, [{ scope: { kind: "server" }, level: "viewer" }]);
-          const credential = yield* mintPairingCredential({
-            linkId: invite.linkId,
-            signInAccountId: null,
-            personId: newcomer.personId,
-            name,
-          });
-          return { invite, credential };
-        });
-        const issue = (credential: string) =>
-          Effect.gen(function* () {
-            const grant = yield* grants.consume(credential);
-            return yield* intents.issueSession({
-              grant,
-              credential,
-              issue: sessions.issue({ subject: grant.subject, scopes: grant.scopes }),
-            });
-          });
-
-        // Revoked between the sign-in and the exchange: the credential is revoked with it.
-        const waiting = yield* signedInWith("Before");
-        yield* links.revoke(waiting.invite.linkId);
-        assert.strictEqual(
-          (yield* grants.consume(waiting.credential).pipe(Effect.flip))._tag,
-          "UnavailableBootstrapCredentialError",
-        );
-
-        // Revoked after upstream took the credential, before the session is issued.
-        const taken = yield* signedInWith("During");
-        const grant = yield* grants.consume(taken.credential);
-        yield* links.revoke(taken.invite.linkId);
-        const refused = yield* intents
-          .issueSession({
-            grant,
-            credential: taken.credential,
-            issue: sessions.issue({ subject: grant.subject, scopes: grant.scopes }),
-          })
-          .pipe(Effect.flip);
-        assert.strictEqual(
-          refused._tag === "PairingIntentError" ? refused.reason : null,
-          "link_revoked",
-        );
-
-        // An invitation still in force still pairs its device.
-        const kept = yield* signedInWith("Kept");
-        const session = yield* issue(kept.credential);
-        assert.include([...session.scopes], "orchestration:read");
-      }),
   );
 });

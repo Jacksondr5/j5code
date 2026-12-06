@@ -89,10 +89,7 @@ export const PeopleLink = Schema.Struct({
   expiresAt: Schema.DateTimeUtc,
   /** How many people have joined with it. */
   joined: Schema.Number,
-  /**
-   * An invitation, used by signing in at the server's J5 Connect (J5 Connect AC21); `false` for a
-   * link made before the server joined one, which pairs whoever holds it.
-   */
+  /** An invitation, used by signing in at the server's J5 Connect (J5 Connect AC21). */
   signIn: Schema.Boolean,
   /** An invitation for one person's label, which only Owners see; `null` for none. */
   label: Schema.NullOr(Schema.String),

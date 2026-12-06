@@ -19,7 +19,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as SqlError from "effect/sql/SqlError";
 
 import * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
@@ -396,12 +395,9 @@ const opensOf = Effect.fn("j5.sharing.links.opensOf")(function* (
   };
 });
 
-const isSqlError = Schema.is(SqlError.SqlError);
-
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const people = yield* PersonAccess;
-  const grants = yield* PairingGrantStore.PairingGrantStore;
   const peopleChanged = (yield* ReadChanges).notify("sharing");
   const storage = (operation: string) => (cause: unknown) =>
     new LinkStorageError({ operation, cause });
@@ -471,20 +467,6 @@ const make = Effect.gen(function* () {
       : people
           .sessionReach(session)
           .pipe(Effect.map((reach) => (reach.kind === "person" ? reach.person : null)));
-
-  /** One transaction; a failure to commit is storage's, and the rest pass through. */
-  const committed =
-    (operation: string) =>
-    <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      sql
-        .withTransaction(effect)
-        .pipe(
-          Effect.mapError((cause) =>
-            isSqlError(cause)
-              ? new LinkStorageError({ operation, cause })
-              : (cause as Exclude<E, SqlError.SqlError>),
-          ),
-        );
 
   /** The J5 Connect this server joined, when it joined one. */
   const joinedConnect = sql<{ readonly issuer: string }>`
@@ -567,29 +549,16 @@ const make = Effect.gen(function* () {
 
     list,
 
+    // A credential a sign-in with the invitation minted is the sign-in's, so it stays (J5 Connect
+    // AC57).
     revoke: Effect.fn("j5.sharing.links.revoke")(function* (linkId) {
-      yield* committed("revoke a link")(
-        Effect.gen(function* () {
-          const at = yield* now;
-          const rows = yield* sql`
-            UPDATE j5_a2a_link SET revoked_at = COALESCE(revoked_at, ${at})
-            WHERE link_id = ${linkId}
-            RETURNING link_id
-          `.pipe(Effect.mapError(storage("revoke a link")));
-          if (rows.length === 0) return yield* new LinkNotFoundError({ linkId });
-          // A join already made has a credential waiting to be exchanged; it goes with the link.
-          // One upstream already took is refused when its session would be issued
-          // (`PairingIntents`), since its link is revoked.
-          const waiting = yield* sql<{ readonly pairing_link_id: string }>`
-            SELECT pairing_link_id FROM j5_a2a_pairing_intent WHERE link_id = ${linkId}
-          `.pipe(Effect.mapError(storage("read a link's credentials")));
-          for (const credential of waiting) {
-            yield* grants
-              .revoke(credential.pairing_link_id)
-              .pipe(Effect.mapError(storage("revoke a link's credential")));
-          }
-        }),
-      );
+      const at = yield* now;
+      const rows = yield* sql`
+        UPDATE j5_a2a_link SET revoked_at = COALESCE(revoked_at, ${at})
+        WHERE link_id = ${linkId}
+        RETURNING link_id
+      `.pipe(Effect.mapError(storage("revoke a link")));
+      if (rows.length === 0) return yield* new LinkNotFoundError({ linkId });
       yield* peopleChanged;
     }),
 
@@ -627,8 +596,7 @@ const make = Effect.gen(function* () {
 
 // `readChangesLayer` is the one the rest of the server provides, so it is the same instance
 // (see `a2a/runtimeLayer.ts`).
-export const layer: Layer.Layer<
+export const layer: Layer.Layer<Links, never, SqlClient.SqlClient | PersonAccess> = Layer.effect(
   Links,
-  never,
-  SqlClient.SqlClient | PersonAccess | PairingGrantStore.PairingGrantStore
-> = Layer.effect(Links, make).pipe(Layer.provide(readChangesLayer));
+  make,
+).pipe(Layer.provide(readChangesLayer));
