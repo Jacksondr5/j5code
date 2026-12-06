@@ -34,20 +34,27 @@ device.
 
 ## Pairing a device from the terminal
 
-On the server's machine, `j5 pair` makes a link for a named person:
+On the server's machine, an Owner runs `j5 pair` to pair one more device of their own:
 
 ```bash
+j5 pair --email "<email>"
 j5 pair --person "<name>"
 ```
 
-A name already on the server makes a link that pairs one more device as that person, at their
-level. A name nobody has adds that person, and then needs `--level viewer`, `collaborator` or
-`owner`; add `--project <id>` or `--thread <id>` to give them a project or a thread rather than the
-whole server. Owner is for the whole server only. The command says which it did. Add `--tailscale`
-to pair through your tailnet, as for any pairing link.
+- If you have a J5 Connect account, give its verified email with `--email`.
+- If you have no account, give your name on the server with `--person`.
 
-`--scope` narrows what the device may do, within the person's level. Without it, the device holds
-what the person's level allows.
+The link pairs a device as you, an Owner. `j5 pair` never adds a person. It never makes a link for
+anyone who isn't an Owner. To bring someone else in, share from **Settings → People**.
+
+When the email or the name doesn't match exactly one Owner, `j5 pair` makes no link. It lists the
+Owners and how to choose each one. It does the same when you give neither flag. The command says
+what it did. Add `--tailscale` to pair through your tailnet, as for any pairing link.
+
+A device paired this way has no sign-in, so leaving J5 Connect doesn't end it. Suspending you
+refuses it, and removing you ends it.
+
+`--scope` narrows what the device may do. Without it, the device holds everything an Owner holds.
 
 `j5 auth pairing create` without `--person` makes a link for one more device of the server's first
 owner. Whoever opens it uses the server as the first owner, so hand it to no one else.

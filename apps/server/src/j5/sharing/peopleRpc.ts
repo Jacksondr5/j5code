@@ -14,6 +14,7 @@ import {
   type RenameSelfRequest,
   type ScopePeopleRequest,
   type SetLevelRequest,
+  type J5PeopleRefusalCode,
 } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -59,8 +60,9 @@ const refused = failAsJ5ActionError({
     "LinkForManyIsViewerError",
     "LinkNotFoundError",
     "OwnerNameNeededError",
+    "InvitationNeedsJ5ConnectError",
     "AccessRenewalError",
-  ],
+  ] satisfies ReadonlyArray<J5PeopleRefusalCode>,
   failed: "People and links could not be read or changed.",
 });
 

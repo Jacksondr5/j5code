@@ -69,7 +69,8 @@ import Migration0065 from "./migrations/065_IdentityJoin.ts";
 import Migration0066 from "./migrations/066_IdentityPolicyLeave.ts";
 import Migration0067 from "./migrations/067_Suspension.ts";
 import Migration0068 from "./migrations/068_PairedOnMachine.ts";
-import Migration0069 from "./migrations/069_CrewSeatsElsewhere.ts";
+import Migration0069 from "./migrations/069_Invitations.ts";
+import Migration0070 from "./migrations/070_CrewSeatsElsewhere.ts";
 
 export const J5_A2A_MIGRATIONS_TABLE = "j5_a2a_migrations";
 
@@ -148,7 +149,8 @@ export const migrationEntries = [
   [66, "IdentityPolicyLeave", Migration0066],
   [67, "Suspension", Migration0067],
   [68, "PairedOnMachine", Migration0068],
-  [69, "CrewSeatsElsewhere", Migration0069],
+  [69, "Invitations", Migration0069],
+  [70, "CrewSeatsElsewhere", Migration0070],
 ] as const;
 
 const makeMigrationLoader = (throughId?: number) =>

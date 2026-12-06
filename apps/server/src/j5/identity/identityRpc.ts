@@ -10,6 +10,7 @@ import {
   type RemoveSignInRequest,
   type StartAddSignInRequest,
   type StartJoinRequest,
+  type J5PeopleRefusalCode,
 } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 
@@ -52,7 +53,7 @@ const refused = failAsJ5ActionError({
     "OwnerOutsideServerError",
     "ScopeNotFoundError",
     "AccessRenewalError",
-  ],
+  ] satisfies ReadonlyArray<J5PeopleRefusalCode>,
   failed: "Sign-in could not be read or changed.",
 });
 

@@ -1,6 +1,10 @@
 import {
   AddSignInOutcome,
   IdentityDescription,
+  InvitationOutcome,
+  J5_INVITATION_ACCOUNT_FRAGMENT,
+  J5_INVITATION_OUTCOME_PARAM,
+  J5_INVITATION_PERSON_FRAGMENT,
   J5_ADD_SIGN_IN_NAME_PARAM,
   J5_ADD_SIGN_IN_PARAM,
   J5_IDENTITY_SIGN_IN_PATH,
@@ -23,6 +27,7 @@ const decodeRequestStatus = Schema.decodeUnknownOption(SignInRequestStatusJson);
 const isOutcome = Schema.is(SignInOutcome);
 const isAddSignInOutcome = Schema.is(AddSignInOutcome);
 const isJoinOutcome = Schema.is(JoinOutcome);
+const isInvitationOutcome = Schema.is(InvitationOutcome);
 
 /** How joining a J5 Connect by signing in came back to the pairing page; `null` when it isn't. */
 export function joinResultOf(href: string): JoinOutcome | null {
@@ -32,11 +37,13 @@ export function joinResultOf(href: string): JoinOutcome | null {
 
 /**
  * What the pairing page names: the server's label, and the J5 Connect's host when the server
- * offers sign-in (`null` when it doesn't). `null` for an answer that isn't a description.
+ * has joined one (`null` when it hasn't), with whether sign-in works at the address asked
+ * (J5 Connect AC10). `null` for an answer that isn't a description.
  */
 export function signInDescription(body: unknown): {
   readonly host: string | null;
   readonly issuer: string | null;
+  readonly registered: boolean;
   readonly serverLabel: string;
 } | null {
   const description = decodeDescription(body);
@@ -44,6 +51,7 @@ export function signInDescription(body: unknown): {
     ? {
         host: description.value.signIn?.host ?? null,
         issuer: description.value.signIn?.issuer ?? null,
+        registered: description.value.signIn?.registered ?? true,
         serverLabel: description.value.serverLabel,
       }
     : null;
@@ -63,21 +71,24 @@ export function requestTicketOf(href: string): string | null {
 
 /**
  * What the pairing page opens on. A server that offers no sign-in, or doesn't answer, gets the
- * token form, except that someone waiting has no token to type: they get a way to try again.
+ * token form, except that someone waiting has no token to type: they get a way to try again. At
+ * an address the server didn't register, the page says to open it at its own (S9).
  */
 export function pairingDoor(
-  description: { readonly host: string | null } | null,
+  description: { readonly host: string | null; readonly registered: boolean } | null,
   href: string,
 ):
   | { readonly kind: "sign-in"; readonly host: string }
+  | { readonly kind: "elsewhere" }
   | { readonly kind: "token" }
   | { readonly kind: "unreachable" } {
   if (description === null) {
     return requestTicketOf(href) === null ? { kind: "token" } : { kind: "unreachable" };
   }
-  return description.host === null
-    ? { kind: "token" }
-    : { kind: "sign-in", host: description.host };
+  if (description.host === null) return { kind: "token" };
+  return description.registered
+    ? { kind: "sign-in", host: description.host }
+    : { kind: "elsewhere" };
 }
 
 /**
@@ -92,6 +103,33 @@ export function addSignInResultOf(
   return isAddSignInOutcome(outcome)
     ? { outcome, personName: params.get(J5_ADD_SIGN_IN_NAME_PARAM) }
     : null;
+}
+
+/**
+ * A sign-in through an invitation that didn't end as a new person, from the pairing page's
+ * address: how, with the account's email, or, for someone already here, the credential that pairs
+ * the device and who they are, each from the fragment. `null` when the page isn't one.
+ */
+export function invitationResultOf(href: string): {
+  readonly outcome: InvitationOutcome;
+  readonly email: string | null;
+  readonly personName: string | null;
+  readonly credential: string | null;
+} | null {
+  const url = new URL(href);
+  const outcome = url.searchParams.get(J5_INVITATION_OUTCOME_PARAM);
+  if (!isInvitationOutcome(outcome)) return null;
+  const fragment = new URLSearchParams(url.hash.slice(1));
+  const read = (key: string) => {
+    const value = fragment.get(key);
+    return value === null || value === "" ? null : value;
+  };
+  return {
+    outcome,
+    email: read(J5_INVITATION_ACCOUNT_FRAGMENT),
+    personName: read(J5_INVITATION_PERSON_FRAGMENT),
+    credential: read("token"),
+  };
 }
 
 /** What the J5 Connect's return said, from the pairing page's address; `null` for none. */

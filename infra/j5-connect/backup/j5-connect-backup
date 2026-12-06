@@ -1,0 +1,139 @@
+#!/usr/bin/env bash
+# Back up J5 Connect's Postgres: pg_dump piped through age, then one upload to S3
+# or S3-compatible storage, or one copy into a folder. Settings come from the
+# environment (backup.env.example); the J5 Connect runbook says how to install,
+# run, drill and restore it. J5_BACKUP_DB (default connect) is for failure drills only.
+set -euo pipefail
+umask 077
+
+aws_image=amazon/aws-cli:2.42.4@sha256:4a1a668837d5f97ced202e03827da1bc0b48cda946be89909cd7a02023f62921
+min_bytes=1024
+
+compose_dir=${J5_BACKUP_COMPOSE_DIR:-}
+db=${J5_BACKUP_DB:-connect}
+bucket=${J5_BACKUP_BUCKET:-}
+region=${J5_BACKUP_REGION:-}
+endpoint=${J5_BACKUP_S3_ENDPOINT:-}
+checksum=${J5_BACKUP_S3_CHECKSUM:-sha256}
+ca_file=${J5_BACKUP_S3_CA_FILE:-}
+backup_dir=${J5_BACKUP_DIR:-}
+recipients=${J5_BACKUP_AGE_RECIPIENTS_FILE:-/etc/j5-connect/backup/age-recipient.txt}
+aws_env=${J5_BACKUP_AWS_ENV_FILE:-/etc/j5-connect/backup/aws.env}
+heartbeat_file=${J5_BACKUP_HEARTBEAT_URL_FILE:-/etc/j5-connect/backup/healthcheck-url}
+
+stage=setup
+reason=
+work=
+partial=
+heartbeat=
+
+log() { printf '%s\n' "$*"; }
+fail() {
+  reason=$1
+  exit 1
+}
+
+# The URL goes to curl on stdin, and curl prints no errors, so it never shows in
+# a process list or the journal.
+ping() {
+  [ -n "$heartbeat" ] || return 0
+  printf 'url = "%s%s"\n' "$heartbeat" "$1" |
+    curl -q -fs -g -m 10 --retry 3 -o /dev/null -K - ||
+    log "Warning: the heartbeat ping ${1:-(success)} failed."
+}
+
+finish() {
+  local status=$?
+  if [ -n "$work" ]; then rm -rf -- "$work" || log "Warning: couldn't remove $work."; fi
+  if [ -n "$partial" ]; then rm -f -- "$partial" || log "Warning: couldn't remove $partial."; fi
+  if [ "$status" -ne 0 ]; then
+    case $stage in
+      upload) log "FAILED: the upload of $key exited $status, so it may or may not have landed." ;;
+      copy) log "FAILED: writing $dest exited $status. Nothing was saved." ;;
+      *) log "FAILED: ${reason:-$stage exited $status}. Nothing was saved." ;;
+    esac
+    ping /fail
+  fi
+  exit "$status"
+}
+trap finish EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+
+if [ -r "$heartbeat_file" ]; then
+  heartbeat=$(tr -d '[:space:]' <"$heartbeat_file")
+  if [ -z "$heartbeat" ]; then
+    log "$heartbeat_file is empty, so no heartbeat pings."
+  elif ! [[ $heartbeat =~ ^https?://[^\"\\?#]+$ ]]; then
+    log "Warning: $heartbeat_file doesn't hold one http(s) URL without a query or fragment, so no heartbeat pings."
+    heartbeat=
+  fi
+else
+  log "No readable heartbeat URL at $heartbeat_file, so no heartbeat pings."
+fi
+ping /start
+
+stage=config
+[ -n "$compose_dir" ] || fail "config: J5_BACKUP_COMPOSE_DIR is not set"
+[ -s "$recipients" ] || fail "config: no age recipients in $recipients"
+if [[ -n $bucket && -n $backup_dir || -z $bucket && -z $backup_dir ]]; then
+  fail "config: set exactly one of J5_BACKUP_BUCKET and J5_BACKUP_DIR"
+fi
+if [ -n "$bucket" ]; then
+  [ -n "$region" ] || fail "config: J5_BACKUP_REGION is not set"
+  [ -r "$aws_env" ] || fail "config: can't read $aws_env"
+  [[ $checksum == sha256 || $checksum == off ]] || fail "config: J5_BACKUP_S3_CHECKSUM must be sha256 or off"
+  [[ -z $ca_file || -r $ca_file ]] || fail "config: can't read $ca_file"
+else
+  # Never created here, so an unmounted share fails instead of filling the local disk.
+  [[ -d $backup_dir && -w $backup_dir ]] || fail "config: $backup_dir isn't a folder this job can write to"
+fi
+cd "$compose_dir" || fail "config: can't enter $compose_dir"
+
+work=$(mktemp -d /var/tmp/j5-connect-backup.XXXXXX)
+out=$work/backup.dump.age
+
+stage=dump
+set +e
+docker compose exec -T postgres pg_dump -U connect -d "$db" --format=custom |
+  age -R "$recipients" -o "$out"
+statuses=("${PIPESTATUS[@]}")
+set -e
+# age first: when age fails, pg_dump fails too, on the broken pipe.
+[ "${statuses[1]}" -eq 0 ] || fail "age exited ${statuses[1]}"
+[ "${statuses[0]}" -eq 0 ] || fail "pg_dump exited ${statuses[0]}"
+[ -f "$out" ] || fail "age wrote no file"
+size=$(stat -c %s "$out")
+[ "$size" -ge "$min_bytes" ] || fail "the encrypted dump is $size bytes, under $min_bytes"
+
+name=j5-connect-$(date -u +%Y%m%dT%H%M%SZ)-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n').dump.age
+
+if [ -n "$backup_dir" ]; then
+  dest=$backup_dir/$name
+  stage=copy
+  partial=$dest.partial
+  cp -- "$out" "$partial"
+  mv -- "$partial" "$dest"
+  partial=
+  log "Wrote $dest ($size bytes)."
+else
+  key=postgres/$name
+  docker_args=(--env-file "$aws_env")
+  s3_args=(--region "$region" --bucket "$bucket" --key "$key" --body /backup/backup.dump.age)
+  [ -z "$endpoint" ] || s3_args+=(--endpoint-url "$endpoint")
+  [ -z "$ca_file" ] || docker_args+=(-v "$ca_file:/etc/j5-backup-ca.pem:ro" -e AWS_CA_BUNDLE=/etc/j5-backup-ca.pem)
+  if [ "$checksum" = sha256 ]; then
+    s3_args+=(--checksum-algorithm SHA256)
+  else
+    docker_args+=(-e AWS_REQUEST_CHECKSUM_CALCULATION=when_required)
+  fi
+  stage=upload
+  result=$(docker run --rm "${docker_args[@]}" -v "$work:/backup:ro" "$aws_image" \
+    s3api put-object "${s3_args[@]}" --query '[ETag, VersionId]' --output text)
+  read -r etag version <<<"$result"
+  if [ "$version" = None ]; then version="none, as the bucket isn't versioned"; fi
+  log "Uploaded s3://$bucket/$key${endpoint:+ at $endpoint} ($size bytes), ETag ${etag//\"/}, VersionId $version."
+fi
+
+stage=finished
+ping ""

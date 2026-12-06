@@ -25,8 +25,13 @@ import * as ProjectCloneTracker from "../../project/ProjectCloneTracker.ts";
  * serves upstream's own favicon resolution for it. Not a service; it runs in the caller's fiber.
  */
 
-/** Where a guest's client fetches a project's favicon. The link carries its own proof. */
-export const GUEST_PROJECT_ICON_ROUTE_PREFIX = "/api/j5/sharing/project-icon";
+/**
+ * Where a guest's client fetches a project's favicon: `<prefix><token>/<name>`. The link carries
+ * its own proof. It sits under upstream's asset route because upstream's `assets.createUrl` result
+ * only takes links there; the router matches this static prefix before upstream's wildcard, and
+ * upstream's own tokens (base64url JSON) never start with it.
+ */
+export const GUEST_PROJECT_ICON_ROUTE_PREFIX = `${ASSET_ROUTE_PREFIX}/j5-project-icon.`;
 
 const SIGNING_SECRET_NAME = "j5-guest-project-icon-signing-key";
 const ICON_PATH_PREFIX = "j5-shared-project/";
@@ -134,7 +139,7 @@ export const issueGuestProjectIconUrl = (
       const payload = base64UrlEncode(encodeClaims({ version: 1, projectId, expiresAt }));
       const token = `${payload}.${yield* (yield* signer).sign(payload)}`;
       return {
-        relativeUrl: `${GUEST_PROJECT_ICON_ROUTE_PREFIX}/${token}/${name}`,
+        relativeUrl: `${GUEST_PROJECT_ICON_ROUTE_PREFIX}${token}/${name}`,
         expiresAt,
       } satisfies AssetCreateUrlResult;
     }),
@@ -181,11 +186,11 @@ const notFound = HttpServerResponse.text("Not Found", {
  */
 export const guestProjectIconRouteLayer = HttpRouter.add(
   "GET",
-  `${GUEST_PROJECT_ICON_ROUTE_PREFIX}/*`,
+  `${GUEST_PROJECT_ICON_ROUTE_PREFIX}*`,
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const pathname = new URL(request.url, "http://environment.invalid").pathname;
-    const token = pathname.slice(`${GUEST_PROJECT_ICON_ROUTE_PREFIX}/`.length).split("/")[0] ?? "";
+    const token = pathname.slice(GUEST_PROJECT_ICON_ROUTE_PREFIX.length).split("/")[0] ?? "";
     return yield* onAmbientServices(
       Effect.gen(function* () {
         const projectId = yield* projectOfToken(token);

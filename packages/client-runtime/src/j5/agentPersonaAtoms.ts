@@ -21,6 +21,11 @@ import { connectionIsKnownNarrow } from "./sharing.ts";
 export function createAgentPersonaEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
+  const librarySources = createEnvironmentRpcQueryAtomFamily(runtime, {
+    label: "environment-data:j5-agent-personas:library-sources",
+    tag: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaLibrarySources,
+    staleTimeMs: 0,
+  });
   return {
     catalog: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:j5-agent-personas:catalog",
@@ -90,11 +95,10 @@ export function createAgentPersonaEnvironmentAtoms<R, E>(
       tag: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaUsage,
       staleTimeMs: 0,
     }),
-    librarySources: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:j5-agent-personas:library-sources",
-      tag: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaLibrarySources,
-      staleTimeMs: 0,
-    }),
+    librarySources,
+    /** The same query with its own mount, so opening this page refetches under Agent Setup's reader. */
+    librarySourcesForFolderPage: (target: Parameters<typeof librarySources>[0]) =>
+      librarySources(target, "folder-page"),
     setAgentPersonaEnabled: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:j5-agent-personas:set-enabled",
       tag: J5_AGENT_PERSONA_WS_METHODS.setAgentPersonaEnabled,

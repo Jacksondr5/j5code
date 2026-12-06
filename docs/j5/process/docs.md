@@ -31,12 +31,14 @@ A definition is the longest-lived kind, so it **never depends on a shorter-lived
 
 The Definition section stays at the level of concepts: what the thing is and how it is part of the solution to a problem or goal. Behavior in detail — what refuses what, what is recorded when, what a surface shows — belongs in the acceptance criteria, where it can be checked.
 
+Write one requirement per sentence, and name its subject; split cases into a list rather than compressing them.
+
 Every feature definition has the same sections, in this order:
 
 1. **Problem** — one paragraph linking the problem or goal in `problems.md` it serves.
 2. **Definition** — what it is, and what it is not. It may end with a **Later** list: what is deliberately set aside for a later version, one line each, linking the GitHub issue that tracks it. The list is the one place in a definition's body that links an issue; an item leaves it when the definition takes the item in. A decision that holds only until then is marked in the body with "for now", so that it is not read as the end state.
-3. **Acceptance criteria** — one numbered list, grouped under short sub-headings that follow the order of the Definition (for example _Sending_, _Delivery_, _Silence_); the numbering runs through the groups without restarting, so a criterion's number stays unique within the feature. Each criterion is one testable sentence about observable behavior. These are the only numbered items in the docs, and the only things that get referenced by number (see IDs below).
-4. **Scenarios** — concrete situations written as user stories or worked examples, each naming the criteria it exercises.
+3. **Acceptance criteria** — one numbered list, grouped under short sub-headings that follow the order of the Definition (for example _Sending_, _Delivery_, _Silence_); the numbering runs through the groups without restarting, so a criterion's number stays unique within the feature. Each criterion is one testable sentence about observable behavior. Criteria are numbered in every feature, and are referenced by number (see Identifiers below).
+4. **Scenarios** — concrete situations written as user stories or worked examples, each naming the criteria it exercises. A feature whose permutations keep being revisited also numbers its scenarios, and may add a decision chart in which every leaf is a scenario (see Identifiers below).
 5. **History** — one line per amendment: date, what changed, and a link to the record.
 
 Scenarios use one shared example fleet so a reader recognizes it from doc to doc, and never a real one: projects **Billing Migration**, **Website Redesign**, and **L2 Support Rotation** (a non-development project), each rooted at its own folder; the person is simply **the user**.
@@ -47,10 +49,11 @@ Core definitions (`overview.md`, `upstream.md`, `principles.md`, `problems.md`, 
 
 ## Identifiers
 
-There are two kinds of identifier, and both carry the name of the thing they belong to, so a human can read them without a lookup table:
+There are three kinds of identifier, and each carries the name of the thing it belongs to, so a human can read it without a lookup table:
 
 - **An acceptance criterion, numbered within its feature** — written as the feature name plus the number: "Fleet page AC3", "Inbox AC1". It always links to the criterion. Numbers are never reused within a feature; a retired criterion keeps its number and is marked retired in History.
 - **A divergence, numbered within the [register of divergences](../product/upstream.md)** — written "divergence D7". A divergence carries a number, unlike principles, because each one is a standing decision that FORK.md, issues, and reviews refer to for years, often long after anyone remembers its title. Numbers are never reused; a retired divergence keeps its number and says so.
+- **A scenario, numbered within its feature** — written as the feature name plus S and the number: "J5 Connect S4". Only a feature whose permutations keep being revisited numbers its scenarios, so that a review or a test can name the exact case; every other feature leaves them unnumbered. A numbered scenario states its starting state and its outcome precisely enough to test, and names the criteria it exercises. Numbers are never reused; a retired scenario keeps its number and is marked retired.
 
 Nothing else is numbered:
 
