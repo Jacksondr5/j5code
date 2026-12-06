@@ -24,7 +24,7 @@ class CrewSeatInactiveError extends Orchestrator.OrchestratorDispatchError.exten
   "CrewSeatInactiveError",
 )({ threadId: ThreadId }) {
   override get message(): string {
-    return "Restore this waiting member's Crew before sending its first assignment.";
+    return "This Crew member never started, and its Crew is retired. Restore the Crew first, or start a new agent if it can't be restored.";
   }
 }
 
