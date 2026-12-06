@@ -1,4 +1,5 @@
 import {
+  MessageId,
   RunId,
   ThreadId,
   TurnItemId,
@@ -28,23 +29,29 @@ function projected(item: OrchestrationV2TurnItem, position: number) {
   } satisfies OrchestrationV2ProjectedTurnItem;
 }
 
+function base(id: string, ordinal: number) {
+  return {
+    id: TurnItemId.make(id),
+    threadId,
+    runId,
+    nodeId: null,
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal,
+    status: "completed" as const,
+    title: null,
+    startedAt: at,
+    completedAt: at,
+    updatedAt: at,
+  };
+}
+
 function tool(id: string, ordinal: number, output: unknown = { result: { content: [] } }) {
   return projected(
     {
-      id: TurnItemId.make(id),
-      threadId,
-      runId,
-      nodeId: null,
-      providerThreadId: null,
-      providerTurnId: null,
-      nativeItemRef: null,
-      parentItemId: null,
-      ordinal,
-      status: "completed",
-      title: null,
-      startedAt: at,
-      completedAt: at,
-      updatedAt: at,
+      ...base(id, ordinal),
       type: "dynamic_tool",
       toolName: `acme-tickets.${id}`,
       input: {},
@@ -65,7 +72,20 @@ const rows = [
   tool("listTickets", 0),
   tool("getTicket", 1, { t3McpApp: app, result: { content: [] } }),
   tool("closeTicket", 2),
+  projected(
+    {
+      ...base("reply", 3),
+      type: "assistant_message",
+      messageId: MessageId.make("reply"),
+      text: "ACME-101 is open.",
+      streaming: false,
+    },
+    3,
+  ),
 ];
+
+const inline = ["tools: 2", "mcp-app", "tools: 1", "message"];
+const off = ["tools: 3", "message"];
 
 function shape(feed: ReadonlyArray<ThreadFeedEntry>) {
   return feed.map((entry) =>
@@ -74,15 +94,17 @@ function shape(feed: ReadonlyArray<ThreadFeedEntry>) {
 }
 
 it.each([
-  [false, ["tools: 2", "mcp-app", "tools: 1"]],
-  [true, ["tools: 3"]],
+  [false, inline],
+  [true, off],
 ] as const)("hideMcpApps %j builds the feed %j", (hideMcpApps, expected) => {
   expect(shape(buildThreadFeed(rows, { hideMcpApps }))).toEqual(expected);
 });
 
-it("rebuilds a cached feed when the setting changes", () => {
+// The reply closes the tool group, so an unchanged rebuild reuses the whole feed as its prefix.
+it("rebuilds a cached feed only when the setting changes", () => {
   const cache = createThreadFeedCache();
-  expect(shape(buildThreadFeed(rows, { cache }))).toEqual(["tools: 2", "mcp-app", "tools: 1"]);
-  expect(shape(buildThreadFeed(rows, { cache, hideMcpApps: true }))).toEqual(["tools: 3"]);
-  expect(shape(buildThreadFeed(rows, { cache }))).toEqual(["tools: 2", "mcp-app", "tools: 1"]);
+  expect(shape(buildThreadFeed(rows, { cache, hideMcpApps: true }))).toEqual(off);
+  expect(shape(buildThreadFeed(rows, { cache, hideMcpApps: true }))).toEqual(off);
+  expect(shape(buildThreadFeed(rows, { cache }))).toEqual(inline);
+  expect(shape(buildThreadFeed(rows, { cache, hideMcpApps: true }))).toEqual(off);
 });
