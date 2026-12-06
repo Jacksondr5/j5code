@@ -194,6 +194,19 @@ const getsIn = Effect.fn("test.getsIn")(function* (device: Device) {
   return authenticated;
 });
 
+/**
+ * The J5 Connect usage events `server` recorded since `from`, as event and properties. None of
+ * them says who anyone is: no name, email, issuer, account or person (AC55).
+ */
+const connectEvents = (server: TestServer, from = 0) => {
+  const events = server.connectEvents().slice(from);
+  const sent = JSON.stringify(events);
+  for (const identifying of ["@", "example.test", new URL(FakeConnect.ISSUER).host, "account:"]) {
+    assert.notInclude(sent, identifying);
+  }
+  return events.map(({ event, properties }) => [event, properties] as const);
+};
+
 describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
   it.effect("AC2, AC3, AC12: the server is joined, and the Owner's next devices are them", () =>
     Effect.gen(function* () {
@@ -203,6 +216,8 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
       if (ownerReach.kind !== "person") return assert.fail(ownerReach.kind);
       assert.isTrue(ownerReach.firstOwner);
       server.addAccount("ada", "Ada");
+      // AC54: the daily count goes from a server not yet joined too.
+      yield* server.countPeople;
 
       // Settings asks the server to join, then the browser registers the server at J5 Connect and
       // signs Ada in there.
@@ -233,6 +248,41 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
         assert.strictEqual(reached.personId, ownerReach.personId, as);
         assert.isTrue(reached.owner, as);
       }
+
+      // AC66: the Owner leaves.
+      yield* server.countPeople;
+      yield* owner.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.leave]({}));
+
+      // AC53, AC54: joining, each sign-in and leaving, recording only a company's J5 Connect.
+      const pairs = [
+        ["j5.connect.sign_in_started", { purpose: "pair", invitation: false }],
+        ["j5.connect.sign_in_finished", { purpose: "pair", invitation: false, outcome: "pair" }],
+      ] as const;
+      assert.deepStrictEqual(connectEvents(server), [
+        ["j5.connect.people", { people: 1, withAccount: 0, withoutAccount: 1, connect: "none" }],
+        ["j5.connect.joined", { connect: "company" }],
+        ["j5.connect.sign_in_started", { purpose: "join", invitation: false }],
+        ["j5.connect.sign_in_finished", { purpose: "join", invitation: false, outcome: "joined" }],
+        ...pairs,
+        ...pairs,
+        ["j5.connect.people", { people: 1, withAccount: 1, withoutAccount: 0, connect: "company" }],
+        ["j5.connect.left", { connect: "company" }],
+      ]);
+    }),
+  );
+});
+
+describe("J5 Connect usage data", () => {
+  it.effect("AC53: a sign-in cancelled at J5 Connect is counted as failed there", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer;
+      yield* server.joinFromCli;
+      const landing = yield* makeDevice(server).cancelSignIn;
+      assert.strictEqual(landing.kind === "sign-in" && landing.outcome, "failed");
+      assert.deepStrictEqual(connectEvents(server).slice(-2), [
+        ["j5.connect.sign_in_started", { purpose: "pair", invitation: false }],
+        ["j5.connect.sign_in_failed", { stage: "j5-connect", reason: "cancelled" }],
+      ]);
     }),
   );
 });
@@ -258,6 +308,16 @@ describe("J5 Connect S15: a new account waits, and an Owner lets them in as a Vi
         grace.device.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getIdentity]({})),
       );
       assert.strictEqual(refused._tag, "EnvironmentAuthorizationError");
+
+      // AC53, AC54: the request and its letting in are counted, and Grace now has an account.
+      yield* server.countPeople;
+      assert.deepStrictEqual(connectEvents(server), [
+        ["j5.connect.joined", { connect: "company" }],
+        ["j5.connect.sign_in_started", { purpose: "pair", invitation: false }],
+        ["j5.connect.sign_in_finished", { purpose: "pair", invitation: false, outcome: "waiting" }],
+        ["j5.connect.request_let_in", { level: "viewer", scope: "server" }],
+        ["j5.connect.people", { people: 2, withAccount: 1, withoutAccount: 1, connect: "company" }],
+      ]);
     }),
   );
 });
@@ -274,6 +334,12 @@ describe("J5 Connect S27: a suspended person's paired device is refused", () => 
         kind: "add-sign-in",
         outcome: "added",
       });
+      // AC53: adding a sign-in to yourself is counted.
+      assert.deepStrictEqual(connectEvents(server).slice(-3), [
+        ["j5.connect.sign_in_started", { purpose: "attach", invitation: false }],
+        ["j5.connect.sign_in_finished", { purpose: "attach", invitation: false, outcome: "added" }],
+        ["j5.connect.sign_in_added", {}],
+      ]);
       const laptop = makeDevice(server);
       const signedIn = yield* laptop.signInAs("root");
       if (signedIn.kind !== "credential") return assert.fail(JSON.stringify(signedIn));
@@ -305,7 +371,13 @@ describe("J5 Connect S27: a suspended person's paired device is refused", () => 
       yield* server.hourlyPasses(23);
       assert.isTrue((yield* grace.device.session).authenticated);
       assert.isTrue(yield* socket.isOpen);
+      const beforeSuspending = server.connectEvents().length;
       yield* server.hourlyPasses(1);
+      // AC53: one event for each person suspended, naming no one.
+      assert.deepStrictEqual(connectEvents(server, beforeSuspending), [
+        ["j5.connect.person_suspended", {}],
+        ["j5.connect.person_suspended", {}],
+      ]);
 
       yield* socket.closed;
       for (const [device, email] of [
@@ -437,6 +509,7 @@ describe("J5 Connect S16: an Owner declines", () => {
       yield* owner.call((rpc) =>
         rpc[J5_IDENTITY_WS_METHODS.decline]({ accountId: request!.accountId }),
       );
+      assert.deepStrictEqual(connectEvents(server).at(-1), ["j5.connect.request_declined", {}]);
       const askAgainAt = (yield* Clock.currentTimeMillis) + Duration.toMillis(Duration.days(7));
 
       const told = yield* device.requestStatus(ticket);
@@ -483,9 +556,16 @@ describe("J5 Connect S17: nobody answers for seven days", () => {
       assert.strictEqual((yield* device.requestStatus(ticket)).kind, "waiting");
       assert.strictEqual((yield* waiting(owner)).length, 1);
       yield* TestClock.adjust("1 minute");
+      // AC53: the hourly check counts the request that ran out, and telling the device doesn't
+      // count it again.
+      yield* server.hourlyPasses(1);
       const told = yield* device.requestStatus(ticket);
       if (told.kind !== "ran-out") return assert.fail(told.kind);
       assert.strictEqual(DateTime.toEpochMillis(told.requestedAt), requestedAt);
+      assert.deepStrictEqual(
+        connectEvents(server).filter(([event]) => event === "j5.connect.request_ran_out"),
+        [["j5.connect.request_ran_out", {}]],
+      );
       assert.deepStrictEqual(yield* waiting(owner), []);
       assert.isFalse((yield* device.session).authenticated);
 
@@ -633,11 +713,29 @@ describe("J5 Connect S27: a suspended Owner's devices, removed or restored", () 
     }),
   );
 
+  it.effect("AC138: removing their sign-in lifts the suspension, and is counted so", () =>
+    Effect.gen(function* () {
+      const { server, owner, bo } = yield* suspended;
+      yield* owner.call((rpc) =>
+        rpc[J5_IDENTITY_WS_METHODS.removeSignIn]({ personId: bo.personId }),
+      );
+      assert.deepStrictEqual((yield* suspendedList(owner)).people, []);
+      assert.deepStrictEqual(connectEvents(server).at(-1), [
+        "j5.connect.suspension_lifted",
+        { by: "sign-in-removed" },
+      ]);
+    }),
+  );
+
   it.effect("(c) AC52, AC136: the next check that confirms them gives everything back", () =>
     Effect.gen(function* () {
       const { server, owner, bo } = yield* suspended;
       server.connect.users.get("bo")!.active = true;
+      const beforeLifting = server.connectEvents().length;
       yield* server.hourlyPasses(1);
+      assert.deepStrictEqual(connectEvents(server, beforeLifting), [
+        ["j5.connect.suspension_lifted", { by: "confirmation" }],
+      ]);
       assert.deepStrictEqual((yield* suspendedList(owner)).people, []);
       for (const device of [bo.laptop, bo.phone]) assert.isTrue(yield* getsIn(device));
       assert.isNull(yield* server.mcpClientRefusal(bo.mcpClient));
@@ -666,8 +764,13 @@ describe("J5 Connect S28: a suspended person signs in", () => {
         // While the account is disabled, J5 Connect refuses the sign-in, and nothing changes.
         server.connect.users.get("cy")!.active = false;
         const refused = makeDevice(server);
+        const beforeRefusal = server.connectEvents().length;
         const landing = yield* refused.signInAs("cy");
         assert.strictEqual(landing.kind === "sign-in" && landing.outcome, "failed");
+        assert.deepStrictEqual(connectEvents(server, beforeRefusal), [
+          ["j5.connect.sign_in_started", { purpose: "pair", invitation: false }],
+          ["j5.connect.sign_in_failed", { stage: "finish", reason: "j5-connect" }],
+        ]);
         assert.isFalse((yield* refused.session).authenticated);
         assert.isFalse(yield* getsIn(cy.device));
         assert.deepStrictEqual(yield* server.mcpClientRefusal(mcpClient), refusedAsSuspended);
@@ -676,6 +779,11 @@ describe("J5 Connect S28: a suspended person signs in", () => {
         // One sign-in, on a new laptop, lifts the suspension for everything of Cy's.
         server.connect.users.get("cy")!.active = true;
         const laptop = yield* signedIn(server, "cy");
+        // AC53: the sign-in is counted as lifting the suspension.
+        assert.deepStrictEqual(connectEvents(server).at(-1), [
+          "j5.connect.suspension_lifted",
+          { by: "sign-in" },
+        ]);
         assert.deepStrictEqual(laptop.scopes, cy.scopes);
         assert.strictEqual((yield* personOf(laptop.device)).personId, cy.personId);
         assert.isTrue(yield* getsIn(cy.device));
@@ -945,6 +1053,14 @@ describe("J5 Connect S19: an invitation for one person", () => {
       assert.notInclude(yield* invitationsInForce(owner), invitation.linkId);
       const { requests } = yield* owner.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.getIdentity]({}));
       assert.deepStrictEqual(requests, []);
+      // AC53: the invitation is counted as made and used, without its label.
+      assert.deepStrictEqual(connectEvents(server).slice(-4), [
+        ["j5.connect.invitation_made", { use: "one", level: "collaborator", scope: "server" }],
+        ["j5.connect.sign_in_started", { purpose: "pair", invitation: true }],
+        ["j5.connect.sign_in_finished", { purpose: "pair", invitation: true, outcome: "pair" }],
+        ["j5.connect.invitation_used", {}],
+      ]);
+      assert.notInclude(JSON.stringify(server.connectEvents()), "Sam");
     }),
   );
 });

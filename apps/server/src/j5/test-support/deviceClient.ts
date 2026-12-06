@@ -260,6 +260,15 @@ export const makeDevice = (
       return yield* returnFrom(yield* hop(start.toString()), subject);
     }),
 
+    /** Starts a sign-in and cancels it at J5 Connect, which sends the browser back with `error`. */
+    cancelSignIn: Effect.gen(function* () {
+      const sent = new URL(yield* hop(`${origin}${J5_IDENTITY_SIGN_IN_PATH}`));
+      const callback = new URL(sent.searchParams.get("redirect_uri")!);
+      callback.searchParams.set("error", "access_denied");
+      callback.searchParams.set("state", sent.searchParams.get("state")!);
+      return readLanding(callback.origin, yield* hop(callback.toString()));
+    }),
+
     /** Where the server's sign-in page sends the browser: J5 Connect, or back to a landing here. */
     startSignIn: Effect.suspend(() => hop(`${origin}${J5_IDENTITY_SIGN_IN_PATH}`)).pipe(
       Effect.map((location) =>
