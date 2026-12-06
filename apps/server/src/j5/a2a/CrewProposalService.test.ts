@@ -1862,7 +1862,14 @@ it.effect("a roster left open while its Captain was archived is refused, and sti
         .pipe(Effect.flip);
       assert.equal(refused._tag, "CrewProposalRequestError");
       assert.include(refused.message, "Unarchive the Captain");
-      assert.isNull(yield* crews.read(`crew:archived-captain`));
+      assert.isNull(
+        yield* crews.read(
+          spawnCrewInstanceId({
+            providerSessionId: CREW_PROPOSAL_SESSION,
+            requestKey: opened.proposal.id,
+          }),
+        ),
+      );
       assert.lengthOf(yield* Ref.get(watched), 0);
 
       const declined = yield* gate.resolve({ proposalId: opened.proposal.id, decision: "decline" });
@@ -1916,7 +1923,14 @@ it.effect(
           assert.equal(refused._tag, "CrewProposalRequestError");
           assert.include(refused.message, `Captain Thread ${captainThread} has been deleted`);
         }
-        assert.isNull(yield* crews.read(`crew:deleted-captain`));
+        assert.isNull(
+          yield* crews.read(
+            spawnCrewInstanceId({
+              providerSessionId: CREW_PROPOSAL_SESSION,
+              requestKey: roster.proposal.id,
+            }),
+          ),
+        );
         assert.deepStrictEqual(
           (yield* crews.read(instance.id))!.members.map((member) => member.seatName),
           ["s0"],
