@@ -26,32 +26,46 @@ import { createAgentPersonaEnvironmentAtoms } from "./agentPersonaAtoms.ts";
 
 const environmentId = EnvironmentId.make("persona-environment");
 
-type PersonaAtoms = ReturnType<typeof createAgentPersonaEnvironmentAtoms>;
+type PersonaAtoms = ReturnType<typeof createAgentPersonaEnvironmentAtoms<never, never>>;
 type Target = Parameters<PersonaAtoms["catalog"]>[0];
+type Reader = (
+  atoms: PersonaAtoms,
+  target: Target,
+) => Atom.Atom<AsyncResult.AsyncResult<unknown, Error>>;
 
-it.effect.each([
+const remounts: ReadonlyArray<{
+  readonly name: string;
+  readonly method: string;
+  readonly answer: unknown;
+  /** The reader that keeps the failed load. */
+  readonly held: Reader;
+  /** The page whose own mount should ask again. */
+  readonly opened: Reader;
+}> = [
   {
     name: "opening the folder page asks for the folders again while Agent Setup holds a failed load",
     method: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaLibrarySources,
     answer: { configured: true, folders: [] },
-    held: (atoms: PersonaAtoms, target: Target) => atoms.librarySources(target),
-    opened: (atoms: PersonaAtoms, target: Target) => atoms.librarySourcesForFolderPage(target),
+    held: (atoms, target) => atoms.librarySources(target),
+    opened: (atoms, target) => atoms.librarySourcesForFolderPage(target),
   },
   {
     name: "opening Agent Setup asks for the catalog again while the pickers hold a failed load",
     method: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog,
     answer: { agents: [] },
-    held: (atoms: PersonaAtoms, target: Target) => atoms.catalog(target),
-    opened: (atoms: PersonaAtoms, target: Target) => atoms.catalogForAgentSetup(target),
+    held: (atoms, target) => atoms.catalog(target),
+    opened: (atoms, target) => atoms.catalogForAgentSetup(target),
   },
   {
     name: "opening the folder page asks for the catalog again while Agent Setup holds a failed load",
     method: J5_AGENT_PERSONA_WS_METHODS.getAgentPersonaCatalog,
     answer: { agents: [] },
-    held: (atoms: PersonaAtoms, target: Target) => atoms.catalogForAgentSetup(target),
-    opened: (atoms: PersonaAtoms, target: Target) => atoms.catalogForFolderPage(target),
+    held: (atoms, target) => atoms.catalogForAgentSetup(target),
+    opened: (atoms, target) => atoms.catalogForFolderPage(target),
   },
-])("$name", ({ method, answer, held, opened }) =>
+];
+
+it.effect.each(remounts)("$name", ({ method, answer, held, opened }) =>
   Effect.gen(function* () {
     const requests = yield* Queue.unbounded<number>();
     let sent = 0;
