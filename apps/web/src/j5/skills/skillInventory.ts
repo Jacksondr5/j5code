@@ -1,4 +1,7 @@
 import type { ProviderInstanceId, ServerProvider, ServerProviderSkill } from "@t3tools/contracts";
+import { msg } from "gt-react";
+
+import { m, type MessageResolver } from "../../i18n/messages";
 
 import { SKILL_ORIGINS, skillOrigin, type SkillOrigin } from "@t3tools/shared/j5/skillInventory";
 export {
@@ -106,10 +109,13 @@ export function inventoryColumnProviders(
   );
 }
 
-export function missingSkillLabel(state: SkillDiscoveryState): string {
+export function missingSkillLabel(
+  state: SkillDiscoveryState,
+  resolve: MessageResolver = m,
+): string {
   return state === "checked"
-    ? "Not detected"
+    ? resolve(msg("Not detected", { $context: "a provider reports no copy of this skill" }))
     : state === "failed"
-      ? "Refresh failed"
-      : "Not checked";
+      ? resolve(msg("Refresh failed", { $context: "skill discovery status for a provider" }))
+      : resolve(msg("Not checked", { $context: "skill discovery status for a provider" }));
 }

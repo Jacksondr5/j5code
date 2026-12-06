@@ -10,6 +10,7 @@ import {
   ThreadId,
   type ModelSelection,
   type OrchestrationV2Command,
+  type OrchestrationV2DelegatedPersonaPick,
   type ServerProvider,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
@@ -23,6 +24,10 @@ import * as ThreadMessageIntake from "../../orchestration-v2/ThreadMessageIntake
 import * as ServerConfig from "../../config.ts";
 import * as ThreadLaunch from "../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { AgentCrewInstanceService } from "../a2a/AgentCrewInstanceService.ts";
+import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
+import * as AgentPersonaEscalation from "./agentPersonaEscalation.ts";
 import { definitionDigest, makeAgentPersonaLibrary } from "./agentPersonaLibrary.ts";
 import { BUILT_IN_AGENT_PERSONAS } from "./agentPersonas.ts";
 import {
@@ -512,25 +517,23 @@ it.effect("lets a person switch a reviewer onto its author's model, and queues a
           dispatchMode: { type: "queue_after_active" },
         }),
       );
-    // No provider runs here, so the first run stays active and the switch queues behind it.
-    yield* send("first");
+    // Onto the author's model directly, while idle (upstream refuses a model change during a
+    // turn): allowed, and the creation-time check stays as recorded.
     const opus = selection("claudeAgent", "claude-opus-5", "high");
-    yield* send("switch", opus);
-    const queued = yield* threads.getThreadProjection(reviewer);
-    assert.deepEqual(
-      queued.thread.agentPersonaAssignment?.resolvedModelSelection,
-      launchedAssignment.resolvedModelSelection,
-    );
-    assert.deepEqual(queued.runs.at(-1)?.status, "queued");
-    assert.deepEqual(queued.runs.at(-1)?.modelSelection, opus);
-
-    // Onto the author's model directly: allowed, and the creation-time check stays as recorded.
     yield* asPerson(threads.dispatch(setModel(reviewer, opus)));
     assert.deepInclude((yield* threads.getThreadShell(reviewer))?.agentPersonaAssignment, {
       resolvedModelSelection: opus,
       reviewIndependence,
       modelSwitchedBy: "person",
     });
+
+    // No provider runs here, so the first run stays active and a switch queues behind it.
+    yield* send("first");
+    yield* send("switch", launchedAssignment.resolvedModelSelection);
+    const queued = yield* threads.getThreadProjection(reviewer);
+    assert.deepEqual(queued.thread.agentPersonaAssignment?.resolvedModelSelection, opus);
+    assert.deepEqual(queued.runs.at(-1)?.status, "queued");
+    assert.deepEqual(queued.runs.at(-1)?.modelSelection, launchedAssignment.resolvedModelSelection);
   }).pipe(Effect.provide(switchLayer(harness)), Effect.scoped);
 });
 
@@ -892,4 +895,226 @@ it.effect("holds a task delegated from a linked environment to the project's mem
     );
     assert.isNotNull(yield* threads.getThreadShell(ThreadId.make("thread:local")));
   }).pipe(Effect.provide(harness.layer));
+});
+
+/** A persona launch a linked J5 machine delegated here, as the box's handler passes it on. */
+const delegatedPersonaLaunch = (
+  id: string,
+  delegated?: Omit<OrchestrationV2DelegatedPersonaPick, "authorModels" | "authorsPartlyUnknown">,
+  personaId = "builder",
+) => ({
+  ...launchInput({ command: `command:${id}`, thread: `thread:${id}` }),
+  delegatedFrom: {
+    environmentId: EnvironmentId.make("environment:linked"),
+    threadId: ThreadId.make("thread:elsewhere"),
+    title: "Elsewhere",
+  },
+  agentPersona: {
+    personaId,
+    ...(delegated === undefined
+      ? {}
+      : {
+          delegated: {
+            // What the delegating machine's library holds, under the id it asked for.
+            definition: { ...BUILT_IN_AGENT_PERSONAS.builder, id: personaId },
+            ...delegated,
+            authorModels: [],
+            authorsPartlyUnknown: false,
+          },
+        }),
+  },
+});
+
+// FORK.md case 132: builder runs with Repository write on Codex, so a Supervised cap refuses it.
+it.effect(
+  "holds an agent's pick of a delegated persona to its caller's access and the link",
+  () => {
+    const harness = switchHarness();
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const refused = (
+        id: string,
+        delegated?: Parameters<typeof delegatedPersonaLaunch>[1],
+        personaId?: string,
+      ) =>
+        launches.launch(delegatedPersonaLaunch(id, delegated, personaId)).pipe(
+          Effect.flip,
+          Effect.tap(() =>
+            threads
+              .getThreadShell(ThreadId.make(`thread:${id}`))
+              .pipe(Effect.map((shell) => assert.isNull(shell))),
+          ),
+        );
+
+      const unsaid = yield* refused("delegated:unsaid");
+      assert.include(unsaid.message, "without who picked it");
+      const undefined_ = yield* refused("delegated:no-definition", {
+        definition: undefined,
+        pickSource: "agent",
+        callerAccess: { runtimeMode: "full-access" },
+      });
+      assert.include(undefined_.message, "without its definition");
+      const mismatched = yield* refused("delegated:mismatched", {
+        definition: BUILT_IN_AGENT_PERSONAS.scout,
+        pickSource: "agent",
+        callerAccess: { runtimeMode: "full-access" },
+      });
+      assert.include(mismatched.message, "isn't that persona's (it is scout's)");
+      const overLink = yield* refused("delegated:over-link", {
+        pickSource: "agent",
+        callerAccess: { runtimeMode: "full-access" },
+        linkLevel: "approval-required",
+      });
+      assert.include(overLink.message, "broader than the Supervised its caller runs with");
+      assert.include(overLink.message, "blocked on that machine");
+      const overCaller = yield* refused("delegated:over-caller", {
+        pickSource: "agent",
+        callerAccess: { runtimeMode: "approval-required" },
+        linkLevel: "full-access",
+      });
+      assert.include(overCaller.message, "broader than the Supervised its caller runs with");
+      assert.include(overCaller.message, "blocked on that machine");
+
+      const launched = yield* launches.launch(
+        delegatedPersonaLaunch("delegated:within", {
+          pickSource: "agent",
+          callerAccess: { runtimeMode: "full-access" },
+          linkLevel: "auto-accept-edits",
+        }),
+      );
+      assert.equal(launched.projection.thread.agentPersonaAssignment?.personaId, "builder");
+      assert.equal(launched.projection.thread.modelSelection.model, "gpt-5.6-sol");
+      // The definition sent runs whether or not this machine's library holds the persona.
+      const elsewhere = yield* launches.launch(
+        delegatedPersonaLaunch(
+          "delegated:not-here",
+          {
+            pickSource: "agent",
+            callerAccess: { runtimeMode: "full-access" },
+            linkLevel: "auto-accept-edits",
+          },
+          "nobody-here",
+        ),
+      );
+      assert.equal(elsewhere.projection.thread.agentPersonaAssignment?.personaId, "nobody-here");
+    }).pipe(Effect.provide(switchLayer(harness)), Effect.scoped);
+  },
+);
+
+const escalationsLayer = AgentPersonaEscalation.layer.pipe(
+  Layer.provide(Layer.mock(AgentCrewInstanceService)({})),
+  Layer.provide(
+    Layer.effectDiscard(runJ5A2AMigrations()).pipe(
+      Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
+    ),
+  ),
+  Layer.orDie,
+);
+
+it.effect("records a delegated persona's block here, and a grant here lets it launch once", () => {
+  const harness = switchHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const escalations = yield* AgentPersonaEscalation.AgentPersonaEscalations;
+    const callerParticipantId = "agent:j5:a2a:thread:elsewhere";
+    const launch = (
+      id: string,
+      escalation: OrchestrationV2DelegatedPersonaPick["escalation"],
+      limits: Pick<OrchestrationV2DelegatedPersonaPick, "callerAccess" | "linkLevel">,
+    ) =>
+      launches.launch(delegatedPersonaLaunch(id, { pickSource: "agent", escalation, ...limits }));
+    // The caller can't write, so builder's Repository write is past it, within the link.
+    const readOnlyCaller = {
+      callerAccess: { runtimeMode: "full-access", sandbox: "readOnly" },
+      linkLevel: "full-access",
+    } as const;
+    const blockId = "escalation-sent-1";
+    const refused = yield* launch(
+      "delegated:blocked",
+      { id: blockId, callerParticipantId },
+      readOnlyCaller,
+    ).pipe(Effect.flip);
+    assert.include(refused.message, `escalation_id: ${blockId}.`);
+    assert.include(
+      refused.message,
+      "that project on that machine, or to the whole server there, can allow it once",
+    );
+    assert.notInclude(refused.message, "have it unblocked there");
+    assert.equal((yield* escalations.readForElsewhere(blockId)).projectId, projectId);
+
+    const retry = { id: "escalation-sent-2", callerParticipantId, allowOnce: blockId };
+    const early = yield* launch("delegated:early", retry, readOnlyCaller).pipe(Effect.flip);
+    assert.include(early.message, "has not been allowed");
+    yield* escalations.grantForElsewhere({ escalationId: blockId, grantedBy: "human:mac" });
+    const another = yield* launch(
+      "delegated:another",
+      { ...retry, callerParticipantId: "agent:j5:a2a:thread:another" },
+      readOnlyCaller,
+    ).pipe(Effect.flip);
+    assert.include(another.message, "granted to another caller");
+    // The link was lowered since: the grant stays unspent, and nothing runs above it.
+    const lowered = yield* launch("delegated:lowered", retry, {
+      ...readOnlyCaller,
+      linkLevel: "approval-required",
+    }).pipe(Effect.flip);
+    assert.include(lowered.message, "broader than the link from your machine");
+    const launched = yield* launch("delegated:allowed", retry, readOnlyCaller);
+    assert.deepEqual(launched.projection.thread.agentPersonaAssignment?.pickSource, {
+      kind: "allow-once",
+      waived: "access-above-caller",
+    });
+    const spent = yield* launch("delegated:spent", retry, readOnlyCaller).pipe(Effect.flip);
+    assert.include(spent.message, "already used");
+
+    // Nothing lifts a block by the link itself, so none is offered.
+    const overLink = yield* launch(
+      "delegated:over-the-link",
+      { id: "escalation-sent-3", callerParticipantId },
+      { ...readOnlyCaller, linkLevel: "approval-required" },
+    ).pipe(Effect.flip);
+    assert.include(overLink.message, "No single exception lets it run");
+    assert.include(
+      overLink.message,
+      "It would also run above Supervised, the most this launch may run with there: the link's level, or the asking agent's own mode if that is lower.",
+    );
+    assert.include(
+      (yield* escalations
+        .grantForElsewhere({ escalationId: "escalation-sent-3", grantedBy: "human:mac" })
+        .pipe(Effect.flip)).message,
+      "can't be allowed once",
+    );
+  }).pipe(Effect.provide(Layer.merge(switchLayer(harness), escalationsLayer)), Effect.scoped);
+});
+
+it.effect("runs a person's pick of a delegated persona as saved, within the link", () => {
+  const harness = switchHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const threads = yield* ThreadManagement.ThreadManagementService;
+    const overLink = yield* launches
+      .launch(
+        delegatedPersonaLaunch("delegated:person-over-link", {
+          pickSource: "person",
+          callerAccess: { runtimeMode: "approval-required" },
+          linkLevel: "approval-required",
+        }),
+      )
+      .pipe(Effect.flip);
+    assert.include(overLink.message, "broader than the link");
+    assert.isNull(
+      yield* threads.getThreadShell(ThreadId.make("thread:delegated:person-over-link")),
+    );
+
+    // The caller's own access does not hold a person's pick.
+    const launched = yield* launches.launch(
+      delegatedPersonaLaunch("delegated:person-within", {
+        pickSource: "person",
+        callerAccess: { runtimeMode: "approval-required" },
+        linkLevel: "auto-accept-edits",
+      }),
+    );
+    assert.equal(launched.projection.thread.agentPersonaAssignment?.personaId, "builder");
+    assert.equal(launched.projection.thread.modelSelection.model, "gpt-5.6-sol");
+  }).pipe(Effect.provide(switchLayer(harness)), Effect.scoped);
 });

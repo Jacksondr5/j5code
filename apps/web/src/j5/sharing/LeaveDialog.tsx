@@ -2,6 +2,7 @@ import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { PersonScope } from "@t3tools/contracts/j5";
 import { useNavigate } from "@tanstack/react-router";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { useState } from "react";
 
 import { Button } from "../../components/ui/button";
@@ -14,6 +15,7 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../../components/ui/dialog";
+import { m } from "../../i18n/messages";
 import { useEnvironment } from "../../state/environments";
 import { useProject, useThreadShell } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -44,14 +46,16 @@ export function LeaveDialog({
   );
   const title =
     scope.kind === "thread"
-      ? (thread?.title ?? "this thread")
+      ? (thread?.title ?? null)
       : scope.kind === "project"
-        ? (project?.title ?? "this project")
-        : (server?.label ?? "this server");
+        ? (project?.title ?? null)
+        : (server?.label ?? null);
+  const gt = useGT();
+  const messages = useMessages();
   const leave = useAtomCommand(sharingManage.leave, { reportFailure: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const wording = leaveWording(scope, title);
+  const wording = leaveWording(scope, title, messages);
 
   const confirm = async () => {
     setBusy(true);
@@ -59,7 +63,9 @@ export function LeaveDialog({
     const result = await leave({ environmentId, input: { scope } });
     setBusy(false);
     if (result._tag === "Failure") {
-      setError(`You could not leave. ${refusalMessage(result)}`);
+      setError(
+        m(msg("You could not leave. {reason}", { reason: refusalMessage(result, environmentId) })),
+      );
       return;
     }
     refreshSharing(environmentId);
@@ -82,10 +88,12 @@ export function LeaveDialog({
         )}
         <DialogFooter variant="bare">
           <Button variant="outline" disabled={busy} onClick={onClose}>
-            Cancel
+            <T>Cancel</T>
           </Button>
           <Button variant="destructive" disabled={busy} onClick={() => void confirm()}>
-            {busy ? "Leaving…" : "Leave"}
+            {busy
+              ? gt("Leaving…")
+              : gt("Leave", { $context: "verb, gives up a level the person holds" })}
           </Button>
         </DialogFooter>
       </DialogPopup>

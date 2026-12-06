@@ -9,6 +9,7 @@ import { J5_CLIENT_ACTION_WS_METHODS } from "../j5.ts";
 import { J5_AGENT_PERSONA_WS_METHODS } from "./agentPersona.ts";
 import { J5_ARTIFACT_WS_METHODS } from "./artifacts.ts";
 import { J5_ACCESS_WS_METHODS } from "./access.ts";
+import { J5_IDENTITY_WS_METHODS } from "./identity.ts";
 import { J5_PEOPLE_WS_METHODS } from "./people.ts";
 import { J5_PLAYBOOK_WS_METHODS } from "./playbook.ts";
 import { J5_SKILL_CATALOG_WS_METHODS } from "./skillCatalog.ts";
@@ -54,8 +55,12 @@ export const J5_CLIENT_GUARDED_RPC_SCOPES = {
   [J5_CLIENT_ACTION_WS_METHODS.archiveCrew]: AuthSettingsWriteScope,
   [J5_CLIENT_ACTION_WS_METHODS.respondCrewRuntimeRequest]: AuthOrchestrationOperateScope,
   [J5_CLIENT_ACTION_WS_METHODS.answerHumanExchange]: AuthOrchestrationOperateScope,
-  // Letting a blocked persona past its limit once is the Owner's call.
-  [J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce]: AuthSettingsWriteScope,
+  // Whoever writes to the asking agent's thread may let its blocked persona past once; the
+  // server checks the thread.
+  [J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce]: AuthOrchestrationOperateScope,
+  [J5_CLIENT_ACTION_WS_METHODS.declinePersona]: AuthOrchestrationOperateScope,
+  // The server checks the project the refused launch was for.
+  [J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock]: AuthOrchestrationOperateScope,
   // Saving an agent's persona draft changes the library, which is the Owner's.
   [J5_CLIENT_ACTION_WS_METHODS.savePersonaDraft]: AuthSettingsWriteScope,
   [J5_CLIENT_ACTION_WS_METHODS.answerCrewWorktreeCleanup]: AuthSettingsWriteScope,
@@ -68,10 +73,9 @@ export const J5_CLIENT_GUARDED_RPC_SCOPES = {
   [J5_CLIENT_ACTION_WS_METHODS.probePeer]: AuthAccessWriteScope,
   [J5_CLIENT_ACTION_WS_METHODS.forgetEnvironmentLink]: AuthAccessWriteScope,
 
-  // A connection's own place on the server: saying whose its device is, naming the first owner,
-  // leaving a scope, renaming oneself, an Owner marking a notice seen. Every device holds what
-  // they need; the server checks each against the session itself.
-  [J5_ACCESS_WS_METHODS.claimDevice]: AuthOrchestrationReadScope,
+  // A connection's own place on the server: naming the first owner, leaving a scope, renaming
+  // oneself, an Owner marking a notice seen. Every device holds what they need; the server checks
+  // each against the session itself.
   [J5_ACCESS_WS_METHODS.setFirstOwnerName]: AuthOrchestrationReadScope,
   [J5_ACCESS_WS_METHODS.leave]: AuthOrchestrationReadScope,
   [J5_ACCESS_WS_METHODS.markRetiredLinksSeen]: AuthOrchestrationReadScope,
@@ -84,4 +88,13 @@ export const J5_CLIENT_GUARDED_RPC_SCOPES = {
   [J5_PEOPLE_WS_METHODS.revokeDevice]: AuthAccessWriteScope,
   [J5_PEOPLE_WS_METHODS.createLink]: AuthAccessWriteScope,
   [J5_PEOPLE_WS_METHODS.revokeLink]: AuthAccessWriteScope,
+
+  // Trusting a J5 Connect and deciding who an account is are an Owner's.
+  [J5_IDENTITY_WS_METHODS.startJoin]: AuthAccessWriteScope,
+  [J5_IDENTITY_WS_METHODS.leave]: AuthAccessWriteScope,
+  [J5_IDENTITY_WS_METHODS.grant]: AuthAccessWriteScope,
+  [J5_IDENTITY_WS_METHODS.decline]: AuthAccessWriteScope,
+  [J5_IDENTITY_WS_METHODS.removeSignIn]: AuthAccessWriteScope,
+  // Anyone adds a sign-in to themselves, as they rename themselves (J5 Connect AC50).
+  [J5_IDENTITY_WS_METHODS.startAddSignIn]: AuthOrchestrationReadScope,
 } as const;

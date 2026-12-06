@@ -2,14 +2,7 @@ import type { LinkDescription } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  asYourselfWords,
-  invitationFor,
-  joinPageState,
-  joinRefusal,
-  joinView,
-  refusalWords,
-} from "./joinPage.logic";
+import { joinPageState, joinRefusal, joinView, refusalWords } from "./joinPage.logic";
 
 const link = (overrides: Partial<LinkDescription>): LinkDescription => ({
   serverName: "openclaw",
@@ -26,32 +19,8 @@ const link = (overrides: Partial<LinkDescription>): LinkDescription => ({
   personName: "Marco R.",
   device: { state: "unpaired" },
   expiresAt: DateTime.makeUnsafe("2026-10-25T00:00:00Z"),
+  signIn: null,
   ...overrides,
-});
-
-const say = (description: LinkDescription) => {
-  const words = invitationFor(description);
-  return `${words.before}${words.title ?? ""}${words.after} [${words.level}].${words.viewerNote === null ? "" : ` ${words.viewerNote}`}`;
-};
-
-describe("what the join page says a link opens", () => {
-  it("names the thread, its project and the level", () => {
-    expect(say(link({}))).toBe(
-      "You have been invited to Replay fixture: proposed_plan in Live test repo as a [Collaborator].",
-    );
-  });
-
-  it("tells a Viewer what they can do", () => {
-    expect(say(link({ level: "viewer", use: "many", personName: null }))).toBe(
-      "You have been invited to Replay fixture: proposed_plan in Live test repo as a [Viewer]. You can read it and watch the agent work; you cannot send it anything.",
-    );
-  });
-
-  it("names the server for a link to all of it", () => {
-    expect(say(link({ opens: { kind: "server" }, level: "owner" }))).toBe(
-      "You have been invited to openclaw as an [Owner].",
-    );
-  });
 });
 
 describe("what the join page asks", () => {
@@ -65,19 +34,6 @@ describe("what the join page asks", () => {
       prefill: "",
       placeholder: "What should people and agents on openclaw call you?",
     });
-  });
-
-  it("lets a browser already on the server join a link for many as itself", () => {
-    const description = link({
-      use: "many",
-      personName: null,
-      level: "viewer",
-      device: { state: "paired", name: "Priya K.", samePerson: false },
-    });
-    expect(joinView(description)).toEqual({ kind: "as-yourself", name: "Priya K." });
-    expect(asYourselfWords(description, "Priya K.")).toBe(
-      "You are already on openclaw as Priya K. This link adds Replay fixture: proposed_plan as a Viewer.",
-    );
   });
 
   it("refuses a link for one person on a device that is someone else's", () => {
@@ -105,6 +61,37 @@ describe("what the pairing page does with a link", () => {
   it("shows one state for every link that does not work", () => {
     expect(joinPageState({ marked: true, status: 404, body: { error: "link_refused" } })).toEqual({
       kind: "dead",
+    });
+  });
+
+  it("tells an invitation already used apart from one that ended (J5 Connect AC23)", () => {
+    expect(
+      joinPageState({ marked: true, status: 410, body: { error: "invitation_used" } }),
+    ).toEqual({ kind: "invitation-used" });
+    expect(
+      joinPageState({ marked: true, status: 404, body: { error: "invitation_ended" } }),
+    ).toEqual({ kind: "invitation-ended" });
+  });
+
+  it("starts no sign-in on any paired browser, suspended or not (J5 Connect AC58, AC172)", () => {
+    const signIn = { host: "connect.example.test" };
+    const paired = { state: "paired", name: "Priya K.", samePerson: false } as const;
+    const state = (body: unknown, status = 200) => joinPageState({ marked: true, status, body });
+    const here = { kind: "already-here", name: "Priya K.", server: "openclaw" };
+    // For one person and for many alike, named by the description.
+    expect(state(link({ signIn, device: paired }))).toEqual(here);
+    expect(state(link({ signIn, use: "many", device: paired }))).toEqual(here);
+    // A link for many from before J5 Connect adds nothing for someone already here (AC33).
+    expect(state(link({ use: "many", device: paired }))).toEqual(here);
+    // Used or ended, told with who this browser is; the page reads the server's name itself.
+    expect(state({ error: "invitation_used", paired: { name: "Priya K." } }, 410)).toEqual({
+      ...here,
+      server: null,
+    });
+    expect(state({ error: "invitation_ended", paired: { name: null } }, 404)).toEqual({
+      kind: "already-here",
+      name: null,
+      server: null,
     });
   });
 

@@ -19,6 +19,7 @@ import {
 import {
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
+  J5_IDENTITY_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
 } from "@t3tools/contracts/j5";
@@ -175,6 +176,16 @@ const clientFor = (scopes: ReadonlyArray<AuthEnvironmentScope>) =>
           reached("allow-once", {
             result: {
               messageId: LedgerMessageId.make("message:allow-once"),
+              exchangeId: ExchangeId.make(input.exchangeId),
+              exchangeState: "closed" as const,
+              joinedExistingExchange: false,
+              durableAtSeq: 1,
+            },
+          }),
+        declinePersona: (input) =>
+          reached("decline-persona", {
+            result: {
+              messageId: LedgerMessageId.make("message:decline-persona"),
               exchangeId: ExchangeId.make(input.exchangeId),
               exchangeState: "closed" as const,
               joinedExistingExchange: false,
@@ -344,6 +355,12 @@ const callEach = (client: Effect.Success<ReturnType<typeof clientFor>>["client"]
     [ACTIONS.allowPersonaOnce]: outcome(
       client[ACTIONS.allowPersonaOnce]({ exchangeId: "ask:1", clientRequestId: "allow-1" }),
     ),
+    [ACTIONS.declinePersona]: outcome(
+      client[ACTIONS.declinePersona]({ exchangeId: "ask:1", clientRequestId: "decline-1" }),
+    ),
+    [ACTIONS.allowPersonaBlock]: outcome(
+      client[ACTIONS.allowPersonaBlock]({ escalationId: "escalation-1" }),
+    ),
     [ACTIONS.savePersonaDraft]: outcome(
       client[ACTIONS.savePersonaDraft]({ exchangeId: "ask:1", clientRequestId: "save-1" }),
     ),
@@ -397,11 +414,11 @@ const callEach = (client: Effect.Success<ReturnType<typeof clientFor>>["client"]
   }) satisfies Record<Tested, unknown>;
 
 const READ_SCOPED_COMMANDS = [
-  J5_ACCESS_WS_METHODS.claimDevice,
   J5_ACCESS_WS_METHODS.setFirstOwnerName,
   J5_ACCESS_WS_METHODS.leave,
   J5_ACCESS_WS_METHODS.markRetiredLinksSeen,
   J5_PEOPLE_WS_METHODS.renameSelf,
+  J5_IDENTITY_WS_METHODS.startAddSignIn,
 ] as const;
 
 describe("J5 client action RPC scopes", () => {
@@ -462,7 +479,6 @@ describe("J5 client action RPC scopes", () => {
                     : method.startsWith("j5.playbooks.") ||
                         method === ACTIONS.archiveCrew ||
                         method === ACTIONS.answerCrewWorktreeCleanup ||
-                        method === ACTIONS.allowPersonaOnce ||
                         method === ACTIONS.savePersonaDraft
                       ? AuthSettingsWriteScope
                       : AuthOrchestrationOperateScope,

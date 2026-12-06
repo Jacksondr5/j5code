@@ -1,3 +1,4 @@
+import { T, Var } from "gt-react";
 import { FolderArchiveIcon } from "lucide-react";
 
 /** A chat link to `artifacts/…` reads as a project artifact, not a workspace file (case 33). */
@@ -8,7 +9,11 @@ export function ArtifactFileChipContent({ label }: { readonly label: string }) {
   return (
     <>
       <FolderArchiveIcon aria-hidden className="size-[1.17em] shrink-0 opacity-85" />
-      <span className="truncate leading-tight">Artifact · {label}</span>
+      <span className="truncate leading-tight">
+        <T>
+          Artifact · <Var>{label}</Var>
+        </T>
+      </span>
     </>
   );
 }

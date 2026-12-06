@@ -8,6 +8,7 @@ import { AgentImportConflictSelection } from "./AgentImportConflictSelection";
 import { AgentCreateDialog } from "./AgentCreateDialog";
 import {
   agentPersonaDuplicateDraft,
+  agentPersonaRemovalQuestion,
   type AgentPersonaCreateDraft,
 } from "@t3tools/client-runtime/j5/agent-personas";
 import { AgentEditorDialog } from "./AgentEditorDialog";
@@ -38,9 +39,11 @@ import type {
   AgentPersonaImportConflictError,
   EnvironmentId,
 } from "@t3tools/contracts";
+import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { useOpenInPreferredEditor } from "../../editorPreferences";
+import { m } from "../../i18n/messages";
 import { useServerConfigs } from "../../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { useSettingsScopeEnvironments } from "../settingsScopeEnvironment";
@@ -77,6 +80,8 @@ import {
 
 const noProvidersAtom = Atom.make<ReadonlyArray<ServerProvider>>([]);
 
+const PERSONA_ACTION_FAILED = msg("Persona action failed");
+
 /** Outside the component: the React Compiler cannot compile `try`/`finally` or `throw` inside `try`. */
 async function runPersonaAction(failureTitle: string, action: () => Promise<void>) {
   try {
@@ -91,11 +96,15 @@ async function runPersonaAction(failureTitle: string, action: () => Promise<void
 }
 
 export function AgentLibrarySettings() {
+  const gt = useGT();
+  const messages = useMessages();
   // Settings is an Owner's, for the servers they own (People and access AC27).
   return !useIsOwnerSomewhere() ? (
     <SettingsPageContainer>
-      <SettingsSection title="Personas">
-        <SettingsUnavailableGroup message={LIBRARY_FOR_OWNERS}>{null}</SettingsUnavailableGroup>
+      <SettingsSection title={gt("Personas")}>
+        <SettingsUnavailableGroup message={messages(LIBRARY_FOR_OWNERS)}>
+          {null}
+        </SettingsUnavailableGroup>
       </SettingsSection>
     </SettingsPageContainer>
   ) : (
@@ -104,6 +113,9 @@ export function AgentLibrarySettings() {
 }
 
 function MemberAgentLibrarySettings() {
+  const gt = useGT();
+  const messages = useMessages();
+  const locale = useLocale();
   const { environments: connected, isReady } = useEnvironments();
   const ownedEnvironmentIds = useOwnedEnvironmentIds();
   const environments = connected.filter((environment) =>
@@ -199,10 +211,10 @@ function MemberAgentLibrarySettings() {
   ): Promise<ReadonlyArray<AgentPersonaImportConflict> | null> {
     let selected = error.conflicts;
     const confirmation = requestConfirmDialog(
-      "Replace existing personas?",
+      m(msg("Replace existing personas?")),
       { variant: "destructive" },
       {
-        confirmLabel: "Import selected",
+        confirmLabel: m(msg("Import selected")),
         content: (
           <AgentImportConflictSelection
             key={JSON.stringify(error.conflicts)}
@@ -216,7 +228,7 @@ function MemberAgentLibrarySettings() {
     );
     if (confirmation === undefined)
       throw new Error(
-        "The confirmation dialog is unavailable. Please reopen Settings and try again.",
+        m(msg("The confirmation dialog is unavailable. Please reopen Settings and try again.")),
       );
     return (await confirmation) ? selected : null;
   }
@@ -227,7 +239,7 @@ function MemberAgentLibrarySettings() {
   ) {
     if (busy) return;
     setBusy(true);
-    await runPersonaAction("Persona action failed", async () => {
+    await runPersonaAction(m(PERSONA_ACTION_FAILED), async () => {
       const { definition, fileName, yaml } = await readDefinition(personaId);
       const result = await importAgentPersonasWithConfirmation(
         [{ name: fileName, content: yaml }],
@@ -243,8 +255,18 @@ function MemberAgentLibrarySettings() {
         type: "success",
         title:
           result.importedIds.length === 0
-            ? `${target.label} kept its existing ${definition.displayName}`
-            : `Copied ${definition.displayName} to ${target.label}`,
+            ? m(
+                msg("{environment} kept its existing {persona}", {
+                  environment: target.label,
+                  persona: definition.displayName,
+                }),
+              )
+            : m(
+                msg("Copied {persona} to {environment}", {
+                  persona: definition.displayName,
+                  environment: target.label,
+                }),
+              ),
       });
       if (target.environmentId === effectiveEnvironmentId) catalog.refresh();
     });
@@ -254,7 +276,7 @@ function MemberAgentLibrarySettings() {
     if (effectiveEnvironmentId === null || busy) return;
     const environmentId = effectiveEnvironmentId;
     setBusy(true);
-    await runPersonaAction("Library folders not saved", async () => {
+    await runPersonaAction(m(msg("Library folders not saved")), async () => {
       const result = await setLibraryFolders({ environmentId, input: { folders } });
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       librarySources.refresh();
@@ -267,8 +289,10 @@ function MemberAgentLibrarySettings() {
     if (result._tag === "Failure")
       toastManager.add({
         type: "error",
-        title: "Could not open folder",
-        description: "Sign in to an editor on this environment, or open the path shown above.",
+        title: m(msg("Could not open folder")),
+        description: m(
+          msg("Sign in to an editor on this environment, or open the path shown above."),
+        ),
       });
   }
   /** Imports a YAML file, or every YAML file under a folder, from the environment's machine. */
@@ -276,7 +300,7 @@ function MemberAgentLibrarySettings() {
     if (effectiveEnvironmentId === null || busy) return;
     const environmentId = effectiveEnvironmentId;
     setBusy(true);
-    await runPersonaAction("Persona action failed", async () => {
+    await runPersonaAction(m(PERSONA_ACTION_FAILED), async () => {
       const read = await readImportFiles({ environmentId, input: { path } });
       if (read._tag === "Failure") throw squashAtomCommandFailure(read);
       const result = await importAgentPersonasWithConfirmation(
@@ -291,7 +315,7 @@ function MemberAgentLibrarySettings() {
       if (result === null) return;
       toastManager.add({
         type: "success",
-        title: `Imported ${result.importedIds.length} persona(s).`,
+        title: m(msg("Imported {count} persona(s).", { count: result.importedIds.length })),
       });
       catalog.refresh();
     });
@@ -305,29 +329,44 @@ function MemberAgentLibrarySettings() {
   async function toggleAgent(personaId: string, enabled: boolean) {
     if (effectiveEnvironmentId === null || busy) return;
     const environmentId = effectiveEnvironmentId;
-    await runPersonaAction("Persona action failed", async () => {
+    await runPersonaAction(m(PERSONA_ACTION_FAILED), async () => {
       const result = await setAgentEnabled({ environmentId, input: { personaId, enabled } });
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       catalog.refresh();
     });
   }
-  async function removePersona(personaId: string) {
+  async function removePersona(persona: {
+    readonly personaId: string;
+    readonly displayName: string;
+    readonly imported: boolean;
+  }) {
     if (effectiveEnvironmentId === null || busy) return;
     const environmentId = effectiveEnvironmentId;
+    const { personaId } = persona;
+    // A folder persona comes back with Restore; anything else is deleted, so ask first.
+    if (persona.imported) {
+      const question = agentPersonaRemovalQuestion(persona.displayName, m);
+      const confirmed = await (requestConfirmDialog(
+        `${question.title}\n${question.message}`,
+        { variant: "destructive" },
+        { confirmLabel: m(msg("Remove", { $context: "verb, deletes a persona" })) },
+      ) ?? Promise.resolve(false));
+      if (!confirmed) return;
+    }
     setBusy(true);
-    await runPersonaAction("Persona action failed", async () => {
+    await runPersonaAction(m(PERSONA_ACTION_FAILED), async () => {
       const result = await removeAgent({
         environmentId,
         input: { personaId },
       });
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-      toastManager.add({ type: "success", title: "Persona removed" });
+      toastManager.add({ type: "success", title: m(msg("Persona removed")) });
       catalog.refresh();
     });
     setBusy(false);
   }
   async function readDefinition(personaId: string) {
-    if (effectiveEnvironmentId === null) throw new Error("Select an environment first.");
+    if (effectiveEnvironmentId === null) throw new Error(m(msg("Select an environment first.")));
     const result = await readAgent({
       environmentId: effectiveEnvironmentId,
       input: { personaId },
@@ -338,16 +377,16 @@ function MemberAgentLibrarySettings() {
   async function duplicatePersona(personaId: string) {
     if (busy) return;
     setBusy(true);
-    await runPersonaAction("Persona action failed", async () => {
+    await runPersonaAction(m(PERSONA_ACTION_FAILED), async () => {
       const { definition } = await readDefinition(personaId);
-      setCreating({ initial: agentPersonaDuplicateDraft(definition) });
+      setCreating({ initial: agentPersonaDuplicateDraft(definition, m) });
     });
     setBusy(false);
   }
   async function exportPersona(personaId: string) {
     if (busy) return;
     setBusy(true);
-    await runPersonaAction("Persona action failed", async () => {
+    await runPersonaAction(m(PERSONA_ACTION_FAILED), async () => {
       const { fileName, yaml } = await readDefinition(personaId);
       const url = URL.createObjectURL(new Blob([yaml], { type: "application/yaml" }));
       const anchor = document.createElement("a");
@@ -355,7 +394,7 @@ function MemberAgentLibrarySettings() {
       anchor.download = fileName;
       anchor.click();
       URL.revokeObjectURL(url);
-      toastManager.add({ type: "success", title: `Exported ${fileName}` });
+      toastManager.add({ type: "success", title: m(msg("Exported {file}", { file: fileName })) });
     });
     setBusy(false);
   }
@@ -363,10 +402,10 @@ function MemberAgentLibrarySettings() {
     if (effectiveEnvironmentId === null || busy) return;
     const environmentId = effectiveEnvironmentId;
     setBusy(true);
-    await runPersonaAction("Persona action failed", async () => {
+    await runPersonaAction(m(PERSONA_ACTION_FAILED), async () => {
       const result = await restoreAgent({ environmentId, input: { personaId } });
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-      toastManager.add({ type: "success", title: "Persona restored" });
+      toastManager.add({ type: "success", title: m(msg("Persona restored")) });
       catalog.refresh();
     });
     setBusy(false);
@@ -374,29 +413,31 @@ function MemberAgentLibrarySettings() {
   const personas =
     catalog.data === null || catalog.data === undefined
       ? []
-      : presentAgentPersonaCatalog(catalog.data, providers ?? []);
+      : presentAgentPersonaCatalog(catalog.data, providers ?? [], messages);
 
   if (libraryEnvironments.length > 1)
     return (
       <SettingsPageContainer>
         <AgentSetupLinks />
         <div id="personas" className="space-y-3">
-          <SettingsSection title="Personas">
+          <SettingsSection title={gt("Personas")}>
             <SettingsRow
-              title="Choose an environment"
-              description="Persona libraries and Playbooks are stored separately on each environment."
+              title={gt("Choose an environment")}
+              description={gt(
+                "Persona libraries and Playbooks are stored separately on each environment.",
+              )}
             />
           </SettingsSection>
           <SettingsScopeNotice
             target="environment"
             eligibleEnvironmentIds={libraryEnvironments.map((entry) => entry.environmentId)}
           >
-            Choose an environment to manage its Personas and Playbooks.
+            {gt("Choose an environment to manage its Personas and Playbooks.")}
           </SettingsScopeNotice>
         </div>
         <CrewApprovalSettings />
-        <SettingsSection title="Playbooks" id="playbooks">
-          <SettingsRow title="Choose an environment above" />
+        <SettingsSection title={gt("Playbooks")} id="playbooks">
+          <SettingsRow title={gt("Choose an environment above")} />
         </SettingsSection>
       </SettingsPageContainer>
     );
@@ -407,7 +448,7 @@ function MemberAgentLibrarySettings() {
 
       <SettingsSection
         id="personas"
-        title="Personas"
+        title={gt("Personas")}
         headerAction={
           <div className="flex items-center gap-1">
             <Button
@@ -417,14 +458,14 @@ function MemberAgentLibrarySettings() {
               onClick={() => setCreating({})}
             >
               <PlusIcon aria-hidden="true" className="size-3" />
-              Create persona
+              <T>Create persona</T>
             </Button>
             <Menu>
               <MenuTrigger
                 render={<Button size="xs" variant="ghost-muted" />}
                 disabled={locked || effectiveEnvironmentId === null}
               >
-                Import
+                <T context="verb, menu that imports personas">Import</T>
                 <ChevronDownIcon aria-hidden="true" className="size-3" />
               </MenuTrigger>
               <MenuPopup align="end">
@@ -432,13 +473,13 @@ function MemberAgentLibrarySettings() {
                   disabled={locked || effectiveEnvironmentId === null}
                   onClick={() => setPicking("import-file")}
                 >
-                  Persona file
+                  <T context="import menu item, import from one persona file">Persona file</T>
                 </MenuItem>
                 <MenuItem
                   disabled={locked || effectiveEnvironmentId === null}
                   onClick={() => setPicking("import-folder")}
                 >
-                  Folder
+                  <T context="import menu item, import every persona file in a folder">Folder</T>
                 </MenuItem>
               </MenuPopup>
             </Menu>
@@ -448,29 +489,36 @@ function MemberAgentLibrarySettings() {
         {catalog.data?.diagnostics?.map((diagnostic) => (
           <SettingsRow
             key={`${diagnostic.path}:${diagnostic.message}`}
-            title={`Invalid persona file: ${diagnostic.path}`}
+            title={gt("Invalid persona file: {path}", { path: diagnostic.path })}
             description={diagnostic.message}
           />
         ))}
         {effectiveEnvironmentId === null ? (
           <SettingsRow
-            title={isReady ? "No connected environments" : "Loading environments"}
-            description="Connect an environment to inspect its persona library."
+            title={isReady ? gt("No connected environments") : gt("Loading environments")}
+            description={gt("Connect an environment to inspect its persona library.")}
           />
         ) : catalog.isPending ? (
-          <SettingsRow title="Loading personas" description="Reading the persona library." />
+          <SettingsRow
+            title={gt("Loading personas")}
+            description={gt("Reading the persona library.")}
+          />
         ) : catalog.error ? (
-          <SettingsRow title="Personas unavailable" description={catalog.error} />
+          <SettingsRow title={gt("Personas unavailable")} description={catalog.error} />
         ) : personas.length === 0 ? (
           <SettingsRow
-            title="No personas"
-            description="Create or import a persona, or add a library source folder to get started."
+            title={gt("No personas")}
+            description={gt(
+              "Create or import a persona, or add a library source folder to get started.",
+            )}
           />
         ) : (
           personas.map((persona) => {
             const usageEntry = usageById.get(persona.personaId);
             const usageSummary =
-              usageEntry === undefined ? null : presentAgentPersonaUsage(usageEntry);
+              usageEntry === undefined
+                ? null
+                : presentAgentPersonaUsage(usageEntry, messages, locale);
             return (
               <SettingsRow
                 key={persona.personaId}
@@ -496,7 +544,11 @@ function MemberAgentLibrarySettings() {
                         {persona.availabilityLabel}
                       </Badge>
                     )}
-                    {persona.unsandboxed ? <Badge variant="warning">Full access</Badge> : null}
+                    {persona.unsandboxed ? (
+                      <Badge variant="warning">
+                        <T>Full access</T>
+                      </Badge>
+                    ) : null}
                     {persona.originLabel ? (
                       <>
                         <span aria-hidden="true">·</span>
@@ -504,7 +556,10 @@ function MemberAgentLibrarySettings() {
                           <Tooltip>
                             <TooltipTrigger render={<span>{persona.originLabel}</span>} />
                             <TooltipPopup>
-                              {AGENT_PERSONA_OVERRIDE_NOTE} Team file: {persona.overridesFolder}
+                              {messages(AGENT_PERSONA_OVERRIDE_NOTE)}{" "}
+                              <T>
+                                Team file: <Var>{persona.overridesFolder}</Var>
+                              </T>
                             </TooltipPopup>
                           </Tooltip>
                         ) : persona.origin?.kind === "folder" ? (
@@ -538,7 +593,9 @@ function MemberAgentLibrarySettings() {
                     {persona.availability === "unsupported" ? (
                       <span className="basis-full">{persona.blockedReasons.join("; ")}</span>
                     ) : persona.edit === null && !persona.removed ? (
-                      <span className="basis-full">Duplicate this persona to edit a copy</span>
+                      <span className="basis-full">
+                        <T>Duplicate this persona to edit a copy</T>
+                      </span>
                     ) : null}
                   </div>
                 }
@@ -549,24 +606,24 @@ function MemberAgentLibrarySettings() {
                         variant="outline"
                         size="sm"
                         disabled={locked}
-                        aria-label={`Restore ${persona.displayName}`}
+                        aria-label={gt("Restore {name}", { name: persona.displayName })}
                         onClick={() => void restorePersona(persona.personaId)}
                       >
                         <Undo2Icon className="size-4" />
-                        Restore
+                        <T context="verb, restores a removed persona">Restore</T>
                       </Button>
                     ) : (
                       <Switch
                         checked={persona.enabled}
                         disabled={locked}
-                        aria-label={`Enable ${persona.displayName}`}
+                        aria-label={gt("Enable {name}", { name: persona.displayName })}
                         onCheckedChange={(enabled) => void toggleAgent(persona.personaId, enabled)}
                       />
                     )}
                     <Menu>
                       <MenuTrigger
                         disabled={busy}
-                        aria-label={`More actions for ${persona.displayName}`}
+                        aria-label={gt("More actions for {name}", { name: persona.displayName })}
                         render={<Button variant="ghost" size="icon-sm" />}
                       >
                         <MoreHorizontalIcon className="size-4" />
@@ -584,7 +641,7 @@ function MemberAgentLibrarySettings() {
                             }}
                           >
                             <PencilIcon />
-                            Edit
+                            <T context="verb, edits a persona">Edit</T>
                           </MenuItem>
                         )}
                         <MenuItem
@@ -592,15 +649,17 @@ function MemberAgentLibrarySettings() {
                           onClick={() => void duplicatePersona(persona.personaId)}
                         >
                           <CopyIcon />
-                          Duplicate as personal persona
+                          <T>Duplicate as personal persona</T>
                         </MenuItem>
                         <MenuItem onClick={() => void exportPersona(persona.personaId)}>
                           <DownloadIcon />
-                          Export YAML
+                          <T>Export YAML</T>
                         </MenuItem>
                         {otherEnvironments.length > 0 ? (
                           <MenuSub>
-                            <MenuSubTrigger>Copy to environment</MenuSubTrigger>
+                            <MenuSubTrigger>
+                              <T>Copy to environment</T>
+                            </MenuSubTrigger>
                             <MenuSubPopup>
                               {otherEnvironments.map((environment) => (
                                 <MenuItem
@@ -624,10 +683,10 @@ function MemberAgentLibrarySettings() {
                             <MenuItem
                               variant="destructive"
                               disabled={locked}
-                              onClick={() => void removePersona(persona.personaId)}
+                              onClick={() => void removePersona(persona)}
                             >
                               <Trash2Icon />
-                              Remove
+                              <T context="verb, removes a persona from the library">Remove</T>
                             </MenuItem>
                           </>
                         )}
@@ -643,7 +702,7 @@ function MemberAgentLibrarySettings() {
 
       {effectiveEnvironmentId !== null ? (
         <SettingsSection
-          title="Library sources"
+          title={gt("Library sources")}
           headerAction={
             librarySources.data && !librarySources.isPending && !librarySources.error ? (
               <Button
@@ -653,25 +712,28 @@ function MemberAgentLibrarySettings() {
                 onClick={() => setPicking("library-folder")}
               >
                 <PlusIcon aria-hidden="true" className="size-3" />
-                Add folder
+                <T>Add folder</T>
               </Button>
             ) : null
           }
         >
           {librarySources.isPending ? (
-            <SettingsRow title="Loading folders" description="Reading the library configuration." />
+            <SettingsRow
+              title={gt("Loading folders")}
+              description={gt("Reading the library configuration.")}
+            />
           ) : librarySources.error ? (
-            <SettingsRow title="Folders unavailable" description={librarySources.error} />
+            <SettingsRow title={gt("Folders unavailable")} description={librarySources.error} />
           ) : librarySources.data ? (
             <>
               {librarySources.data.folders.length === 0 ? (
                 <SettingsRow
-                  title="No source folders"
-                  description="Only personal and imported personas are available."
+                  title={gt("No source folders")}
+                  description={gt("Only personal and imported personas are available.")}
                 />
               ) : null}
               {librarySources.data.folders.map((folder) => {
-                const nudges = agentPersonaFolderNudges(folder.git);
+                const nudges = agentPersonaFolderNudges(folder.git, messages);
                 const configured = librarySources.data?.configured;
                 const canOpen = folder.exists && availableEditors.length > 0;
                 return (
@@ -686,7 +748,7 @@ function MemberAgentLibrarySettings() {
                           ) : null}
                           {configured ? null : (
                             <span className="block">
-                              Adding a folder replaces the bundled examples.
+                              <T>Adding a folder replaces the bundled examples.</T>
                             </span>
                           )}
                         </>
@@ -695,7 +757,7 @@ function MemberAgentLibrarySettings() {
                     status={
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <Badge variant={folder.exists || !configured ? "outline" : "error"}>
-                          {agentPersonaFolderStatusLabel(folder, configured)}
+                          {agentPersonaFolderStatusLabel(folder, configured, messages)}
                         </Badge>
                         {nudges.map((nudge) => (
                           <span key={nudge} className="text-warning-foreground">
@@ -708,7 +770,7 @@ function MemberAgentLibrarySettings() {
                       <Menu>
                         <MenuTrigger
                           disabled={busy}
-                          aria-label={`Actions for ${folder.configuredPath}`}
+                          aria-label={gt("Actions for {path}", { path: folder.configuredPath })}
                           render={<Button variant="ghost" size="icon-sm" />}
                         >
                           <MoreHorizontalIcon className="size-4" />
@@ -721,7 +783,7 @@ function MemberAgentLibrarySettings() {
                                 onClick={() => void openFolder(folder.path)}
                               >
                                 <ExternalLinkIcon />
-                                Open in editor
+                                <T>Open in editor</T>
                               </MenuItem>
                               <MenuSeparator />
                             </>
@@ -738,7 +800,7 @@ function MemberAgentLibrarySettings() {
                             }
                           >
                             <Trash2Icon />
-                            Stop reading folder
+                            <T>Stop reading folder</T>
                           </MenuItem>
                         </MenuPopup>
                       </Menu>
@@ -754,16 +816,20 @@ function MemberAgentLibrarySettings() {
         <AgentFolderPickerDialog
           key={picking}
           environmentId={effectiveEnvironmentId}
-          environmentLabel={selectedEnvironment?.label ?? "this environment"}
+          environmentLabel={selectedEnvironment?.label}
           mode={picking === "import-file" ? "file" : "folder"}
           title={
             picking === "library-folder"
-              ? "Choose a library folder"
+              ? gt("Choose a library folder")
               : picking === "import-file"
-                ? "Import a persona file"
-                : "Import a persona folder"
+                ? gt("Import a persona file")
+                : gt("Import a persona folder")
           }
-          confirmLabel={picking === "library-folder" ? "Choose folder" : "Import"}
+          confirmLabel={
+            picking === "library-folder"
+              ? gt("Choose folder")
+              : gt("Import", { $context: "verb, confirms importing the chosen path" })
+          }
           onClose={() => setPicking(null)}
           onSelect={(path) => {
             setPicking(null);
@@ -782,7 +848,10 @@ function MemberAgentLibrarySettings() {
           onClose={() => setCreating(null)}
           onCreated={(displayName) => {
             setCreating(null);
-            toastManager.add({ type: "success", title: `Created ${displayName}` });
+            toastManager.add({
+              type: "success",
+              title: m(msg("Created {name}", { name: displayName })),
+            });
             catalog.refresh();
           }}
         />

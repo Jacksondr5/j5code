@@ -1,5 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { PersonScope } from "@t3tools/contracts/j5";
+import { T, useGT } from "gt-react";
 
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import {
@@ -26,6 +27,7 @@ export function WhatPicker({
   readonly value: PersonScope | null;
   readonly onChange: (scope: PersonScope) => void;
 }) {
+  const gt = useGT();
   const projects = useProjects().filter((project) => project.environmentId === environmentId);
   const selected =
     value === null
@@ -38,7 +40,9 @@ export function WhatPicker({
   const picked = projects.find((project) => project.id === selected) ?? null;
   return (
     <label className="block">
-      <span className="mb-1.5 block text-xs font-medium text-foreground">What</span>
+      <span className="mb-1.5 block text-xs font-medium text-foreground">
+        <T context="label of the picker of what to share">What</T>
+      </span>
       <Select
         value={selected}
         onValueChange={(next) =>
@@ -49,18 +53,18 @@ export function WhatPicker({
           )
         }
       >
-        <SelectTrigger aria-label="What to share">
+        <SelectTrigger aria-label={gt("What to share")}>
           <SelectValue>
             {selected === SERVER
-              ? "The whole server"
+              ? gt("The whole server")
               : picked === null
-                ? "Choose the server or a project"
+                ? gt("Choose the server or a project")
                 : picked.title}
           </SelectValue>
         </SelectTrigger>
         <SelectPopup alignItemWithTrigger={false}>
           <SelectItem hideIndicator value={SERVER}>
-            The whole server
+            <T>The whole server</T>
           </SelectItem>
           {projects.map((project) => (
             <SelectItem hideIndicator key={project.id} value={project.id}>

@@ -6,6 +6,7 @@ import { j5LedgerSupported } from "@t3tools/client-runtime/j5/readSources";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { PLAYBOOK_RUNS_PAGE_SIZE, type PlaybookProgress } from "@t3tools/contracts/j5";
 import { Link } from "@tanstack/react-router";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import { resolveThreadStatusPill } from "../../components/Sidebar.logic";
@@ -25,6 +26,7 @@ import { useVisibleRefresh } from "../useVisibleRefresh";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { fleetCrewAnchorId } from "../fleet/fleet.logic";
 import { useNarrowEnvironmentIds } from "../sharing/access";
+import { isJustNow } from "../elapsed";
 
 /** The Fleet page's Crews, so a Crew-linked run can name its Crew and jump to its group. */
 interface PlaybookRunCrewLinks {
@@ -53,14 +55,19 @@ function PlaybookRunCard({
   const crewAnchorId = run.crewInstanceId
     ? fleetCrewAnchorId(environment.environmentId, run.crewInstanceId)
     : null;
+  const gt = useGT();
+  const messages = useMessages();
   const crewName = crewAnchorId === null ? undefined : crewNames?.get(crewAnchorId);
-  const display = presentPlaybook(run);
+  const display = presentPlaybook(run, messages);
   const owner = thread?.deletedAt === null ? thread : undefined;
   const activity =
     owner && live
-      ? (resolveThreadStatusPill({ thread: owner })?.label ?? "Idle")
-      : "Activity unavailable";
-  const age = formatElapsedDurationLabel(run.updatedAt, nowMs);
+      ? messages(
+          resolveThreadStatusPill({ thread: owner })?.label ??
+            msg("Idle", { $context: "thread activity, the thread is not working" }),
+        )
+      : gt("Activity unavailable");
+  const age = formatElapsedDurationLabel(run.updatedAt, nowMs, messages);
   return (
     <article className="relative rounded-lg border border-border bg-card p-4 hover:bg-accent/30">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -99,7 +106,7 @@ function PlaybookRunCard({
             render={
               <div
                 role="progressbar"
-                aria-label="Playbook position"
+                aria-label={gt("Playbook position")}
                 aria-valuemin={0}
                 aria-valuemax={run.total}
                 aria-valuenow={run.position}
@@ -125,24 +132,48 @@ function PlaybookRunCard({
         {display.position} · {display.currentTitle}
       </p>
       <p className="mt-3 break-words text-sm">
-        {owner ? owner.title : `Owner unavailable · ${run.ownerThreadId}`}
+        {owner
+          ? owner.title
+          : gt("Owner unavailable · {threadId}", { threadId: run.ownerThreadId })}
       </p>
       {crewAnchorId !== null && crewName !== undefined && (
         <p className="relative z-10 mt-1 text-xs">
           <Button size="xs" variant="link" onClick={() => onShowCrew?.(crewAnchorId)}>
-            Crew · {crewName}
+            <T>
+              Crew · <Var>{crewName}</Var>
+            </T>
           </Button>
         </p>
       )}
       {owner && (
         <p className="mt-1 break-words text-xs text-muted-foreground">
-          {provider?.displayName ?? owner.runtime?.providerName ?? owner.modelSelection.instanceId}
-          {" · "}
-          {owner.modelSelection.model} · Thread: {activity}
+          <T>
+            <Var>
+              {provider?.displayName ??
+                owner.runtime?.providerName ??
+                owner.modelSelection.instanceId}
+            </Var>
+            {" · "}
+            <Var>{owner.modelSelection.model}</Var> · Thread: <Var>{activity}</Var>
+          </T>
         </p>
       )}
       <p className="mt-1 text-xs text-muted-foreground">
-        Updated <time dateTime={run.updatedAt}>{age === "just now" ? age : `${age} ago`}</time>
+        {isJustNow(run.updatedAt, nowMs) ? (
+          <T>
+            Updated{" "}
+            <time dateTime={run.updatedAt}>
+              <Var>{age}</Var>
+            </time>
+          </T>
+        ) : (
+          <T>
+            Updated{" "}
+            <time dateTime={run.updatedAt}>
+              <Var>{age}</Var> ago
+            </time>
+          </T>
+        )}
       </p>
       {run.issue && (
         <p role="status" className="mt-3 text-sm text-warning">
@@ -166,6 +197,8 @@ function EnvironmentRuns({
   threads: ReadonlyMap<string, EnvironmentThreadShell>;
   showEnvironmentLabel: boolean;
 } & PlaybookRunCrewLinks) {
+  const gt = useGT();
+  const messages = useMessages();
   const [offset, setOffset] = useState(0);
   // Every run on the server is the server's to list: someone who reaches less is not asked it.
   const narrow = useNarrowEnvironmentIds().has(environment.environmentId);
@@ -205,7 +238,10 @@ function EnvironmentRuns({
   );
   const nowMs = Date.parse(`${useNowMinute()}:00Z`);
   return (
-    <section aria-label={`${environment.label} playbook runs`} className="space-y-3">
+    <section
+      aria-label={gt("{environment} playbook runs", { environment: environment.label })}
+      className="space-y-3"
+    >
       <div className="flex items-center justify-end gap-3">
         {showEnvironmentLabel && (
           <h2 className="mr-auto text-sm font-medium">{environment.label}</h2>
@@ -216,37 +252,48 @@ function EnvironmentRuns({
           disabled={!connected || unsupported || query.isPending}
           onClick={query.refresh}
         >
-          Refresh
+          <T context="verb, reloads the playbook runs list">Refresh</T>
         </Button>
       </div>
       {!connected ? (
         <p role="status" className="text-sm text-muted-foreground">
-          {connectionStatusText(environment.connection)}
-          {data ? " · Showing the last received runs." : " · Runs are unavailable."}
+          {data
+            ? gt("{status} · Showing the last received runs.", {
+                status: connectionStatusText(environment.connection, messages),
+              })
+            : gt("{status} · Runs are unavailable.", {
+                status: connectionStatusText(environment.connection, messages),
+              })}
         </p>
       ) : unsupported ? (
         <p role="status" className="text-sm text-muted-foreground">
           {narrow
-            ? "This server's Playbook runs are not shared with you."
-            : "This environment does not support the playbook overview yet."}
+            ? gt("This server's Playbook runs are not shared with you.")
+            : gt("This environment does not support the playbook overview yet.")}
         </p>
       ) : query.error ? (
         <p role="alert" className="text-sm text-destructive">
-          {query.error}
-          {data ? " Showing the last received runs." : ""}
+          {data
+            ? gt("{error} Showing the last received runs.", { error: query.error })
+            : query.error}
         </p>
       ) : query.isPending && !data ? (
         <p role="status" className="text-sm text-muted-foreground">
-          Loading playbook runs…
+          <T>Loading playbook runs…</T>
         </p>
       ) : null}
       {connected && !query.error && data?.runs.length === 0 && (
         <p className="py-8 text-center text-sm text-muted-foreground">
           {offset > 0
-            ? "No runs on this page. Return to the previous page."
+            ? gt("No runs on this page. Return to the previous page.")
             : status === "active"
-              ? "No active playbook runs. Start one from a thread with /playbook, or choose All to see finished runs."
-              : "No playbook runs yet. Start one from a thread with /playbook."}
+              ? gt(
+                  "No active playbook runs. Start one from a thread with {command}, or choose All to see finished runs.",
+                  { command: "/playbook" },
+                )
+              : gt("No playbook runs yet. Start one from a thread with {command}.", {
+                  command: "/playbook",
+                })}
         </p>
       )}
       {runs.map((run) => {
@@ -269,8 +316,15 @@ function EnvironmentRuns({
         <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
           <span>
             {data
-              ? `${data.runs.length === 0 ? 0 : offset + 1}–${offset + data.runs.length} of ${data.total} runs`
-              : "Run pages"}
+              ? gt(
+                  "{total, plural, one {{start}–{end} of {total} runs} other {{start}–{end} of {total} runs}}",
+                  {
+                    start: data.runs.length === 0 ? 0 : offset + 1,
+                    end: offset + data.runs.length,
+                    total: data.total,
+                  },
+                )
+              : gt("Run pages")}
           </span>
           <div className="flex gap-2">
             <Button
@@ -279,7 +333,7 @@ function EnvironmentRuns({
               disabled={offset === 0 || query.isPending || !connected}
               onClick={() => setOffset(Math.max(0, offset - PLAYBOOK_RUNS_PAGE_SIZE))}
             >
-              Previous
+              <T context="button, goes to the previous page of playbook runs">Previous</T>
             </Button>
             <Button
               size="sm"
@@ -292,7 +346,7 @@ function EnvironmentRuns({
               }
               onClick={() => setOffset(offset + PLAYBOOK_RUNS_PAGE_SIZE)}
             >
-              Next
+              <T context="button, goes to the next page of playbook runs">Next</T>
             </Button>
           </div>
         </div>
@@ -304,6 +358,7 @@ function EnvironmentRuns({
 export function PlaybookRunsSection(props: PlaybookRunCrewLinks = {}) {
   const { environments, isReady } = useEnvironments();
   const threads = useThreadShells();
+  const gt = useGT();
   const [status, setStatus] = useState<"active" | "all">("active");
   const threadsByEnvironment = new Map<string, Map<string, EnvironmentThreadShell>>();
   for (const thread of threads) {
@@ -312,11 +367,18 @@ export function PlaybookRunsSection(props: PlaybookRunCrewLinks = {}) {
     group.set(thread.id, thread);
   }
   return (
-    <section aria-label="Playbook runs" className="mt-8 space-y-4 border-t border-border pt-6">
-      <h2 className="text-lg font-semibold">Playbook runs</h2>
+    <section
+      aria-label={gt("Playbook runs")}
+      className="mt-8 space-y-4 border-t border-border pt-6"
+    >
+      <h2 className="text-lg font-semibold">
+        <T>Playbook runs</T>
+      </h2>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">Follow playbook runs across your threads.</p>
-        <div className="flex gap-2" role="group" aria-label="Run status">
+        <p className="text-sm text-muted-foreground">
+          <T>Follow playbook runs across your threads.</T>
+        </p>
+        <div className="flex gap-2" role="group" aria-label={gt("Run status")}>
           {(["active", "all"] as const).map((filter) => (
             <Button
               key={filter}
@@ -325,16 +387,20 @@ export function PlaybookRunsSection(props: PlaybookRunCrewLinks = {}) {
               aria-pressed={status === filter}
               onClick={() => setStatus(filter)}
             >
-              {filter === "active" ? "Active" : "All"}
+              {filter === "active"
+                ? gt("Active", { $context: "filter, shows only active playbook runs" })
+                : gt("All", { $context: "filter, shows every playbook run" })}
             </Button>
           ))}
         </div>
       </div>
       {!isReady ? (
-        <p role="status">Loading environments…</p>
+        <p role="status">
+          <T>Loading environments…</T>
+        </p>
       ) : environments.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Connect an environment to see playbook runs.
+          <T>Connect an environment to see playbook runs.</T>
         </p>
       ) : null}
       {environments.map((environment) => (

@@ -9,10 +9,10 @@ import {
   resolveJ5UserMessagePresentation,
   type J5NoticeKind,
   type J5PromptKind,
-  type J5UserMessagePresentation,
 } from "@t3tools/client-runtime/j5/user-message";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
+import { T, useGT, useMessages } from "gt-react";
 import {
   BellIcon,
   BotIcon,
@@ -31,6 +31,7 @@ import { TimelineRowCtx } from "../../components/chat/timelineRowContext";
 import { Badge } from "../../components/ui/badge";
 import { useQuietThreadShell } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
+import { m, type MessageResolver } from "~/i18n/messages";
 import type { ResolvedUserMessageContext } from "~/lib/composerContextRecords";
 import type { ChatMessage } from "~/types";
 import { renderCrewNotice } from "../crew/CrewNoticeRenderer";
@@ -72,13 +73,15 @@ const NOTICE_ICONS: Partial<Record<J5NoticeKind, LucideIcon>> = {
 };
 
 function J5PlatformNotice(props: {
-  readonly notice: Extract<J5UserMessagePresentation, { group: "notice" }>;
+  readonly message: ChatMessage;
   readonly timestampLabel: string | undefined;
 }) {
   const { participantLabels } = use(TimelineRowCtx);
-  const { notice } = props;
+  const messages = useMessages();
+  const notice = presentJ5UserMessage(props.message, { resolve: messages });
+  if (notice?.group !== "notice") return null;
   const named = (text: string) =>
-    nameJ5NoticeParticipants(text, notice.participantIds, participantLabels);
+    nameJ5NoticeParticipants(text, notice.participantIds, participantLabels, messages);
   return (
     <J5NoticeLine
       kind={notice.kind}
@@ -104,7 +107,7 @@ export function renderThreadA2ADelivery(props: ThreadA2ADeliveryCompositionInput
   if (sharedNote !== null) return sharedNote;
   const presentation = presentJ5UserMessage(props.message);
   if (presentation?.group !== "notice" || presentation.summary === null) return null;
-  return <J5PlatformNotice notice={presentation} timestampLabel={props.timestampLabel} />;
+  return <J5PlatformNotice message={props.message} timestampLabel={props.timestampLabel} />;
 }
 
 const PROMPT_ICONS: Record<Exclude<J5PromptKind, "automation">, LucideIcon> = {
@@ -116,8 +119,8 @@ const PROMPT_ICONS: Record<Exclude<J5PromptKind, "automation">, LucideIcon> = {
  * What upstream's Automation row shows for J5's other platform prompts (group 5). Null for anything
  * else, an automation run included: that row reads its own.
  */
-export function j5PromptRow(message: ChatMessage) {
-  const j5 = presentJ5UserMessage(message);
+export function j5PromptRow(message: ChatMessage, resolve: MessageResolver = m) {
+  const j5 = presentJ5UserMessage(message, { resolve });
   if (j5?.group !== "prompt" || j5.kind === "automation") return null;
   return {
     text: j5.text,
@@ -140,9 +143,11 @@ export function literalUserMessageContext(text: string): ResolvedUserMessageCont
  */
 export function useJ5UserMessagePresentation(message: ChatMessage) {
   const ctx = use(TimelineRowCtx);
+  const resolve = useMessages();
   const access = useConnectionAccess(ctx.activeThreadEnvironmentId);
   const presentation = resolveJ5UserMessagePresentation(message, {
     viewerParticipantId: access?.kind === "person" ? access.personId : null,
+    resolve,
   });
   const j5 = presentation.j5;
   const senderThreadRef = j5SenderThreadRef({
@@ -157,7 +162,9 @@ export function useJ5UserMessagePresentation(message: ChatMessage) {
   const authorName = j5MessageAuthorName({
     presentation: j5,
     participantLabels: ctx.participantLabels,
-    senderThreadTitle: senderThread?.title,
+    // A linked environment's sender keeps the title it sent, as upstream's row does.
+    senderThreadTitle: senderThread?.title || message.linkedSender?.title,
+    resolve,
   });
   const literalContext = j5?.unwrapped ? literalUserMessageContext(presentation.text) : null;
   return {
@@ -211,11 +218,12 @@ export function J5SenderLine({
   readonly threadRef: ScopedThreadRef | null;
   readonly participantLabels: ReadonlyMap<string, string>;
 }) {
+  const gt = useGT();
   const j5 = presentation.j5;
   if (j5?.group === "person" && j5.viaInbox) {
     return (
       <p className="me-1 text-2xs text-muted-foreground/70" data-j5-message-author="inbox">
-        You · via Inbox
+        <T>You · via Inbox</T>
       </p>
     );
   }
@@ -230,14 +238,18 @@ export function J5SenderLine({
           size="xs"
         />
         <span className="font-medium text-foreground">{presentation.authorName}</span>
-        <span>· via Inbox</span>
+        <span>
+          <T context="follows the name of the person who answered through the Inbox">· via Inbox</T>
+        </span>
       </p>
     );
   }
   if (j5?.group !== "participant") {
     return <SharedMessageAuthorLine threadRef={threadRef} message={message} />;
   }
-  const name = presentation.authorName ?? "Agent";
+  const name =
+    presentation.authorName ??
+    gt("Agent", { $context: "author of a message from an unnamed agent" });
   return (
     <p
       className="flex min-w-0 max-w-[80%] items-center gap-1.5 text-xs text-muted-foreground"
@@ -250,31 +262,39 @@ export function J5SenderLine({
         <Link
           className="truncate font-medium text-foreground hover:underline"
           params={buildThreadRouteParams(presentation.senderThreadRef)}
-          title="Open the sender's thread"
+          title={gt("Open the sender's thread")}
           to="/$environmentId/$threadId"
         >
           {name}
         </Link>
       )}
-      {j5.tag === "brief" ? <span className="shrink-0">· brief</span> : null}
+      {j5.tag === "brief" ? (
+        <span className="shrink-0">
+          <T context="follows the agent's name; marks the message as the brief it was spawned with">
+            · brief
+          </T>
+        </span>
+      ) : null}
       {j5.tag === "automation" ? (
         <Badge variant="outline" size="sm">
-          Automation
+          <T context="badge, the message came from a scheduled automation">Automation</T>
         </Badge>
       ) : null}
       {j5.tag === "outside-agent" ? (
         <Badge variant="outline" size="sm">
-          Outside agent
+          <T context="badge, the sender is an agent signed in from outside the app">
+            Outside agent
+          </T>
         </Badge>
       ) : null}
       {j5.badge === "expects-reply" ? (
         <Badge variant="warning" size="sm">
-          Expects reply
+          <T context="badge, the sending agent expects a reply">Expects reply</T>
         </Badge>
       ) : null}
       {j5.badge === "replied" ? (
         <Badge variant="success" size="sm">
-          Replied
+          <T context="badge, the message has been replied to">Replied</T>
         </Badge>
       ) : null}
     </p>

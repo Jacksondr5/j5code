@@ -34,23 +34,30 @@ device.
 
 ## Pairing a device from the terminal
 
-On the server's machine, `j5 pair` makes a link for a named person:
+On the server's machine, an Owner runs `j5 pair` to pair one more device of their own:
 
 ```bash
+j5 pair --email "<email>"
 j5 pair --person "<name>"
 ```
 
-A name already on the server makes a link that pairs one more device as that person, at their
-level. A name nobody has adds that person, and then needs `--level viewer`, `collaborator` or
-`owner`; add `--project <id>` or `--thread <id>` to give them a project or a thread rather than the
-whole server. Owner is for the whole server only. The command says which it did. Add `--tailscale`
-to pair through your tailnet, as for any pairing link.
+- If you have a J5 Connect account, give its verified email with `--email`.
+- If you have no account, give your name on the server with `--person`.
 
-`--scope` narrows what the device may do, within the person's level. Without it, the device holds
-what the person's level allows.
+The link pairs a device as you, an Owner. `j5 pair` never adds a person. It never makes a link for
+anyone who isn't an Owner. To bring someone else in, share from **Settings → People**.
 
-`j5 auth pairing create` without `--person` makes a link for a device the server does not know yet.
-Whoever opens it is asked who they are before they can use anything.
+When the email or the name doesn't match exactly one Owner, `j5 pair` makes no link. It lists the
+Owners and how to choose each one. It does the same when you give neither flag. The command says
+what it did. Add `--tailscale` to pair through your tailnet, as for any pairing link.
+
+A device paired this way has no sign-in, so leaving J5 Connect doesn't end it. Suspending you
+refuses it, and removing you ends it.
+
+`--scope` narrows what the device may do. Without it, the device holds everything an Owner holds.
+
+`j5 auth pairing create` without `--person` makes a link for one more device of the server's first
+owner. Whoever opens it uses the server as the first owner, so hand it to no one else.
 
 ## People
 
@@ -68,16 +75,25 @@ menu.
 
 ## When a device is asked your name
 
-A server asks what people and agents on it should call you before a device it cannot place
-uses it, and before the first owner's first device does. Pick yourself from the list, or name
-someone new. On the mobile app you can also choose **Remove this server** to forget it on that
-phone, and a phone the server does not know can choose **Not now**, which asks again the next time
-the app opens; until then that server shows nothing.
+A server asks the first owner what people and agents on it should call them before their first
+device uses it. On the mobile app you can also choose **Remove this server** to forget it on that
+phone.
+
+A device paired before every link belonged to someone may be one the server cannot place. It shows
+nothing there, and asks to be paired again: open a new pairing link on it, made on the server's own
+machine or in an Owner's Connections settings. **Not now** puts this off until the page reloads or
+the app next starts.
 
 ## What changes for people who are not Owners
 
-Settings shows only Appearance, SnapShots, Open-source licenses and People to someone who owns no
-connected server. On the mobile app it shows the pages about the phone itself: its look and input,
-its servers, notifications and About. A New thread, a fork or a new project is offered only where
-the person may start one. A device reconnects once when its person's level changes. Someone who has lost everything they were given sees "Nothing is shared with you" until an
-Owner shares something again.
+Settings shows only General, Appearance, SnapShots, Open-source licenses and People to someone who
+owns no connected server. On the mobile app it shows the pages about the phone itself: its look,
+language and input, its servers, notifications and About. A Collaborator also sees **Voice**, to
+turn on voice input for their own device; only an Owner can change its key or models. A New thread,
+a fork or a new project is offered only where the person may start one.
+
+When a person's level changes, each of their devices reconnects once with the new level, the
+mobile app and web or desktop where that server was added as another environment included. A device
+that was offline longer than its session lasts is paired again with a new link. Someone who has
+lost everything they were given sees "Nothing is shared with you" until an Owner shares something
+again.

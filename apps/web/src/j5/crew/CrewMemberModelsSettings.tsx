@@ -13,6 +13,7 @@ import {
   type CrewMemberReasoningLevel,
 } from "@t3tools/contracts/j5";
 import { Link } from "@tanstack/react-router";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { AlertTriangleIcon, ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -95,6 +96,8 @@ function ProviderModels(props: {
   readonly onChange: (patch: CrewMemberListsPatch) => void;
 }) {
   const { provider, entry, list, reasoning } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const levels = crewMemberProviderLevels(provider);
   const modelCounts = crewMemberModelCounts(list, [provider]);
   const levelCounts = crewMemberLevelCounts(reasoning, [provider]);
@@ -116,7 +119,7 @@ function ProviderModels(props: {
             <span className="truncate font-medium text-foreground">{entry.displayName}</span>
           </CollapsibleTrigger>
           <span className="shrink-0 text-muted-foreground">
-            {crewMemberProviderSummary(provider, list, reasoning)}
+            {crewMemberProviderSummary(provider, list, reasoning, messages)}
           </span>
           <Button
             size="micro"
@@ -142,12 +145,12 @@ function ProviderModels(props: {
               })
             }
           >
-            {allChecked ? "Uncheck all" : "Check all"}
+            {allChecked ? <T>Uncheck all</T> : <T>Check all</T>}
           </Button>
         </div>
         <CollapsiblePanel>
           <div className="space-y-3 px-3 pb-3">
-            <ChipGroup label="Models">
+            <ChipGroup label={gt("Models", { $context: "heading over a provider's model chips" })}>
               {provider.models.map((model) => {
                 const pair = { instanceId: provider.instanceId, model: model.slug };
                 return (
@@ -171,7 +174,11 @@ function ProviderModels(props: {
               })}
             </ChipGroup>
             {levels.length === 0 ? null : (
-              <ChipGroup label="Reasoning">
+              <ChipGroup
+                label={gt("Reasoning", {
+                  $context: "heading over a provider's reasoning level chips",
+                })}
+              >
                 {levels.map((level) => {
                   const key = { instanceId: provider.instanceId, level: level.level };
                   return (
@@ -208,6 +215,8 @@ function ProviderModels(props: {
  * native subagents are outside the lists on every provider (docs/j5/product/crews.md).
  */
 export function CrewMemberModelsSettings() {
+  const gt = useGT();
+  const messages = useMessages();
   const settings = useScopedSettings();
   const mixed = useScopedSettingsMixed(["crewMemberModels", "crewMemberReasoning"]);
   const updateSettings = useUpdateScopedSettings();
@@ -227,8 +236,8 @@ export function CrewMemberModelsSettings() {
   const known = providers ?? [];
   const setUp = entries.filter((entry) => isCrewMemberProviderSetUp(entry.snapshot));
   const notSetUp = entries.filter((entry) => !isCrewMemberProviderSetUp(entry.snapshot));
-  const summary = crewMemberModelsSummary(list, known);
-  const levelSummary = crewMemberLevelsSummary(reasoning, known);
+  const summary = crewMemberModelsSummary(list, known, messages);
+  const levelSummary = crewMemberLevelsSummary(reasoning, known, messages);
   const offList = personasOffCrewMemberModels(catalog.data, list);
   const save = (patch: CrewMemberListsPatch) => updateSettings(patch);
   const Chevron = open ? ChevronDownIcon : ChevronRightIcon;
@@ -236,8 +245,10 @@ export function CrewMemberModelsSettings() {
   return (
     <SettingsRow
       id="crew-member-models"
-      title="Models for custom members"
-      description="Models and reasoning levels custom members and persona-less agents may use. All are allowed until you save a list."
+      title={gt("Models for custom members")}
+      description={gt(
+        "Models and reasoning levels custom members and persona-less agents may use. All are allowed until you save a list.",
+      )}
       serverScoped
       settingKeys={["crewMemberModels", "crewMemberReasoning"]}
       mixed={mixed}
@@ -245,17 +256,19 @@ export function CrewMemberModelsSettings() {
         (summary.nothingEligible || levelSummary.nothingEligible) && !mixed ? (
           <span className="inline-flex items-center gap-1.5 text-warning-foreground">
             <AlertTriangleIcon aria-hidden="true" className="size-3.5 shrink-0" />
-            {summary.nothingEligible
-              ? "No models allowed, so custom members can't start."
-              : "No reasoning levels allowed, so custom members can't use models that have them."}
+            {summary.nothingEligible ? (
+              <T>No models allowed, so custom members can't start.</T>
+            ) : (
+              <T>No reasoning levels allowed, so custom members can't use models that have them.</T>
+            )}
           </span>
         ) : null
       }
       resetAction={
         list !== null || reasoning !== null ? (
           <SettingResetButton
-            label="Models for custom members"
-            tooltip="Reset to every model and level"
+            ariaLabel={gt("Reset models for custom members to every model and level")}
+            tooltip={gt("Reset to every model and level")}
             onClick={() => updateSettings({ crewMemberModels: null, crewMemberReasoning: null })}
           />
         ) : null
@@ -272,7 +285,9 @@ export function CrewMemberModelsSettings() {
             setOpenProvider((current) => current ?? setUp[0]?.instanceId ?? null);
           }}
         >
-          {mixed ? "Mixed" : summary.label}
+          {mixed
+            ? gt("Mixed", { $context: "setting value that differs across environments" })
+            : summary.label}
           <Chevron aria-hidden="true" />
         </Button>
       }
@@ -281,7 +296,7 @@ export function CrewMemberModelsSettings() {
         <div id="crew-member-models-panel" className="space-y-2 pb-3 pt-1">
           {mixed ? (
             <p className="text-xs text-muted-foreground">
-              The environments differ. A change applies to all of them.
+              <T>The environments differ. A change applies to all of them.</T>
             </p>
           ) : null}
           {setUp.map((entry) => (
@@ -299,19 +314,24 @@ export function CrewMemberModelsSettings() {
           ))}
           {notSetUp.length > 0 ? (
             <p className="text-xs text-muted-foreground">
-              Not set up: {notSetUp.map((entry) => entry.displayName).join(", ")}.{" "}
-              <Link to="/settings/providers" className="underline underline-offset-2">
-                Set up in Providers
-              </Link>
-              .
+              <T>
+                Not set up: <Var>{notSetUp.map((entry) => entry.displayName).join(", ")}</Var>.{" "}
+                <Link to="/settings/providers" className="underline underline-offset-2">
+                  Set up in Providers
+                </Link>
+                .
+              </T>
             </p>
           ) : null}
           <p className="text-xs text-muted-foreground">
-            Personas you pick can run on their own models.
             {offList.length > 0
-              ? ` ${offList.join(", ")} ${offList.length === 1 ? "uses" : "use"} an unchecked one.`
-              : ""}{" "}
-            Native subagents aren't covered.
+              ? gt(
+                  "{count, plural, one {Personas you pick can run on their own models. {personas} uses an unchecked one. Native subagents aren't covered.} other {Personas you pick can run on their own models. {personas} use an unchecked one. Native subagents aren't covered.}}",
+                  { count: offList.length, personas: offList.join(", ") },
+                )
+              : gt(
+                  "Personas you pick can run on their own models. Native subagents aren't covered.",
+                )}
           </p>
         </div>
       ) : null}

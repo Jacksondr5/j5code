@@ -114,6 +114,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
     "j5_stop_crew",
     "j5_archive_crew",
     "j5_clear_own_ask",
+    "j5_crew_seat",
   ]);
   assert.include(J5ArchiveCrewTool.description ?? "", "only as a unit");
   assert.include(J5ArchiveCrewTool.description ?? "", "confirmation_token");
@@ -129,7 +130,10 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
   assert.sameMembers(
     [...J5_CLAUDE_MCP_ALLOWED_TOOLS],
     [
-      ...Object.keys(J5Toolkit.tools).map((name) => `mcp__t3-code__${name}`),
+      // A linked server's door, never an agent's, needs no pre-approval.
+      ...Object.keys(J5Toolkit.tools)
+        .filter((name) => name !== "j5_crew_seat")
+        .map((name) => `mcp__t3-code__${name}`),
       "mcp__t3-code__j5_write_artifact",
       "mcp__t3-code__delegate_task",
       "mcp__t3-code__task_status",
@@ -172,6 +176,8 @@ it("publishes closed-world, non-destructive hints for every read-only J5 tool", 
   );
   for (const tool of reads) {
     assert.isFalse(Context.get(tool.annotations, Tool.Destructive), tool.name);
+    // Upstream marks t3_background_wait read-only only so Claude Plan mode allows it, and leaves OpenWorld at its default.
+    if (tool.name === "t3_background_wait") continue;
     assert.isFalse(Context.get(tool.annotations, Tool.OpenWorld), tool.name);
   }
   for (const tool of [

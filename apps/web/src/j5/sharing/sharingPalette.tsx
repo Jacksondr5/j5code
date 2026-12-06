@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedProjectRef, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { useGT } from "gt-react";
 import { PencilIcon, UsersIcon } from "lucide-react";
 
 import {
@@ -28,6 +29,7 @@ export function useSharingPaletteItems(input: {
   readonly projectRef: ScopedProjectRef | null;
 }): ReadonlyArray<CommandPaletteActionItem> {
   const { activeThread, projectRef } = input;
+  const gt = useGT();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const environmentId =
     activeThread?.environmentId ?? projectRef?.environmentId ?? primaryEnvironmentId;
@@ -56,9 +58,9 @@ export function useSharingPaletteItems(input: {
   });
 
   const items: CommandPaletteActionItem[] = [];
-  if (activeThread !== null) {
+  if (activeThread) {
     items.push(
-      share("action:j5-share-thread", "Share thread", activeThread.title, {
+      share("action:j5-share-thread", gt("Share thread"), activeThread.title, {
         kind: "share",
         environmentId: activeThread.environmentId,
         scope: { kind: "thread", threadId: activeThread.id },
@@ -67,7 +69,7 @@ export function useSharingPaletteItems(input: {
   }
   if (projectRef !== null && project !== null) {
     items.push(
-      share("action:j5-share-project", "Share project", project.title, {
+      share("action:j5-share-project", gt("Share project"), project.title, {
         kind: "share",
         environmentId: projectRef.environmentId,
         scope: { kind: "project", projectId: projectRef.projectId },
@@ -75,7 +77,7 @@ export function useSharingPaletteItems(input: {
     );
   }
   items.push(
-    share("action:j5-share-server", "Share server", "Everything on this server", {
+    share("action:j5-share-server", gt("Share server"), gt("Everything on this server"), {
       kind: "share",
       environmentId,
       scope: { kind: "server" },
@@ -84,8 +86,8 @@ export function useSharingPaletteItems(input: {
       kind: "action",
       value: "action:j5-open-people",
       searchTerms: ["open people", "share", "sharing", "devices", "links", "settings", "leave"],
-      title: "Open People",
-      description: "Settings",
+      title: gt("Open People", { $context: "command, opens the People settings page" }),
+      description: gt("Settings", { $context: "where the People page lives" }),
       icon: <UsersIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/settings/people" });
@@ -97,8 +99,8 @@ export function useSharingPaletteItems(input: {
       kind: "action",
       value: "action:j5-change-your-name",
       searchTerms: ["change your name", "rename yourself", "my name", "people"],
-      title: "Change your name",
-      description: access.name ?? "What people and agents call you",
+      title: gt("Change your name"),
+      description: access.name ?? gt("What people and agents call you"),
       icon: <PencilIcon className={ITEM_ICON_CLASS} />,
       run: async () =>
         openSharingDialog({

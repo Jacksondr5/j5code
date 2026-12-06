@@ -26,6 +26,8 @@ export interface NeutralisedJ5State {
   readonly exchanges: number;
   /** Live Crews, which the seat-finish sweep and Captain cascade act on at start. Retired. */
   readonly crews: number;
+  /** Stops and archives still owed to seats on other machines (`CrewSeatFollower`). Dropped. */
+  readonly crewOwedActs: number;
   /** Approved proposals whose launch report is still owed (`CrewLaunchReporter`). Marked reported. */
   readonly crewLaunchReports: number;
   /** Proposals awaiting the person, whose approval would launch seats. Declined. */
@@ -34,6 +36,12 @@ export interface NeutralisedJ5State {
   readonly playbookRuns: number;
   /** Playbook steps a Crew seat has not taken yet. Skipped. */
   readonly playbookStepDeliveries: number;
+  /**
+   * The J5 Connect trusted, and its accounts with their refresh tokens, which the hourly
+   * confirmation would spend: J5 Connect rotates them, which would lapse the real server's.
+   * Deleted, so the copy trusts no J5 Connect.
+   */
+  readonly signInAccounts: number;
 }
 
 const REASON = "Stood down in a development copy of this database.";
@@ -106,6 +114,13 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
           WHERE archived_at IS NULL
           RETURNING id`,
       );
+      const crewOwedActs = yield* count(
+        "j5_agent_crew_member",
+        sql`UPDATE j5_agent_crew_member
+          SET host_owed_stop_json = NULL, host_owed_archive_json = NULL
+          WHERE host_owed_stop_json IS NOT NULL OR host_owed_archive_json IS NOT NULL
+          RETURNING thread_id`,
+      );
       const crewLaunchReports = yield* count(
         "j5_agent_crew_proposal",
         sql`UPDATE j5_agent_crew_proposal SET reported_at = ${now}
@@ -132,13 +147,28 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
           RETURNING run_id`,
       );
 
+      yield* count("j5_identity_connect", sql`DELETE FROM j5_identity_connect RETURNING issuer`);
+      yield* count("j5_identity_sign_in", sql`DELETE FROM j5_identity_sign_in RETURNING state`);
+      // A join on its way back holds the token that claims its client at J5 Connect.
+      yield* count("j5_identity_join", sql`DELETE FROM j5_identity_join RETURNING state`);
+      yield* count(
+        "j5_identity_join_refusal",
+        sql`DELETE FROM j5_identity_join_refusal RETURNING host`,
+      );
+      const signInAccounts = yield* count(
+        "j5_identity_account",
+        sql`DELETE FROM j5_identity_account RETURNING account_id`,
+      );
+
       return {
+        signInAccounts,
         peers,
         peerStoreGrants,
         a2aSessions,
         deliveries,
         exchanges,
         crews,
+        crewOwedActs,
         crewLaunchReports,
         crewProposals,
         playbookRuns,

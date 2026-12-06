@@ -10,6 +10,7 @@ import {
 import type { J5ReadSource } from "./readSources.ts";
 import {
   answeredByLine,
+  closedInboxAnswerKeys,
   closedLine,
   inboxBellPresentation,
   mergeHumanInboxSources,
@@ -176,6 +177,32 @@ describe("an inbox item someone was answering when it closed", () => {
       }),
     ).toBe("Priya answered");
   });
+});
+
+it("drops saved answers whose ask a server's read no longer lists, unless kept on the page", () => {
+  const key = (environmentId: string, exchangeId: string, personId = "human:alpha") =>
+    JSON.stringify([environmentId, personId, "project:shared", exchangeId]);
+  const open = (exchangeId: string) => ({ ...item, exchangeId });
+
+  const closed = closedInboxAnswerKeys({
+    openSources: {
+      isReady: true,
+      sources: [
+        source("local", { personId: "human:alpha", items: [open("open")] }),
+        source("remote", { personId: "human:alpha", items: [] }, { status: "offline" }),
+      ],
+    },
+    itemKeys: [
+      key("local", "open"),
+      key("local", "answered"),
+      key("local", "kept"),
+      key("local", "open", "human:previous"),
+      key("remote", "offline-server"),
+    ],
+    kept: new Set([key("local", "kept")]),
+  });
+
+  expect(closed).toEqual([key("local", "answered"), key("local", "open", "human:previous")]);
 });
 
 describe("what a kept item says", () => {
@@ -502,14 +529,52 @@ describe("ownerAskAction", () => {
     summary: "Draft.",
   };
 
-  it("offers Allow this once only for an open block an Owner can lift", () => {
+  it("offers Allow this once and Don't allow only for an open block one exception can lift", () => {
     expect(ownerAskAction({ escalation })).toMatchObject({
       kind: "allow-once",
       detail:
         "Lets reviewer start once on a model Models for custom members doesn't check. Later launches keep its usual limits.",
+      decline: { label: "Don't allow" },
     });
     expect(ownerAskAction({ escalation: { ...escalation, waivable: null } })).toBeNull();
     expect(ownerAskAction({ escalation: { ...escalation, status: "granted" } })).toBeNull();
+  });
+
+  it("answers a block another machine holds, and says why when it can't be allowed from here", () => {
+    const escalationElsewhere = {
+      escalationId: "esc:2",
+      personaId: "reviewer",
+      environmentId: EnvironmentId.make("mac"),
+      environmentLabel: "Mac",
+      status: "open" as const,
+    };
+    const read = (
+      mayAllow: boolean,
+      held: Partial<Omit<typeof escalation, "waivable" | "status">> & {
+        readonly waivable?: typeof escalation.waivable | null;
+        readonly status?: "open" | "granted" | "used";
+      } = {},
+    ) => ({ kind: "read" as const, block: { escalation: { ...escalation, ...held }, mayAllow } });
+    const act = (
+      seen: Parameters<typeof ownerAskAction>[2],
+      status: "open" | "granted" | "used" = "open",
+    ) =>
+      ownerAskAction({ escalationElsewhere: { ...escalationElsewhere, status } }, undefined, seen);
+    expect(act(read(true))).toMatchObject({ kind: "allow-once", unavailable: null });
+    // "Don't allow" never needs the other machine.
+    expect(act({ kind: "not-connected" })).toMatchObject({
+      unavailable: "Connect to Mac to allow this.",
+      decline: { label: "Don't allow" },
+    });
+    expect(act(read(false))?.unavailable).toBe("Your access on Mac doesn't let you allow this.");
+    expect(act({ kind: "refused" })?.unavailable).toBe(
+      "Your access on Mac doesn't let you allow this.",
+    );
+    // Allowed there, but the reply to this ask was lost.
+    expect(act(read(true, { status: "granted" }))?.unavailable).toBeNull();
+    expect(act(read(true, { status: "used" }))).toBeNull();
+    expect(act(read(true, { waivable: null }))).toBeNull();
+    expect(act(read(true), "granted")).toBeNull();
   });
 
   it("offers Save persona for an open draft, saying what it saves", () => {

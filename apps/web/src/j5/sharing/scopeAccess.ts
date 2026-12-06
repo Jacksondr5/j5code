@@ -1,6 +1,7 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { PersonScope, ProjectOrThreadScope, ScopePeople } from "@t3tools/contracts/j5";
+import { useGT, useMessages } from "gt-react";
 import { useEffect } from "react";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -9,7 +10,7 @@ import { useEnvironment } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { type AccessRow, accessRowsForServer, accessRowsFromScope } from "./people.logic";
 import { useRereadWhenListed } from "./sharedConversation";
-import { peopleQuery, sharingManage } from "./sharingManage";
+import { peopleQuery, readFailureMessage, sharingManage } from "./sharingManage";
 
 /**
  * A thing that can be shared, by the names a person knows it by: "Share <title>" and a line
@@ -33,27 +34,47 @@ export function useScopeTitle(environmentId: EnvironmentId, scope: PersonScope |
       shell.environmentId === environmentId &&
       shell.projectId === scope.projectId,
   ).length;
-  const serverName = server?.label ?? "this server";
-  if (scope === null) return { title: null, detail: null, project: null, serverName };
+  const gt = useGT();
+  if (scope === null) return { title: null, detail: null, project: null };
   switch (scope.kind) {
     case "server":
-      return { title: serverName, detail: "Whole server", project: null, serverName };
+      return {
+        title: scopeTitleOf("server", server?.label ?? null),
+        detail: gt("Whole server"),
+        project: null,
+      };
     case "project":
       return {
-        title: project?.title ?? "A project that is no longer listed",
-        detail: `Project · ${projectThreads} ${projectThreads === 1 ? "thread" : "threads"}`,
+        title: scopeTitleOf("project", project?.title ?? null),
+        detail: gt(
+          "{count, plural, one {Project · {count} thread} other {Project · {count} threads}}",
+          { count: projectThreads },
+        ),
         project,
-        serverName,
       };
     case "thread":
       return {
-        title: thread?.title ?? "A thread that is no longer listed",
-        detail: project === null ? "Thread" : `Thread in ${project.title}`,
+        title: scopeTitleOf("thread", thread?.title ?? null),
+        detail:
+          project === null
+            ? gt("Thread", { $context: "noun, what is being shared" })
+            : gt("Thread in {project}", { project: project.title }),
         project,
-        serverName,
       };
   }
 }
+
+/**
+ * What is shared, for a sentence to name: its title, or which stand-in reads in its place when
+ * the client has no title for it. Sentences pick their words with `select` on `where`.
+ */
+export interface ScopeTitle {
+  readonly where: "named" | "server" | "project" | "thread";
+  readonly title: string;
+}
+
+const scopeTitleOf = (kind: "server" | "project" | "thread", title: string | null): ScopeTitle =>
+  title === null ? { where: kind, title: "" } : { where: "named", title };
 
 /**
  * Who reaches one thread or project, as the server tells anyone who reaches it (AC26). The
@@ -63,6 +84,7 @@ export function useScopePeople(
   environmentId: EnvironmentId | null,
   scope: ProjectOrThreadScope | null,
 ): { readonly data: ScopePeople | null; readonly error: string | null } {
+  const messages = useMessages();
   const key = scope === null || environmentId === null ? null : JSON.stringify(scope);
   const target =
     key === null || environmentId === null
@@ -82,7 +104,7 @@ export function useScopePeople(
   useEffect(() => {
     if (query !== null && revision !== undefined && revision > 0) appAtomRegistry.refresh(query);
   }, [query, revision]);
-  return { data: people.data, error: people.error };
+  return { data: people.data, error: readFailureMessage(people, environmentId, messages) };
 }
 
 /**
@@ -93,6 +115,7 @@ export function useAccessRows(
   environmentId: EnvironmentId,
   scope: PersonScope | null,
 ): { readonly rows: ReadonlyArray<AccessRow> | null; readonly error: string | null } {
+  const messages = useMessages();
   const narrow = scope === null || scope.kind === "server" ? null : scope;
   const scoped = useScopePeople(environmentId, narrow);
   const everyone = useEnvironmentQuery(
@@ -102,7 +125,7 @@ export function useAccessRows(
   if (scope.kind === "server") {
     return {
       rows: everyone.data === null ? null : accessRowsForServer(everyone.data.people),
-      error: everyone.error,
+      error: readFailureMessage(everyone, environmentId, messages),
     };
   }
   return {

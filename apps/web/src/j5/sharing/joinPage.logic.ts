@@ -1,61 +1,30 @@
-import type { LinkDescription, LinkOpens, PersonLevel } from "@t3tools/contracts/j5";
+import {
+  INVITATION_ENDED_REFUSAL,
+  INVITATION_USED_REFUSAL,
+  type LinkDescription,
+} from "@t3tools/contracts/j5";
+import { msg } from "gt-react";
 
-import { levelLabel } from "./people.logic";
-
-/** What a person is being invited to, as the join page says it (AC42). */
-export interface Invitation {
-  readonly before: string;
-  /** The thing itself, set in bold; `null` for the whole server, which is named in the title. */
-  readonly title: string | null;
-  readonly after: string;
-  /** The level, drawn as a small tag; `null` for a link that adds a device. */
-  readonly level: string | null;
-  /** What a Viewer is told they can do. */
-  readonly viewerNote: string | null;
-}
-
-const VIEWER_NOTE = "You can read it and watch the agent work; you cannot send it anything.";
-
-const opensWords = (opens: LinkOpens) =>
-  opens.kind === "server"
-    ? { title: null, after: "" }
-    : opens.kind === "project"
-      ? { title: opens.projectTitle, after: "" }
-      : {
-          title: opens.threadTitle,
-          after: opens.projectTitle === null ? "" : ` in ${opens.projectTitle}`,
-        };
-
-/** "You have been invited to <thread> in <project> as a [Collaborator]." */
-export function invitationFor(description: LinkDescription): Invitation {
-  if (description.kind === "device") {
-    return {
-      before: `This link pairs this device as ${description.personName ?? "someone"} on ${description.serverName}.`,
-      title: null,
-      after: "",
-      level: null,
-      viewerNote: null,
-    };
-  }
-  const { title, after } = opensWords(description.opens);
-  const level = description.level;
-  return {
-    before:
-      title === null
-        ? `You have been invited to ${description.serverName}`
-        : "You have been invited to ",
-    title,
-    after: `${after} as ${level === "owner" ? "an" : "a"}`,
-    level: level === null ? null : levelLabel(level),
-    viewerNote: level === "viewer" ? VIEWER_NOTE : null,
-  };
-}
+import { m, type MessageResolver } from "../../i18n/messages";
 
 /** What the page shows for a link before anything is spent. */
 export type JoinPageState =
   /** Not a J5 link, or nothing can be said of it: upstream's pairing page takes it. */
   | { readonly kind: "upstream" }
   | { readonly kind: "dead" }
+  /** An invitation, told apart as used or ended (J5 Connect AC23). */
+  | { readonly kind: "invitation-used" }
+  | { readonly kind: "invitation-ended" }
+  /**
+   * An invitation opened in a browser already paired here, a suspended person's included: no
+   * sign-in starts, and the page says who they are (J5 Connect AC58, AC172).
+   */
+  | {
+      readonly kind: "already-here";
+      readonly name: string | null;
+      /** The server's name when the description gave it; a refusal doesn't. */
+      readonly server: string | null;
+    }
   | { readonly kind: "described"; readonly description: LinkDescription };
 
 /** How long the page waits to be told what a link opens before upstream's page takes it. */
@@ -74,33 +43,65 @@ export function joinPageState(input: {
 }): JoinPageState {
   if (!input.marked) return { kind: "upstream" };
   if (input.status === 200 && isDescription(input.body)) {
+    const { device, signIn, use } = input.body;
+    // An invitation, or a link for many, never changes the access of someone already here, so
+    // nothing starts (People and access AC33).
+    if (device.state === "paired" && (signIn !== null || use === "many")) {
+      return { kind: "already-here", name: device.name, server: input.body.serverName };
+    }
     return { kind: "described", description: input.body };
   }
+  const refusal = invitationRefusal(input.status ?? 0, input.body);
+  const paired = pairedOf(input.body);
+  if (refusal !== null && paired !== null) {
+    return { kind: "already-here", name: paired.name, server: null };
+  }
+  if (refusal === "invitation-used") return { kind: "invitation-used" };
+  if (refusal === "invitation-ended") return { kind: "invitation-ended" };
   if (input.status === 404) return { kind: "dead" };
   return { kind: "upstream" };
 }
 
+/** Who the browser is, told with a used or ended invitation when it is paired here. */
+const pairedOf = (body: unknown): { readonly name: string | null } | null => {
+  if (typeof body !== "object" || body === null || !("paired" in body)) return null;
+  const paired = (body as { readonly paired: unknown }).paired;
+  if (typeof paired !== "object" || paired === null) return null;
+  const name = (paired as { readonly name?: unknown }).name;
+  return { name: typeof name === "string" ? name : null };
+};
+
+/** Whether the server refused an invitation as used or ended; `null` for any other answer. */
+export function invitationRefusal(
+  status: number,
+  body: unknown,
+): "invitation-used" | "invitation-ended" | null {
+  const error =
+    typeof body === "object" && body !== null && "error" in body
+      ? (body as { readonly error: unknown }).error
+      : null;
+  if (status === 410 && error === INVITATION_USED_REFUSAL) return "invitation-used";
+  if (status === 404 && error === INVITATION_ENDED_REFUSAL) return "invitation-ended";
+  return null;
+}
+
 /**
  * What the page asks of the person, from what the browser already is on the server (design §4):
- * a name to give, prefilled for a link that names someone; nothing for a browser already on the
- * server joining a link for many (AC33); or a refusal that leaves the link usable (AC32, AC43).
+ * a name to give, prefilled for a link that names someone; or a refusal that leaves the link
+ * usable (AC32, AC43). A browser already here opening one for many is `joinPageState`'s.
  */
 export type JoinView =
   | { readonly kind: "name"; readonly prefill: string; readonly placeholder: string | null }
   | { readonly kind: "confirm" }
-  | { readonly kind: "as-yourself"; readonly name: string | null }
   | { readonly kind: "someone-elses"; readonly name: string | null }
   | { readonly kind: "already-yours" };
 
-export function joinView(description: LinkDescription): JoinView {
+export function joinView(description: LinkDescription, resolve: MessageResolver = m): JoinView {
   const { device } = description;
   if (description.use === "one" && device.state === "paired") {
     return device.samePerson
       ? { kind: "already-yours" }
       : { kind: "someone-elses", name: description.personName };
-  }
-  if (description.use === "many" && device.state === "paired") {
-    return { kind: "as-yourself", name: device.name };
   }
   // A device link pairs a further device of someone already on the server, under their name.
   if (description.kind === "device") return { kind: "confirm" };
@@ -108,7 +109,11 @@ export function joinView(description: LinkDescription): JoinView {
     ? {
         kind: "name",
         prefill: "",
-        placeholder: `What should people and agents on ${description.serverName} call you?`,
+        placeholder: resolve(
+          msg("What should people and agents on {server} call you?", {
+            server: description.serverName,
+          }),
+        ),
       }
     : { kind: "name", prefill: description.personName, placeholder: null };
 }
@@ -139,49 +144,56 @@ export function joinRefusal(status: number, body: unknown): JoinRefusal | null {
 }
 
 /** "Someone on openclaw already has that name." and the rest, by refusal. */
-export function refusalWords(refusal: JoinRefusal, description: LinkDescription): string {
+export function refusalWords(
+  refusal: JoinRefusal,
+  description: LinkDescription,
+  resolve: MessageResolver = m,
+): string {
+  const server = description.serverName;
   switch (refusal) {
     case "dead":
-      return "This link does not work. It may have been used, expired or revoked. Ask whoever sent it for a new one.";
+      return resolve(
+        msg(
+          "This link does not work. It may have been used, expired or revoked. Ask whoever sent it for a new one.",
+        ),
+      );
+    // A browser already on the server joins a link for many as itself, but is turned away by a
+    // link for one person.
     case "name_taken":
-      return `Someone on ${description.serverName} already has that name.${nameTakenAdvice(description)}`;
+      return description.kind === "device"
+        ? resolve(msg("Someone on {server} already has that name.", { server }))
+        : description.use === "many"
+          ? resolve(
+              msg(
+                "Someone on {server} already has that name. If it is yours, open the link on the device you paired before, or ask for a link for this device.",
+                { server },
+              ),
+            )
+          : resolve(
+              msg(
+                "Someone on {server} already has that name. If it is yours, ask whoever sent this link for a link for this device.",
+                { server },
+              ),
+            );
     case "paired_as_someone_else":
-      return someoneElsesWords(description.personName);
+      return someoneElsesWords(description.personName, resolve);
     case "already_yours":
-      return ALREADY_YOURS;
+      return resolve(ALREADY_YOURS);
     case "invalid_request":
-      return "Give the name people and agents should call you, then join.";
+      return resolve(msg("Give the name people and agents should call you, then join."));
   }
 }
 
-/**
- * What to do when the name taken is the person's own. A browser already on the server joins a
- * link for many as itself, but is turned away by a link for one person.
- */
-const nameTakenAdvice = (description: LinkDescription) =>
-  description.kind === "device"
-    ? ""
-    : description.use === "many"
-      ? " If it is yours, open the link on the device you paired before, or ask for a link for this device."
-      : " If it is yours, ask whoever sent this link for a link for this device.";
+export const ALREADY_YOURS = msg(
+  "This device is already yours. Open the link on the device you want to add.",
+);
 
-export const ALREADY_YOURS =
-  "This device is already yours. Open the link on the device you want to add.";
-
-export const someoneElsesWords = (name: string | null) =>
+export const someoneElsesWords = (name: string | null, resolve: MessageResolver = m) =>
   name === null
-    ? "This link is for someone new, and this device is already someone's. Send it to them."
-    : `This link is for ${name}. Send it to them.`;
-
-/** "This link adds <thread> as a Viewer." for a browser already on the server (AC33). */
-export function asYourselfWords(description: LinkDescription, name: string | null): string {
-  const { title } = opensWords(description.opens);
-  const level: PersonLevel = description.level ?? "viewer";
-  const who = name === null ? "" : ` as ${name}`;
-  // A name that ends in a full stop, "Priya K.", ends the sentence itself.
-  const stop = who.endsWith(".") ? "" : ".";
-  return `You are already on ${description.serverName}${who}${stop} This link adds ${title ?? "the whole server"} as a ${levelLabel(level)}.`;
-}
+    ? resolve(
+        msg("This link is for someone new, and this device is already someone's. Send it to them."),
+      )
+    : resolve(msg("This link is for {name}. Send it to them.", { name }));
 
 function isDescription(body: unknown): body is LinkDescription {
   if (typeof body !== "object" || body === null) return false;

@@ -334,12 +334,16 @@ export interface PersonAccessShape {
     readonly sessionId: AuthSessionId;
     readonly personId: ParticipantId;
     readonly ceiling: ReadonlyArray<string> | null;
+    /** The J5 Connect account whose sign-in the session came from, carried through a renewal. */
+    readonly signInAccountId?: string | null;
+    /** Paired from a bare link on the server's own machine (AC5), carried through a renewal. */
+    readonly pairedOnMachine?: boolean;
   }) => Effect.Effect<void, PersonAccessStorageError | PersonNotFoundError>;
   /** Cuts a session loose from its person; reports whose it was. Its renewal mark goes with it. */
   readonly unbindSession: (
     sessionId: AuthSessionId,
   ) => Effect.Effect<ParticipantId | null, PersonAccessStorageError>;
-  /** The same for every session but one. */
+  /** The same for every ended session but one; a session that paired since keeps its person. */
   readonly unbindOtherSessions: (
     exceptSessionId: AuthSessionId,
   ) => Effect.Effect<ReadonlyArray<ParticipantId>, PersonAccessStorageError>;
@@ -351,6 +355,11 @@ export interface PersonAccessShape {
   readonly subscribeChanges: Effect.Effect<PubSub.Subscription<ParticipantId>, never, Scope.Scope>;
   /** Tells subscribers and the People page that a person's reach or name changed. */
   readonly announce: (personId: ParticipantId) => Effect.Effect<void>;
+  /**
+   * Announces everyone who holds a level on a project or a thread: what they reach changed with
+   * no level written, as when a thread moves to another project.
+   */
+  readonly announcePartialReach: Effect.Effect<void, PersonAccessStorageError>;
 }
 
 export class PersonAccess extends Context.Service<PersonAccess, PersonAccessShape>()(
@@ -1074,12 +1083,20 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
           const boundAt = DateTime.formatIso(yield* DateTime.now);
           const ceiling = input.ceiling === null ? null : encodeCeiling(input.ceiling);
           yield* sql`
-            INSERT INTO j5_a2a_person_session (session_id, person_id, bound_at, ceiling_scopes)
-            VALUES (${input.sessionId}, ${input.personId}, ${boundAt}, ${ceiling})
+            INSERT INTO j5_a2a_person_session (
+              session_id, person_id, bound_at, ceiling_scopes, sign_in_account_id,
+              paired_on_machine
+            )
+            VALUES (
+              ${input.sessionId}, ${input.personId}, ${boundAt}, ${ceiling},
+              ${input.signInAccountId ?? null}, ${input.pairedOnMachine === true ? 1 : 0}
+            )
             ON CONFLICT (session_id) DO UPDATE SET
               person_id = excluded.person_id,
               bound_at = excluded.bound_at,
               ceiling_scopes = excluded.ceiling_scopes,
+              sign_in_account_id = excluded.sign_in_account_id,
+              paired_on_machine = excluded.paired_on_machine,
               renew_pending_since = NULL
           `;
           yield* announce(input.personId);
@@ -1105,6 +1122,7 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
           const rows = yield* sql<{ readonly person_id: string }>`
             DELETE FROM j5_a2a_person_session
             WHERE session_id <> ${exceptSessionId}
+              AND session_id IN (SELECT session_id FROM auth_sessions WHERE revoked_at IS NOT NULL)
             RETURNING person_id
           `;
           const personIds = [...new Set(rows.map((row) => row.person_id))].map((id) =>
@@ -1118,6 +1136,17 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
 
       subscribeChanges: PubSub.subscribe(changes),
       announce,
+      announcePartialReach: sql<{ readonly person_id: string }>`
+        SELECT DISTINCT person_id FROM j5_a2a_person_level WHERE scope_kind <> 'server'
+      `.pipe(
+        Effect.flatMap((rows) =>
+          Effect.forEach(rows, (row) => announce(ParticipantId.make(row.person_id)), {
+            discard: true,
+          }),
+        ),
+        Effect.mapError(storage("announce the people who hold a project or a thread")),
+        Effect.withSpan("j5.sharing.personAccess.announcePartialReach"),
+      ),
     });
   }),
 );

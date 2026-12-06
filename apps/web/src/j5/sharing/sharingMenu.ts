@@ -4,7 +4,9 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { PersonLevel } from "@t3tools/contracts/j5";
+import { msg } from "gt-react";
 
+import { m, type MessageResolver } from "../../i18n/messages";
 import { readEnvironmentScope } from "../../state/session";
 import { openSharingDialog } from "./sharingDialogs";
 
@@ -65,10 +67,11 @@ export function sharingMenuItems<Id extends string>(
   items: ReadonlyArray<ContextMenuItem<Id>>,
   access: SharingMenuAccess | null,
   device: { readonly canShare: boolean },
+  resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<Id | SharingMenuActionId>> {
   const share: ContextMenuItem<SharingMenuActionId> = {
     id: SHARE_THREAD,
-    label: "Share thread…",
+    label: resolve(msg("Share thread…")),
     icon: "users",
     disabled: !device.canShare,
   };
@@ -89,7 +92,7 @@ export function sharingMenuItems<Id extends string>(
   if (access === null || !access.holdsThread) return withShare;
   const leave: ContextMenuItem<SharingMenuActionId> = {
     id: LEAVE_THREAD,
-    label: "Leave thread",
+    label: resolve(msg("Leave thread")),
     destructive: true,
     separatorBefore: true,
   };

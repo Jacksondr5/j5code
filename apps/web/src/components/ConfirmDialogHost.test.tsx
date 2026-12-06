@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -8,6 +9,24 @@ import {
   resolveConfirmDialogActionLabel,
   resolveConfirmDialogCopy,
 } from "./ConfirmDialogHost";
+
+// Static markup has no initialized GT, so the hooks resolve English the way `m` does before GT starts.
+vi.mock("gt-react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("gt-react")>();
+  const english = (text: string, values: Record<string, unknown> = {}) => {
+    const decoded = actual.decodeOptions(text);
+    return typeof decoded?.$_source === "string"
+      ? actual.gtFallback(decoded.$_source, { ...decoded, $locale: "en" })
+      : actual.gtFallback(text, { ...values, $locale: "en" });
+  };
+  return {
+    ...actual,
+    useGT: () => english,
+    useMessages: () => english,
+    T: ({ children }: { children: ReactNode }) => children,
+    Var: ({ children }: { children: ReactNode }) => children,
+  };
+});
 
 describe("archive warning confirmation content", () => {
   beforeEach(() => {

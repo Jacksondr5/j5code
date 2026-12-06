@@ -7,6 +7,7 @@ import {
   EnvironmentAuthorizationError,
   J5_ARTIFACT_WS_METHODS,
   ORCHESTRATION_V2_WS_METHODS,
+  AuthSessionId,
   ProjectId,
   RpcScopeAuthorization,
   ThreadId,
@@ -17,6 +18,7 @@ import {
 import {
   type ParticipantIdentitiesResponse,
   J5_ACCESS_WS_METHODS,
+  J5_IDENTITY_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
@@ -31,13 +33,15 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as SqlError from "effect/sql/SqlError";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import type * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
+import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
+import * as Identity from "../identity/Identity.ts";
+import { layerSuspensionGate } from "../identity/SuspensionGate.ts";
 import {
   Access,
   layer as accessLayer,
@@ -56,9 +60,15 @@ import { McpExchangeApproval } from "./McpApproval.ts";
 import { nameDevOwnerAtStartup } from "./devOwnerName.ts";
 import { layer as peopleLayer } from "./People.ts";
 import {
+  accessTokenResult,
+  isNotRenewable,
+  makeSessionRenewal,
+  revokedSessionOf,
+} from "./SessionRenewal.ts";
+import {
   type MessageAsset,
   PersonAccess,
-  type PersonAccessStorageError,
+  PersonAccessStorageError,
   type SessionIdentity,
   type SessionReach,
   isWide,
@@ -77,7 +87,7 @@ type WsRpcMethod = RpcGroup.Rpcs<typeof WsRpcGroup>["_tag"];
  * `thread`/`project`: the named one at the level or higher. `collaborator`: Collaborator anywhere,
  * any folder. `anyone`: reads nothing of anyone's work. `server`: a server-scope level, read only.
  * `narrowed`: the handler reduces its own answer. `messageAsset`: an asset of a thread in reach.
- * `unknownToo` also admits an unplaced device, so it can say whose it is (AC5).
+ * `unknownToo` also admits an unplaced device, so it can read that it reaches nothing (AC5).
  */
 type AccessRpcRule = (
   | {
@@ -118,8 +128,6 @@ type AccessRpcRule = (
       readonly projectIcon: (payload: unknown) => ProjectId | undefined;
     }
 ) & { readonly unknownToo?: true };
-
-const isSqlError = Schema.is(SqlError.SqlError);
 
 const field = (value: unknown, name: string): unknown =>
   typeof value === "object" && value !== null && name in value
@@ -270,6 +278,8 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [WS_METHODS.subscribeVcsStatus]: collaborator,
   [WS_METHODS.vcsPull]: collaborator,
   [WS_METHODS.vcsRefreshStatus]: collaborator,
+  [WS_METHODS.subscribeVcsBranch]: collaborator,
+  [WS_METHODS.vcsRefreshBranch]: collaborator,
   [WS_METHODS.vcsListRefs]: collaborator,
   [WS_METHODS.vcsCreateWorktree]: collaborator,
   [WS_METHODS.vcsRemoveWorktree]: collaborator,
@@ -345,6 +355,12 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [J5_CLIENT_READ_WS_METHODS.listHumanInbox]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.readOpenInboxCount]: narrowed,
   [J5_CLIENT_ACTION_WS_METHODS.answerHumanExchange]: narrowed,
+  // Their handlers check the person writes to the asking agent's thread.
+  [J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce]: narrowed,
+  [J5_CLIENT_ACTION_WS_METHODS.declinePersona]: narrowed,
+  // Theirs check the project the refused launch was for.
+  [J5_CLIENT_READ_WS_METHODS.readPersonaBlock]: narrowed,
+  [J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewProposals]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewMemberships]: narrowed,
@@ -359,17 +375,18 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [J5_CLIENT_READ_WS_METHODS.readParticipantIdentities]: { kind: "identities" },
   [J5_CLIENT_READ_WS_METHODS.subscribeReadChanges]: anyone,
 
-  // A connection asking what it holds, answered for its own session; saying whose a device is;
-  // leaving what it holds (AC5, AC6, AC48).
+  // A connection asking what it holds, answered for its own session; the first owner naming
+  // themselves; leaving what it holds (AC5, AC6, AC48).
   [J5_ACCESS_WS_METHODS.getConnectionAccess]: narrowedForAll,
   [J5_ACCESS_WS_METHODS.subscribeThreadLevel]: narrowedForAll,
-  [J5_ACCESS_WS_METHODS.listClaimablePeople]: narrowedForAll,
-  [J5_ACCESS_WS_METHODS.claimDevice]: narrowedForAll,
   [J5_ACCESS_WS_METHODS.setFirstOwnerName]: narrowed,
   [J5_ACCESS_WS_METHODS.leave]: narrowed,
   // Renaming oneself (AC46); who reaches a thread or project, by name and level (AC26); who
   // wrote what in a thread one reads.
   [J5_PEOPLE_WS_METHODS.renameSelf]: narrowed,
+  // One's own sign-in, read and added from one's own row (J5 Connect AC50).
+  [J5_IDENTITY_WS_METHODS.getOwnSignIn]: narrowed,
+  [J5_IDENTITY_WS_METHODS.startAddSignIn]: narrowed,
   [J5_PEOPLE_WS_METHODS.listScopePeople]: { kind: "scope", level: "viewer" },
   [J5_PEOPLE_WS_METHODS.subscribeScopePeopleChanges]: { kind: "scope", level: "viewer" },
   [J5_SHARED_CONVERSATION_WS_METHODS.listThreadAuthors]: onThread("viewer"),
@@ -453,6 +470,16 @@ export const layerGatedEnvironmentAuth = Layer.effect(
     // Upstream's own session store, to read whose browser is asking. A test that stands in for
     // upstream's auth has none, and then no browser is taken for anyone's.
     const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
+    const repository = yield* Effect.serviceOption(AuthSessionRepository);
+    const keyBoundRenewal =
+      Option.isSome(sessions) && Option.isSome(repository)
+        ? makeSessionRenewal({
+            sessions: sessions.value,
+            repository: repository.value,
+            people: access,
+            sql,
+          })
+        : undefined;
 
     const refuseUnreadable = (cause: unknown) =>
       Effect.logError("J5 access gate could not read what a person reaches; refusing", {
@@ -493,32 +520,81 @@ export const layerGatedEnvironmentAuth = Layer.effect(
       return allowed ? session : { ...session, scopes: [] };
     });
 
-    /**
-     * Before upstream ends a session, any of four ways, it is cut loose from its person and any
-     * renewal mark, so an ended device stays ended (AC49, AC50). Both commit together: a live
-     * session that is no one's would make links as no one's (`PairingIntents.recordForCreator`).
-     */
-    const unbound = <A, E, R>(
-      unbind: Effect.Effect<unknown, PersonAccessStorageError>,
-      revoke: Effect.Effect<A, E, R>,
+    /** A key's ended sessions, earlier ones too for a retry; a newer pairing keeps its person. */
+    const keySessions = (proofKeyThumbprint: string) =>
+      sql<{ readonly session_id: string }>`
+        SELECT session_id FROM auth_sessions
+        WHERE proof_key_thumbprint = ${proofKeyThumbprint} AND revoked_at IS NOT NULL
+      `.pipe(
+        Effect.map((rows) => rows.map((row) => AuthSessionId.make(row.session_id))),
+        Effect.mapError(
+          (cause) => new PersonAccessStorageError({ operation: "read a device's sessions", cause }),
+        ),
+      );
+
+    const keyOf = (sessionId: AuthSessionId) =>
+      sql<{ readonly key: string | null }>`
+        SELECT proof_key_thumbprint AS key FROM auth_sessions WHERE session_id = ${sessionId}
+      `.pipe(
+        Effect.map(([row]) => row?.key ?? null),
+        Effect.mapError(
+          (cause) => new PersonAccessStorageError({ operation: "read a device's key", cause }),
+        ),
+      );
+
+    const unbindKeySessions = (proofKeyThumbprint: string) =>
+      keySessions(proofKeyThumbprint).pipe(
+        Effect.flatMap((ids) => Effect.forEach(ids, access.unbindSession, { discard: true })),
+      );
+
+    /** Ends the renewal a session ended for renewal was owed, so a revoke ends it for good. */
+    const clearMarks = (
+      which:
+        | { readonly sessionId: AuthSessionId }
+        | { readonly proofKeyThumbprint: string }
+        | { readonly exceptSessionId: AuthSessionId },
     ) =>
-      sql
-        .withTransaction(
-          unbind.pipe(
-            Effect.mapError(
-              (cause): EnvironmentAuth.ServerAuthInternalError =>
-                new EnvironmentAuth.ServerAuthSessionRevocationError({ cause }),
-            ),
-            Effect.andThen(revoke),
-          ),
-        )
-        .pipe(
-          Effect.mapError((cause) =>
-            isSqlError(cause)
-              ? new EnvironmentAuth.ServerAuthSessionRevocationError({ cause })
-              : (cause as Exclude<typeof cause, SqlError.SqlError>),
-          ),
-        );
+      ("sessionId" in which
+        ? sql`
+            UPDATE j5_a2a_person_session SET renew_pending_since = NULL
+            WHERE session_id = ${which.sessionId}
+          `
+        : "proofKeyThumbprint" in which
+          ? sql`
+              UPDATE j5_a2a_person_session SET renew_pending_since = NULL
+              WHERE session_id IN (
+                SELECT session_id FROM auth_sessions
+                WHERE proof_key_thumbprint = ${which.proofKeyThumbprint}
+              )
+            `
+          : sql`
+              UPDATE j5_a2a_person_session SET renew_pending_since = NULL
+              WHERE session_id <> ${which.exceptSessionId}
+            `
+      ).pipe(
+        Effect.mapError(
+          (cause) => new PersonAccessStorageError({ operation: "end a renewal", cause }),
+        ),
+      );
+
+    const asRevocationError = (cause: PersonAccessStorageError) =>
+      new EnvironmentAuth.ServerAuthSessionRevocationError({ cause });
+
+    /**
+     * J5 clears the renewal marks, upstream ends the sessions, then J5 cuts them loose from their
+     * person (AC49, AC50). No shared transaction: a pairing takes upstream's Connect lock before
+     * SQLite's writer, so holding the writer into a revoke that takes that lock could deadlock.
+     */
+    const thenUnbind = <A, E, R>(
+      marks: Effect.Effect<unknown, PersonAccessStorageError>,
+      revoke: Effect.Effect<A, E, R>,
+      unbind: Effect.Effect<unknown, PersonAccessStorageError>,
+    ) =>
+      marks.pipe(
+        Effect.mapError(asRevocationError),
+        Effect.andThen(revoke),
+        Effect.tap(() => unbind.pipe(Effect.mapError(asRevocationError))),
+      );
 
     /**
      * A browser paired as one person opening another person's link is refused before upstream
@@ -587,27 +663,101 @@ export const layerGatedEnvironmentAuth = Layer.effect(
           );
         },
       ),
-      revokeSession: Effect.fn("EnvironmentAuth.EnvironmentAuth.revokeSession")(
-        function (sessionId) {
-          return unbound(access.unbindSession(sessionId), inner.revokeSession(sessionId));
+      // A key-bound device J5 ended for renewal renews through upstream's token endpoint, which
+      // has checked its token and proof; anything else gets upstream's answer as it was (case 70).
+      renewAccessToken: Effect.fn("EnvironmentAuth.EnvironmentAuth.renewAccessToken")(
+        function (accessToken, proofKeyThumbprint, consumeProof) {
+          const upstream = inner.renewAccessToken(accessToken, proofKeyThumbprint, consumeProof);
+          if (keyBoundRenewal === undefined) return upstream;
+          return upstream.pipe(
+            Effect.catch((error) => {
+              const sessionId = revokedSessionOf(error);
+              if (sessionId === undefined) return Effect.fail(error);
+              // Consumed first, as upstream does: a failed consume leaves the mark unspent.
+              return consumeProof.pipe(
+                Effect.andThen(keyBoundRenewal.renewKeyBound(sessionId, proofKeyThumbprint)),
+                Effect.flatMap(accessTokenResult),
+                Effect.tapError((cause) =>
+                  isNotRenewable(cause)
+                    ? Effect.void
+                    : Effect.logError("J5 could not renew a device-key session", { cause }),
+                ),
+                Effect.mapError(() => error),
+              );
+            }),
+          );
         },
       ),
+      revokeSession: Effect.fn("EnvironmentAuth.EnvironmentAuth.revokeSession")(
+        function (sessionId) {
+          return thenUnbind(
+            clearMarks({ sessionId }),
+            inner.revokeSession(sessionId),
+            access.unbindSession(sessionId),
+          );
+        },
+      ),
+      // `auth session revoke` from the CLI; a device-key session takes every session of its key
+      // with it, a device that paired again with the same key among them (FORK.md case 79).
+      revokeClient: Effect.fn("EnvironmentAuth.EnvironmentAuth.revokeClient")(function (sessionId) {
+        return keyOf(sessionId).pipe(
+          Effect.mapError(asRevocationError),
+          Effect.flatMap((key) =>
+            key === null
+              ? thenUnbind(
+                  clearMarks({ sessionId }),
+                  inner.revokeClient(sessionId),
+                  access.unbindSession(sessionId),
+                )
+              : thenUnbind(
+                  clearMarks({ proofKeyThumbprint: key }),
+                  inner.revokeClient(sessionId),
+                  unbindKeySessions(key),
+                ),
+          ),
+        );
+      }),
+      // Upstream ends every session on a device key; each one bound to a person goes with it.
+      revokeConnectDevice: Effect.fn("EnvironmentAuth.EnvironmentAuth.revokeConnectDevice")(
+        function (proofKeyThumbprint) {
+          return thenUnbind(
+            clearMarks({ proofKeyThumbprint }),
+            inner.revokeConnectDevice(proofKeyThumbprint),
+            unbindKeySessions(proofKeyThumbprint),
+          );
+        },
+      ),
+      // Settings' revoke: upstream ends the target's whole device key unless the caller shares it.
       revokeClientSession: Effect.fn("EnvironmentAuth.EnvironmentAuth.revokeClientSession")(
         function (currentSessionId, targetSessionId) {
-          return currentSessionId === targetSessionId
-            ? inner.revokeClientSession(currentSessionId, targetSessionId)
-            : unbound(
-                access.unbindSession(targetSessionId),
-                inner.revokeClientSession(currentSessionId, targetSessionId),
-              );
+          if (currentSessionId === targetSessionId) {
+            return inner.revokeClientSession(currentSessionId, targetSessionId);
+          }
+          return Effect.all([keyOf(targetSessionId), keyOf(currentSessionId)]).pipe(
+            Effect.mapError(asRevocationError),
+            Effect.flatMap(([targetKey, currentKey]) =>
+              targetKey === null || targetKey === currentKey
+                ? thenUnbind(
+                    clearMarks({ sessionId: targetSessionId }),
+                    inner.revokeClientSession(currentSessionId, targetSessionId),
+                    access.unbindSession(targetSessionId),
+                  )
+                : thenUnbind(
+                    clearMarks({ proofKeyThumbprint: targetKey }),
+                    inner.revokeClientSession(currentSessionId, targetSessionId),
+                    unbindKeySessions(targetKey),
+                  ),
+            ),
+          );
         },
       ),
       revokeOtherClientSessions: Effect.fn(
         "EnvironmentAuth.EnvironmentAuth.revokeOtherClientSessions",
       )(function (currentSessionId) {
-        return unbound(
-          access.unbindOtherSessions(currentSessionId),
+        return thenUnbind(
+          clearMarks({ exceptSessionId: currentSessionId }),
           inner.revokeOtherClientSessions(currentSessionId),
+          access.unbindOtherSessions(currentSessionId),
         );
       }),
       // An MCP client is approved by an Owner; one approved before an Owner was lowered or
@@ -650,32 +800,45 @@ export const layerGatedEnvironmentAuth = Layer.effect(
   }),
 );
 
+const gateWith =
+  <IE, IR>(identity: Layer.Layer<Identity.Identity, IE, IR>) =>
+  <A, E, R>(
+    upstream: Layer.Layer<
+      | A
+      | EnvironmentAuth.EnvironmentAuth
+      | PersonAccess
+      | PairingIntents
+      | SessionStore.SessionStore
+      | PairingGrantStore.PairingGrantStore,
+      E,
+      R
+    >,
+  ) =>
+    peopleLayer.pipe(
+      // Sign-in through J5 Connect; it revokes through the gate.
+      Layer.provideMerge(identity),
+      Layer.provideMerge(linksLayer),
+      Layer.provideMerge(renewOutdatedDevicesAtStartup),
+      Layer.provideMerge(nameDevOwnerAtStartup),
+      Layer.provideMerge(layerGatedEnvironmentAuth),
+      // A suspended person's devices are refused beneath the gate, so nothing it allows reaches them.
+      Layer.provideMerge(layerSuspensionGate),
+      Layer.provideMerge(accessLayer.pipe(Layer.provide(sharedThreadsWriteHook))),
+      Layer.provideMerge(upstream),
+    );
+
 /**
  * Upstream's auth layer with the access gate in front of it, and beside it the services that
- * manage people and what they reach. `upstream` must also give `PersonAccess` and
- * `PairingIntents`, the same layers upstream's pairing code was built over
+ * manage people and what they reach, with J5 Connect's hourly confirmation. `upstream` must also
+ * give `PersonAccess` and `PairingIntents`, the same layers upstream's pairing code was built over
  * (`PairingIntents.peopleLayer`), and the database.
  */
-export const gateEnvironmentAuth = <A, E, R>(
-  upstream: Layer.Layer<
-    | A
-    | EnvironmentAuth.EnvironmentAuth
-    | PersonAccess
-    | PairingIntents
-    | SessionStore.SessionStore
-    | PairingGrantStore.PairingGrantStore,
-    E,
-    R
-  >,
-) =>
-  peopleLayer.pipe(
-    Layer.provideMerge(linksLayer),
-    Layer.provideMerge(renewOutdatedDevicesAtStartup),
-    Layer.provideMerge(nameDevOwnerAtStartup),
-    Layer.provideMerge(layerGatedEnvironmentAuth),
-    Layer.provideMerge(accessLayer.pipe(Layer.provide(sharedThreadsWriteHook))),
-    Layer.provideMerge(upstream),
-  );
+export const gateEnvironmentAuth = gateWith(
+  Identity.confirmationLayer.pipe(Layer.provideMerge(Identity.layer)),
+);
+
+/** The same without the hourly confirmation, for a test that runs each pass at the hour it means. */
+export const gateEnvironmentAuthUnconfirmed = gateWith(Identity.layer);
 
 /**
  * Upstream's auth for the `j5` CLI, which builds its own rather than asking the running server:

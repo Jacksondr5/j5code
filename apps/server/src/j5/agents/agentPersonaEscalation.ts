@@ -1,9 +1,12 @@
 // @effect-diagnostics nodeBuiltinImport:off - a random id; no Crypto service is wired into this layer.
 import * as NodeCrypto from "node:crypto";
 import {
+  EnvironmentId,
+  ProjectId,
   ProviderOptionSelection,
   RuntimeMode,
   type AgentPersonaBlockCode,
+  type AgentPersonaEscalationElsewhere,
   type AgentPersonaEscalationView,
   type AgentPersonaPickConstraint,
 } from "@t3tools/contracts";
@@ -42,7 +45,11 @@ const encodeScope = Schema.encodeEffect(Schema.fromJsonString(AgentPersonaWaiver
 
 /** The rule every persona launch tool states, in the same words. */
 export const BLOCKED_PERSONA_TOOL_TEXT =
-  "A refused persona stays blocked and its refusal gives a code and an escalation_id: never recreate it as a custom worker or plain agent to get around its limits. Escalate it instead, and retry with allow_once only after an Owner allows it once.";
+  "A refused persona stays blocked and its refusal gives a code and an escalation_id: never recreate it as a custom worker or plain agent to get around its limits. Escalate it instead, and retry with allow_once only after it is allowed once.";
+
+/** Why a retry's `allow_once` isn't sent to a linked machine that would drop it. */
+export const allowOnceTooOldThere = (machine: string) =>
+  `"${machine}" runs an older J5 that can't take allow_once from another machine. Update J5 there, or run the work on this machine.`;
 
 /** The retry field on every persona launch tool. */
 export const AllowOnceInput = Schema.String.check(Schema.isNonEmpty()).annotate({
@@ -70,6 +77,8 @@ export const personaBlockText = (block: {
   readonly detail: string;
   readonly escalationId: string | null;
   readonly waivable: AgentPersonaPickConstraint | null;
+  /** The caller is on a linked machine, so the limit, and who may lift it, are this one's. */
+  readonly callerElsewhere?: boolean;
 }) =>
   [
     `[${block.code}] ${block.detail}`,
@@ -80,24 +89,37 @@ export const personaBlockText = (block: {
           `escalation_id: ${block.escalationId}.`,
           block.waivable === null
             ? "No single exception lets it run, so the cause must be fixed."
-            : `An Owner can allow it once past ${CONSTRAINT_TEXT[block.waivable]}, with a button on your ask; a typed reply never allows it, so don't ask for one.`,
-          "A Crew member tells its Captain the escalation_id; anyone else asks the person with j5_send_message (expect_reply, escalation_id) in a new ask, not a regarding follow-up.",
+            : `Anyone who can write to ${block.callerElsewhere ? "that project on that machine, or to the whole server there," : "the asking thread"} can allow it once past ${CONSTRAINT_TEXT[block.waivable]}, with a button on the ask; a typed reply never allows it, so don't ask for one.`,
+          "A Crew member tells its Captain the escalation_id; anyone else asks the person driving its thread with j5_send_message (expect_reply, escalation_id) in a new ask, not a regarding follow-up.",
           block.waivable === null
             ? ""
-            : "If they allow it once, retry the same launch with allow_once set to the escalation_id.",
+            : "If they allow it once, retry the same launch with allow_once set to the escalation_id. If they don't allow it, it stays blocked: don't ask again for it.",
         ]
           .filter((part) => part !== "")
           .join(" "),
   ].join(" ");
 
-/** The fixed reply "Allow this once" answers an ask with. */
+/** The fixed reply "Allow this once" answers an ask with; a block elsewhere names its machine. */
 export const allowedOnceReply = (grant: {
   readonly personaId: string;
-  readonly constraint: AgentPersonaPickConstraint;
   readonly escalationId: string;
   readonly callerParticipantId: string;
+  readonly lifts:
+    | { readonly constraint: AgentPersonaPickConstraint }
+    | { readonly machine: string };
 }) =>
-  `Allowed once: ${grant.personaId} past ${CONSTRAINT_TEXT[grant.constraint]}. Only ${grant.callerParticipantId}, whose launch was refused, can use it: it retries that launch with allow_once: ${grant.escalationId}. If you asked on a Crew member's behalf, send it this id.`;
+  `Allowed once${
+    "machine" in grant.lifts
+      ? ` on "${grant.lifts.machine}": ${grant.personaId}`
+      : `: ${grant.personaId} past ${CONSTRAINT_TEXT[grant.lifts.constraint]}`
+  }. Only ${grant.callerParticipantId}, whose launch was refused, can use it: it retries that launch with allow_once: ${grant.escalationId}. If you asked on a Crew member's behalf, send it this id.`;
+
+/** The fixed reply "Don't allow" answers the same ask with. */
+export const declinedReply = (escalation: {
+  readonly personaId: string;
+  readonly escalationId: string;
+}) =>
+  `Not allowed: ${escalation.personaId} stays blocked for this launch (${escalation.escalationId}). Don't ask again about it, and don't recreate the persona as a custom worker or plain agent. Do the work another way within your limits, or ask the person how to proceed. If you asked on a Crew member's behalf, tell it.`;
 
 const ALLOW_ONCE_TEXT: Record<AgentPersonaPickConstraint, string> = {
   "model-not-eligible": "use a model that Models for custom members doesn't allow",
@@ -121,13 +143,23 @@ interface EscalationRow {
   readonly waivable: AgentPersonaPickConstraint | null;
   readonly scope_json: string | null;
   readonly exchange_id: string | null;
+  readonly project_id: string | null;
+  readonly host_environment_id: string | null;
   readonly status: "open" | "granted" | "used";
 }
+
+const viewOf = (row: EscalationRow): AgentPersonaEscalationView => ({
+  escalationId: row.id,
+  personaId: row.persona_id,
+  waivable: row.waivable,
+  status: row.status,
+  summary: recordText(row),
+});
 
 export class AgentPersonaEscalations extends Context.Service<
   AgentPersonaEscalations,
   {
-    /** Record a refused launch; returns its id. */
+    /** Record a refused launch; returns its id, which a caller on another machine chose itself. */
     readonly record: (input: {
       readonly callerParticipantId: string;
       readonly personaId: string;
@@ -136,7 +168,27 @@ export class AgentPersonaEscalations extends Context.Service<
       readonly waivable: AgentPersonaPickConstraint | null;
       /** Required with a waivable limit: what a grant may let run. */
       readonly scope: AgentPersonaWaiverScope | null;
+      readonly elsewhere?: { readonly escalationId: string; readonly projectId: ProjectId };
     }) => Effect.Effect<string, SqlError | Schema.SchemaError>;
+    /** Note a block another machine recorded under this id, its refusal naming it, to ask about here. */
+    readonly noteElsewhere: (input: {
+      readonly escalationId: string;
+      readonly callerParticipantId: string;
+      readonly personaId: string;
+      readonly hostEnvironmentId: EnvironmentId;
+      readonly refusal: string;
+    }) => Effect.Effect<void, SqlError>;
+    /** The block on another machine each of these asks carries, keyed by exchange id. */
+    readonly elsewhereForExchanges: (
+      exchangeIds: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, AgentPersonaEscalationElsewhere>, SqlError>;
+    /** A block recorded here for another machine's caller, and the project its launch was for. */
+    readonly readForElsewhere: (
+      escalationId: string,
+    ) => Effect.Effect<
+      { readonly view: AgentPersonaEscalationView; readonly projectId: ProjectId },
+      AgentPersonaEscalationError | SqlError
+    >;
     /**
      * Whether this asker may ask about this escalation: the caller it was recorded for, or that
      * caller's Captain, and only while it is open.
@@ -158,14 +210,17 @@ export class AgentPersonaEscalations extends Context.Service<
     readonly forExchanges: (
       exchangeIds: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyMap<string, AgentPersonaEscalationView>, SqlError>;
-    /** The ask's waivable escalation, open and ready for the Owner's "Allow this once". */
+    /** The ask's waivable escalation, open and ready for "Allow this once". */
     /** Granted already is fine: a retried grant replays its answer and grants nothing new. */
     readonly grantable: (exchangeId: string) => Effect.Effect<
       {
         readonly escalationId: string;
         readonly personaId: string;
-        readonly constraint: AgentPersonaPickConstraint;
         readonly callerParticipantId: string;
+        /** The limit a grant here lifts, or the machine that holds the block and decides it. */
+        readonly lifts:
+          | { readonly constraint: AgentPersonaPickConstraint }
+          | { readonly machine: string };
       },
       AgentPersonaEscalationError | SqlError
     >;
@@ -173,21 +228,30 @@ export class AgentPersonaEscalations extends Context.Service<
       readonly escalationId: string;
       readonly grantedBy: string;
     }) => Effect.Effect<void, AgentPersonaEscalationError | SqlError>;
-    /** The limit a retry may waive: the grant must be unused and for this caller and persona. */
+    /** The limit a retry may waive: the grant must be unused and for this caller, persona and project. */
     readonly grantedWaiver: (input: {
       readonly escalationId: string;
       readonly callerParticipantId: string | undefined;
       readonly personaId: string;
+      readonly projectId: ProjectId;
     }) => Effect.Effect<
       { readonly constraint: AgentPersonaPickConstraint; readonly scope: AgentPersonaWaiverScope },
       AgentPersonaEscalationError | SqlError
     >;
+    /** "Allow this once" on a block recorded here for another machine's caller. */
+    readonly grantForElsewhere: (input: {
+      readonly escalationId: string;
+      readonly grantedBy: string;
+    }) => Effect.Effect<AgentPersonaEscalationView, AgentPersonaEscalationError | SqlError>;
     /** Spend a grant on the launch it allowed; a second launch is refused. */
     readonly use: (
       escalationId: string,
     ) => Effect.Effect<void, AgentPersonaEscalationError | SqlError>;
   }
 >()("t3/j5/agents/agentPersonaEscalation/AgentPersonaEscalations") {}
+
+/** Chosen by the machine that launches, so it knows the block another machine records. */
+export const newEscalationId = () => `escalation-${NodeCrypto.randomUUID()}`;
 
 const refuse = (message: string) => new AgentPersonaEscalationError({ message });
 
@@ -216,15 +280,16 @@ export const layer = Layer.effect(
     const record: AgentPersonaEscalations["Service"]["record"] = Effect.fn(
       "j5.agents.escalations.record",
     )(function* (input) {
-      const id = `escalation-${NodeCrypto.randomUUID()}`;
+      const id = input.elsewhere?.escalationId ?? newEscalationId();
       yield* sql`
         INSERT INTO j5_persona_escalation (
-          id, caller_participant_id, persona_id, code, summary, waivable, scope_json, status,
-          created_at
+          id, caller_participant_id, persona_id, code, summary, waivable, scope_json, project_id,
+          status, created_at
         ) VALUES (
           ${id}, ${input.callerParticipantId}, ${input.personaId}, ${input.code},
           ${input.summary}, ${input.waivable},
-          ${input.scope === null ? null : yield* encodeScope(input.scope)}, 'open', ${yield* now}
+          ${input.scope === null ? null : yield* encodeScope(input.scope)},
+          ${input.elsewhere?.projectId ?? null}, 'open', ${yield* now}
         )
       `;
       return id;
@@ -270,40 +335,92 @@ export const layer = Layer.effect(
       if (exchangeIds.length === 0) return new Map();
       const rows = yield* sql<EscalationRow>`
         SELECT * FROM j5_persona_escalation WHERE ${sql.in("exchange_id", exchangeIds)}
+          AND host_environment_id IS NULL
       `;
-      return new Map(
-        rows.map((row) => [
-          row.exchange_id!,
-          {
-            escalationId: row.id,
-            personaId: row.persona_id,
-            waivable: row.waivable,
-            status: row.status,
-            summary: recordText(row),
-          },
-        ]),
-      );
+      return new Map(rows.map((row) => [row.exchange_id!, viewOf(row)]));
     });
 
-    const grantable: AgentPersonaEscalations["Service"]["grantable"] = Effect.fn(
-      "j5.agents.escalations.grantable",
-    )(function* (exchangeId) {
-      const rows = yield* sql<EscalationRow>`
-        SELECT * FROM j5_persona_escalation WHERE exchange_id = ${exchangeId}
+    const noteElsewhere: AgentPersonaEscalations["Service"]["noteElsewhere"] = Effect.fn(
+      "j5.agents.escalations.noteElsewhere",
+    )(function* (input) {
+      // A refusal that recorded nothing there leaves nothing to allow.
+      if (!input.refusal.includes(input.escalationId)) return;
+      // The other machine holds the block itself, so its reason and limit are read there.
+      yield* sql`
+        INSERT INTO j5_persona_escalation (
+          id, caller_participant_id, persona_id, code, summary, host_environment_id, status,
+          created_at
+        ) VALUES (
+          ${input.escalationId}, ${input.callerParticipantId}, ${input.personaId}, 'elsewhere', '',
+          ${input.hostEnvironmentId}, 'open', ${yield* now}
+        )
+        ON CONFLICT (id) DO NOTHING
       `;
-      const row = rows[0];
-      if (row === undefined) return yield* refuse("This ask doesn't escalate a blocked persona.");
+    });
+
+    const elsewhereForExchanges: AgentPersonaEscalations["Service"]["elsewhereForExchanges"] =
+      Effect.fn("j5.agents.escalations.elsewhereForExchanges")(function* (exchangeIds) {
+        if (exchangeIds.length === 0) return new Map();
+        const rows = yield* sql<EscalationRow & { readonly label: string | null }>`
+          SELECT escalation.*, peer.label FROM j5_persona_escalation escalation
+          LEFT JOIN j5_a2a_peer peer ON peer.environment_id = escalation.host_environment_id
+          WHERE ${sql.in("escalation.exchange_id", exchangeIds)}
+            AND escalation.host_environment_id IS NOT NULL
+        `;
+        return new Map(
+          rows.map((row) => [
+            row.exchange_id!,
+            {
+              escalationId: row.id,
+              personaId: row.persona_id,
+              environmentId: EnvironmentId.make(row.host_environment_id!),
+              environmentLabel: row.label ?? row.host_environment_id!,
+              status: row.status,
+            },
+          ]),
+        );
+      });
+
+    const readForElsewhere: AgentPersonaEscalations["Service"]["readForElsewhere"] = Effect.fn(
+      "j5.agents.escalations.readForElsewhere",
+    )(function* (escalationId) {
+      const row = yield* read(escalationId);
+      if (row.project_id === null)
+        return yield* refuse(`Escalation ${escalationId} was not asked from another machine.`);
+      return { view: viewOf(row), projectId: ProjectId.make(row.project_id) };
+    });
+
+    /** The one limit a grant of this block lifts; refused when there is none, or it was used. */
+    const grantableLimit = Effect.fn("j5.agents.escalations.grantableLimit")(function* (
+      row: EscalationRow,
+    ) {
       if (row.waivable === null)
         return yield* refuse(
           `No single exception lets ${row.persona_id} run, so it can't be allowed once.`,
         );
       if (row.status === "used")
         return yield* refuse(`${row.persona_id} was already allowed once for this request.`);
+      return row.waivable;
+    });
+
+    const grantable: AgentPersonaEscalations["Service"]["grantable"] = Effect.fn(
+      "j5.agents.escalations.grantable",
+    )(function* (exchangeId) {
+      const rows = yield* sql<EscalationRow & { readonly label: string | null }>`
+        SELECT escalation.*, peer.label FROM j5_persona_escalation escalation
+        LEFT JOIN j5_a2a_peer peer ON peer.environment_id = escalation.host_environment_id
+        WHERE escalation.exchange_id = ${exchangeId}
+      `;
+      const row = rows[0];
+      if (row === undefined) return yield* refuse("This ask doesn't escalate a blocked persona.");
       return {
         escalationId: row.id,
         personaId: row.persona_id,
-        constraint: row.waivable,
         callerParticipantId: row.caller_participant_id,
+        lifts:
+          row.host_environment_id === null
+            ? { constraint: yield* grantableLimit(row) }
+            : { machine: row.label ?? row.host_environment_id },
       };
     });
 
@@ -322,6 +439,15 @@ export const layer = Layer.effect(
         return yield* refuse(`Escalation ${input.escalationId} was already allowed once.`);
     });
 
+    const grantForElsewhere: AgentPersonaEscalations["Service"]["grantForElsewhere"] = Effect.fn(
+      "j5.agents.escalations.grantForElsewhere",
+    )(function* (input) {
+      yield* readForElsewhere(input.escalationId);
+      yield* grantableLimit(yield* read(input.escalationId));
+      yield* markGranted(input);
+      return viewOf(yield* read(input.escalationId));
+    });
+
     const grantedWaiver: AgentPersonaEscalations["Service"]["grantedWaiver"] = Effect.fn(
       "j5.agents.escalations.grantedWaiver",
     )(function* (input) {
@@ -334,13 +460,18 @@ export const layer = Layer.effect(
         return yield* refuse(
           `allow_once ${input.escalationId} is for persona ${row.persona_id}, not ${input.personaId}.`,
         );
+      // A block for another machine's agent was granted by someone checked against its project.
+      if (row.project_id !== null && row.project_id !== input.projectId)
+        return yield* refuse(
+          `allow_once ${input.escalationId} is for project ${row.project_id}, not ${input.projectId}.`,
+        );
       if (row.status === "used")
         return yield* refuse(
           `allow_once ${input.escalationId} was already used; each allowance covers one launch.`,
         );
       if (row.status !== "granted" || row.waivable === null || row.scope_json === null)
         return yield* refuse(
-          `allow_once ${input.escalationId} has not been allowed: only an Owner's "Allow this once" on the ask grants it, never a text reply.`,
+          `allow_once ${input.escalationId} has not been allowed: only "Allow this once" on the ask grants it, never a text reply.`,
         );
       const scope = yield* decodeScope(row.scope_json).pipe(
         Effect.mapError(() =>
@@ -370,9 +501,13 @@ export const layer = Layer.effect(
       linkedAsk,
       linkAsk,
       forExchanges,
+      noteElsewhere,
+      elsewhereForExchanges,
+      readForElsewhere,
       grantable,
       markGranted,
       grantedWaiver,
+      grantForElsewhere,
       use,
     });
   }),

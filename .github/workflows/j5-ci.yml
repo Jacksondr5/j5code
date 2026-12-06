@@ -58,6 +58,9 @@ jobs:
       - name: Check formatting
         run: pnpm exec vp fmt --check
 
+      - name: Check paths that differ only in case
+        run: node scripts/j5/check-case-paths.ts
+
       - name: Lint
         run: pnpm exec vp lint --report-unused-disable-directives
 
@@ -129,11 +132,18 @@ jobs:
 
   # The web suite imports the whole app into jsdom. Sharing a runner with the
   # other packages starved it until a setup hook timed out, so it runs alone,
-  # as upstream's `test_web` does.
+  # as upstream's `test_web` does. One Chromium ran out of memory partway through
+  # the whole suite at v0.1.11, and at two shards, as upstream's, J5's larger
+  # browser suite still lost a shard's Chromium a few minutes in, in a different
+  # file each time (#1248). Its memory climbs across files, so three shards.
   test_web:
-    name: Test Web
+    name: Test Web ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -154,11 +164,31 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Upstream runs web component tests in a real headless Chromium (no jsdom since v0.1.3).
+      - name: Resolve Playwright version
+        id: playwright_version
+        run: echo "version=$(node -p "require('./apps/web/node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Chromium
+        id: chromium_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
+
       - name: Install Chromium for web browser tests
-        run: node apps/web/node_modules/playwright/cli.js install --with-deps --only-shell chromium
+        if: steps.chromium_cache.outputs.cache-hit != 'true'
+        run: node apps/web/node_modules/playwright/cli.js install --only-shell chromium
+
+      - name: Install missing Chromium system dependencies
+        run: |
+          browser=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          test -n "$browser"
+          if ldd "$browser" | grep '=> not found'; then
+            node apps/web/node_modules/playwright/cli.js install-deps chromium
+          fi
 
       - name: Test
-        run: pnpm exec vp run --log grouped --filter '@t3tools/web' test
+        run: pnpm exec vp run --log grouped --filter '@t3tools/web' test --shard ${{ matrix.shard }}/${{ strategy.job-total }}
 
       # These gitlinks belong to vendored manifests, not this repository.
       # Remove them only from the disposable index before checkout's cleanup.
@@ -180,8 +210,8 @@ jobs:
   test_server:
     name: Test Server ${{ matrix.shard }}
     runs-on: ubuntu-24.04
-    # The Chromium install below can take over eleven minutes on its own.
-    timeout-minutes: 25
+    # Shards have taken up to about 23 minutes; this leaves about 50% headroom.
+    timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
@@ -206,8 +236,28 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # src/preview's browser integration tests drive a real headless Chromium.
+      - name: Resolve Playwright version
+        id: playwright_version
+        run: echo "version=$(node -p "require('./apps/server/node_modules/playwright-core/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Chromium
+        id: chromium_cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-shell-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright_version.outputs.version }}
+
       - name: Install Chromium for server browser integration tests
-        run: node apps/server/node_modules/playwright-core/cli.js install --with-deps --only-shell chromium
+        if: steps.chromium_cache.outputs.cache-hit != 'true'
+        run: node apps/server/node_modules/playwright-core/cli.js install --only-shell chromium
+
+      - name: Install missing Chromium system dependencies
+        run: |
+          browser=$(find "$HOME/.cache/ms-playwright" -name chrome-headless-shell -type f -print -quit)
+          test -n "$browser"
+          if ldd "$browser" | grep '=> not found'; then
+            node apps/server/node_modules/playwright-core/cli.js install-deps chromium
+          fi
 
       - name: Test
         run: pnpm exec vp run --filter t3 test --shard ${{ matrix.shard }}/${{ strategy.job-total }}

@@ -8,6 +8,7 @@ import {
   type CrewWorkspaceOptions,
 } from "@t3tools/contracts/j5";
 import { getProviderOptionCurrentValue } from "@t3tools/shared/model";
+import { T, useGT, useMessages, Var } from "gt-react";
 
 import { Input } from "../../components/ui/input";
 import { WorktreeBaseBranchPicker } from "../../components/WorktreeBaseBranchPicker";
@@ -35,6 +36,7 @@ import {
   resolvedCrewSeatDraft,
   setCrewReasoning,
   type CrewSeatDraft,
+  seatAccessLabel,
 } from "./crewSeatRuntime";
 import { crewReasoningChoicesFor, withEligibleCrewReasoning } from "./crewMemberModels.logic";
 
@@ -59,14 +61,16 @@ interface CrewSeatEditorProps {
 /** The same member and runtime controls are used for proposed seats and manual additions. */
 export function CrewSeatEditor(props: CrewSeatEditorProps) {
   const { value, disabled } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const custom = value.agentId === CUSTOM_AGENT;
   return (
     <div className="grid min-w-0 gap-4">
       <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3">
         <label className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-          Name
+          <T>Name</T>
           <Input
-            aria-label="Member name"
+            aria-label={gt("Member name")}
             size="lg"
             autoFocus
             value={value.seat}
@@ -76,7 +80,9 @@ export function CrewSeatEditor(props: CrewSeatEditorProps) {
           />
         </label>
         <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-          <span>Persona</span>
+          <span>
+            <T>Persona</T>
+          </span>
           <Select
             value={value.agentId || null}
             onOpenChange={props.onMenuOpenChange}
@@ -85,13 +91,17 @@ export function CrewSeatEditor(props: CrewSeatEditorProps) {
               if (personaId) props.onPersonaChange(personaId);
             }}
           >
-            <SelectTrigger size="lg" aria-label="Member persona">
+            <SelectTrigger size="lg" aria-label={gt("Member persona")}>
               <SelectValue>
-                {custom ? "Custom member" : describeSeatAgent(props.agents, value.agentId)}
+                {custom
+                  ? gt("Custom member")
+                  : describeSeatAgent(props.agents, value.agentId, messages)}
               </SelectValue>
             </SelectTrigger>
             <SelectPopup align="start" alignItemWithTrigger={false}>
-              <SelectItem value={CUSTOM_AGENT}>Custom member</SelectItem>
+              <SelectItem value={CUSTOM_AGENT}>
+                <T>Custom member</T>
+              </SelectItem>
               {props.agents.map((agent) => (
                 <SelectItem key={agent.personaId} value={agent.personaId}>
                   {agent.displayName}
@@ -102,14 +112,14 @@ export function CrewSeatEditor(props: CrewSeatEditorProps) {
         </div>
       </div>
       <label className="grid gap-1.5 text-xs text-muted-foreground">
-        Instructions
+        <T>Instructions</T>
         <Textarea
-          aria-label="Member instructions"
+          aria-label={gt("Member instructions")}
           value={value.instructions}
           rows={5}
           style={{ fieldSizing: "fixed", minHeight: "7.5rem" }}
           disabled={disabled || props.loadingInstructions}
-          placeholder="What should this member do?"
+          placeholder={gt("What should this member do?")}
           onChange={(event) =>
             props.onChange({ ...value, instructions: event.currentTarget.value })
           }
@@ -117,7 +127,7 @@ export function CrewSeatEditor(props: CrewSeatEditorProps) {
       </label>
       {props.environmentId === null ? (
         <p className="text-xs text-muted-foreground">
-          Connect to the crew’s environment to choose its runtime.
+          <T>Connect to the crew’s environment to choose its runtime.</T>
         </p>
       ) : (
         <CrewSeatRuntimeFields {...props} environmentId={props.environmentId} />
@@ -132,14 +142,22 @@ export function CrewSeatEditor(props: CrewSeatEditorProps) {
  * seat workspaces sends no options, and then there is nothing to choose.
  */
 function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
+  const gt = useGT();
+  const messages = useMessages();
   const workspace = props.value.workspace;
   const options = props.workspaceOptions;
   if (options === undefined) return null;
-  const label = props.value.seat || "New seat";
+  const seat = props.value.seat;
+  const label = seat || "New seat";
+  const workspaceLabel = CREW_WORKSPACE_OPTIONS.find(
+    ({ value }) => value === workspace?.type,
+  )?.label;
   return (
     <div className="grid min-w-0 gap-3">
       <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-        <span>Workspace</span>
+        <span>
+          <T>Workspace</T>
+        </span>
         <Select
           value={workspace?.type ?? null}
           onOpenChange={props.onMenuOpenChange}
@@ -149,10 +167,12 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
             if (option) props.onChange(chooseCrewSeatWorkspace(props.value, option.value, options));
           }}
         >
-          <SelectTrigger size="lg" aria-label={`${label} workspace`}>
+          <SelectTrigger
+            size="lg"
+            aria-label={seat ? gt("{seat} workspace", { seat }) : gt("New seat workspace")}
+          >
             <SelectValue>
-              {CREW_WORKSPACE_OPTIONS.find(({ value }) => value === workspace?.type)?.label ??
-                "Choose workspace"}
+              {workspaceLabel ? messages(workspaceLabel) : gt("Choose workspace")}
             </SelectValue>
           </SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>
@@ -162,16 +182,20 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
                 value={option.value}
                 disabled={option.value === "existing_worktree" && !options?.worktrees.length}
               >
-                {option.label}
+                {messages(option.label)}
               </SelectItem>
             ))}
           </SelectPopup>
         </Select>
       </div>
-      <p className="text-xs text-muted-foreground">Where this member will work.</p>
+      <p className="text-xs text-muted-foreground">
+        <T>Where this member will work.</T>
+      </p>
       {workspace?.type === "worktree" ? (
         <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-          <span>Base branch</span>
+          <span>
+            <T>Base branch</T>
+          </span>
           {props.environmentId === null ? null : (
             <WorktreeBaseBranchPicker
               id={`${label}-base-branch`}
@@ -190,7 +214,9 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
       ) : null}
       {workspace?.type === "existing_worktree" ? (
         <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-          <span>Worktree</span>
+          <span>
+            <T>Worktree</T>
+          </span>
           <Select
             value={workspace.worktreePath || null}
             onOpenChange={props.onMenuOpenChange}
@@ -199,10 +225,13 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
               if (next) props.onChange(setCrewSeatWorktree(props.value, next));
             }}
           >
-            <SelectTrigger size="lg" aria-label={`${label} worktree`}>
+            <SelectTrigger
+              size="lg"
+              aria-label={seat ? gt("{seat} worktree", { seat }) : gt("New seat worktree")}
+            >
               <SelectValue>
                 {options?.worktrees.find(({ path }) => path === workspace.worktreePath)?.branch ??
-                  (workspace.worktreePath || "Choose worktree")}
+                  (workspace.worktreePath || gt("Choose worktree"))}
               </SelectValue>
             </SelectTrigger>
             <SelectPopup alignItemWithTrigger={false}>
@@ -223,6 +252,8 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
 }
 
 function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const messages = useMessages();
   const providers = useAtomValue(serverEnvironment.providersValueAtom(props.environmentId)) ?? [];
   // A custom member runs on a model and level the project's lists allow; a persona keeps its own,
   // so its pickers stay whole (the server checks a persona seat whose model or level was changed).
@@ -258,7 +289,7 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
   const reasoningValue =
     selection?.options?.find(({ id }) => id === reasoning?.id)?.value ??
     getProviderOptionCurrentValue(reasoning);
-  const reasoningChoices = crewReasoningChoicesFor(reasoning, provider, memberReasoning);
+  const reasoningChoices = crewReasoningChoicesFor(reasoning, provider, memberReasoning, messages);
   const mode = CREW_ACCESS_OPTIONS.find(({ value: mode }) => mode === value.runtimeMode);
   const accessOptions =
     provider?.driver === "acpRegistry"
@@ -266,13 +297,15 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
           ({ value }) => value === "approval-required" || value === "full-access",
         )
       : CREW_ACCESS_OPTIONS;
-  const label = props.value.seat || "New seat";
+  const seat = props.value.seat;
   const activeProvider = selection?.instanceId ?? choices[0]?.instanceId;
   const providerEntry = entries.find((entry) => entry.instanceId === activeProvider);
   return (
     <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-x-3 gap-y-4">
       <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-        <span>Provider</span>
+        <span>
+          <T>Provider</T>
+        </span>
         <Select
           value={activeProvider ?? null}
           onOpenChange={props.onMenuOpenChange}
@@ -293,7 +326,10 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
               );
           }}
         >
-          <SelectTrigger size="lg" aria-label={`${label} provider`}>
+          <SelectTrigger
+            size="lg"
+            aria-label={seat ? gt("{seat} provider", { seat }) : gt("New seat provider")}
+          >
             <SelectValue>
               <span className="flex min-w-0 items-center gap-2">
                 {providerEntry ? (
@@ -304,7 +340,7 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
                     iconClassName="size-4"
                   />
                 ) : null}
-                {providerEntry?.displayName ?? "Choose provider"}
+                {providerEntry?.displayName ?? gt("Choose provider")}
               </span>
             </SelectValue>
           </SelectTrigger>
@@ -326,7 +362,9 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
         </Select>
       </div>
       <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-        <span>Model</span>
+        <span>
+          <T>Model</T>
+        </span>
         <Select
           value={selection?.model ?? null}
           onOpenChange={props.onMenuOpenChange}
@@ -346,9 +384,12 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
               );
           }}
         >
-          <SelectTrigger size="lg" aria-label={`${label} model`}>
+          <SelectTrigger
+            size="lg"
+            aria-label={seat ? gt("{seat} model", { seat }) : gt("New seat model")}
+          >
             <SelectValue>
-              {model?.name.replace(/^Claude\s+/u, "") ?? selection?.model ?? "Choose model"}
+              {model?.name.replace(/^Claude\s+/u, "") ?? selection?.model ?? gt("Choose model")}
             </SelectValue>
           </SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>
@@ -362,14 +403,22 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
       </div>
       {props.value.agentId !== CUSTOM_AGENT ? (
         <p className="col-span-full text-xs text-muted-foreground">
-          {props.value.modelSelection === undefined && props.value.runtimeMode === undefined
-            ? "Using defaults from "
-            : "Based on "}
-          {describeSeatAgent(props.agents, props.value.agentId)}.
+          {props.value.modelSelection === undefined && props.value.runtimeMode === undefined ? (
+            <T>
+              Using defaults from{" "}
+              <Var>{describeSeatAgent(props.agents, props.value.agentId, messages)}</Var>.
+            </T>
+          ) : (
+            <T>
+              Based on <Var>{describeSeatAgent(props.agents, props.value.agentId, messages)}</Var>.
+            </T>
+          )}
         </p>
       ) : null}
       <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-        <span>Reasoning</span>
+        <span>
+          <T>Reasoning</T>
+        </span>
         <Select
           value={reasoningValue === undefined ? null : String(reasoningValue)}
           onOpenChange={props.onMenuOpenChange}
@@ -386,13 +435,16 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
               });
           }}
         >
-          <SelectTrigger size="lg" aria-label={`${label} reasoning`}>
+          <SelectTrigger
+            size="lg"
+            aria-label={seat ? gt("{seat} reasoning", { seat }) : gt("New seat reasoning")}
+          >
             <SelectValue>
               {reasoningChoices.find(({ id }) => id === String(reasoningValue))?.label ??
                 (selection?.model === props.runtime?.modelSelection.model
                   ? props.runtime?.reasoning
                   : undefined) ??
-                (selection ? "Provider default" : "Choose model first")}
+                (selection ? gt("Provider default") : gt("Choose model first"))}
             </SelectValue>
           </SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>
@@ -405,7 +457,9 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
         </Select>
       </div>
       <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
-        <span>Access</span>
+        <span>
+          <T>Access</T>
+        </span>
         <Select
           value={value.runtimeMode ?? (value.agentId === CUSTOM_AGENT ? null : "persona-default")}
           onOpenChange={props.onMenuOpenChange}
@@ -420,22 +474,33 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
             if (option) props.onChange({ ...props.value, runtimeMode: option.value });
           }}
         >
-          <SelectTrigger size="lg" aria-label={`${label} access`}>
+          <SelectTrigger
+            size="lg"
+            aria-label={seat ? gt("{seat} access", { seat }) : gt("New seat access")}
+          >
             <SelectValue>
               {value.agentId !== CUSTOM_AGENT && props.value.runtimeMode === undefined
-                ? (props.runtime?.access ?? "Persona default")
-                : (mode?.label ?? props.runtime?.access ?? "Choose access")}
+                ? props.runtime
+                  ? seatAccessLabel(props.runtime, messages)
+                  : gt("Persona default")
+                : ((mode ? messages(mode.label) : undefined) ??
+                  (props.runtime ? seatAccessLabel(props.runtime, messages) : undefined) ??
+                  gt("Choose access"))}
             </SelectValue>
           </SelectTrigger>
           <SelectPopup alignItemWithTrigger={false}>
             {value.agentId !== CUSTOM_AGENT ? (
-              <SelectItem value="persona-default">Persona default</SelectItem>
+              <SelectItem value="persona-default">
+                <T>Persona default</T>
+              </SelectItem>
             ) : null}
             {accessOptions.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 <span className="grid gap-0.5">
-                  <span>{option.label}</span>
-                  <span className="text-xs text-muted-foreground">{option.description}</span>
+                  <span>{messages(option.label)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {messages(option.description)}
+                  </span>
                 </span>
               </SelectItem>
             ))}

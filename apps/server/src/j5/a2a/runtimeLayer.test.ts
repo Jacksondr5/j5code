@@ -13,6 +13,7 @@ import * as Layer from "effect/Layer";
 import { PeerForwarding } from "../../peer/PeerForwarding.ts";
 import { PeerLinkRequests } from "../../peer/PeerLinkRequests.ts";
 import { PeerLinks } from "../../peer/PeerLinks.ts";
+import { PeerMcpClient } from "../../peer/PeerMcpClient.ts";
 import { RemoteDelegation } from "../../peer/RemoteDelegation.ts";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -32,6 +33,11 @@ import { TerminalManager } from "../../terminal/Manager.ts";
 import { ManagedProjectFolders } from "../../project/ManagedProjectFolders.ts";
 import { PreviewManager } from "../../preview/Manager.ts";
 import { PullRequestReviewGuideService } from "../../pullRequest/PullRequestReviewGuideService.ts";
+import { PullRequestService } from "../../pullRequest/PullRequestService.ts";
+import { AssetSigner } from "../../assets/AssetSigner.ts";
+import { IssueService } from "../../issue/IssueService.ts";
+import { ThreadIssueService } from "../../orchestration-v2/ThreadIssueService.ts";
+import { EnvironmentThemeService } from "../../environmentTheme.ts";
 import { SourceControlRepositoryService } from "../../sourceControl/SourceControlRepositoryService.ts";
 import { ThreadSearch } from "../../orchestration-v2/ThreadSearch.ts";
 import * as SecretRequests from "../../secrets/SecretRequests.ts";
@@ -82,6 +88,7 @@ const archiveDependencies = Layer.mergeAll(
   Layer.mock(PeerForwarding)({}),
   Layer.mock(PeerLinkRequests)({}),
   Layer.mock(PeerLinks)({}),
+  Layer.mock(PeerMcpClient)({}),
   // j5_spawn_agent and Crew seats prepare worktrees through upstream's launch and receipts.
   Layer.mock(ThreadLaunchService)({}),
   Layer.mock(OrchestrationCommandReceiptRepository)({}),
@@ -299,6 +306,11 @@ it.effect("shares one runtime and outbox across the production HTTP and MCP regi
                 Layer.mock(ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
                 Layer.mock(PreviewManager)({}),
                 Layer.mock(PullRequestReviewGuideService)({}),
+                Layer.mock(PullRequestService)({}),
+                Layer.mock(AssetSigner)({}),
+                Layer.mock(IssueService)({}),
+                Layer.mock(ThreadIssueService)({}),
+                Layer.mock(EnvironmentThemeService)({}),
                 Layer.mock(SourceControlRepositoryService)({}),
                 Layer.mock(ThreadSearch)({}),
                 ServerSettingsService.layerTest(),

@@ -1,6 +1,7 @@
 import { peerLinkHealth } from "@t3tools/client-runtime/state/peerLinks";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { EllipsisIcon, PencilIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -11,13 +12,13 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "../../com
 import { toastManager } from "../../components/ui/toast";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { editableSides, PeerEditDialog } from "../peering/PeerEditDialog";
 import { refreshPeers } from "../peering/peeringClient";
 import { pairTitle } from "../peering/peerPairs";
 import {
   applyLevelChange,
   planLevelChange,
-  unmanagedReason,
   removableSides,
   removalOf,
   removePair,
@@ -50,11 +51,15 @@ interface DirectionState {
 
 const IDLE: DirectionState = { busy: false, error: null };
 
+const PRODUCT = "J5 Code";
+
 /** The real time, read when the minute clock ticks. */
 const timeAtMinute = (_minute: string) => Date.now();
 
-const names = (servers: ReadonlyArray<{ readonly label: string }>) =>
-  servers.map((server) => server.label).join(" and ");
+const names = (servers: ReadonlyArray<{ readonly label: string }>, resolve: MessageResolver = m) =>
+  servers
+    .map((server) => server.label)
+    .reduce((list, last) => resolve(msg("{list} and {last}", { list, last })));
 
 const confirmed = (dialog: Promise<boolean> | undefined) => dialog ?? Promise.resolve(false);
 
@@ -62,15 +67,20 @@ const confirmed = (dialog: Promise<boolean> | undefined) => dialog ?? Promise.re
 const confirmTurnOn = (servers: ReadonlyArray<{ readonly label: string }>) =>
   confirmed(
     requestConfirmDialog(
-      "Turn on Linked environments?",
+      m(msg("Turn on Linked environments?")),
       {},
       {
-        confirmLabel: "Turn on and link",
+        confirmLabel: m(msg("Turn on and link")),
         content: (
           <span>
-            Agents use tools on another server through Linked environments, a J5 Code beta. It is
-            off on <span className="font-medium text-foreground">{names(servers)}</span>, and this
-            turns it on there.
+            <T>
+              Agents use tools on another server through Linked environments, a <Var>{PRODUCT}</Var>{" "}
+              beta. It is off on{" "}
+              <span className="font-medium text-foreground">
+                <Var>{names(servers)}</Var>
+              </span>
+              , and this turns it on there.
+            </T>
           </span>
         ),
       },
@@ -94,15 +104,17 @@ export function LinkPairRow({
   readonly awayOf: (environmentId: EnvironmentId) => boolean;
   readonly onSetUpMessaging: (pair: LinkPair) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const [directions, setDirections] = useState<Readonly<Record<string, DirectionState>>>({});
   const [renewing, setRenewing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [editing, setEditing] = useState(false);
   // Re-rendered each minute: a poller that stopped, and a link that ran out, send nothing to re-read for.
   const nowMs = timeAtMinute(useNowMinute());
-  const messaging = messagesStatusOf(pair, nowMs);
+  const messaging = messagesStatusOf(pair, nowMs, messages);
   const expiry = toolsExpiryOf(pair, DateTime.makeUnsafe(nowMs));
-  const expiryLine = toolsExpiryLine(expiry, nowMs, messaging !== null);
+  const expiryLine = toolsExpiryLine(expiry, nowMs, messaging !== null, messages);
   // A level change in flight makes a link the row has not read yet, which a removal would miss.
   const busy =
     renewing || removing || Object.values(directions).some((direction) => direction.busy);
@@ -130,13 +142,16 @@ export function LinkPairRow({
       holder,
       outcome.ok
         ? { busy: false, error: null }
-        : { busy: false, error: `${failed}: ${outcome.reason}` },
+        : {
+            busy: false,
+            error: gt("{failed}: {reason}", { failed, reason: outcome.reason }),
+          },
     );
     // A toast, not the row: turning off a pair's only part takes the row away with what it said.
     if (outcome.ok && outcome.note !== null) {
       toastManager.add({
         type: "warning",
-        title: "A session was left on the other server",
+        title: gt("A session was left on the other server"),
         description: outcome.note,
       });
     }
@@ -162,7 +177,9 @@ export function LinkPairRow({
     await apply(
       holder,
       plan,
-      level === "off" ? "Couldn't turn this off" : `Couldn't set ${toolsLevelLabel(level)}`,
+      level === "off"
+        ? gt("Couldn't turn this off")
+        : gt("Couldn't set {level}", { level: toolsLevelLabel(level, messages) }),
     );
     refresh();
   };
@@ -183,14 +200,14 @@ export function LinkPairRow({
     for (const { holder, plan } of plans) {
       if (plan.kind === "blocked") {
         setState(holder, { busy: false, error: plan.reason });
-      } else if (await apply(holder, plan, "Couldn't renew this")) {
+      } else if (await apply(holder, plan, gt("Couldn't renew this"))) {
         renewed += 1;
       }
     }
     refresh();
     setRenewing(false);
     if (renewed === plans.length) {
-      toastManager.add({ type: "success", title: `Renewed tools for ${title}` });
+      toastManager.add({ type: "success", title: gt("Renewed tools for {pair}", { pair: title }) });
     }
   };
 
@@ -199,19 +216,27 @@ export function LinkPairRow({
     const proceed = await confirmed(
       kind === "both"
         ? requestConfirmDialog(
-            `Remove the link between ${pair.sides[0].label} and ${pair.sides[1].label}?`,
+            gt("Remove the link between {first} and {second}?", {
+              first: pair.sides[0].label,
+              second: pair.sides[1].label,
+            }),
             { variant: "destructive" },
             {
-              confirmLabel: "Remove link",
+              confirmLabel: gt("Remove link"),
               content: (
                 <span className="flex flex-col gap-2">
                   <span>
-                    Their agents can no longer message each other or use tools on the other server.
+                    <T>
+                      Their agents can no longer message each other or use tools on the other
+                      server.
+                    </T>
                   </span>
                   <span>
-                    Messages still waiting are cancelled and open Exchanges between them are
-                    dropped, and each agent involved is told. Work that one server's agents started
-                    on the other keeps running there, but is no longer followed.
+                    <T>
+                      Messages still waiting are cancelled and open Exchanges between them are
+                      dropped, and each agent involved is told. Work that one server's agents
+                      started on the other keeps running there, but is no longer followed.
+                    </T>
                   </span>
                 </span>
               ),
@@ -219,42 +244,54 @@ export function LinkPairRow({
           )
         : kind === "ended"
           ? requestConfirmDialog(
-              `Remove ${other.label} from ${holder.label}?`,
+              gt("Remove {other} from {holder}?", { other: other.label, holder: holder.label }),
               { variant: "destructive" },
               {
-                confirmLabel: "Remove link",
+                confirmLabel: gt("Remove link"),
                 content: (
                   <span>
-                    {other.label} no longer holds its side of this link. {holder.label} forgets{" "}
-                    {other.label}, and its agents can no longer use tools there. Messages still
-                    waiting on {holder.label} for {other.label} are cancelled and open Exchanges
-                    with its agents are dropped, and each agent on {holder.label} that was involved
-                    is told.
+                    <T>
+                      <Var>{other.label}</Var> no longer holds its side of this link.{" "}
+                      <Var>{holder.label}</Var> forgets <Var>{other.label}</Var>, and its agents can
+                      no longer use tools there. Messages still waiting on <Var>{holder.label}</Var>{" "}
+                      for <Var>{other.label}</Var> are cancelled and open Exchanges with its agents
+                      are dropped, and each agent on <Var>{holder.label}</Var> that was involved is
+                      told.
+                    </T>
                   </span>
                 ),
               },
             )
           : requestConfirmDialog(
-              `Remove ${other.label} on ${holder.label} only?`,
+              gt("Remove {other} on {holder} only?", { other: other.label, holder: holder.label }),
               { variant: "destructive" },
               {
-                confirmLabel: "Remove here only",
+                confirmLabel: gt("Remove here only"),
                 content: (
                   <span className="flex flex-col gap-2">
                     <span className="font-medium text-foreground">
-                      {other.label} will keep its side of this link.
+                      <T>
+                        <Var>{other.label}</Var> will keep its side of this link.
+                      </T>
                     </span>
                     <span>
-                      This app can't manage {other.label} to remove it there. {holder.label} forgets{" "}
-                      {other.label}, and {other.label}'s agents can no longer message {holder.label}
-                      's agents or use tools on {holder.label}. Until you remove the link on{" "}
-                      {other.label} too, {other.label} keeps trying to reach {holder.label} and its
-                      messages fail.
+                      <T>
+                        This app can't manage <Var>{other.label}</Var> to remove it there.{" "}
+                        <Var>{holder.label}</Var> forgets <Var>{other.label}</Var>, and{" "}
+                        <Var>{other.label}</Var>'s agents can no longer message{" "}
+                        <Var>{holder.label}</Var>'s agents or use tools on <Var>{holder.label}</Var>
+                        . Until you remove the link on <Var>{other.label}</Var> too,{" "}
+                        <Var>{other.label}</Var> keeps trying to reach <Var>{holder.label}</Var> and
+                        its messages fail.
+                      </T>
                     </span>
                     <span>
-                      If {other.label} linked to {holder.label} from the command line, or on an
-                      older version of J5 Code, that session stays in {holder.label}'s Settings →
-                      Sharing & access until you revoke it there or it runs out.
+                      <T>
+                        If <Var>{other.label}</Var> linked to <Var>{holder.label}</Var> from the
+                        command line, or on an older version of <Var>{PRODUCT}</Var>, that session
+                        stays in <Var>{holder.label}</Var>'s Settings → Sharing & access until you
+                        revoke it there or it runs out.
+                      </T>
                     </span>
                   </span>
                 ),
@@ -267,14 +304,18 @@ export function LinkPairRow({
     for (const { side, reason } of outcome.failures) {
       toastManager.add({
         type: "error",
-        title: `Could not remove the link on ${side.label}`,
-        description: `${side.label} may still be linked with ${otherSideOf(pair, side).label}. ${reason}`,
+        title: gt("Could not remove the link on {server}", { server: side.label }),
+        description: gt("{server} may still be linked with {other}. {reason}", {
+          server: side.label,
+          other: otherSideOf(pair, side).label,
+          reason,
+        }),
       });
     }
     for (const note of outcome.notes) {
       toastManager.add({
         type: "warning",
-        title: "A session was left on the other server",
+        title: gt("A session was left on the other server"),
         description: note,
       });
     }
@@ -293,7 +334,7 @@ export function LinkPairRow({
     expiry.kind === "expired" ||
     health.some((each) => each?.kind === "failing") ||
     pair.sides.some((side) => stateOf(side).error !== null);
-  const renewDue = expiry.kind === "expired" || (expiry.kind === "running" && expiry.soon);
+  const renewDue = expiry.kind === "expired";
   // A saved level says nothing of upstream's setting, which refuses every tool call while off.
   const pausedBy = (holder: LinkPairSide) =>
     holder.link === null
@@ -321,10 +362,12 @@ export function LinkPairRow({
           <ConnectionStatusDot
             tooltipText={
               messaging?.problems[0] ??
-              (paused ? "Tools are paused: Linked environments is off" : null) ??
-              (absent ? "A server isn't answering right now" : null) ??
+              (paused ? gt("Tools are paused: Linked environments is off") : null) ??
+              (absent ? gt("A server isn't answering right now") : null) ??
               expiryLine ??
-              (messaging === null ? "Messaging isn't set up" : "Linked")
+              (messaging === null
+                ? gt("Messaging isn't set up")
+                : gt("Linked", { $context: "status of a healthy pair of linked servers" }))
             }
             dotClassName={
               wrong
@@ -343,7 +386,11 @@ export function LinkPairRow({
               disabled={busy}
               onClick={() => void renew()}
             >
-              {renewing ? "Renewing…" : "Renew"}
+              {renewing ? (
+                <T>Renewing…</T>
+              ) : (
+                <T context="verb, renews the pair's tools that ran out">Renew</T>
+              )}
             </Button>
           ) : null}
           {canSetUpMessaging ? (
@@ -353,7 +400,7 @@ export function LinkPairRow({
               disabled={busy}
               onClick={() => onSetUpMessaging(pair)}
             >
-              Set up messaging
+              <T>Set up messaging</T>
             </Button>
           ) : null}
           <Menu>
@@ -364,23 +411,23 @@ export function LinkPairRow({
                   variant="ghost-muted"
                   size="icon-xs"
                   disabled={busy}
-                  aria-label={`More actions for ${title}`}
+                  aria-label={gt("More actions for {pair}", { pair: title })}
                 />
               }
             >
               <EllipsisIcon className="size-3.5" />
             </MenuTrigger>
             <MenuPopup align="end">
-              {renewableSides(pair).length > 0 ? (
+              {renewDue && renewableSides(pair).length > 0 ? (
                 <MenuItem onClick={() => void renew()}>
                   <RefreshCwIcon />
-                  Renew tools
+                  <T>Renew tools</T>
                 </MenuItem>
               ) : null}
               {editableSides(pair).length > 0 ? (
                 <MenuItem onClick={() => setEditing(true)}>
                   <PencilIcon />
-                  Edit address
+                  <T>Edit address</T>
                 </MenuItem>
               ) : null}
               {renewableSides(pair).length > 0 || editableSides(pair).length > 0 ? (
@@ -392,22 +439,31 @@ export function LinkPairRow({
                 onClick={() => void remove()}
               >
                 <Trash2Icon />
-                {removing ? "Removing…" : "Remove…"}
+                {removing ? (
+                  <T>Removing…</T>
+                ) : (
+                  <T context="verb, menu item that removes the link between two servers">Remove…</T>
+                )}
               </MenuItem>
             </MenuPopup>
           </Menu>
         </div>
 
         <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 gap-y-2 text-xs">
-          <dt className="pt-0.5 text-muted-foreground">Messages</dt>
+          <dt className="pt-0.5 text-muted-foreground">
+            <T context="row heading: how agents on the two servers message each other">Messages</T>
+          </dt>
           <dd className="flex min-w-0 flex-col gap-0.5 text-sm text-foreground">
             {messaging === null ? (
               <span className="text-warning-foreground">
                 {/* "Tools work" would contradict a paused or unanswered direction below. */}
-                {paused || absent ? "" : "Tools work. "}
+                {paused || absent ? "" : `${gt("Tools work.")} `}
                 {missingMessaging === undefined
-                  ? "Messaging isn't set up."
-                  : `Messaging needs J5 Code on ${missingMessaging.label}.`}
+                  ? gt("Messaging isn't set up.")
+                  : gt("Messaging needs {product} on {server}.", {
+                      product: PRODUCT,
+                      server: missingMessaging.label,
+                    })}
               </span>
             ) : (
               <>
@@ -427,7 +483,9 @@ export function LinkPairRow({
             )}
           </dd>
 
-          <dt className="pt-1.5 text-muted-foreground">Tools</dt>
+          <dt className="pt-1.5 text-muted-foreground">
+            <T context="row heading: what each server's agents may do on the other">Tools</T>
+          </dt>
           <dd className="flex min-w-0 flex-col gap-2">
             {shown.map((holder, index) => {
               const other = otherSideOf(pair, holder);
@@ -438,8 +496,15 @@ export function LinkPairRow({
                 <div key={holder.environmentId} className="flex min-w-0 flex-col gap-0.5">
                   <div className="flex min-h-7 items-center justify-between gap-3">
                     <span className="min-w-0 text-sm text-foreground">
-                      <span className="font-medium">{holder.label}</span>'s agents on{" "}
-                      <span className="font-medium">{other.label}</span>
+                      <T>
+                        <span className="font-medium">
+                          <Var>{holder.label}</Var>
+                        </span>
+                        's agents on{" "}
+                        <span className="font-medium">
+                          <Var>{other.label}</Var>
+                        </span>
+                      </T>
                     </span>
                     <ToolsLevelPicker
                       value={toolsLevelOf(holder)}
@@ -456,33 +521,43 @@ export function LinkPairRow({
                   </div>
                   {!holder.managed ? (
                     <Detail>
-                      {unmanagedReason(holder.label, awayOf(holder.environmentId))}, so it can't
-                      show or change this.
+                      {gt(
+                        "{away, select, true {This app isn't connected to {label} right now} other {This app can't manage access on {label}}}, so it can't show or change this.",
+                        { away: awayOf(holder.environmentId), label: holder.label },
+                      )}
                     </Detail>
                   ) : !holder.linksRead ? (
-                    <Detail>Couldn't read {holder.label}'s links.</Detail>
+                    <Detail>
+                      {gt("Couldn't read {server}''s links.", { server: holder.label })}
+                    </Detail>
                   ) : !other.managed ? (
                     <Detail>
-                      {unmanagedReason(other.label, awayOf(other.environmentId))}, so this{" "}
                       {toolsLevelOf(holder) === "off"
-                        ? "can't be turned on"
-                        : "can only be turned off"}
-                      .
+                        ? gt(
+                            "{away, select, true {This app isn't connected to {label} right now} other {This app can't manage access on {label}}}, so this can't be turned on.",
+                            { away: awayOf(other.environmentId), label: other.label },
+                          )
+                        : gt(
+                            "{away, select, true {This app isn't connected to {label} right now} other {This app can't manage access on {label}}}, so this can only be turned off.",
+                            { away: awayOf(other.environmentId), label: other.label },
+                          )}
                     </Detail>
                   ) : null}
                   {pausedBy(holder).length > 0 ? (
                     <Detail tone="warning">
-                      Paused: Linked environments is off on{" "}
-                      {pausedBy(holder)
-                        .map((side) => side.label)
-                        .join(" and ")}
-                      . Turn it on there in Settings → Labs.
+                      {gt(
+                        "Paused: Linked environments is off on {servers}. Turn it on there in Settings → Labs.",
+                        { servers: names(pausedBy(holder), messages) },
+                      )}
                     </Detail>
                   ) : null}
                   {linkHealth?.kind === "unreachable" ? (
                     <Detail>
                       {linkHealth.detail ??
-                        `${other.label} isn't answering ${holder.label} right now.`}
+                        gt("{other} isn't answering {holder} right now.", {
+                          other: other.label,
+                          holder: holder.label,
+                        })}
                     </Detail>
                   ) : linkHealth?.kind === "failing" ? (
                     <Detail tone="destructive">{linkHealth.detail}</Detail>
@@ -492,14 +567,14 @@ export function LinkPairRow({
               );
             })}
             {expiryLine === null ? null : (
-              <Detail
-                tone={expiry.kind === "expired" ? "destructive" : renewDue ? "warning" : "muted"}
-              >
+              <Detail tone={expiry.kind === "expired" ? "destructive" : "muted"}>
                 {expiryLine}
               </Detail>
             )}
             {messaging !== null && levelsKnown && toolsOff ? (
-              <Detail>Choose a level to let one server's agents use tools on the other.</Detail>
+              <Detail>
+                <T>Choose a level to let one server's agents use tools on the other.</T>
+              </Detail>
             ) : null}
           </dd>
         </dl>

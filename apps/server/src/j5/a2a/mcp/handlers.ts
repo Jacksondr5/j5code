@@ -2,6 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Layer from "effect/Layer";
 import * as SpawnAgentService from "../SpawnAgentService.ts";
 import {
+  J5PeerToolError,
   J5PersonaBlockedError,
   preflightSpawnCaller,
   resolveCallerMembership,
@@ -10,11 +11,13 @@ import {
 import { type ChatAttachment, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { playbookHandlers } from "../../playbooks/mcp.ts";
 import { playbookWorkspaceRoot } from "../../playbooks/workspace.ts";
+import { crewSeatHandler } from "./crewSeatHandler.ts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import {
   McpInvocationContext,
@@ -98,9 +101,15 @@ import {
   type J5ProposeCrewInput,
 } from "./tools.ts";
 
+const isJ5PersonaBlockedError = Schema.is(J5PersonaBlockedError);
+const isJ5PeerToolError = Schema.is(J5PeerToolError);
+const isArchiveCrewConfirmationRequiredError = Schema.is(ArchiveCrewConfirmationRequiredError);
+const isArchiveCrewConfirmationStaleError = Schema.is(ArchiveCrewConfirmationStaleError);
+const isArchiveCrewPartialFailureError = Schema.is(ArchiveCrewPartialFailureError);
+
 const failure = (error: unknown): J5McpFailure => ({
   code:
-    error instanceof J5PersonaBlockedError
+    isJ5PersonaBlockedError(error) || isJ5PeerToolError(error)
       ? error.code
       : typeof error === "object" && error !== null && "_tag" in error
         ? String(error._tag)
@@ -135,17 +144,14 @@ const projectCrewArchiveFacts = (facts: ArchiveCrewConsequenceFacts) => ({
 
 const archiveCrewFailure = (error: unknown): J5ArchiveCrewFailure => {
   const base = failure(error);
-  if (
-    error instanceof ArchiveCrewConfirmationRequiredError ||
-    error instanceof ArchiveCrewConfirmationStaleError
-  ) {
+  if (isArchiveCrewConfirmationRequiredError(error) || isArchiveCrewConfirmationStaleError(error)) {
     return {
       ...base,
       ...projectCrewArchiveFacts(error.facts),
       confirmation_token: error.confirmationToken,
     };
   }
-  if (error instanceof ArchiveCrewPartialFailureError) {
+  if (isArchiveCrewPartialFailureError(error)) {
     return {
       ...base,
       archived_seats: [...error.archivedSeats],
@@ -242,7 +248,8 @@ const crewProposalNextStep = (error: CrewProposalError) =>
   error._tag === "CrewProposalRequestError"
     ? error.nextStep
     : error._tag === "CrewLaunchSeatUnavailableError"
-      ? "Or choose a different persona from j5_list_personas that fits the work, then retry."
+      ? (error.nextStep ??
+        "Or choose a different persona from j5_list_personas that fits the work, then retry.")
       : error._tag === "CrewLaunchModelNotEligibleError"
         ? "Give that custom member one of the eligible models or levels above, or leave its model unset to use yours if yours is eligible, then retry."
         : error._tag === "CrewLaunchCapError"
@@ -419,9 +426,10 @@ const handlers = {
       const crypto = yield* SecureRandom.SecureRandom;
       const service = yield* A2ASendService;
       const worker = yield* A2ADeliveryWorker;
+      // Only a steer or a restart is checked below; the default and `queue` need no mode check.
       const mode = input.mode ?? "queue";
       const attachments = input.attachments ?? [];
-      // A plain queued message needs nothing read first. A file is claimed into the receiver's
+      // A plain message needs nothing read first. A file is claimed into the receiver's
       // thread, so its receiver must be an agent on this server. A steer or a restart acts on the
       // receiver's turn: here this server checks it, and on a peer server that server does.
       const receiver =
@@ -507,7 +515,7 @@ const handlers = {
           ...(input.regarding == null ? {} : { regarding: input.regarding }),
           ...(input.intent == null ? {} : { intent: input.intent }),
           ...(input.urgency == null ? {} : { urgency: input.urgency }),
-          ...(mode === "queue" ? {} : { mode }),
+          ...(input.mode == null ? {} : { mode: input.mode }),
           ...(modeLimit === undefined ? {} : { modeLimit }),
           ...(claimed === undefined ? {} : { attachments: claimed }),
           acceptedAt,
@@ -534,10 +542,11 @@ const handlers = {
       return yield* withDeliveryNotice(sent, {
         receiverId: input.to,
         callerThreadId: scope.thread.threadId,
-        mode,
+        mode: input.mode ?? undefined,
       });
     }).pipe(Effect.mapError(failure)),
   ),
+  j5_crew_seat: crewSeatHandler,
   j5_clear_own_ask: actsAsThreadCaller(
     "j5_clear_own_ask",
     "An outside agent cannot ask, so it has no ask to withdraw.",
@@ -900,6 +909,19 @@ const handlers = {
       Effect.gen(function* () {
         const crypto = yield* SecureRandom.SecureRandom;
         const captain = yield* preflightCrewCaptain(scope, "j5_request_crew_member");
+        const elsewhere =
+          input.environment_id !== undefined && input.environment_id !== scope.environmentId;
+        if (elsewhere !== (input.project_id !== undefined))
+          return yield* stateError(
+            elsewhere
+              ? "A seat on another machine joins a project there, so j5_request_crew_member needs to be told which."
+              : input.environment_id === undefined
+                ? "project_id names a project on another machine, and environment_id names none."
+                : "project_id names a project on another machine, and environment_id names this one.",
+            elsewhere
+              ? "Call t3_project_list with that environmentId and retry with one of its project ids as project_id."
+              : "Retry without project_id to seat the member here, or with the environment_id it belongs to.",
+          );
         const requestKey = input.client_request_id ?? (yield* crypto.uuidV4().pipe(Effect.orDie));
         const outcome = yield* (yield* CrewProposalService)
           .requestMember({
@@ -920,6 +942,14 @@ const handlers = {
               ...(input.reviews === undefined ? {} : { reviews: input.reviews }),
               ...(input.replaces === undefined ? {} : { replaces: input.replaces }),
               workspace: spawnWorkspaceFromInput(input.workspace),
+              ...(elsewhere && input.project_id !== undefined
+                ? {
+                    host: {
+                      environmentId: input.environment_id!,
+                      projectId: ProjectId.make(input.project_id),
+                    },
+                  }
+                : {}),
             },
             brief: input.brief ?? null,
           })

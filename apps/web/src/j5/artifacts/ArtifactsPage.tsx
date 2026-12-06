@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { type ArtifactContent, type ArtifactEntry } from "@t3tools/contracts";
 import { J5ActionError } from "@t3tools/contracts/j5";
+import { msg, T, useGT } from "gt-react";
 import {
   FileIcon,
   FileImageIcon,
@@ -26,6 +27,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { isElectron } from "../../env";
 import { type ResizableWidthHandlers, useResizableWidth } from "../../hooks/useResizableWidth";
 import { cn } from "../../lib/utils";
+import { m } from "../../i18n/messages";
 import { useEnvironments } from "../../state/environments";
 import { useProjects } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
@@ -41,6 +43,12 @@ import {
   artifactPreviewKind,
   artifactPreviewRevision,
 } from "@t3tools/client-runtime/j5/artifacts";
+import {
+  ARTIFACT_PREVIEW_FRAME_NAME,
+  artifactFindAreaProps,
+  artifactsSurfaceProps,
+  closeDesktopFind,
+} from "./artifactFind";
 import { nextArtifactRefreshGeneration } from "./artifactRefresh";
 
 const isJ5ActionError = Schema.is(J5ActionError);
@@ -57,9 +65,10 @@ function ArtifactFilePaneResizeHandle(props: {
   readonly maxWidth: number;
   readonly width: number;
 }) {
+  const gt = useGT();
   return (
     <div
-      aria-label="Resize artifact file list"
+      aria-label={gt("Resize artifact file list")}
       aria-orientation="vertical"
       aria-valuemax={props.maxWidth}
       aria-valuemin={ARTIFACT_FILE_PANE_MIN_WIDTH}
@@ -101,6 +110,7 @@ export function ArtifactsPage({
 }: ArtifactsPageProps) {
   const projects = useProjects();
   const { environments } = useEnvironments();
+  const gt = useGT();
   const environmentLabels = new Map(
     environments.map((environment) => [environment.environmentId, environment.label]),
   );
@@ -215,7 +225,7 @@ export function ArtifactsPage({
         if (!current) return;
         setEntries([]);
         setSelectedPath(null);
-        setError(cause instanceof Error ? cause.message : "Artifacts could not be loaded.");
+        setError(cause instanceof Error ? cause.message : m(msg("Artifacts could not be loaded.")));
         if (isJ5ActionError(cause) && cause.code === "ArtifactListTooLargeError") {
           setOversizedProjectKey(`${selectedEnvironmentId}:${selectedProjectId}`);
         }
@@ -285,7 +295,9 @@ export function ArtifactsPage({
       (cause: unknown) => {
         if (!current) return;
         setContent(null);
-        setError(cause instanceof Error ? cause.message : "The artifact could not be opened.");
+        setError(
+          cause instanceof Error ? cause.message : m(msg("The artifact could not be opened.")),
+        );
         setContentState("error");
       },
     );
@@ -316,9 +328,11 @@ export function ArtifactsPage({
     const requestSelection = selectionKey;
     const path = selectedPath;
     const confirmation = requestConfirmDialog(
-      `Permanently delete “${path}” from the environment host? This cannot be undone.`,
+      gt("Permanently delete “{path}” from the environment host? This cannot be undone.", {
+        path,
+      }),
       { variant: "destructive" },
-      { confirmLabel: "Delete permanently" },
+      { confirmLabel: gt("Delete permanently") },
     );
     if (confirmation === undefined || !(await confirmation)) return;
     if (currentSelection.current !== requestSelection) return;
@@ -332,7 +346,7 @@ export function ArtifactsPage({
     }).then(
       () => null,
       (cause: unknown) =>
-        cause instanceof Error ? cause.message : "The artifact could not be deleted.",
+        cause instanceof Error ? cause.message : gt("The artifact could not be deleted."),
     );
     if (failure === null) {
       // Re-read whichever project is current when the request completes. The list effect cancels
@@ -356,9 +370,12 @@ export function ArtifactsPage({
     }
     const requestProjectKey = selectedKey;
     const confirmation = requestConfirmDialog(
-      `Permanently delete all artifacts in “${selectedProject.title}” from the environment host? This includes all handoff versions and cannot be undone.`,
+      gt(
+        "Permanently delete all artifacts in “{project}” from the environment host? This includes all handoff versions and cannot be undone.",
+        { project: selectedProject.title },
+      ),
       { variant: "destructive" },
-      { confirmLabel: "Delete all permanently" },
+      { confirmLabel: gt("Delete all permanently") },
     );
     if (confirmation === undefined || !(await confirmation)) return;
     if (currentProjectKey.current !== requestProjectKey) return;
@@ -371,20 +388,23 @@ export function ArtifactsPage({
     }).then(
       () => null,
       (cause: unknown) =>
-        cause instanceof Error ? cause.message : "Artifacts could not be deleted.",
+        cause instanceof Error ? cause.message : gt("Artifacts could not be deleted."),
     );
     if (failure !== null && currentProjectKey.current === requestProjectKey) {
-      setDeleteError(`${failure} Some artifacts may already have been deleted.`);
+      setDeleteError(gt("{failure} Some artifacts may already have been deleted.", { failure }));
     }
     // A failed bulk delete may have removed some files, so refresh on failure too.
     setListGeneration((generation) => generation + 1);
     setDeleting(false);
   };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the desktop find bar lives in the main process; leaving the surface closes it.
+  useEffect(() => closeDesktopFind, []);
   const selectedName = selectedPath?.split("/").at(-1) ?? null;
   const previewKind = content === null ? null : artifactPreviewKind(content);
 
   return (
     <SidebarInset
+      {...artifactsSurfaceProps}
       className={cn(
         "min-h-0 overflow-hidden overscroll-y-none isolate",
         embedded ? "h-full" : "h-dvh",
@@ -393,11 +413,13 @@ export function ArtifactsPage({
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {!embedded ? (
           <WorkspacePageHeader electron={isElectron}>
-            <WorkspaceBreadcrumb ariaLabel="Artifacts breadcrumb">
-              <WorkspaceBreadcrumbItem current>Artifacts</WorkspaceBreadcrumbItem>
+            <WorkspaceBreadcrumb ariaLabel={gt("Artifacts breadcrumb")}>
+              <WorkspaceBreadcrumbItem current>
+                <T>Artifacts</T>
+              </WorkspaceBreadcrumbItem>
             </WorkspaceBreadcrumb>
             <Button
-              aria-label="Refresh artifacts"
+              aria-label={gt("Refresh artifacts")}
               className="ms-auto"
               disabled={listState === "loading" || selectedProject === null}
               onClick={refresh}
@@ -425,7 +447,7 @@ export function ArtifactsPage({
               <ScrollArea>
                 <div className="p-2">
                   <p className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
-                    Workspaces
+                    <T>Workspaces</T>
                   </p>
                   {projects.map((project) => {
                     const selected =
@@ -450,14 +472,19 @@ export function ArtifactsPage({
                         <span className="min-w-0">
                           <span className="block truncate">{project.title}</span>
                           <span className="block truncate text-xs text-muted-foreground">
-                            {environmentLabels.get(project.environmentId) ?? "Environment"}
+                            {environmentLabels.get(project.environmentId) ??
+                              gt("Environment", {
+                                $context: "fallback name for an environment with no label",
+                              })}
                           </span>
                         </span>
                       </button>
                     );
                   })}
                   {projects.length === 0 ? (
-                    <p className="px-2 py-6 text-sm text-muted-foreground">No workspaces yet.</p>
+                    <p className="px-2 py-6 text-sm text-muted-foreground">
+                      <T>No workspaces yet.</T>
+                    </p>
                   ) : null}
                 </div>
               </ScrollArea>
@@ -473,11 +500,13 @@ export function ArtifactsPage({
             <ScrollArea className="min-h-0">
               <div className="p-2">
                 <div className="flex flex-wrap items-center gap-x-1 px-2 py-1.5">
-                  <p className="text-xs font-medium text-muted-foreground">Files</p>
+                  <p className="text-xs font-medium text-muted-foreground">
+                    <T>Files</T>
+                  </p>
                   <div className="ms-auto flex items-center gap-1">
                     {embedded ? (
                       <Button
-                        aria-label="Refresh artifacts"
+                        aria-label={gt("Refresh artifacts")}
                         disabled={listState === "loading" || selectedProject === null}
                         onClick={refresh}
                         size="icon-xs"
@@ -489,13 +518,15 @@ export function ArtifactsPage({
                       </Button>
                     ) : null}
                     <Button
-                      aria-label="Delete all artifacts permanently"
+                      aria-label={gt("Delete all artifacts permanently")}
                       disabled={!canDeleteProjectArtifacts}
                       onClick={() => void deleteProjectArtifacts()}
                       size="xs"
                       variant="ghost-destructive"
                     >
-                      Delete all
+                      <T context="verb, button that deletes every artifact in the project">
+                        Delete all
+                      </T>
                     </Button>
                   </div>
                 </div>
@@ -522,19 +553,21 @@ export function ArtifactsPage({
                 })}
                 {listState === "loading" && !connected && selectedProject !== null ? (
                   <p className="px-2 py-6 text-sm text-muted-foreground">
-                    Connecting to the environment…
+                    <T>Connecting to the environment…</T>
                   </p>
                 ) : null}
                 {listState === "ready" && entries.length === 0 && selectedProject !== null ? (
                   <p className="px-2 py-6 text-sm text-muted-foreground">
-                    Planning documents created in <code>artifacts/</code> will appear here.
+                    <T>
+                      Planning documents created in <code>artifacts/</code> will appear here.
+                    </T>
                   </p>
                 ) : null}
                 {listState === "error" ? (
                   <div className="px-2 py-6 text-sm">
                     <p className="text-destructive">{error}</p>
                     <Button className="mt-3" onClick={refresh} size="sm" variant="outline">
-                      Try again
+                      <T>Try again</T>
                     </Button>
                   </div>
                 ) : null}
@@ -551,16 +584,19 @@ export function ArtifactsPage({
           <div className="flex min-h-0 min-w-0 flex-col">
             <header className="flex h-8 shrink-0 items-center gap-1 border-b border-border px-3">
               <p className="min-w-0 flex-1 truncate text-xs font-medium">
-                {selectedName ?? "No artifact selected"}
+                {selectedName ?? gt("No artifact selected")}
               </p>
               {selectedPath !== null ? (
-                <DiffFilePathCopyButton filePath={`artifacts/${selectedPath}`} />
+                <DiffFilePathCopyButton
+                  filePath={`artifacts/${selectedPath}`}
+                  workspaceRoot={undefined}
+                />
               ) : null}
               <Tooltip>
                 <TooltipTrigger
                   render={
                     <Button
-                      aria-label="Delete artifact permanently"
+                      aria-label={gt("Delete artifact permanently")}
                       disabled={selectedPath === null || deleting || !canDelete}
                       onClick={() => void deleteSelectedArtifact()}
                       size="icon-micro"
@@ -570,7 +606,9 @@ export function ArtifactsPage({
                 >
                   <Trash2Icon className="size-3 text-muted-foreground" />
                 </TooltipTrigger>
-                <TooltipPopup>Delete permanently</TooltipPopup>
+                <TooltipPopup>
+                  <T>Delete permanently</T>
+                </TooltipPopup>
               </Tooltip>
             </header>
             {deleteError !== null ? (
@@ -578,16 +616,20 @@ export function ArtifactsPage({
                 {deleteError}
               </p>
             ) : null}
-            <ScrollArea className="min-h-0 flex-1">
+            <ScrollArea {...artifactFindAreaProps} className="min-h-0 flex-1">
               <div className={cn("min-h-full", embedded ? "p-4" : "p-5 md:p-8")}>
                 {contentState === "loading" ? (
-                  <p className="text-sm text-muted-foreground">Opening artifact…</p>
+                  <p className="text-sm text-muted-foreground">
+                    <T>Opening artifact…</T>
+                  </p>
                 ) : contentState === "error" ? (
                   <p className="text-sm text-destructive">{error}</p>
                 ) : content === null ? (
                   <div className="flex min-h-72 flex-col items-center justify-center text-center text-muted-foreground">
                     <FolderArchiveIcon className="mb-3 size-8" />
-                    <p className="text-sm">Select an artifact to preview it.</p>
+                    <p className="text-sm">
+                      <T>Select an artifact to preview it.</T>
+                    </p>
                   </div>
                 ) : previewKind === "image" ? (
                   <img
@@ -598,10 +640,11 @@ export function ArtifactsPage({
                 ) : previewKind === "html" ? (
                   <iframe
                     className="h-[calc(100dvh-8rem)] min-h-96 w-full border-0 bg-transparent"
+                    name={ARTIFACT_PREVIEW_FRAME_NAME}
                     referrerPolicy="no-referrer"
                     sandbox=""
                     srcDoc={content.content}
-                    title={`Artifact preview: ${content.path}`}
+                    title={gt("Artifact preview: {path}", { path: content.path })}
                   />
                 ) : previewKind === "markdown" ? (
                   <ChatMarkdown
@@ -615,7 +658,7 @@ export function ArtifactsPage({
                   </pre>
                 ) : (
                   <p className="text-sm text-muted-foreground">
-                    Binary preview is not available for this artifact.
+                    <T>Binary preview is not available for this artifact.</T>
                   </p>
                 )}
               </div>

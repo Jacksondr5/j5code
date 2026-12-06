@@ -1,9 +1,11 @@
+import { msg, T, useGT, useLocale, Var } from "gt-react";
 import { useEffect, useRef, useState } from "react";
+import { m } from "~/i18n/messages";
 
 import { getClientSettings } from "../../hooks/useSettings";
 import { Button } from "../../components/ui/button";
 import { SettingsRow } from "../../components/settings/settingsLayout";
-import { searchableSetting } from "../../components/settings/settingsSearch";
+import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { useScopedSettings } from "../../components/settings/useScopedSettings";
 import {
   hasNotificationSound,
@@ -14,6 +16,14 @@ import { completionSoundManager, importCompletionSound } from "./completionSound
 import type { CompletionSound } from "./completionSoundStorage";
 
 export function CompletionSoundSettings() {
+  const gt = useGT();
+  // toFixed rounds as English always did; Intl only swaps the decimal separator.
+  const secondsFormat = new Intl.NumberFormat(useLocale(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  });
+  const searchableSetting = useSearchableSetting();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mode = useScopedSettings((settings) => settings.notificationMode);
   const [sound, setSound] = useState<CompletionSound | null>(null);
@@ -31,7 +41,9 @@ export function CompletionSoundSettings() {
       },
       () => {
         if (active) {
-          setError("Could not read the saved sound. Restore the default or choose another MP3.");
+          setError(
+            m(msg("Could not read the saved sound. Restore the default or choose another MP3.")),
+          );
           setBusy(false);
         }
       },
@@ -51,7 +63,7 @@ export function CompletionSoundSettings() {
         setSound(null);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save the completion sound.");
+      setError(cause instanceof Error ? cause.message : gt("Could not save the completion sound."));
     }
     setBusy(false);
   }
@@ -62,16 +74,25 @@ export function CompletionSoundSettings() {
       description={
         <span className="block space-y-2">
           <span className="block">
-            Choose an MP3 up to 5 MiB and 30 seconds. Saved only in this browser profile or desktop
-            installation, for this app address; it does not sync to other devices. Input and
-            approval alerts keep their default sound.
+            <T>
+              Choose an MP3 up to 5 MiB and 30 seconds. Saved only in this browser profile or
+              desktop app, for this app address; it does not sync. Input and approval alerts keep
+              their default sound.
+            </T>
           </span>
           <span className="block">
-            {sound ? `${sound.name} (${sound.duration.toFixed(1)} seconds)` : "Bundled default"}
+            {sound ? (
+              <T>
+                <Var>{sound.name}</Var> (
+                <Var>{secondsFormat.format(Number(sound.duration.toFixed(1)))}</Var> seconds)
+              </T>
+            ) : (
+              <T>Bundled default</T>
+            )}
           </span>
           {!hasNotificationSound(mode) && (
             <span className="block">
-              Enable a notification mode with sound to preview or hear completion alerts.
+              <T>Enable a notification mode with sound to preview or hear completion alerts.</T>
             </span>
           )}
           {error && (
@@ -88,7 +109,7 @@ export function CompletionSoundSettings() {
             hidden
             type="file"
             accept=".mp3,audio/mpeg"
-            aria-label={sound ? "Replace completion MP3" : "Choose completion MP3"}
+            aria-label={sound ? gt("Replace completion MP3") : gt("Choose completion MP3")}
             disabled={busy}
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -102,7 +123,7 @@ export function CompletionSoundSettings() {
             disabled={busy}
             onClick={() => fileInputRef.current?.click()}
           >
-            {sound ? "Replace MP3" : "Choose MP3"}
+            {sound ? <T>Replace MP3</T> : <T>Choose MP3</T>}
           </Button>
           <div className="flex flex-wrap justify-end gap-2">
             <Button
@@ -116,7 +137,7 @@ export function CompletionSoundSettings() {
                 );
               }}
             >
-              Preview
+              <T context="verb, plays the completion sound">Preview</T>
             </Button>
             <Button
               variant="outline"
@@ -124,7 +145,7 @@ export function CompletionSoundSettings() {
               disabled={busy || (!sound && !error)}
               onClick={() => void change(null)}
             >
-              Restore default
+              <T>Restore default</T>
             </Button>
           </div>
         </div>

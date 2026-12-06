@@ -1,4 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 import type {
   CrewWorktreeCleanupEntry,
   CrewWorktreeCleanupItem,
@@ -91,53 +93,79 @@ export const pickedCleanupPaths = (
 export const cleanupButtons = (
   selected: ReadonlySet<string>,
   entries: ReadonlyArray<CrewWorktreeCleanupEntry>,
+  resolve: MFunctionType = mFallback,
 ) => {
   const picked = pickedCleanupPaths(selected, entries).length;
   return {
-    removeLabel: `Remove selected (${picked})`,
+    removeLabel: resolve(msg("Remove selected ({count})", { count: picked })),
     removeDisabled: picked === 0,
     selectAllDisabled: picked === entries.length,
   };
 };
 
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-
-export const uncommittedFilesLabel = (count: number) =>
-  plural(count, "uncommitted file", "uncommitted files");
+export const uncommittedFilesLabel = (count: number, resolve: MFunctionType = mFallback) =>
+  resolve(
+    msg("{count, plural, one {{count} uncommitted file} other {{count} uncommitted files}}", {
+      count,
+    }),
+  );
 
 /** Null commits means the default branch could not be compared. */
-export const commitsAheadLabel = (count: number | null) =>
+export const commitsAheadLabel = (count: number | null, resolve: MFunctionType = mFallback) =>
   count === null
-    ? "commits not compared"
-    : `${count} ${count === 1 ? "commit" : "commits"} not on the default branch`;
+    ? resolve(msg("commits not compared"))
+    : resolve(
+        msg(
+          "{count, plural, one {{count} commit not on the default branch} other {{count} commits not on the default branch}}",
+          { count },
+        ),
+      );
 
-export const cleanupTitle = (item: Pick<ScopedWorktreeCleanup, "crewName" | "entries">) =>
-  `${plural(item.entries.length, "worktree", "worktrees")} from "${item.crewName}" still ${item.entries.length === 1 ? "holds" : "hold"} unfinished work`;
+export const cleanupTitle = (
+  item: Pick<ScopedWorktreeCleanup, "crewName" | "entries">,
+  resolve: MFunctionType = mFallback,
+) =>
+  resolve(
+    msg(
+      '{count, plural, one {{count} worktree from "{crewName}" still holds unfinished work} other {{count} worktrees from "{crewName}" still hold unfinished work}}',
+      { count: item.entries.length, crewName: item.crewName },
+    ),
+  );
 
 type SkipReason = NonNullable<CrewWorktreeCleanupEntry["reason"]>;
 
 const skipReasonText: Record<SkipReason, string> = {
-  changed: "Changed since this was filed",
-  shared: "Another thread uses it",
-  in_use: "A session is open in it",
-  gone: "Already gone",
-  unverified: "Couldn't be checked",
+  changed: msg("Changed since this was filed"),
+  shared: msg("Another thread uses it"),
+  in_use: msg("A session is open in it"),
+  gone: msg("Already gone"),
+  unverified: msg("Couldn't be checked"),
 };
 
 const OUTCOME_GROUPS = [
-  { outcome: "removed", label: "Removed" },
-  { outcome: "kept", label: "Kept" },
-  { outcome: "skipped", label: "Skipped" },
-  { outcome: "failed", label: "Failed" },
+  { outcome: "removed", label: msg("Removed", { $context: "worktree cleanup outcome" }) },
+  { outcome: "kept", label: msg("Kept", { $context: "worktree cleanup outcome" }) },
+  { outcome: "skipped", label: msg("Skipped", { $context: "worktree cleanup outcome" }) },
+  { outcome: "failed", label: msg("Failed", { $context: "worktree cleanup outcome" }) },
 ] as const;
 
+const OUTCOME_COUNTS = {
+  removed: (count: number) => msg("{count} removed", { count }),
+  kept: (count: number) => msg("{count} kept", { count }),
+  skipped: (count: number) => msg("{count} skipped", { count }),
+  failed: (count: number) => msg("{count} failed", { count, $context: "worktrees" }),
+} as const;
+
 /** Why a decided worktree is where it is: nothing for removed, the git error for a failure. */
-export const outcomeReason = (entry: CrewWorktreeCleanupEntry): string | null => {
+export const outcomeReason = (
+  entry: CrewWorktreeCleanupEntry,
+  resolve: MFunctionType = mFallback,
+): string | null => {
   switch (entry.outcome) {
     case "kept":
-      return "Not picked";
+      return resolve(msg("Not picked"));
     case "skipped":
-      return entry.reason === null ? null : skipReasonText[entry.reason];
+      return entry.reason === null ? null : resolve(skipReasonText[entry.reason]);
     case "failed":
       return entry.detail;
     default:
@@ -146,22 +174,22 @@ export const outcomeReason = (entry: CrewWorktreeCleanupEntry): string | null =>
 };
 
 /** The decided item's worktrees by outcome, in the mockup's order, leaving out empty groups. */
-export const groupCleanupOutcomes = (entries: ReadonlyArray<CrewWorktreeCleanupEntry>) =>
+export const groupCleanupOutcomes = (
+  entries: ReadonlyArray<CrewWorktreeCleanupEntry>,
+  resolve: MFunctionType = mFallback,
+) =>
   OUTCOME_GROUPS.flatMap((group) => {
     const rows = entries.filter((entry) => entry.outcome === group.outcome);
-    return rows.length === 0 ? [] : [{ ...group, rows }];
+    return rows.length === 0 ? [] : [{ outcome: group.outcome, label: resolve(group.label), rows }];
   });
 
-const outcomeCounts = (entries: ReadonlyArray<CrewWorktreeCleanupEntry>) =>
-  groupCleanupOutcomes(entries).map((group) => ({
-    label: group.outcome,
-    count: group.rows.length,
-  }));
-
 /** The shelf's one line: "1 removed · 3 kept · 3 skipped · 1 failed". */
-export const outcomeSummary = (entries: ReadonlyArray<CrewWorktreeCleanupEntry>) =>
-  outcomeCounts(entries)
-    .map(({ label, count }) => `${count} ${label}`)
+export const outcomeSummary = (
+  entries: ReadonlyArray<CrewWorktreeCleanupEntry>,
+  resolve: MFunctionType = mFallback,
+) =>
+  groupCleanupOutcomes(entries)
+    .map((group) => resolve(OUTCOME_COUNTS[group.outcome](group.rows.length)))
     .join(" · ");
 
 /** Whether every worktree went as asked: a skip or a failure is what to look at. */
@@ -169,48 +197,99 @@ export const cleanupNeedsAttention = (entries: ReadonlyArray<CrewWorktreeCleanup
   entries.some((entry) => entry.outcome === "skipped" || entry.outcome === "failed");
 
 /** The pull request's number when its link names one, else a plain "Pull request". */
-export const pullRequestLabel = (url: string) => {
+export const pullRequestLabel = (url: string, resolve: MFunctionType = mFallback) => {
   const number = /\/pull\/(\d+)/.exec(url)?.[1];
-  return number === undefined ? "Pull request" : `PR #${number}`;
+  return number === undefined
+    ? resolve(msg("Pull request"))
+    : resolve(msg("PR #{number}", { number }));
 };
 
-export const answeredAgeLabel = (elapsed: string) =>
-  elapsed === "just now" ? "answered just now" : elapsed ? `answered ${elapsed} ago` : "answered";
+/**
+ * When it was answered: `justNow` when the client's own formatter would read the time as "just
+ * now", else `elapsed` as it formats it ("5m"); an empty `elapsed` when the time is unknown.
+ */
+export const answeredAgeLabel = (
+  age: { readonly elapsed: string; readonly justNow: boolean },
+  resolve: MFunctionType = mFallback,
+) =>
+  age.justNow
+    ? resolve(msg("answered just now"))
+    : age.elapsed
+      ? resolve(msg("answered {elapsed} ago", { elapsed: age.elapsed }))
+      : resolve(msg("answered", { $context: "a worktree cleanup was answered" }));
 
-export const ANSWERED_ALREADY = "This worktree cleanup was already answered.";
+export const ANSWERED_ALREADY = msg("This worktree cleanup was already answered.");
 
 /**
  * What a failed answer means for the item. A refused second answer says so in the server's own
  * words and shows the decided item; anything else is the message to show, and the item stays open.
  */
-export const answerFailure = (cause: unknown) => {
-  const message = cause instanceof Error ? cause.message : "Could not answer the worktree cleanup.";
+export const answerFailure = (cause: unknown, resolve: MFunctionType = mFallback) => {
+  const message =
+    cause instanceof Error ? cause.message : resolve(msg("Could not answer the worktree cleanup."));
   const alreadyAnswered =
     typeof cause === "object" &&
     cause !== null &&
     "code" in cause &&
     cause.code === "CrewWorktreeCleanupAnsweredError";
-  return { message: alreadyAnswered ? ANSWERED_ALREADY : message, alreadyAnswered };
+  return { message: alreadyAnswered ? resolve(ANSWERED_ALREADY) : message, alreadyAnswered };
 };
 
-const countOf = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
-
 /** The Inbox's count line: worktree cleanups are approvals of their own, not questions. */
-export const inboxSummary = (input: {
-  readonly questions: number;
-  readonly complete: boolean;
-  readonly agentRequests: number;
-  readonly worktreeCleanups: number;
-}) =>
+export const inboxSummary = (
+  input: {
+    readonly questions: number;
+    readonly complete: boolean;
+    readonly agentRequests: number;
+    readonly worktreeCleanups: number;
+    /** People waiting to be let in through J5 Connect, for an Owner (J5 Connect AC15). */
+    readonly waitingToBeLetIn?: number;
+    /** People suspended on the servers this Owner answers for (Inbox AC29). */
+    readonly suspendedPeople?: number;
+  },
+  resolve: MFunctionType = mFallback,
+) =>
   [
-    `${countOf(input.questions, "question", "questions")} ${input.complete ? "open" : "loaded"}`,
+    input.complete
+      ? resolve(
+          msg("{count, plural, one {{count} question open} other {{count} questions open}}", {
+            count: input.questions,
+          }),
+        )
+      : resolve(
+          msg("{count, plural, one {{count} question loaded} other {{count} questions loaded}}", {
+            count: input.questions,
+          }),
+        ),
     input.agentRequests === 0
       ? null
-      : countOf(input.agentRequests, "agent request", "agent requests"),
+      : resolve(
+          msg("{count, plural, one {{count} agent request} other {{count} agent requests}}", {
+            count: input.agentRequests,
+          }),
+        ),
     input.worktreeCleanups === 0
       ? null
-      : countOf(input.worktreeCleanups, "worktree cleanup", "worktree cleanups"),
+      : resolve(
+          msg("{count, plural, one {{count} worktree cleanup} other {{count} worktree cleanups}}", {
+            count: input.worktreeCleanups,
+          }),
+        ),
+    (input.waitingToBeLetIn ?? 0) === 0
+      ? null
+      : resolve(
+          msg(
+            "{count, plural, one {{count} person waiting to be let in} other {{count} people waiting to be let in}}",
+            { count: input.waitingToBeLetIn },
+          ),
+        ),
+    (input.suspendedPeople ?? 0) === 0
+      ? null
+      : resolve(
+          msg("{count, plural, one {{count} person suspended} other {{count} people suspended}}", {
+            count: input.suspendedPeople,
+          }),
+        ),
   ]
     .filter((part) => part !== null)
     .join(" · ");

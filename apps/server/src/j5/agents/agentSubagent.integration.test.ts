@@ -1,5 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { agentPersonaEscalationsTestLayer } from "../test-support/agentPersonaEscalations.ts";
+import { AgentPersonaEscalations } from "./agentPersonaEscalation.ts";
+import { participantIdForThread } from "../a2a/HomeRegistrar.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -8,6 +10,7 @@ import {
   EnvironmentId,
   MessageId,
   NodeId,
+  OrchestratorMcpFailure,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -19,6 +22,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { RemoteDelegation } from "../../peer/RemoteDelegation.ts";
+import { PeerRegistryService } from "../a2a/PeerRegistryService.ts";
+import { ownPeerCapabilities } from "../a2a/peerProtocol.ts";
 import { layerMemory as SqlitePersistenceMemory } from "../../persistence/Sqlite.ts";
 import { layerWithRegistry as makeOrchestratorV2ReplayLayerWithRegistry } from "../../orchestration-v2/testkit/ProviderReplayHarness.ts";
 import { layerFromAdapters as makeLayer } from "../../orchestration-v2/ProviderAdapterRegistry.ts";
@@ -114,7 +119,7 @@ const mcp = Mcp.layer.pipe(
   Layer.provide(registry),
   Layer.provide(adapters),
   Layer.provide(Layer.mock(ScheduledTaskService)({})),
-  Layer.provide(Layer.mock(ProjectService.ProjectService)({})),
+  Layer.provide(Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone })),
   Layer.provide(Layer.mock(SecretRequests.SecretRequests)({})),
   Layer.provide(Layer.mock(GitVcsDriver)({})),
   Layer.provide(Layer.mock(ThreadLaunchService)({})),
@@ -130,6 +135,7 @@ const makeTestLayer = (memberModels: Layer.Layer<CrewMemberModels>) =>
     mcp,
     memberModels,
     agentPersonaEscalationsTestLayer(),
+    Layer.mock(PeerRegistryService)({}),
     Projections.layer.pipe(Layer.provide(database)),
     Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
   ).pipe(
@@ -295,6 +301,128 @@ it.effect("persists the saved persona on a nested child and reuses that child on
     const plainChild = yield* orchestrator.getThreadProjection(localChild(plain));
     assert.equal(plainChild.thread.agentPersonaAssignment, undefined);
     assert.equal(plainChild.thread.lineage.relationshipToParent, "subagent");
+  }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect("sends a persona to a peered machine with its pick's facts, and its grant back", () =>
+  Effect.gen(function* () {
+    const { orchestrator, scope, threadId } = yield* runningParent;
+    const peered = EnvironmentId.make("environment:peered");
+    // Peered, but on a J5 from before personas travelled: it would read its own library.
+    const older = EnvironmentId.make("environment:older");
+    // It takes a persona, but not a grant back.
+    const noGrants = EnvironmentId.make("environment:no-grants");
+    const sent: Array<Parameters<Mcp.OrchestratorMcpServiceShape["delegateTask"]>[1]> = [];
+    const refuseNext = { now: false };
+    const machines = Layer.merge(
+      Layer.mock(Mcp.OrchestratorMcpService)({
+        delegateTask: (_scope, input) => {
+          sent.push(input);
+          const blocked = input.agentPersona?.delegated?.escalation;
+          return refuseNext.now && blocked !== undefined
+            ? Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: "orchestration_error",
+                  message: `[models_exhausted] Blocked. escalation_id: ${blocked.id}.`,
+                }),
+              )
+            : Effect.succeed({ taskId: "task:remote" } as never);
+        },
+      }),
+      Layer.mock(PeerRegistryService)({
+        get: (environmentId) =>
+          Effect.succeed(
+            environmentId === peered || environmentId === older || environmentId === noGrants
+              ? ({ environmentId, label: environmentId } as never)
+              : null,
+          ),
+        capabilities: (environmentId) =>
+          Effect.succeed(
+            environmentId === older
+              ? { spawn: true, personaDelegate: true }
+              : environmentId === noGrants
+                ? { spawn: true, personaDelegate: true, personaDefinition: true }
+                : ownPeerCapabilities,
+          ),
+      }),
+    );
+    const delegate = (input: Omit<Parameters<typeof delegateTask>[0], "task" | "persona">) =>
+      delegateTask({ task: "Review the change.", persona: "scout", ...input }).pipe(
+        Effect.provideService(McpInvocationContext, scope),
+        Effect.provide(machines),
+      );
+
+    for (const [input, refusal] of [
+      [
+        { target: { environmentId: EnvironmentId.make("environment:stranger") } },
+        "is not peered with",
+      ],
+      [
+        { target: { environmentId: noGrants }, allow_once: "escalation:1" },
+        "can't take allow_once from another machine. Update J5 there, or run the work on this machine. Retry without allow_once.",
+      ],
+      [
+        { target: { environmentId: older } },
+        "runs an older J5 that can't run a persona delegated from another machine. Update J5 there, or run the persona here without target. If it was just updated, try again once the two machines have reconnected.",
+      ],
+      [
+        { target: { environmentId: peered, model: otherModel } },
+        "except target.environmentId to run it on a peered J5 machine",
+      ],
+    ] as const) {
+      const error = yield* delegate(input).pipe(Effect.flip);
+      assert.include(error.message, refusal);
+    }
+    // The persona goes from this library, so one it lacks is refused here.
+    const missing = yield* delegateTask({
+      task: "Review the change.",
+      persona: "nobody-here",
+      target: { environmentId: peered },
+    }).pipe(
+      Effect.provideService(McpInvocationContext, scope),
+      Effect.provide(machines),
+      Effect.flip,
+    );
+    assert.include(missing.message, "[persona_not_found]");
+    assert.lengthOf(sent, 0);
+    assert.lengthOf((yield* orchestrator.getThreadProjection(threadId)).subagents, 0);
+
+    yield* delegate({ target: { environmentId: peered } });
+    assert.lengthOf(sent, 1);
+    assert.equal(sent[0]?.target?.environmentId, peered);
+    assert.deepEqual(sent[0]?.agentPersona, {
+      personaId: "scout",
+      delegated: {
+        definition: BUILT_IN_AGENT_PERSONAS.scout,
+        pickSource: "agent",
+        callerAccess: { runtimeMode: "full-access" },
+        authorModels: [modelSelection.model],
+        authorsPartlyUnknown: false,
+        escalation: sent[0]?.agentPersona?.delegated?.escalation,
+      },
+    });
+    assert.equal(
+      sent[0]?.agentPersona?.delegated?.escalation?.callerParticipantId,
+      participantIdForThread(threadId),
+    );
+
+    // Blocked there: noted here to ask about, naming the machine, and its grant goes back there.
+    const escalations = yield* AgentPersonaEscalations;
+    refuseNext.now = true;
+    const blocked = yield* delegate({ target: { environmentId: peered } }).pipe(Effect.flip);
+    const escalationId = sent[1]!.agentPersona!.delegated!.escalation!.id;
+    assert.equal(
+      blocked.message,
+      `On "environment:peered": [models_exhausted] Blocked. escalation_id: ${escalationId}.`,
+    );
+    yield* escalations.authorizeAsk({
+      escalationId,
+      askerParticipantId: participantIdForThread(threadId),
+    });
+    refuseNext.now = false;
+    yield* delegate({ target: { environmentId: peered }, allow_once: escalationId });
+    assert.equal(sent[2]?.agentPersona?.delegated?.escalation?.allowOnce, escalationId);
+    assert.notEqual(sent[2]?.agentPersona?.delegated?.escalation?.id, escalationId);
   }).pipe(Effect.provide(testLayer)),
 );
 

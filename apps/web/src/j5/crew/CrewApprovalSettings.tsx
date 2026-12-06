@@ -1,3 +1,5 @@
+import { useGT } from "gt-react";
+
 import {
   SettingsRow,
   SettingsSection,
@@ -12,30 +14,33 @@ import { Switch } from "../../components/ui/switch";
 import { CrewMemberModelsSettings } from "./CrewMemberModelsSettings";
 
 export function CrewApprovalSettings() {
+  const gt = useGT();
   const settings = useScopedSettings();
   const mixed = useScopedSettingsMixed(["crewAutoApprove"]);
   const updateSettings = useUpdateScopedSettings();
   return (
-    <SettingsSection title="Crews" id="crews">
+    <SettingsSection title={gt("Crews")} id="crews">
       <SettingsRow
         id="crew-auto-approve"
-        title="Auto-approve new Crews"
-        description="Launch the Captain's proposed roster without asking you first. Captains can always add members to their running Crews. Each member's access still controls tool approvals."
+        title={gt("Auto-approve new Crews")}
+        description={gt(
+          "Launch the Captain's proposed roster without asking you first. Captains can always add members to their running Crews. Each member's access still controls tool approvals.",
+        )}
         serverScoped
         settingKeys={["crewAutoApprove"]}
         mixed={mixed}
         resetAction={
           settings.crewAutoApprove ? (
             <SettingResetButton
-              label="Crew auto-approval"
-              tooltip="Reset Crew auto-approval to off"
+              ariaLabel={gt("Reset Crew auto-approval to off")}
+              tooltip={gt("Reset Crew auto-approval to off")}
               onClick={() => updateSettings({ crewAutoApprove: false })}
             />
           ) : null
         }
         control={
           <Switch
-            aria-label="Auto-approve new Crews"
+            aria-label={gt("Auto-approve new Crews")}
             mixed={mixed}
             checked={!mixed && settings.crewAutoApprove}
             onCheckedChange={(enabled) => updateSettings({ crewAutoApprove: enabled })}

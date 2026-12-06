@@ -6,8 +6,9 @@ import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
-import { ThreadId, type EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon, RefreshCwIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -24,6 +25,7 @@ import { isElectron } from "../../env";
 import { cn } from "../../lib/utils";
 import type { SidebarProjectSnapshot } from "../../sidebarProjectGrouping";
 import { useAllEnvironmentShellsBootstrapped, useThreadShells } from "../../state/entities";
+import { useEnvironment } from "../../state/environments";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeAge } from "../RelativeAge";
 import { CaptainMark } from "../crew/CaptainMark";
@@ -41,6 +43,7 @@ import { archiveCrew } from "../crew/crewArchiveClient";
 import {
   classifyCrewSeat,
   crewHasRunningSeat,
+  hostSeatThread,
   seatQuietLabel,
   summarizeCrewState,
 } from "@t3tools/client-runtime/j5/crew-state";
@@ -67,7 +70,7 @@ import {
 } from "./fleetClient";
 
 import { fleetSeatStatesAtom, fleetProblemSummaryAtom } from "./fleetState";
-import { fleetAgentKey, fleetProblemNotices } from "./fleetPresentation";
+import { fleetAgentKey, fleetProblemNotices, hostedSeatMachine } from "./fleetPresentation";
 import {
   FleetFactCells,
   FleetFactDetails,
@@ -87,6 +90,8 @@ const threadFor = (
   environmentId: EnvironmentId,
   agent: FleetAgent,
 ): (EnvironmentThreadShell & { readonly notStarted?: boolean }) | undefined => {
+  // A seat on another machine has no thread here: its state is what its host last showed.
+  if (agent.host !== undefined) return hostSeatThread(agent.host);
   const thread =
     agent.threadId === null
       ? undefined
@@ -121,6 +126,8 @@ export function FleetPage() {
   const sources = useAtomValue(fleetDetailSourcesAtom);
   const seatStates = useAtomValue(fleetSeatStatesAtom);
   const problemSummary = useAtomValue(fleetProblemSummaryAtom);
+  const gt = useGT();
+  const messages = useMessages();
   useFleetDetailRefresh();
   const [refreshing, setRefreshing] = useState(false);
   // Each machine's ledger answers per project, so every row under it shares that project.
@@ -130,9 +137,9 @@ export function FleetPage() {
   const loading = !sources.isReady || sources.sources.some((source) => source.status === "loading");
   const notices = [
     ...new Set([
-      ...fleetProblemNotices(problemSummary),
+      ...fleetProblemNotices(problemSummary, messages),
       ...sources.sources.flatMap((source) => {
-        const notice = j5SourceNotice(source);
+        const notice = j5SourceNotice(source, messages);
         return notice === null ? [] : [notice];
       }),
     ]),
@@ -199,30 +206,37 @@ export function FleetPage() {
     <SidebarInset className="h-dvh min-h-0 overflow-hidden">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <WorkspacePageHeader electron={isElectron}>
-          <WorkspaceBreadcrumb ariaLabel="Fleet breadcrumb">
-            <WorkspaceBreadcrumbItem current>Fleet</WorkspaceBreadcrumbItem>
+          <WorkspaceBreadcrumb ariaLabel={gt("Fleet breadcrumb")}>
+            <WorkspaceBreadcrumbItem current>
+              <T>Fleet</T>
+            </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
         </WorkspacePageHeader>
         <ScrollArea className="min-h-0 flex-1">
           <main className="mx-auto w-full max-w-7xl px-4 py-8 sm:px-8 sm:py-10">
             <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
               <div>
-                <h1 className="text-balance text-2xl font-semibold tracking-tight">Fleet</h1>
+                <h1 className="text-balance text-2xl font-semibold tracking-tight">
+                  <T>Fleet</T>
+                </h1>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {loading && projects.length === 0
-                    ? "Reading the roster…"
-                    : `${agentCount} ${agentCount === 1 ? "agent" : "agents"} across ${projectCount} ${projectCount === 1 ? "project" : "projects"}`}
+                    ? gt("Reading the roster…")
+                    : gt(
+                        "{agentCount, plural, one {{agentCount} agent} other {{agentCount} agents}} across {projectCount, plural, one {{projectCount} project} other {{projectCount} projects}}",
+                        { agentCount, projectCount },
+                      )}
                 </p>
               </div>
               <Button
-                aria-label="Refresh fleet"
+                aria-label={gt("Refresh fleet")}
                 disabled={refreshing}
                 onClick={() => void refresh()}
                 size="sm"
                 variant="outline"
               >
                 <RefreshCwIcon aria-hidden className={cn("size-4", refreshing && "animate-spin")} />
-                Refresh
+                <T context="button label, reloads the Fleet roster">Refresh</T>
               </Button>
             </div>
             <FleetSourceReadout />
@@ -235,23 +249,30 @@ export function FleetPage() {
             ) : null}
             {!loading && projects.length === 0 ? (
               <p className="mt-6 text-sm text-muted-foreground">
-                No agents yet. They appear here once a thread starts in a project.
+                <T>No agents yet. They appear here once a thread starts in a project.</T>
               </p>
             ) : null}
             {projects.length > 0 ? (
               <div className="mt-8">
-                <section aria-label="Active">
+                <section aria-label={gt("Active", { $context: "Fleet section of running agents" })}>
                   <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-                    Active
+                    <T context="Fleet section of running agents">Active</T>
                   </h2>
                   {sections.active.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No active agents.</p>
+                    <p className="text-sm text-muted-foreground">
+                      <T>No active agents.</T>
+                    </p>
                   ) : (
                     <FleetTable rows={sections.active} {...tableProps} />
                   )}
                 </section>
                 {sections.settled.length === 0 ? null : (
-                  <FleetSectionExpander label={`Settled (${sections.settledAgentCount})`}>
+                  <FleetSectionExpander
+                    label={gt("Settled ({count})", {
+                      count: sections.settledAgentCount,
+                      $context: "Fleet section of settled agents, with how many",
+                    })}
+                  >
                     <FleetTable rows={sections.settled} {...tableProps} />
                   </FleetSectionExpander>
                 )}
@@ -307,11 +328,21 @@ function FleetTable(
             "border-b border-border bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground",
           )}
         >
-          <span>Agent</span>
-          <span>Project</span>
-          <span>Status</span>
-          <span className="text-right">Open asks</span>
-          <span className="text-right">Last activity</span>
+          <span>
+            <T context="Fleet table column header">Agent</T>
+          </span>
+          <span>
+            <T context="Fleet table column header">Project</T>
+          </span>
+          <span>
+            <T context="Fleet table column header">Status</T>
+          </span>
+          <span className="text-right">
+            <T context="Fleet table column header, asks still unanswered">Open asks</T>
+          </span>
+          <span className="text-right">
+            <T context="Fleet table column header">Last activity</T>
+          </span>
         </div>
         <ul className="divide-y divide-border/60">
           {rows.map(({ project: ledgerProject, node }) => (
@@ -340,6 +371,8 @@ function FleetNodeRows(
   const { environmentId } = ledgerProject;
   const canOperate = useAtomValue(j5Environment.stopCrew.permissionAtom(environmentId));
   const canArchive = useAtomValue(j5Environment.archiveCrew.permissionAtom(environmentId));
+  const gt = useGT();
+  const messages = useMessages();
   // "What is the state of this Crew?" from the seats' measured facts, no Playbook required.
   const crewState = (members: ReadonlyArray<FleetRow>) =>
     summarizeCrewState(
@@ -356,7 +389,7 @@ function FleetNodeRows(
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: `Could not stop crew ${crew.crewName}`,
+        title: gt("Could not stop crew {crewName}", { crewName: crew.crewName }),
         description: error instanceof Error ? error.message : String(error),
       });
     }
@@ -379,13 +412,17 @@ function FleetNodeRows(
             agent.crew?.seat ??
             (agent.replaced === undefined
               ? agent.participantId
-              : `${agent.replaced.seat} (replaced)`),
+              : gt("{seat} (replaced)", { seat: agent.replaced.seat })),
           participant:
             displayName === null
-              ? { displayName: "Unnamed participant", tooltipParticipantId: agent.participantId }
+              ? {
+                  displayName: gt("Unnamed participant"),
+                  tooltipParticipantId: agent.participantId,
+                }
               : { displayName, tooltipParticipantId: null },
           runningTurn: threadRuntimeIsActive(thread?.runtime),
           openAsks: agent.openAsks,
+          elsewhere: agent.host !== undefined,
         };
       }),
     };
@@ -396,18 +433,27 @@ function FleetNodeRows(
       () => null,
     );
     const confirmed = await (requestConfirmDialog(
-      `Archive crew ${crew.crewName}?`,
+      gt("Archive crew {crewName}?", { crewName: crew.crewName }),
       { variant: "destructive" },
       {
         content: (
           <div className="space-y-3 text-left">
-            <p>Its {warning.seats.length === 1 ? "seat retires" : "seats retire"} together:</p>
+            <p>
+              {gt(
+                "{count, plural, =1 {Its seat retires together:} other {Its seats retire together:}}",
+                { count: warning.seats.length },
+              )}
+            </p>
             <ArchiveWarningCrewSeats crew={warning} />
-            <ArchiveWarningWorktreeSection worktrees={worktrees} />
-            <p className="text-muted-foreground">The roster stays readable under Retired crews.</p>
+            <ArchiveWarningWorktreeSection worktrees={worktrees} crews={[warning]} />
+            <p className="text-muted-foreground">
+              <T>The roster stays readable under Retired crews.</T>
+            </p>
           </div>
         ),
-        confirmLabel: consequential ? "Archive anyway" : "Archive",
+        confirmLabel: consequential
+          ? gt("Archive anyway", { $context: "confirm button, archives the Crew despite warnings" })
+          : gt("Archive", { $context: "verb, confirm button that archives the Crew" }),
       },
     ) ?? Promise.resolve(false));
     if (!confirmed) return;
@@ -418,7 +464,7 @@ function FleetNodeRows(
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: `Could not archive crew ${crew.crewName}`,
+        title: gt("Could not archive crew {crewName}", { crewName: crew.crewName }),
         description: error instanceof Error ? error.message : String(error),
       });
     }
@@ -446,9 +492,17 @@ function FleetNodeRows(
                 aria-hidden
                 className="size-3.5 transition-transform duration-150 group-open/crew:rotate-90"
               />
-              <span>Crew · {crew.crewName}</span>
+              <span>
+                <T>
+                  Crew · <Var>{crew.crewName}</Var>
+                </T>
+              </span>
               {crew.playbookName === null ? null : (
-                <span className="text-muted-foreground/70">Playbook: {crew.playbookName}</span>
+                <span className="text-muted-foreground/70">
+                  <T>
+                    Playbook: <Var>{crew.playbookName}</Var>
+                  </T>
+                </span>
               )}
               {(() => {
                 const seats = crew.members.map((member) => member.row);
@@ -456,7 +510,9 @@ function FleetNodeRows(
                 return (
                   <>
                     <span className="text-muted-foreground/70">
-                      {crew.members.length} {crew.members.length === 1 ? "seat" : "seats"}
+                      {gt("{count, plural, one {{count} seat} other {{count} seats}}", {
+                        count: crew.members.length,
+                      })}
                       <FleetCrewSummary
                         environmentId={environmentId}
                         agents={seats.map((seat) => seat.agent)}
@@ -464,13 +520,13 @@ function FleetNodeRows(
                     </span>
                     {crew.playbookRun === null ? null : (
                       <span className="truncate text-foreground/80">
-                        {playbookRunHeader(crew.playbookRun)}
+                        {playbookRunHeader(crew.playbookRun, messages)}
                       </span>
                     )}
                     <span className="ms-auto flex items-center gap-1.5">
                       {canOperate && crewHasRunningSeat(state) ? (
                         <Button
-                          aria-label={`Stop crew ${crew.crewName}`}
+                          aria-label={gt("Stop crew {crewName}", { crewName: crew.crewName })}
                           disabled={busy === crew.crewInstanceId}
                           onClick={(event) => {
                             event.preventDefault();
@@ -480,11 +536,13 @@ function FleetNodeRows(
                           size="xs"
                           variant="outline"
                         >
-                          Stop crew
+                          <T context="verb, button that interrupts every running seat of the Crew">
+                            Stop crew
+                          </T>
                         </Button>
                       ) : null}
                       <Button
-                        aria-label={`Archive crew ${crew.crewName}`}
+                        aria-label={gt("Archive crew {crewName}", { crewName: crew.crewName })}
                         disabled={!canArchive || busy === crew.crewInstanceId}
                         onClick={(event) => {
                           event.preventDefault();
@@ -502,7 +560,7 @@ function FleetNodeRows(
                         size="xs"
                         variant="ghost"
                       >
-                        Archive crew
+                        <T context="verb, button that archives the Crew">Archive crew</T>
                       </Button>
                     </span>
                   </>
@@ -543,9 +601,15 @@ function RetiredCrews(
   },
 ) {
   const { retired, ...shared } = props;
+  const gt = useGT();
   if (retired.length === 0) return null;
   return (
-    <FleetSectionExpander label={`Retired crews (${retired.length})`}>
+    <FleetSectionExpander
+      label={gt("Retired crews ({count})", {
+        count: retired.length,
+        $context: "Fleet section of archived Crews, with how many",
+      })}
+    >
       <ul className="divide-y divide-border/60 overflow-hidden rounded-md border border-border/60">
         {retired.map(({ project: ledgerProject, crew }) => (
           <RetiredCrewItem
@@ -563,6 +627,15 @@ function RetiredCrews(
 function RetiredCrewItem(props: FleetRowsProps & FleetProjectCrew<ScopedFleetLedgerProject>) {
   const { crew, project: ledgerProject } = props;
   const seatCount = crew.roster.length;
+  const gt = useGT();
+  const retiredAt =
+    crew.archivedAt === null ? (
+      "?"
+    ) : (
+      <time dateTime={crew.archivedAt}>
+        <RelativeAge timestamp={crew.archivedAt} fallback="?" />
+      </time>
+    );
   return (
     <li>
       <details
@@ -577,24 +650,31 @@ function RetiredCrewItem(props: FleetRowsProps & FleetProjectCrew<ScopedFleetLed
           <span className="min-w-0 truncate font-medium text-foreground/80">{crew.crewName}</span>
           <ProjectLabel {...props} agent={null} />
           <span className="ms-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-            v{crew.version} · {seatCount} {seatCount === 1 ? "seat" : "seats"} · retired{" "}
-            {crew.archivedAt === null ? (
-              "?"
-            ) : (
-              <time dateTime={crew.archivedAt}>
-                <RelativeAge timestamp={crew.archivedAt} fallback="?" />
-              </time>
-            )}
+            <T>
+              v<Var>{crew.version}</Var> ·{" "}
+              <Var>
+                {gt("{count, plural, one {{count} seat} other {{count} seats}}", {
+                  count: seatCount,
+                })}
+              </Var>{" "}
+              · retired <Var>{retiredAt}</Var>
+            </T>
           </span>
         </summary>
         <div className="border-t border-border/40 px-3 py-2 ps-8.5 text-xs">
           <RetiredCrewCaptain {...props} environmentId={ledgerProject.environmentId} />
           <p className="mt-2 whitespace-pre-wrap break-words text-muted-foreground">{crew.brief}</p>
           {crew.playbook == null ? null : (
-            <p className="mt-1 text-muted-foreground">Playbook: {crew.playbook.name}</p>
+            <p className="mt-1 text-muted-foreground">
+              <T>
+                Playbook: <Var>{crew.playbook.name}</Var>
+              </T>
+            </p>
           )}
           {crew.roster.length === 0 ? (
-            <p className="mt-2 text-muted-foreground">No seats were approved.</p>
+            <p className="mt-2 text-muted-foreground">
+              <T>No seats were approved.</T>
+            </p>
           ) : (
             <ul className="mt-2 space-y-0.5">
               {crew.roster.map((member) => (
@@ -602,13 +682,24 @@ function RetiredCrewItem(props: FleetRowsProps & FleetProjectCrew<ScopedFleetLed
                   <span className="uppercase tracking-wide text-muted-foreground">
                     {member.seat}
                   </span>
-                  <span className="text-foreground/80">{member.agentId ?? "Custom seat"}</span>
+                  <span className="text-foreground/80">{member.agentId ?? gt("Custom seat")}</span>
                   <span className="text-muted-foreground">
-                    approved at v{member.addedVersion}
-                    {member.reason === null ? "" : ` · ${member.reason}`}
+                    {member.reason === null ? (
+                      <T>
+                        approved at v<Var>{member.addedVersion}</Var>
+                      </T>
+                    ) : (
+                      <T>
+                        approved at v<Var>{member.addedVersion}</Var> · <Var>{member.reason}</Var>
+                      </T>
+                    )}
                   </span>
                   {member.steps === undefined ? null : (
-                    <span className="text-muted-foreground">steps {member.steps.join(", ")}</span>
+                    <span className="text-muted-foreground">
+                      <T>
+                        steps <Var>{member.steps.join(", ")}</Var>
+                      </T>
+                    </span>
                   )}
                 </li>
               ))}
@@ -636,23 +727,67 @@ function RetiredCrewCaptain(
   );
   return (
     <p className="text-muted-foreground">
-      Captain:{" "}
       {thread === undefined ? (
         shellsBootstrapped ? (
-          "no longer active. If it was archived, unarchive it from Settings → Archived to read its ledger."
+          <T>
+            Captain: no longer active. If it was archived, unarchive it from Settings → Archived to
+            read its ledger.
+          </T>
         ) : (
-          "unavailable."
+          <T>Captain: unavailable.</T>
         )
       ) : (
-        <button
-          type="button"
-          className="text-foreground/80 underline underline-offset-2 outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          onClick={() => props.onOpenThread(props.environmentId, captainThreadId)}
-        >
-          {thread.title}
-        </button>
+        <T>
+          Captain:{" "}
+          <Var>
+            <button
+              type="button"
+              className="text-foreground/80 underline underline-offset-2 outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              onClick={() => props.onOpenThread(props.environmentId, captainThreadId)}
+            >
+              {thread.title}
+            </button>
+          </Var>
+        </T>
       )}
     </p>
+  );
+}
+
+/**
+ * Where a seat on another machine lives, and how fresh its state is: read from its host as of
+ * when that host last answered, never shown as idle or gone while it is only unreachable.
+ */
+function HostedSeatNote(props: { readonly host: NonNullable<FleetAgent["host"]> }) {
+  const { host } = props;
+  const known = useEnvironment(EnvironmentId.make(host.environmentId));
+  const name = hostedSeatMachine(host, known?.label ?? null);
+  const machine = name ?? host.environmentId;
+  return (
+    <span className="text-xs text-muted-foreground">
+      {host.goneAt !== null ? (
+        name === null ? (
+          <T>No longer followed on another machine</T>
+        ) : (
+          <T>
+            No longer followed on <Var>{machine}</Var>
+          </T>
+        )
+      ) : host.readAt === null ? (
+        <T>
+          On <Var>{machine}</Var> · not read yet
+        </T>
+      ) : (
+        <T>
+          On <Var>{machine}</Var> · as of{" "}
+          <Var>
+            <time dateTime={host.readAt}>
+              <RelativeAge timestamp={host.readAt} fallback="?" />
+            </time>
+          </Var>
+        </T>
+      )}
+    </span>
   );
 }
 
@@ -694,6 +829,7 @@ export function FleetRowItem(
   const { environmentId } = props.project;
   const thread = threadFor(props.threadsByKey, environmentId, agent);
   const title = thread?.title ?? agent.displayName ?? agent.participantId;
+  const gt = useGT();
   return (
     <li>
       <button
@@ -713,8 +849,11 @@ export function FleetRowItem(
             <Tooltip>
               <TooltipTrigger render={<span className="truncate" />}>{title}</TooltipTrigger>
               <TooltipPopup>
-                Started by {agent.outsideSpawner.name ?? agent.outsideSpawner.participantId}{" "}
-                (outside agent)
+                <T>
+                  Started by{" "}
+                  <Var>{agent.outsideSpawner.name ?? agent.outsideSpawner.participantId}</Var>{" "}
+                  (outside agent)
+                </T>
               </TooltipPopup>
             </Tooltip>
           ) : (
@@ -726,23 +865,53 @@ export function FleetRowItem(
             </Badge>
           ) : null}
           {props.captainOf !== undefined && props.captainOf.length > 0 ? (
-            <CaptainMark title={`Commands ${props.captainOf.join(", ")}`} />
+            <CaptainMark
+              title={gt("Commands {crews}", {
+                crews: props.captainOf.join(", "),
+                $context: "verb; tooltip naming the Crews this Captain commands",
+              })}
+            />
           ) : null}
           {agent.replaced === undefined ? null : (
             <Tooltip>
               <TooltipTrigger
                 render={<span className="min-w-0 truncate text-xs text-muted-foreground" />}
               >
-                Replaced by {agent.replaced.replacedBy}
+                <T>
+                  Replaced by <Var>{agent.replaced.replacedBy}</Var>
+                </T>
               </TooltipTrigger>
               <TooltipPopup>
-                Was seat {agent.replaced.seat} of crew {agent.replaced.crewName}
+                <T>
+                  Was seat <Var>{agent.replaced.seat}</Var> of crew{" "}
+                  <Var>{agent.replaced.crewName}</Var>
+                </T>
               </TooltipPopup>
             </Tooltip>
           )}
         </span>
         {/* A placement tree lives in one project, so only its root names it. */}
-        {props.row.depth === 0 ? <ProjectLabel {...props} agent={agent} /> : <span />}
+        {agent.host === undefined && agent.hostedFor === undefined ? (
+          props.row.depth === 0 ? (
+            <ProjectLabel {...props} agent={agent} />
+          ) : (
+            <span />
+          )
+        ) : (
+          // Where a seat across machines lives goes under its project, wrapping, never cut off.
+          <span className="flex min-w-0 flex-col gap-0.5">
+            {props.row.depth === 0 ? <ProjectLabel {...props} agent={agent} /> : null}
+            {agent.host === undefined ? null : <HostedSeatNote host={agent.host} />}
+            {agent.hostedFor === undefined ? null : (
+              <span className="text-xs text-muted-foreground">
+                <T>
+                  Seat of <Var>{agent.hostedFor.crewName}</Var> · Captain on{" "}
+                  <Var>{agent.hostedFor.captainMachine}</Var>
+                </T>
+              </span>
+            )}
+          </span>
+        )}
         <FleetFactCells
           environmentId={environmentId}
           agent={agent}

@@ -270,7 +270,7 @@ export const layer: Layer.Layer<
         // A device J5 ended so it can renew is no longer live upstream, but is still theirs, and
         // an Owner may end it for good before it comes back.
         const at = yield* DateTime.now;
-        const awaiting = new Map<string, PersonDevice>();
+        const awaiting = new Map<string, Omit<PersonDevice, "signedIn">>();
         for (const record of records) {
           for (const device of record.devices) {
             if (sessionById.has(device.sessionId) || device.renewPendingSince === null) continue;
@@ -305,6 +305,47 @@ export const layer: Layer.Layer<
           }
         }
         const deviceLinks = (yield* links.list).filter((link) => link.kind === "device");
+        // Who signs in through J5 Connect, and which devices came from it (J5 Connect AC30).
+        const signedInDevices = new Set(
+          (yield* sql<{ readonly session_id: string }>`
+            SELECT session_id FROM j5_a2a_person_session WHERE sign_in_account_id IS NOT NULL
+          `.pipe(
+            Effect.mapError(
+              (cause) => new PeopleStorageError({ operation: "read signed-in devices", cause }),
+            ),
+          )).map((row) => row.session_id),
+        );
+        const accounts = new Map(
+          (yield* sql<{
+            readonly person_id: string;
+            readonly account_id: string;
+            readonly email: string | null;
+            readonly name: string | null;
+            readonly last_confirmed_at: string | null;
+            readonly suspended_at: string | null;
+          }>`
+            SELECT person_id, account_id, email, name, last_confirmed_at, suspended_at
+            FROM j5_identity_account WHERE person_id IS NOT NULL
+          `.pipe(
+            Effect.mapError(
+              (cause) => new PeopleStorageError({ operation: "read sign-ins", cause }),
+            ),
+          )).map((row) => [
+            row.person_id,
+            {
+              accountId: row.account_id,
+              email: row.email,
+              name: row.name,
+              lastConfirmedAt:
+                row.last_confirmed_at === null ? null : DateTime.makeUnsafe(row.last_confirmed_at),
+              suspendedAt: row.suspended_at === null ? null : DateTime.makeUnsafe(row.suspended_at),
+            },
+          ]),
+        );
+        const withSignIn = (device: Omit<PersonDevice, "signedIn">): PersonDevice => ({
+          ...device,
+          signedIn: signedInDevices.has(device.sessionId),
+        });
         return records.map((record): PeopleEntry => ({
           personId: record.person.personId,
           name: record.person.displayName,
@@ -319,9 +360,9 @@ export const layer: Layer.Layer<
             return session === undefined
               ? waiting === undefined
                 ? []
-                : [waiting]
+                : [withSignIn(waiting)]
               : [
-                  {
+                  withSignIn({
                     sessionId: session.sessionId,
                     client: session.client,
                     issuedAt: session.issuedAt,
@@ -330,9 +371,10 @@ export const layer: Layer.Layer<
                     connected: session.connected,
                     permissions: [...(session.permissions ?? session.scopes)],
                     ceiling: device.ceiling === null ? null : [...device.ceiling],
-                  },
+                  }),
                 ];
           }),
+          signIn: accounts.get(record.person.personId) ?? null,
           unusedLinks: deviceLinks.filter((link) => link.personId === record.person.personId),
         }));
       }),
@@ -388,23 +430,21 @@ export const layer: Layer.Layer<
       }),
 
       revokeDevice: Effect.fn("j5.sharing.people.revokeDevice")(function* (sessionId) {
-        // Cut loose from its person and ended together, so it can never renew (AC49, AC50).
-        yield* sql
-          .withTransaction(
-            Effect.gen(function* () {
-              const owner = yield* people.unbindSession(sessionId);
-              if (owner === null) return yield* new DeviceNotAPersonsError({ sessionId });
-              yield* sessions
-                .revoke(sessionId)
-                .pipe(Effect.mapError((cause) => new DeviceEndError({ cause })));
-            }),
-          )
-          .pipe(
-            Effect.catchTags({
-              SqlError: (cause) =>
-                Effect.fail(new PeopleStorageError({ operation: "end a device", cause })),
-            }),
-          );
+        // Its renewal mark is cleared, upstream ends it, then it is cut loose from its person, so it
+        // can never renew (AC49, AC50). Upstream's revoke runs outside any J5 transaction: it
+        // publishes as it writes, and an open socket closes only on the committed row.
+        const storage = (cause: unknown) =>
+          new PeopleStorageError({ operation: "end a device", cause });
+        const cleared = yield* sql<{ readonly session_id: string }>`
+          UPDATE j5_a2a_person_session SET renew_pending_since = NULL
+          WHERE session_id = ${sessionId}
+          RETURNING session_id
+        `.pipe(Effect.mapError(storage));
+        if (cleared.length === 0) return yield* new DeviceNotAPersonsError({ sessionId });
+        yield* sessions
+          .revoke(sessionId)
+          .pipe(Effect.mapError((cause) => new DeviceEndError({ cause })));
+        yield* people.unbindSession(sessionId).pipe(Effect.mapError(storage));
       }),
     });
   }),

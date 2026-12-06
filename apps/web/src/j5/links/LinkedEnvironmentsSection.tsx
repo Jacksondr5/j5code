@@ -1,8 +1,9 @@
 import type { EnvironmentId } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
-import { searchableSetting } from "../../components/settings/settingsSearch";
+import { useSearchableSetting } from "../../components/settings/settingsSearch";
 import { SettingsRow, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
 import { useVisibleRefresh } from "../useVisibleRefresh";
@@ -23,6 +24,8 @@ export function LinkedEnvironmentsSection({
 }: {
   readonly primaryEnvironmentId: EnvironmentId | null;
 }) {
+  const gt = useGT();
+  const searchableSetting = useSearchableSetting();
   const links = useManagedLinks();
   const { environments, servers, lists, pairs } = links;
   // A session revoked or expired on another server moves no revision here, and a link's reach is
@@ -73,11 +76,13 @@ export function LinkedEnvironmentsSection({
     <SettingsSection
       id={search.id}
       title={search.title}
-      description="Link two of your servers so their agents can message each other and use tools on the other server."
+      description={gt(
+        "Link two of your servers so their agents can message each other and use tools on the other server.",
+      )}
       headerAction={
         <Button size="xs" variant="default" onClick={() => openDialog(null, null)}>
           <PlusIcon className="size-3" />
-          Link
+          <T context="verb, opens the dialog that links two servers">Link</T>
         </Button>
       }
     >
@@ -91,7 +96,7 @@ export function LinkedEnvironmentsSection({
         />
       ))}
       {pairs.length === 0 && lists.some((list) => list.peers !== null) ? (
-        <SettingsRow title="No linked environments" />
+        <SettingsRow title={gt("No linked environments")} />
       ) : null}
       {lists.flatMap((list) =>
         [list.peersError, list.linksError].flatMap((error, index) =>
@@ -100,7 +105,7 @@ export function LinkedEnvironmentsSection({
             : [
                 <SettingsRow
                   key={`${list.environmentId}:${String(index)}`}
-                  title={`Couldn't read ${list.label}'s links`}
+                  title={gt("Couldn't read {server}''s links", { server: list.label })}
                   description={error}
                 />,
               ],

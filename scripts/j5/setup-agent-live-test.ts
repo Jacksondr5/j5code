@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalFetch:off globalTimers:off - a standalone Node CLI that manages one child process group and prints instructions.
+// @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalDate:off globalFetch:off globalTimers:off extendsNativeError:off - a standalone Node CLI that manages one child process group and prints instructions; it throws no error through Effect.
 /**
  * One command for an agent that live-tests J5 Code (see `USAGE` and the `j5-live-test` skill). Its
  * home lives in this worktree's `.j5code/live-test`, or under a configured homes root, apart from
@@ -342,6 +342,20 @@ export async function resolveLiveTestPaths(input: {
   };
 }
 
+/**
+ * Codex's ChatGPT apps and plugins reach the account's connectors, and one leads to the live
+ * install. The keys are the eval runner's (`evals/j5-cli/codex-requirements.toml`).
+ */
+export const CODEX_CONNECTORS_OFF = [
+  "apps",
+  "plugins",
+  "remote_plugin",
+  "plugin_sharing",
+  "tool_suggest",
+]
+  .map((feature) => `-c features.${feature}=false`)
+  .join(" ");
+
 /** The environment for anything started here: nothing inherited from the live server. */
 export function liveTestEnvironment(
   environment: NodeJS.ProcessEnv,
@@ -352,6 +366,7 @@ export function liveTestEnvironment(
     T3CODE_HOST: _host,
     J5CODE_HOME: _home,
     J5CODE_SERVER_NAME: _name,
+    J5_LIVE_TEST_SERVER_NAME: chosenName,
     ...rest
   } = environment;
   return {
@@ -362,8 +377,13 @@ export function liveTestEnvironment(
     // naming question can be tested; the dev runner would otherwise name it "Dev owner".
     J5CODE_DEV_OWNER_NAME: "",
     // Every server on a host otherwise names itself after the host, so a person paired to several
-    // test servers can't tell them apart.
-    J5CODE_SERVER_NAME: `${NodeOS.hostname()} test (${NodePath.basename(worktree)})`,
+    // test servers can't tell them apart. No host name: it shows in PR evidence. PR captures pass a
+    // plain name in J5_LIVE_TEST_SERVER_NAME, since the worktree suffix reads badly in UI copy.
+    J5CODE_SERVER_NAME: chosenName?.trim() || `Test (${NodePath.basename(worktree)})`,
+    // Upstream reads this for every Codex launch, in place of the provider's own launch args.
+    T3CODE_CODEX_LAUNCH_ARGS: [rest.T3CODE_CODEX_LAUNCH_ARGS, CODEX_CONNECTORS_OFF]
+      .filter((args) => args !== undefined && args.trim() !== "")
+      .join(" "),
     // Every node child here opens SQLite, and each process warns once that it is experimental:
     // dozens of lines that bury what a command prints. Only that kind of warning is silenced.
     NODE_OPTIONS: [rest.NODE_OPTIONS, "--disable-warning=ExperimentalWarning"]
@@ -519,6 +539,64 @@ function membersOfGroup(group: number): ReadonlyArray<number> {
     .filter((pid) => processGroupOf(pid) === group);
 }
 
+/**
+ * Groups led by a descendant of `leader`, other than its own: `vp` starts the server in a group
+ * of its own under the dev runner. `table` holds [pid, parent pid, group] for every process.
+ * Only a group whose leader is itself in the tree counts, so a shared group never does.
+ */
+export function descendantGroupsFromTable(
+  table: ReadonlyArray<readonly [number, number, number]>,
+  leader: number,
+): ReadonlyArray<number> {
+  const descendants = new Set([leader]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [pid, parent] of table) {
+      if (descendants.has(parent) && !descendants.has(pid)) {
+        descendants.add(pid);
+        grew = true;
+      }
+    }
+  }
+  return [
+    ...new Set(
+      table
+        .filter(([pid, , group]) => descendants.has(pid) && group !== leader)
+        .map(([, , group]) => group)
+        .filter((group) => descendants.has(group)),
+    ),
+  ];
+}
+
+/** [pid, parent pid, group] for every process; macOS from `ps -A -o pid=,ppid=,pgid=`. */
+export function processTableFromPs(
+  output: string,
+): ReadonlyArray<readonly [number, number, number]> {
+  return output
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/).map(Number))
+    .filter((row) => row.length === 3 && row.every(Number.isInteger))
+    .map(([pid, parent, group]) => [pid!, parent!, group!] as const);
+}
+
+function descendantGroupsOf(leader: number): ReadonlyArray<number> {
+  if (IS_MACOS) {
+    const output = NodeChildProcess.execFileSync("ps", ["-A", "-o", "pid=,ppid=,pgid="], {
+      encoding: "utf8",
+    });
+    return descendantGroupsFromTable(processTableFromPs(output), leader);
+  }
+  const table = NodeFS.readdirSync("/proc")
+    .filter((entry) => /^\d+$/.test(entry))
+    .flatMap((entry) => {
+      const fields = statFieldsOf(Number(entry));
+      return fields === undefined
+        ? []
+        : [[Number(entry), Number(fields[1]), Number(fields[2])] as const];
+    });
+  return descendantGroupsFromTable(table, leader);
+}
+
 export function listenerOn(port: number): number | undefined {
   if (IS_MACOS) {
     const pid = probeOutput("lsof", ["-nP", `-iTCP:${port}`, "-sTCP:LISTEN", "-t"])?.split("\n")[0];
@@ -557,26 +635,47 @@ interface ServerRecord {
   /** The dev runner's pid. It is spawned detached, so this is also its process group id. */
   readonly processGroup: number;
   readonly leaderStartTime: string;
+  /**
+   * Groups led by a process under the dev runner (`vp` starts the server in its own), recorded
+   * once seen so `stop` still reaches them after the runner is gone.
+   */
+  readonly childGroups?: ReadonlyArray<{
+    readonly group: number;
+    readonly leaderStartTime: string;
+  }>;
 }
 
 export type ServerState =
   | { readonly kind: "stopped" }
-  | { readonly kind: "running"; readonly group: number; readonly facts: ServerLogFacts }
+  | {
+      readonly kind: "running";
+      readonly group: number;
+      /** Every group of ours that still has processes: the runner's and those under it. */
+      readonly groups: ReadonlyArray<number>;
+      readonly facts: ServerLogFacts;
+    }
   /** Ours, but its port has no listener: still starting, or the server inside it crashed. */
-  | { readonly kind: "notServing"; readonly group: number; readonly reason: string }
+  | {
+      readonly kind: "notServing";
+      readonly group: number;
+      readonly groups: ReadonlyArray<number>;
+      readonly reason: string;
+    }
   | { readonly kind: "unverified"; readonly group: number; readonly reason: string };
 
 /**
  * Whether the recorded group is ours (its leader is still the spawned process, by pid and start
  * time, running from the worktree), which needs no healthy server, and whether it is serving
- * (the log's port's listener is in the group). A live group that is not ours is reported, never
- * signalled.
+ * (the log's port's listener is in that group or one led under it). A live group that is not
+ * ours is reported, never signalled.
  */
 export function classifyServer(input: {
   readonly worktree: string;
   readonly record: ServerRecord | undefined;
   readonly facts: ServerLogFacts;
   readonly groupMembers: (group: number) => ReadonlyArray<number>;
+  /** Groups led by a descendant of the runner, other than its own. */
+  readonly descendantGroupsOf: (leader: number) => ReadonlyArray<number>;
   readonly listenerOn: (port: number) => number | undefined;
   readonly processGroupOf: (pid: number) => number | undefined;
   readonly startTimeOf: (pid: number) => string | undefined;
@@ -586,7 +685,6 @@ export function classifyServer(input: {
   if (record === undefined) return { kind: "stopped" };
   const group = record.processGroup;
   const members = input.groupMembers(group);
-  if (members.length === 0) return { kind: "stopped" };
 
   const insideWorktree = (pid: number) => {
     const cwd = input.cwdOf(pid);
@@ -594,44 +692,79 @@ export function classifyServer(input: {
   };
   // Identity first: nothing below may call a group ours unless its leader is
   // still the process that was spawned, whatever is listening on the port.
-  if (input.startTimeOf(group) !== record.leaderStartTime || !insideWorktree(group)) {
+  if (
+    members.length > 0 &&
+    (input.startTimeOf(group) !== record.leaderStartTime || !insideWorktree(group))
+  ) {
     return {
       kind: "unverified",
       group,
       reason: `Process group ${group} still has processes (${members.join(", ")}), but its leader is not the process this script started, so it will not signal them. Inspect with \`ps -o pid,pgid,args -g ${group}\`.`,
     };
   }
+  // A recorded child group counts only while the same process leads it, from the worktree.
+  const recordedChildren = (record.childGroups ?? [])
+    .filter(
+      (child) =>
+        input.startTimeOf(child.group) === child.leaderStartTime && insideWorktree(child.group),
+    )
+    .map((child) => child.group);
+  const liveChildren = members.length > 0 ? input.descendantGroupsOf(group) : [];
+  const groups = [...new Set([group, ...recordedChildren, ...liveChildren])].filter(
+    (candidate) => input.groupMembers(candidate).length > 0,
+  );
+  if (groups.length === 0) return { kind: "stopped" };
+
   const listener = facts.serverPort === undefined ? undefined : input.listenerOn(facts.serverPort);
+  const listenerGroup = listener === undefined ? undefined : input.processGroupOf(listener);
   const notServing =
     facts.serverPort === undefined
       ? "The server log does not report a port yet."
       : listener === undefined
         ? `Nothing is listening on port ${facts.serverPort}.`
-        : input.processGroupOf(listener) !== group
-          ? `Port ${facts.serverPort} is owned by process ${listener}, which is not in the recorded group.`
+        : listenerGroup === undefined || !groups.includes(listenerGroup)
+          ? `Port ${facts.serverPort} is owned by process ${listener}, which is not in the recorded group or one started under it.`
           : !insideWorktree(listener)
             ? `The listener on port ${facts.serverPort} does not run from this worktree.`
             : undefined;
   return notServing === undefined
-    ? { kind: "running", group, facts }
-    : { kind: "notServing", group, reason: notServing };
+    ? { kind: "running", group, groups, facts }
+    : { kind: "notServing", group, groups, reason: notServing };
 }
 
 export function currentServerState(paths: ServerPaths): ServerState {
-  return classifyServer({
+  const record = NodeFS.existsSync(paths.record)
+    ? (JSON.parse(NodeFS.readFileSync(paths.record, "utf8")) as ServerRecord)
+    : undefined;
+  const state = classifyServer({
     worktree: NodeFS.realpathSync(paths.worktree),
-    record: NodeFS.existsSync(paths.record)
-      ? (JSON.parse(NodeFS.readFileSync(paths.record, "utf8")) as ServerRecord)
-      : undefined,
+    record,
     facts: readServerLog(
       NodeFS.existsSync(paths.log) ? NodeFS.readFileSync(paths.log, "utf8") : "",
     ),
     groupMembers: membersOfGroup,
+    descendantGroupsOf,
     listenerOn,
     processGroupOf,
     startTimeOf,
     cwdOf,
   });
+  // Remember groups found under the runner, so stop reaches them even once it is gone.
+  if (record !== undefined && (state.kind === "running" || state.kind === "notServing")) {
+    const known = new Set([record.processGroup, ...(record.childGroups ?? []).map((c) => c.group)]);
+    const found = state.groups.flatMap((group) => {
+      const leaderStartTime = known.has(group) ? undefined : startTimeOf(group);
+      return leaderStartTime === undefined ? [] : [{ group, leaderStartTime }];
+    });
+    if (found.length > 0 && NodeFS.existsSync(paths.record)) {
+      const updated: ServerRecord = {
+        ...record,
+        childGroups: [...(record.childGroups ?? []), ...found],
+      };
+      NodeFS.writeFileSync(paths.record, `${JSON.stringify(updated)}\n`);
+    }
+  }
+  return state;
 }
 
 export const selfCommand = (paths: ServerPaths, command: string) =>
@@ -772,8 +905,7 @@ Commands:
       ? ""
       : `\n  ${selfCommand(paths, 'guest "<name>"')}   add a person, or a device for someone already here
                                       (flags: --server, --project <id> or --thread <id>,
-                                      --level viewer|collaborator|owner; owner with --server only)
-  ${selfCommand(paths, "guest --unknown")}   a link for a device the server does not know`
+                                      --level viewer|collaborator|owner; owner with --server only)`
   }
   ${selfCommand(paths, "rebuild")}   stop, delete ${paths.root}, build and start again
                                       (flags: none for the test project, --fresh for an empty home,
@@ -811,9 +943,9 @@ export const PAIRING_SCOPES = [
 ] as const;
 
 /**
- * The `pair` invocation for this home, as arguments to node. A link names the
- * person it pairs a device for (register D36): the owner the home was built
- * with, or a person `guest` adds.
+ * The `pair` invocation for this home, as arguments to node. `j5 pair` makes a
+ * link only for an Owner (register D36), here the owner the home was built with,
+ * who has no J5 Connect account.
  */
 const pairArguments = (
   paths: ServerPaths,
@@ -837,26 +969,6 @@ const pairCommandLine = (paths: ServerPaths, person: string) =>
   `node ${pairArguments(paths, person)
     .map((argument) => (/^[\w./:=-]+$/.test(argument) ? argument : JSON.stringify(argument)))
     .join(" ")}`;
-
-/**
- * The address a pairing link opens on, as `pair` builds its own from the running server's
- * runtime file (`resolveDirectPairingBaseUrl` in `apps/server/src/cli/pair.ts`): the dev web
- * URL. `guest --unknown` gives it to `auth pairing create`, so both links open on one address.
- */
-function pairingBaseUrl(paths: ServerPaths): string {
-  for (const variant of ["userdata", "dev"]) {
-    const file = NodePath.join(paths.home, variant, "server-runtime.json");
-    if (!NodeFS.existsSync(file)) continue;
-    const state = JSON.parse(NodeFS.readFileSync(file, "utf8")) as {
-      readonly devUrl?: string;
-      readonly origin: string;
-    };
-    return state.devUrl ?? state.origin;
-  }
-  throw new LiveTestRefusal(
-    `The running server wrote no runtime file under ${paths.home}, so there is no address to pair on.`,
-  );
-}
 
 /**
  * A fresh pairing URL for the home's owner from the running server. The one in
@@ -1332,26 +1444,42 @@ Otherwise read the log, then start it again:
   ${paths.log}
   ${selfCommand(paths, "restart")}`;
 
-/** Signals this script's own process group and waits for every member to exit. */
-export async function stopGroup(group: number): Promise<void> {
+/**
+ * Signals this script's own process groups (the runner's and those led under it, which
+ * `classifyServer` proved ours) and waits for every member to exit.
+ */
+export async function stopGroups(groups: ReadonlyArray<number>): Promise<void> {
+  const remaining = () => groups.flatMap((group) => membersOfGroup(group));
+  const signal = (name: NodeJS.Signals) => {
+    for (const group of groups) {
+      try {
+        process.kill(-group, name);
+      } catch {
+        // Already gone.
+      }
+    }
+  };
   const waitForExit = async (timeoutMs: number) => {
     const deadline = Date.now() + timeoutMs;
-    while (membersOfGroup(group).length > 0) {
+    while (remaining().length > 0) {
       if (Date.now() > deadline) return false;
       await NodeTimersPromises.setTimeout(200);
     }
     return true;
   };
-  process.kill(-group, "SIGTERM");
+  signal("SIGTERM");
   if (await waitForExit(STOP_TIMEOUT_MS)) return;
   console.log(`Still running after ${STOP_TIMEOUT_MS / 1000} seconds; killing the group.`);
-  process.kill(-group, "SIGKILL");
+  signal("SIGKILL");
   if (!(await waitForExit(5_000))) {
     throw new LiveTestRefusal(
-      `Process group ${group} survived SIGKILL: ${membersOfGroup(group).join(", ")}.`,
+      `Process groups ${groups.join(", ")} survived SIGKILL: ${remaining().join(", ")}.`,
     );
   }
 }
+
+/** Signals one process group this script started and waits for every member to exit. */
+export const stopGroup = (group: number) => stopGroups([group]);
 
 /**
  * Waits for a server this script started to be ready and returns what its log
@@ -1402,7 +1530,7 @@ async function waitUntilReady(
       requireShare,
     });
     if (refusal !== undefined) {
-      await stopGroup(state.group);
+      await stopGroups(state.groups);
       NodeFS.rmSync(paths.record, { force: true });
       throw new LiveTestRefusal(`${refusal} It has been stopped.`);
     }
@@ -2002,7 +2130,7 @@ function resolveBase(paths: LiveTestPaths, ref: string): BaseTarget {
 /**
  * The environment for the base checkout's script: the head's cleaned one,
  * plus the clock the head was built with, so a base that reads it dates its
- * threads the same. Given on every base start, not only the first.
+ * threads the same, and the capture's server name. Given on every base start.
  */
 export function baseEnvironment(
   environment: NodeJS.ProcessEnv,
@@ -2013,6 +2141,10 @@ export function baseEnvironment(
     ...liveTestEnvironment(environment, worktree),
     [HOME_INSIDE_ENV]: "1",
     ...(manifest.baseClock === undefined ? {} : { J5_LIVE_TEST_NOW: String(manifest.baseClock) }),
+    // The base's own script drops the inherited J5CODE_SERVER_NAME and names its server from this.
+    ...(environment.J5_LIVE_TEST_SERVER_NAME === undefined
+      ? {}
+      : { J5_LIVE_TEST_SERVER_NAME: environment.J5_LIVE_TEST_SERVER_NAME }),
   };
 }
 
@@ -2656,7 +2788,7 @@ async function stop(
       console.log(`J5 Code live-test server${name}: STOPPED (it was not running)`);
       continue;
     }
-    await stopGroup(state.group);
+    await stopGroups(state.groups);
     NodeFS.rmSync(server.record, { force: true });
     console.log(`J5 Code live-test server${name}: STOPPED`);
   }
@@ -2777,22 +2909,18 @@ export type GuestScope =
   | { readonly kind: "project" | "thread"; readonly id: string };
 
 /** What `guest` was asked for. The ids and the name go to the server as given; it checks them. */
-export type GuestRequest =
-  /** A device the server does not know, which names itself when it is first opened. */
-  | { readonly kind: "unknown" }
-  | {
-      readonly kind: "person";
-      readonly name: string;
-      /**
-       * Set only by a flag. Without either, someone already on the server gets a link for a
-       * further device, and someone new is a Viewer on the test project.
-       */
-      readonly level?: "viewer" | "collaborator" | "owner";
-      readonly scope?: GuestScope;
-    };
+export type GuestRequest = {
+  readonly kind: "person";
+  readonly name: string;
+  /**
+   * Set only by a flag. Without either, someone already on the server gets a link for a
+   * further device, and someone new is a Viewer on the test project.
+   */
+  readonly level?: "viewer" | "collaborator" | "owner";
+  readonly scope?: GuestScope;
+};
 
-const GUEST_USAGE = `Usage: node scripts/j5/setup-agent-live-test.ts guest "<name>" [--server | --project <id> | --thread <id>] [--level viewer|collaborator|owner]
-       node scripts/j5/setup-agent-live-test.ts guest --unknown`;
+const GUEST_USAGE = `Usage: node scripts/j5/setup-agent-live-test.ts guest "<name>" [--server | --project <id> | --thread <id>] [--level viewer|collaborator|owner]`;
 const GUEST_NOT_ON_BASE =
   "`guest` adds a person to the head server only. The base server belongs to the base checkout's own script, which this command does not reach.";
 /** The server's own refusal (`OwnerOutsideServerError`), given before it is asked. */
@@ -2811,26 +2939,13 @@ export function parseGuest(args: ReadonlyArray<string>): GuestRequest {
           thread: { type: "string" },
           project: { type: "string" },
           level: { type: "string" },
-          unknown: { type: "boolean" },
         },
       });
     } catch {
       throw new LiveTestRefusal(GUEST_USAGE);
     }
   })();
-  const { server, thread, project, level, unknown } = parsed.values;
-  if (unknown === true) {
-    if (
-      parsed.positionals.length > 0 ||
-      server !== undefined ||
-      thread !== undefined ||
-      project !== undefined ||
-      level !== undefined
-    ) {
-      throw new LiveTestRefusal(GUEST_USAGE);
-    }
-    return { kind: "unknown" };
-  }
+  const { server, thread, project, level } = parsed.values;
   const [name] = parsed.positionals;
   const scopes = [server, thread, project].filter((given) => given !== undefined);
   if (
@@ -2885,8 +3000,7 @@ export type GuestOutcome =
       readonly level: string;
       readonly scope: GuestScope;
     }
-  | { readonly kind: "device"; readonly name: string }
-  | { readonly kind: "unknown" };
+  | { readonly kind: "device"; readonly name: string };
 
 /** What `guest` prints: what it made, for whom, and the URL that pairs a browser. */
 export function formatGuest(input: {
@@ -2899,50 +3013,36 @@ export function formatGuest(input: {
   const { outcome } = input;
   const body =
     outcome.kind === "new"
-      ? `Added a new person to ${server}:
+      ? `Made a link that adds a new person to ${server} once someone opens it and presses Join:
 
   Name          ${outcome.name}
   Level         ${outcome.level} on ${
     outcome.scope.kind === "server" ? "the server" : `${outcome.scope.kind} ${outcome.scope.id}`
   }
   Pairing URL   ${input.pairingUrl}`
-      : outcome.kind === "device"
-        ? `Made a link for a new device of someone already on ${server}:
+      : `Made a link for a new device of someone already on ${server}:
 
   Name          ${outcome.name}
-  Pairing URL   ${input.pairingUrl}`
-        : `Made a link for a device ${server} does not know:
-
-  Pairing URL   ${input.pairingUrl}
-
-On first open, the device is asked who it belongs to before it can use anything.`;
+  Pairing URL   ${input.pairingUrl}`;
   return `${body}
 ${input.peer ? "\nPeople are added to Local only; this command does not reach Remote.\n" : ""}
 Open it in a new tab.
 `;
 }
 
-/**
- * Whether `pair --person` refused because no one has the name (`PairingPersonUnknownError` in
- * `apps/server/src/j5/sharing/cliPairing.ts`), told by its tag in the CLI's log line.
- */
-export const refusedAsUnknownPerson = (stdout: string) =>
-  /ERROR \(#\d+\): PairingPersonUnknownError: /.test(stdout);
-
-/** The reason the CLI gave for a refusal, which it logs on stdout with a stack. */
-const cliRefusal = (run: NodeChildProcess.SpawnSyncReturns<string>) =>
-  /ERROR \(#\d+\): \w+: ([\s\S]*?)\n\s+at /.exec(run.stdout ?? "")?.[1] ??
-  ((run.stderr ?? "")
+/** The reason a command gave for a refusal on stderr, less Node's warnings. */
+const refusalOf = (run: NodeChildProcess.SpawnSyncReturns<string>) =>
+  (run.stderr ?? "")
     .split("\n")
     .filter((line) => !/ExperimentalWarning|--trace-warnings/.test(line))
     .join("\n")
-    .trim() ||
-    String(run.error ?? "it gave no reason"));
+    .trim() || String(run.error ?? "it gave no reason");
 
 /**
- * Adds a person or device through the commands a person would use (register D36): `j5 pair
- * --person` for a person, a bare `j5 auth pairing create` for an unknown device. In a peer build
- * that server is Local, since a browser not paired with Local is not served the app.
+ * Adds a person or device as an Owner's People page does: `j5 pair` makes links only for Owners,
+ * so a script with the Manage access upstream's `auth session issue` gives, which anyone on the
+ * server's machine has, makes the link (`liveTestGuest.ts`). In a peer build that server is
+ * Local, since a browser not paired with Local is not served the app.
  */
 function guest(paths: LiveTestPaths, request: GuestRequest): void {
   const built = builtMode(paths);
@@ -2961,65 +3061,86 @@ function guest(paths: LiveTestPaths, request: GuestRequest): void {
   if (refusal !== undefined) throw new LiveTestRefusal(refusal);
   // The refusal above covers this; it is here to tell the compiler so.
   if (state.kind !== "running") return;
-  const run = (args: ReadonlyArray<string>) =>
+  const run = (args: ReadonlyArray<string>, input?: string) =>
     NodeChildProcess.spawnSync(process.execPath, [...args], {
       cwd: paths.worktree,
       env: liveTestEnvironment(process.env, paths.worktree),
       encoding: "utf8",
       timeout: GUEST_TIMEOUT_MS,
+      ...(input === undefined ? {} : { input }),
     });
-  const refused = (made: NodeChildProcess.SpawnSyncReturns<string>) =>
-    new LiveTestRefusal(`The server did not make the link:\n${cliRefusal(made)}`);
-  const print = (outcome: GuestOutcome, pairingUrl: string) =>
-    console.log(formatGuest({ peer: isPeerMode(built ?? "default"), outcome, pairingUrl }));
 
-  if (request.kind === "unknown") {
-    const made = run([
-      NodePath.join(paths.worktree, "apps/server/src/bin.ts"),
-      "auth",
-      "pairing",
-      "create",
-      "--base-dir",
-      server.home,
-      "--json",
-      "--base-url",
-      pairingBaseUrl(server),
-    ]);
-    const pairingUrl = /"pairUrl": "([^"]+)"/.exec(made.stdout ?? "")?.[1];
-    if (made.status !== 0 || pairingUrl === undefined) throw refused(made);
-    return print({ kind: "unknown" }, pairingUrl);
+  // Short-lived, so the token outlives the link by no more than a couple of minutes.
+  const session = run([
+    NodePath.join(paths.worktree, "apps/server/src/bin.ts"),
+    "auth",
+    "session",
+    "issue",
+    "--base-dir",
+    server.home,
+    "--scope",
+    "access:read",
+    "--scope",
+    "access:write",
+    "--ttl",
+    "2m",
+    "--label",
+    "live-test guest",
+    "--token-only",
+  ]);
+  const token = session.status === 0 ? (session.stdout ?? "").trim().split("\n").at(-1) : undefined;
+  if (token === undefined || token === "") {
+    throw new LiveTestRefusal(
+      `The server gave no session to make the link with:\n${refusalOf(session)}`,
+    );
   }
 
-  const pairingUrlOf = (made: NodeChildProcess.SpawnSyncReturns<string>) =>
-    made.status === 0 ? /Pairing URL: (\S+)/.exec(made.stdout ?? "")?.[1] : undefined;
-  // With no level or scope asked for, someone already here gets a link for a further device.
-  if (request.level === undefined && request.scope === undefined) {
-    const forExisting = run(pairArguments(server, request.name));
-    const pairingUrl = pairingUrlOf(forExisting);
-    if (pairingUrl !== undefined) return print({ kind: "device", name: request.name }, pairingUrl);
-    if (!refusedAsUnknownPerson(forExisting.stdout ?? "")) throw refused(forExisting);
-  }
-  const level = request.level ?? "viewer";
   const manifest = upgraded
     ? readDefaultManifest(NodePath.dirname(paths.upgrade.home))
     : readManifest(paths);
+  // With no level or scope asked for, someone already here gets a link for a further device, and
+  // someone new is a Viewer on the test project.
+  const deviceIfHere = request.level === undefined && request.scope === undefined;
+  const level = request.level ?? "viewer";
   const scope: GuestScope | undefined =
     request.scope ??
     ("project" in manifest ? { kind: "project", id: manifest.project.id } : undefined);
-  if (scope === undefined) {
-    throw new LiveTestRefusal(
-      "This home has no test project to add someone to. Give --server, --project <id> or --thread <id>.",
-    );
+  const made = run(
+    [
+      NodePath.join(paths.worktree, "apps/server/src/j5/test-support/liveTestGuest.ts"),
+      "--server",
+      `http://127.0.0.1:${String(state.facts.serverPort)}`,
+      "--web",
+      `http://localhost:${String(state.facts.webPort)}`,
+      "--name",
+      request.name,
+      "--level",
+      level,
+      ...(scope === undefined
+        ? []
+        : ["--scope", scope.kind, ...(scope.kind === "server" ? [] : ["--scope-id", scope.id])]),
+      ...(deviceIfHere ? ["--device-if-here"] : []),
+    ],
+    token,
+  );
+  const outcome =
+    made.status === 0
+      ? (JSON.parse((made.stdout ?? "").trim().split("\n").at(-1) ?? "null") as {
+          readonly kind: "device" | "new";
+          readonly url: string;
+        } | null)
+      : null;
+  if (outcome === null) {
+    throw new LiveTestRefusal(`The server did not make the link:\n${refusalOf(made)}`);
   }
-  const added = run([
-    ...pairArguments(server, request.name),
-    "--level",
-    level,
-    ...(scope.kind === "server" ? [] : [`--${scope.kind}`, scope.id]),
-  ]);
-  const pairingUrl = pairingUrlOf(added);
-  if (pairingUrl === undefined) throw refused(added);
-  print({ kind: "new", name: request.name, level, scope }, pairingUrl);
+  // A new person's link was made only with a scope, so `scope` is set whenever it is new.
+  const result: GuestOutcome =
+    outcome.kind === "device"
+      ? { kind: "device", name: request.name }
+      : { kind: "new", name: request.name, level, scope: scope ?? { kind: "server" } };
+  console.log(
+    formatGuest({ peer: isPeerMode(built ?? "default"), outcome: result, pairingUrl: outcome.url }),
+  );
 }
 
 const USAGE = `Usage: node scripts/j5/setup-agent-live-test.ts [--skills | --fresh | --peer [--poll | --reachable] | --for-dev | --base <ref> | --mobile ios|android|phone]

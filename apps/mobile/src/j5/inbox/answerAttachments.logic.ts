@@ -1,5 +1,8 @@
 import type { ChatAttachment } from "@t3tools/contracts";
 import type { ScopedHumanInboxItem } from "@t3tools/contracts/j5";
+import { msg } from "gt-react-native";
+
+import { m } from "../../i18n/messages";
 
 import {
   composerAttachmentUploadBlockReason,
@@ -14,16 +17,28 @@ export type AnswerTarget = Pick<
 
 type UploadInput = Parameters<typeof composerAttachmentsStillUploading>[0];
 
+const ANSWER_DRAFT_MARK = ":j5-answer-";
+
 /**
- * An answer's attachments are a composer draft on the asking environment, as a pending question's
- * are, so the composer's upload worker sends them as they are added and they survive a restart.
- * The key names the answering person as the answer's words do, so another person on this device
- * never sends them.
+ * An answer is a composer draft on the asking environment, as a pending question's attachments
+ * are, so the composer's upload worker sends its files as they are added, and its words and files
+ * survive leaving the screen and a restart. The key names the answering person, so another person
+ * on this device never sends them.
  */
 export const answerAttachmentDraftKey = (target: AnswerTarget) =>
-  `${target.environmentId}:j5-answer-${encodeURIComponent(
+  `${target.environmentId}${ANSWER_DRAFT_MARK}${encodeURIComponent(
     JSON.stringify([target.personId, target.projectId, target.exchangeId]),
   )}`;
+
+/** The `scopedInboxItemKey` of the ask a composer draft answers, or null for any other draft. */
+export function answerDraftItemKey(draftKey: string): string | null {
+  const at = draftKey.indexOf(ANSWER_DRAFT_MARK);
+  if (at < 0) return null;
+  const [personId, projectId, exchangeId] = JSON.parse(
+    decodeURIComponent(draftKey.slice(at + ANSWER_DRAFT_MARK.length)),
+  ) as [string, string, string];
+  return JSON.stringify([draftKey.slice(0, at), personId, projectId, exchangeId]);
+}
 
 /**
  * The uploaded attachments an answer sends, or why it must wait: one still being picked or pasted,
@@ -38,7 +53,7 @@ export function answerAttachmentsReadiness(input: {
   readonly states: UploadInput["states"];
   readonly serverConfig: UploadInput["serverConfig"];
 }): { readonly attachments: ReadonlyArray<ChatAttachment> } | { readonly blocked: string } {
-  if (input.preparing > 0) return { blocked: "Attachments are still being added" };
+  if (input.preparing > 0) return { blocked: m(msg("Attachments are still being added")) };
   const { environmentId } = input.target;
   const upload = {
     environmentId,
@@ -49,7 +64,7 @@ export function answerAttachmentsReadiness(input: {
   const failed = composerAttachmentUploadBlockReason({ ...upload, connected: true });
   if (failed !== null) return { blocked: failed };
   if (composerAttachmentsStillUploading(upload)) {
-    return { blocked: "Attachments are still uploading" };
+    return { blocked: m(msg("Attachments are still uploading")) };
   }
   const attachments: ChatAttachment[] = [];
   for (const attachment of input.attachments) {
@@ -57,7 +72,7 @@ export function answerAttachmentsReadiness(input: {
       attachment.uploadedAttachmentId === undefined ||
       attachment.uploadEnvironmentId !== environmentId
     ) {
-      return { blocked: "Attachments are not uploaded yet" };
+      return { blocked: m(msg("Attachments are not uploaded yet")) };
     }
     attachments.push({
       type: attachment.type,

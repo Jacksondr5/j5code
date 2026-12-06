@@ -4,6 +4,7 @@ import type {
   OrchestrationV2AgentPersonaAssignment,
   ThreadId,
 } from "@t3tools/contracts";
+import { useGT, useMessages } from "gt-react";
 import { BotIcon } from "lucide-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
@@ -15,8 +16,15 @@ export function AgentIdentityChip(props: {
   readonly assignment: OrchestrationV2AgentPersonaAssignment | undefined;
   readonly className?: string;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   if (props.assignment === undefined) return null;
-  const presentation = presentAgentPersonaAssignment(props.assignment);
+  const presentation = presentAgentPersonaAssignment(props.assignment, messages);
+  const tooltip = {
+    persona: presentation.personaLabel,
+    route: presentation.routeLabel,
+    policy: props.assignment.authorityPolicy,
+  };
   return (
     <Tooltip>
       <TooltipTrigger
@@ -33,9 +41,12 @@ export function AgentIdentityChip(props: {
         <span className="truncate">{presentation.personaLabel}</span>
       </TooltipTrigger>
       <TooltipPopup side="top">
-        Persona {presentation.personaLabel} · {presentation.routeLabel} ·{" "}
-        {props.assignment.authorityPolicy}
-        {presentation.switchNote === null ? null : `. ${presentation.switchNote}`}
+        {presentation.switchNote === null
+          ? gt("Persona {persona} · {route} · {policy}", tooltip)
+          : gt("Persona {persona} · {route} · {policy}. {note}", {
+              ...tooltip,
+              note: presentation.switchNote,
+            })}
       </TooltipPopup>
     </Tooltip>
   );

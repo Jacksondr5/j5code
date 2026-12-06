@@ -3,6 +3,7 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import {
+  AssetCreateUrlResult,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   AuthSessionId,
@@ -16,15 +17,20 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import { HttpRouter, HttpServer } from "effect/http";
 import type * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as SqlClient from "effect/sql/SqlClient";
 import { TestClock } from "effect/testing";
 
+import { ASSET_ROUTE_PREFIX, issueAssetUrl } from "../../assets/AssetAccess.ts";
+import * as AssetSigner from "../../assets/AssetSigner.ts";
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as RpcAuthorization from "../../auth/RpcAuthorization.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
+import { layerAssetRoute } from "../../http.ts";
+import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ProjectCloneTracker from "../../project/ProjectCloneTracker.ts";
 import * as ProjectFaviconResolver from "../../project/ProjectFaviconResolver.ts";
@@ -74,7 +80,10 @@ const testLayer = Layer.mergeAll(
     Layer.provide(WorkspacePaths.layer),
     Layer.provide(T3ProjectFileLoader.layer),
   ),
-  ServerSecretStore.layer.pipe(Layer.provide(layerConfig)),
+  // Upstream signs asset links with this since v0.1.11; the server provides it to every request.
+  AssetSigner.layer.pipe(
+    Layer.provideMerge(ServerSecretStore.layer.pipe(Layer.provide(layerConfig))),
+  ),
   ProjectStore.layer,
   Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({ get: () => Effect.succeed(null) }),
 ).pipe(
@@ -172,12 +181,15 @@ const icon = (projectId: ProjectId) => ({
   path: guestIconPath(projectId),
 });
 
-/** J5's icon route as a browser's `<img>` reaches it: no cookie, no header, only the link. */
+/**
+ * J5's icon route as a browser's `<img>` reaches it: no cookie, no header, only the link. It
+ * shares the router with upstream's asset route, as on the server, since its links sit under it.
+ */
 const iconRoute = Effect.fn("test.iconRoute")(function* () {
   // The route runs on the test's own services, its clock among them.
   const context = yield* Effect.context<never>();
   const { dispose, handler } = HttpRouter.toWebHandler(
-    guestProjectIconRouteLayer.pipe(
+    Layer.mergeAll(layerAssetRoute, guestProjectIconRouteLayer).pipe(
       Layer.provideMerge(Layer.succeedContext(context)),
       Layer.provide(HttpServer.layerServices),
     ),
@@ -186,7 +198,11 @@ const iconRoute = Effect.fn("test.iconRoute")(function* () {
   yield* Effect.addFinalizer(() => Effect.promise(dispose));
   return (relativeUrl: string) =>
     Effect.promise(async () => {
-      const response = await handler(new Request(`http://environment.test${relativeUrl}`));
+      // Upstream's route names its services per request, as the server provides them.
+      const response = await handler(
+        new Request(`http://environment.test${relativeUrl}`),
+        context as Parameters<typeof handler>[1],
+      );
       return {
         status: response.status,
         headers: Object.fromEntries(response.headers.entries()),
@@ -225,9 +241,19 @@ const seeded = Effect.fn("test.seeded")(function* (tag: string) {
   return { byThread, byGrant, bare, hidden, guest, threadId, who };
 });
 
+const encodeLink = Schema.encodeUnknownExit(AssetCreateUrlResult);
+
+/** A link the gate answered with, which the RPC server must encode as upstream's result. */
 const linkOf = (answer: Answer) => {
   assert.strictEqual(answer.kind, "link");
+  const { kind: _kind, ...result } = answer as Extract<Answer, { kind: "link" }>;
+  assert.strictEqual(encodeLink(result)._tag, "Success", result.relativeUrl);
   return answer as Extract<Answer, { kind: "link" }>;
+};
+
+const partsOf = (relativeUrl: string) => {
+  const [token, name] = relativeUrl.slice(GUEST_PROJECT_ICON_ROUTE_PREFIX.length).split("/");
+  return { token: token!, name: name! };
 };
 
 it("names a project by id where upstream's client carries a favicon's path", () => {
@@ -247,7 +273,7 @@ it.layer(testLayer)("a guest and a project's favicon", (it) => {
         const svg = linkOf(yield* ask(who, icon(byThread.id)));
         assert.match(
           svg.relativeUrl,
-          /^\/api\/j5\/sharing\/project-icon\/[^/]+\/icon-[0-9a-f]{32}\.svg$/,
+          /^\/api\/assets\/j5-project-icon\.[^/]+\/icon-[0-9a-f]{32}\.svg$/,
         );
         const served = yield* fetch(svg.relativeUrl);
         assert.strictEqual(served.status, 200);
@@ -268,10 +294,8 @@ it.layer(testLayer)("a guest and a project's favicon", (it) => {
 
         // Nothing the guest was handed names a folder or a file on the host.
         for (const link of [svg, png]) {
-          const [, token] = link.relativeUrl
-            .slice(GUEST_PROJECT_ICON_ROUTE_PREFIX.length)
-            .split("/");
-          const claims = JSON.parse(Buffer.from(token!.split(".")[0]!, "base64url").toString());
+          const { token } = partsOf(link.relativeUrl);
+          const claims = JSON.parse(Buffer.from(token.split(".")[0]!, "base64url").toString());
           assert.deepStrictEqual(Object.keys(claims).toSorted(), [
             "expiresAt",
             "projectId",
@@ -340,20 +364,16 @@ it.layer(testLayer)("a guest and a project's favicon", (it) => {
       const fetch = yield* iconRoute();
       const mine = linkOf(yield* ask(who, icon(byThread.id)));
       const other = linkOf(yield* ask(who, icon(byGrant.id)));
-      const [, token, name] = mine.relativeUrl
-        .slice(GUEST_PROJECT_ICON_ROUTE_PREFIX.length)
-        .split("/");
-      const [, otherToken, otherName] = other.relativeUrl
-        .slice(GUEST_PROJECT_ICON_ROUTE_PREFIX.length)
-        .split("/");
-      const [payload, signature] = token!.split(".");
+      const { token, name } = partsOf(mine.relativeUrl);
+      const { token: otherToken, name: otherName } = partsOf(other.relativeUrl);
+      const [payload, signature] = token.split(".");
       const at = (nextToken: string, path: string) =>
-        fetch(`${GUEST_PROJECT_ICON_ROUTE_PREFIX}/${nextToken}/${path}`);
+        fetch(`${GUEST_PROJECT_ICON_ROUTE_PREFIX}${nextToken}/${path}`);
       const forged = (claims: object) => Buffer.from(JSON.stringify(claims)).toString("base64url");
 
       // Whatever follows the token, the token's own project is what is served.
-      for (const path of [otherName!, "favicon.svg", "..%2F..%2Fetc%2Fpasswd", "x/y/z.png", ""]) {
-        const served = yield* at(token!, path);
+      for (const path of [otherName, "favicon.svg", "..%2F..%2Fetc%2Fpasswd", "x/y/z.png", ""]) {
+        const served = yield* at(token, path);
         assert.strictEqual(served.status, 200, path);
         assert.strictEqual(new TextDecoder().decode(served.bytes), SVG, path);
       }
@@ -368,7 +388,7 @@ it.layer(testLayer)("a guest and a project's favicon", (it) => {
           "its expiry pushed out",
           `${forged({ version: 1, projectId: byThread.id, expiresAt: expiresAt + 1 })}.${signature}`,
         ],
-        ["another link's signature", `${payload}.${otherToken!.split(".")[1]}`],
+        ["another link's signature", `${payload}.${otherToken.split(".")[1]}`],
         ["a signature cut short", `${payload}.${signature!.slice(0, -2)}`],
         ["no signature", payload!],
         ["an empty signature", `${payload}.`],
@@ -376,12 +396,23 @@ it.layer(testLayer)("a guest and a project's favicon", (it) => {
         ["not a token", "not-a-token"],
         ["nothing", ""],
       ] as const) {
-        assert.strictEqual((yield* at(tampered, name!)).status, 404, why);
+        assert.strictEqual((yield* at(tampered, name)).status, 404, why);
       }
+      // Each route's tokens open nothing on the other's, while upstream's own link still works.
+      assert.strictEqual((yield* fetch(`${ASSET_ROUTE_PREFIX}/${token}/${name}`)).status, 404);
+      // A favicon's link never reaches the orchestrator upstream's signature names.
+      const upstream = yield* issueAssetUrl({
+        resource: { _tag: "project-favicon", cwd: byThread.root },
+      }).pipe(Effect.provide(Layer.mock(Orchestrator.OrchestratorV2)({})));
+      assert.strictEqual((yield* fetch(upstream.relativeUrl)).status, 200);
+      const [upstreamToken, upstreamName] = upstream.relativeUrl
+        .slice(`${ASSET_ROUTE_PREFIX}/`.length)
+        .split("/");
+      assert.strictEqual((yield* at(upstreamToken!, upstreamName!)).status, 404);
       // A project deleted after its link was made.
       const sql = yield* SqlClient.SqlClient;
       yield* sql`DELETE FROM projection_projects WHERE project_id = ${byGrant.id}`;
-      assert.strictEqual((yield* at(otherToken!, otherName!)).status, 404);
+      assert.strictEqual((yield* at(otherToken, otherName)).status, 404);
       // A link past its hour: good until then, and nothing after.
       const fresh = linkOf(yield* ask(who, icon(byThread.id)));
       yield* TestClock.adjust("59 minutes");

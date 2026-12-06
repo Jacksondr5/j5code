@@ -14,11 +14,13 @@ import { ClientActionsService } from "./ClientActionsService.ts";
 import { makeClientReadRpcHandlers } from "./clientReadRpc.ts";
 import { ClientReadsService } from "./ClientReadsService.ts";
 import { EnvironmentLinkService } from "./EnvironmentLinkService.ts";
+import { participantIdForThread } from "./HomeRegistrar.ts";
 import { PeerAdminService } from "./PeerAdminService.ts";
 import { layer as readChangesLayer } from "./ReadChanges.ts";
 
 /**
- * Who reads and answers a Crew's prompts (Crews AC23, Shared conversations AC11): the access
+ * Who reads and answers a Crew's prompts (Crews AC23, Shared conversations AC11), and who lets an
+ * agent's blocked persona past once: the access
  * checks of the real handlers, over real people and levels, with the Crew services stood in for.
  */
 
@@ -27,8 +29,21 @@ const CAPTAIN = "thread:captain" as ThreadId;
 const SEAT = "thread:seat" as ThreadId;
 const ELSEWHERE = "thread:elsewhere" as ThreadId;
 
+// A persona launch in this project refused for an agent on another machine.
+const BLOCK = {
+  projectId: PROJECT,
+  view: {
+    escalationId: "escalation-1",
+    personaId: "reviewer",
+    waivable: "model-not-eligible" as const,
+    status: "open" as const,
+    summary: "Persona reviewer is blocked.",
+  },
+};
+
 const crewServices = Layer.mergeAll(
   Layer.mock(ClientReadsService)({
+    personaBlock: () => Effect.succeed(BLOCK),
     crewProposals: Effect.succeed({
       proposals: [{ id: "proposal:roster", captainThreadId: CAPTAIN } as never],
     }),
@@ -54,6 +69,8 @@ const crewServices = Layer.mergeAll(
       ),
   }),
   Layer.mock(ClientActionsService)({
+    personaBlock: () => Effect.succeed(BLOCK),
+    allowPersonaBlock: () => Effect.succeed({ ...BLOCK.view, status: "granted" as const }),
     resolveCrewProposal: () => Effect.succeed({ proposal: {} as never, crewInstanceId: null }),
     respondCrewRuntimeRequest: (input) =>
       Effect.succeed({ threadId: input.threadId, requestId: input.requestId }),
@@ -64,6 +81,8 @@ const crewServices = Layer.mergeAll(
         members: [],
         worktrees: [],
       }),
+    allowPersonaOnce: () => Effect.succeed({ result: {} as never }),
+    declinePersona: () => Effect.succeed({ result: {} as never }),
   }),
   Layer.mock(PeerAdminService)({}),
   Layer.mock(EnvironmentLinkService)({}),
@@ -184,6 +203,45 @@ it.effect("only an Owner archives a Crew, for now", () =>
   }).pipe(Effect.provide(conversationLayer)),
 );
 
+it.effect("whoever writes to the asking agent's thread allows its persona once, or not", () =>
+  Effect.gen(function* () {
+    yield* seed;
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`
+      INSERT INTO j5_a2a_exchange (
+        project_id, exchange_id, sender_id, receiver_id, status, intent, opened_seq, created_at,
+        updated_at
+      ) VALUES (
+        ${PROJECT}, 'ask:persona', ${participantIdForThread(CAPTAIN)}, 'human:someone', 'open',
+        'Allow the reviewer once?', 1, ${AT}, ${AT}
+      )
+    `;
+    const answer =
+      (method: "j5.inbox.allowPersonaOnce" | "j5.inbox.declinePersona") =>
+      (session: { readonly sessionId: string; readonly subject: string }) =>
+        handlersFor(session).pipe(
+          Effect.flatMap(({ actions }) =>
+            outcome(actions[method]({ exchangeId: "ask:persona", clientRequestId: "answer-1" })),
+          ),
+        );
+    const writer = yield* connection("Cole", [
+      { scope: { kind: "thread", threadId: CAPTAIN }, level: "collaborator" },
+    ]);
+    const viewer = yield* connection("Vera", [
+      { scope: { kind: "thread", threadId: CAPTAIN }, level: "viewer" },
+    ]);
+    // Writing to a seat is not writing to the Captain that asked.
+    const onSeat = yield* connection("Sid", [
+      { scope: { kind: "thread", threadId: SEAT }, level: "collaborator" },
+    ]);
+    for (const take of [answer("j5.inbox.allowPersonaOnce"), answer("j5.inbox.declinePersona")]) {
+      assert.strictEqual(yield* take(writer), "allowed");
+      assert.match(yield* take(viewer), /^refused: You cannot write to this thread/);
+      assert.match(yield* take(onSeat), /^refused: You cannot write to this thread/);
+    }
+  }).pipe(Effect.provide(conversationLayer)),
+);
+
 it.effect("shows a Crew's worktree paths to whoever reaches its Captain, and to no one else", () =>
   Effect.gen(function* () {
     yield* seed;
@@ -252,4 +310,42 @@ it.effect(
       yield* access.removeLevel({ personId, scope: project });
       assert.deepStrictEqual(yield* reachedOnProject, [SEAT]);
     }).pipe(Effect.provide(conversationLayer)),
+);
+
+it.effect("a block for an agent elsewhere is allowed by whoever writes in its project (AC38)", () =>
+  Effect.gen(function* () {
+    yield* seed;
+    const request = { escalationId: BLOCK.view.escalationId };
+    const tried = Effect.fn("test.tried")(function* (
+      name: string,
+      levels: Parameters<typeof connection>[1],
+    ) {
+      const { reads, actions } = yield* handlersFor(yield* connection(name, levels));
+      return {
+        mayAllow: yield* reads["j5.inbox.readPersonaBlock"](request).pipe(
+          Effect.map(({ mayAllow }) => mayAllow),
+          Effect.orElseSucceed(() => "refused"),
+        ),
+        allow: yield* actions["j5.inbox.allowPersonaBlock"](request).pipe(
+          Effect.map(({ escalation }) => escalation.status),
+          Effect.orElseSucceed(() => "refused"),
+        ),
+      };
+    });
+    const inProject = { kind: "project" as const, projectId: PROJECT };
+    const elsewhere = { kind: "project" as const, projectId: OTHER_PROJECT };
+    assert.deepStrictEqual(yield* tried("Cole", [{ scope: inProject, level: "collaborator" }]), {
+      mayAllow: true,
+      allow: "granted",
+    });
+    // Reading the block shows the other machine's reasons, so only those who may allow it read it.
+    assert.deepStrictEqual(yield* tried("Vic", [{ scope: inProject, level: "viewer" }]), {
+      mayAllow: "refused",
+      allow: "refused",
+    });
+    assert.deepStrictEqual(yield* tried("Otto", [{ scope: elsewhere, level: "collaborator" }]), {
+      mayAllow: "refused",
+      allow: "refused",
+    });
+  }).pipe(Effect.provide(conversationLayer)),
 );

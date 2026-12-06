@@ -1,6 +1,9 @@
 import type { AuthMcpClientAccess, EnvironmentId, PeerLinkCreateInput } from "@t3tools/contracts";
 import { isPeerCredentialRejected } from "@t3tools/contracts/j5";
 import { removalConfirmation } from "@t3tools/client-runtime/j5/peering";
+import { msg } from "gt-react";
+
+import { m } from "../../i18n/messages";
 
 import {
   otherSideOf,
@@ -47,12 +50,6 @@ export type LevelChangePlan =
 
 const errorText = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
-/** Why this client cannot act on a server: it is away just now, or its session may not manage access. */
-export const unmanagedReason = (label: string, away: boolean) =>
-  away
-    ? `This app isn't connected to ${label} right now`
-    : `This app can't manage access on ${label}`;
-
 /**
  * What setting `holder`'s agents' level on the other server takes. The link is made at the
  * address the holder's messages already go to, so the pair is never checked again; a pair with
@@ -70,14 +67,29 @@ export function planLevelChange(input: {
 }): LevelChangePlan {
   const { holder, level } = input;
   const other = otherSideOf(input.pair, holder);
-  const unmanaged = (side: LinkPairSide) =>
-    unmanagedReason(side.label, input.awayOf?.(side.environmentId) === true);
+  const away = (side: LinkPairSide) => input.awayOf?.(side.environmentId) === true;
   if (!holder.managed) {
-    return { kind: "blocked", reason: `${unmanaged(holder)}, so it can't change this.` };
+    return {
+      kind: "blocked",
+      reason: m(
+        msg(
+          "{away, select, true {This app isn't connected to {label} right now} other {This app can't manage access on {label}}}, so it can't change this.",
+          { away: away(holder), label: holder.label },
+        ),
+      ),
+    };
   }
   if (level === "off") return { kind: "off" };
   if (!other.managed) {
-    return { kind: "blocked", reason: `${unmanaged(other)}, so it can't change or renew this.` };
+    return {
+      kind: "blocked",
+      reason: m(
+        msg(
+          "{away, select, true {This app isn't connected to {label} right now} other {This app can't manage access on {label}}}, so it can't change or renew this.",
+          { away: away(other), label: other.label },
+        ),
+      ),
+    };
   }
   const messageAddress = input.address ?? toolsAddressOf(holder.record);
   const [first, ...rest] = messageAddress === null ? (holder.link?.urls ?? []) : [messageAddress];
@@ -86,8 +98,18 @@ export function planLevelChange(input: {
       kind: "blocked",
       reason:
         holder.record?.linkMode === "store"
-          ? `${other.label} has not connected to ${holder.label} yet, so ${holder.label} can't reach it. Try again once ${other.label} is running.`
-          : `${holder.label} has no address for ${other.label}. Set up messaging first.`,
+          ? m(
+              msg(
+                "{other} has not connected to {holder} yet, so {holder} can't reach it. Try again once {other} is running.",
+                { other: other.label, holder: holder.label },
+              ),
+            )
+          : m(
+              msg("{holder} has no address for {other}. Set up messaging first.", {
+                holder: holder.label,
+                other: other.label,
+              }),
+            ),
     };
   }
   return {

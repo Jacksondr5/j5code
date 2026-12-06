@@ -19,8 +19,9 @@ import type {
   CrewProposalSeatRuntime,
 } from "@t3tools/contracts/j5";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -29,10 +30,12 @@ import { EmptyState } from "../../components/ui/EmptyState";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { cn } from "../../lib/cn";
 import { NativeStackScreenOptions } from "../../native/StackHeader";
+import { AppBar } from "../../components/ui/AppBar";
 import { useEnvironmentQuery } from "../../state/query";
 import { useCanOperateThread } from "../sharing/guestAccess";
 import { j5Environment } from "../state";
 import { resolveCrewProposal } from "./crewProposalsClient";
+import { seatAccessLabel } from "./seatAccess";
 import { useServerConnection } from "./serverConnection";
 import { useCrewProposalPreview } from "./useCrewProposalPreview";
 
@@ -81,6 +84,8 @@ function SeatRow(props: {
   readonly removable: boolean;
   readonly onRemove: () => void;
 }) {
+  const gt = useGT();
+  const resolve = useMessages();
   const { seat, runtime } = props;
   const swaps = runtime?.personaSwaps ?? seat.personaSwaps ?? [];
   return (
@@ -91,8 +96,8 @@ function SeatRow(props: {
           {seatTitle(seat.seat)}
         </Text>
         <TextAction
-          label="Remove"
-          accessibilityLabel={`Remove seat ${seat.seat}`}
+          label={gt("Remove", { $context: "verb, removes a seat from the Crew proposal" })}
+          accessibilityLabel={gt("Remove seat {seat}", { seat: seat.seat })}
           disabled={!props.removable}
           onPress={props.onRemove}
         />
@@ -100,30 +105,44 @@ function SeatRow(props: {
       {/* The settings the approval binds: the server's resolved runtime for this exact seat. */}
       <Text className="text-sm text-foreground">
         {runtime
-          ? [runtime.model.replace(/^Claude\s+/u, ""), runtime.reasoning, runtime.access].join(
-              " · ",
-            )
+          ? [
+              runtime.model.replace(/^Claude\s+/u, ""),
+              runtime.reasoning,
+              seatAccessLabel(runtime, resolve),
+            ].join(" · ")
           : props.runtimeLoading
-            ? "Resolving runtime…"
-            : "Runtime unavailable"}
+            ? gt("Resolving runtime…", { $context: "loading a Crew seat's model and settings" })
+            : gt("Runtime unavailable", { $context: "a Crew seat's model and settings" })}
       </Text>
       <Text className="text-sm text-foreground-muted">{seat.reason}</Text>
       {runtime?.workspace && runtime.workspace.type !== "shared" ? (
         <Text className="text-sm text-foreground-muted">
-          {describeCrewSeatWorkspace(runtime.workspace)}
+          {describeCrewSeatWorkspace(runtime.workspace, resolve)}
         </Text>
       ) : null}
       {crewSeatStopsForApprovals(seat, runtime) ? (
-        <Text className="text-sm text-warning-foreground">Asks for approvals</Text>
+        <Text className="text-sm text-warning-foreground">
+          <T context="a Crew seat whose agent stops to ask the person for approvals">
+            Asks for approvals
+          </T>
+        </Text>
       ) : null}
       {seat.steps?.length ? (
         <Text className="text-sm text-foreground-muted">
-          Steps: {seat.steps.map((id) => stepTitle(props.playbook ?? null, id)).join(", ")}
+          <T context="the Playbook steps a Crew seat owns">
+            Steps:{" "}
+            <Var>{seat.steps.map((id) => stepTitle(props.playbook ?? null, id)).join(", ")}</Var>
+          </T>
         </Text>
       ) : null}
       {swaps.map((swap) => (
         <Text key={swap.stepId} className="text-sm text-warning-foreground">
-          {stepTitle(props.playbook ?? null, swap.stepId)} {describePersonaSwap(swap, seat.seat)}
+          {describePersonaSwap(
+            swap,
+            seat.seat,
+            resolve,
+            stepTitle(props.playbook ?? null, swap.stepId),
+          )}
         </Text>
       ))}
     </View>
@@ -141,6 +160,7 @@ function Review(props: {
   readonly onAnswering: (held: boolean) => void;
   readonly onResolved: () => void;
 }) {
+  const gt = useGT();
   const { proposal, environmentId } = props;
   const insets = useSafeAreaInsets();
   const [removed, setRemoved] = useState<ReadonlyArray<string>>([]);
@@ -168,7 +188,7 @@ function Review(props: {
       await resolveCrewProposal(environmentId, request);
       props.onResolved();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Couldn't answer the Crew proposal.");
+      setError(cause instanceof Error ? cause.message : gt("Couldn't answer the Crew proposal."));
       // A token is spent by the attempt; the next approval asks for a fresh preview.
       preview.refresh();
       setBusy(false);
@@ -192,7 +212,7 @@ function Review(props: {
     // A failed preview shows its own error; one that changed a seat says so.
     if (fresh === null) return;
     if (heldCrewApprovalSends(held, fresh)) await approve(fresh);
-    else setError("The runtime changed while it loaded. Check the seats and approve again.");
+    else setError(gt("The runtime changed while it loaded. Check the seats and approve again."));
   };
 
   return (
@@ -207,13 +227,22 @@ function Review(props: {
           {proposal.brief}
         </Text>
         <TextAction
-          label={fullBrief ? "View less" : "View more"}
+          label={
+            fullBrief
+              ? gt("View less", { $context: "collapses the Crew brief" })
+              : gt("View more", { $context: "expands the Crew brief" })
+          }
           onPress={() => setFullBrief((full) => !full)}
         />
         {playbook === null ? null : (
           <View className="gap-1">
             <Text className="text-sm text-foreground-muted">
-              Follows playbook: <Text className="text-foreground">{playbook.title}</Text>
+              <T>
+                Follows playbook:{" "}
+                <Text className="text-foreground">
+                  <Var>{playbook.title}</Var>
+                </Text>
+              </T>
             </Text>
             {playbook.issue === null ? null : (
               <Text className="text-sm text-danger-foreground">{playbook.issue}</Text>
@@ -235,22 +264,28 @@ function Review(props: {
               />
             ))
           ) : (
-            <Text className="py-3 text-sm text-foreground-muted">Resolving runtime…</Text>
+            <Text className="py-3 text-sm text-foreground-muted">
+              <T context="loading the Crew seats' models and settings">Resolving runtime…</T>
+            </Text>
           )}
         </View>
         {removedSeatSteps(proposal.requestedSeats, seats).map(({ seat, steps }) => (
           <Text key={seat} className="text-sm text-foreground-muted">
-            Removing {seat} leaves {titles(steps)} unowned.
+            <T>
+              Removing <Var>{seat}</Var> leaves <Var>{titles(steps)}</Var> unowned.
+            </T>
           </Text>
         ))}
         {playbook !== null && unowned.length > 0 ? (
           <Text className="text-sm text-foreground-muted">
-            Unowned steps, done by the Captain: {titles(unowned)}
+            <T>
+              Unowned steps, done by the Captain: <Var>{titles(unowned)}</Var>
+            </T>
           </Text>
         ) : null}
         {removed.length > 0 ? (
           <TextAction
-            label="Restore removed seats"
+            label={gt("Restore removed seats")}
             disabled={answering}
             onPress={() => setRemoved([])}
           />
@@ -258,15 +293,25 @@ function Review(props: {
         {preview.error ? (
           <View className="gap-2">
             <Text className="text-sm text-danger-foreground">{preview.error}</Text>
-            <Button label="Refresh runtime" disabled={busy} onPress={preview.refresh} />
+            <Button
+              label={gt("Refresh runtime", {
+                $context: "verb, reloads the Crew seats' models and settings",
+              })}
+              disabled={busy}
+              onPress={preview.refresh}
+            />
           </View>
         ) : null}
         {error ? <Text className="text-sm text-danger-foreground">{error}</Text> : null}
         <Text className="text-sm text-foreground-muted">
           {props.waitsForServer ??
             (props.canResolve
-              ? "To change a seat, ask the Captain in chat, or edit the proposal on web or desktop."
-              : "Only someone who can write to the Captain's thread can approve or decline this Crew.")}
+              ? gt(
+                  "To change a seat, ask the Captain in chat, or edit the proposal on web or desktop.",
+                )
+              : gt(
+                  "Only someone who can write to the Captain's thread can approve or decline this Crew.",
+                ))}
         </Text>
       </ScreenScrollView>
       <View
@@ -275,7 +320,7 @@ function Review(props: {
       >
         <View className="flex-1">
           <Button
-            label="Decline"
+            label={gt("Decline", { $context: "verb, refuses the Crew proposal" })}
             fullWidth
             disabled={!props.canResolve || answering}
             onPress={() => void resolve({ proposalId: proposal.id, decision: "decline" })}
@@ -283,7 +328,11 @@ function Review(props: {
         </View>
         <View className="flex-1">
           <Button
-            label={proposal.kind === "roster" ? "Approve Crew" : "Approve member"}
+            label={
+              proposal.kind === "roster"
+                ? gt("Approve Crew", { $context: "verb, approves the proposed Crew" })
+                : gt("Approve member", { $context: "verb, approves one proposed Crew member" })
+            }
             tone="primary"
             fullWidth
             loading={answering}
@@ -300,6 +349,8 @@ function Review(props: {
 
 /** A Captain's Crew proposal: approve, decline, or remove seats first. */
 export function CrewProposalReviewScreen(props: Params) {
+  const gt = useGT();
+  const resolve = useMessages();
   const navigation = useNavigation();
   const environmentId = props.route.params.environmentId as EnvironmentId;
   const threadId = props.route.params.threadId as ThreadId;
@@ -309,8 +360,15 @@ export function CrewProposalReviewScreen(props: Params) {
   const server = useServerConnection(environmentId);
   // Held from this page's own answer to the pop: the list may drop it before the answer returns.
   const [answering, setAnswering] = useState<CrewProposal | null>(null);
-  const review = crewProposalReview(query.data, props.route.params.proposalId, answering);
-  const header = <NativeStackScreenOptions options={{ title: "Crew proposal" }} />;
+  const review = crewProposalReview(query.data, props.route.params.proposalId, answering, resolve);
+  // Android draws every page's bar in the screen; upstream's route presets hide the native one.
+  const title = gt("Crew proposal", { $context: "screen title" });
+  const header =
+    Platform.OS === "android" ? (
+      <AppBar title={title} onBack={() => navigation.goBack()} />
+    ) : (
+      <NativeStackScreenOptions options={{ title }} />
+    );
   if (review.kind !== "open") {
     return (
       <View className="flex-1 bg-sheet">
@@ -322,13 +380,18 @@ export function CrewProposalReviewScreen(props: Params) {
         >
           {query.error !== null ? (
             <View className="gap-3">
-              <EmptyState title="Couldn't load the Crew proposal" detail={query.error} />
-              <Button label="Retry" onPress={query.refresh} />
+              <EmptyState title={gt("Couldn't load the Crew proposal")} detail={query.error} />
+              <Button label={gt("Retry")} onPress={query.refresh} />
             </View>
           ) : review.kind === "loading" ? (
-            <Text className="text-foreground-muted">Loading the proposal…</Text>
+            <Text className="text-foreground-muted">
+              <T>Loading the proposal…</T>
+            </Text>
           ) : (
-            <EmptyState title="Already answered" detail={review.detail} />
+            <EmptyState
+              title={gt("Already answered", { $context: "the Crew proposal was already answered" })}
+              detail={review.detail}
+            />
           )}
         </ScreenScrollView>
       </View>
@@ -343,7 +406,13 @@ export function CrewProposalReviewScreen(props: Params) {
         threadId={threadId}
         proposal={proposal}
         canResolve={permitted && writesToCaptain && server.connected}
-        waitsForServer={server.connected ? null : askWaitsForServerLine(server.label)}
+        waitsForServer={
+          server.connected
+            ? null
+            : server.label === null
+              ? gt("This server isn't connected. You can answer when it's back.")
+              : askWaitsForServerLine(server.label, resolve)
+        }
         onAnswering={(held) => setAnswering(held ? proposal : null)}
         onResolved={() => {
           query.refresh();

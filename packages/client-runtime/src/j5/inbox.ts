@@ -1,13 +1,19 @@
-import type { ChatAttachment, EnvironmentId } from "@t3tools/contracts";
+import type {
+  AgentPersonaEscalationElsewhere,
+  ChatAttachment,
+  EnvironmentId,
+} from "@t3tools/contracts";
 import {
   type ConnectionAccess,
   type HumanInboxItem,
   type HumanInboxResponse,
+  type PersonaBlockResponse,
   type ScopedHumanInboxItem,
   scopedInboxItemKey,
 } from "@t3tools/contracts/j5";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
-import { ALLOW_ONCE_LIFTS } from "./agentPersonas.ts";
 import type { J5ReadSource, J5ReadSources } from "./readSources.ts";
 
 export type PresentedHumanInboxItem = ScopedHumanInboxItem & {
@@ -59,10 +65,13 @@ export function mergeOpenInboxCounts(
  * What an inbox bell says: its badge, if any, and its spoken label. A count some server could not
  * refresh is marked: `3*` when it is a last-known count, `?` when nothing is known.
  */
-export function inboxBellPresentation(input: {
-  readonly count: number | null;
-  readonly incomplete: boolean;
-}): { readonly badge: string | null; readonly label: string } {
+export function inboxBellPresentation(
+  input: {
+    readonly count: number | null;
+    readonly incomplete: boolean;
+  },
+  resolve: MFunctionType = mFallback,
+): { readonly badge: string | null; readonly label: string } {
   const { count, incomplete } = input;
   const badge = incomplete
     ? count !== null && count > 0
@@ -71,7 +80,18 @@ export function inboxBellPresentation(input: {
     : count !== null && count > 0
       ? String(count)
       : null;
-  const label = `${count === null ? "Open inbox" : `Open inbox, ${incomplete ? "last known " : ""}${count} open`}${incomplete ? "; some environments could not be refreshed" : ""}`;
+  const label =
+    count === null
+      ? incomplete
+        ? resolve(msg("Open inbox; some environments could not be refreshed"))
+        : resolve(msg("Open inbox"))
+      : incomplete
+        ? resolve(
+            msg("Open inbox, last known {count} open; some environments could not be refreshed", {
+              count,
+            }),
+          )
+        : resolve(msg("Open inbox, {count} open", { count }));
   return { badge, label };
 }
 
@@ -115,25 +135,56 @@ export function splitRecordText(text: string): ReadonlyArray<RecordPart> {
 }
 
 /** What an open ask says in place of its answer box while its server isn't connected. */
-export const askWaitsForServerLine = (environmentLabel: string) =>
-  `${environmentLabel} isn't connected. You can answer when it's back.`;
+export const askWaitsForServerLine = (
+  environmentLabel: string,
+  resolve: MFunctionType = mFallback,
+) =>
+  resolve(
+    msg("{environment} isn't connected. You can answer when it's back.", {
+      environment: environmentLabel,
+    }),
+  );
 
-export function j5SourceNotice(source: J5ReadSource<unknown>): string | null {
+export function j5SourceNotice(
+  source: J5ReadSource<unknown>,
+  resolve: MFunctionType = mFallback,
+): string | null {
+  const environment = source.environmentLabel;
+  const saved = source.data !== null;
   switch (source.status) {
     case "ready":
       return null;
     case "loading":
-      return `${source.environmentLabel}: loading…`;
+      return resolve(msg("{environment}: loading…", { environment }));
     case "offline":
       return source.reconnecting === true
-        ? `${source.environmentLabel}: reconnecting…${source.data === null ? "" : " (showing saved results)."}`
-        : `${source.environmentLabel}: offline${source.data === null ? "" : " (showing saved results)"}.`;
+        ? saved
+          ? resolve(msg("{environment}: reconnecting… (showing saved results).", { environment }))
+          : resolve(msg("{environment}: reconnecting…", { environment }))
+        : saved
+          ? resolve(msg("{environment}: offline (showing saved results).", { environment }))
+          : resolve(msg("{environment}: offline.", { environment }));
     case "unsupported":
       return source.guest === true
-        ? `${source.environmentLabel}: not shared with you.`
-        : `${source.environmentLabel}: this server does not provide this J5 feature.`;
+        ? resolve(msg("{environment}: not shared with you.", { environment }))
+        : resolve(
+            msg("{environment}: this server does not provide this J5 feature.", { environment }),
+          );
     case "error":
-      return `${source.environmentLabel}: ${source.error ?? "could not refresh"}${source.data === null ? "" : " (showing saved results)."}`;
+      return source.error === null
+        ? saved
+          ? resolve(
+              msg("{environment}: could not refresh (showing saved results).", { environment }),
+            )
+          : resolve(msg("{environment}: could not refresh", { environment }))
+        : saved
+          ? resolve(
+              msg("{environment}: {error} (showing saved results).", {
+                environment,
+                error: source.error,
+              }),
+            )
+          : resolve(msg("{environment}: {error}", { environment, error: source.error }));
   }
 }
 
@@ -173,15 +224,43 @@ export function nextKeptItems<Item>(input: {
 }
 
 /**
+ * The saved answers, by `scopedInboxItemKey`, whose ask a server's latest read no longer lists for
+ * this person: answered, withdrawn, or asked of someone else. An ask kept on the page with its
+ * words (AC17) keeps them, and so does every ask on a server without a current read.
+ */
+export function closedInboxAnswerKeys(input: {
+  readonly openSources: J5ReadSources<HumanInboxResponse>;
+  readonly itemKeys: Iterable<string>;
+  readonly kept: ReadonlySet<string>;
+}): ReadonlyArray<string> {
+  const openByEnvironment = new Map<string, ReadonlySet<string>>();
+  for (const source of input.openSources.sources) {
+    if (source.status !== "ready" || source.data === null) continue;
+    const { environmentId } = source;
+    openByEnvironment.set(
+      environmentId,
+      new Set(source.data.items.map((item) => scopedInboxItemKey({ ...item, environmentId }))),
+    );
+  }
+  return [...input.itemKeys].filter((itemKey) => {
+    const open = openByEnvironment.get((JSON.parse(itemKey) as [string])[0]);
+    return open !== undefined && !open.has(itemKey) && !input.kept.has(itemKey);
+  });
+}
+
+/**
  * Who answered an ask, as the Replied shelf and a kept item say it: "You answered", "Priya
  * answered" (Inbox AC16). `null` when the server names no one.
  */
 export function answeredByLine(
   answeredBy: string | null | undefined,
   ownName: string | null,
+  resolve: MFunctionType = mFallback,
 ): string | null {
   if (answeredBy === null || answeredBy === undefined) return null;
-  return ownName !== null && answeredBy === ownName ? "You answered" : `${answeredBy} answered`;
+  return ownName !== null && answeredBy === ownName
+    ? resolve(msg("You answered"))
+    : resolve(msg("{person} answered", { person: answeredBy }));
 }
 
 /**
@@ -194,11 +273,18 @@ export function closedLine(input: {
   readonly answered: { readonly answeredBy: string | null | undefined } | null;
   readonly answeredReadSinceClose: boolean;
   readonly ownName: string | null;
+  readonly resolve?: MFunctionType;
 }): string {
+  const resolve = input.resolve ?? mFallback;
   if (input.answered !== null) {
-    return answeredByLine(input.answered.answeredBy, input.ownName) ?? "Answered";
+    return (
+      answeredByLine(input.answered.answeredBy, input.ownName, resolve) ??
+      resolve(msg("Answered", { $context: "an ask's state" }))
+    );
   }
-  return input.answeredReadSinceClose ? "The agent withdrew this" : "No longer open";
+  return input.answeredReadSinceClose
+    ? resolve(msg("The agent withdrew this"))
+    : resolve(msg("No longer open"));
 }
 
 /** One answer being delivered: a retry with the same words reuses its `clientRequestId`. */
@@ -229,7 +315,9 @@ export async function submitHumanInboxAnswer(input: {
   readonly onAccepted: () => void;
   readonly setPendingExchangeId: (exchangeId: string | null) => void;
   readonly setError: (message: string | null) => void;
+  readonly resolve?: MFunctionType;
 }) {
+  const resolve = input.resolve ?? mFallback;
   const itemKey = scopedInboxItemKey(input.item);
   input.setPendingExchangeId(itemKey);
   input.setError(null);
@@ -252,7 +340,9 @@ export async function submitHumanInboxAnswer(input: {
         clientRequestId: attempt.clientRequestId,
       });
     } catch (cause) {
-      input.setError(cause instanceof Error ? cause.message : "Could not deliver the answer.");
+      input.setError(
+        cause instanceof Error ? cause.message : resolve(msg("Could not deliver the answer.")),
+      );
       return;
     }
     input.attempts.delete(itemKey);
@@ -262,7 +352,9 @@ export async function submitHumanInboxAnswer(input: {
       await input.refresh(input.item.environmentId, input.item.personId);
     } catch {
       input.setError(
-        "Answer delivered, but the inbox could not be refreshed. The list may be stale.",
+        resolve(
+          msg("Answer delivered, but the inbox could not be refreshed. The list may be stale."),
+        ),
       );
     }
   } finally {
@@ -299,32 +391,158 @@ export function answerAttachmentSupport(
     : null;
 }
 
-/**
- * The one Owner action an ask carries while it is still open to take: "Allow this once" for a
- * blocked persona launch, or "Save persona" for an agent's persona draft. `detail` says what it does.
- */
-export function ownerAskAction(item: Pick<HumanInboxItem, "escalation" | "personaDraft">) {
-  const { escalation, personaDraft } = item;
+/** What this client could read, on the machine that holds it, of a block an ask here carries. */
+export type PersonaBlockRead =
+  | { readonly kind: "not-connected" }
+  | { readonly kind: "reading" }
+  | { readonly kind: "refused" }
+  | { readonly kind: "read"; readonly block: PersonaBlockResponse };
+
+/** `permitted` is the connection's own grant there; the machine checks the project as well. */
+export function personaBlockRead(input: {
+  readonly connected: boolean;
+  readonly permitted: boolean;
+  readonly data: PersonaBlockResponse | null;
+  readonly failed: boolean;
+}): PersonaBlockRead {
+  if (!input.connected) return { kind: "not-connected" };
+  if (input.failed) return { kind: "refused" };
+  return input.data === null
+    ? { kind: "reading" }
+    : {
+        kind: "read",
+        block: { ...input.data, mayAllow: input.data.mayAllow && input.permitted },
+      };
+}
+
+/** That machine's own record of the block, or why it can't be shown. */
+export function blockElsewhereRecord(
+  elsewhere: AgentPersonaEscalationElsewhere,
+  read: PersonaBlockRead,
+  resolve: MFunctionType = mFallback,
+): string {
+  const machine = elsewhere.environmentLabel;
+  switch (read.kind) {
+    case "read":
+      return read.block.escalation.summary;
+    case "reading":
+      return resolve(msg("Reading why {machine} blocked it…", { machine }));
+    case "not-connected":
+      return resolve(msg("{machine} blocked it. Connect to {machine} to see why.", { machine }));
+    case "refused":
+      return resolve(
+        msg("{machine} blocked it. Your access on {machine} doesn't let you see why.", { machine }),
+      );
+  }
+}
+
+/** Why this client can't send "Allow this once" to the machine that holds the block; null if it can. */
+function cannotAllowElsewhere(
+  elsewhere: AgentPersonaEscalationElsewhere,
+  read: PersonaBlockRead,
+  resolve: MFunctionType,
+): string | null {
+  const machine = elsewhere.environmentLabel;
+  if (read.kind === "not-connected")
+    return resolve(msg("Connect to {machine} to allow this.", { machine }));
+  if (read.kind === "reading")
+    return resolve(msg("Reading why {machine} blocked it…", { machine }));
+  return read.kind === "read" && read.block.mayAllow
+    ? null
+    : resolve(msg("Your access on {machine} doesn't let you allow this.", { machine }));
+}
+
+/** The block an ask carries while a person may still answer it: its limit, if this client knows it. */
+function openBlock(item: OwnerAskItem, read: PersonaBlockRead) {
+  const { escalation, escalationElsewhere } = item;
   if (escalation?.status === "open" && escalation.waivable !== null)
+    return { personaId: escalation.personaId, waivable: escalation.waivable };
+  if (escalationElsewhere?.status !== "open") return null;
+  if (read.kind !== "read") return { personaId: escalationElsewhere.personaId, waivable: null };
+  // Granted there with this ask still open is a reply that was lost: the person sends it again.
+  const { waivable, status } = read.block.escalation;
+  return waivable === null || status === "used"
+    ? null
+    : { personaId: escalationElsewhere.personaId, waivable };
+}
+
+type OwnerAskItem = Pick<HumanInboxItem, "escalation" | "escalationElsewhere" | "personaDraft">;
+
+/**
+ * The one server action an ask carries while it is still open to take: "Allow this once" for a
+ * blocked persona launch, beside its "Don't allow", or "Save persona" for an agent's persona
+ * draft. `detail` says what it does, and `unavailable` why this client can't take it.
+ */
+export function ownerAskAction(
+  item: OwnerAskItem,
+  resolve: MFunctionType = mFallback,
+  read: PersonaBlockRead = { kind: "not-connected" },
+) {
+  const { escalationElsewhere, personaDraft } = item;
+  const block = openBlock(item, read);
+  if (block !== null) {
+    const persona = block.personaId;
+    const unavailable =
+      escalationElsewhere === undefined
+        ? null
+        : cannotAllowElsewhere(escalationElsewhere, read, resolve);
     return {
       kind: "allow-once" as const,
-      label: "Allow this once",
-      pendingLabel: "Allowing…",
-      failed: "Could not allow it once.",
-      detail: `Lets ${escalation.personaId} start once on ${ALLOW_ONCE_LIFTS[escalation.waivable]}. Later launches keep its usual limits.`,
+      label: resolve(msg("Allow this once")),
+      pendingLabel: resolve(msg("Allowing…")),
+      failed: resolve(msg("Could not allow it once.")),
+      unavailable,
+      detail:
+        unavailable ??
+        (block.waivable === "model-not-eligible"
+          ? resolve(
+              msg(
+                "Lets {persona} start once on a model Models for custom members doesn't check. Later launches keep its usual limits.",
+                { persona },
+              ),
+            )
+          : resolve(
+              msg(
+                "Lets {persona} start once on broader access than the agent asking runs with. Later launches keep its usual limits.",
+                { persona },
+              ),
+            )),
+      decline: {
+        label: resolve(msg("Don't allow")),
+        pendingLabel: resolve(msg("Declining…")),
+        failed: resolve(msg("Could not decline it.")),
+        detail: resolve(
+          msg("Keeps {persona} blocked for this launch and tells the agent not to ask again.", {
+            persona,
+          }),
+        ),
+      },
     };
-  if (personaDraft?.status === "open")
+  }
+  if (personaDraft?.status === "open") {
+    const persona = personaDraft.personaId;
     return {
       kind: "save-persona" as const,
-      label: "Save persona",
-      pendingLabel: "Saving…",
-      failed: "Could not save the persona.",
+      unavailable: null,
+      label: resolve(msg("Save persona")),
+      pendingLabel: resolve(msg("Saving…")),
+      failed: resolve(msg("Could not save the persona.")),
       detail:
         personaDraft.mode === "create"
-          ? `Adds ${personaDraft.personaId} to this server's persona library, for everyone on it.`
+          ? resolve(
+              msg("Adds {persona} to this server's persona library, for everyone on it.", {
+                persona,
+              }),
+            )
           : personaDraft.overridesFolder
-            ? `Saves ${personaDraft.personaId} as an override of the team persona for everyone on this server. Later team updates stay hidden until the override is removed and the team persona restored.`
-            : `Saves the edit to ${personaDraft.personaId} for everyone on this server.`,
+            ? resolve(
+                msg(
+                  "Saves {persona} as an override of the team persona for everyone on this server. Later team updates stay hidden until the override is removed and the team persona restored.",
+                  { persona },
+                ),
+              )
+            : resolve(msg("Saves the edit to {persona} for everyone on this server.", { persona })),
     };
+  }
   return null;
 }

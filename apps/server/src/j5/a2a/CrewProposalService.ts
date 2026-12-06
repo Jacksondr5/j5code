@@ -10,7 +10,7 @@ import { MessageId } from "@t3tools/contracts";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as Context from "effect/Context";
-import * as Data from "effect/Data";
+import * as Schema from "effect/Schema";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -86,39 +86,41 @@ const launchSeatOf = (seat: CrewProposalSeat): CrewLaunchSeat => {
     reviews: seat.reviews,
     workspace: seat.workspace,
     allowOnce: seat.allowOnce,
+    host: seat.host,
   };
 };
 
-class CrewProposalRequestError extends Data.TaggedError("CrewProposalRequestError")<{
-  readonly detail: string;
-  readonly nextStep: string;
-}> {
+class CrewProposalRequestError extends Schema.TaggedError<CrewProposalRequestError>()(
+  "CrewProposalRequestError",
+  { detail: Schema.String, nextStep: Schema.String },
+) {
   override get message(): string {
     return `${this.detail} ${this.nextStep}`;
   }
 }
 
-export class CrewProposalNotOpenError extends Data.TaggedError("CrewProposalNotOpenError")<{
-  readonly proposalId: string;
-  readonly status: string;
-}> {
+export class CrewProposalNotOpenError extends Schema.TaggedError<CrewProposalNotOpenError>()(
+  "CrewProposalNotOpenError",
+  { proposalId: Schema.String, status: Schema.String },
+) {
   override get message(): string {
     return `Proposal ${this.proposalId} is ${this.status}, not open; nothing was changed.`;
   }
 }
 
-class CrewProposalNotFoundError extends Data.TaggedError("CrewProposalNotFoundError")<{
-  readonly proposalId: string;
-}> {
+class CrewProposalNotFoundError extends Schema.TaggedError<CrewProposalNotFoundError>()(
+  "CrewProposalNotFoundError",
+  { proposalId: Schema.String },
+) {
   override get message(): string {
     return `Proposal ${this.proposalId} does not exist in this environment.`;
   }
 }
 
-class CrewProposalOperationError extends Data.TaggedError("CrewProposalOperationError")<{
-  readonly phase: string;
-  readonly cause: unknown;
-}> {
+class CrewProposalOperationError extends Schema.TaggedError<CrewProposalOperationError>()(
+  "CrewProposalOperationError",
+  { phase: Schema.String, cause: Schema.Defect() },
+) {
   override get message(): string {
     return `Crew proposal failed while ${this.phase}: ${this.cause instanceof Error ? this.cause.message : String(this.cause)}`;
   }
@@ -877,7 +879,10 @@ export const layer = Layer.effect(
     ) => {
       const replacing = seats.filter((seat) => seat.replaces !== undefined);
       if (replacing.length === 0) return null;
-      const seatList = instance.members.map(({ seatName }) => seatName).join(", ") || "none";
+      const seatList =
+        instance.members
+          .flatMap(({ seatName, host }) => (host === undefined ? [seatName] : []))
+          .join(", ") || "none";
       if (seats.length > 1)
         return new CrewProposalRequestError({
           detail: "A replacement is one seat at a time.",
@@ -892,12 +897,16 @@ export const layer = Layer.effect(
           nextStep: `Name the member seat to replace: ${seatList}.`,
         });
       const problem = replacementProblem(instance, replaces, seat.seat);
-      return problem === null
-        ? null
-        : new CrewProposalRequestError({
-            detail: problem,
-            nextStep: `Name a live member's seat to replace: ${seatList}.`,
-          });
+      if (problem === null) return null;
+      const elsewhere = instance.members.some(
+        (member) => member.seatName === replaces && member.host !== undefined,
+      );
+      return new CrewProposalRequestError({
+        detail: problem,
+        nextStep: elsewhere
+          ? "Ask that member to finish with j5_send_message, or stop the Crew with j5_stop_crew. To add a member beside it, retry without replaces and with a new seat name."
+          : `Name a live member's seat to replace: ${seatList}.`,
+      });
     };
 
     /**
@@ -1286,9 +1295,14 @@ export const layer = Layer.effect(
         proposal,
         captain,
         withPersonaSwaps(
+          // By name: a seat on another machine resolves there, so it has no entry here.
           withBaseCommits(
             seats,
-            resolved.map(({ workspace }) => workspace),
+            seats.map(
+              (seat) =>
+                resolved.find((entry) => entry.seat.name === seat.seat)?.workspace ??
+                seat.workspace!,
+            ),
           ),
           plan.swapsBySeat,
         ),

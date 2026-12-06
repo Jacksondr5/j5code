@@ -6,6 +6,8 @@ import type {
   ServerProviderSkill,
 } from "@t3tools/contracts";
 import { skillLinkUnavailableReason } from "@t3tools/shared/j5/skillInventory";
+import { skillLinkUnavailableReasonCopy } from "@t3tools/shared/j5/skillInventoryCopy";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { skillLinkEnvironment } from "./skillLinkAtoms";
 import { SkillLinksPanel, type SkillLinkSelection } from "./SkillLinksPanel";
 import {
@@ -58,19 +60,41 @@ import {
   type SkillOrigin,
 } from "./skillInventory";
 
+const SKILL_ORIGIN_LABELS = {
+  Plugin: msg("Plugin", { $context: "skill category: skills that come from installed plugins" }),
+  Catalog: msg("Catalog", { $context: "skill category: skills from the skill catalog" }),
+  Project: msg("Project", { $context: "skill category: skills from the selected project" }),
+  Personal: msg("Personal", { $context: "skill category: skills in the user's own folders" }),
+  "Built-in": msg("Built-in", { $context: "skill category: skills that ship with the provider" }),
+  Other: msg("Other", { $context: "skill category: skills that fit no other category" }),
+} satisfies Record<SkillOrigin, string>;
+
 const SKILL_ORIGIN_DESCRIPTIONS = {
-  Plugin:
-    "From installed plugins’ skill folders, such as those under ~/.codex/plugins or ~/.claude/plugins.",
-  Catalog:
+  Plugin: msg(
+    "From installed plugins’ skill folders, such as those under {codexPlugins} or {claudePlugins}.",
+    { codexPlugins: "~/.codex/plugins", claudePlugins: "~/.claude/plugins" },
+  ),
+  Catalog: msg(
     "From your configured skill catalog directory or the cached catalog checkout, including skills linked to those locations.",
-  Project:
-    "Reported for the selected project or workspace, usually from folders such as .agents/skills or .claude/skills inside the project.",
-  Personal:
-    "Reported for your user account, usually from folders such as ~/.agents/skills, ~/.codex/skills, or ~/.claude/skills. Custom provider homes may use different paths.",
-  "Built-in":
+  ),
+  Project: msg(
+    "Reported for the selected project or workspace, usually from folders such as {agentsSkills} or {claudeSkills} inside the project.",
+    { agentsSkills: ".agents/skills", claudeSkills: ".claude/skills" },
+  ),
+  Personal: msg(
+    "Reported for your user account, usually from folders such as {agentsSkills}, {codexSkills}, or {claudeSkills}. Custom provider homes may use different paths.",
+    {
+      agentsSkills: "~/.agents/skills",
+      codexSkills: "~/.codex/skills",
+      claudeSkills: "~/.claude/skills",
+    },
+  ),
+  "Built-in": msg(
     "Reported by the provider as built-in, system, or administrator-managed skills. Their locations depend on the provider and installation.",
-  Other:
+  ),
+  Other: msg(
     "Discovered by a provider, but its reported scope and file location do not identify one of the categories above.",
+  ),
 } satisfies Record<SkillOrigin, string>;
 
 function providerLabel(provider: ServerProvider, providers: ReadonlyArray<ServerProvider>) {
@@ -81,6 +105,7 @@ function providerLabel(provider: ServerProvider, providers: ReadonlyArray<Server
 }
 
 function SkillRecordDetails({ skill }: { readonly skill: ServerProviderSkill }) {
+  const gt = useGT();
   return (
     <div className="space-y-1">
       <p className="font-medium">{skill.name}</p>
@@ -88,13 +113,29 @@ function SkillRecordDetails({ skill }: { readonly skill: ServerProviderSkill }) 
         <p>{skill.description ?? skill.shortDescription}</p>
       ) : null}
       <p>
-        {skill.enabled ? "Enabled" : "Disabled"}
-        {skill.userInvocationOnly ? " · User only" : ""}
-        {skill.userInvocable === false ? " · Agent only" : ""}
+        {skill.enabled
+          ? gt("Enabled", { $context: "skill state" })
+          : gt("Disabled", { $context: "skill state" })}
+        {skill.userInvocationOnly
+          ? ` · ${gt("User only", { $context: "skill can be invoked only by the user" })}`
+          : ""}
+        {skill.userInvocable === false
+          ? ` · ${gt("Agent only", { $context: "skill can be invoked only by the agent" })}`
+          : ""}
       </p>
-      {skill.pluginId ? <p>Plugin: {skill.pluginId}</p> : null}
+      {skill.pluginId ? (
+        <p>
+          <T>
+            Plugin: <Var>{skill.pluginId}</Var>
+          </T>
+        </p>
+      ) : null}
       <p>{skill.path}</p>
-      <p>{skill.linkTarget ? `Resolved: ${skill.linkTarget}` : "Resolved location unavailable"}</p>
+      <p>
+        {skill.linkTarget
+          ? gt("Resolved: {path}", { path: skill.linkTarget })
+          : gt("Resolved location unavailable")}
+      </p>
     </div>
   );
 }
@@ -103,6 +144,8 @@ const offersSkillLinks = (provider: ServerProvider) =>
   provider.driver === "codex" || provider.driver === "claudeAgent";
 
 export function SkillInventoryPanel({ environmentId }: { readonly environmentId: EnvironmentId }) {
+  const gt = useGT();
+  const messages = useMessages();
   const environment = useEnvironment(environmentId);
   const allProjects = useProjects();
   const settingsScope = useOptionalSettingsScope()?.scope;
@@ -240,8 +283,8 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
       <SettingsGroup>
         {!lockedProject ? (
           <SettingsRow
-            title="Project"
-            description="Include skills from this workspace."
+            title={gt("Project", { $context: "settings row label, picks the project to inspect" })}
+            description={gt("Include skills from this workspace.")}
             control={
               <Select
                 value={project?.id ?? ""}
@@ -251,11 +294,20 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                   setDetailsKey(null);
                 }}
               >
-                <SelectTrigger size="sm" aria-label="Skill inventory project">
-                  <SelectValue>{project?.title ?? "Environment only"}</SelectValue>
+                <SelectTrigger size="sm" aria-label={gt("Skill inventory project")}>
+                  <SelectValue>
+                    {project?.title ??
+                      gt("Environment only", {
+                        $context: "no project selected, list skills of the environment alone",
+                      })}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
-                  <SelectItem value="">Environment only</SelectItem>
+                  <SelectItem value="">
+                    <T context="no project selected, list skills of the environment alone">
+                      Environment only
+                    </T>
+                  </SelectItem>
                   {projects.map((entry) => (
                     <SelectItem key={entry.id} value={entry.id}>
                       {entry.title}
@@ -267,7 +319,7 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
           />
         ) : null}
         <SettingsRow
-          title="Provider"
+          title={gt("Provider", { $context: "settings row label, filters skills by provider" })}
           control={
             <Select
               value={selectedProvider?.instanceId ?? ""}
@@ -278,13 +330,17 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                 setDetailsKey(null);
               }}
             >
-              <SelectTrigger size="sm" aria-label="Skill inventory provider">
+              <SelectTrigger size="sm" aria-label={gt("Skill inventory provider")}>
                 <SelectValue>
-                  {selectedProvider?.displayName ?? selectedProvider?.instanceId ?? "All providers"}
+                  {selectedProvider?.displayName ??
+                    selectedProvider?.instanceId ??
+                    gt("All providers")}
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup>
-                <SelectItem value="">All providers</SelectItem>
+                <SelectItem value="">
+                  <T>All providers</T>
+                </SelectItem>
                 {providerOptions.map((provider) => (
                   <SelectItem key={provider.instanceId} value={provider.instanceId}>
                     {providerLabel(provider, providerOptions)}
@@ -299,8 +355,8 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
         <div className="min-w-0 flex-1">
           <Input
             size="sm"
-            aria-label="Search skill inventory"
-            placeholder="Search skills…"
+            aria-label={gt("Search skill inventory")}
+            placeholder={gt("Search skills…")}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
@@ -314,29 +370,50 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
           disabled={!connected || refreshing || providers.length === 0}
           onClick={() => void refreshInventory()}
         >
-          {refreshing ? "Refreshing…" : "Refresh"}
+          {refreshing ? (
+            <T>Refreshing…</T>
+          ) : (
+            <T context="verb, button that rediscovers skills">Refresh</T>
+          )}
         </Button>
       </div>
       <div className="grid gap-1 px-3 text-xs text-muted-foreground sm:px-4" role="status">
-        {!connected ? <p>Environment disconnected. Cached results may be stale.</p> : null}
+        {!connected ? (
+          <p>
+            <T>Environment disconnected. Cached results may be stale.</T>
+          </p>
+        ) : null}
         {displayedProviders.map((provider) => {
           const { state, label } = providerDetails.get(provider.instanceId)!;
           return state !== "checked" ? (
             <p key={provider.instanceId} className="text-warning">
-              {label}: {missingSkillLabel(state)}. Cached results may be stale.
+              {gt("{provider}: {status}. Cached results may be stale.", {
+                provider: label,
+                status: missingSkillLabel(state, messages),
+              })}
             </p>
           ) : null;
         })}
         <details>
           <summary className="w-fit cursor-pointer">
-            {visibleRows.length} skill locations · Discovery details
+            <T>
+              <Var>{visibleRows.length}</Var> skill locations · Discovery details
+            </T>
           </summary>
           <div className="grid gap-1 pt-2">
             {displayedProviders.map((provider) => {
               const { state, label, checkedAt } = providerDetails.get(provider.instanceId)!;
               return (
                 <p key={provider.instanceId}>
-                  {label}: {state === "checked" ? `Checked ${checkedAt}` : missingSkillLabel(state)}
+                  {state === "checked"
+                    ? gt("{provider}: Checked {checkedAt}", {
+                        provider: label,
+                        checkedAt: String(checkedAt),
+                      })
+                    : gt("{provider}: {status}", {
+                        provider: label,
+                        status: missingSkillLabel(state, messages),
+                      })}
                 </p>
               );
             })}
@@ -346,6 +423,8 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
       {SKILL_ORIGINS.map((origin) => {
         const group = visibleRows.filter((row) => row.origin === origin);
         if (!group.length) return null;
+        const originLabel = messages(SKILL_ORIGIN_LABELS[origin]);
+        const category = origin === "Built-in" ? "builtIn" : origin;
         return (
           <Collapsible
             key={origin}
@@ -360,7 +439,7 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
             }}
           >
             <SettingsSection
-              title={`${origin} (${group.length})`}
+              title={gt("{category} ({count})", { category: originLabel, count: group.length })}
               variant="plain"
               headerAction={
                 <CollapsibleTrigger
@@ -368,7 +447,17 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                     <Button
                       variant="ghost"
                       size="icon-xs"
-                      aria-label={`${collapsedOrigins.has(origin) ? "Expand" : "Collapse"} ${origin} skills`}
+                      aria-label={
+                        collapsedOrigins.has(origin)
+                          ? gt(
+                              "{category, select, Plugin {Expand Plugin skills} Catalog {Expand Catalog skills} Project {Expand Project skills} Personal {Expand Personal skills} builtIn {Expand Built-in skills} other {Expand Other skills}}",
+                              { category },
+                            )
+                          : gt(
+                              "{category, select, Plugin {Collapse Plugin skills} Catalog {Collapse Catalog skills} Project {Collapse Project skills} Personal {Collapse Personal skills} builtIn {Collapse Built-in skills} other {Collapse Other skills}}",
+                              { category },
+                            )
+                      }
                     />
                   }
                 >
@@ -379,7 +468,13 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
               }
             >
               <CollapsiblePanel>
-                <SettingsGroup role="list" aria-label={`${origin} skill inventory`}>
+                <SettingsGroup
+                  role="list"
+                  aria-label={gt(
+                    "{category, select, Plugin {Plugin skill inventory} Catalog {Catalog skill inventory} Project {Project skill inventory} Personal {Personal skill inventory} builtIn {Built-in skill inventory} other {Other skill inventory}}",
+                    { category },
+                  )}
+                >
                   {group.map((row) => {
                     const selectedRecords = displayedProviders.flatMap((provider) =>
                       (row.records.get(provider.instanceId) ?? []).map((skill) => ({
@@ -421,13 +516,17 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                                 const status =
                                   state !== "checked"
                                     ? skill
-                                      ? "Unknown · Stale"
-                                      : "Unknown"
+                                      ? gt("Unknown · Stale", {
+                                          $context: "skill state could not be checked; cached",
+                                        })
+                                      : gt("Unknown", {
+                                          $context: "skill state could not be checked",
+                                        })
                                     : skill
                                       ? skill.enabled
-                                        ? "Enabled"
-                                        : "Disabled"
-                                      : "Not detected";
+                                        ? gt("Enabled", { $context: "skill state" })
+                                        : gt("Disabled", { $context: "skill state" })
+                                      : missingSkillLabel(state, messages);
                                 const StatusIcon =
                                   state !== "checked"
                                     ? CircleHelpIcon
@@ -436,7 +535,11 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                                         ? CheckIcon
                                         : MinusIcon
                                       : CircleDashedIcon;
-                                const statusLabel = `${label}: ${skill?.name ?? name} · ${status}`;
+                                const statusLabel = gt("{provider}: {skill} · {status}", {
+                                  provider: label,
+                                  skill: skill?.name ?? name,
+                                  status,
+                                });
                                 return (
                                   <Tooltip
                                     key={JSON.stringify([
@@ -485,26 +588,28 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                         control={
                           <Menu>
                             <MenuTrigger
-                              aria-label={`More actions for ${name}`}
+                              aria-label={gt("More actions for {skill}", { skill: name })}
                               render={<Button variant="ghost" size="icon-sm" />}
                             >
                               <MoreHorizontalIcon className="size-4" />
                             </MenuTrigger>
                             <MenuPopup align="end">
-                              <MenuItem onClick={() => setDetailsKey(row.key)}>Details</MenuItem>
+                              <MenuItem onClick={() => setDetailsKey(row.key)}>
+                                <T context="menu item, opens the skill's details">Details</T>
+                              </MenuItem>
                               {canLink ? (
                                 <>
                                   <MenuItem
                                     disabled={!connected || !canOperate}
                                     onClick={() => selectAction("link")}
                                   >
-                                    Make available to…
+                                    <T>Make available to…</T>
                                   </MenuItem>
                                   <MenuItem
                                     disabled={!connected || !canOperate}
                                     onClick={() => selectAction("unlink")}
                                   >
-                                    Remove provider link…
+                                    <T>Remove provider link…</T>
                                   </MenuItem>
                                 </>
                               ) : null}
@@ -516,7 +621,7 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                                     disabled={!connected || !canOperate}
                                     onClick={() => selectAction("delete")}
                                   >
-                                    Delete source folder…
+                                    <T>Delete source folder…</T>
                                   </MenuItem>
                                 </>
                               ) : null}
@@ -540,9 +645,11 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
       >
         <DialogPopup className="sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Skill details</DialogTitle>
+            <DialogTitle>
+              <T>Skill details</T>
+            </DialogTitle>
             <DialogDescription>
-              {details ? SKILL_ORIGIN_DESCRIPTIONS[details.origin] : ""}
+              {details ? messages(SKILL_ORIGIN_DESCRIPTIONS[details.origin]) : ""}
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
@@ -554,8 +661,12 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                     return (
                       <div key={provider.instanceId} className="grid gap-2">
                         <h3 className="font-medium">
-                          {label}
-                          {state !== "checked" ? ` · ${missingSkillLabel(state)} · Stale` : ""}
+                          {state !== "checked"
+                            ? gt("{provider} · {status} · Stale", {
+                                provider: label,
+                                status: missingSkillLabel(state, messages),
+                              })
+                            : label}
                         </h3>
                         {records ? (
                           records.map((skill) => (
@@ -565,7 +676,7 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                             />
                           ))
                         ) : (
-                          <p>{missingSkillLabel(state)}</p>
+                          <p>{missingSkillLabel(state, messages)}</p>
                         )}
                       </div>
                     );
@@ -573,7 +684,7 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
                 : null}
               {details && skillLinkUnavailableReason(details.origin) ? (
                 <p className="text-muted-foreground">
-                  {skillLinkUnavailableReason(details.origin)}
+                  {skillLinkUnavailableReasonCopy(details.origin, messages)}
                 </p>
               ) : null}
             </div>
@@ -591,8 +702,8 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
       {!visibleRows.length ? (
         <SettingsGroup>
           <SettingsRow
-            title="No skills reported for this selection"
-            description="Try another search or refresh discovery."
+            title={gt("No skills reported for this selection")}
+            description={gt("Try another search or refresh discovery.")}
           />
         </SettingsGroup>
       ) : null}

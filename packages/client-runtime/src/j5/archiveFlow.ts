@@ -7,6 +7,10 @@ import type {
 } from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";
 import type { AtomRegistry } from "effect/reactivity";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
+
+import { type AtomCommand, runAtomCommand } from "../state/runtime.ts";
 
 import {
   participantIdentitiesFromResponse,
@@ -22,6 +26,13 @@ type J5Reads = Pick<
   "readPreArchiveFacts" | "readParticipantIdentities" | "readCrewArchiveWorktrees"
 >;
 
+/** Runs a read from outside Effect; its callers turn a failure into "couldn't check". */
+const settle = <W, A, E>(
+  registry: AtomRegistry.AtomRegistry,
+  command: AtomCommand<W, A, E>,
+  input: W,
+) => runAtomCommand(registry, command, input, { reportFailure: false, reportDefect: false });
+
 /** Unknown participants stay absent, and so does every one when the read fails. */
 export async function readParticipantIdentities(
   j5: Pick<J5Reads, "readParticipantIdentities">,
@@ -30,7 +41,7 @@ export async function readParticipantIdentities(
   participantIds: ReadonlyArray<string>,
 ): Promise<ParticipantIdentities> {
   if (participantIds.length === 0) return { labels: new Map(), threads: new Map() };
-  const result = await j5.readParticipantIdentities.run(registry, {
+  const result = await settle(registry, j5.readParticipantIdentities, {
     environmentId,
     input: { participantIds },
   });
@@ -56,7 +67,7 @@ export async function readCrewArchiveWorktrees(
   environmentId: EnvironmentId,
   crewInstanceIds: ReadonlyArray<string>,
 ): Promise<ArchiveWarningWorktrees> {
-  const result = await j5.readCrewArchiveWorktrees.run(registry, {
+  const result = await settle(registry, j5.readCrewArchiveWorktrees, {
     environmentId,
     input: { crewInstanceIds },
   });
@@ -69,7 +80,7 @@ export async function readArchivePreflight(
   registry: AtomRegistry.AtomRegistry,
   threadRef: ScopedThreadRef,
 ): Promise<ArchivePreflight> {
-  const result = await j5.readPreArchiveFacts.run(registry, {
+  const result = await settle(registry, j5.readPreArchiveFacts, {
     environmentId: threadRef.environmentId,
     input: { threadId: threadRef.threadId },
   });
@@ -123,6 +134,8 @@ export interface ArchiveWarningCrewSeat {
   readonly participant: ArchiveWarningParticipant;
   readonly runningTurn: boolean;
   readonly openAsks: number;
+  /** On another machine, whose worktrees the estimate doesn't cover. */
+  readonly elsewhere?: boolean;
 }
 
 /** One live Crew the agent commands; it retires as a unit, seat by seat, before the agent does. */
@@ -156,33 +169,46 @@ export interface ArchiveWarning {
   readonly title: string;
   /** Null when the thread is not an agent, so there are no facts to show. */
   readonly payload: ArchiveWarningPayload | null;
-  readonly confirmLabel: "Archive" | "Archive anyway";
+  readonly confirmLabel: string;
 }
 
-export const archiveWarningSeatConsequences = (seat: ArchiveWarningCrewSeat) =>
+export const archiveWarningSeatConsequences = (
+  seat: ArchiveWarningCrewSeat,
+  resolve: MFunctionType = mFallback,
+) =>
   [
-    seat.runningTurn ? "running turn" : null,
-    seat.openAsks > 0 ? `${seat.openAsks} open ask${seat.openAsks === 1 ? "" : "s"}` : null,
+    seat.runningTurn ? resolve(msg("running turn")) : null,
+    seat.openAsks > 0
+      ? resolve(
+          msg("{count, plural, one {{count} open ask} other {{count} open asks}}", {
+            count: seat.openAsks,
+          }),
+        )
+      : null,
   ]
     .filter((part) => part !== null)
     .join(", ");
 
-export const archiveWarningAskHeader = (askCount: number) =>
-  `${askCount} open ask${askCount === 1 ? "" : "s"} will be terminated (${
-    askCount === 1 ? "counterparty is" : "counterparties are"
-  } notified)`;
+export const archiveWarningAskHeader = (askCount: number, resolve: MFunctionType = mFallback) =>
+  resolve(
+    msg(
+      "{count, plural, one {{count} open ask will be terminated (counterparty is notified)} other {{count} open asks will be terminated (counterparties are notified)}}",
+      { count: askCount },
+    ),
+  );
 
-export const ARCHIVE_WARNING_WORKSPACE_NOTE =
-  "Worktrees, branches, and pull requests remain. Cleanup is a separate action.";
+export const ARCHIVE_WARNING_WORKSPACE_NOTE = msg(
+  "Worktrees, branches, and pull requests remain. Cleanup is a separate action.",
+);
 
-/** Why a worktree stays, in the words the archive warning uses. */
+/** Why a worktree stays, in the words the archive warning uses. Values are `msg()` keys. */
 export const worktreeReasonLabel: Record<CrewWorktreeReason, string> = {
-  uncommitted_changes: "has uncommitted changes",
-  unmerged_commits: "has commits that aren't merged",
-  shared: "another thread or project uses it",
-  in_use: "a session or terminal is open in it",
-  unverified: "couldn't be checked",
-  failed: "couldn't be removed",
+  uncommitted_changes: msg("has uncommitted changes"),
+  unmerged_commits: msg("has commits that aren't merged"),
+  shared: msg("another thread or project uses it"),
+  in_use: msg("a session or terminal is open in it"),
+  unverified: msg("couldn't be checked"),
+  failed: msg("couldn't be removed"),
 };
 
 /** The estimate split the way the warning lists it: what goes, and what stays and why. */
@@ -192,6 +218,30 @@ export function groupWorktreeEstimates(worktrees: ReadonlyArray<CrewArchiveWorkt
     kept: worktrees.filter((worktree) => worktree.verdict === "keep"),
   };
 }
+
+/** What the warning says under the estimate, for the seats it covers. Values are `msg()` keys. */
+export const archiveWorktreeNotes = (
+  estimated: number,
+  seats: ReadonlyArray<Pick<ArchiveWarningCrewSeat, "elsewhere">>,
+): ReadonlyArray<string> => {
+  const elsewhere = seats.some((seat) => seat.elsewhere === true)
+    ? [
+        msg(
+          "Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove unfinished ones.",
+        ),
+      ]
+    : [];
+  if (estimated > 0)
+    return [
+      msg(
+        "This is an estimate; each is checked again when you archive. Branches and pull requests remain.",
+      ),
+      ...elsewhere,
+    ];
+  return elsewhere.length > 0
+    ? [...elsewhere, msg("Branches and pull requests remain.")]
+    : [msg("No worktrees were created for these seats. Branches and pull requests remain.")];
+};
 
 /** The last folders of a path, which tell worktrees of one project apart. */
 export function worktreeShortPath(path: string): string {
@@ -205,11 +255,13 @@ export const sentenceEnd = (lastWords: string) => (/[.!?…]$/.test(lastWords.tr
 const displayParticipant = (
   participantId: string,
   labels: ReadonlyMap<string, string>,
+  resolve: MFunctionType,
 ): ArchiveWarningParticipant => {
   const presentation = presentParticipantIdentity({
     participantId,
     participantLabels: labels,
     annotateHumanInbox: true,
+    resolve,
   });
   return {
     displayName: presentation.label,
@@ -231,17 +283,21 @@ export function needsArchiveWarning(preflight: ArchivePreflight): boolean {
 }
 
 /** Exact measured facts for the one destructive confirmation; no fact becomes an empty success state. */
-export function buildArchiveWarning(input: {
-  readonly threadTitle: string;
-  readonly preflight: ArchivePreflight;
-}): ArchiveWarning {
+export function buildArchiveWarning(
+  input: {
+    readonly threadTitle: string;
+    readonly preflight: ArchivePreflight;
+  },
+  resolve: MFunctionType = mFallback,
+): ArchiveWarning {
   const { threadTitle, preflight } = input;
   const { facts, participantLabels } = preflight;
-  const title = `Archive ${threadTitle}?`;
+  const title = resolve(msg("Archive {threadTitle}?", { threadTitle }));
+  const archiveLabel = resolve(msg("Archive", { $context: "verb, confirms archiving a thread" }));
   if (facts === null) {
     return {
       title,
-      confirmLabel: "Archive",
+      confirmLabel: archiveLabel,
       payload: {
         threadTitle,
         factsUnavailable: true,
@@ -254,7 +310,7 @@ export function buildArchiveWarning(input: {
     };
   }
   if (facts.state !== "registered") {
-    return { title, payload: null, confirmLabel: "Archive" };
+    return { title, payload: null, confirmLabel: archiveLabel };
   }
   const { liveCrews } = facts;
   const crews: ArchiveWarningCrews =
@@ -267,9 +323,10 @@ export function buildArchiveWarning(input: {
             crewName: crew.crewName,
             seats: crew.seats.map((seat) => ({
               seat: seat.seat,
-              participant: displayParticipant(seat.participantId, participantLabels),
+              participant: displayParticipant(seat.participantId, participantLabels, resolve),
               runningTurn: seat.runningTurn,
               openAsks: seat.openAsks,
+              elsewhere: seat.elsewhere === true,
             })),
           })),
         };
@@ -295,7 +352,7 @@ export function buildArchiveWarning(input: {
         : {
             state: "known",
             participants: keptRunning.map((participantId) =>
-              displayParticipant(participantId, participantLabels),
+              displayParticipant(participantId, participantLabels, resolve),
             ),
           }
       : facts.placementSubtree.state === "unknown"
@@ -303,7 +360,7 @@ export function buildArchiveWarning(input: {
         : { state: "none" };
   const openAsks: ReadonlyArray<ArchiveWarningRow> = facts.openExchanges.map((exchange) => ({
     direction: exchange.direction,
-    participant: displayParticipant(exchange.counterpartyId, participantLabels),
+    participant: displayParticipant(exchange.counterpartyId, participantLabels, resolve),
     urgency: exchange.urgency,
     intent: exchange.intent,
     openedAt: exchange.openedAt,
@@ -324,7 +381,10 @@ export function buildArchiveWarning(input: {
           ? {}
           : { worktrees: preflight.worktrees }),
     },
-    confirmLabel: openAsks.length > 0 || crewsHaveConsequences ? "Archive anyway" : "Archive",
+    confirmLabel:
+      openAsks.length > 0 || crewsHaveConsequences
+        ? resolve(msg("Archive anyway", { $context: "verb, confirms archiving despite warnings" }))
+        : archiveLabel,
   };
 }
 
@@ -341,6 +401,7 @@ export async function archiveWithPreflight<Result>(input: {
   /** Preserves the existing plain archive preference when no J5 warning is warranted. */
   readonly confirmCleanArchive?: () => Promise<boolean>;
   readonly archive: () => Promise<Result>;
+  readonly resolve?: MFunctionType;
 }): Promise<Result | undefined> {
   let preflight: ArchivePreflight;
   try {
@@ -355,7 +416,7 @@ export async function archiveWithPreflight<Result>(input: {
   }
   if (needsArchiveWarning(preflight)) {
     const confirmed = await input.confirm(
-      buildArchiveWarning({ threadTitle: input.threadTitle, preflight }),
+      buildArchiveWarning({ threadTitle: input.threadTitle, preflight }, input.resolve),
     );
     if (!confirmed) return undefined;
   } else if (input.confirmCleanArchive && !(await input.confirmCleanArchive())) {

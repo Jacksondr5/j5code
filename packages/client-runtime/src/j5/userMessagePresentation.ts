@@ -4,6 +4,8 @@ import type {
   OrchestrationV2CreationSource,
   ScheduledTaskId,
 } from "@t3tools/contracts";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 import { resolveUserMessagePresentation } from "../userMessage.ts";
 import {
@@ -207,8 +209,9 @@ const MACHINE_HEADER = new RegExp(
 // The server's `outsideAgentMessage` template (apps/server/src/j5/a2a/envelopes.v1.json): the
 // label the client signed in with, then its id in parentheses. The label is one line with no `]`
 // but may itself hold parentheses, so it is matched greedily and the id closes the header.
+// Since envelope version 31 a sentence on who delivered it follows the id.
 const OUTSIDE_AGENT_HEADER =
-  /^\[Message from outside agent [^\]\n]+ \((outside:[^\]\s()]+)\)\]\n\n/;
+  /^\[Message from outside agent [^\]\n]+ \((outside:[^\]\s()]+)\)(?:\. J5 Code delivered it to you;[^\]\n]*)?\]\n\n/;
 
 interface AgentEnvelope {
   readonly senderId: string;
@@ -385,10 +388,13 @@ const noticeFrom = (
 ): J5UserMessagePresentation => ({ group: "notice", side: "left", kind, ...read, text });
 
 /** J5's own platform messages outside A2A delivery; only the platform writes `system` messages. */
-function presentSystemMessage(message: J5UserMessageInput): J5UserMessagePresentation {
+function presentSystemMessage(
+  message: J5UserMessageInput,
+  resolve: MFunctionType,
+): J5UserMessagePresentation {
   const text = message.text;
   const crewMessage = { role: message.role, text, createdBy: message.createdBy };
-  const context = presentCrewContext(crewMessage);
+  const context = presentCrewContext(crewMessage, resolve);
   if (context !== null) {
     return {
       group: "notice",
@@ -406,23 +412,23 @@ function presentSystemMessage(message: J5UserMessageInput): J5UserMessagePresent
       group: "notice",
       side: "left",
       kind: crew.kind === "gate" ? "crew-gate" : "crew-seats",
-      summary: crewNoticeSummary(crew),
+      summary: crewNoticeSummary(crew, resolve),
       detail: null,
       participantIds: [],
       text,
     };
   }
   const id = String(message.id ?? "");
-  const step = playbookStepPrompt(text);
+  const step = playbookStepPrompt(text, resolve);
   if (step !== null) return { group: "prompt", side: "left", kind: "playbook-step", ...step };
   if (id.startsWith("message:j5:native-question:")) {
-    const question = nativeQuestionPrompt(text);
+    const question = nativeQuestionPrompt(text, resolve);
     if (question !== null) {
       return { group: "prompt", side: "left", kind: "native-question", ...question };
     }
   }
   if (id.startsWith("agent-handoff-nudge:")) {
-    return noticeFrom("handoff-nudge", handoffNudgeNotice(text), text);
+    return noticeFrom("handoff-nudge", handoffNudgeNotice(text, resolve), text);
   }
   return {
     group: "notice",
@@ -442,8 +448,12 @@ function presentSystemMessage(message: J5UserMessageInput): J5UserMessagePresent
  */
 export function presentJ5UserMessage(
   message: J5UserMessageInput,
-  options: { readonly viewerParticipantId?: string | null } = {},
+  options: {
+    readonly viewerParticipantId?: string | null;
+    readonly resolve?: MFunctionType;
+  } = {},
 ): J5UserMessagePresentation | null {
+  const resolve = options.resolve ?? mFallback;
   if (message.role !== "user") return null;
   const text = message.text;
 
@@ -480,7 +490,7 @@ export function presentJ5UserMessage(
           };
     }
     if (message.createdBy === "system") {
-      const read = parseDeliveryNotice(text);
+      const read = parseDeliveryNotice(text, resolve);
       if (read === null) return null;
       const { kind, ...platform } = read;
       return noticeFrom(kind, platform, text);
@@ -505,7 +515,7 @@ export function presentJ5UserMessage(
         };
   }
 
-  if (message.createdBy === "system") return presentSystemMessage(message);
+  if (message.createdBy === "system") return presentSystemMessage(message, resolve);
 
   const upstream = resolveUserMessagePresentation(message);
   // A guest's message is upstream's to draw: its row names the guest and shows their own words.
@@ -515,7 +525,7 @@ export function presentJ5UserMessage(
       group: "prompt",
       side: "left",
       kind: "automation",
-      label: "Automation",
+      label: resolve(msg("Automation", { $context: "who sent a message" })),
       preview: firstLine(upstream.text),
       text: upstream.text,
     };
@@ -555,7 +565,10 @@ export function presentJ5UserMessage(
  */
 export function resolveJ5UserMessagePresentation(
   message: J5UserMessageInput,
-  options: { readonly viewerParticipantId?: string | null } = {},
+  options: {
+    readonly viewerParticipantId?: string | null;
+    readonly resolve?: MFunctionType;
+  } = {},
 ) {
   const upstream = resolveUserMessagePresentation(message);
   const j5 = presentJ5UserMessage(message, options);

@@ -4,6 +4,7 @@ import { agentPersonaEscalationsTestLayer } from "../test-support/agentPersonaEs
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
+  EnvironmentId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -4457,6 +4458,51 @@ it.effect("a replacement on a Crew without a playbook is an addition and a stop"
       });
       const approved = yield* gate.resolve({ proposalId: opened.proposal.id, decision: "approve" });
       const old = approved.instance!.members.find(({ seatName }) => seatName === "critic")!;
+      // A member on another machine can't be stopped from here, so it stays, untouched.
+      const crews = yield* AgentCrewInstanceService;
+      const crewId = approved.instance!.id;
+      yield* crews.addMembers(crewId, [
+        {
+          seatName: "sitter",
+          agentId: null,
+          participantId: ParticipantId.make("agent:j5:a2a:thread:sitter"),
+          threadId: ThreadId.make("thread:sitter"),
+          reason: "Runs the iOS build",
+          host: {
+            environmentId: EnvironmentId.make("environment:mac"),
+            projectId: ProjectId.make("project:mac-app"),
+          },
+        },
+      ]);
+      const withSitter = yield* crews.read(crewId);
+      const sent = (yield* Ref.get(commands)).length;
+      const elsewhere = yield* gate
+        .requestMember({
+          requestKey: "replace-sitter",
+          captain,
+          crewInstanceId: crewId,
+          seat: { ...custom("sitter"), replaces: "sitter" },
+          brief: null,
+        })
+        .pipe(Effect.flip);
+      assert.include(
+        elsewhere.message,
+        "Seat sitter is on another machine and can't be replaced yet.",
+      );
+      assert.include(elsewhere.message, "retry without replaces and with a new seat name.");
+      const unknown = yield* gate
+        .requestMember({
+          requestKey: "replace-ghost",
+          captain,
+          crewInstanceId: crewId,
+          seat: { ...custom("ghost"), replaces: "ghost" },
+          brief: null,
+        })
+        .pipe(Effect.flip);
+      assert.include(unknown.message, "Name a live member's seat to replace: builder, critic.");
+      assert.deepStrictEqual(yield* crews.read(crewId), withSitter);
+      assert.equal((yield* Ref.get(commands)).length, sent);
+      yield* crews.removeMembers(crewId, ["sitter"]);
       const replaced = yield* gate.requestMember({
         requestKey: "replace-critic",
         captain,

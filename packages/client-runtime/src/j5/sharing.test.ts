@@ -3,6 +3,7 @@ import { EnvironmentId, J5_ARTIFACT_WS_METHODS, ProjectId, ThreadId } from "@t3t
 import {
   type ConnectionAccess,
   type HeldPersonLevel,
+  J5ActionError,
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
   type PersonLevel,
@@ -26,6 +27,7 @@ import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import type { RpcSession } from "../rpc/session.ts";
+import { runAtomCommand } from "../state/runtime.ts";
 import {
   createSharingEnvironmentAtoms,
   ownerOnlySettingsNotice,
@@ -33,6 +35,7 @@ import {
   projectLevelFor,
   permissionNoticeApplies,
   reachesServer,
+  refusalWords,
   serverToAskNameFor,
   sharingAllowsOperate,
   sharingAllowsStart,
@@ -351,6 +354,16 @@ describe("what a connection may start", () => {
           allows,
         ),
       ).toBe(true);
+      // A server switched off never answers, so its unanswered access opens no door.
+      expect(
+        someServerAllowsStart(
+          [
+            { access: null, operates: true, enabled: false },
+            { access: SERVER_VIEWER, operates: true },
+          ],
+          allows,
+        ),
+      ).toBe(false);
     }
   });
 });
@@ -447,7 +460,7 @@ describe("a connection that holds two threads of a server", () => {
       expect(yield* settlesAt(registry, sharing.isNarrow(SHARED_SERVER), true)).toBe(true);
 
       const listed = yield* Effect.promise(() =>
-        atoms.listArtifacts.run(registry, {
+        runAtomCommand(registry, atoms.listArtifacts, {
           environmentId: SHARED_SERVER,
           input: { projectId: ProjectId.make("project-shared") },
         }),
@@ -468,10 +481,12 @@ describe("a connection that holds two threads of a server", () => {
       expect(yield* refused(atoms.fleet({ environmentId: SHARED_SERVER, input: {} }))).toBe(true);
       // The rows it reaches: which of them an agent spawned, and their Crew chips.
       const rows = { environmentId: SHARED_SERVER, input: { threadIds: [VIEWED] } };
-      const spawned = yield* Effect.promise(() => atoms.listSpawnedChildren.run(registry, rows));
+      const spawned = yield* Effect.promise(() =>
+        runAtomCommand(registry, atoms.listSpawnedChildren, rows),
+      );
       expect(AsyncResult.isSuccess(spawned)).toBe(true);
       const memberships = yield* Effect.promise(() =>
-        atoms.listCrewMemberships.run(registry, rows),
+        runAtomCommand(registry, atoms.listCrewMemberships, rows),
       );
       expect(AsyncResult.isSuccess(memberships)).toBe(true);
       expect(otherReads).toEqual([
@@ -544,10 +559,10 @@ const firstOwner = (name: string | null): ConnectionAccess => ({
 });
 
 describe("which server asks a person their name", () => {
-  it("asks a device the server cannot place to say whose it is", () => {
+  it("stops a device the server cannot place, to be paired again", () => {
     expect(serverToAskNameFor([{ id: "a", access: { kind: "unknown" } }])).toEqual({
       id: "a",
-      kind: "claim",
+      kind: "unplaced",
     });
   });
 
@@ -566,7 +581,16 @@ describe("which server asks a person their name", () => {
         { id: "b", access: firstOwner("Jackson") },
         { id: "c", access: { kind: "unknown" } },
       ]),
-    ).toEqual({ id: "c", kind: "claim" });
+    ).toEqual({ id: "c", kind: "unplaced" });
+  });
+
+  it("skips an unplaced server put off with Not now, but still asks it once it pairs again", () => {
+    const putOff = new Set(["a"]);
+    expect(serverToAskNameFor([{ id: "a", access: { kind: "unknown" } }], putOff)).toBeNull();
+    expect(serverToAskNameFor([{ id: "a", access: firstOwner(null) }], putOff)).toEqual({
+      id: "a",
+      kind: "first-owner",
+    });
   });
 });
 
@@ -586,7 +610,7 @@ describe("upstream's notice to pair again", () => {
     expect(permissionNoticeApplies(AsyncResult.success(noticePerson))).toBe(false);
   });
 
-  it("is not shown to a device the server will ask about", () => {
+  it("is not shown to a device the server cannot place", () => {
     expect(permissionNoticeApplies(AsyncResult.success({ kind: "unknown" as const }))).toBe(false);
   });
 
@@ -641,5 +665,33 @@ describe("an Owner's Settings page, reached by someone who owns no server", () =
     expect(ownerOnlySettingsNotice({ serverName: null, writesSomewhere: false }).body).toBe(
       "Ask an Owner of this server.",
     );
+  });
+});
+
+describe("a refusal from people or J5 Connect, in the client's own words", () => {
+  const refused = (code: string) =>
+    new J5ActionError({ code, message: "Refused on this server by an Owner." });
+
+  it("names the server by its label, never as this server", () => {
+    const words = refusalWords(refused("IdentityNotJoinedError"), "Build box");
+    expect(words).toContain("Build box");
+    expect(words).not.toContain("this server");
+  });
+
+  it("words apart the refusals one server error covers", () => {
+    const codes = [
+      "AccessRenewalUnchangedError",
+      "AccessRenewalSavedError",
+      "PersonNotRemovedError",
+    ];
+    const words = codes.map((code) => refusalWords(refused(code), "Build box"));
+    expect(new Set(words).size).toBe(codes.length);
+  });
+
+  it("leaves another refusal, an older server's one code for three, or an unlabelled server to the server's words", () => {
+    expect(refusalWords(refused("CrewProposalNotOpenError"), "Build box")).toBeNull();
+    expect(refusalWords(refused("toString"), "Build box")).toBeNull();
+    expect(refusalWords(refused("AccessRenewalError"), "Build box")).toBeNull();
+    expect(refusalWords(refused("PersonNotFoundError"), null)).toBeNull();
   });
 });

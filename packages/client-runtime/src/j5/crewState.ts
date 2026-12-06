@@ -1,4 +1,14 @@
-import { threadRuntimeIsActive, type ThreadRuntimeSummary } from "../state/models.ts";
+import { EnvironmentId } from "@t3tools/contracts";
+import type { CrewSeatHostView } from "@t3tools/contracts/j5";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
+
+import {
+  type EnvironmentThreadShell,
+  presentThreadShell,
+  threadRuntimeIsActive,
+  type ThreadRuntimeSummary,
+} from "../state/models.ts";
 
 /** The seat facts a Crew summary reads; every field is something the client already holds. */
 export interface CrewSeatThread {
@@ -56,13 +66,16 @@ export const classifyCrewSeat = (thread: CrewSeatThread | undefined): CrewSeatSt
  * pill shows only live states and an unseen completion, so a seat read "Idle" once its end was seen.
  * Only Crew seats get it; a solo agent's row keeps upstream's quiet "Idle".
  */
-export const seatRunLabel = (status: ThreadRuntimeSummary["status"] | undefined) =>
+export const seatRunLabel = (
+  status: ThreadRuntimeSummary["status"] | undefined,
+  resolve: MFunctionType = mFallback,
+) =>
   status === "failed"
-    ? "Failed"
+    ? resolve(msg("Failed", { $context: "agent status" }))
     : status === "interrupted" || status === "cancelled"
-      ? "Interrupted"
+      ? resolve(msg("Interrupted", { $context: "agent status" }))
       : status === "completed"
-        ? "Completed"
+        ? resolve(msg("Completed", { $context: "agent status" }))
         : null;
 
 /**
@@ -70,10 +83,17 @@ export const seatRunLabel = (status: ThreadRuntimeSummary["status"] | undefined)
  * ran and ended, so how that run ended outranks "Not started", which is only for a seat still
  * waiting for its first assignment.
  */
-export const seatQuietLabel = (seat: {
-  readonly notStarted?: boolean | undefined;
-  readonly runtime?: Pick<ThreadRuntimeSummary, "status"> | null | undefined;
-}) => seatRunLabel(seat.runtime?.status) ?? (seat.notStarted === true ? "Not started" : "Idle");
+export const seatQuietLabel = (
+  seat: {
+    readonly notStarted?: boolean | undefined;
+    readonly runtime?: Pick<ThreadRuntimeSummary, "status"> | null | undefined;
+  },
+  resolve: MFunctionType = mFallback,
+) =>
+  seatRunLabel(seat.runtime?.status, resolve) ??
+  (seat.notStarted === true
+    ? resolve(msg("Not started", { $context: "agent status" }))
+    : resolve(msg("Idle", { $context: "agent status" })));
 
 /** "What is the state of this Crew?" answered from its seats, no Playbook required. */
 export const summarizeCrewState = (
@@ -101,22 +121,37 @@ export const summarizeCrewState = (
   return { counts, total: threads.length, hasActiveTurn, lastActivityAt };
 };
 
-const LABELS: ReadonlyArray<readonly [CrewSeatState, string]> = [
-  ["running", "running"],
-  ["failed", "failed"],
-  ["needs-you", "needs you"],
-  ["settled", "settled"],
-  ["not-started", "not started"],
-  ["unknown", "unknown"],
+const COUNT_LABELS: ReadonlyArray<readonly [CrewSeatState, (count: number) => string]> = [
+  [
+    "running",
+    (count) => msg("{count} running", { count, $context: "Crew seats with a running turn" }),
+  ],
+  ["failed", (count) => msg("{count} failed", { count, $context: "Crew seats whose run failed" })],
+  [
+    "needs-you",
+    (count) => msg("{count} needs you", { count, $context: "Crew seats waiting on the person" }),
+  ],
+  ["settled", (count) => msg("{count} settled", { count, $context: "settled Crew seats" })],
+  [
+    "not-started",
+    (count) => msg("{count} not started", { count, $context: "Crew seats not started yet" }),
+  ],
+  [
+    "unknown",
+    (count) => msg("{count} unknown", { count, $context: "Crew seats in an unknown state" }),
+  ],
 ];
 
 /** A Stop crew control is offered only while a seat has a turn to interrupt. */
 export const crewHasRunningSeat = (summary: CrewStateSummary) => summary.hasActiveTurn;
 
 /** "2 running · 1 failed · 1 needs you"; idle and archived seats are the quiet default and stay unsaid. */
-export const formatCrewStateSummary = (summary: CrewStateSummary): string | null => {
-  const parts = LABELS.flatMap(([state, label]) =>
-    summary.counts[state] === 0 ? [] : [`${summary.counts[state]} ${label}`],
+export const formatCrewStateSummary = (
+  summary: CrewStateSummary,
+  resolve: MFunctionType = mFallback,
+): string | null => {
+  const parts = COUNT_LABELS.flatMap(([state, label]) =>
+    summary.counts[state] === 0 ? [] : [resolve(label(summary.counts[state]))],
   );
   return parts.length === 0 ? null : parts.join(" · ");
 };
@@ -128,13 +163,13 @@ export interface CrewAgentStatus {
 }
 
 const STATE_STATUS: Partial<Record<CrewSeatState, CrewAgentStatus>> = {
-  running: { tone: "working", label: "Working" },
-  "needs-you": { tone: "working", label: "Needs you" },
-  failed: { tone: "failed", label: "Failed" },
-  settled: { tone: "completed", label: "Settled" },
-  "not-started": { tone: "stopped", label: "Not started" },
-  archived: { tone: "stopped", label: "Archived" },
-  unknown: { tone: "stopped", label: "Unknown" },
+  running: { tone: "working", label: msg("Working", { $context: "agent status" }) },
+  "needs-you": { tone: "working", label: msg("Needs you", { $context: "agent status" }) },
+  failed: { tone: "failed", label: msg("Failed", { $context: "agent status" }) },
+  settled: { tone: "completed", label: msg("Settled", { $context: "agent status" }) },
+  "not-started": { tone: "stopped", label: msg("Not started", { $context: "agent status" }) },
+  archived: { tone: "stopped", label: msg("Archived", { $context: "agent status" }) },
+  unknown: { tone: "stopped", label: msg("Unknown", { $context: "agent status" }) },
 };
 
 /**
@@ -144,14 +179,35 @@ const STATE_STATUS: Partial<Record<CrewSeatState, CrewAgentStatus>> = {
 export const crewAgentStatus = (
   agent: { readonly isSeat: boolean; readonly replacedBy: string | null },
   thread: CrewSeatThread | undefined,
+  resolve: MFunctionType = mFallback,
 ): CrewAgentStatus => {
   if (agent.replacedBy !== null)
-    return { tone: "stopped", label: `Replaced by ${agent.replacedBy}` };
+    return {
+      tone: "stopped",
+      label: resolve(msg("Replaced by {member}", { member: agent.replacedBy })),
+    };
   const state = classifyCrewSeat(thread);
   const known = STATE_STATUS[state];
-  if (known !== undefined) return known;
+  if (known !== undefined) return { tone: known.tone, label: resolve(known.label) };
   const label = agent.isSeat
-    ? seatQuietLabel({ notStarted: thread?.notStarted, runtime: thread?.runtime })
-    : "Idle";
-  return { tone: label === "Completed" ? "completed" : "stopped", label };
+    ? seatQuietLabel({ notStarted: thread?.notStarted, runtime: thread?.runtime }, resolve)
+    : resolve(msg("Idle", { $context: "agent status" }));
+  const completed = agent.isSeat && seatRunLabel(thread?.runtime?.status) === "Completed";
+  return { tone: completed ? "completed" : "stopped", label };
+};
+
+/**
+ * A seat on another machine as its Crew's views read it: its thread there as the host last
+ * showed it, through the same presentation a seat here gets. One this machine no longer follows
+ * (its link or thread ended there) may still run there, and like one never read yet it has no
+ * facts and reads as unknown.
+ */
+export const hostSeatThread = (
+  host: CrewSeatHostView,
+): (EnvironmentThreadShell & { readonly notStarted: boolean }) | undefined => {
+  if (host.shell === null || host.goneAt !== null) return undefined;
+  return {
+    ...presentThreadShell(EnvironmentId.make(host.environmentId), host.shell),
+    notStarted: host.notStarted,
+  };
 };

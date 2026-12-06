@@ -9,6 +9,11 @@ export const ownPeerCapabilities = {
   poll: true,
   landing: true,
   line: true,
+  spawn: true,
+  personaDelegate: true,
+  personaDefinition: true,
+  crewSeat: true,
+  personaAllowOnce: true,
 } satisfies PeerCapabilities;
 
 /**

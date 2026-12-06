@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 
 import {
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
-  T3_CODE_ORCHESTRATION_SECTIONS,
   t3AcpPromptWithInstructions,
+  t3CodeOrchestrationSections,
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
 } from "../server/orchestrationInstructions.ts";
@@ -11,6 +11,7 @@ import {
   J5_ACP_MCP_FALLBACK_INSTRUCTIONS,
   J5_ORCHESTRATION_INSTRUCTIONS,
   J5_ORCHESTRATION_SECTIONS,
+  j5OrchestrationSections,
 } from "./orchestrationInstructions.ts";
 import { PLAYBOOK_INSTRUCTIONS } from "./playbookInstructions.ts";
 
@@ -20,7 +21,7 @@ const CODEX_ENTRY_MAX_BYTES = 4_000;
 
 describe("J5 orchestration instructions", () => {
   it("are what upstream's exported constants carry to every harness", () => {
-    assert.strictEqual(T3_CODE_ORCHESTRATION_SECTIONS, J5_ORCHESTRATION_SECTIONS);
+    assert.strictEqual(t3CodeOrchestrationSections, j5OrchestrationSections);
     assert.strictEqual(T3_CODE_ORCHESTRATION_INSTRUCTIONS, J5_ORCHESTRATION_INSTRUCTIONS);
     assert.strictEqual(t3OrchestrationSystemPrompt(true, false), J5_ORCHESTRATION_INSTRUCTIONS);
     assert.isUndefined(t3OrchestrationSystemPrompt(false, false));
@@ -36,22 +37,26 @@ describe("J5 orchestration instructions", () => {
     );
   });
 
-  it("fit each section whole into one Codex context entry", () => {
-    assert.isAbove(J5_ORCHESTRATION_SECTIONS.length, 1);
-    for (const [index, section] of J5_ORCHESTRATION_SECTIONS.entries()) {
-      const bytes = Buffer.byteLength(section, "utf8");
-      assert.isAtMost(
-        bytes,
-        CODEX_ENTRY_MAX_BYTES,
-        `section ${index + 1}: ${bytes} UTF-8 bytes exceeds Codex's ${CODEX_ENTRY_MAX_BYTES}-byte per-entry cap; split it`,
-      );
-      assert.strictEqual(
-        section,
-        section.trim(),
-        `section ${index + 1} has stray outer whitespace`,
-      );
-    }
-  });
+  it.each([true, false])(
+    "fit each section whole into one Codex context entry (native subagents %s)",
+    (nativeSubagents) => {
+      const sections = j5OrchestrationSections(nativeSubagents);
+      assert.isAbove(sections.length, 1);
+      for (const [index, section] of sections.entries()) {
+        const bytes = Buffer.byteLength(section, "utf8");
+        assert.isAtMost(
+          bytes,
+          CODEX_ENTRY_MAX_BYTES,
+          `section ${index + 1}: ${bytes} UTF-8 bytes exceeds Codex's ${CODEX_ENTRY_MAX_BYTES}-byte per-entry cap; split it`,
+        );
+        assert.strictEqual(
+          section,
+          section.trim(),
+          `section ${index + 1} has stray outer whitespace`,
+        );
+      }
+    },
+  );
 
   it("keep every playbook bullet when the playbook guidance is split across sections", () => {
     const bullets = PLAYBOOK_INSTRUCTIONS.trim().split("\n");
@@ -133,7 +138,7 @@ describe("J5 orchestration instructions", () => {
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "your provider's native Subagent mechanism");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "Use `j5_spawn_agent` when the user explicitly asks for a Peer Agent or a standalone agent they will talk to",
+      "Use `j5_spawn_agent` when the user asks for a new thread or another thread, a Peer Agent, or a standalone agent they will talk to",
     );
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
@@ -166,7 +171,7 @@ describe("J5 orchestration instructions", () => {
     }
   });
 
-  it("uses delegate_task where the native Subagent tool falls short and once per review round", () => {
+  it("uses delegate_task where the native Subagent tool falls short and to re-check a delegate", () => {
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
       "for same-provider work when the native Subagent tool cannot run the chosen model",
@@ -195,11 +200,12 @@ describe("J5 orchestration instructions", () => {
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Never switch unasked");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "Every new delegated review or re-check is a new `delegate_task`",
+      "To re-check a delegate's work, start a new `delegate_task`; never message its thread.",
     );
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "prior findings");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Track each round by its own `taskId`");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Fix small review findings yourself");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "start no replacement");
+    // Review method belongs to the review skill, not the standing text (D54).
+    assert.notInclude(J5_ORCHESTRATION_INSTRUCTIONS, "Track each round");
+    assert.notInclude(J5_ORCHESTRATION_INSTRUCTIONS, "Fix small review findings yourself");
   });
 
   it("ends the turn on a running delegate and keeps children from delegating", () => {
@@ -220,19 +226,22 @@ describe("J5 orchestration instructions", () => {
 
   it("carries upstream's thread, secret, schedule, and visuals guidance", () => {
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "`t3_thread_read` it before you answer about it");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Asked to settle a thread, this one too");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "In your reply, mention a thread by its `link`, verbatim.",
+      "In your reply, mention a thread by its `link`, verbatim,",
     );
     // J5's tools return a link too, so no fallback for writing one by hand.
     assert.notInclude(J5_ORCHESTRATION_INSTRUCTIONS, "t3-thread://v1/");
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "call `request_secret` yourself");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "call `request_secret`, not a chat ask");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, '`delivery: "file"`');
-    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Never ask in chat or invent one");
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "sudo -S -p ''");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "When asked only to schedule, `schedule_task` without running its prompt",
+      "Asked only to schedule: `schedule_task` without running its prompt",
     );
+    // Upstream's `send_to_user` shows content; what the person must act on stays an Inbox ask.
+    assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "Inbox ask with `j5_send_message`");
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "### Visuals and preview");
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,

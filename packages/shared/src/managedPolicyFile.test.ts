@@ -232,6 +232,7 @@ describe("readManagedPolicy", () => {
               // Registry names ignore case.
               text("maxRuntimeMode", "auto-accept-edits"),
               dword("Telemetry", 0),
+              text("J5Connect", "https://connect.example.test"),
               text("Settings", '{"enableAgentBrowserAccess": {"value": false, "locked": true}}'),
               text("UpdatesMode", "off"),
               dword("AllowNightly", 1),
@@ -253,6 +254,7 @@ describe("readManagedPolicy", () => {
           limits: {
             maxRuntimeMode: "auto-accept-edits",
             telemetry: false,
+            j5Connect: "https://connect.example.test",
             updates: { mode: "off", allowNightly: true },
             clients: ["desktop", "local-browser", "remote"],
             providers: { allowedDrivers: ["codex", "claudeAgent", "UnknownDriver"] },

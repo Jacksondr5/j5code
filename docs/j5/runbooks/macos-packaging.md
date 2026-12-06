@@ -137,7 +137,9 @@ A preview is a GitHub pre-release and is never marked latest. The stable install
 A nightly is `j5/main` as it stands, published for daily use ahead of a stable release. Nothing is
 committed for one: the version is stamped into the four manifests during the build.
 
-To publish one, run `J5 Nightly` on `j5/main`. It takes no inputs. It names the build
+`J5 Nightly` runs every day at 11:17 UTC and builds only when `j5/main` has moved since the last
+nightly, published at least six hours earlier. To publish one now, run `J5 Nightly` on `j5/main`;
+a run started by hand always builds. It takes no inputs. It names the build
 `<x.y.z>-nightly.<yyyymmdd>.<run>`, where `x.y.z` is the next patch after the newer of the version
 `j5/main` commits and the latest stable release, then runs the signed macOS build and the release
 for that commit. The result is a GitHub pre-release, never marked latest, tagged `v<version>`.
@@ -175,6 +177,17 @@ instead.
 
 Start with one server and one Mac. A nightly that changes the client-server or peer protocol splits
 a mixed fleet until every machine has moved.
+
+### macOS jobs GitHub doesn't pick up
+
+GitHub's hosted macOS arm64 runners are sometimes short, and a macOS job is cancelled with "The job
+was not acquired by Runner of type hosted even after multiple attempts". When a J5 Nightly, J5
+Stable or J5 Release run fails only that way, `J5 macOS Capacity Retry` re-runs its failed jobs, up
+to five attempts in all. If any other job failed, it leaves the run alone.
+
+When a run stays failed, its `J5 macOS Capacity Retry` run says why: "reached the cap of 5" when
+GitHub kept not picking the jobs up, or the job that failed on its own. Re-run the failed jobs by
+hand once the runners recover, or fix the failure first.
 
 ### Going back to an older build
 

@@ -2,17 +2,12 @@ import {
   type AuthEnvironmentScope,
   AuthAccessWriteScope,
   AuthGrantScope,
-  ProjectId,
-  ThreadId,
 } from "@t3tools/contracts";
 import {
   type CliPairingRequest,
   CliPairingResponse,
   J5_CLI_PAIRING_PATH,
-  type PersonLevel,
-  type PersonScope,
   devicePermissions,
-  highestLevel,
 } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -27,47 +22,40 @@ import { Flag } from "effect/cli";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
+import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as SqlitePersistence from "../../persistence/Sqlite.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import { ServerAlreadyRunningError, acquireServerOwnership } from "../../serverOwnership.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../../serverRuntimeState.ts";
-import type { ParticipantId } from "../a2a/contracts.ts";
-import { Access } from "./Access.ts";
+import { ensureLocalOperatorHumanPerson } from "../a2a/HumanPersonRegistry.ts";
 import { cliEnvironmentAuth } from "./AccessGate.ts";
-import { requireScope } from "./Links.ts";
 import { PairingIntents } from "./PairingIntents.ts";
-import { checkedPersonName } from "./personNames.ts";
-import {
-  type HeldLevel,
-  OwnerOutsideServerError,
-  PersonAccess,
-  personNameKey,
-} from "./PersonAccess.ts";
+import { type Person, PersonAccess, personNameKey } from "./PersonAccess.ts";
 
 /**
- * `j5 pair` and `j5 auth pairing create` name the device's person (D36, AC4; FORK.md case 79): an
- * existing name pairs at their levels, a new one is created at the given level and scope, and
- * `--scope` caps the device. A bare `auth pairing create` (upstream's SSH desktop flow) makes a
- * device that reaches nothing until claimed. A running server makes the link (`CliPairingHttp.ts`).
+ * `j5 pair` and `j5 auth pairing create` link one more device of an Owner's own (D36; People and
+ * access AC65 to AC91; FORK.md case 79), and add no one. `--scope` caps the device. A bare `auth
+ * pairing create` (upstream's SSH desktop flow) makes a device of the first owner's (AC5).
  */
 
+/** `--person`, which both commands take. */
+const ownerNameFlag = Flag.String("person").pipe(
+  Flag.withDescription(
+    "The Owner the device is for, by name, when that Owner has no J5 Connect account.",
+  ),
+  Flag.optional,
+);
+
+/** `j5 pair`'s flags; `auth pairing create` takes only `--person` (AC89). */
 export const personPairingFlags = {
-  person: Flag.String("person").pipe(
+  person: ownerNameFlag,
+  email: Flag.String("email").pipe(
     Flag.withDescription(
-      "Who the device is for. A name already on the server pairs a device for that person; a new name adds them, with --level.",
+      "The Owner the device is for, by the verified email of their J5 Connect account.",
     ),
-    Flag.optional,
-  ),
-  level: Flag.Literals("level", ["viewer", "collaborator", "owner"]).pipe(
-    Flag.withDescription("The level a new person is added at. Needed only for a new person."),
-    Flag.optional,
-  ),
-  project: Flag.String("project").pipe(
-    Flag.withDescription("Add a new person at this project's scope rather than the server's."),
-    Flag.optional,
-  ),
-  thread: Flag.String("thread").pipe(
-    Flag.withDescription("Add a new person at this thread's scope rather than the server's."),
     Flag.optional,
   ),
 };
@@ -97,9 +85,8 @@ export const pairingScopesFlag = (defaults: ReadonlyArray<AuthGrantScope>) =>
 
 export interface PersonPairingFlags {
   readonly person: Option.Option<string>;
-  readonly level: Option.Option<PersonLevel>;
-  readonly project: Option.Option<string>;
-  readonly thread: Option.Option<string>;
+  /** Left out by `auth pairing create`, which takes no `--email`. */
+  readonly email?: Option.Option<string>;
 }
 
 export class PairingPersonError extends Schema.TaggedError<PairingPersonError>()(
@@ -111,160 +98,192 @@ export class PairingPersonError extends Schema.TaggedError<PairingPersonError>()
   }
 }
 
-/**
- * A name that matches no one, given without the level a new person needs. Its own tag, so the
- * live-test rig's `guest` can tell it apart from every other refusal and add the person instead.
- */
-export class PairingPersonUnknownError extends Schema.TaggedError<PairingPersonUnknownError>()(
-  "PairingPersonUnknownError",
-  { personName: Schema.String },
-) {
-  override get message(): string {
-    return `No one on this server is called ${this.personName}. To add them, give --level (viewer, collaborator or owner), with --project or --thread for a scope narrower than the server.`;
-  }
+/** An Owner `j5 pair` can choose, and how: by account email, or by local name with none. */
+interface OwnerChoice {
+  readonly person: Person;
+  readonly createdAt: string;
+  /** Whether the Owner has a J5 Connect account, which is then the only way to choose them. */
+  readonly account: boolean;
+  /** The account's verified email, if J5 Connect gave one. */
+  readonly email: string | null;
 }
 
-const LEVEL_NAMES: Record<PersonLevel, string> = {
-  viewer: "Viewer",
-  collaborator: "Collaborator",
-  owner: "Owner",
+const emailKey = (email: string) => email.trim().toLowerCase();
+
+const describeOwner = (owner: OwnerChoice, sameName: boolean) => {
+  const { displayName, personId } = owner.person;
+  // Two people may share a name, so each is told apart by what the server keys them by.
+  const which = sameName ? ` (${personId}, added ${owner.createdAt})` : "";
+  const how = owner.account
+    ? owner.email === null
+      ? "has an account with no verified email, so the CLI can't choose them"
+      : `--email ${/^[\w.@+-]+$/u.test(owner.email) ? owner.email : shellWord(owner.email)}`
+    : displayName === null
+      ? "the CLI can choose them once they give a name"
+      : `--person ${shellWord(displayName)}`;
+  return `  ${displayName ?? "The first owner, with no name yet"}${which}: ${how}`;
 };
 
-/** Makes a pairing link for the person `--person` names, and says what it did. */
+/** A value as one shell word to paste: double-quoted, or single-quoted when it holds `"$\``. */
+const shellWord = (value: string) =>
+  /["$`\\]/.test(value) ? `'${value.replaceAll("'", `'\\''`)}'` : `"${value}"`;
+
+/** The Owners a refusal lists, so whoever ran the command can choose one (AC67, AC82, AC83). */
+const listOwners = (owners: ReadonlyArray<OwnerChoice>) => {
+  if (owners.length === 0) return ["This server has no Owner the CLI can choose."];
+  const keys = owners.map((owner) =>
+    owner.person.displayName === null ? null : personNameKey(owner.person.displayName),
+  );
+  return [
+    "Owners on this server:",
+    ...owners.map((owner, index) =>
+      describeOwner(
+        owner,
+        keys[index] !== null && keys.filter((key) => key === keys[index]).length > 1,
+      ),
+    ),
+  ];
+};
+
+/** Makes a pairing link for the Owner `--email` or `--person` chooses, and says what it did. */
 export const pairingLinkForPerson = Effect.fn("j5.sharing.cliPairing.pairingLinkForPerson")(
   function* <L extends { readonly id: string; readonly credential: string }, E, R>(input: {
     readonly flags: PersonPairingFlags;
     readonly scopes: PairingScopes;
     readonly mint: (scopes: ReadonlyArray<AuthEnvironmentScope>) => Effect.Effect<L, E, R>;
-    /** What a link without `--person` is: refused, or one for a device the server will ask about. */
+    /** What a link without `--person` is: refused, or one for a device of the first owner's. */
     readonly withoutPerson: "refuse" | "ask";
   }) {
     const sql = yield* SqlClient.SqlClient;
     const people = yield* PersonAccess;
-    const access = yield* Access;
     const intents = yield* PairingIntents;
-    const refuse = (reason: string) => Effect.fail(new PairingPersonError({ reason }));
-
-    const titleOf = (scope: PersonScope) =>
-      scope.kind === "server"
-        ? Effect.succeed("the server")
-        : (scope.kind === "project"
-            ? sql<{ readonly title: string }>`
-                SELECT title FROM projection_projects WHERE project_id = ${scope.projectId}
-              `
-            : sql<{ readonly title: string }>`
-                SELECT title FROM orchestration_v2_projection_threads
-                WHERE thread_id = ${scope.threadId}
-              `
-          ).pipe(Effect.map((rows) => `${scope.kind} "${rows[0]?.title ?? "?"}"`));
-    const describeLevels = (levels: ReadonlyArray<HeldLevel>) =>
-      levels.length === 0
-        ? Effect.succeed("no level")
-        : Effect.forEach(levels, (held) =>
-            titleOf(held.scope).pipe(
-              Effect.map((title) => `${LEVEL_NAMES[held.level]} on ${title}`),
-            ),
-          ).pipe(Effect.map((parts) => parts.join(", ")));
-
-    const everyone = yield* people.listPeople;
     const { flags } = input;
-    if (
-      Option.isNone(flags.person) &&
-      input.withoutPerson === "ask" &&
-      Option.isNone(flags.level) &&
-      Option.isNone(flags.project) &&
-      Option.isNone(flags.thread)
-    ) {
-      // Upstream's link as upstream makes it, with no record of a person.
+    const email = flags.email ?? Option.none();
+    const ceiling = input.scopes.given ? input.scopes.scopes : null;
+
+    if (Option.isNone(flags.person) && Option.isNone(email) && input.withoutPerson === "ask") {
+      // Upstream's link as upstream makes it, for the first owner: this runs on the server's own
+      // machine, which is their trust (AC5). A home no server has started has no first owner yet.
+      yield* ensureLocalOperatorHumanPerson(sql);
+      const owner = yield* people.firstOwner;
+      const link = yield* sql.withTransaction(
+        Effect.gen(function* () {
+          const made = yield* input.mint(input.scopes.scopes);
+          yield* intents.recordForFirstOwner({
+            pairingLinkId: made.id,
+            credential: made.credential,
+            ceiling,
+          });
+          return made;
+        }),
+      );
       return {
-        link: yield* input.mint(input.scopes.scopes),
-        said: "Made a link for a device the server does not know yet: whoever pairs it is asked who they are before they can use anything.",
+        link,
+        said: `Made a link for a device of the first owner${owner.displayName === null ? "" : `, ${owner.displayName}`}. Whoever opens it pairs as them.`,
       };
     }
-    if (Option.isNone(flags.person)) {
-      const named = yield* Effect.forEach(
-        everyone.filter((record) => record.person.displayName !== null),
-        (record) =>
-          describeLevels(record.levels).pipe(
-            Effect.map((levels) => `  ${record.person.displayName} (${levels})`),
-          ),
-      );
-      return yield* refuse(
-        [
-          "Name the person this device is for with --person.",
-          ...(named.length === 0 ? [] : ["People on this server:", ...named]),
-          "A name that matches no one adds that person; give --level with it.",
-        ].join("\n"),
-      );
-    }
-    const name = yield* checkedPersonName(flags.person.value);
-    const ceiling = input.scopes.given ? input.scopes.scopes : null;
-    // The link and the record of whose it is commit together: a link made without it would pair
-    // a device the server could not place. Upstream's link is written through the same database
-    // client (`cliEnvironmentAuth` builds both over one runtime).
-    const mintFor = Effect.fn("j5.sharing.cliPairing.mintFor")(function* (
-      personId: ParticipantId,
-      levels: ReadonlyArray<HeldLevel>,
-    ) {
-      const granted = devicePermissions(highestLevel(levels.map((held) => held.level)), ceiling);
-      if (granted.length === 0) {
-        return yield* refuse(`--scope gives nothing within ${name}'s level.`);
-      }
-      const link = yield* input.mint(granted);
-      yield* intents.record({
-        pairingLinkId: link.id,
-        credential: link.credential,
-        personId,
-        linkId: null,
-        ceiling,
-      });
-      return link;
-    });
-    const existing = everyone.find(
-      (record) =>
-        record.person.displayName !== null &&
-        personNameKey(record.person.displayName) === personNameKey(name),
-    );
 
-    if (existing !== undefined) {
-      if (
-        Option.isSome(flags.level) ||
-        Option.isSome(flags.project) ||
-        Option.isSome(flags.thread)
-      ) {
+    // Only Owners at server scope are chosen, so the command adds no one and pairs no one below
+    // Owner (AC84, AC85). Leaving a J5 Connect deletes its accounts, so who has one is read now.
+    const choose = Effect.gen(function* () {
+      const accounts = yield* sql<{ readonly person_id: string; readonly email: string | null }>`
+      SELECT person_id, email FROM j5_identity_account WHERE person_id IS NOT NULL
+    `;
+      const accountOf = new Map(accounts.map((row) => [row.person_id, row.email]));
+      const owners: ReadonlyArray<OwnerChoice> = (yield* people.listPeople)
+        .filter(
+          (record) =>
+            record.person.firstOwner ||
+            record.levels.some((held) => held.level === "owner" && held.scope.kind === "server"),
+        )
+        .map((record) => ({
+          person: record.person,
+          createdAt: record.createdAt,
+          account: accountOf.has(record.person.personId),
+          email: accountOf.get(record.person.personId) ?? null,
+        }));
+      const refuse = (...reason: ReadonlyArray<string>) =>
+        Effect.fail(
+          new PairingPersonError({ reason: [...reason, ...listOwners(owners)].join("\n") }),
+        );
+
+      let chosen: OwnerChoice;
+      if (Option.isSome(flags.person) && Option.isSome(email)) {
+        return yield* refuse("Give --email or --person, not both.");
+      } else if (Option.isSome(email)) {
+        const key = emailKey(email.value);
+        const matched = owners.filter(
+          (owner) => owner.email !== null && emailKey(owner.email) === key,
+        );
+        if (matched.length === 0) {
+          return yield* refuse(
+            `No Owner on this server has an account with the email ${email.value}.`,
+          );
+        }
+        if (matched.length > 1) {
+          return yield* refuse(
+            `More than one Owner has an account with the email ${email.value}, so the CLI can't tell which one you mean.`,
+          );
+        }
+        chosen = matched[0]!;
+      } else if (Option.isSome(flags.person)) {
+        const key = personNameKey(flags.person.value);
+        const named = owners.filter(
+          (owner) =>
+            owner.person.displayName !== null && personNameKey(owner.person.displayName) === key,
+        );
+        const local = named.filter((owner) => !owner.account);
+        if (local.length > 1) {
+          return yield* refuse(
+            `More than one Owner with no account is called ${flags.person.value}, so the CLI can't tell which one you mean.`,
+          );
+        }
+        if (local.length === 0) {
+          return yield* refuse(
+            named.length === 0
+              ? `No Owner on this server with no account is called ${flags.person.value}.`
+              : named.some((owner) => owner.email !== null)
+                ? `${flags.person.value} has a J5 Connect account, so choose them with \`j5 pair --email\`.`
+                : `${flags.person.value} has a J5 Connect account with no verified email, so the CLI can't choose them.`,
+          );
+        }
+        chosen = local[0]!;
+      } else {
         return yield* refuse(
-          `${existing.person.displayName} is already on this server. Change what they reach from the People page, or leave out --level, --project and --thread to pair a device for them.`,
+          "Choose the Owner this device is for: --email with the verified email of their J5 Connect account, or --person with the name of an Owner who has no account.",
         );
       }
-      const link = yield* sql.withTransaction(mintFor(existing.person.personId, existing.levels));
-      const levels = yield* describeLevels(existing.levels);
-      return { link, said: `Made a link for ${existing.person.displayName} (${levels}).` };
-    }
 
-    if (Option.isNone(flags.level)) {
-      return yield* new PairingPersonUnknownError({ personName: name });
+      return chosen;
+    });
+
+    const granted = devicePermissions("owner", ceiling);
+    if (granted.length === 0) {
+      return yield* new PairingPersonError({ reason: "--scope gives nothing an Owner holds." });
     }
-    if (Option.isSome(flags.project) && Option.isSome(flags.thread)) {
-      return yield* refuse("Give --project or --thread, not both.");
-    }
-    const scope: PersonScope = Option.isSome(flags.project)
-      ? { kind: "project", projectId: ProjectId.make(flags.project.value) }
-      : Option.isSome(flags.thread)
-        ? { kind: "thread", threadId: ThreadId.make(flags.thread.value) }
-        : { kind: "server" };
-    const level = flags.level.value;
-    if (level === "owner" && scope.kind !== "server") return yield* new OwnerOutsideServerError({});
-    yield* requireScope(sql, scope);
-    // The person, their level and their link commit together, so a failure leaves no one behind.
-    const made = yield* sql.withTransaction(
+    // The choice, the link and the record of whose it is commit together: a link made without
+    // the record would pair a device the server could not place, and one made after the Owner lost
+    // Owner would pair below it. Upstream's link is written through the same database client
+    // (`cliEnvironmentAuth` builds both over one runtime).
+    const { chosen, link } = yield* sql.withTransaction(
       Effect.gen(function* () {
-        const person = yield* people.createPerson({ displayName: name });
-        yield* access.setLevel({ personId: person.personId, scope, level });
-        return yield* mintFor(person.personId, [{ scope, level }]);
+        const chosen = yield* choose;
+        const made = yield* input.mint(granted);
+        yield* intents.record({
+          pairingLinkId: made.id,
+          credential: made.credential,
+          personId: chosen.person.personId,
+          linkId: null,
+          ceiling,
+        });
+        return { chosen, link: made };
       }),
     );
-    const levels = yield* describeLevels([{ scope, level }]);
-    return { link: made, said: `Added ${name} (${levels}), and made a link for them.` };
+    const name = chosen.person.displayName ?? "the first owner";
+    return {
+      link,
+      said: `Made a link for a device of ${name}, an Owner${chosen.email === null || !chosen.account ? "" : ` with the account ${chosen.email}`}. Whoever opens it pairs as them.`,
+    };
   },
 );
 
@@ -293,7 +312,7 @@ export class PairingServerUnconfirmedError extends Schema.TaggedError<PairingSer
   { origin: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {
   override get message(): string {
-    return `The server at ${this.origin} was asked to make the link, but its answer did not arrive, so it may have added the person and made the link. Check the People page or \`j5 auth pairing list\` before you retry.`;
+    return `The server at ${this.origin} was asked to make the link, but its answer did not arrive, so it may have made the link. Check \`j5 auth pairing list\` before you retry.`;
   }
 }
 
@@ -404,10 +423,6 @@ const pairThroughServer = Effect.fn("j5.sharing.cliPairing.pairThroughServer")(f
   if (reply.status !== 200) {
     const error = field(reply.body, "error");
     const message = field(reply.body, "message");
-    const personName = field(reply.body, "personName");
-    if (error === "PairingPersonUnknownError" && typeof personName === "string") {
-      return yield* new PairingPersonUnknownError({ personName });
-    }
     const reason =
       typeof message === "string"
         ? message
@@ -485,9 +500,9 @@ export const pairingLinkFromCli = Effect.fn("j5.sharing.cliPairing.pairingLinkFr
         origin,
         request: {
           ...(Option.isSome(input.flags.person) ? { person: input.flags.person.value } : {}),
-          ...(Option.isSome(input.flags.level) ? { level: input.flags.level.value } : {}),
-          ...(Option.isSome(input.flags.project) ? { project: input.flags.project.value } : {}),
-          ...(Option.isSome(input.flags.thread) ? { thread: input.flags.thread.value } : {}),
+          ...(input.flags.email !== undefined && Option.isSome(input.flags.email)
+            ? { email: input.flags.email.value }
+            : {}),
           scopes: input.scopes.scopes,
           scopesGiven: input.scopes.given,
           ...(Option.isSome(input.ttl) ? { ttlMs: Duration.toMillis(input.ttl.value) } : {}),
@@ -514,7 +529,18 @@ export const pairingLinkFromCli = Effect.fn("j5.sharing.cliPairing.pairingLinkFr
             ...(Option.isSome(input.label) ? { label: input.label.value } : {}),
           }),
       });
-    }).pipe(Effect.provide(runtime(cliEnvironmentAuth(EnvironmentAuth.layerRuntime))));
+    }).pipe(Effect.provide(runtime(cliEnvironmentAuth(ownedHomeAuth))));
   },
   Effect.scoped,
+);
+
+/**
+ * Upstream's `EnvironmentAuth.layerRuntime` on `layerConfig`: this CLI already holds the home's
+ * lock, which `layerCliConfig` would wait on to migrate, as upstream's `project` command does.
+ * `j5 auth connect` builds on it too (`identity/cliConnect.ts`).
+ */
+export const ownedHomeAuth = EnvironmentAuth.layer.pipe(
+  Layer.provideMerge(ManagedPolicy.layer),
+  Layer.provideMerge(Layer.mergeAll(ServerSecretStore.layer, SqlitePersistence.layerConfig)),
+  Layer.provideMerge(ServerEnvironment.layerIdentity),
 );

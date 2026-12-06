@@ -10,7 +10,9 @@ import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runt
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Result from "effect/Result";
+import { msg } from "gt-react";
 
+import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { mintPairingCodeOn } from "../../state/peerPairingCode";
 import { peerLinkEnvironment } from "../../state/peerLinks";
@@ -20,6 +22,7 @@ import { addPeer, issuePeerCredential, removePeer } from "../peering/peeringClie
 import { j5Environment, peersQueryAtom } from "../state";
 import type { LinkOps } from "./linkChanges";
 import type { PairLinkOps } from "./linkSetup";
+import { runJ5Command } from "../runCommand";
 
 export function refreshLinks(environmentId: EnvironmentId) {
   appAtomRegistry.refresh(peerLinkEnvironment.list({ environmentId, input: {} }));
@@ -37,7 +40,7 @@ const runsJ5 = (environmentId: EnvironmentId) => {
 /** Each call authorizes against the server it names, as every other read or write does. */
 export const linkOps: LinkOps = {
   enableLinkedEnvironments: async (environmentId) => {
-    const result = await serverEnvironment.updateSettings.run(appAtomRegistry, {
+    const result = await runJ5Command(serverEnvironment.updateSettings, {
       environmentId,
       input: { patch: { linkedEnvironmentsEnabled: true } },
     });
@@ -49,7 +52,7 @@ export const linkOps: LinkOps = {
     return minted.success;
   },
   link: async (holder, input) => {
-    const result = await peerLinkEnvironment.link.run(appAtomRegistry, {
+    const result = await runJ5Command(peerLinkEnvironment.link, {
       environmentId: holder,
       input,
     });
@@ -58,18 +61,23 @@ export const linkOps: LinkOps = {
   forget: async (holder, other) => {
     // A server that runs T3 Code has upstream's forget alone, which leaves the session it held.
     if (!runsJ5(holder)) {
-      const result = await peerLinkEnvironment.unlink.run(appAtomRegistry, {
+      const result = await runJ5Command(peerLinkEnvironment.unlink, {
         environmentId: holder,
         input: { environmentId: other },
       });
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       return {
         detail: result.value.removed
-          ? "That server runs T3 Code, which forgets a link without ending its session on the other server. Revoke it in the other server's Settings → Sharing & access."
+          ? m(
+              msg(
+                "That server runs {product}, which forgets a link without ending its session on the other server. Revoke it in the other server's Settings → Sharing & access.",
+                { product: "T3 Code" },
+              ),
+            )
           : null,
       };
     }
-    const result = await j5Environment.forgetEnvironmentLink.run(appAtomRegistry, {
+    const result = await runJ5Command(j5Environment.forgetEnvironmentLink, {
       environmentId: holder,
       input: { environmentId: other },
     });
@@ -104,9 +112,10 @@ export const pairLinkOps: PairLinkOps = {
       return {
         ok: outcome.ok,
         steps: outcome.steps.map((step) => ({
-          title: peeringStepTitle(step.step, localSide, remoteSide),
+          title: peeringStepTitle(step.step, localSide, remoteSide, m),
           status: step.status,
           detail: step.detail,
+          issuesCredential: step.step === "issue-local" || step.step === "issue-remote",
         })),
       };
     }
@@ -127,9 +136,10 @@ export const pairLinkOps: PairLinkOps = {
     return {
       ok: outcome.ok,
       steps: outcome.steps.map((step) => ({
-        title: pollPeeringStepTitle(step.step, poller, storer),
+        title: pollPeeringStepTitle(step.step, poller, storer, m),
         status: step.status,
         detail: step.detail,
+        issuesCredential: step.step === "issue-store",
       })),
     };
   },

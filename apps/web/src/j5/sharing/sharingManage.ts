@@ -5,9 +5,12 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { J5_ACCESS_WS_METHODS, J5_PEOPLE_WS_METHODS } from "@t3tools/contracts/j5";
-import { NAME_IN_USE, nameIsInUse } from "@t3tools/client-runtime/j5/sharing";
+import { refusalWords } from "@t3tools/client-runtime/j5/sharing";
+import { msg } from "gt-react";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
+import { readEnvironment } from "../../state/environments";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { j5Environment, j5Sharing } from "../state";
 
@@ -39,12 +42,6 @@ export const sharingManage = {
   /** Who reaches one thread or project, for anyone who reaches it (AC26). */
   scopePeople: j5Sharing.scopePeople,
   scopePeopleChanges: j5Sharing.scopePeopleChanges,
-  /** For a device the server cannot place: everyone it could be (AC5). */
-  claimablePeople: createEnvironmentRpcQueryAtomFamily(connectionAtomRuntime, {
-    label: "environment-data:j5-access:claimable",
-    tag: J5_ACCESS_WS_METHODS.listClaimablePeople,
-    staleTimeMs: 0,
-  }),
   setLevel: command(J5_PEOPLE_WS_METHODS.setLevel),
   removeLevel: command(J5_PEOPLE_WS_METHODS.removeLevel),
   removePerson: command(J5_PEOPLE_WS_METHODS.removePerson),
@@ -53,7 +50,6 @@ export const sharingManage = {
   revokeDevice: command(J5_PEOPLE_WS_METHODS.revokeDevice),
   createLink: command(J5_PEOPLE_WS_METHODS.createLink),
   revokeLink: command(J5_PEOPLE_WS_METHODS.revokeLink),
-  claimDevice: command(J5_ACCESS_WS_METHODS.claimDevice),
   setFirstOwnerName: command(J5_ACCESS_WS_METHODS.setFirstOwnerName),
   leave: command(J5_ACCESS_WS_METHODS.leave),
   markRetiredLinksSeen: command(J5_ACCESS_WS_METHODS.markRetiredLinksSeen),
@@ -72,13 +68,28 @@ export function refreshSharing(environmentId: EnvironmentId) {
 }
 
 /**
- * What the server said when it refused, shown to the person as it is. A name that is someone
- * else's gets one wording wherever a name is typed.
+ * Why the server refused, in words: this client's own for a refusal it knows, naming the server
+ * by its label, or else what the server said.
  */
-export function refusalMessage(result: Parameters<typeof squashAtomCommandFailure>[0]): string {
+export function refusalMessage(
+  result: Parameters<typeof squashAtomCommandFailure>[0],
+  environmentId: EnvironmentId,
+): string {
   const error = squashAtomCommandFailure(result);
-  if (nameIsInUse(error)) return NAME_IN_USE;
+  const known = refusalWords(error, readEnvironment(environmentId)?.label ?? null, m);
+  if (known !== null) return known;
   return error instanceof Error && error.message.trim() !== ""
     ? error.message
-    : "The server did not say why.";
+    : m(msg("The server did not say why."));
+}
+
+/** A read's failure in words, as `refusalMessage` words an action's; `null` while it hasn't failed. */
+export function readFailureMessage(
+  view: { readonly error: string | null; readonly failure: unknown },
+  environmentId: EnvironmentId | null,
+  resolve: MessageResolver,
+): string | null {
+  if (view.error === null) return null;
+  const server = environmentId === null ? null : (readEnvironment(environmentId)?.label ?? null);
+  return refusalWords(view.failure, server, resolve) ?? view.error;
 }

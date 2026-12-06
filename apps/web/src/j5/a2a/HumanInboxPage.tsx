@@ -1,5 +1,16 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ProjectId, ThreadId, type EnvironmentId } from "@t3tools/contracts";
+import {
+  ProjectId,
+  ThreadId,
+  type EnvironmentId,
+  type ServerProviderSkill,
+} from "@t3tools/contracts";
+import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
+import { MessageCopyButton } from "../../components/chat/MessageCopyButton";
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { useClientSettings } from "../../hooks/useSettings";
+import { useEnvironmentProviders } from "../../state/environments";
+import { formatChatTimestampTooltip } from "../../timestampFormat";
 import { scopedInboxItemKey } from "@t3tools/contracts/j5";
 import { useAtomValue } from "@effect/atom-react";
 import {
@@ -20,6 +31,7 @@ import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/markdownPipel
 import { projectScriptCwd } from "@t3tools/shared/projectScripts";
 import * as Cause from "effect/Cause";
 import { useNavigate } from "@tanstack/react-router";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   ArrowUpRightIcon,
   CheckCircle2Icon,
@@ -27,7 +39,7 @@ import {
   InboxIcon,
   RefreshCwIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type SyntheticEvent, useEffect, useRef, useState } from "react";
 
 import ChatMarkdown from "../../components/ChatMarkdown";
 import { WorkspaceBreadcrumb, WorkspaceBreadcrumbItem } from "../../components/WorkspaceBreadcrumb";
@@ -36,31 +48,38 @@ import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { ScrollArea } from "../../components/ui/scroll-area";
 import { SidebarInset } from "../../components/ui/sidebar";
-import { Textarea } from "../../components/ui/textarea";
+import type { ComposerPromptEditorHandle } from "../../components/ComposerPromptEditorTiptap";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { isElectron } from "../../env";
+import { m } from "../../i18n/messages";
 import { randomUUID } from "../../lib/utils";
-import { useProject, useThreadShell } from "../../state/entities";
+import { useProject } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeTime } from "../../components/RelativeTime";
 import { RelativeAge } from "../RelativeAge";
 import {
   AnswerAttachButton,
-  AnswerAttachmentList,
+  AnswerAttachmentStrip,
+  AnswerDropOverlay,
   type AnswerAttachmentsState,
   answerAttachmentInputHandlers,
+  useAnswerAttachmentIntake,
   useAnswerAttachmentSupport,
   useAnswerAttachments,
-  useRestoredAnswerUploads,
+  useAnswerUploads,
 } from "./AnswerAttachments";
+import { answerSendCallbacks, answerToDeliver, useAnswerSends } from "./answerSends";
 import { answerHumanExchange } from "./humanInboxClient";
 import {
   pruneInboxAnswerDrafts,
   setInboxAnswerText,
   useInboxAnswerTexts,
 } from "./inboxAnswerDrafts";
+import { AnswerErrorAlert } from "./AnswerErrorAlert";
+import { InboxReplyEditor } from "./InboxReplyEditor";
 import { J5RecordPanel } from "./J5RecordPanel";
 import { OwnerAskAction } from "./OwnerAskAction";
+import { PersonaBlockPanel } from "./personaBlock";
 import { useScopedParticipantLabels } from "./ParticipantIdentitiesClient";
 import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participant-identity";
 import { CrewRuntimeRequestsSection } from "../crew/CrewRuntimeRequestsSection";
@@ -71,12 +90,20 @@ import {
   useNativeQuestionInbox,
 } from "../crew/crewRuntimeRequestsClient";
 import { NativeQuestionInboxSection } from "./NativeQuestionInboxSection";
+import { InboxAccessRequests } from "../sharing/IdentitySections";
+import {
+  ownedAccessRequestsAtom,
+  ownedAccessRequestsIncompleteAtom,
+  refreshOwnedIdentities,
+} from "../sharing/identityManage";
 import {
   CrewWorktreeCleanupSection,
   DecidedCleanupRow,
   useWorktreeCleanupInbox,
 } from "./CrewWorktreeCleanupSection";
 import { refreshWorktreeCleanups } from "./crewWorktreeCleanupClient";
+import { minuteMs } from "../sharing/people.logic";
+import { SuspendedPeopleSection, useSuspensionInbox } from "../sharing/SuspendedPeopleSection";
 import {
   inboxSummary,
   worktreeCleanupKey,
@@ -90,11 +117,16 @@ import {
   openInboxQueryAtom,
   openInboxSourcesAtom,
   refreshJ5Sources,
+  suspendedPeopleQueryAtom,
+  suspendedPeopleSourcesAtom,
 } from "../state";
 import { useLogicalProjects } from "../logicalProjects";
 import { createVisibleRefreshHook } from "../useVisibleRefresh";
 import { notifyHumanInboxChanged } from "./humanInboxRefresh";
-import { useConnectionAccess } from "../sharing/access";
+import { j5Sharing, useConnectionAccess } from "../sharing/access";
+import { armInboxThreadPanel, reachesAskingThreadPanel } from "./inboxThreadPanelState";
+import { InboxWithThreadPanel } from "./InboxThreadPanel";
+import { useSenderThread } from "./useSenderThread";
 
 type HumanInboxAnswers = Readonly<Record<string, string>>;
 type SenderLabels = ReadonlyMap<EnvironmentId, ReadonlyMap<string, string>>;
@@ -102,6 +134,7 @@ type SenderLabels = ReadonlyMap<EnvironmentId, ReadonlyMap<string, string>>;
 type ProjectNameOf = (item: HumanInboxItem) => string;
 
 const noLabels: ReadonlyMap<string, string> = new Map();
+const NO_SKILLS: ReadonlyArray<ServerProviderSkill> = [];
 
 function SenderName({
   item,
@@ -112,9 +145,11 @@ function SenderName({
   readonly senderLabels: SenderLabels;
   readonly className?: string;
 }) {
+  const messages = useMessages();
   const sender = presentParticipantIdentity({
     participantId: item.senderId,
     participantLabels: senderLabels.get(item.environmentId) ?? noLabels,
+    resolve: messages,
   });
   if (sender.tooltipParticipantId === null)
     return <span className={className}>{sender.label}</span>;
@@ -138,15 +173,30 @@ function ForEveryoneMark({ item }: { readonly item: HumanInboxItem }) {
   return (
     <>
       <span aria-hidden>·</span>
-      <span className="shrink-0">for everyone here</span>
+      <span className="shrink-0">
+        <T context="an ask addressed to everyone who can write to the asking agent's thread">
+          for everyone here
+        </T>
+      </span>
     </>
   );
 }
 
 const urgencyPresentation = {
-  blocking: { label: "Blocking", variant: "destructive" as const },
-  soon: { label: "Soon", variant: "warning" as const },
-  fyi: { label: "FYI", variant: "secondary" as const },
+  blocking: {
+    label: msg("Blocking", { $context: "urgency badge on an ask: the agent cannot go on" }),
+    variant: "destructive" as const,
+  },
+  soon: {
+    label: msg("Soon", { $context: "urgency badge on an ask: an answer is wanted soon" }),
+    variant: "warning" as const,
+  },
+  fyi: {
+    label: msg("FYI", {
+      $context: "urgency badge on an ask that needs no answer, short for 'for your information'",
+    }),
+    variant: "secondary" as const,
+  },
 };
 
 function OpenThreadButton({
@@ -158,6 +208,7 @@ function OpenThreadButton({
   readonly environmentAvailable: boolean;
   readonly onOpen: (item: HumanInboxItem) => void;
 }) {
+  const gt = useGT();
   const available = environmentAvailable && item.senderThreadId !== null;
   return (
     <Button
@@ -169,38 +220,59 @@ function OpenThreadButton({
         available
           ? undefined
           : item.senderThreadId === null
-            ? "The sender is no longer in the active roster."
-            : "No active environment is available."
+            ? gt("The sender is no longer in the active roster.")
+            : gt("No active environment is available.")
       }
       type="button"
       variant="ghost"
     >
-      Open thread
+      <T>Open thread</T>
       <ArrowUpRightIcon aria-hidden className="size-3.5" />
     </Button>
   );
 }
 
 /**
- * An agent's message, rendered as the sender's thread renders it. Relative file links resolve
- * against the sender's worktree, or the project's root once the sender has left the roster.
+ * An agent's message, rendered as the sender's thread renders it. Its links open where they would
+ * in that thread, in the thread's own right panel, which the Inbox then shows beside the asks.
+ * Relative file links resolve against the sender's worktree, or the project's root once the sender
+ * has left the roster; an ask with no thread here keeps links that need no panel.
  */
-export function InboxMessage({ item }: { readonly item: HumanInboxItem }) {
+export function InboxMessage({
+  item,
+  agentLabel,
+  expanded,
+}: {
+  readonly item: HumanInboxItem;
+  readonly agentLabel: string;
+  /** Whether the ask is open for reading; a collapsed ask loads nothing of its thread. */
+  readonly expanded: boolean;
+}) {
   const threadRef =
     item.senderThreadId === null
       ? null
       : scopeThreadRef(item.environmentId, ThreadId.make(item.senderThreadId));
-  const thread = useThreadShell(threadRef);
-  const project = useProject(scopeProjectRef(item.environmentId, ProjectId.make(item.projectId)));
+  // A server that is down answers nothing, so only a connected one is asked.
+  const sender = useSenderThread(threadRef, expanded && item.connected);
+  const access = useConnectionAccess(item.environmentId);
+  const operable = useAtomValue(
+    j5Sharing.threadOperable(item.environmentId, threadRef?.threadId ?? null),
+  );
+  const panelRef =
+    threadRef !== null && sender.known && reachesAskingThreadPanel(access, operable)
+      ? threadRef
+      : undefined;
+  // The sender's project, which a move into another project changes after the ask was sent.
+  const project = useProject(
+    scopeProjectRef(item.environmentId, ProjectId.make(sender.projectId ?? item.projectId)),
+  );
   const cwd = project
     ? projectScriptCwd({
         project: { cwd: project.workspaceRoot },
-        worktreePath: thread?.worktreePath ?? null,
+        worktreePath: sender.worktreePath,
       })
     : undefined;
   const navigate = useNavigate();
-  // The Inbox shows no thread panel, so artifact links open the Artifacts page and web links
-  // open as they do outside a thread.
   const openArtifact = (path: string) =>
     void navigate({
       to: "/artifacts",
@@ -210,26 +282,62 @@ export function InboxMessage({ item }: { readonly item: HumanInboxItem }) {
         path,
       },
     });
+  // The skills of the provider the sender runs on, so `$skill` names render as the thread's chips.
+  const provider = useEnvironmentProviders()
+    .get(item.environmentId)
+    ?.find((candidate) => candidate.instanceId === sender.providerInstanceId);
+  const skills = provider === undefined ? NO_SKILLS : resolveProviderSkillsForCwd(provider, cwd);
   const markdown = (text: string) => (
-    <ChatMarkdown
-      className="max-w-[72ch] text-sm text-foreground/90"
-      cwd={cwd}
-      environmentId={item.environmentId}
-      lineBreaks={shouldPreserveAssistantLineBreaks(text)}
-      text={text}
-      threadRef={threadRef ?? undefined}
-      onOpenArtifact={openArtifact}
-      noThreadPanel
-    />
+    <div className="group/inbox-message flex flex-col gap-1">
+      <ChatMarkdown
+        className="text-sm text-foreground/90"
+        cwd={cwd}
+        environmentId={item.environmentId}
+        lineBreaks={shouldPreserveAssistantLineBreaks(text)}
+        skills={skills}
+        text={text}
+        threadRef={panelRef}
+        {...(panelRef === undefined ? { onOpenArtifact: openArtifact } : {})}
+      />
+      {/* Shown on hover, focus or a touch screen, as under a thread's agent reply. */}
+      <div className="w-fit opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/inbox-message:opacity-100">
+        <MessageCopyButton text={text} variant="ghost" />
+      </div>
+    </div>
   );
+  // While the sender's thread loads, its links wait rather than open as an ask with no thread;
+  // the text stays readable and selectable.
+  const hold = (event: SyntheticEvent) => {
+    if (!(event.target instanceof Element) || event.target.closest("a, button") === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  const arm = sender.pending
+    ? hold
+    : panelRef === undefined
+      ? undefined
+      : () => armInboxThreadPanel({ ref: panelRef, agentLabel });
   return (
-    <div className="flex flex-col gap-4">
+    // The context menu arms too: its items, "Open in integrated browser" among them, can come
+    // from a native menu that sends no click.
+    <div
+      aria-busy={sender.pending || undefined}
+      className="flex flex-col gap-4"
+      onAuxClickCapture={sender.pending ? hold : undefined}
+      onClickCapture={arm}
+      onContextMenuCapture={arm}
+    >
       {markdown(item.message)}
       {item.escalation === undefined ? null : <J5RecordPanel text={item.escalation.summary} />}
+      {item.escalationElsewhere === undefined ? null : (
+        <PersonaBlockPanel elsewhere={item.escalationElsewhere} />
+      )}
       {item.personaDraft === undefined ? null : <J5RecordPanel text={item.personaDraft.summary} />}
       {item.followUps?.map((followUp) => (
         <div className="flex flex-col gap-1" key={followUp.messageId}>
-          <p className="text-xs font-medium text-muted-foreground">Follow-up</p>
+          <p className="text-xs font-medium text-muted-foreground">
+            <T context="heading over an agent's follow-up message on its ask">Follow-up</T>
+          </p>
           {markdown(followUp.message)}
         </div>
       ))}
@@ -242,7 +350,8 @@ function OpenInboxItem({
   answer,
   answerText,
   attachments,
-  pendingExchangeId,
+  pending,
+  error,
   onOpenThread,
   senderLabels,
   projectNameOf,
@@ -265,34 +374,50 @@ function OpenInboxItem({
   readonly projectNameOf: ProjectNameOf;
   readonly answerText: string;
   readonly attachments: AnswerAttachmentsState;
-  readonly pendingExchangeId: string | null;
+  /** This ask's answer is being delivered; other asks stay answerable meanwhile. */
+  readonly pending: boolean;
+  readonly error: string | null;
   readonly showEnvironment: boolean;
   readonly onOpenThread: (item: HumanInboxItem) => void;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const urgency = urgencyPresentation[item.urgency];
+  const [expanded, setExpanded] = useState(false);
+  const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const mayAnswer = useAtomValue(
     j5Environment.answerHumanExchange.permissionAtom(item.environmentId),
   );
   const canAnswer = item.sourceReady && mayAnswer;
   const ownName = useOwnName(item.environmentId);
-  const closedText = closed === undefined ? null : closedLine({ ...closed, ownName });
+  const closedText =
+    closed === undefined ? null : closedLine({ ...closed, ownName, resolve: messages });
   const itemKey = scopedInboxItemKey(item);
-  const answerId = `inbox-answer-${encodeURIComponent(itemKey)}`;
+  const editorRef = useRef<ComposerPromptEditorHandle>(null);
   const support = useAnswerAttachmentSupport(item.environmentId);
-  useRestoredAnswerUploads(itemKey, item.environmentId, canAnswer && closed === undefined);
-  const addFiles =
-    support === null || closedText !== null || pendingExchangeId !== null
-      ? null
-      : (files: ReadonlyArray<File>) =>
-          attachments.add(itemKey, item.environmentId, support.maxFileBytes, files);
-  const readiness = attachments.ready(itemKey, item.environmentId);
+  useAnswerUploads(itemKey, item.environmentId, canAnswer && closed === undefined);
+  const intake = useAnswerAttachmentIntake({
+    answerKey: itemKey,
+    support,
+    onError: (message) => attachments.setError(itemKey, message),
+  });
+  const [dragActive, setDragActive] = useState(false);
+  const addFiles = support === null || closedText !== null || pending ? null : intake.addFiles;
+  const readiness = attachments.ready(itemKey, item.environmentId, intake.preparing);
   const waitingOn = "blocked" in readiness ? readiness.blocked : null;
+  const sendable =
+    canAnswer && closedText === null && answerToDeliver(answerText) !== null && waitingOn === null;
+  const fileInput =
+    addFiles === null ? null : answerAttachmentInputHandlers(addFiles, setDragActive);
   return (
     <li className="border-b border-border/70 last:border-b-0">
-      <details className="group/details">
+      <details
+        className="group/details"
+        onToggle={(event) => setExpanded(event.currentTarget.open)}
+      >
         <summary className="flex cursor-pointer list-none items-start gap-3 px-1 py-4 outline-hidden marker:hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-4 [&::-webkit-details-marker]:hidden">
           <Badge className="mt-0.5" variant={urgency.variant}>
-            <span className="uppercase tracking-wide">{urgency.label}</span>
+            <span className="uppercase tracking-wide">{messages(urgency.label)}</span>
           </Badge>
           <div className="min-w-0 flex-1">
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -308,17 +433,34 @@ function OpenInboxItem({
                 <>
                   <span aria-hidden>·</span>
                   <span className="truncate">
-                    {showEnvironment ? item.environmentLabel : ""}
-                    {item.connected ? "" : showEnvironment ? " (offline)" : "offline"}
+                    {showEnvironment
+                      ? item.connected
+                        ? item.environmentLabel
+                        : gt("{environment} (offline)", { environment: item.environmentLabel })
+                      : item.connected
+                        ? ""
+                        : gt("offline", { $context: "the ask's environment is not connected" })}
                   </span>
                 </>
               ) : null}
               {closed === undefined ? (
                 <>
                   <span aria-hidden>·</span>
-                  <time className="tabular-nums" dateTime={item.openedAt}>
-                    open <RelativeAge timestamp={item.openedAt} fallback="" />
-                  </time>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={<time className="tabular-nums" dateTime={item.openedAt} />}
+                    >
+                      <T context="how long the ask has been open; the value is a relative age like '5m'">
+                        open{" "}
+                        <Var>
+                          <RelativeAge timestamp={item.openedAt} fallback="" />
+                        </Var>
+                      </T>
+                    </TooltipTrigger>
+                    <TooltipPopup>
+                      {formatChatTimestampTooltip(item.openedAt, timestampFormat)}
+                    </TooltipPopup>
+                  </Tooltip>
                 </>
               ) : null}
             </div>
@@ -331,33 +473,66 @@ function OpenInboxItem({
             className="mt-1 size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open/details:rotate-90"
           />
         </summary>
-        <div className="border-t border-border/50 px-1 pb-5 pt-4 sm:ms-24 sm:px-0 sm:pe-1">
-          <InboxMessage item={item} />
+        <div className="border-t border-border/50 px-1 pb-5 pt-4">
+          <InboxMessage
+            expanded={expanded}
+            item={item}
+            agentLabel={
+              presentParticipantIdentity({
+                participantId: item.senderId,
+                participantLabels: senderLabels.get(item.environmentId) ?? noLabels,
+                resolve: messages,
+              }).label
+            }
+          />
           {closedText === null && !item.connected ? (
             // Read-only until its server is back; words typed earlier are kept for then.
             <p className="mt-4 text-sm text-muted-foreground">
-              {askWaitsForServerLine(item.environmentLabel)}
+              {askWaitsForServerLine(item.environmentLabel, messages)}
             </p>
           ) : (
-            <div className="mt-4 flex flex-col gap-3">
-              <Textarea
-                aria-label={`Answer ${item.intent}`}
-                className="min-h-24 resize-y"
-                id={answerId}
-                onChange={(event) => setInboxAnswerText(itemKey, event.currentTarget.value)}
-                placeholder="Type the answer exactly as it should be delivered"
-                value={answerText}
-                {...(addFiles === null ? {} : answerAttachmentInputHandlers(addFiles))}
-              />
-              <AnswerAttachmentList
+            // The whole reply takes a dropped file, as the composer's whole form does.
+            <div
+              className="relative mt-4 flex flex-col gap-3"
+              {...(fileInput === null
+                ? {}
+                : {
+                    onDragEnter: fileInput.onDragEnter,
+                    onDragOver: fileInput.onDragOver,
+                    onDragLeave: fileInput.onDragLeave,
+                    onDrop: fileInput.onDrop,
+                  })}
+            >
+              {dragActive && fileInput !== null ? <AnswerDropOverlay /> : null}
+              <div>
+                {/* A collapsed ask mounts no editor: the Inbox can list many, and the words are stored. */}
+                {expanded ? (
+                  <InboxReplyEditor
+                    ariaLabel={gt("Answer {intent}", { intent: item.intent })}
+                    draftKey={itemKey}
+                    editorRef={editorRef}
+                    environmentId={item.environmentId}
+                    onChange={(value) => setInboxAnswerText(itemKey, value)}
+                    onPaste={fileInput?.onPaste}
+                    onSubmit={() => {
+                      if (sendable && !pending) answer(item);
+                    }}
+                    placeholder={gt("Type the answer exactly as it should be delivered")}
+                    readOnly={!canAnswer || closedText !== null}
+                    value={answerText}
+                  />
+                ) : null}
+              </div>
+              <AnswerAttachmentStrip
                 answerKey={itemKey}
-                attachments={attachments.list(itemKey)}
+                delivering={pending}
                 environmentId={item.environmentId}
                 error={attachments.error(itemKey)}
-                onRemove={
-                  pendingExchangeId === null ? (id) => attachments.remove(itemKey, id) : null
-                }
+                intake={intake}
+                support={support}
               />
+              {/* As upstream's composer: the error shows, the words stay, and sending again retries. */}
+              {error === null ? null : <AnswerErrorAlert message={error} />}
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
                   <OpenThreadButton
@@ -367,7 +542,7 @@ function OpenInboxItem({
                   />
                   {addFiles === null || !canAnswer ? null : (
                     <AnswerAttachButton
-                      focusAnswer={() => document.getElementById(answerId)?.focus()}
+                      focusAnswer={() => editorRef.current?.focusAtEnd()}
                       onFiles={addFiles}
                     />
                   )}
@@ -379,27 +554,26 @@ function OpenInboxItem({
                 ) : (
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     <OwnerAskAction
-                      disabled={!item.sourceReady || pendingExchangeId !== null}
+                      disabled={!item.sourceReady || pending}
                       environmentId={item.environmentId}
                       item={item}
                       size="default"
                     />
                     <Button
-                      disabled={
-                        !canAnswer ||
-                        pendingExchangeId !== null ||
-                        answerText.length === 0 ||
-                        waitingOn !== null
-                      }
+                      disabled={!sendable || pending}
                       title={
                         canAnswer
                           ? (waitingOn ?? undefined)
-                          : "This environment is unavailable or this connection is read-only."
+                          : gt("This environment is unavailable or this connection is read-only.")
                       }
                       onClick={() => answer(item)}
                       type="button"
                     >
-                      {pendingExchangeId === scopedInboxItemKey(item) ? "Delivering…" : "Answer"}
+                      {pending
+                        ? gt("Delivering…")
+                        : gt("Answer", {
+                            $context: "verb, button that sends the answer to an ask",
+                          })}
                     </Button>
                   </div>
                 )}
@@ -428,6 +602,7 @@ function AnsweredShelf({
   readonly projectNameOf: ProjectNameOf;
   readonly showEnvironment: boolean;
 }) {
+  const gt = useGT();
   if (items.length === 0 && cleanups.length === 0) return null;
   return (
     <details className="group/shelf border-t border-border pt-4">
@@ -436,7 +611,7 @@ function AnsweredShelf({
           aria-hidden
           className="size-4 transition-transform duration-150 group-open/shelf:rotate-90"
         />
-        Answered
+        <T context="heading of the Inbox shelf that lists asks already answered">Answered</T>
         <span className="tabular-nums text-muted-foreground/70">
           {items.length + cleanups.length}
         </span>
@@ -451,14 +626,28 @@ function AnsweredShelf({
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
                   <SenderName item={item} senderLabels={senderLabels} /> · {projectNameOf(item)}
                   {showEnvironment ? ` · ${item.environmentLabel}` : ""}
-                  {item.forEveryone === true ? " · for everyone here" : ""}
-                  {" · answered"}
-                  {item.terminalAt ? (
+                  {item.forEveryone === true ? (
                     <>
-                      {" "}
-                      <RelativeTime timestamp={item.terminalAt} />
+                      {" · "}
+                      {gt("for everyone here", {
+                        $context:
+                          "an ask addressed to everyone who can write to the asking agent's thread",
+                      })}
                     </>
-                  ) : null}
+                  ) : (
+                    ""
+                  )}
+                  {" · "}
+                  {item.terminalAt ? (
+                    <T context="when an ask was answered; the value is a relative time like '5m ago'">
+                      answered{" "}
+                      <Var>
+                        <RelativeTime timestamp={item.terminalAt} />
+                      </Var>
+                    </T>
+                  ) : (
+                    gt("answered", { $context: "an ask in the Inbox's Answered shelf" })
+                  )}
                   <AnsweredBy item={item} />
                 </p>
               </div>
@@ -484,7 +673,8 @@ function AnsweredShelf({
 
 /** " · Priya answered", for an ask whose answerer the server names (AC16). */
 function AnsweredBy({ item }: { readonly item: HumanInboxItem }) {
-  const line = answeredByLine(item.answeredBy, useOwnName(item.environmentId));
+  const messages = useMessages();
+  const line = answeredByLine(item.answeredBy, useOwnName(item.environmentId), messages);
   return line === null ? null : <> · {line}</>;
 }
 
@@ -495,7 +685,9 @@ async function refreshHumanInboxes(environmentId?: EnvironmentId, force = false)
     refreshJ5Sources(answeredInboxSourcesAtom, answeredInboxQueryAtom, options),
     refreshCrewRuntimeRequests(environmentId),
     refreshWorktreeCleanups(environmentId),
+    refreshJ5Sources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom, options),
   ]);
+  refreshOwnedIdentities(environmentId);
   const failed = results.flat().find((result) => result._tag === "Failure");
   if (failed?._tag === "Failure") throw Cause.squash(failed.cause);
 }
@@ -505,6 +697,8 @@ const useInboxRefresh = createVisibleRefreshHook(() => {
 });
 
 export function HumanInboxPage() {
+  const gt = useGT();
+  const messages = useMessages();
   const navigate = useNavigate();
   const openSources = useAtomValue(openInboxSourcesAtom);
   const answeredSources = useAtomValue(answeredInboxSourcesAtom);
@@ -526,7 +720,7 @@ export function HumanInboxPage() {
   const personScopes = JSON.stringify(
     openSources.sources.map((source) => [source.environmentId, source.data?.personId ?? null]),
   );
-  const [pendingExchangeId, setPendingExchangeId] = useState<string | null>(null);
+  const sends = useAnswerSends();
   // An item that closed while the person was answering it stays in place with their words. It is
   // kept in the render it closes in, so its open row is never unmounted and drawn again closed;
   // `closedWith` is the answered list as it was then, to tell a later read of it.
@@ -572,13 +766,16 @@ export function HumanInboxPage() {
         closedWith.get(key) !== answeredSources && source?.status === "ready" && !source.refreshing,
     };
   };
-  const [error, setError] = useState<string | null>(null);
   const answerAttempts = useRef(new Map<string, HumanInboxAnswerAttempt>());
   useInboxRefresh();
   const runtimeRequests = useCrewRuntimeRequests();
   const runtimeSources = useAtomValue(crewRuntimeRequestSourcesAtom);
   const nativeQuestions = useNativeQuestionInbox();
   const cleanups = useWorktreeCleanupInbox();
+  const accessRequests = useAtomValue(ownedAccessRequestsAtom);
+  const accessRequestsIncomplete = useAtomValue(ownedAccessRequestsIncompleteAtom);
+  const nowMinute = useNowMinute();
+  const suspensions = useSuspensionInbox();
   const previousOpenItems = useRef(new Map<EnvironmentId, ReadonlySet<string>>());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an answered item leaving the open list rereads the answered list; it reacts to data arriving, not to a handler here.
   useEffect(() => {
@@ -623,7 +820,7 @@ export function HumanInboxPage() {
     ...new Set(
       [...openSources.sources, ...answeredSources.sources, ...runtimeSources.sources].flatMap(
         (source) => {
-          const notice = j5SourceNotice(source);
+          const notice = j5SourceNotice(source, messages);
           return notice === null ? [] : [notice];
         },
       ),
@@ -642,9 +839,11 @@ export function HumanInboxPage() {
 
   const answer = async (item: HumanInboxItem) => {
     const itemKey = scopedInboxItemKey(item);
-    const message = answers[itemKey] ?? "";
+    const message = answerToDeliver(answers[itemKey] ?? "");
     const readiness = answerAttachments.ready(itemKey, item.environmentId);
-    if (message.length === 0 || !item.sourceReady || "blocked" in readiness) return;
+    // A kept ask has closed (AC17); its words stay to read, not to send.
+    if (message === null || !item.sourceReady || kept.has(itemKey) || "blocked" in readiness)
+      return;
     await submitHumanInboxAnswer({
       item,
       message,
@@ -654,9 +853,8 @@ export function HumanInboxPage() {
       send: answerHumanExchange,
       refresh,
       notifyChanged: notifyHumanInboxChanged,
-      onAccepted: () => answerAttachments.delivered(itemKey),
-      setPendingExchangeId,
-      setError,
+      resolve: m,
+      ...answerSendCallbacks(sends, itemKey, () => answerAttachments.delivered(itemKey)),
     });
   };
 
@@ -681,124 +879,138 @@ export function HumanInboxPage() {
 
   return (
     <SidebarInset className="h-dvh min-h-0 overflow-hidden">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <InboxWithThreadPanel>
         <WorkspacePageHeader electron={isElectron}>
-          <WorkspaceBreadcrumb ariaLabel="Inbox breadcrumb">
-            <WorkspaceBreadcrumbItem current>Inbox</WorkspaceBreadcrumbItem>
+          <WorkspaceBreadcrumb ariaLabel={gt("Inbox breadcrumb")}>
+            <WorkspaceBreadcrumbItem current>
+              <T>Inbox</T>
+            </WorkspaceBreadcrumbItem>
           </WorkspaceBreadcrumb>
         </WorkspacePageHeader>
         <ScrollArea className="min-h-0 flex-1">
-          <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-8 sm:py-10">
-            <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
-              <div>
-                <h1 className="text-balance text-2xl font-semibold tracking-tight">Inbox</h1>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {loading && items.length === 0
-                    ? "Loading questions waiting on you…"
-                    : inboxSummary({
-                        questions: items.length,
-                        complete,
-                        agentRequests: runtimeRequests.length + nativeQuestions.length,
-                        worktreeCleanups: cleanups.openCount,
-                      })}
-                </p>
-              </div>
-              <Button
-                aria-label="Refresh inbox"
-                disabled={refreshing}
-                onClick={() => void refresh().catch(() => undefined)}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                <RefreshCwIcon aria-hidden className="size-4" />
-                Refresh
-              </Button>
-            </div>
-
-            {notices.length > 0 ? (
-              <ul aria-live="polite" className="mt-4 space-y-1 text-sm text-muted-foreground">
-                {notices.map((notice) => (
-                  <li key={notice}>{notice}</li>
-                ))}
-              </ul>
-            ) : null}
-
-            {error ? (
-              <div
-                aria-live="polite"
-                className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-md bg-destructive/8 px-4 py-3 text-sm text-destructive-foreground"
-              >
-                <span>{error}</span>
+          {/* Upstream's lane, so the Inbox takes Settings → Appearance → Chat width as a thread does. */}
+          <main className="px-4 py-8 sm:px-8 sm:py-10">
+            <div className="chat-content-lane">
+              <div className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-5">
+                <div>
+                  <h1 className="text-balance text-2xl font-semibold tracking-tight">
+                    <T>Inbox</T>
+                  </h1>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {loading && items.length === 0
+                      ? gt("Loading questions waiting on you…")
+                      : inboxSummary(
+                          {
+                            questions: items.length,
+                            complete,
+                            agentRequests: runtimeRequests.length + nativeQuestions.length,
+                            worktreeCleanups: cleanups.openCount,
+                            waitingToBeLetIn: accessRequests.reduce(
+                              (sum, entry) => sum + entry.requests.length,
+                              0,
+                            ),
+                            suspendedPeople: suspensions.people,
+                          },
+                          messages,
+                        )}
+                  </p>
+                </div>
                 <Button
+                  aria-label={gt("Refresh inbox")}
+                  disabled={refreshing}
                   onClick={() => void refresh().catch(() => undefined)}
                   size="sm"
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                 >
-                  Try again
+                  <RefreshCwIcon aria-hidden className="size-4" />
+                  <T context="verb, button that reloads the Inbox">Refresh</T>
                 </Button>
               </div>
-            ) : null}
 
-            <CrewRuntimeRequestsSection requests={runtimeRequests} onOpenThread={openCrewThread} />
-            <NativeQuestionInboxSection questions={nativeQuestions} onOpenThread={openCrewThread} />
+              {notices.length > 0 ? (
+                <ul aria-live="polite" className="mt-4 space-y-1 text-sm text-muted-foreground">
+                  {notices.map((notice) => (
+                    <li key={notice}>{notice}</li>
+                  ))}
+                </ul>
+              ) : null}
 
-            {complete &&
-            !loading &&
-            error === null &&
-            shownItems.length === 0 &&
-            cleanups.inPlace.length === 0 &&
-            runtimeRequests.length === 0 &&
-            nativeQuestions.length === 0 ? (
-              <div className="flex min-h-56 flex-col items-center justify-center px-6 py-12 text-center">
-                <span className="flex size-10 items-center justify-center rounded-full bg-success/10 text-success">
-                  <InboxIcon aria-hidden className="size-5" />
-                </span>
-                <h2 className="mt-4 text-base font-medium">Nothing is waiting on you</h2>
-                <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">
-                  New questions from agents will arrive here in urgency order.
-                </p>
-              </div>
-            ) : (
-              <ol className="divide-y divide-border/70">
-                {shownItems.map((item) => (
-                  <OpenInboxItem
-                    closed={closedOf(item)}
-                    answer={answer}
-                    answerText={answers[scopedInboxItemKey(item)] ?? ""}
-                    attachments={answerAttachments}
-                    item={item}
-                    key={scopedInboxItemKey(item)}
-                    onOpenThread={openThread}
-                    pendingExchangeId={pendingExchangeId}
-                    senderLabels={senderLabels}
-                    projectNameOf={projectNameOf}
-                    showEnvironment={showEnvironment}
-                  />
-                ))}
-              </ol>
-            )}
+              {/* Wanted soon, so before the agents' questions. */}
+              <InboxAccessRequests waiting={accessRequests} nowMs={minuteMs(nowMinute)} />
+              <CrewRuntimeRequestsSection
+                requests={runtimeRequests}
+                onOpenThread={openCrewThread}
+              />
+              <NativeQuestionInboxSection
+                questions={nativeQuestions}
+                onOpenThread={openCrewThread}
+              />
 
-            <CrewWorktreeCleanupSection
-              errors={cleanups.errors}
-              items={cleanups.inPlace}
-              onAnswer={cleanups.answer}
-              pendingKey={cleanups.pendingKey}
-              showEnvironment={showEnvironment}
-            />
+              {complete &&
+              !loading &&
+              shownItems.length === 0 &&
+              cleanups.inPlace.length === 0 &&
+              accessRequests.length === 0 &&
+              !accessRequestsIncomplete &&
+              suspensions.items.length === 0 &&
+              !suspensions.incomplete &&
+              runtimeRequests.length === 0 &&
+              nativeQuestions.length === 0 ? (
+                <div className="flex min-h-56 flex-col items-center justify-center px-6 py-12 text-center">
+                  <span className="flex size-10 items-center justify-center rounded-full bg-success/10 text-success">
+                    <InboxIcon aria-hidden className="size-5" />
+                  </span>
+                  <h2 className="mt-4 text-base font-medium">
+                    <T>Nothing is waiting on you</T>
+                  </h2>
+                  <p className="mt-1 max-w-sm text-sm leading-relaxed text-muted-foreground">
+                    <T>New questions from agents will arrive here in urgency order.</T>
+                  </p>
+                </div>
+              ) : (
+                <ol className="divide-y divide-border/70">
+                  {shownItems.map((item) => (
+                    <OpenInboxItem
+                      closed={closedOf(item)}
+                      answer={answer}
+                      answerText={answers[scopedInboxItemKey(item)] ?? ""}
+                      attachments={answerAttachments}
+                      item={item}
+                      key={scopedInboxItemKey(item)}
+                      onOpenThread={openThread}
+                      pending={sends.isPending(scopedInboxItemKey(item))}
+                      error={sends.errorOf(scopedInboxItemKey(item))}
+                      senderLabels={senderLabels}
+                      projectNameOf={projectNameOf}
+                      showEnvironment={showEnvironment}
+                    />
+                  ))}
+                </ol>
+              )}
 
-            <AnsweredShelf
-              cleanups={cleanups.shelf}
-              items={answeredItems}
-              onOpenThread={openThread}
-              senderLabels={senderLabels}
-              projectNameOf={projectNameOf}
-              showEnvironment={showEnvironment}
-            />
+              <SuspendedPeopleSection items={suspensions.items} />
+
+              <CrewWorktreeCleanupSection
+                errors={cleanups.errors}
+                items={cleanups.inPlace}
+                onAnswer={cleanups.answer}
+                pendingKey={cleanups.pendingKey}
+                showEnvironment={showEnvironment}
+              />
+
+              <AnsweredShelf
+                cleanups={cleanups.shelf}
+                items={answeredItems}
+                onOpenThread={openThread}
+                senderLabels={senderLabels}
+                projectNameOf={projectNameOf}
+                showEnvironment={showEnvironment}
+              />
+            </div>
           </main>
         </ScrollArea>
-      </div>
+      </InboxWithThreadPanel>
     </SidebarInset>
   );
 }

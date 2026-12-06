@@ -18,9 +18,11 @@ import {
   type CrewRuntimeRequestRespondRequest,
   type CrewStopRequest,
   type CrewWorktreeCleanupAnswerRequest,
+  type DeclinePersonaRequest,
   type ForgetEnvironmentLinkRequest,
   type IssuePeerCredentialRequest,
   type PeerProbeRequest,
+  type PersonaBlockRequest,
   type RemovePeerRequest,
 } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
@@ -28,13 +30,19 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { failAsJ5ActionError } from "../rpcActionError.ts";
 import { connectionPersonId } from "../sharing/connectionPerson.ts";
-import { requireOwner, requireReaches, requireWrites } from "../sharing/connectionWriter.ts";
+import {
+  projectReach,
+  requireOwner,
+  requireReaches,
+  requireWrites,
+} from "../sharing/connectionWriter.ts";
 import { PersonAccess, type SessionIdentity, reachPersonId } from "../sharing/PersonAccess.ts";
 import { SharedConversation } from "../sharing/SharedConversation.ts";
 import { SharedThreads } from "../sharing/SharedThreads.ts";
 import { ClientActionsService } from "./ClientActionsService.ts";
 import { crewCaptainThread } from "./crewCaptainThread.ts";
 import { EnvironmentLinkService } from "./EnvironmentLinkService.ts";
+import { threadIdForParticipant } from "./HomeRegistrar.ts";
 import { PeerAdminService, peerAdminRefusal } from "./PeerAdminService.ts";
 
 const METHODS = J5_CLIENT_ACTION_WS_METHODS;
@@ -51,7 +59,9 @@ export const CLIENT_ACTION_RPC_SCOPES = {
   [METHODS.archiveCrew]: AuthSettingsWriteScope,
   [METHODS.respondCrewRuntimeRequest]: AuthOrchestrationOperateScope,
   [METHODS.answerHumanExchange]: AuthOrchestrationOperateScope,
-  [METHODS.allowPersonaOnce]: AuthSettingsWriteScope,
+  [METHODS.allowPersonaOnce]: AuthOrchestrationOperateScope,
+  [METHODS.declinePersona]: AuthOrchestrationOperateScope,
+  [METHODS.allowPersonaBlock]: AuthOrchestrationOperateScope,
   [METHODS.savePersonaDraft]: AuthSettingsWriteScope,
   [METHODS.answerCrewWorktreeCleanup]: AuthSettingsWriteScope,
   [METHODS.issuePeerCredential]: AuthAccessWriteScope,
@@ -62,6 +72,16 @@ export const CLIENT_ACTION_RPC_SCOPES = {
   [METHODS.probePeer]: AuthAccessWriteScope,
   [METHODS.forgetEnvironmentLink]: AuthAccessWriteScope,
 } as const;
+
+const ESCALATION_ANSWER_REFUSALS = [
+  // requireWrites' refusal.
+  "J5ActionError",
+  "AgentPersonaEscalationError",
+  "A2AExchangeNotOpenError",
+  "A2AExchangeAlreadyAnsweredError",
+  "A2AAskAnsweredError",
+  "A2AAskNotYoursError",
+];
 
 const proposalFailure = failAsJ5ActionError({
   refusals: [
@@ -115,6 +135,22 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
   // A Viewer reads a roster's prompt and how it was answered, with nothing to press (AC11).
   const readsCaptainOf = (target: Parameters<typeof crewCaptainThread>[1]) =>
     services(requireReaches(session, crewCaptainThread(sql, target)));
+  // Whoever could pick a persona in the asking agent's thread may let its pick past once.
+  const writesAskingThread = (exchangeId: string) =>
+    services(
+      requireWrites(
+        session,
+        Effect.suspend(
+          () => sql<{ readonly sender_id: string }>`
+            SELECT sender_id FROM j5_a2a_exchange WHERE exchange_id = ${exchangeId} LIMIT 1
+          `,
+        ).pipe(
+          Effect.map((rows) =>
+            rows[0] === undefined ? null : threadIdForParticipant(rows[0].sender_id),
+          ),
+        ),
+      ),
+    );
   return {
     [METHODS.previewCrewProposal]: (input: CrewProposalPreviewRequest) =>
       readsCaptainOf({ kind: "proposal", proposalId: input.proposalId }).pipe(
@@ -186,9 +222,9 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
             .pipe(Effect.catch(failAsJ5ActionError({ failed: "Human inbox operation failed." }))),
         ),
       ),
-    // Letting a blocked persona past its limit is the Owner's call; anyone may still reply in text.
+    // Anyone may still reply in text, which allows nothing.
     [METHODS.allowPersonaOnce]: (input: AllowPersonaOnceRequest) =>
-      services(requireOwner(session, "allows a blocked persona once")).pipe(
+      writesAskingThread(input.exchangeId).pipe(
         Effect.andThen(personOf),
         Effect.flatMap((personId) =>
           actions.allowPersonaOnce({ ...input, personId }, (reply) =>
@@ -197,19 +233,49 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
         ),
         Effect.catch(
           failAsJ5ActionError({
-            refusals: [
-              // requireOwner's refusal.
-              "J5ActionError",
-              "AgentPersonaEscalationError",
-              "A2AExchangeNotOpenError",
-              "A2AExchangeAlreadyAnsweredError",
-              "A2AAskAnsweredError",
-              "A2AAskNotYoursError",
-            ],
+            refusals: ESCALATION_ANSWER_REFUSALS,
             failed: "Allowing the persona once failed.",
           }),
         ),
       ),
+    // The same people, on the same ask: it answers with a fixed reply and grants nothing.
+    [METHODS.declinePersona]: (input: DeclinePersonaRequest) =>
+      writesAskingThread(input.exchangeId).pipe(
+        Effect.andThen(personOf),
+        Effect.flatMap((personId) =>
+          actions.declinePersona({ ...input, personId }, (reply) =>
+            conversation.recordReply(personId, reply),
+          ),
+        ),
+        Effect.catch(
+          failAsJ5ActionError({
+            refusals: ESCALATION_ANSWER_REFUSALS,
+            failed: "Not allowing the persona failed.",
+          }),
+        ),
+      ),
+    // The ask is on another machine, so it is the launch's own project here that is checked.
+    [METHODS.allowPersonaBlock]: Effect.fn("j5.a2a.clientActionRpc.allowPersonaBlock")(
+      function* (input: PersonaBlockRequest) {
+        const { projectId } = yield* actions.personaBlock(input.escalationId);
+        if ((yield* services(projectReach(session, projectId))) !== "write")
+          return yield* new J5ActionError({
+            code: "NotShared",
+            message: "You cannot write to this project, so this is not yours to allow.",
+          });
+        const escalation = yield* actions.allowPersonaBlock({
+          escalationId: input.escalationId,
+          grantedBy: yield* personOf,
+        });
+        return { escalation, mayAllow: true };
+      },
+      Effect.catch(
+        failAsJ5ActionError({
+          refusals: ESCALATION_ANSWER_REFUSALS,
+          failed: "Allowing the persona once failed.",
+        }),
+      ),
+    ),
     // The persona library is the Owner's to change; anyone may still reply in text.
     [METHODS.savePersonaDraft]: (input: SavePersonaDraftRequest) =>
       services(requireOwner(session, "saves a persona")).pipe(

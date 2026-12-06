@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { Link } from "@tanstack/react-router";
+import { useMessages } from "gt-react";
 import { RadarIcon } from "lucide-react";
 
 import { useSidebar } from "../../components/ui/sidebar";
@@ -14,13 +15,14 @@ import { fleetProblemSummaryAtom } from "./fleetState";
 export function FleetRailEntry({ onBackdrop }: { readonly onBackdrop: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const summary = useAtomValue(fleetProblemSummaryAtom);
+  const messages = useMessages();
   useFleetRefresh();
 
   const closeMobileSidebar = () => {
     if (isMobile) setOpenMobile(false);
   };
 
-  const label = fleetBadgeLabel(summary);
+  const label = fleetBadgeLabel(summary, messages);
   return (
     <Link
       aria-label={label}

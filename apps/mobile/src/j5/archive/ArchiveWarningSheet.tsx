@@ -2,15 +2,18 @@ import {
   ARCHIVE_WARNING_WORKSPACE_NOTE,
   archiveWarningAskHeader,
   archiveWarningSeatConsequences,
+  archiveWorktreeNotes,
   groupWorktreeEstimates,
   sentenceEnd,
   worktreeReasonLabel,
   worktreeShortPath,
   type ArchiveWarning,
+  type ArchiveWarningCrew,
   type ArchiveWarningPayload,
   type ArchiveWarningRow,
   type ArchiveWarningWorktrees,
 } from "@t3tools/client-runtime/j5/archive-flow";
+import { msg, T, useGT, useMessages, Var } from "gt-react-native";
 import { useSyncExternalStore } from "react";
 import { Modal, Platform, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -55,7 +58,12 @@ const subscribe = (listener: () => void) => {
 };
 const getPresented = () => presented;
 
-const URGENCY_LABELS = { blocking: "BLOCKING", soon: "SOON", fyi: "FYI", none: "NO URGENCY" };
+const URGENCY_LABELS = {
+  blocking: msg("BLOCKING", { $context: "urgency badge on an open ask" }),
+  soon: msg("SOON", { $context: "urgency badge on an open ask" }),
+  fyi: msg("FYI", { $context: "urgency badge on an open ask" }),
+  none: msg("NO URGENCY", { $context: "urgency badge on an open ask" }),
+};
 const URGENCY_CLASSES = {
   blocking: "text-danger-foreground",
   soon: "text-warning-foreground",
@@ -64,21 +72,35 @@ const URGENCY_CLASSES = {
 };
 
 function AskRow({ row }: { readonly row: ArchiveWarningRow }) {
+  const m = useMessages();
   const urgency = row.urgency ?? "none";
   return (
     <View className="gap-1 rounded-xl bg-grouped-card px-4 py-3">
       <View className="flex-row flex-wrap items-center">
         <AppText textRole="caption" className={`mr-2 font-t3-bold ${URGENCY_CLASSES[urgency]}`}>
-          {URGENCY_LABELS[urgency]}
+          {m(URGENCY_LABELS[urgency])}
         </AppText>
         <AppText textRole="label" className="mr-2 min-w-0 shrink text-foreground-muted">
-          {row.direction === "inbound" ? "From" : "To"}{" "}
-          <AppText textRole="label" className="font-t3-medium text-foreground">
-            {row.participant.displayName}
-          </AppText>
+          {row.direction === "inbound" ? (
+            <T>
+              From{" "}
+              <AppText textRole="label" className="font-t3-medium text-foreground">
+                <Var>{row.participant.displayName}</Var>
+              </AppText>
+            </T>
+          ) : (
+            <T>
+              To{" "}
+              <AppText textRole="label" className="font-t3-medium text-foreground">
+                <Var>{row.participant.displayName}</Var>
+              </AppText>
+            </T>
+          )}
         </AppText>
         <AppText textRole="label" className="ml-auto tabular-nums text-foreground-tertiary">
-          open {relativeTime(row.openedAt)}
+          <T>
+            open <Var>{relativeTime(row.openedAt, undefined, m)}</Var>
+          </T>
         </AppText>
       </View>
       <AppText textRole="footnote" className="text-foreground" selectable>
@@ -121,6 +143,7 @@ function WorktreeList({
   readonly heading: string;
   readonly worktrees: NonNullable<ArchiveWarningWorktrees>;
 }) {
+  const m = useMessages();
   if (worktrees.length === 0) return null;
   return (
     <View className="gap-2">
@@ -136,7 +159,7 @@ function WorktreeList({
             middleEllipsis
             details={[
               path.includes(worktree.seat) ? null : worktree.seat,
-              worktree.reason === null ? null : worktreeReasonLabel[worktree.reason],
+              worktree.reason === null ? null : m(worktreeReasonLabel[worktree.reason]),
             ]}
           />
         );
@@ -146,32 +169,44 @@ function WorktreeList({
 }
 
 /** Which worktrees J5 made for the Crews' seats archiving would remove, and which stay. */
-function WorktreeSection({ worktrees }: { readonly worktrees: ArchiveWarningWorktrees }) {
+function WorktreeSection({
+  worktrees,
+  crews,
+}: {
+  readonly worktrees: ArchiveWarningWorktrees;
+  readonly crews: ReadonlyArray<ArchiveWarningCrew>;
+}) {
+  const gt = useGT();
+  const m = useMessages();
   if (worktrees === null)
     return (
       <AppText textRole="footnote" className="text-foreground-muted">
-        Worktrees: couldn't check. Branches and pull requests remain.
+        <T>Worktrees: couldn't check. Branches and pull requests remain.</T>
       </AppText>
     );
   const { removed, kept } = groupWorktreeEstimates(worktrees);
   return (
     <View className="gap-2">
       <WorktreeList
-        heading="Worktrees removed, if still clean and merged at archive time:"
+        heading={gt("Worktrees removed, if still clean and merged at archive time:")}
         worktrees={removed}
       />
-      <WorktreeList heading="Worktrees kept:" worktrees={kept} />
-      <AppText textRole="footnote" className="text-foreground-muted">
-        {worktrees.length === 0
-          ? "No worktrees were created for these seats. "
-          : "This is an estimate; each is checked again when you archive. "}
-        Branches and pull requests remain.
-      </AppText>
+      <WorktreeList heading={gt("Worktrees kept:")} worktrees={kept} />
+      {archiveWorktreeNotes(
+        worktrees.length,
+        crews.flatMap((crew) => crew.seats),
+      ).map((note) => (
+        <AppText key={note} textRole="footnote" className="text-foreground-muted">
+          {m(note)}
+        </AppText>
+      ))}
     </View>
   );
 }
 
 function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayload }) {
+  const gt = useGT();
+  const m = useMessages();
   const crews = payload.crews?.state === "known" ? payload.crews.crews : [];
   const asks = asksByUrgency(payload.openAsks);
   const placed =
@@ -182,30 +217,34 @@ function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayl
     <View className="gap-4">
       {payload.factsUnavailable ? (
         <AppText textRole="body" className="text-foreground">
-          Couldn't check open asks or the placement subtree.
+          <T>Couldn't check open asks or the placement subtree.</T>
         </AppText>
       ) : null}
       {payload.placement.state === "unknown" && !payload.factsUnavailable ? (
         <AppText textRole="body" className="text-foreground">
-          Placement subtree: couldn't check.
+          <T>Placement subtree: couldn't check.</T>
         </AppText>
       ) : null}
       {payload.crews?.state === "unknown" && !payload.factsUnavailable ? (
         <AppText textRole="body" className="text-foreground">
-          Crews it commands: couldn't check.
+          <T>Crews it commands: couldn't check.</T>
         </AppText>
       ) : null}
       {crews.length > 0 ? (
         <View className="gap-2">
           <AppText textRole="body" className="font-t3-medium text-foreground">
-            A Captain is never archived alone. {crews.length === 1 ? "This Crew" : "These Crews"}{" "}
-            {crews.length === 1 ? "retires" : "retire"} with it, every seat together:
+            {gt(
+              "{count, plural, =1 {A Captain is never archived alone. This Crew retires with it, every seat together:} other {A Captain is never archived alone. These Crews retire with it, every seat together:}}",
+              { count: crews.length },
+            )}
           </AppText>
           {crews.map((crew) => (
             <View key={crew.crewInstanceId} className="gap-2 rounded-xl bg-grouped-card px-4 py-3">
               <AppText textRole="footnote" className="font-t3-medium text-foreground">
-                Crew · {crew.crewName} ({crew.seats.length}{" "}
-                {crew.seats.length === 1 ? "seat" : "seats"})
+                {gt(
+                  "{count, plural, one {Crew · {crewName} ({count} seat)} other {Crew · {crewName} ({count} seats)}}",
+                  { count: crew.seats.length, crewName: crew.crewName },
+                )}
               </AppText>
               {crew.seats.map((seat) => (
                 <FactRow
@@ -213,7 +252,7 @@ function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayl
                   title={seat.participant.displayName}
                   details={[
                     seat.participant.displayName === seat.seat ? null : seat.seat,
-                    archiveWarningSeatConsequences(seat) || null,
+                    archiveWarningSeatConsequences(seat, m) || null,
                   ]}
                 />
               ))}
@@ -223,15 +262,21 @@ function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayl
       ) : null}
       {placed.length > 0 ? (
         <AppText textRole="body" className="text-foreground">
-          {placed.length} agent{placed.length === 1 ? "" : "s"} placed under {payload.threadTitle}{" "}
-          keep{placed.length === 1 ? "s" : ""} running: {placed.join(", ")}
-          {sentenceEnd(placed.at(-1) ?? "")}
+          {gt(
+            "{count, plural, one {{count} agent placed under {threadTitle} keeps running: {names}{end}} other {{count} agents placed under {threadTitle} keep running: {names}{end}}}",
+            {
+              count: placed.length,
+              threadTitle: payload.threadTitle,
+              names: placed.join(", "),
+              end: sentenceEnd(placed.at(-1) ?? ""),
+            },
+          )}
         </AppText>
       ) : null}
       {asks.length > 0 ? (
         <View className="gap-2">
           <AppText textRole="body" className="font-t3-medium text-foreground">
-            {archiveWarningAskHeader(asks.length)}
+            {archiveWarningAskHeader(asks.length, m)}
           </AppText>
           {asks.map((row, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- a fixed list read once for the sheet; entries have no id and may repeat.
@@ -241,10 +286,10 @@ function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayl
       ) : null}
       {payload.worktrees === undefined ? (
         <AppText textRole="footnote" className="text-foreground-muted">
-          {ARCHIVE_WARNING_WORKSPACE_NOTE}
+          {m(ARCHIVE_WARNING_WORKSPACE_NOTE)}
         </AppText>
       ) : (
-        <WorktreeSection worktrees={payload.worktrees} />
+        <WorktreeSection worktrees={payload.worktrees} crews={crews} />
       )}
     </View>
   );
@@ -252,6 +297,7 @@ function ArchiveWarningFacts({ payload }: { readonly payload: ArchiveWarningPayl
 
 /** J5's archive warning (register D13): every fact, scrollable, with one destructive confirm. */
 export function ArchiveWarningHost() {
+  const gt = useGT();
   const current = useSyncExternalStore(subscribe, getPresented, getPresented);
   if (current === null) return null;
   const { warning } = current;
@@ -275,7 +321,7 @@ export function ArchiveWarningHost() {
             </ScrollView>
             <View className="flex-row gap-3 border-t border-separator px-5 pb-2 pt-3">
               <View className="flex-1">
-                <Button label="Cancel" fullWidth onPress={() => answer(false)} />
+                <Button label={gt("Cancel")} fullWidth onPress={() => answer(false)} />
               </View>
               <View className="flex-1">
                 <Button

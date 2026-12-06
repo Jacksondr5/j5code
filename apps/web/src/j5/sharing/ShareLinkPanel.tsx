@@ -1,4 +1,5 @@
 import type { EnvironmentId } from "@t3tools/contracts";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { CopyIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
@@ -17,7 +18,8 @@ import { Textarea } from "../../components/ui/textarea";
 import { toastManager } from "../../components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { isElectron } from "../../env";
-import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { namedClipboardTarget, useCopyToClipboard } from "../../hooks/useCopyToClipboard";
+import { m } from "../../i18n/messages";
 import { desktopNetworkAccessStateAtom } from "../../state/desktopNetworkAccess";
 import { useEnvironmentHttpBaseUrl, usePrimaryEnvironmentId } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -40,9 +42,10 @@ function useLinkRoutes(environmentId: EnvironmentId): ReadonlyArray<LinkRoute> {
     isElectron && environmentId === primaryEnvironmentId ? desktopNetworkAccessStateAtom : null,
   );
   const baseUrl = useEnvironmentHttpBaseUrl(environmentId);
-  const routes = linkRoutesFromEndpoints(advertised.data?.advertisedEndpoints ?? []);
+  const messages = useMessages();
+  const routes = linkRoutesFromEndpoints(advertised.data?.advertisedEndpoints ?? [], messages);
   if (routes.length > 0) return routes;
-  return [linkRouteFromBaseUrl(baseUrl ?? window.location.origin)];
+  return [linkRouteFromBaseUrl(baseUrl ?? window.location.origin, messages)];
 }
 
 /** The address a link has over the route this client would offer first, for a one-click copy. */
@@ -67,9 +70,12 @@ export function ShareLinkPanel({
   readonly environmentId: EnvironmentId;
   readonly token: string;
   readonly meta: ReactNode;
-  /** Who the loopback-only warning names: the person, or "People" for a link for many. */
-  readonly whoCannotOpen: string;
+  /** Who the loopback-only warning names: "People" for a link for many, else the person or "They". */
+  readonly whoCannotOpen:
+    | { readonly many: true }
+    | { readonly many: false; readonly name: string | null };
 }) {
+  const gt = useGT();
   const routes = useLinkRoutes(environmentId);
   const defaultRouteKey = useUiStateStore((state) => state.defaultAdvertisedEndpointKey);
   const [routeId, setRouteId] = useState<string | null>(null);
@@ -80,8 +86,8 @@ export function ShareLinkPanel({
   // A browser on plain HTTP has no clipboard; the address is shown whole to copy by hand.
   const [showWhole, setShowWhole] = useState(false);
   const { copyToClipboard, isCopied } = useCopyToClipboard({
-    target: "link",
-    onCopy: () => toastManager.add({ type: "success", title: "Link copied" }),
+    target: namedClipboardTarget("link"),
+    onCopy: () => toastManager.add({ type: "success", title: m(msg("Link copied")) }),
     onError: () => setShowWhole(true),
   });
 
@@ -90,23 +96,56 @@ export function ShareLinkPanel({
       {localOnly ? (
         <Alert variant="warning">
           <AlertDescription>
-            <p>
-              <strong className="font-semibold">Only this machine can reach this server.</strong>{" "}
-              {whoCannotOpen} will not be able to open the link from another computer. Turn on
-              network access in Settings › Connections, or share over your tailnet.
-            </p>
+            {whoCannotOpen.many ? (
+              <T>
+                <p>
+                  <strong className="font-semibold">
+                    Only this machine can reach this server.
+                  </strong>{" "}
+                  People will not be able to open the link from another computer. Turn on network
+                  access in Settings › Connections, or share over your tailnet.
+                </p>
+              </T>
+            ) : whoCannotOpen.name === null ? (
+              <T>
+                <p>
+                  <strong className="font-semibold">
+                    Only this machine can reach this server.
+                  </strong>{" "}
+                  They will not be able to open the link from another computer. Turn on network
+                  access in Settings › Connections, or share over your tailnet.
+                </p>
+              </T>
+            ) : (
+              <T>
+                <p>
+                  <strong className="font-semibold">
+                    Only this machine can reach this server.
+                  </strong>{" "}
+                  <Var>{whoCannotOpen.name}</Var> will not be able to open the link from another
+                  computer. Turn on network access in Settings › Connections, or share over your
+                  tailnet.
+                </p>
+              </T>
+            )}
           </AlertDescription>
         </Alert>
       ) : null}
       {routes.length > 1 ? (
         <label className="block">
           <span className="mb-1.5 block text-xs font-medium text-foreground">
-            Reach this server via
+            <T>Reach this server via</T>
           </span>
           <Select value={route?.id ?? ""} onValueChange={(value) => setRouteId(value)}>
-            <SelectTrigger aria-label="Reach this server via">
+            <SelectTrigger aria-label={gt("Reach this server via")}>
               <SelectValue>
-                {route === null ? "" : `${route.label} · ${detailOf(route).toLowerCase()}`}
+                {route === null
+                  ? ""
+                  : gt("{route} · {reach}", {
+                      $context: "an address a link can use, then who can reach it",
+                      route: route.label,
+                      reach: detailOf(route).toLowerCase(),
+                    })}
               </SelectValue>
             </SelectTrigger>
             <SelectPopup alignItemWithTrigger={false}>
@@ -125,7 +164,7 @@ export function ShareLinkPanel({
       {showWhole ? (
         <Textarea
           readOnly
-          aria-label="Link"
+          aria-label={gt("Link", { $context: "noun, the share link's address" })}
           value={url}
           rows={3}
           onFocus={(event) => event.currentTarget.select()}
@@ -144,7 +183,9 @@ export function ShareLinkPanel({
           </Tooltip>
           <Button size="xs" variant="outline" onClick={() => copyToClipboard(url, undefined)}>
             <CopyIcon />
-            {isCopied ? "Copied" : "Copy"}
+            {isCopied
+              ? gt("Copied", { $context: "button label after the link was copied" })
+              : gt("Copy", { $context: "verb, copies the link" })}
           </Button>
         </div>
       )}
@@ -156,7 +197,7 @@ export function ShareLinkPanel({
             size={148}
             level="M"
             marginSize={1}
-            title="Link: scan to open on another device"
+            title={gt("Link: scan to open on another device")}
           />
         </div>
       ) : null}

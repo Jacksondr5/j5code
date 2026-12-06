@@ -13,6 +13,8 @@ import {
 } from "@t3tools/contracts";
 import { mentionedPersonaIds } from "@t3tools/shared/j5/agentMention";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { exceededDispatchModeLimit } from "../../orchestration-v2/DispatchModeLimit.ts";
@@ -26,7 +28,11 @@ import {
   AgentPersonaWaiverScope,
   personaBlockText,
 } from "./agentPersonaEscalation.ts";
-import { driverLabel, prepareAgentPersonaLaunch } from "./agentPersonaLaunch.ts";
+import {
+  driverLabel,
+  findAgentPersonaDefinition,
+  prepareAgentPersonaLaunch,
+} from "./agentPersonaLaunch.ts";
 import {
   definitionDigest,
   makeAgentPersonaLibrary,
@@ -42,7 +48,7 @@ import {
 import { prepareAgentPersonaPeerSpawn } from "./agentPersonaSpawn.ts";
 import {
   agentPersonaPolicy,
-  type AgentPersonaDefinition,
+  AgentPersonaDefinition,
   type AgentPersonaId,
 } from "./agentPersonas.ts";
 import { CrewMemberModels } from "./crewMemberModels.ts";
@@ -93,7 +99,7 @@ const broaderThan = (child: RuntimeMode, limit: RuntimeMode) =>
     { runtimeMode: child, interactionMode: "default" },
   ) !== undefined;
 
-const RUNTIME_MODE_LABEL: Record<RuntimeMode, string> = {
+export const RUNTIME_MODE_LABEL: Record<RuntimeMode, string> = {
   "approval-required": "Supervised",
   "auto-accept-edits": "Auto-accept edits",
   auto: "Auto",
@@ -197,6 +203,8 @@ const reviewAuthorsFor = Effect.fn("j5.agents.reviewAuthorsFor")(function* (
 
 export interface AgentPersonaPickInput {
   readonly personaId: AgentPersonaId;
+  /** The definition a linked machine sent from its library, picked in place of this library's. */
+  readonly definition?: AgentPersonaDefinition | undefined;
   readonly source: AgentPersonaPickSourceKind;
   readonly caller: AgentPersonaPickCaller;
   readonly projectId: ProjectId;
@@ -213,9 +221,89 @@ export interface AgentPersonaPickInput {
   readonly reviewAuthors?: ReviewAuthorsRequest | undefined;
   /** The participant a refusal escalates for; an outside agent, which can't ask, has none. */
   readonly escalateFor?: string | undefined;
+  /** The id a linked machine chose for a refusal here, for `escalateFor`, an agent of its own. */
+  readonly elsewhereEscalationId?: string | undefined;
+  /** The mode nothing may run above, so no grant is offered past it: a linked machine's limit here. */
+  readonly ceiling?: RuntimeMode | undefined;
   /** A granted escalation of this caller's for this persona. */
   readonly allowOnce?: string | undefined;
 }
+
+/** A refusal about the persona, recorded for the caller and told in the one text form. */
+const escalatePersonaRefusal = Effect.fn("j5.agents.escalatePersonaRefusal")(function* (
+  input: Pick<AgentPersonaPickInput, "personaId" | "escalateFor" | "elsewhereEscalationId"> & {
+    readonly projectId?: ProjectId;
+  },
+  error: AgentPersonaPickError,
+  unspent = "",
+) {
+  if (error.code === undefined) return yield* error;
+  const code = error.code;
+  // A waiver is offered only for a launch whose scope can be recorded.
+  const waivable = error.scope === undefined ? null : error.constraint;
+  const { elsewhereEscalationId, projectId } = input;
+  const escalationId =
+    input.escalateFor === undefined
+      ? null
+      : yield* (yield* AgentPersonaEscalations)
+          .record({
+            callerParticipantId: input.escalateFor,
+            personaId: input.personaId,
+            code,
+            summary: error.message,
+            waivable,
+            scope: waivable === null ? null : (error.scope ?? null),
+            ...(elsewhereEscalationId === undefined || projectId === undefined
+              ? {}
+              : { elsewhere: { escalationId: elsewhereEscalationId, projectId } }),
+          })
+          .pipe(
+            Effect.mapError(
+              (cause) =>
+                new AgentPersonaPickError({
+                  message: `${error.message} Its escalation could not be recorded: ${cause.message}`,
+                  constraint: null,
+                  code,
+                }),
+            ),
+          );
+  return yield* new AgentPersonaPickError({
+    message: personaBlockText({
+      code,
+      detail: `${error.message}${unspent}`,
+      escalationId,
+      waivable,
+      callerElsewhere: elsewhereEscalationId !== undefined,
+    }),
+    constraint: waivable,
+    code,
+    ...(escalationId === null ? {} : { escalationId }),
+  });
+});
+
+/**
+ * The definition a launch on another machine sends, read from this library. A persona this
+ * library lacks, has turned off or can't read is refused here, before the call, as a local launch
+ * of it is.
+ */
+export const personaToSend = Effect.fn("j5.agents.personaToSend")(function* (input: {
+  readonly personaId: AgentPersonaId;
+  readonly escalateFor?: string | undefined;
+}) {
+  return yield* findAgentPersonaDefinition(input.personaId, yield* makeAgentPersonaLibrary).pipe(
+    Effect.catchTags({
+      AgentPersonaLibraryError: (error) =>
+        escalatePersonaRefusal(
+          input,
+          new AgentPersonaPickError({
+            message: error.message,
+            constraint: null,
+            ...(error.code === undefined ? {} : { code: error.code }),
+          }),
+        ),
+    }),
+  );
+});
 
 /**
  * The one launch check for a persona. An agent's pick skips entries outside Models for custom
@@ -236,60 +324,21 @@ export const pickAgentPersona = Effect.fn("j5.agents.pickAgentPersona")(function
             escalationId: input.allowOnce,
             callerParticipantId: input.escalateFor,
             personaId: input.personaId,
+            projectId: input.projectId,
           })
           .pipe(
             Effect.mapError(
               (error) => new AgentPersonaPickError({ message: error.message, constraint: null }),
             ),
           );
-  // A refusal about the persona is recorded for the caller and told in the one text form.
-  const escalate = Effect.fn("j5.agents.pickAgentPersona.escalate")(function* (
-    error: AgentPersonaPickError,
-  ) {
-    if (error.code === undefined) return yield* error;
-    const code = error.code;
-    // A waiver is offered only for a launch whose scope can be recorded.
-    const waivable = error.scope === undefined ? null : error.constraint;
-    const unspent =
-      grant === undefined
-        ? ""
-        : ` allow_once ${input.allowOnce} covers only ${describeScope(grant.scope)}, so it stays unspent for that.`;
-    const escalationId =
-      input.escalateFor === undefined
-        ? null
-        : yield* escalations
-            .record({
-              callerParticipantId: input.escalateFor,
-              personaId: input.personaId,
-              code,
-              summary: error.message,
-              waivable,
-              scope: waivable === null ? null : (error.scope ?? null),
-            })
-            .pipe(
-              Effect.mapError(
-                (cause) =>
-                  new AgentPersonaPickError({
-                    message: `${error.message} Its escalation could not be recorded: ${cause.message}`,
-                    constraint: null,
-                    code,
-                  }),
-              ),
-            );
-    return yield* new AgentPersonaPickError({
-      message: personaBlockText({
-        code,
-        detail: `${error.message}${unspent}`,
-        escalationId,
-        waivable,
-      }),
-      constraint: waivable,
-      code,
-      ...(escalationId === null ? {} : { escalationId }),
-    });
-  });
+  const unspent =
+    grant === undefined
+      ? ""
+      : ` allow_once ${input.allowOnce} covers only ${describeScope(grant.scope)}, so it stays unspent for that.`;
   return yield* pickWithin(input, grant).pipe(
-    Effect.catchTags({ AgentPersonaPickError: escalate }),
+    Effect.catchTags({
+      AgentPersonaPickError: (error) => escalatePersonaRefusal(input, error, unspent),
+    }),
     Effect.map(({ waived, ...picked }) =>
       waived === undefined
         ? picked
@@ -303,6 +352,14 @@ export const pickAgentPersona = Effect.fn("j5.agents.pickAgentPersona")(function
     ),
   );
 });
+
+/**
+ * A pick a linked J5 machine delegated here, held to the limits it sent. Nothing escalates here:
+ * the machine's J5 is too old to ask about a refusal.
+ */
+export const pickDelegatedPersona = (
+  input: Omit<AgentPersonaPickInput, "escalateFor" | "elsewhereEscalationId" | "allowOnce">,
+) => pickWithin(input, undefined).pipe(Effect.map(({ waived: _waived, ...picked }) => picked));
 
 const optionsKey = (options: ReadonlyArray<ProviderOptionSelection>) =>
   options
@@ -322,16 +379,27 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
     | undefined,
 ) {
   const sources = yield* makeAgentPersonaLibrary;
-  const catalog = yield* sources.catalog().pipe(
-    Effect.mapError(
-      (error) =>
-        new AgentPersonaPickError({
-          code: "library_unreadable",
-          message: `The persona library cannot be read: ${error.message}`,
-          constraint: null,
-        }),
-    ),
-  );
+  // A sent definition is the whole catalog: what this library holds, or turns off, plays no part.
+  const catalog =
+    input.definition === undefined
+      ? yield* sources.catalog().pipe(
+          Effect.mapError(
+            (error) =>
+              new AgentPersonaPickError({
+                code: "library_unreadable",
+                message: `The persona library cannot be read: ${error.message}`,
+                constraint: null,
+              }),
+          ),
+        )
+      : {
+          definitions: [input.definition],
+          diagnostics: [],
+          importedIds: [],
+          disabledIds: [],
+          removedSources: [],
+          sourcePaths: new Map<string, string>(),
+        };
   // One read serves the reviewer flag and the launch, so an edit between them can't split them.
   const library: Library = { ...sources, catalog: () => Effect.succeed(catalog) };
   const definition = catalog.definitions.find(({ id }) => id === input.personaId);
@@ -390,28 +458,36 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
                   covers: (selection) => covers(selection) !== undefined,
                 },
         };
-  // What a refusal waivable by one limit would let run, recorded so a grant allows only that.
-  const scopeOf = (
+  // What a refusal waivable by one limit would let run, recorded so a grant allows only that; none
+  // of it may run above the ceiling, which the refusal then names.
+  const liftOf = (
+    message: string,
     entries: ReadonlyArray<{
       readonly entryIndex: number;
       readonly instanceId: string;
       readonly model: string;
       readonly options: ReadonlyArray<ProviderOptionSelection>;
     }>,
-  ): AgentPersonaWaiverScope | undefined =>
-    definition === undefined || digest === undefined
-      ? undefined
-      : {
-          definitionDigest: digest,
-          entries: entries.flatMap((entry) => {
-            const driver = providers.find(
-              ({ instanceId }) => instanceId === entry.instanceId,
-            )?.driver;
-            return driver === undefined
-              ? []
-              : [{ ...entry, ...accessOn(agentPersonaPolicy(definition), driver) }];
-          }),
-        };
+  ): { readonly message: string; readonly scope?: AgentPersonaWaiverScope } => {
+    if (definition === undefined || digest === undefined) return { message };
+    let overCeiling = false;
+    const liftable = entries.flatMap((entry) => {
+      const driver = providers.find(({ instanceId }) => instanceId === entry.instanceId)?.driver;
+      if (driver === undefined) return [];
+      const access = accessOn(agentPersonaPolicy(definition), driver);
+      if (input.ceiling === undefined || !broaderThan(access.runtimeMode, input.ceiling))
+        return [{ ...entry, ...access }];
+      overCeiling = true;
+      return [];
+    });
+    if (liftable.length > 0)
+      return { message, scope: { definitionDigest: digest, entries: liftable } };
+    return {
+      message: overCeiling
+        ? `${message} It would also run above ${RUNTIME_MODE_LABEL[input.ceiling!]}, the most this launch may run with there: the link's level, or the asking agent's own mode if that is lower.`
+        : message,
+    };
+  };
   const launchRefusal = (error: {
     readonly message: string;
     readonly constraint?: AgentPersonaPickConstraint | undefined;
@@ -425,12 +501,12 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
         }>
       | undefined;
   }) => {
-    const scope = error.waiverEntries === undefined ? undefined : scopeOf(error.waiverEntries);
     return new AgentPersonaPickError({
-      message: error.message,
       constraint: error.constraint ?? null,
       ...(error.code === undefined ? {} : { code: error.code }),
-      ...(scope === undefined ? {} : { scope }),
+      ...(error.waiverEntries === undefined
+        ? { message: error.message }
+        : liftOf(error.message, error.waiverEntries)),
     });
   };
   const pinned = input.pinned;
@@ -467,9 +543,16 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
     if (failures.length > 0) {
       const level = selection.options?.find(({ id }) => isAgentPersonaReasoningOptionId(id))?.value;
       const subject = `Persona ${input.personaId} on ${selection.instanceId} ${selection.model}${level === undefined ? "" : ` (${String(level)})`}`;
-      const scope =
+      const message = `${subject} is blocked: ${failures
+        .map(({ code, detail }) =>
+          code === "model-not-eligible"
+            ? "it is not checked in Models for custom members, so an agent cannot pick it there"
+            : detail,
+        )
+        .join("; ")}.`;
+      const lift =
         failures.length === 1
-          ? scopeOf([
+          ? liftOf(message, [
               {
                 entryIndex: assignment.resolvedEntryIndex ?? 0,
                 instanceId: selection.instanceId,
@@ -478,18 +561,11 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
                 options: selection.options ?? [],
               },
             ])
-          : undefined;
+          : { message };
       return yield* new AgentPersonaPickError({
         code: "models_exhausted",
         constraint: failures.length === 1 ? failures[0]!.code : null,
-        ...(scope === undefined ? {} : { scope }),
-        message: `${subject} is blocked: ${failures
-          .map(({ code, detail }) =>
-            code === "model-not-eligible"
-              ? "it is not checked in Models for custom members, so an agent cannot pick it there"
-              : detail,
-          )
-          .join("; ")}.`,
+        ...lift,
       });
     }
   }
@@ -550,3 +626,31 @@ export const turnPickSource = Effect.fn("j5.agents.turnPickSource")(function* (
     ? ("person" as const)
     : ("agent" as const);
 });
+
+const decodePersonaDefinition = Schema.decodeUnknownOption(AgentPersonaDefinition);
+
+/**
+ * The definition a linked machine sent with a persona, or why it can't be run: it sent none (an
+ * older J5), or one that isn't that persona's. Read by the agent there, on its own machine.
+ */
+export const receivedPersonaDefinition = (sent: unknown, personaId: string) => {
+  if (sent === undefined)
+    return Result.fail({
+      state: `Persona ${personaId} came from another machine without its definition.`,
+      next: "Update J5 on your machine, so it sends the persona from its library, then retry.",
+    });
+  const definition = decodePersonaDefinition(sent);
+  return Option.isSome(definition) && definition.value.id === personaId
+    ? Result.succeed(definition.value)
+    : Result.fail({
+        state: `Persona ${personaId} came from another machine with a definition that isn't that persona's${Option.isSome(definition) ? ` (it is ${definition.value.id}'s)` : ""}, so nothing was started.`,
+        next: "Retry, and tell the person if it happens again.",
+      });
+};
+
+/**
+ * What to do about a persona refused on the other machine of a link. The definition came from the
+ * caller's library, so only that machine's models and limits can refuse it.
+ */
+export const personaBlockedThereNextStep =
+  "It is blocked on that machine: have it unblocked there, or run the work on your own machine.";

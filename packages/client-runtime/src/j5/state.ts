@@ -13,8 +13,10 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { msg } from "gt-i18n";
 
 import type { EnvironmentRegistry } from "../connection/registry.ts";
+import { translatableMessage } from "../errors/translatable.ts";
 import { EnvironmentSupervisor } from "../connection/supervisor.ts";
 import {
   EnvironmentRpcUnavailableError,
@@ -44,7 +46,15 @@ const isUnknownRequestTag = (cause: Cause.Cause<unknown>, tag: string) =>
 const needsNewerServer = (environmentId: EnvironmentId, subject: "action" | "view") =>
   new EnvironmentRpcUnavailableError({
     environmentId,
-    message: `This ${subject} needs a newer server. Update the server hosting this environment, then try again.`,
+    ...translatableMessage(
+      subject === "action"
+        ? msg(
+            "This action needs a newer server. Update the server hosting this environment, then try again.",
+          )
+        : msg(
+            "This view needs a newer server. Update the server hosting this environment, then try again.",
+          ),
+    ),
   });
 
 /**
@@ -57,12 +67,13 @@ const createJ5ActionCommand = <R, E, TTag extends EnvironmentUnaryRpcTag>(
   tag: TTag,
 ) => {
   const command = createEnvironmentRpcCommand(runtime, { label, tag });
-  const run: typeof command.run = async (registry, target) => {
-    const result = await command.run(registry, target);
-    return AsyncResult.isFailure(result) && isUnknownRequestTag(result.cause, tag)
-      ? AsyncResult.failure(Cause.fail(needsNewerServer(target.environmentId, "action")))
-      : result;
-  };
+  const run: typeof command.run = (registry, target) =>
+    command.run(registry, target).pipe(
+      Effect.catchCauseIf(
+        (cause) => isUnknownRequestTag(cause, tag),
+        () => Effect.fail(needsNewerServer(target.environmentId, "action")),
+      ),
+    );
   return { ...command, run };
 };
 
@@ -81,6 +92,7 @@ const READS_A_NARROW_PERSON_SENDS: ReadonlySet<string> = new Set([
   J5_CLIENT_READ_WS_METHODS.listHumanInbox,
   J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
   J5_CLIENT_READ_WS_METHODS.listCrewProposals,
+  J5_CLIENT_READ_WS_METHODS.readPersonaBlock,
   J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests,
   J5_CLIENT_READ_WS_METHODS.listCrewMemberships,
   J5_CLIENT_READ_WS_METHODS.listSpawnedChildren,
@@ -99,7 +111,7 @@ const j5Read = Effect.fn("j5.read")(function* <TTag extends J5ReadTag>(
   if (!READS_A_NARROW_PERSON_SENDS.has(tag) && (yield* connectionIsKnownNarrow)) {
     return yield* new EnvironmentRpcUnavailableError({
       environmentId: supervisor.target.environmentId,
-      message: "This is not shared with you on this server.",
+      ...translatableMessage(msg("This is not shared with you on this server.")),
     });
   }
   return yield* request(tag, input).pipe(
@@ -218,6 +230,14 @@ export function createJ5EnvironmentAtoms<R, E>(
       staleTimeMs: 7_500,
       refreshTrigger: rereadOn("inbox"),
     }),
+    // A block this environment holds, for an ask on another one.
+    personaBlock: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "j5:persona-block",
+      tag: J5_CLIENT_READ_WS_METHODS.readPersonaBlock,
+      execute: (input) => j5Read(J5_CLIENT_READ_WS_METHODS.readPersonaBlock, input),
+      staleTimeMs: 7_500,
+      refreshTrigger: rereadOn("inbox"),
+    }),
     openCount: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "j5:inbox-count",
       tag: J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
@@ -304,6 +324,14 @@ export function createJ5EnvironmentAtoms<R, E>(
       execute: (input: { readonly status: "open" | "decided" }) =>
         j5Read(J5_CLIENT_READ_WS_METHODS.listCrewWorktreeCleanups, input),
     }),
+    // The Inbox's item for an Owner while anyone on the server is suspended (Inbox AC28).
+    suspendedPeople: createEnvironmentQueryAtomFamily(runtime, {
+      label: "j5:suspended-people",
+      staleTimeMs: 7_500,
+      refreshTrigger: rereadOn("inbox", "sharing"),
+      execute: (_input: Record<string, never>) =>
+        j5Read(J5_CLIENT_READ_WS_METHODS.listSuspendedPeople, {}),
+    }),
     answerCrewWorktreeCleanup: createJ5ActionCommand(
       runtime,
       "j5:answer-crew-worktree-cleanup",
@@ -324,6 +352,16 @@ export function createJ5EnvironmentAtoms<R, E>(
       runtime,
       "j5:allow-persona-once",
       J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce,
+    ),
+    allowPersonaBlock: createJ5ActionCommand(
+      runtime,
+      "j5:allow-persona-block",
+      J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock,
+    ),
+    declinePersona: createJ5ActionCommand(
+      runtime,
+      "j5:decline-persona",
+      J5_CLIENT_ACTION_WS_METHODS.declinePersona,
     ),
     savePersonaDraft: createJ5ActionCommand(
       runtime,

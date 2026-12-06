@@ -1,0 +1,8 @@
+**
+!Caddyfile
+!dex.json
+!connect.py
+!clients.py
+!register.py
+!connectors/
+!connectors/*.json

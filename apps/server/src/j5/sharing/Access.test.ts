@@ -77,6 +77,37 @@ it.layer(accessLayer)("Access", (it) => {
       }),
   );
 
+  it.effect("keeps a device paired on the server's machine marked so through a renewal", () =>
+    Effect.gen(function* () {
+      const sessions = yield* SessionStore.SessionStore;
+      const people = yield* PersonAccess.PersonAccess;
+      const sql = yield* SqlClient.SqlClient;
+      const { renewToken } = yield* renewal;
+      const owner = yield* people.firstOwner;
+      const desk = yield* device(null, LEVEL_PERMISSIONS.owner);
+      yield* people.bindSession({
+        sessionId: desk.sessionId,
+        personId: owner.personId,
+        ceiling: null,
+        pairedOnMachine: true,
+      });
+      // Ended for renewal, as `Access` ends a device whose level changed.
+      yield* sql`
+        UPDATE j5_a2a_person_session SET renew_pending_since = ${"2026-12-01T00:00:00.000Z"}
+        WHERE session_id = ${desk.sessionId}
+      `;
+      yield* sessions.revoke(desk.sessionId);
+
+      const renewed = yield* renewToken(desk.token);
+      assert.notStrictEqual(renewed, "live");
+      if (renewed === "live") return;
+      const [bound] = yield* sql<{ readonly paired_on_machine: number }>`
+        SELECT paired_on_machine FROM j5_a2a_person_session WHERE session_id = ${renewed.sessionId}
+      `;
+      assert.strictEqual(bound?.paired_on_machine, 1);
+    }),
+  );
+
   it.effect("renews a device whose permissions stay the same when its reach narrows", () =>
     Effect.gen(function* () {
       const access = yield* Access;
@@ -213,42 +244,6 @@ it.layer(accessLayer)("Access", (it) => {
     }),
   );
 
-  it.effect(
-    "lets a device no one claimed say whose it is, and never gives it more than it held",
-    () =>
-      Effect.gen(function* () {
-        const access = yield* Access;
-        const people = yield* PersonAccess.PersonAccess;
-        const { renewToken } = yield* renewal;
-        const owner = yield* people.firstOwner;
-        const tablet = yield* device(null, [AuthOrchestrationReadScope], {
-          subject: "one-time-token",
-        });
-        assert.strictEqual((yield* people.sessionReach(tablet.identity)).kind, "unknown");
-
-        yield* access.claimDevice(
-          { ...tablet.identity, scopes: tablet.scopes },
-          { kind: "person", personId: owner.personId },
-        );
-        const renewed = yield* renewToken(tablet.token);
-        assert.notStrictEqual(renewed, "live");
-        if (renewed !== "live")
-          assert.deepStrictEqual(renewed.scopes, [AuthOrchestrationReadScope]);
-
-        // A new name makes a person at server scope at the level the device's permissions suggest.
-        const kiosk = yield* device(null, LEVEL_PERMISSIONS.collaborator, {
-          subject: "one-time-token",
-        });
-        const created = yield* access.claimDevice(
-          { ...kiosk.identity, scopes: kiosk.scopes },
-          { kind: "new", displayName: "Front desk" },
-        );
-        assert.deepStrictEqual(yield* people.listLevels(created), [
-          { scope: { kind: "server" }, level: "collaborator" },
-        ]);
-      }),
-  );
-
   it.effect("refuses an MCP session approved before an Owner was lowered or removed", () =>
     Effect.gen(function* () {
       const access = yield* Access;
@@ -333,6 +328,20 @@ it.layer(accessLayer)("Access", (it) => {
       assert.isFalse(yield* isLive(removedClient));
       assert.isTrue(yield* isLive(stayingClient));
       assert.isTrue(yield* isLive(unrecordedClient));
+
+      // A linked environment's session outlives its row's own date, as upstream extends it in
+      // place: another approval keeps that row while the session is live, so its approver's
+      // removal still ends it.
+      const sql = yield* SqlClient.SqlClient;
+      const now = DateTime.formatIso(yield* DateTime.now);
+      yield* sql`
+        UPDATE j5_a2a_mcp_client_approver SET expires_at = ${now}
+        WHERE session_id = ${stayingClient}
+      `;
+      // An approval with an approver runs the purge of forgotten rows.
+      yield* approve(yield* owner("Owner who approves later"));
+      yield* access.removePerson(staying.personId);
+      assert.isFalse(yield* isLive(stayingClient));
     }),
   );
 
@@ -350,10 +359,30 @@ it.layer(accessLayer)("Access", (it) => {
         "preview:operate",
       ]);
       const settled = yield* device(guest.personId, [AuthOrchestrationReadScope]);
+      // Jackson, 2026-11-23 (AC16): a device only short of a permission an advance added keeps
+      // its session and gains it with its next new session (a change of level, or pairing again).
+      const owner = yield* person("Owner before relay", [
+        { scope: { kind: "server" }, level: "owner" },
+      ]);
+      const short = yield* device(
+        owner.personId,
+        LEVEL_PERMISSIONS.owner.filter((scope) => scope !== "relay:configure"),
+      );
+      // Short of one and holding one its level does not give: more than its level, so it ends.
+      const writer = yield* person("Mixed writer", [
+        { scope: { kind: "server" }, level: "collaborator" },
+      ]);
+      const [, ...shortOfOne] = LEVEL_PERMISSIONS.collaborator;
+      const ownerOnly = LEVEL_PERMISSIONS.owner.filter(
+        (scope) => !LEVEL_PERMISSIONS.collaborator.includes(scope),
+      );
+      const mixed = yield* device(writer.personId, [...shortOfOne, ownerOnly[0]!]);
 
-      assert.strictEqual(yield* access.renewOutdatedDevices, 1);
+      assert.strictEqual(yield* access.renewOutdatedDevices, 2);
       assert.isFalse(yield* isLive(browser.sessionId));
       assert.isTrue(yield* isLive(settled.sessionId));
+      assert.isTrue(yield* isLive(short.sessionId));
+      assert.isFalse(yield* isLive(mixed.sessionId));
     }),
   );
 });
@@ -380,16 +409,15 @@ it.effect("runs the write hook inside a change, so a failing hook undoes the cha
 
 const hooked: Array<string> = [];
 
-it.effect("runs the write hook for a claimed device, a rename and a removal", () =>
+it.effect("runs the write hook for a new level, a rename and a removal", () =>
   Effect.gen(function* () {
     const access = yield* Access;
-    const kiosk = yield* device(null, LEVEL_PERMISSIONS.collaborator, {
-      subject: "one-time-token",
+    const { personId: created } = yield* person("Hooked kiosk");
+    yield* access.setLevel({
+      personId: created,
+      scope: { kind: "server" },
+      level: "collaborator",
     });
-    const created = yield* access.claimDevice(
-      { ...kiosk.identity, scopes: kiosk.scopes },
-      { kind: "new", displayName: "Hooked kiosk" },
-    );
     yield* access.rename({ personId: created, displayName: "Hooked kiosk two" });
     yield* access.removePerson(created);
     assert.deepStrictEqual(hooked, [created, created, created]);

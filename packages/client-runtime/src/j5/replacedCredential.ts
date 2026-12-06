@@ -39,6 +39,14 @@ const savesOf = (environmentId: EnvironmentId) => {
 };
 
 /**
+ * How many times a re-pair has replaced the environment's credential this launch. A key-bound
+ * (DPoP) credential keeps its connection slot through a re-pair and a renewal alike, so a cache
+ * keyed on the slot also reads this to tell a re-pair, possibly another person, from a renewal.
+ */
+export const credentialReplacements = (environmentId: EnvironmentId): number =>
+  environments.get(environmentId)?.replaced ?? 0;
+
+/**
  * Cache saves held to the environment's credential as it is now. A shell or thread made under a
  * replaced one lives in its follower's scope and outlasts the registry's teardown, so its last
  * flush would put the last person's rows back; once replaced, its saves do nothing.
@@ -65,6 +73,26 @@ export const savesUnderCurrentCredential = (environmentId: EnvironmentId) => {
         );
       }),
     );
+};
+
+// The replacement count each thread's retained state was last read under.
+const retainedReads = new WeakMap<object, number>();
+
+/**
+ * Drops a thread's retained state (kept in memory so a reopen paints at once) when the
+ * environment's credential was replaced since it was last read: it is the last person's. Its
+ * owner goes too, so the old thread state can't write it back before a new one owns it.
+ */
+export const dropReplacedRetainedState = (
+  environmentId: EnvironmentId,
+  retained: { snapshot: unknown; owner: unknown },
+) => {
+  const current = savesOf(environmentId).replaced;
+  const seen = retainedReads.get(retained);
+  retainedReads.set(retained, current);
+  if (seen === undefined || seen === current) return;
+  retained.snapshot = undefined;
+  retained.owner = undefined;
 };
 
 /**

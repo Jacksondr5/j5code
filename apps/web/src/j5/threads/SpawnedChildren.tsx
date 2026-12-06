@@ -1,8 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
+import {
+  type ContextMenuSource,
+  type EnvironmentId,
+  type ScopedThreadRef,
+} from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";
 import {
   useRef,
@@ -12,6 +17,7 @@ import {
 } from "react";
 
 import { resolveThreadStatusPill } from "../../components/Sidebar.logic";
+import { contextMenuSourceOf } from "../../contextMenuSource";
 import { Badge } from "../../components/ui/badge";
 import { ProviderInstanceIcon } from "../../components/chat/ProviderInstanceIcon";
 import { toastManager } from "../../components/ui/toast";
@@ -21,7 +27,7 @@ import { useThreadShells } from "../../state/entities";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeAge } from "../RelativeAge";
-import { seatQuietLabel } from "@t3tools/client-runtime/j5/crew-state";
+import { hostSeatThread, seatQuietLabel } from "@t3tools/client-runtime/j5/crew-state";
 import { stopCrew } from "../crew/crewStopClient";
 import { j5Environment } from "../state";
 import { useSpawnedChildren, type SpawnedChild } from "./SpawnedChildrenClient";
@@ -56,12 +62,12 @@ const toggleExpansion = (expansionKey: string) => {
 /** The parent row's thread actions, so a child row gets the same menu and inline rename. */
 export interface SpawnedChildActions {
   readonly renamingThreadKey: string | null;
-  readonly onContextMenu: (threadRef: ScopedThreadRef, position: { x: number; y: number }) => void;
-  readonly onCommitRename: (
+  readonly onContextMenu: (
     threadRef: ScopedThreadRef,
-    title: string,
-    originalTitle: string,
+    position: { x: number; y: number },
+    source: ContextMenuSource,
   ) => void;
+  readonly onCommitRename: (threadRef: ScopedThreadRef, title: string) => void;
   readonly onCancelRename: () => void;
 }
 
@@ -87,6 +93,7 @@ function SpawnedChildrenRows(
     readonly spawned: ReadonlyArray<SpawnedChild>;
   },
 ) {
+  const messages = useMessages();
   const children = props.spawned;
   const threads = useThreadShells();
   const expandedSet = useSyncExternalStore(subscribeExpansion, getExpansion, getExpansion);
@@ -95,11 +102,16 @@ function SpawnedChildrenRows(
   // environment's, since a child is placed where its parent runs.
   const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   // Children are placed on the parent's environment; the same local id elsewhere is unrelated.
-  const threadsById = new Map(
+  const threadsById = new Map<string, EnvironmentThreadShell>(
     threads
       .filter((thread) => thread.environmentId === props.thread.environmentId)
       .map((thread) => [thread.id as string, thread]),
   );
+  // A seat on another machine has no thread here: its state is what its host last showed.
+  for (const child of children) {
+    const hosted = child.host === undefined ? undefined : hostSeatThread(child.host);
+    if (hosted !== undefined) threadsById.set(child.threadId, hosted);
+  }
   const rows = selectSpawnedChildRows(children, threadsById);
   const open = (child: EnvironmentThreadShell) => {
     void navigate({
@@ -107,7 +119,7 @@ function SpawnedChildrenRows(
       params: buildThreadRouteParams(scopeThreadRef(child.environmentId, child.id)),
     });
   };
-  const groups = groupSpawnedChildren(rows);
+  const groups = groupSpawnedChildren(rows, messages);
   const providerEntries = new Map(
     deriveProviderInstanceEntries(
       serverConfigs.get(props.thread.environmentId)?.providers ?? [],
@@ -158,6 +170,8 @@ function SpawnedChildGroupRows(
   },
 ) {
   const { group, isOpen } = props;
+  const gt = useGT();
+  const messages = useMessages();
   const canOperate = useAtomValue(j5Environment.stopCrew.permissionAtom(props.environmentId));
   const stoppable = canOperate ? stoppableCrew(group) : null;
   const [stopping, setStopping] = useState(false);
@@ -183,7 +197,7 @@ function SpawnedChildGroupRows(
           <span className="truncate">{group.summary}</span>
           {group.needsAttention && !isOpen ? (
             <span
-              aria-label="An agent needs a human"
+              aria-label={gt("An agent needs a human")}
               className="ms-auto size-1.5 shrink-0 rounded-full bg-warning"
             />
           ) : null}
@@ -192,7 +206,7 @@ function SpawnedChildGroupRows(
           // The person's Stop for this Crew alone: interrupts its running seats, retires nothing.
           <button
             type="button"
-            aria-label={`Stop crew ${stoppable.crewName}`}
+            aria-label={gt("Stop crew {crewName}", { crewName: stoppable.crewName })}
             disabled={stopping}
             className="shrink-0 rounded border border-border/60 px-1.5 py-px text-3xs leading-4 text-muted-foreground outline-hidden hover:bg-sidebar-row-hover hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:opacity-50"
             onClick={(event) => {
@@ -200,16 +214,20 @@ function SpawnedChildGroupRows(
               setStopping(true);
               void stopCrew(props.environmentId, stoppable.crewInstanceId)
                 .catch((error: unknown) => {
+                  // The server names the Crew by its id, which agents need; the person knows it by name.
                   toastManager.add({
                     type: "error",
-                    title: `Could not stop crew ${stoppable.crewName}`,
-                    description: error instanceof Error ? error.message : String(error),
+                    title: gt("Could not stop crew {crewName}", { crewName: stoppable.crewName }),
+                    description: (error instanceof Error
+                      ? error.message
+                      : String(error)
+                    ).replaceAll(stoppable.crewInstanceId, stoppable.crewName),
                   });
                 })
                 .finally(() => setStopping(false));
             }}
           >
-            Stop
+            <T context="verb, button that stops a Crew's running seats in the sidebar">Stop</T>
           </button>
         ) : null}
       </div>
@@ -223,8 +241,13 @@ function SpawnedChildGroupRows(
                   key={child.threadId}
                   className="flex min-w-0 flex-col gap-0.5 px-1.5 py-1 text-xs"
                 >
-                  <span className="truncate text-foreground">{child.seat?.seat ?? "Seat"}</span>
-                  <span className="text-2xs text-muted-foreground">Unknown</span>
+                  <span className="truncate text-foreground">
+                    {child.seat?.seat ??
+                      gt("Seat", { $context: "noun, a Crew seat with no name, in the sidebar" })}
+                  </span>
+                  <span className="text-2xs text-muted-foreground">
+                    <T context="status of a Crew seat the client has no facts for">Unknown</T>
+                  </span>
                 </li>
               );
             const status = resolveThreadStatusPill({ thread });
@@ -248,7 +271,7 @@ function SpawnedChildGroupRows(
                   {isRenaming ? (
                     <SpawnedChildRenameInput
                       title={thread.title}
-                      onCommit={(title) => props.onCommitRename(threadRef, title, thread.title)}
+                      onCommit={(title) => props.onCommitRename(threadRef, title)}
                       onCancel={props.onCancelRename}
                     />
                   ) : (
@@ -261,21 +284,39 @@ function SpawnedChildGroupRows(
                 <span className="flex items-center gap-1.5 text-2xs text-muted-foreground">
                   {/* A replaced member's last run says nothing about it now; being replaced does. */}
                   {child.replaced !== undefined ? (
-                    <span>Replaced by {child.replaced.replacedBy}</span>
+                    <span>
+                      <T>
+                        Replaced by <Var>{child.replaced.replacedBy}</Var>
+                      </T>
+                    </span>
                   ) : status === null ? (
                     <span>
                       {child.seat === null
-                        ? "Idle"
-                        : seatQuietLabel({
-                            notStarted: child.seat.notStarted,
-                            runtime: thread.runtime,
-                          })}
+                        ? gt("Idle", { $context: "status of a Peer Agent that is not running" })
+                        : seatQuietLabel(
+                            {
+                              notStarted: child.seat.notStarted ?? child.host?.notStarted,
+                              runtime: thread.runtime,
+                            },
+                            messages,
+                          )}
                     </span>
                   ) : (
                     <>
                       <span aria-hidden className={cn("size-1.5 rounded-full", status.dotClass)} />
                       <span className={status.colorClass}>{status.label}</span>
                     </>
+                  )}
+                  {/* Read from its host, so its state is as fresh as the host's last answer. */}
+                  {child.host === undefined || child.host.readAt === null ? null : (
+                    <span>
+                      <T>
+                        as of{" "}
+                        <Var>
+                          <RelativeAge timestamp={child.host.readAt} fallback="?" />
+                        </Var>
+                      </T>
+                    </span>
                   )}
                   {providerEntry === null ? null : (
                     <span aria-hidden className="ms-auto inline-flex shrink-0 items-center">
@@ -307,7 +348,11 @@ function SpawnedChildGroupRows(
                     onContextMenu={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
-                      props.onContextMenu(threadRef, { x: event.clientX, y: event.clientY });
+                      props.onContextMenu(
+                        threadRef,
+                        { x: event.clientX, y: event.clientY },
+                        contextMenuSourceOf(event),
+                      );
                     }}
                   >
                     {rowBody}
@@ -328,6 +373,7 @@ function SpawnedChildRenameInput(props: {
   readonly onCommit: (title: string) => void;
   readonly onCancel: () => void;
 }) {
+  const gt = useGT();
   const [draft, setDraft] = useState(props.title);
   // Enter and Escape unmount the input; its blur must not commit a second time.
   const settledRef = useRef(false);
@@ -348,7 +394,7 @@ function SpawnedChildRenameInput(props: {
     <input
       autoFocus
       value={draft}
-      aria-label="Thread title"
+      aria-label={gt("Thread title")}
       onChange={(event) => setDraft(event.target.value)}
       onFocus={(event) => event.currentTarget.select()}
       onKeyDown={handleKeyDown}

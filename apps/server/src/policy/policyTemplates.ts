@@ -108,6 +108,12 @@ const policies = (): ReadonlyArray<Policy> => [
     toggle: "Connect",
   },
   {
+    id: "J5Connect",
+    title: "J5 Connect",
+    help: 'Which J5 Connect people sign in through. Enter your company J5 Connect\'s issuer URL to allow only that one, or "disabled" to allow none, so no one new can be let in.\n\nA server joined to a J5 Connect this policy does not allow leaves it at startup and signs out everyone who signed in through it.\n\nDisabled or Not Configured: the owner chooses.',
+    elements: [{ kind: "text", name: "J5Connect", label: 'Issuer URL, or "disabled"' }],
+  },
+  {
     id: "WebhookTasks",
     title: "Allow webhook tasks",
     help: "Disabled stops scheduled tasks from using webhook triggers. Existing webhook tasks are kept but do not run.",
@@ -118,6 +124,12 @@ const policies = (): ReadonlyArray<Policy> => [
     title: "Allow importing browser cookies",
     help: "Disabled stops users from importing cookies from another browser into J5 Code's browser.",
     toggle: "BrowserCookieImport",
+  },
+  {
+    id: "PreviewTunnel",
+    title: "Allow the preview tunnel",
+    help: "Disabled stops other devices from opening this machine's local servers through J5 Code: no in-app browser tabs loaded on the device, no Open on this device, no port forwarding. Browser tabs still stream from this machine.",
+    toggle: "PreviewTunnel",
   },
   {
     id: "Telemetry",

@@ -2,7 +2,7 @@ import { ProjectId, ThreadId } from "@t3tools/contracts";
 import type { PeopleEntry, PeopleLink, ScopePerson } from "@t3tools/contracts/j5";
 import { LEVEL_PERMISSIONS } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   accessRowsFromScope,
@@ -13,6 +13,8 @@ import {
   placeLinks,
   rosterProjectIds,
   linkMeta,
+  minuteMs,
+  addingFor,
   personNamed,
   raisesToWriting,
   summaryParts,
@@ -130,6 +132,8 @@ const link = (overrides: Partial<PeopleLink>): PeopleLink => ({
   createdAt: DateTime.makeUnsafe(NOW - DAY),
   expiresAt: DateTime.makeUnsafe(NOW + 6 * DAY),
   joined: 2,
+  signIn: false,
+  label: null,
   ...overrides,
 });
 
@@ -139,6 +143,20 @@ describe("the line under a link", () => {
     expect(linkMeta(link({ use: "one", expiresAt: DateTime.makeUnsafe(NOW + 2 * DAY) }), NOW)).toBe(
       "link unused · 2 days left",
     );
+    expect(
+      linkMeta(
+        link({ use: "one", signIn: true, expiresAt: DateTime.makeUnsafe(NOW + 2 * DAY) }),
+        NOW,
+      ),
+    ).toBe("not used yet · 2 days left");
+  });
+});
+
+describe("the minute People and the Inbox age things against", () => {
+  it("is read as UTC wherever the reader is", () => {
+    vi.stubEnv("TZ", "America/New_York");
+    expect(minuteMs("2026-10-18T12:00")).toBe(NOW);
+    vi.unstubAllEnvs();
   });
 });
 
@@ -148,6 +166,12 @@ describe("a typed name that is already someone's", () => {
   it("matches without case and surrounding or repeated whitespace", () => {
     expect(personNamed(people, "  priya k. ")?.personId).toBe("p1");
     expect(personNamed(people, "Priya")).toBeNull();
+  });
+
+  it("is never looked up from an invitation's label (People and access AC53)", () => {
+    expect(addingFor(people, "priya k.", false).existing?.personId).toBe("p1");
+    expect(addingFor(people, "priya k.", true)).toEqual({ existing: null, matches: [] });
+    expect(addingFor(people, "Pri", true).matches).toEqual([]);
   });
 });
 
@@ -160,6 +184,7 @@ describe("searching the People list", () => {
       you: true,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
     {
@@ -169,6 +194,7 @@ describe("searching the People list", () => {
       you: false,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
     {
@@ -178,6 +204,7 @@ describe("searching the People list", () => {
       you: false,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
     {
@@ -187,6 +214,7 @@ describe("searching the People list", () => {
       you: false,
       levels: [],
       devices: [],
+      signIn: null,
       unusedLinks: [],
     },
   ];

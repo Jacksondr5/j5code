@@ -1,11 +1,12 @@
 import { answerAttachmentSupport } from "@t3tools/client-runtime/j5/inbox";
 import { type EnvironmentId, PROVIDER_SEND_TURN_MAX_ATTACHMENTS } from "@t3tools/contracts";
 import { TextInputWrapper } from "expo-paste-input";
+import { useGT } from "gt-react-native";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 
 import { ComposerAttachmentStrip } from "../../components/ComposerAttachmentStrip";
-import { FilePreviewModal, type FilePreviewSource } from "../../components/FilePreviewModal";
+import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import * as Dialog from "../../components/ui/Dialog";
 import { ComposerAttachmentButton } from "../../features/threads/ComposerAttachmentButton";
 import {
@@ -72,7 +73,9 @@ export function AnswerAttachRow(props: {
   if (support === null && attachments.length === 0) return null;
   return (
     <View className="gap-2" pointerEvents={props.held ? "none" : "auto"}>
-      <View className="self-start">
+      {/* The glyph sits centred in a 44 px target; its slack moves left to meet the text column.
+          Tabler's plus draws about 4 dp further inset on Android. */}
+      <View className="-ml-[12px] self-start android:-ml-[16px]">
         <AnswerAttachButton target={props.target} disabled={props.disabled} />
       </View>
       <AnswerAttachmentStrip target={props.target} disabled={props.held} />
@@ -82,6 +85,7 @@ export function AnswerAttachRow(props: {
 
 /** The composer's attach button for an answer: photos, and files where the server takes them. */
 function AnswerAttachButton(props: { readonly target: AnswerTarget; readonly disabled: boolean }) {
+  const gt = useGT();
   const support = useAnswerSupport(props.target.environmentId);
   const mounted = useMounted();
   if (support === null) return null;
@@ -104,10 +108,13 @@ function AnswerAttachButton(props: { readonly target: AnswerTarget; readonly dis
       }
       const rejected = attach(props.target, picked);
       if (result.error || rejected > 0) {
-        Dialog.alert("Could not attach file", result.error ?? "Too many attachments.");
+        Dialog.alert(gt("Could not attach file"), result.error ?? gt("Too many attachments."));
       }
     }).catch((error: unknown) =>
-      Dialog.alert("Could not attach file", error instanceof Error ? error.message : "Try again."),
+      Dialog.alert(
+        gt("Could not attach file"),
+        error instanceof Error ? error.message : gt("Try again."),
+      ),
     );
   return (
     <ComposerAttachmentButton
@@ -125,13 +132,14 @@ export function AnswerPasteTarget(props: {
   readonly disabled: boolean;
   readonly children: ReactNode;
 }) {
+  const gt = useGT();
   const { target, disabled } = props;
   const support = useAnswerSupport(target.environmentId);
   const mounted = useMounted();
   const paste = useNativePaste((uris) => {
     if (disabled || support === null) return;
     void whileAddingAnswerAttachments(target, async (stillWanted) => {
-      const images = await convertPastedImagesToAttachments({
+      const { attachments: images, error } = await convertPastedImagesToAttachments({
         uris,
         existingCount: existingCount(target),
       });
@@ -140,10 +148,15 @@ export function AnswerPasteTarget(props: {
         return;
       }
       if (attach(target, images) > 0) {
-        Dialog.alert("Could not paste image", "Too many attachments.");
+        Dialog.alert(gt("Could not paste image"), gt("Too many attachments."));
+      } else if (error) {
+        Dialog.alert(gt("Could not paste image"), error);
       }
     }).catch((error: unknown) =>
-      Dialog.alert("Could not paste image", error instanceof Error ? error.message : "Try again."),
+      Dialog.alert(
+        gt("Could not paste image"),
+        error instanceof Error ? error.message : gt("Try again."),
+      ),
     );
   });
   return <TextInputWrapper onPaste={paste}>{props.children}</TextInputWrapper>;

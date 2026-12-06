@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { ownerOnlySettingsNotice } from "@t3tools/client-runtime/j5/sharing";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { useMessages } from "gt-react-native";
 import { type ReactNode, useMemo } from "react";
 
 import { EmptyState } from "../../components/ui/EmptyState";
@@ -17,12 +18,15 @@ export function useShownSettingsSections<
   Section extends { readonly rows: ReadonlyArray<{ readonly target?: string }> },
 >(sections: ReadonlyArray<Section>): ReadonlyArray<Section> {
   const ownerSomewhere = useOwnerSomewhere();
+  const writesSomewhere = useWritesSomewhere();
   if (ownerSomewhere !== false) return sections;
   return sections
     .map((section) => ({
       ...section,
       rows: section.rows.filter(
-        (row) => row.target === undefined || settingsPageShown(row.target, ownerSomewhere),
+        (row) =>
+          row.target === undefined ||
+          settingsPageShown(row.target, ownerSomewhere, writesSomewhere),
       ),
     }))
     .filter((section) => section.rows.length > 0);
@@ -34,18 +38,23 @@ export function useShownSettingsSections<
  */
 export function useOwnerOnlySettingsPage(routeName: string, children: ReactNode): ReactNode {
   const ownerSomewhere = useOwnerSomewhere();
-  if (settingsPageShown(routeName, ownerSomewhere)) return children;
+  const writesSomewhere = useWritesSomewhere();
+  if (settingsPageShown(routeName, ownerSomewhere, writesSomewhere)) return children;
   return <OwnerOnlySettingsNotice />;
 }
 
 function OwnerOnlySettingsNotice() {
+  const messages = useMessages();
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   // With one saved server the notice names it; with several, it can't tell which one is meant.
   const only = presentations.size === 1 ? [...presentations.values()][0] : undefined;
-  const notice = ownerOnlySettingsNotice({
-    serverName: only?.entry.target.label ?? null,
-    writesSomewhere: useWritesSomewhere(),
-  });
+  const notice = ownerOnlySettingsNotice(
+    {
+      serverName: only?.entry.target.label ?? null,
+      writesSomewhere: useWritesSomewhere(),
+    },
+    messages,
+  );
   return (
     <ScreenScrollView contentInsetAdjustmentBehavior="automatic">
       <EmptyState variant="plain" title={notice.title} detail={notice.body} />

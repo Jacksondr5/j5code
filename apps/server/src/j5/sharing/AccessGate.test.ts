@@ -11,6 +11,8 @@ import {
 } from "@t3tools/contracts";
 import {
   J5_ACCESS_WS_METHODS,
+  J5_IDENTITY_WS_METHODS,
+  J5_CLIENT_ACTION_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
   J5_PLAYBOOK_WS_METHODS,
   LEVEL_PERMISSIONS,
@@ -329,6 +331,13 @@ it.layer(testLayer)("access gate", (it) => {
         }),
         "ran",
       );
+      // Their own sign-in, read and added from their own row (J5 Connect AC50).
+      for (const method of [
+        J5_IDENTITY_WS_METHODS.getOwnSignIn,
+        J5_IDENTITY_WS_METHODS.startAddSignIn,
+      ]) {
+        assert.strictEqual(yield* call(session, method, {}), "ran", method);
+      }
     }),
   );
 
@@ -359,6 +368,18 @@ it.layer(testLayer)("access gate", (it) => {
       assert.match(yield* call(session, WS_METHODS.terminalOpen, { threadId: other }), /^refused/);
       // The server's own surfaces are not theirs.
       assert.match(yield* call(session, J5_CLIENT_READ_WS_METHODS.readFleet, {}), /^refused/);
+      // Allowing their agent's persona once, or not, reaches its handler, which checks the
+      // asking thread.
+      for (const method of [
+        J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce,
+        J5_CLIENT_ACTION_WS_METHODS.declinePersona,
+      ]) {
+        assert.strictEqual(
+          yield* call(session, method, { exchangeId: "ask:persona", clientRequestId: "answer-1" }),
+          "ran",
+          method,
+        );
+      }
       // Upstream's own check still runs: a Collaborator holds no access management.
       assert.match(yield* call(session, WS_METHODS.subscribeAuthAccess, {}), /^refused/);
     }),
@@ -381,7 +402,7 @@ it.layer(testLayer)("access gate", (it) => {
     }),
   );
 
-  it.effect("lets a device no one claimed do no more than connect and say whose it is", () =>
+  it.effect("lets a device no one placed do no more than connect and read what it holds", () =>
     Effect.gen(function* () {
       const anywhere = yield* thread("thread:rpc-unknown");
       const issued = yield* device(null, LEVEL_PERMISSIONS.owner, { subject: "one-time-token" });
@@ -391,12 +412,7 @@ it.layer(testLayer)("access gate", (it) => {
         method: "browser-session-cookie",
         scopes: LEVEL_PERMISSIONS.owner,
       };
-      for (const method of [
-        WS_METHODS.serverGetConfig,
-        J5_ACCESS_WS_METHODS.getConnectionAccess,
-        J5_ACCESS_WS_METHODS.listClaimablePeople,
-        J5_ACCESS_WS_METHODS.claimDevice,
-      ]) {
+      for (const method of [WS_METHODS.serverGetConfig, J5_ACCESS_WS_METHODS.getConnectionAccess]) {
         assert.strictEqual(yield* call(session, method, {}), "ran", method);
       }
       for (const method of [

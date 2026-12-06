@@ -2,10 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import { inboxBellCount } from "@t3tools/client-runtime/j5/crew-inbox-requests";
 import { inboxBellPresentation, mergeOpenInboxCounts } from "@t3tools/client-runtime/j5/inbox";
 import { useNavigation } from "@react-navigation/native";
+import { useMessages } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { BellGlyph } from "./BellGlyph";
+import { useConnectAccessCount } from "./InboxConnectAccess";
 import { crewRequestSourcesAtom, inboxCountSourcesAtom } from "./inboxSources";
 
 /**
@@ -15,11 +17,19 @@ import { crewRequestSourcesAtom, inboxCountSourcesAtom } from "./inboxSources";
  */
 export function InboxBell() {
   const navigation = useNavigation();
+  const resolve = useMessages();
+  const asks = inboxBellCount(
+    mergeOpenInboxCounts(useAtomValue(inboxCountSourcesAtom)),
+    useAtomValue(crewRequestSourcesAtom),
+  );
+  // An Owner's J5 Connect items aren't in the server's count, as on web (Inbox AC27, AC29).
+  const added = useConnectAccessCount();
   const { badge, label } = inboxBellPresentation(
-    inboxBellCount(
-      mergeOpenInboxCounts(useAtomValue(inboxCountSourcesAtom)),
-      useAtomValue(crewRequestSourcesAtom),
-    ),
+    {
+      count: added.count === 0 ? asks.count : (asks.count ?? 0) + added.count,
+      incomplete: asks.incomplete || added.incomplete,
+    },
+    resolve,
   );
   return (
     <Pressable

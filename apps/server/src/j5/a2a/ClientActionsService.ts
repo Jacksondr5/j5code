@@ -22,6 +22,7 @@ import type {
   CrewRuntimeRequestRespondResponse,
   CrewStopRequest,
   CrewStopResponse,
+  DeclinePersonaRequest,
 } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -37,6 +38,7 @@ import {
   AgentPersonaEscalationError,
   AgentPersonaEscalations,
   allowedOnceReply,
+  declinedReply,
 } from "../agents/agentPersonaEscalation.ts";
 import {
   AgentPersonaDraftError,
@@ -129,7 +131,7 @@ export class ClientActionsService extends Context.Service<
       Failure<A2AHumanInbox["Service"]["answer"]>
     >;
     /**
-     * The Owner's "Allow this once": answers an ask escalating a refused persona with the fixed
+     * "Allow this once": answers an ask escalating a refused persona with the fixed
      * reply, then grants its one waiver for the asking agent's retry.
      */
     readonly allowPersonaOnce: (
@@ -139,6 +141,21 @@ export class ClientActionsService extends Context.Service<
       typeof AnswerHumanExchangeResponse.Type,
       Failure<A2AHumanInbox["Service"]["answer"]> | AgentPersonaEscalationError | SqlError
     >;
+    /**
+     * "Don't allow" on the same ask: answers it with the fixed reply and grants nothing, so the
+     * escalation stays unallowed and a retry with it is refused.
+     */
+    readonly declinePersona: (
+      input: DeclinePersonaRequest & { readonly personId: ParticipantId },
+      beforeReply?: Parameters<A2AHumanInbox["Service"]["answer"]>[1],
+    ) => Effect.Effect<
+      typeof AnswerHumanExchangeResponse.Type,
+      Failure<A2AHumanInbox["Service"]["answer"]> | AgentPersonaEscalationError | SqlError
+    >;
+    /** "Allow this once" on a block held here, for a person whose ask is on another machine. */
+    readonly allowPersonaBlock: AgentPersonaEscalations["Service"]["grantForElsewhere"];
+    /** That block, and the project whose writers may allow it. */
+    readonly personaBlock: AgentPersonaEscalations["Service"]["readForElsewhere"];
     /**
      * The Owner's "Save persona": writes the ask's persona draft to the library, then answers the
      * ask with the fixed reply. A retry of the same request replays the answer.
@@ -316,8 +333,9 @@ const make = Effect.gen(function* () {
         const acceptedAt = DateTime.formatIso(yield* DateTime.now);
         const result = yield* inbox.answer(
           {
+            // Its own ids, so it never replays a typed answer or a decline and then grants.
             commandId: CommCommandId.make(
-              `command:j5:a2a:human:${encodeURIComponent(input.personId)}:${encodeURIComponent(input.exchangeId)}:${encodeURIComponent(input.clientRequestId)}`,
+              `command:j5:a2a:human-allow:${encodeURIComponent(input.personId)}:${encodeURIComponent(input.exchangeId)}:${encodeURIComponent(input.clientRequestId)}`,
             ),
             personId: input.personId,
             exchangeId: ExchangeId.make(input.exchangeId),
@@ -336,6 +354,30 @@ const make = Effect.gen(function* () {
         return { result };
       },
     ),
+    declinePersona: Effect.fn("j5.a2a.clientActions.declinePersona")(
+      function* (input, beforeReply) {
+        const escalation = yield* escalations.grantable(input.exchangeId);
+        const acceptedAt = DateTime.formatIso(yield* DateTime.now);
+        const result = yield* inbox.answer(
+          {
+            // Its own ids, as Allow's are, so each kind of answer replays only itself.
+            commandId: CommCommandId.make(
+              `command:j5:a2a:human-decline:${encodeURIComponent(input.personId)}:${encodeURIComponent(input.exchangeId)}:${encodeURIComponent(input.clientRequestId)}`,
+            ),
+            personId: input.personId,
+            exchangeId: ExchangeId.make(input.exchangeId),
+            message: declinedReply(escalation),
+            acceptedAt,
+          },
+          beforeReply,
+          claimAnswerAttachments,
+        );
+        yield* worker.notify;
+        return { result };
+      },
+    ),
+    allowPersonaBlock: escalations.grantForElsewhere,
+    personaBlock: escalations.readForElsewhere,
     savePersonaDraft: Effect.fn("j5.a2a.clientActions.savePersonaDraft")(
       function* (input, beforeReply) {
         const draft = (yield* drafts.forExchanges([input.exchangeId])).get(input.exchangeId);

@@ -10,6 +10,7 @@ import { runMigrateDevDb } from "../../../scripts/migrate-dev-db.ts";
 import { runMigrations } from "../../persistence/Migrations.ts";
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
 import { neutraliseCopiedDatabase, neutraliseJ5State } from "./neutraliseCopiedDatabase.ts";
+import { setProcessHome } from "../test-support/processEnv.ts";
 
 const at = "2026-08-01T00:00:00.000Z";
 
@@ -18,12 +19,7 @@ const withDatabase = <A, E>(
   effect: Effect.Effect<A, E, SqlClient.SqlClient>,
 ) => effect.pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
 
-/**
- * One of each row a server acts on at start, beside the history that must survive: a peer with
- * its credential, a session that lets it poll, a machine token, a waiting delivery and one handed
- * out to a polling peer, an open agent Exchange, a live Crew with a seat, a launch report still
- * owed, a proposal awaiting the person, and an active playbook run with a step not yet taken.
- */
+/** One of each row a server acts on at start, beside the history that must survive. */
 const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
   const sql = yield* SqlClient.SqlClient;
   yield* runMigrations();
@@ -103,6 +99,9 @@ const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
       (crew_instance_id, seat_name, participant_id, thread_id, ordinal, added_version)
       VALUES (${id}, 'builder', ${`agent:${id}`}, ${`thread-${id}`}, 0, 1)`;
   }
+  yield* sql`UPDATE j5_agent_crew_member
+    SET host_environment_id = 'env-pushed', host_owed_archive_json = '{}'
+    WHERE crew_instance_id = 'crew-retired'`;
   for (const [id, status, resolvedAt, reportedAt] of [
     ["proposal-unreported", "approved", at, null],
     ["proposal-reported", "approved", at, at],
@@ -125,6 +124,16 @@ const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
   }
   yield* sql`INSERT INTO j5_playbook_step_delivery (run_id, request_id, step_id, landed_at)
     VALUES ('run-active', 'request-1', 'build', ${at})`;
+  yield* sql`INSERT INTO j5_identity_connect (singleton, issuer, client_id, return_urls_json, joined_at)
+    VALUES (1, 'https://connect.example.test', 'j5-test-server', '[]', ${at})`;
+  yield* sql`INSERT INTO j5_identity_account (account_id, issuer, subject, refresh_token)
+    VALUES ('account:ada', 'https://connect.example.test', 'ada', 'invented-refresh-token')`;
+  yield* sql`INSERT INTO j5_identity_join (state, issuer, registration_id, claim_token, return_url,
+      return_urls_json, expires_at)
+    VALUES ('join-state', 'https://connect.example.test', 'registration-1', 'invented-claim-token',
+      'http://localhost:3773/api/j5/identity/callback', '[]', ${at})`;
+  yield* sql`INSERT INTO j5_identity_join_refusal (singleton, host, account, refused_at)
+    VALUES (1, 'connect.example.test', 'ada@example.test', ${at})`;
 });
 
 /** Every row a starting server would act on, by the queries its workers run. */
@@ -145,6 +154,9 @@ const actingRows = Effect.fn("test.j5.neutralise.actingRows")(function* () {
       "j5_a2a_exchange WHERE status = 'open' AND receiver_id NOT LIKE 'human:%'",
     ),
     crews: yield* count("j5_agent_crew_instance WHERE archived_at IS NULL"),
+    crewOwedActs: yield* count(
+      "j5_agent_crew_member WHERE host_owed_stop_json IS NOT NULL OR host_owed_archive_json IS NOT NULL",
+    ),
     crewLaunchReports: yield* count(
       "j5_agent_crew_proposal WHERE status = 'approved' AND reported_at IS NULL",
     ),
@@ -153,6 +165,11 @@ const actingRows = Effect.fn("test.j5.neutralise.actingRows")(function* () {
     ),
     playbookRuns: yield* count("j5_playbook_run WHERE status = 'active'"),
     playbookStepDeliveries: yield* count("j5_playbook_step_delivery WHERE resolved_at IS NULL"),
+    signInAccounts:
+      (yield* count("j5_identity_account")) +
+      (yield* count("j5_identity_connect")) +
+      (yield* count("j5_identity_join")) +
+      (yield* count("j5_identity_join_refusal")),
   };
 });
 
@@ -163,10 +180,12 @@ const nothingActing = {
   deliveries: 0,
   exchanges: 0,
   crews: 0,
+  crewOwedActs: 0,
   crewLaunchReports: 0,
   crewProposals: 0,
   playbookRuns: 0,
   playbookStepDeliveries: 0,
+  signInAccounts: 0,
 };
 
 it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
@@ -183,10 +202,12 @@ it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
         deliveries: 3,
         exchanges: 1,
         crews: 1,
+        crewOwedActs: 1,
         crewLaunchReports: 1,
         crewProposals: 1,
         playbookRuns: 1,
         playbookStepDeliveries: 1,
+        signInAccounts: 1,
       });
       assert.deepEqual(yield* actingRows(), nothingActing);
       // A peer's line slot goes with it.
@@ -284,47 +305,37 @@ it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = yield* fs.makeTempDirectoryScoped({ prefix: "j5-neutralise-homes-" });
-      const originalHome = process.env.HOME;
-      const originalUserProfile = process.env.USERPROFILE;
-      try {
-        process.env.HOME = home;
-        process.env.USERPROFILE = home;
-        for (const name of [".t3", ".j5code"]) {
-          const stateDir = path.join(home, name, "userdata");
-          yield* fs.makeDirectory(stateDir, { recursive: true });
-          const installed = path.join(stateDir, "statev2.sqlite");
-          yield* withDatabase(installed, seed());
+      yield* setProcessHome(home);
+      for (const name of [".t3", ".j5code"]) {
+        const stateDir = path.join(home, name, "userdata");
+        yield* fs.makeDirectory(stateDir, { recursive: true });
+        const installed = path.join(stateDir, "statev2.sqlite");
+        yield* withDatabase(installed, seed());
 
-          const error = yield* neutraliseCopiedDatabase({
-            copyPath: installed,
-            sourcePath: path.join(home, "elsewhere.sqlite"),
-          }).pipe(Effect.flip);
-          assert.equal(
-            error._tag === "NeutraliseCopiedDatabaseRefusedError" && error.reason,
-            "in-a-shared-home",
-          );
-          assert.equal((yield* withDatabase(installed, actingRows())).peers, 2);
+        const error = yield* neutraliseCopiedDatabase({
+          copyPath: installed,
+          sourcePath: path.join(home, "elsewhere.sqlite"),
+        }).pipe(Effect.flip);
+        assert.equal(
+          error._tag === "NeutraliseCopiedDatabaseRefusedError" && error.reason,
+          "in-a-shared-home",
+        );
+        assert.equal((yield* withDatabase(installed, actingRows())).peers, 2);
 
-          // A folder below the installed home is refused too.
-          const nestedDir = path.join(stateDir, "copies");
-          yield* fs.makeDirectory(nestedDir, { recursive: true });
-          const nested = path.join(nestedDir, "statev2.sqlite");
-          yield* withDatabase(nested, seed());
-          const nestedError = yield* neutraliseCopiedDatabase({
-            copyPath: nested,
-            sourcePath: path.join(home, "elsewhere.sqlite"),
-          }).pipe(Effect.flip);
-          assert.equal(
-            nestedError._tag === "NeutraliseCopiedDatabaseRefusedError" && nestedError.reason,
-            "in-a-shared-home",
-          );
-          assert.equal((yield* withDatabase(nested, actingRows())).peers, 2);
-        }
-      } finally {
-        if (originalHome === undefined) delete process.env.HOME;
-        else process.env.HOME = originalHome;
-        if (originalUserProfile === undefined) delete process.env.USERPROFILE;
-        else process.env.USERPROFILE = originalUserProfile;
+        // A folder below the installed home is refused too.
+        const nestedDir = path.join(stateDir, "copies");
+        yield* fs.makeDirectory(nestedDir, { recursive: true });
+        const nested = path.join(nestedDir, "statev2.sqlite");
+        yield* withDatabase(nested, seed());
+        const nestedError = yield* neutraliseCopiedDatabase({
+          copyPath: nested,
+          sourcePath: path.join(home, "elsewhere.sqlite"),
+        }).pipe(Effect.flip);
+        assert.equal(
+          nestedError._tag === "NeutraliseCopiedDatabaseRefusedError" && nestedError.reason,
+          "in-a-shared-home",
+        );
+        assert.equal((yield* withDatabase(nested, actingRows())).peers, 2);
       }
     }),
   );

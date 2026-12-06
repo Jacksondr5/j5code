@@ -13,9 +13,11 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { msg } from "gt-react-native";
 import { useMemo } from "react";
 
 import { environmentCatalog } from "../../connection/catalog";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useThreadShell } from "../../state/entities";
 import {
@@ -41,13 +43,14 @@ const startsAtom = Atom.make((get) => {
 const savedServersAllow = (label: string, allows: (access: KnownConnectionAccess) => boolean) =>
   Atom.make((get) =>
     someServerAllowsStart(
-      [...get(environmentCatalog.catalogValueAtom).entries.keys()].map((id) => {
+      [...get(environmentCatalog.catalogValueAtom).entries].map(([id, entry]) => {
         const session = get(environmentSession.sessionStateAtom(id));
         return {
           access: get(j5Sharing.connectionAccess(id)),
           operates:
             AsyncResult.isInitial(session) ||
             sessionHasScope(session, AuthOrchestrationOperateScope),
+          enabled: entry.enabled,
         };
       }),
       allows,
@@ -120,25 +123,37 @@ export function useCanAddProject(environmentId: EnvironmentId | null): boolean {
  * Whether this connection may fork a thread. A fork is a new thread in the thread's project, so
  * the project's level decides, not the thread's.
  */
-export function useCanForkThread(environmentId: EnvironmentId, threadId: ThreadId): boolean {
-  const projectId = useThreadShell(scopeThreadRef(environmentId, threadId))?.projectId ?? null;
+export function useCanForkThread(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+): boolean {
+  const projectId =
+    useThreadShell(environmentId && threadId ? scopeThreadRef(environmentId, threadId) : null)
+      ?.projectId ?? null;
   const starts = useAtomValue(startsAtom);
-  return starts(environmentId, projectId);
+  return environmentId !== null && starts(environmentId, projectId);
 }
 
 /**
  * What New thread's project picker says when the server reports projects but the person may start
  * a thread in none of them, in place of upstream's "No projects found".
  */
-export function noStartableProjectState(input: {
+export function noStartableProjectState({
+  resolve = m,
+  ...input
+}: {
   readonly projectCount: number;
   readonly startableScopeCount: number;
+  readonly resolve?: MessageResolver;
 }): { readonly title: string; readonly detail: string; readonly loading: false } | null {
   if (input.projectCount === 0 || input.startableScopeCount > 0) return null;
   return {
-    title: "Nothing to start a thread in",
-    detail:
-      "You can write only in the threads shared with you. To start one, ask an Owner to share a project with you.",
+    title: resolve(msg("Nothing to start a thread in")),
+    detail: resolve(
+      msg(
+        "You can write only in the threads shared with you. To start one, ask an Owner to share a project with you.",
+      ),
+    ),
     loading: false,
   };
 }

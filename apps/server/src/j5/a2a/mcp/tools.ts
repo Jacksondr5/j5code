@@ -5,7 +5,7 @@ import {
 } from "@t3tools/contracts";
 import * as SpawnAgentService from "../SpawnAgentService.ts";
 import * as RequestReplayService from "../RequestReplayService.ts";
-import { Tool, Toolkit } from "effect/ai";
+import { McpSchema, Tool, Toolkit } from "effect/ai";
 import { playbookTools } from "../../playbooks/mcp.ts";
 import * as Schema from "effect/Schema";
 import { PLAYBOOK_MAX_STEPS } from "@t3tools/contracts/j5";
@@ -15,6 +15,7 @@ import { ProjectService } from "../../../project/ProjectService.ts";
 
 import {
   AgentPersonaId,
+  EnvironmentId,
   ModelSelection,
   OrchestrationV2RunStatus,
   ProviderInstanceId,
@@ -43,6 +44,13 @@ import {
 import { AgentPersonaDrafts } from "../../agents/agentPersonaDrafts.ts";
 import { CrewMemberModels } from "../../agents/crewMemberModels.ts";
 import { AgentCrewInstanceService } from "../AgentCrewInstanceService.ts";
+import { ArchiveAgentService } from "../ArchiveAgentService.ts";
+import { A2AArchiveFacts } from "../ArchiveFactsService.ts";
+import { CrewLaunchService } from "../CrewLaunchService.ts";
+import { CrewWorktrees } from "../CrewWorktrees.ts";
+import { CREW_SEAT_TOOL, CrewSeatAction } from "../CrewSeatPeer.ts";
+import { LinkSessionService } from "../LinkSessionService.ts";
+import { linkSessionsOnly } from "./upstreamCatalog.ts";
 import { ArchiveCrewService } from "../ArchiveCrewService.ts";
 import {
   CREW_NAME_MAX_CHARS,
@@ -64,6 +72,9 @@ import { A2AHomeRegistrar } from "../HomeRegistrar.ts";
 import { A2ALedger } from "../LedgerService.ts";
 import { PeerDirectory } from "../PeerDirectory.ts";
 import { PeerRegistryService } from "../PeerRegistryService.ts";
+import { J5LinkedSpawnFacts, J5SpawnAgentResult } from "./spawnContracts.ts";
+import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../../../peer/PeerMcpClient.ts";
 import { ParticipantPlacementService } from "../PlacementService.ts";
 import { A2ASendService } from "../SendService.ts";
 import { SpawnCompositionService } from "../SpawnCompositionService.ts";
@@ -111,7 +122,7 @@ export const J5SendMessageInput = Schema.Struct({
     Schema.NullOr(
       Schema.String.check(Schema.isNonEmpty()).annotate({
         description:
-          "One line saying what an ask (expect_reply=true) is about. It labels the ask and does not change how the message is delivered; to interrupt a busy agent, set mode.",
+          "One line saying what an ask (expect_reply=true) is about. It labels the ask and does not change how the message is delivered.",
       }),
     ),
   ),
@@ -120,7 +131,7 @@ export const J5SendMessageInput = Schema.Struct({
     Schema.NullOr(
       Schema.String.check(Schema.isNonEmpty()).annotate({
         description:
-          "Only on an ask to a person about a refused persona launch: the escalation_id from the refusal (yours, or as a Captain, your Crew member's). The person's Inbox shows J5's own record of the block beside your ask, and for a limit an Owner can lift, an Allow this once button. It goes on a new ask. While an ask carrying it is open, follow up on that ask with regarding instead: an id already on that ask is ignored, and on a follow-up to any other ask it is refused.",
+          "Only on an ask to a person about a refused persona launch: the escalation_id from the refusal (yours, or as a Captain, your Crew member's). The person's Inbox shows J5's own record of the block beside your ask, and for a limit anyone who writes to your thread can lift, an Allow this once button. It goes on a new ask. While an ask carrying it is open, follow up on that ask with regarding instead: an id already on that ask is ignored, and on a follow-up to any other ask it is refused.",
       }),
     ),
   ),
@@ -146,7 +157,7 @@ export const J5SendMessageInput = Schema.Struct({
     Schema.NullOr(
       SendMode.annotate({
         description:
-          "Set this to interrupt an agent that is mid-turn. steer puts your message into the turn it is running now. restart stops that turn and starts it again on your message. queue, the default, is ordinary delivery: into the running turn for Claude and Codex GPT 6 agents, and after the turn ends for the others.",
+          "Leave unset for ordinary delivery: into a busy agent's running turn where its provider can take it, else after the turn. queue waits for the turn to end. steer also reaches an agent that takes a message mid-turn only by restarting. restart stops the running turn and starts it again on your message.",
       }),
     ),
   ),
@@ -381,31 +392,21 @@ export const J5SpawnAgentInput = Schema.Struct({
     description:
       'Where the Peer Agent works, chosen every time: {"type":"shared"} is your own checkout and branch, in your own project only; {"type":"root"} the project\'s main checkout; {"type":"worktree","base_ref":...} a new worktree and branch from base_ref; {"type":"existing_worktree","worktree_path":...} one of the project\'s worktrees, on its branch.',
   }),
+  // Plain, never upstream's environment target: `routed` would forward the call unchanged.
+  environment_id: Schema.optional(
+    EnvironmentId.annotate({
+      description:
+        "A linked J5 machine from t3_environment_links: start the agent there, in a project there named by project_id (t3_project_list with that environmentId) or with scratch. Omit to start it here.",
+    }),
+  ),
+  linked_spawn: Schema.optional(
+    J5LinkedSpawnFacts.annotate({
+      description: "Set by a linked J5 machine's server; ignored otherwise.",
+    }),
+  ),
   client_request_id: Schema.optional(NonEmptyString),
 });
 export type J5SpawnAgentInput = typeof J5SpawnAgentInput.Type;
-
-export const J5SpawnAgentResult = Schema.Struct({
-  participant_id: ParticipantId,
-  thread_id: ThreadId,
-  link: Schema.String,
-  /** The run the brief started, to wait on; null if it could not be read. */
-  run_id: Schema.NullOr(RunId),
-  project_id: LedgerProjectId,
-  project_title: Schema.String,
-  placement: Schema.Struct({
-    /**
-     * The spawner, when the agent joined the spawner's own project; null in another project, and
-     * for every agent an outside agent starts.
-     */
-    placement_parent_id: Schema.NullOr(ParticipantId),
-    provenance: Schema.Struct({
-      kind: Schema.Literal("spawned-by"),
-      spawned_by_participant_id: ParticipantId,
-      source: Schema.Literal("j5_spawn"),
-    }),
-  }),
-});
 
 export const J5ReadPersonaInput = Schema.Struct({
   persona_id: AgentPersonaId.annotate({ description: "Persona id from j5_list_personas." }),
@@ -565,6 +566,17 @@ export const J5RequestCrewMemberInput = Schema.Struct({
   reviews: Schema.optional(CrewSeatReviews),
   replaces: Schema.optional(CrewSeatReplaces),
   workspace: CrewSeatWorkspace,
+  environment_id: Schema.optional(
+    EnvironmentId.annotate({
+      description:
+        "A linked J5 machine from t3_environment_links: seat the member there, in its project named by project_id (t3_project_list with that environmentId), on a new worktree or one of its worktrees. Omit to seat it here.",
+    }),
+  ),
+  project_id: Schema.optional(
+    LedgerProjectId.annotate({
+      description: "With environment_id: the project there the seat joins.",
+    }),
+  ),
   client_request_id: Schema.optional(NonEmptyString),
 });
 export type J5RequestCrewMemberInput = typeof J5RequestCrewMemberInput.Type;
@@ -614,13 +626,20 @@ export const J5StopCrewResult = Schema.Struct({
     Schema.Struct({
       seat: NonEmptyString,
       participant_id: ParticipantId,
-      result: Schema.Literals(["interrupt_requested", "already_idle", "archived", "never_created"]),
+      result: Schema.Literals([
+        "interrupt_requested",
+        "already_idle",
+        "archived",
+        "never_created",
+        "stop_owed",
+        "not_followed",
+      ]),
     }),
   ),
 });
 
 const J5_STOP_CREW_DESCRIPTION =
-  "Stop a Crew you command the way a user Stop does, seat by seat: each seat's running turn is interrupted now, turns already queued behind it, messages you sent it included, are held until a person resumes its queue or the next message reaches it (that message resumes the queue and runs after them, in order), its pull request watches end, and the tasks it delegated stop too. Nothing settles or is retired, and every seat can be messaged again afterwards. Captain-only. Reuse client_request_id to retry safely.";
+  "Stop a Crew you command the way a user Stop does, seat by seat: each seat's running turn is interrupted now, turns already queued behind it, messages you sent it included, are held until a person resumes its queue or the next message reaches it (that message resumes the queue and runs after them, in order), its pull request watches end, and the tasks it delegated stop too. Nothing settles or is retired, and every seat can be messaged again afterwards. A member on another machine is stopped there. If that machine doesn't answer, its result is stop_owed and the stop is retried until it lands. If this machine no longer follows it, its result is not_followed: it may still be running there. Only someone on that machine can stop it; linking the machines again doesn't change that. Captain-only. Reuse client_request_id to retry safely.";
 
 export const J5ArchiveResult = Schema.Literals(["archived", "already_archived"]);
 
@@ -654,7 +673,13 @@ export const J5ArchiveCrewResult = Schema.Struct({
       seat: NonEmptyString,
       participant_id: ParticipantId,
       // never_created: the seat's thread never came to exist, so the unit retired past it.
-      result: Schema.Literals(["archived", "already_archived", "never_created"]),
+      result: Schema.Literals([
+        "archived",
+        "already_archived",
+        "never_created",
+        "archive_owed",
+        "not_followed",
+      ]),
     }),
   ),
   // The worktrees J5 created for the Crew's seats on a new worktree, and what the archive did
@@ -697,7 +722,7 @@ export const J5ArchiveCrewFailure = Schema.Struct({
 export type J5ArchiveCrewFailure = typeof J5ArchiveCrewFailure.Type;
 
 export const J5_SPAWN_AGENT_DESCRIPTION =
-  "Use this when the user explicitly asks for a Peer Agent or a standalone agent they will talk to, or when an outside agent or a skill you are following names it. When nobody asked for one, it is not a way to get help with your own work: create a subagent (your native Subagent tool, or delegate_task) or put members on a Crew (j5_propose_crew). Spawn a Peer Agent: a full-citizen teammate with its own top-level thread, starting on your brief as its first turn. It joins your project unless you name another with project_id or set scratch for none, and records you as its immutable spawner; in your own project it is placed under you. It is addressable the moment this returns. In your brief, tell the new agent what it should do first and whether it should reply to you. Without a persona, choose provider and model for the work in the brief, and reasoning if the model has a reasoning option; see orchestrator_capabilities for what's available. To run a persona from j5_list_personas, set `persona` to its id: the spawn gets that persona's instructions and access level, and the server chooses from its ordered model entries when you omit provider, model, and reasoning; set them only to pin one of those entries. For a persona marked independent_reviewer, leave the model out so the server can prefer one that didn't write the work, and name the threads it reviews in author_threads when that is not your own work. A persona the user named with @persona:ID in the message that started this turn runs as saved; one you pick yourself must be within the access you run with, on an entry the project's Models for custom members checks. " +
+  "Use this when the user explicitly asks for a Peer Agent or a standalone agent they will talk to, or when an outside agent or a skill you are following names it. When nobody asked for one, it is not a way to get help with your own work: create a subagent (your native Subagent tool, or delegate_task) or put members on a Crew (j5_propose_crew). Spawn a Peer Agent: a full-citizen teammate with its own top-level thread, starting on your brief as its first turn. It joins your project unless you name another with project_id or set scratch for none, and records you as its immutable spawner; in your own project it is placed under you. It is addressable the moment this returns. To start it on another J5 machine, set environment_id to one from t3_environment_links and name a project there with project_id (t3_project_list with that environmentId) or set scratch; it needs a Full access link and peering, that machine's rules and models apply, and the result names its server. In your brief, tell the new agent what it should do first and whether it should reply to you. Without a persona, choose provider and model for the work in the brief, and reasoning if the model has a reasoning option; see orchestrator_capabilities for what's available. To run a persona from j5_list_personas, set `persona` to its id: the spawn gets that persona's instructions and access level, and the server chooses from its ordered model entries when you omit provider, model, and reasoning; set them only to pin one of those entries. For a persona marked independent_reviewer, leave the model out so the server can prefer one that didn't write the work, and name the threads it reviews in author_threads when that is not your own work. A persona the user named with @persona:ID in the message that started this turn runs as saved; one you pick yourself must be within the access you run with, on an entry the project's Models for custom members checks. " +
   BLOCKED_PERSONA_TOOL_TEXT +
   " Without a persona it runs in your permission and interaction modes, or in narrower ones you set with runtime_mode and interaction_mode. Without a persona its model and reasoning level must be ones the project's Models for custom members lists allow; an ineligible one is refused with the eligible ones. Attach files to the brief with attachments. Choose its workspace every time (see the workspace field). A new worktree is prepared after this returns, and the agent begins once it is bound, possibly while the project's setup script is still running; if preparing it fails, the agent's thread shows why, and it is not retried. Reuse client_request_id to retry the same spawn safely; reusing it with any change to the request is refused, so use a fresh one for new work.";
 
@@ -721,7 +746,7 @@ export const J5_REQUEST_CREW_MEMBER_DESCRIPTION =
   " A persona marked independent_reviewer prefers a model none of the members it reviews runs on: every member that is not a reviewer, unless reviews names some. Optionally give a brief; otherwise the seat gets the Crew's brief. On a playbook Crew, steps may claim only unowned step ids from j5_playbook_read. To put a member's work on a different model, such as a reviewer whose model just wrote the work it will review, set replaces to that member's seat: the new member may reuse the seat name, and once it launches it takes over the seat's unfinished steps, gets any current step already handed to the old member, and is told where the old member's thread is. The replaced member is stopped and leaves the Crew, and its thread stays readable. If the new member fails to launch, nothing changes, except that an allow_once it used is spent. The result returns the updated roster or refuses the seat with its name and reason; creation is reported separately here. The new member waits for its first assignment; send it with j5_send_message when the work is ready. Each member's configured access still controls tool approvals. Captain-only: a member sends the concern to its Captain with j5_send_message. Reuse client_request_id to retry safely; a changed request is refused, so use a fresh one for new work. Works under every approval policy, including approval policy never.";
 
 const J5_ARCHIVE_CREW_DESCRIPTION =
-  "Retire a whole Crew you command. Crews archive only as a unit; members are never retired one by one. A clean archive completes immediately; otherwise the call refuses with the facts and a confirmation_token. Before retrying with that token, check with the user. Archiving removes the worktrees J5 created for the Crew's seats when they are clean, committed, merged, used by no other thread or project, and have no open session or terminal, and keeps every branch and pull request. Anything else stays and is listed in the result's worktrees with its reason: uncommitted_changes, unmerged_commits, shared, in_use, unverified (a check could not run), or failed (the removal itself failed). Worktrees from before this existed, the Captain's checkout, and existing worktrees a seat was pointed at are never removed. Ledgers stay readable. Reuse client_request_id to retry safely.";
+  "Retire a whole Crew you command. Crews archive only as a unit; members are never retired one by one. A clean archive completes immediately; otherwise the call refuses with the facts and a confirmation_token. Before retrying with that token, check with the user. Archiving removes the worktrees J5 created for the Crew's seats when they are clean, committed, merged, used by no other thread or project, and have no open session or terminal, and keeps every branch and pull request. Anything else stays and is listed in the result's worktrees with its reason: uncommitted_changes, unmerged_commits, shared, in_use, unverified (a check could not run), or failed (the removal itself failed). Worktrees from before this existed, the Captain's checkout, and existing worktrees a seat was pointed at are never removed. A member on another machine is archived there; its worktrees there aren't in this result. If that machine doesn't answer, its result is archive_owed and the archive is retried until it lands. If this machine no longer follows it, its result is not_followed: it may still be running there. Only someone on that machine can archive it; linking the machines again doesn't change that. Ledgers stay readable. Reuse client_request_id to retry safely.";
 
 // McpToolAccess reads the calling thread before any tool that needs one, so each of those
 // tools depends on ThreadManagementService whether or not its handler does.
@@ -787,6 +812,11 @@ const spawnDependencies = [
   ServerConfig,
   FileSystem.FileSystem,
   DocumentText,
+  // A spawn on a linked J5 machine: the link, its call, peering, and the route recorded here.
+  PeerLinks.PeerLinks,
+  PeerMcpClient.PeerMcpClient,
+  PeerRegistryService,
+  SqlClient.SqlClient,
 ];
 
 const crewProposalDependencies = [
@@ -885,7 +915,8 @@ export const J5ProposeCrewTool = Tool.make("j5_propose_crew", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
-  .annotate(Tool.OpenWorld, true);
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 export const J5RequestCrewMemberTool = Tool.make("j5_request_crew_member", {
   description: J5_REQUEST_CREW_MEMBER_DESCRIPTION,
@@ -899,7 +930,8 @@ export const J5RequestCrewMemberTool = Tool.make("j5_request_crew_member", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
-  .annotate(Tool.OpenWorld, true);
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 const J5ListAgentsTool = Tool.make("j5_list_personas", {
   description: J5_LIST_AGENTS_DESCRIPTION,
@@ -940,7 +972,8 @@ const J5ProposePersonaTool = Tool.make("j5_propose_persona", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false)
-  .annotate(Tool.OpenWorld, false);
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 const J5StopCrewTool = Tool.make("j5_stop_crew", {
   description: J5_STOP_CREW_DESCRIPTION,
@@ -954,7 +987,8 @@ const J5StopCrewTool = Tool.make("j5_stop_crew", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
-  .annotate(Tool.OpenWorld, false);
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 export const J5ArchiveCrewTool = Tool.make("j5_archive_crew", {
   description: J5_ARCHIVE_CREW_DESCRIPTION,
@@ -968,7 +1002,8 @@ export const J5ArchiveCrewTool = Tool.make("j5_archive_crew", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
-  .annotate(Tool.OpenWorld, false);
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
 const J5ClearOwnAskTool = Tool.make("j5_clear_own_ask", {
   description: A2A_CLEAR_OWN_ASK_TOOL_DESCRIPTION,
@@ -987,7 +1022,39 @@ const J5ClearOwnAskTool = Tool.make("j5_clear_own_ask", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+
+/**
+ * A linked J5 server's door for the Crew seats its Captains keep here. Hidden from every agent;
+ * the request rides opaque and each action decodes its own, so the tool list stays small.
+ */
+const J5CrewSeatTool = Tool.make(CREW_SEAT_TOOL, {
+  description: "For a linked J5 server's Crews; not for agents.",
+  parameters: Schema.Struct({ action: CrewSeatAction, request: Schema.Unknown }),
+  success: Schema.Unknown,
+  failure: J5McpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    CrewLaunchService,
+    ArchiveAgentService,
+    A2AArchiveFacts,
+    CrewWorktrees,
+    AgentCrewInstanceService,
+    LinkSessionService,
+    ProjectService,
+    ThreadManagementService,
+    // The routes to a seat's crewmates.
+    SqlClient.SqlClient,
+  ],
+})
+  .annotate(Tool.Title, "Crew seat for a linked server")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, linkSessionsOnly);
 
 /** Shared J5 toolkit bootstrap. Later J5 milestones append their tools here. */
 export const J5Toolkit = Toolkit.make(
@@ -1003,4 +1070,5 @@ export const J5Toolkit = Toolkit.make(
   J5StopCrewTool,
   J5ArchiveCrewTool,
   J5ClearOwnAskTool,
+  J5CrewSeatTool,
 );

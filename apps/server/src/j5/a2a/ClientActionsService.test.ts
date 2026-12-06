@@ -5,6 +5,8 @@ import { agentPersonaDraftsTestLayer } from "../test-support/agentPersonaDrafts.
 import { agentPersonaEscalationsTestLayer } from "../test-support/agentPersonaEscalations.ts";
 import {
   ChatAttachmentId,
+  EnvironmentId,
+  ProjectId,
   ProviderDriverKind,
   RuntimeRequestId,
   ThreadId,
@@ -367,7 +369,7 @@ it.effect(
 );
 
 it.effect(
-  "allows a blocked persona once: the fixed reply answers the ask, then it is granted",
+  "allows a blocked persona once, or doesn't: each fixed reply answers the ask, and only allowing grants",
   () => {
     const seen = calls();
     return Effect.gen(function* () {
@@ -413,6 +415,7 @@ it.effect(
           escalationId,
           callerParticipantId: "agent:j5:a2a:thread:asker",
           personaId: "reviewer",
+          projectId: ProjectId.make("project:asker"),
         })).constraint,
         "access-above-caller",
       );
@@ -441,6 +444,80 @@ it.effect(
         .pipe(Effect.flip);
       assert.include(stuck.message, "can't be allowed once");
       assert.lengthOf(new Set(seen.answerCommandIds), 1);
+      // "Don't allow" answers with its own fixed reply and grants nothing, so a retry is refused.
+      const declinedId = yield* file("exchange:declined", "access-above-caller");
+      yield* actions.declinePersona({
+        personId: owner,
+        exchangeId: "exchange:declined",
+        clientRequestId: "decline-1",
+      });
+      assert.strictEqual(
+        seen.answerMessages.at(-1),
+        `Not allowed: reviewer stays blocked for this launch (${declinedId}). Don't ask again about it, and don't recreate the persona as a custom worker or plain agent. Do the work another way within your limits, or ask the person how to proceed. If you asked on a Crew member's behalf, tell it.`,
+      );
+      const retry = yield* escalations
+        .grantedWaiver({
+          escalationId: declinedId,
+          callerParticipantId: "agent:j5:a2a:thread:asker",
+          personaId: "reviewer",
+          projectId: ProjectId.make("project:asker"),
+        })
+        .pipe(Effect.flip);
+      assert.include(retry.message, "has not been allowed");
+      const allowAfter = yield* actions
+        .allowPersonaOnce({
+          personId: owner,
+          exchangeId: "exchange:declined",
+          clientRequestId: "decline-1",
+        })
+        .pipe(Effect.flip);
+      assert.equal(allowAfter._tag, "A2AExchangeAlreadyAnsweredError");
+      // A block on another machine was decided there; the answer here names that machine.
+      yield* escalations.noteElsewhere({
+        escalationId: "escalation-sent",
+        callerParticipantId: "agent:j5:a2a:thread:asker",
+        personaId: "reviewer",
+        hostEnvironmentId: EnvironmentId.make("environment:mac"),
+        refusal: "escalation_id: escalation-sent.",
+      });
+      yield* escalations.linkAsk({
+        escalationId: "escalation-sent",
+        exchangeId: "exchange:elsewhere",
+      });
+      yield* actions.allowPersonaOnce({
+        personId: owner,
+        exchangeId: "exchange:elsewhere",
+        clientRequestId: "allow-elsewhere",
+      });
+      assert.include(
+        seen.answerMessages.at(-1),
+        `Allowed once on "environment:mac": reviewer. Only agent:j5:a2a:thread:asker`,
+      );
+      // Nor does an Allow that reuses a typed answer's request id: a typed reply grants nothing.
+      const typedId = yield* file("exchange:typed", "access-above-caller");
+      yield* actions.answerHumanExchange({
+        personId: owner,
+        exchangeId: "exchange:typed",
+        message: "No.",
+        clientRequestId: "typed-1",
+      });
+      const allowAfterTyped = yield* actions
+        .allowPersonaOnce({
+          personId: owner,
+          exchangeId: "exchange:typed",
+          clientRequestId: "typed-1",
+        })
+        .pipe(Effect.flip);
+      assert.equal(allowAfterTyped._tag, "A2AExchangeAlreadyAnsweredError");
+      const typedRetry = yield* escalations
+        .grantedWaiver({
+          escalationId: typedId,
+          callerParticipantId: "agent:j5:a2a:thread:asker",
+          personaId: "reviewer",
+          projectId: ProjectId.make("project:asker"),
+        })
+        .pipe(Effect.flip);
+      assert.include(typedRetry.message, "has not been allowed");
     }).pipe(Effect.provide(serviceWith(seen)));
   },
 );

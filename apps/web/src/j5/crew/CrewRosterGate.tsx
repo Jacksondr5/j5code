@@ -1,4 +1,5 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useGT } from "gt-react";
 import { useId, useState } from "react";
 
 import { ComposerBanner } from "../../components/chat/ComposerBanner";
@@ -23,6 +24,7 @@ export function CrewRosterGate(props: {
   readonly threadId: ThreadId | null | undefined;
 }) {
   const { environmentId, threadId } = props;
+  const gt = useGT();
   const query = useEnvironmentQuery(
     environmentId !== undefined && threadId != null ? crewProposalsQueryAtom(environmentId) : null,
   );
@@ -42,7 +44,7 @@ export function CrewRosterGate(props: {
     if (environmentId === undefined) return;
     if (decision === "approve" && approvalToken === undefined) {
       setBusyId(null);
-      setError("Refresh the runtime preview before approving.");
+      setError(gt("Refresh the runtime preview before approving."));
       return;
     }
     setBusyId(proposal.id);
@@ -58,7 +60,7 @@ export function CrewRosterGate(props: {
       notifyHumanInboxChanged(environmentId);
       await refreshCrewProposals(environmentId).catch(() => undefined);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not resolve the crew request.");
+      setError(cause instanceof Error ? cause.message : gt("Could not resolve the crew request."));
     }
     setBusyId(null);
   };

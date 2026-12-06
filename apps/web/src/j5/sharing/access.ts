@@ -18,6 +18,7 @@ import {
 import type { PersonLevel } from "@t3tools/contracts/j5";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
+import { msg } from "gt-react";
 
 import { useComposerDraftStore } from "../../composerDraftStore";
 import { environmentCatalog } from "../../connection/catalog";
@@ -272,6 +273,9 @@ export function useOwnedEnvironmentIds(): ReadonlySet<EnvironmentId> {
   return useAtomValue(ownership.ownedEnvironmentIds);
 }
 
+/** The same, for an atom that reads something from each owned server. */
+export const ownedEnvironmentIdsAtom = ownership.ownedEnvironmentIds;
+
 /** Whether the person can write to anything on a connected server, so has an agent to ask. */
 export function useWritesSomewhere(): boolean {
   return useAtomValue(ownership.writesSomewhere);
@@ -290,5 +294,5 @@ export function useIsOwnerSomewhere(): boolean {
   return useOwnerSomewhere() !== false;
 }
 
-/** What J5's Skills page says to someone who owns no connected server. */
-export const SKILLS_FOR_OWNERS = "Skills are managed by a server's Owners.";
+/** What J5's Skills page says to someone who owns no connected server; a `msg()` key. */
+export const SKILLS_FOR_OWNERS = msg("Skills are managed by a server's Owners.");

@@ -5,6 +5,8 @@
  * each client passes in what it has stored.
  */
 
+import { msg } from "gt-i18n";
+
 export type HighlightClient = "web" | "desktop" | "mobile";
 
 /** Names an illustration each client draws for itself; an entry without one is a plain text row. */
@@ -13,6 +15,7 @@ export type HighlightArt = "peering";
 export interface Highlight {
   /** Stable for the life of the entry: the seen record stores it. */
   readonly id: string;
+  /** A `msg()` key, like `description`: resolve it where it renders. */
   readonly title: string;
   /** One or two lines. */
   readonly description: string;
@@ -25,27 +28,56 @@ export interface Highlight {
 /** Newest first. Add an entry at the top. */
 export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
   {
+    id: "2026-11-issues",
+    title: msg("Issues, beside your threads"),
+    description: msg(
+      "A new Issues page lists your projects' issues from GitHub, GitLab, Azure DevOps, Forgejo and Linear. Open one beside the list, link it to a thread, and let agents link the issues they work on.",
+    ),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-54#issues",
+    clients: ["web", "desktop"],
+  },
+  {
+    id: "2026-11-t3-code-0-1-11",
+    title: msg("Also new, from {product}", { product: "T3 Code 0.1.11" }),
+    description: msg(
+      "Agents can open, review and merge pull requests, and read failing CI logs. /clear starts a fresh session, and there is much more.",
+    ),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-54#pull-requests",
+    clients: ["web", "desktop"],
+  },
+  {
+    id: "2026-11-inbox-mirrors-thread",
+    title: msg("The Inbox works like a thread"),
+    description: msg(
+      "Links in an agent's question open in its own panel beside the Inbox, and the reply box works like the composer.",
+    ),
+    clients: ["web", "desktop"],
+  },
+  {
     id: "2026-11-release-0-0-52-links",
-    title: "Your agents can work across machines",
-    description:
+    title: msg("Your agents can work across machines"),
+    description: msg(
       "Link two J5 servers and your agents can message agents on the other one, hand them tasks, and use its tools at the access you choose, even when it's a laptop behind a firewall. One link sets it all up.",
+    ),
     learnMoreUrl: "https://j5.codes/linking",
     art: "peering",
     clients: ["web", "desktop"],
   },
   {
     id: "2026-11-release-0-0-52-crews-personas",
-    title: "Crews and personas need you less",
-    description:
+    title: msg("Crews and personas need you less"),
+    description: msg(
       "Crews can start on their own when you allow it, and a Captain's chat shows only what needs you. A persona an agent picks never gets more access than that agent has; when one is blocked, you can allow it once.",
+    ),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-52#crews",
     clients: ["web", "desktop"],
   },
   {
     id: "2026-11-release-0-0-52-also-new",
-    title: "Also new",
-    description:
+    title: msg("Also new"),
+    description: msg(
       "Windows app in beta. Side chats with /side. A refreshed design. An improved Inbox. And much more.",
+    ),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-52",
     clients: ["web", "desktop"],
   },

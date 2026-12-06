@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { ProviderApprovalDecision } from "@t3tools/contracts";
+import { T, useGT } from "gt-react";
 import { useState } from "react";
 
 import { ComposerPendingApprovalActions } from "../../components/chat/ComposerPendingApprovalActions";
@@ -25,6 +26,7 @@ export function CrewRuntimeRequestsSection(props: {
   readonly requests: ReadonlyArray<ScopedCrewRuntimeRequest>;
   readonly onOpenThread: (request: ScopedCrewRuntimeRequest) => void;
 }) {
+  const gt = useGT();
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (props.requests.length === 0) return null;
@@ -39,7 +41,7 @@ export function CrewRuntimeRequestsSection(props: {
         decision,
       });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not answer the request.");
+      setError(cause instanceof Error ? cause.message : gt("Could not answer the request."));
     }
     notifyHumanInboxChanged(request.environmentId);
     await refreshCrewRuntimeRequests(request.environmentId).catch(() => undefined);
@@ -47,9 +49,9 @@ export function CrewRuntimeRequestsSection(props: {
   };
 
   return (
-    <section aria-label="Crew agent requests" className="mt-6">
+    <section aria-label={gt("Crew agent requests")} className="mt-6">
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-        Crew agent requests
+        <T>Crew agent requests</T>
       </h2>
       {error ? (
         <p className="mb-3 text-sm text-destructive" role="alert">
@@ -82,6 +84,7 @@ function CrewRuntimeRequestRow(props: {
   ) => Promise<void>;
 }) {
   const { request } = props;
+  const gt = useGT();
   const approval = toPendingApproval(request);
   const canRespond = useAtomValue(
     j5Environment.respondCrewRuntimeRequest.permissionAtom(request.environmentId),
@@ -103,7 +106,7 @@ function CrewRuntimeRequestRow(props: {
       </div>
       {/* Shaped like upstream's approval from a child thread (ChildThreadApprovals). */}
       <pre
-        aria-label={`${approval.requestKind} approval`}
+        aria-label={gt("{requestKind} approval", { requestKind: approval.requestKind })}
         className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-xs"
       >
         {approval.detail || approval.requestKind}

@@ -5,10 +5,13 @@ import { createScopedThreadReadStore } from "@t3tools/client-runtime/j5/scopedTh
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import type { CrewMembershipEntry, ThreadCrewMembership } from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";
+import { msg } from "gt-react";
 import { useSyncExternalStore } from "react";
 
-import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { m, type MessageResolver } from "~/i18n/messages";
+
 import { j5Environment } from "../state";
+import { runJ5Command } from "../runCommand";
 
 export type { CrewMembershipEntry, ThreadCrewMembership } from "@t3tools/contracts/j5";
 
@@ -18,6 +21,7 @@ export type { CrewMembershipEntry, ThreadCrewMembership } from "@t3tools/contrac
  */
 export function presentCrewMembership(
   membership: ThreadCrewMembership | undefined,
+  resolve: MessageResolver = m,
 ):
   | { readonly kind: "seat"; readonly label: string; readonly title: string }
   | { readonly kind: "captain"; readonly title: string }
@@ -27,18 +31,25 @@ export function presentCrewMembership(
     return {
       kind: "seat",
       label: `${membership.crew.crewName} · ${membership.seat}`,
-      title: `Seat ${membership.seat} of crew ${membership.crew.crewName}`,
+      title: resolve(
+        msg("Seat {seat} of crew {crewName}", {
+          seat: membership.seat,
+          crewName: membership.crew.crewName,
+        }),
+      ),
     };
   if (membership.crews.length === 0) return null;
   return {
     kind: "captain",
-    title: `Commands ${membership.crews.map((crew) => crew.crewName).join(", ")}`,
+    title: resolve(
+      msg("Commands {crews}", { crews: membership.crews.map((crew) => crew.crewName).join(", ") }),
+    ),
   };
 }
 
 const store = createScopedThreadReadStore<ThreadCrewMembership, CrewMembershipEntry>({
   load: async (environmentId, threadIds) => {
-    const result = await j5Environment.listCrewMemberships.run(appAtomRegistry, {
+    const result = await runJ5Command(j5Environment.listCrewMemberships, {
       environmentId,
       input: { threadIds },
     });

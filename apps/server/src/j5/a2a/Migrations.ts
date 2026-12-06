@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Migrator from "effect/sql/Migrator";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import Migration0001 from "./migrations/001_EpicCommunicationLedger.ts";
 import Migration0002 from "./migrations/002_SendDeliverReply.ts";
@@ -60,6 +61,19 @@ import Migration0056 from "./migrations/056_PromptAnswerSettled.ts";
 import Migration0057 from "./migrations/057_ParticipantMoved.ts";
 import Migration0058 from "./migrations/058_PeerLines.ts";
 import Migration0059 from "./migrations/059_LinkSessions.ts";
+import Migration0060 from "./migrations/060_PeerRoutes.ts";
+import Migration0061 from "./migrations/061_Identity.ts";
+import Migration0062 from "./migrations/062_IdentityAppReturn.ts";
+import Migration0063 from "./migrations/063_IdentityRequests.ts";
+import Migration0065 from "./migrations/065_IdentityJoin.ts";
+import Migration0066 from "./migrations/066_IdentityPolicyLeave.ts";
+import Migration0067 from "./migrations/067_Suspension.ts";
+import Migration0068 from "./migrations/068_PairedOnMachine.ts";
+import Migration0069 from "./migrations/069_Invitations.ts";
+import Migration0070 from "./migrations/070_CrewSeatsElsewhere.ts";
+import Migration0071 from "./migrations/071_CrewSeatFollow.ts";
+import Migration0072 from "./migrations/072_CrewSeatOwed.ts";
+import Migration0073 from "./migrations/073_PersonaEscalationsElsewhere.ts";
 
 export const J5_A2A_MIGRATIONS_TABLE = "j5_a2a_migrations";
 
@@ -130,6 +144,19 @@ export const migrationEntries = [
   [57, "ParticipantMoved", Migration0057],
   [58, "PeerLines", Migration0058],
   [59, "LinkSessions", Migration0059],
+  [60, "PeerRoutes", Migration0060],
+  [61, "Identity", Migration0061],
+  [62, "IdentityAppReturn", Migration0062],
+  [63, "IdentityRequests", Migration0063],
+  [65, "IdentityJoin", Migration0065],
+  [66, "IdentityPolicyLeave", Migration0066],
+  [67, "Suspension", Migration0067],
+  [68, "PairedOnMachine", Migration0068],
+  [69, "Invitations", Migration0069],
+  [70, "CrewSeatsElsewhere", Migration0070],
+  [71, "CrewSeatFollow", Migration0071],
+  [72, "CrewSeatOwed", Migration0072],
+  [73, "PersonaEscalationsElsewhere", Migration0073],
 ] as const;
 
 const makeMigrationLoader = (throughId?: number) =>
@@ -146,6 +173,19 @@ const run = Migrator.make({});
 export interface RunJ5A2AMigrationsOptions {
   readonly toMigrationInclusive?: number;
 }
+
+/** Whether this lane has a migration to run: the migrator runs every id above the newest recorded. */
+export const hasPendingJ5A2AMigrations = Effect.fn("hasPendingJ5A2AMigrations")(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const tables = yield* sql`
+    SELECT name FROM sqlite_master WHERE type = 'table' AND name = ${J5_A2A_MIGRATIONS_TABLE}
+  `;
+  if (tables.length === 0) return true;
+  const rows = yield* sql<{ readonly latestId: number | null }>`
+    SELECT MAX(migration_id) AS latestId FROM ${sql(J5_A2A_MIGRATIONS_TABLE)}
+  `;
+  return (rows[0]?.latestId ?? 0) < Math.max(...migrationEntries.map(([id]) => id));
+});
 
 /**
  * J5 migrations deliberately use a separate tracking table and id space so an

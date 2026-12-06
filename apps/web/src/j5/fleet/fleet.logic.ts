@@ -1,6 +1,8 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadId, type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
 import type { J5ReadRevisions } from "@t3tools/contracts/j5";
+import { msg } from "gt-react";
+import { m, type MessageResolver } from "~/i18n/messages";
 
 import type { CrewSeatState } from "@t3tools/client-runtime/j5/crew-state";
 import type { FleetAgent, FleetCrew, FleetLedgerProject } from "./fleetClient";
@@ -31,14 +33,17 @@ export type FleetPlaybookRun = NonNullable<FleetCrew["playbookRun"]>;
  * Who holds a Crew's current step. Only `captain` is the Captain; a hand-off still in progress
  * never reads as the Captain's, even when it has no seat yet.
  */
-export const playbookRunOwnerLabel = (run: Pick<FleetPlaybookRun, "state" | "seat">) =>
+export const playbookRunOwnerLabel = (
+  run: Pick<FleetPlaybookRun, "state" | "seat">,
+  resolve: MessageResolver = m,
+) =>
   run.state === "delivered"
-    ? (run.seat ?? "Seat")
+    ? (run.seat ?? resolve(msg("Seat", { $context: "noun, a Crew seat holding a Playbook step" })))
     : run.state === "captain"
-      ? "Captain"
+      ? resolve(msg("Captain"))
       : run.seat === null
-        ? "handing off"
-        : `handing off to ${run.seat}`;
+        ? resolve(msg("handing off", { $context: "a Playbook step moving to another seat" }))
+        : resolve(msg("handing off to {seat}", { seat: run.seat }));
 
 /** The DOM id of a live Crew's group on the Fleet page, unique across environments. */
 export const fleetCrewAnchorId = (environmentId: string, crewInstanceId: string) =>
@@ -48,10 +53,17 @@ export const fleetCrewAnchorId = (environmentId: string, crewInstanceId: string)
  * "Step N of M: <title> · <who holds it>" for a Crew's header, or "Step <id> · needs attention"
  * when the live playbook can't place the recorded step.
  */
-export const playbookRunHeader = (run: FleetPlaybookRun) =>
+export const playbookRunHeader = (run: FleetPlaybookRun, resolve: MessageResolver = m) =>
   run.issue === undefined
-    ? `Step ${run.position} of ${run.total}: ${run.stepTitle} · ${playbookRunOwnerLabel(run)}`
-    : `Step ${run.stepId} · needs attention`;
+    ? resolve(
+        msg("Step {position} of {total}: {stepTitle} · {owner}", {
+          position: run.position,
+          total: run.total,
+          stepTitle: run.stepTitle,
+          owner: playbookRunOwnerLabel(run, resolve),
+        }),
+      )
+    : resolve(msg("Step {stepId} · needs attention", { stepId: run.stepId }));
 
 /** A tree node: an agent, its non-Crew children, and the Crews it commands as collapsible groups. */
 export interface FleetNode {
@@ -186,13 +198,16 @@ function* fleetNodeAgents(node: FleetNode): Generator<FleetAgent> {
  * Settled only when every agent beneath, Crew seats included, reads as settled from the measured
  * runtime and settle facts its row displays: a settled Captain whose seats still work is not done,
  * and an agent the client cannot see is not assumed done. Idle is not settled; nothing is inferred
- * from silence.
+ * from silence. An archived seat on another machine holds nothing back, as a local one has no row.
  */
 const isSettledFleetNode = (
   node: FleetNode,
   classify: (agent: FleetAgent) => CrewSeatState,
 ): boolean => {
-  for (const agent of fleetNodeAgents(node)) if (classify(agent) !== "settled") return false;
+  for (const agent of fleetNodeAgents(node)) {
+    const state = classify(agent);
+    if (state !== "settled" && state !== "archived") return false;
+  }
   return true;
 };
 

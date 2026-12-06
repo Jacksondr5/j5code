@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -9,7 +10,13 @@ import {
   type AgentCrewInstance,
 } from "../a2a/AgentCrewInstanceService.ts";
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
-import { AgentPersonaEscalations, layer, personaBlockText } from "./agentPersonaEscalation.ts";
+import {
+  AgentPersonaEscalations,
+  allowedOnceReply,
+  layer,
+  newEscalationId,
+  personaBlockText,
+} from "./agentPersonaEscalation.ts";
 
 const member = "agent:j5:a2a:thread:member";
 const captain = "agent:j5:a2a:thread:captain";
@@ -27,13 +34,16 @@ const crews = Layer.mock(AgentCrewInstanceService)({
     ),
 });
 
-const record = (waivable: "model-not-eligible" | null) =>
+const record = (waivable: "model-not-eligible" | null, projectId?: ProjectId) =>
   Effect.gen(function* () {
     return yield* (yield* AgentPersonaEscalations).record({
       callerParticipantId: member,
       personaId: "reviewer",
       code: "models_exhausted",
       summary: "Persona reviewer is blocked because none of its model entries can run.",
+      ...(projectId === undefined
+        ? {}
+        : { elsewhere: { escalationId: newEscalationId(), projectId } }),
       waivable,
       scope:
         waivable === null
@@ -121,7 +131,12 @@ it.layer(escalations)("persona escalations", (it) => {
       const escalations = yield* AgentPersonaEscalations;
       const id = yield* record("model-not-eligible");
       yield* escalations.linkAsk({ escalationId: id, exchangeId: "exchange:grant" });
-      const waiver = { escalationId: id, callerParticipantId: member, personaId: "reviewer" };
+      const waiver = {
+        escalationId: id,
+        callerParticipantId: member,
+        personaId: "reviewer",
+        projectId: ProjectId.make("project:here"),
+      };
 
       // A text reply records nothing, so the retry is refused until the Owner grants it.
       assert.include(
@@ -132,7 +147,7 @@ it.layer(escalations)("persona escalations", (it) => {
       assert.deepEqual(grant, {
         escalationId: id,
         personaId: "reviewer",
-        constraint: "model-not-eligible",
+        lifts: { constraint: "model-not-eligible" },
         callerParticipantId: member,
       });
       yield* escalations.markGranted({ escalationId: id, grantedBy: "human:owner" });
@@ -165,6 +180,114 @@ it.layer(escalations)("persona escalations", (it) => {
         (yield* escalations.grantable("exchange:grant").pipe(Effect.flip)).message,
         "already allowed once",
       );
+    }),
+  );
+
+  it.effect("a block on another machine is recorded there and only noted here", () =>
+    Effect.gen(function* () {
+      const escalations = yield* AgentPersonaEscalations;
+      const projectId = ProjectId.make("project:mac");
+      // On the machine that refused: the caller's id, and the project a grant is checked against.
+      const id = newEscalationId();
+      assert.equal(
+        yield* escalations.record({
+          callerParticipantId: member,
+          personaId: "reviewer",
+          code: "models_exhausted",
+          summary: "Persona reviewer is blocked.",
+          waivable: null,
+          scope: null,
+          elsewhere: { escalationId: id, projectId },
+        }),
+        id,
+      );
+      const held = yield* escalations.readForElsewhere(id);
+      assert.equal(held.projectId, projectId);
+      assert.include(held.view.summary, "Persona reviewer is blocked.");
+      assert.include(
+        (yield* escalations.readForElsewhere(yield* record(null)).pipe(Effect.flip)).message,
+        "not asked from another machine",
+      );
+
+      // Nothing lifts this one, so a grant is refused; one that can be lifted is granted once.
+      assert.include(
+        (yield* escalations
+          .grantForElsewhere({ escalationId: id, grantedBy: "human:mac" })
+          .pipe(Effect.flip)).message,
+        "can't be allowed once",
+      );
+      const liftable = yield* record("model-not-eligible", projectId);
+      const grant = { escalationId: liftable, grantedBy: "human:mac" };
+      assert.equal((yield* escalations.grantForElsewhere(grant)).status, "granted");
+      assert.equal((yield* escalations.grantForElsewhere(grant)).status, "granted");
+      const waiver = { escalationId: liftable, callerParticipantId: member, personaId: "reviewer" };
+      // The person was checked against this project, so a retry into another is refused, unspent.
+      assert.include(
+        (yield* escalations
+          .grantedWaiver({ ...waiver, projectId: ProjectId.make("project:payroll") })
+          .pipe(Effect.flip)).message,
+        `allow_once ${liftable} is for project project:mac, not project:payroll.`,
+      );
+      yield* escalations.grantedWaiver({ ...waiver, projectId });
+      yield* escalations.use(liftable);
+      assert.include(
+        (yield* escalations.grantForElsewhere(grant).pipe(Effect.flip)).message,
+        "already allowed once",
+      );
+      // A block for an agent here is answered on its own ask, never this way.
+      assert.include(
+        (yield* escalations
+          .grantForElsewhere({ ...grant, escalationId: yield* record("model-not-eligible") })
+          .pipe(Effect.flip)).message,
+        "not asked from another machine",
+      );
+
+      // On the caller's: the ask carries where the block is, and no record of its own.
+      const notedId = newEscalationId();
+      const noted = {
+        escalationId: notedId,
+        callerParticipantId: member,
+        personaId: "reviewer",
+        hostEnvironmentId: EnvironmentId.make("environment:mac"),
+        refusal: `[models_exhausted] Blocked. escalation_id: ${notedId}.`,
+      };
+      // A refusal that names no id recorded nothing there, so there is nothing to ask about.
+      yield* escalations.noteElsewhere({ ...noted, refusal: "Persona reviewer is turned off." });
+      assert.include(
+        (yield* escalations.linkedAsk(notedId).pipe(Effect.flip)).message,
+        "There is no escalation",
+      );
+      yield* escalations.noteElsewhere(noted);
+      yield* escalations.noteElsewhere(noted);
+      yield* escalations.authorizeAsk({
+        escalationId: noted.escalationId,
+        askerParticipantId: captain,
+      });
+      yield* escalations.linkAsk({
+        escalationId: noted.escalationId,
+        exchangeId: "exchange:elsewhere",
+      });
+      assert.deepEqual(
+        (yield* escalations.elsewhereForExchanges(["exchange:elsewhere"])).get(
+          "exchange:elsewhere",
+        ),
+        {
+          escalationId: noted.escalationId,
+          personaId: "reviewer",
+          environmentId: noted.hostEnvironmentId,
+          // Not peered here, so it has no name to show.
+          environmentLabel: noted.hostEnvironmentId,
+          status: "open",
+        },
+      );
+      assert.equal((yield* escalations.forExchanges(["exchange:elsewhere"])).size, 0);
+      // Answering it names the machine that decides, never a limit this server does not know.
+      assert.deepEqual(yield* escalations.grantable("exchange:elsewhere"), {
+        escalationId: notedId,
+        personaId: "reviewer",
+        callerParticipantId: member,
+        lifts: { machine: "environment:mac" },
+      });
     }),
   );
 
@@ -206,6 +329,27 @@ it("tells an outside agent to tell the person, and everyone else how to escalate
     escalationId: "escalation-1",
     waivable: "access-above-caller",
   });
-  assert.include(waivable, "with a button on your ask; a typed reply never allows it");
+  assert.include(waivable, "with a button on the ask; a typed reply never allows it");
   assert.include(waivable, "retry the same launch with allow_once");
+  const there = personaBlockText({
+    ...block,
+    code: "models_exhausted",
+    escalationId: "escalation-1",
+    waivable: "access-above-caller",
+    callerElsewhere: true,
+  });
+  assert.include(
+    there,
+    "Anyone who can write to that project on that machine, or to the whole server there, can allow",
+  );
+  assert.notInclude(there, "the asking thread");
+  assert.equal(
+    allowedOnceReply({
+      personaId: "reviewer",
+      escalationId: "escalation-1",
+      callerParticipantId: member,
+      lifts: { machine: "Mac" },
+    }),
+    `Allowed once on "Mac": reviewer. Only ${member}, whose launch was refused, can use it: it retries that launch with allow_once: escalation-1. If you asked on a Crew member's behalf, send it this id.`,
+  );
 });

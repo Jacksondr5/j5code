@@ -4,9 +4,13 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
 import {
+  CODEX_CONNECTORS_OFF,
   PAIRING_SCOPES,
   classifyServer,
+  descendantGroupsFromTable,
+  processTableFromPs,
   configuredLivePort,
   formatGuest,
   formatInstructions,
@@ -15,7 +19,6 @@ import {
   pathFromLsofFields,
   guestRefusal,
   parseGuest,
-  refusedAsUnknownPerson,
   LiveTestRefusal,
   addRemoteUrl,
   baseEnvironment,
@@ -543,7 +546,7 @@ describe("tailnet mappings", () => {
 });
 
 describe("liveTestEnvironment", () => {
-  it("drops what the live server exports, stops the dev server adopting its cwd and naming the owner, and names the server after its worktree", () => {
+  it("drops what the live server exports, stops the dev server adopting its cwd and naming the owner, and names the server after its worktree unless a capture asks for a name", () => {
     const environment = liveTestEnvironment(
       {
         T3CODE_PORT: "5773",
@@ -559,10 +562,40 @@ describe("liveTestEnvironment", () => {
       KEEP: "1",
       T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
       J5CODE_DEV_OWNER_NAME: "",
-      J5CODE_SERVER_NAME: `${NodeOS.hostname()} test (tree)`,
+      J5CODE_SERVER_NAME: "Test (tree)",
+      T3CODE_CODEX_LAUNCH_ARGS: CODEX_CONNECTORS_OFF,
       NODE_OPTIONS: "--disable-warning=ExperimentalWarning",
       PATH: `/work/tree/node_modules/.bin${NodePath.delimiter}/usr/bin`,
     });
+    assert.equal(
+      liveTestEnvironment(
+        { J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        "/work/tree",
+      ).J5CODE_SERVER_NAME,
+      "Acme build",
+    );
+  });
+
+  it("starts every Codex a test server runs with ChatGPT apps and plugins off, so no connector reaches the live install", () => {
+    for (const inherited of [{}, { T3CODE_CODEX_LAUNCH_ARGS: "-c features.apps=true" }]) {
+      // Upstream launches every Codex with this variable's args in place of the settings' own
+      // (`resolveCodexLaunchArgs`), split as `tokenizeCliArgs` splits them.
+      const args = tokenizeCliArgs(liveTestEnvironment(inherited, "/w").T3CODE_CODEX_LAUNCH_ARGS);
+      // Codex takes the last value a key is given.
+      const features = new Map(
+        args.flatMap((arg, index) => {
+          const setting = args[index - 1] === "-c" ? /^features\.(\w+)=(.*)$/.exec(arg) : null;
+          return setting === null ? [] : [[setting[1], setting[2]] as const];
+        }),
+      );
+      assert.deepEqual(Object.fromEntries(features), {
+        apps: "false",
+        plugins: "false",
+        remote_plugin: "false",
+        plugin_sharing: "false",
+        tool_suggest: "false",
+      });
+    }
   });
 
   it("silences only experimental warnings, keeping the node options it was given", () => {
@@ -671,7 +704,8 @@ describe("classifyServer", () => {
     worktree: "/w",
     record: { processGroup: 100, leaderStartTime: "4242" },
     facts,
-    groupMembers: () => [100, 101],
+    groupMembers: (group: number): ReadonlyArray<number> => (group === 100 ? [100, 101] : []),
+    descendantGroupsOf: (): ReadonlyArray<number> => [],
     listenerOn: (): number | undefined => 101,
     processGroupOf: (): number | undefined => 100,
     startTimeOf: (): string | undefined => "4242",
@@ -697,6 +731,39 @@ describe("classifyServer", () => {
     ]) {
       assert.equal(classifyServer({ ...ours, ...other }).kind, "notServing");
     }
+  });
+
+  it("follows the server into the group vp starts under the runner, and remembers it", () => {
+    // dev-runner 100 -> vp 200 (leads group 200) -> server 201, as `vp run dev` launches it.
+    const underVp = {
+      ...ours,
+      groupMembers: (group: number) => (group === 100 ? [100] : group === 200 ? [200, 201] : []),
+      descendantGroupsOf: () => [200],
+      listenerOn: () => 201,
+      processGroupOf: (pid: number) => (pid === 100 ? 100 : 200),
+    };
+    assert.deepInclude(classifyServer(underVp), { kind: "running", groups: [100, 200] });
+    // The runner is gone; a recorded child group still led by the same process is stopped too.
+    const orphaned = {
+      ...underVp,
+      record: {
+        ...ours.record,
+        childGroups: [{ group: 200, leaderStartTime: "4242" }],
+      },
+      groupMembers: (group: number) => (group === 200 ? [200, 201] : []),
+      descendantGroupsOf: () => [],
+    };
+    assert.deepInclude(classifyServer(orphaned), { kind: "running", groups: [200] });
+    // A recorded group now led by another process (a recycled pid) is never ours.
+    assert.equal(classifyServer({ ...orphaned, startTimeOf: () => "9999" }).kind, "stopped");
+  });
+
+  it("finds groups led under the runner, never a shared one", () => {
+    const table = processTableFromPs(
+      "  1     0     1\n100     1   100\n200   100   200\n201   200   200\n300   201   1\n400     1   400\n",
+    );
+    assert.deepStrictEqual(descendantGroupsFromTable(table, 100), [200]);
+    assert.deepStrictEqual(descendantGroupsFromTable(table, 400), []);
   });
 
   it("never treats a live group as ours when its leader is not the process that was spawned", () => {
@@ -1132,9 +1199,17 @@ describe("baseProgress", () => {
 describe("baseEnvironment", () => {
   const inherited = { T3CODE_PORT: "5773", J5CODE_HOME: "/home/dev/.j5code", PATH: "/usr/bin" };
 
-  it("gives the base the clock the head was built with, on every start", () => {
+  it("gives the base the clock the head was built with and the capture's server name, on every start", () => {
     const manifest = { baseClock: 1_760_000_000_000 };
     const first = baseEnvironment(inherited, "/w", manifest);
+    assert.equal(
+      baseEnvironment(
+        { ...inherited, J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        "/w",
+        manifest,
+      ).J5_LIVE_TEST_SERVER_NAME,
+      "Acme build",
+    );
     // A retry in a later invocation has no J5_LIVE_TEST_NOW of its own; the manifest supplies it.
     const retry = baseEnvironment({ PATH: "/usr/bin" }, "/w", manifest);
     assert.equal(first.J5_LIVE_TEST_NOW, "1760000000000");
@@ -1326,7 +1401,7 @@ describe("formatInstructions", () => {
       pairingUrl: undefined,
     });
     assert.deepEqual(ownerLines(fresh), []);
-    assert.include(fresh, "guest --unknown");
+    assert.include(fresh, 'guest "<name>"');
   });
 });
 
@@ -1353,17 +1428,6 @@ describe("parseGuest", () => {
       level: "owner",
       scope: { kind: "server" },
     });
-  });
-
-  it("takes a device the server does not know, with nothing else", () => {
-    assert.deepEqual(parseGuest(["--unknown"]), { kind: "unknown" });
-    for (const args of [
-      ["--unknown", "Priya"],
-      ["--unknown", "--server"],
-      ["--unknown", "--level", "viewer"],
-    ]) {
-      assert.throws(() => parseGuest(args), LiveTestRefusal, /Usage: .* guest "<name>"/);
-    }
   });
 
   it("gives Owner only at the server, in the server's words", () => {
@@ -1403,21 +1467,6 @@ describe("parseGuest", () => {
   });
 });
 
-describe("refusedAsUnknownPerson", () => {
-  it("tells the CLI's refusal of a name no one has by its tag, and no other", () => {
-    assert.isTrue(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonUnknownError: No one on this server is called Priya.\n    at refuse (file:///cliPairing.ts:96:52)",
-      ),
-    );
-    assert.isFalse(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonError: Priya is already on this server.\n    at refuse",
-      ),
-    );
-  });
-});
-
 describe("guestRefusal", () => {
   const startCommand = "node script";
   const ask = (built: LiveTestMode | undefined, serving = true) =>
@@ -1448,7 +1497,7 @@ describe("guestRefusal", () => {
 describe("formatGuest", () => {
   const pairingUrl = "http://localhost:5000/pair#token=T";
 
-  it("says a new person was added, at what level where, and how to open the link", () => {
+  it("says the link adds a new person, at what level where, and how to open it", () => {
     assert.equal(
       formatGuest({
         peer: false,
@@ -1460,7 +1509,7 @@ describe("formatGuest", () => {
         },
         pairingUrl,
       }),
-      `Added a new person to the live-test server:
+      `Made a link that adds a new person to the live-test server once someone opens it and presses Join:
 
   Name          Priya
   Level         viewer on project p-1
@@ -1486,13 +1535,7 @@ Open it in a new tab.
       pairingUrl,
     });
     assert.include(output, "Made a link for a new device of someone already on");
-    assert.notInclude(output, "Added a new person");
-  });
-
-  it("says a device the server does not know names itself on first open", () => {
-    const output = formatGuest({ peer: false, outcome: { kind: "unknown" }, pairingUrl });
-    assert.include(output, "does not know");
-    assert.include(output, "asked who it belongs to");
+    assert.notInclude(output, "adds a new person");
   });
 
   it("in a peer build says the person went to Local, and that Remote is not reached", () => {

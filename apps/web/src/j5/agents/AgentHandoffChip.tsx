@@ -1,6 +1,7 @@
 import { presentAgentHandoff } from "@t3tools/client-runtime/j5/agent-personas";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
+import { useMessages } from "gt-react";
 import { FileTextIcon } from "lucide-react";
 
 import { Badge } from "../../components/ui/badge";
@@ -18,12 +19,13 @@ export function AgentHandoffChip(props: {
   readonly threadId: ThreadId;
   readonly className?: string;
 }) {
+  const messages = useMessages();
   const handoffs = useEnvironmentQuery(
     agentPersonaEnvironment.handoffs({ environmentId: props.environmentId, input: {} }),
   );
   const handoff = handoffs.data?.handoffs.find((entry) => entry.threadId === props.threadId);
   if (handoff === undefined) return null;
-  const presentation = presentAgentHandoff(handoff);
+  const presentation = presentAgentHandoff(handoff, messages);
   return (
     <Tooltip>
       <TooltipTrigger

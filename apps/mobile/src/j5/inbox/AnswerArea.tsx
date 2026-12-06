@@ -1,4 +1,5 @@
 import type { PresentedHumanInboxItem } from "@t3tools/client-runtime/j5/inbox";
+import { useGT } from "gt-react-native";
 import type { ReactNode } from "react";
 import { type StyleProp, type TextStyle, View } from "react-native";
 
@@ -31,6 +32,7 @@ export function AnswerArea(props: {
   readonly footer?: (held: boolean) => ReactNode;
   readonly onFocusChange?: (focused: boolean) => void;
 }) {
+  const gt = useGT();
   const { item } = props;
   const owner = useOwnerAskAction(item.environmentId, item);
   const ownerPending = owner?.pending === true;
@@ -44,9 +46,12 @@ export function AnswerArea(props: {
       />
       <AnswerPasteTarget target={item} disabled={held}>
         <TextInput
-          accessibilityLabel={`Answer ${item.intent}`}
+          accessibilityLabel={gt("Answer {intent}", {
+            intent: item.intent,
+            $context: "verb; intent is the agent's question in a few words",
+          })}
           multiline
-          placeholder="Type the answer exactly as it should be delivered"
+          placeholder={gt("Type the answer exactly as it should be delivered")}
           value={props.text}
           onChangeText={props.onChangeText}
           onFocus={() => props.onFocusChange?.(true)}
@@ -59,25 +64,29 @@ export function AnswerArea(props: {
           {props.error}
         </Text>
       )}
+      {owner === null || owner.unavailable === null || props.closedText !== null ? null : (
+        <Text className="text-sm text-foreground-muted">{owner.unavailable}</Text>
+      )}
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <View pointerEvents={held ? "none" : "auto"}>{props.leading}</View>
         {props.closedText !== null ? (
           <Text className="text-sm text-foreground-muted">{props.closedText}</Text>
         ) : (
           <View className="flex-row items-center gap-2">
-            {owner === null ? null : (
+            {owner?.buttons.map((button) => (
               <J5CompactButton
-                label={owner.label}
-                loading={owner.pending}
-                inactive={props.busy || props.sending}
-                disabled={!item.sourceReady}
+                key={button.key}
+                label={button.label}
+                loading={button.loading}
+                inactive={props.busy || props.sending || (owner.pending && !button.loading)}
+                disabled={!item.sourceReady || button.disabled}
                 // What it does, which web shows on hover.
-                accessibilityHint={owner.detail}
-                onPress={() => void owner.run()}
+                accessibilityHint={button.detail}
+                onPress={() => void button.run()}
               />
-            )}
+            ))}
             <J5CompactButton
-              label="Answer"
+              label={gt("Answer", { $context: "verb, sends the answer to the agent's question" })}
               tone="primary"
               loading={props.sending}
               inactive={props.busy || ownerPending}
@@ -85,7 +94,7 @@ export function AnswerArea(props: {
               accessibilityHint={
                 props.canAnswer
                   ? undefined
-                  : "This server is unavailable or this connection is read-only."
+                  : gt("This server is unavailable or this connection is read-only.")
               }
               onPress={props.onAnswer}
             />

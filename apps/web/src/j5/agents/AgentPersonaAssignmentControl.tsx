@@ -8,6 +8,7 @@ import type {
   OrchestrationV2AgentPersonaAssignment,
   ThreadId,
 } from "@t3tools/contracts";
+import { T, useGT, useMessages } from "gt-react";
 import { BotIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 
 import { ComposerControl, ComposerControlIcon } from "../../components/chat/ComposerControl";
@@ -29,7 +30,9 @@ export function AgentPersonaAssignmentControl(props: {
   /** The server thread this control belongs to; enables the handoff artifact status. */
   readonly threadId?: ThreadId;
 }) {
-  const presentation = presentAgentPersonaAssignment(props.assignment);
+  const gt = useGT();
+  const messages = useMessages();
+  const presentation = presentAgentPersonaAssignment(props.assignment, messages);
   const catalog = useEnvironmentQuery(
     props.environmentId === undefined
       ? null
@@ -45,7 +48,7 @@ export function AgentPersonaAssignmentControl(props: {
             <ComposerControl
               type="button"
               disabled
-              aria-label={`Agent persona: ${presentation.personaLabel}`}
+              aria-label={gt("Agent persona: {persona}", { persona: presentation.personaLabel })}
             />
           }
         >
@@ -54,9 +57,17 @@ export function AgentPersonaAssignmentControl(props: {
         </TooltipTrigger>
         <TooltipPopup side="top" className="max-w-72">
           {props.threadId === undefined
-            ? "Runs with this persona's instructions and access."
-            : `Runs on ${presentation.routeLabel}.`}
-          {presentation.switchNote === null ? null : ` ${presentation.switchNote}`}
+            ? presentation.switchNote === null
+              ? gt("Runs with this persona's instructions and access.")
+              : gt("Runs with this persona's instructions and access. {note}", {
+                  note: presentation.switchNote,
+                })
+            : presentation.switchNote === null
+              ? gt("Runs on {route}.", { route: presentation.routeLabel })
+              : gt("Runs on {route}. {note}", {
+                  route: presentation.routeLabel,
+                  note: presentation.switchNote,
+                })}
         </TooltipPopup>
       </Tooltip>
       {props.threadId === undefined ? (
@@ -66,7 +77,7 @@ export function AgentPersonaAssignmentControl(props: {
               <ComposerControl
                 type="button"
                 disabled
-                aria-label={`Assigned model: ${presentation.routeLabel}`}
+                aria-label={gt("Assigned model: {route}", { route: presentation.routeLabel })}
                 className="max-w-64 overflow-hidden text-ellipsis whitespace-nowrap"
               />
             }
@@ -74,7 +85,7 @@ export function AgentPersonaAssignmentControl(props: {
             {presentation.routeLabel}
           </TooltipTrigger>
           <TooltipPopup side="top">
-            The persona's first available model. You can switch it once the task starts.
+            <T>The persona's first available model. You can switch it once the task starts.</T>
           </TooltipPopup>
         </Tooltip>
       ) : null}
@@ -82,12 +93,18 @@ export function AgentPersonaAssignmentControl(props: {
         <Tooltip>
           <TooltipTrigger
             render={
-              <ComposerControl type="button" aria-label="Remove persona" onClick={props.onClear} />
+              <ComposerControl
+                type="button"
+                aria-label={gt("Remove persona")}
+                onClick={props.onClear}
+              />
             }
           >
             <ComposerControlIcon icon={XIcon} />
           </TooltipTrigger>
-          <TooltipPopup side="top">Start as a regular task instead.</TooltipPopup>
+          <TooltipPopup side="top">
+            <T>Start as a regular task instead.</T>
+          </TooltipPopup>
         </Tooltip>
       ) : null}
       {props.threadId !== undefined && props.environmentId !== undefined ? (
@@ -104,16 +121,16 @@ export function AgentPersonaAssignmentControl(props: {
               <ComposerControl
                 type="button"
                 disabled
-                aria-label="Persona definition changed since launch"
+                aria-label={gt("Persona definition changed since launch")}
                 className="text-warning-foreground"
               />
             }
           >
             <ComposerControlIcon icon={TriangleAlertIcon} />
-            Changed
+            <T context="adjective, the persona's definition changed since launch">Changed</T>
           </TooltipTrigger>
           <TooltipPopup side="top" className="max-w-72">
-            {AGENT_PERSONA_DRIFT_MESSAGE}
+            {messages(AGENT_PERSONA_DRIFT_MESSAGE)}
           </TooltipPopup>
         </Tooltip>
       ) : null}

@@ -6,6 +6,8 @@ import type {
   CrewProposalSeatRuntime,
   CrewSeatWorkspace,
 } from "@t3tools/contracts/j5";
+import { mFallback, msg } from "gt-i18n";
+import type { MFunctionType } from "gt-i18n/types";
 
 interface GateLike {
   readonly status: "open" | "approved" | "declined";
@@ -45,12 +47,26 @@ export const crewSeatStopsForApprovals = (
   runtime.runtimeMode !== "full-access" &&
   (seat.agentId === null || seat.runtimeMode !== undefined);
 
-export const describeCrewSeatWorkspace = (workspace: CrewSeatWorkspace): string =>
+export const describeCrewSeatWorkspace = (
+  workspace: CrewSeatWorkspace,
+  resolve: MFunctionType = mFallback,
+): string =>
   workspace.type === "shared"
-    ? "Captain's checkout"
+    ? resolve(msg("Captain's checkout"))
     : workspace.type === "worktree"
-      ? `New worktree from ${workspace.baseRef}${workspace.baseCommit === undefined ? "" : ` @ ${workspace.baseCommit.slice(0, 8)}`}`
-      : `Existing worktree on ${workspace.branch ?? workspace.worktreePath}`;
+      ? workspace.baseCommit === undefined
+        ? resolve(msg("New worktree from {ref}", { ref: workspace.baseRef }))
+        : resolve(
+            msg("New worktree from {ref} @ {commit}", {
+              ref: workspace.baseRef,
+              commit: workspace.baseCommit.slice(0, 8),
+            }),
+          )
+      : resolve(
+          msg("Existing worktree on {branch}", {
+            branch: workspace.branch ?? workspace.worktreePath,
+          }),
+        );
 
 /** A step's live title for the card; the id when the definition no longer has it. */
 export const stepTitle = (playbook: CrewProposalPlaybook | null, id: string): string =>
@@ -80,15 +96,64 @@ export const removedSeatSteps = (
       : [{ seat: seat.seat, steps: seat.steps }],
   );
 
-/** "wants planner; lead is a custom seat (turned off)" */
-export const describePersonaSwap = (swap: CrewPersonaSwap, seatName: string): string =>
-  `wants ${swap.wanted}; ${seatName} is ${swap.seatPersona ?? "a custom seat"}${
-    swap.wantedProblem === "missing"
-      ? ` (${swap.wanted} is missing)`
-      : swap.wantedProblem === "disabled"
-        ? ` (${swap.wanted} is turned off)`
-        : ""
-  }`;
+/**
+ * "wants planner; lead is a custom seat (turned off)". Given the step's title, the whole sentence:
+ * "Review wants planner; lead is a custom seat (turned off)".
+ */
+export const describePersonaSwap = (
+  swap: CrewPersonaSwap,
+  seatName: string,
+  resolve: MFunctionType = mFallback,
+  stepTitle?: string,
+): string => {
+  const values = { wanted: swap.wanted, seat: seatName };
+  const persona = swap.seatPersona;
+  const problem = swap.wantedProblem;
+  if (stepTitle === undefined) {
+    if (persona === null)
+      return problem === "missing"
+        ? resolve(msg("wants {wanted}; {seat} is a custom seat ({wanted} is missing)", values))
+        : problem === "disabled"
+          ? resolve(msg("wants {wanted}; {seat} is a custom seat ({wanted} is turned off)", values))
+          : resolve(msg("wants {wanted}; {seat} is a custom seat", values));
+    return problem === "missing"
+      ? resolve(
+          msg("wants {wanted}; {seat} is {persona} ({wanted} is missing)", { ...values, persona }),
+        )
+      : problem === "disabled"
+        ? resolve(
+            msg("wants {wanted}; {seat} is {persona} ({wanted} is turned off)", {
+              ...values,
+              persona,
+            }),
+          )
+        : resolve(msg("wants {wanted}; {seat} is {persona}", { ...values, persona }));
+  }
+  const step = { ...values, step: stepTitle };
+  if (persona === null)
+    return problem === "missing"
+      ? resolve(msg("{step} wants {wanted}; {seat} is a custom seat ({wanted} is missing)", step))
+      : problem === "disabled"
+        ? resolve(
+            msg("{step} wants {wanted}; {seat} is a custom seat ({wanted} is turned off)", step),
+          )
+        : resolve(msg("{step} wants {wanted}; {seat} is a custom seat", step));
+  return problem === "missing"
+    ? resolve(
+        msg("{step} wants {wanted}; {seat} is {persona} ({wanted} is missing)", {
+          ...step,
+          persona,
+        }),
+      )
+    : problem === "disabled"
+      ? resolve(
+          msg("{step} wants {wanted}; {seat} is {persona} ({wanted} is turned off)", {
+            ...step,
+            persona,
+          }),
+        )
+      : resolve(msg("{step} wants {wanted}; {seat} is {persona}", { ...step, persona }));
+};
 
 /**
  * Whether a runtime preview answers for exactly these seats. An approval token authorizes only the
@@ -181,6 +246,7 @@ export const crewProposalReview = <T extends { readonly id: string; readonly sta
   listed: ReadonlyArray<T> | null,
   proposalId: string,
   answering: T | null,
+  resolve: MFunctionType = mFallback,
 ): CrewProposalReview<T> => {
   if (answering !== null) return { kind: "open", proposal: answering };
   if (listed === null) return { kind: "loading" };
@@ -190,7 +256,11 @@ export const crewProposalReview = <T extends { readonly id: string; readonly sta
     kind: "answered",
     detail:
       proposal === undefined
-        ? "This Crew proposal is no longer open."
-        : `This Crew proposal was ${proposal.status}.`,
+        ? resolve(msg("This Crew proposal is no longer open."))
+        : proposal.status === "approved"
+          ? resolve(msg("This Crew proposal was approved."))
+          : proposal.status === "declined"
+            ? resolve(msg("This Crew proposal was declined."))
+            : resolve(msg("This Crew proposal was {status}.", { status: proposal.status })),
   };
 };

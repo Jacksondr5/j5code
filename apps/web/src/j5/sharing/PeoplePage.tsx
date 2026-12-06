@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { connectHost } from "@t3tools/client-runtime/j5/access-requests";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { AuthAccessReadScope, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
@@ -10,6 +11,7 @@ import type {
   PersonLevel,
   PersonScope,
 } from "@t3tools/contracts/j5";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -51,6 +53,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/toolt
 import { requestConfirmDialog } from "../../confirmDialog";
 import { readPrimaryEnvironmentTarget } from "../../environments/primary/target";
 import { useNowMinute } from "../../hooks/useNowMinute";
+import { m } from "../../i18n/messages";
 import { useProject, useProjects, useThreadShell } from "../../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -66,9 +69,16 @@ import {
   historyNote,
   levelLabel,
   levelsAt,
+  makeLevelLabel,
+  widenLabel,
+  widenQuestion,
   linkInForce,
   raisesToWriting,
+  heldPlaceLabel,
+  heldPlaceVariables,
+  minuteMs,
   removeLevelWarning,
+  type HeldPlace,
   peopleServerState,
   removePersonWarning,
   rosterProjectIds,
@@ -79,12 +89,21 @@ import {
   widenTargets,
 } from "./people.logic";
 import { IconAction } from "./IconAction";
+import {
+  OwnSignInBlock,
+  PersonSignInBlock,
+  SignInSection,
+  signInSummaryLabel,
+  WaitingSection,
+} from "./IdentitySections";
+import { identityQuery, ownSignInQuery } from "./identityManage";
 import { AccessRowLine, LinkLine, WritingWarning } from "./ShareDialog";
 import { useAccessRows } from "./scopeAccess";
 import { openSharingDialog } from "./sharingDialogs";
 import {
   linksQuery,
   peopleQuery,
+  readFailureMessage,
   refreshSharing,
   refusalMessage,
   sharingManage,
@@ -103,7 +122,7 @@ function changeRunner(environmentId: EnvironmentId) {
       toastManager.add({
         type: "error",
         title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
     }
     refreshSharing(environmentId);
@@ -118,6 +137,7 @@ function changeRunner(environmentId: EnvironmentId) {
  * and leave what they hold. A picker chooses among the servers.
  */
 export function PeoplePage() {
+  const gt = useGT();
   const { environments, isReady } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const [hasOwnServer] = useState(() => readPrimaryEnvironmentTarget() !== null);
@@ -133,9 +153,11 @@ export function PeoplePage() {
       "none";
     return (
       <SettingsPageContainer width="wide">
-        <SettingsSection title="People">
+        <SettingsSection title={gt("People", { $context: "title of the People settings page" })}>
           <p className={ROW_NOTE_CLASSNAME}>
-            {none ? "Connect to a server to see who is on it." : "Reading who is on this server…"}
+            {none
+              ? gt("Connect to a server to see who is on it.")
+              : gt("Reading who is on this server…")}
           </p>
         </SettingsSection>
       </SettingsPageContainer>
@@ -144,10 +166,10 @@ export function PeoplePage() {
   const picker =
     environments.length > 1 ? (
       <Select value={environmentId} onValueChange={(next) => setChosen(next as EnvironmentId)}>
-        <SelectTrigger size="xs" aria-label="Server">
+        <SelectTrigger size="xs" aria-label={gt("Server", { $context: "picks which server" })}>
           <SelectValue>
             {environments.find((environment) => environment.environmentId === environmentId)
-              ?.label ?? "Server"}
+              ?.label ?? gt("Server", { $context: "picks which server" })}
           </SelectValue>
         </SelectTrigger>
         <SelectPopup alignItemWithTrigger={false}>
@@ -173,13 +195,17 @@ function ServerPeople({
   readonly environmentId: EnvironmentId;
   readonly picker: React.ReactNode;
 }) {
+  const gt = useGT();
+  const title = gt("People", { $context: "title of the People settings page" });
   const access = useConnectionAccess(environmentId);
   const canReadPeople = useEnvironmentScope(environmentId, AuthAccessReadScope);
   if (access === null) {
     return (
       <SettingsPageContainer width="wide">
-        <SettingsSection title="People" titleAction={picker}>
-          <p className={ROW_NOTE_CLASSNAME}>Reading who you are on this server…</p>
+        <SettingsSection title={title} titleAction={picker}>
+          <p className={ROW_NOTE_CLASSNAME}>
+            <T>Reading who you are on this server…</T>
+          </p>
         </SettingsSection>
       </SettingsPageContainer>
     );
@@ -187,11 +213,11 @@ function ServerPeople({
   if (access.kind !== "person") {
     return (
       <SettingsPageContainer width="wide">
-        <SettingsSection title="People" titleAction={picker}>
+        <SettingsSection title={title} titleAction={picker}>
           <p className={ROW_NOTE_CLASSNAME}>
             {access.kind === "unknown"
-              ? "This device has not said whose it is yet."
-              : "This connection is not a person's."}
+              ? gt("This server doesn't know whose device this is. Pair it again.")
+              : gt("This connection is not a person's.")}
           </p>
         </SettingsSection>
       </SettingsPageContainer>
@@ -203,7 +229,7 @@ function ServerPeople({
     <OwnedServerPeople environmentId={environmentId} picker={picker} />
   ) : (
     <SettingsPageContainer width="wide">
-      <SettingsSection title="People" titleAction={picker}>
+      <SettingsSection title={title} titleAction={picker}>
         <OwnRow
           environmentId={environmentId}
           personId={access.personId}
@@ -224,6 +250,8 @@ function OwnedServerPeople({
   readonly environmentId: EnvironmentId;
   readonly picker: React.ReactNode;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const canManage = useAtomValue(sharingManage.setLevel.permissionAtom(environmentId));
   const people = useEnvironmentQuery(peopleQuery(environmentId));
   const links = useEnvironmentQuery(linksQuery(environmentId));
@@ -231,22 +259,31 @@ function OwnedServerPeople({
   const searchRef = useRef<HTMLInputElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- people join, leave and pair devices without this client, so each opening reads again.
   useEffect(() => refreshSharing(environmentId), [environmentId]);
-  const nowMs = Date.parse(useNowMinute());
+  const nowMs = minuteMs(useNowMinute());
   const everyone = (people.data?.people ?? []).toSorted(byStanding);
-  const shown = filterPeople(everyone, query);
+  const shown = filterPeople(everyone, query, messages);
   const inForce = (links.data?.links ?? []).filter((link) => linkInForce(link, nowMs));
+  // On a server joined to a J5 Connect, each person's row says who they sign in as.
+  const connect = useEnvironmentQuery(identityQuery(environmentId)).data?.connect ?? null;
 
   return (
     <SettingsPageContainer width="wide">
+      <WaitingSection environmentId={environmentId} nowMs={nowMs} />
       <SettingsSection
-        title="People"
+        title={gt("People", { $context: "title of the People settings page" })}
         titleAction={
           <span className="flex items-center gap-2">
             {picker}
             {people.data === null ? null : (
               <span role="status" className="text-xs whitespace-nowrap text-muted-foreground">
-                {query.trim() ? `${shown.length} of ` : ""}
-                {everyone.length} {everyone.length === 1 ? "person" : "people"}
+                {query.trim()
+                  ? gt("{shown} of {count, plural, one {{count} person} other {{count} people}}", {
+                      shown: shown.length,
+                      count: everyone.length,
+                    })
+                  : gt("{count, plural, one {{count} person} other {{count} people}}", {
+                      count: everyone.length,
+                    })}
               </span>
             )}
           </span>
@@ -258,7 +295,7 @@ function OwnedServerPeople({
             onClick={() => openSharingDialog({ kind: "share", environmentId, scope: null })}
           >
             <UserPlusIcon className="size-3" />
-            Share…
+            <T context="verb, opens the share dialog">Share…</T>
           </Button>
         }
       >
@@ -271,8 +308,8 @@ function OwnedServerPeople({
               ref={searchRef}
               type="search"
               size="sm"
-              placeholder="Search people"
-              aria-label="Search people"
+              placeholder={gt("Search people")}
+              aria-label={gt("Search people")}
               disabled={people.data === null}
               value={query}
               onChange={(event) => setQuery(event.currentTarget.value)}
@@ -293,15 +330,18 @@ function OwnedServerPeople({
                 searchRef.current?.focus();
               }}
             >
-              Clear
+              <T context="verb, clears the search">Clear</T>
             </Button>
           ) : null}
         </div>
         {people.data === null ? (
-          <p className={ROW_NOTE_CLASSNAME}>{people.error ?? "Reading who is on this server…"}</p>
+          <p className={ROW_NOTE_CLASSNAME}>
+            {readFailureMessage(people, environmentId, messages) ??
+              gt("Reading who is on this server…")}
+          </p>
         ) : shown.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            {query.trim() ? "No people match your search." : "No people on this server."}
+            {query.trim() ? gt("No people match your search.") : gt("No people on this server.")}
           </p>
         ) : (
           shown.map((person) => (
@@ -311,24 +351,40 @@ function OwnedServerPeople({
               person={person}
               canManage={canManage}
               nowMs={nowMs}
+              connect={connect}
             />
           ))
         )}
       </SettingsSection>
 
       <SettingsSection
-        title="Links"
+        title={
+          connect === null
+            ? gt("Links", { $context: "section listing share links" })
+            : gt("Invitations", { $context: "section listing invitations to the server" })
+        }
         titleAction={
           links.data === null ? null : (
-            <span className="text-xs text-muted-foreground">{inForce.length} in force</span>
+            <span className="text-xs text-muted-foreground">
+              {gt("{count} in force", {
+                $context: "how many share links still work",
+                count: inForce.length,
+              })}
+            </span>
           )
         }
       >
         {links.data === null ? (
-          <p className={ROW_NOTE_CLASSNAME}>{links.error ?? "Reading links…"}</p>
+          <p className={ROW_NOTE_CLASSNAME}>
+            {readFailureMessage(links, environmentId, messages) ?? gt("Reading links…")}
+          </p>
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            No links in force. Share the server, a project or a thread to make one.
+            {connect === null ? (
+              <T>No links in force. Share the server, a project or a thread to make one.</T>
+            ) : (
+              <T>No invitations in force. Share the server, a project or a thread to make one.</T>
+            )}
           </p>
         ) : (
           <div className="py-1">
@@ -340,12 +396,32 @@ function OwnedServerPeople({
                 canManage={canManage}
                 nowMs={nowMs}
                 indent={false}
-                label={<LinkOpens environmentId={environmentId} link={link} />}
+                label={
+                  <>
+                    {/* A link made before the server joined still pairs whoever holds it. */}
+                    {connect !== null && !link.signIn ? (
+                      <>
+                        <Badge variant="outline" size="sm">
+                          {gt("link", {
+                            $context:
+                              "badge on a row, marks a pairing link made before the server joined a J5 Connect",
+                          })}
+                        </Badge>{" "}
+                      </>
+                    ) : null}
+                    <LinkOpens environmentId={environmentId} link={link} />
+                  </>
+                }
               />
             ))}
           </div>
         )}
       </SettingsSection>
+
+      <SignInSection
+        environmentId={environmentId}
+        people={people.data === null ? null : everyone}
+      />
     </SettingsPageContainer>
   );
 }
@@ -366,21 +442,38 @@ function LinkOpens({
   readonly environmentId: EnvironmentId;
   readonly link: PeopleLink;
 }) {
-  const title = useHeldTitle(environmentId, link.scope);
-  const who = link.use === "one" ? `${link.personName ?? "One person"} · ` : "";
+  const gt = useGT();
+  const messages = useMessages();
+  const place = useHeldPlace(environmentId, link.scope);
+  const title = place === null ? null : heldPlaceLabel(place, messages);
   return (
     <>
-      {who}
-      {link.kind === "device" ? "another device · " : title === null ? "" : `${title} · `}
+      {link.use === "one" ? (
+        <>
+          {/* An invitation's label shows in quotes, so it never reads as a name. */}
+          {link.label !== null
+            ? gt("“{label}”", {
+                label: link.label,
+                $context: "an Owner's label on an invitation, in quotes",
+              })
+            : (link.personName ?? gt("One person", { $context: "who a link is for" }))}{" "}
+          ·{" "}
+        </>
+      ) : null}
+      {link.kind === "device" ? (
+        <>{gt("another device", { $context: "what a link adds" })} · </>
+      ) : title === null ? null : (
+        <>{title} · </>
+      )}
     </>
   );
 }
 
-/** The name a person knows a held scope by; the server's is "whole server". */
-function useHeldTitle(
+/** Where a held scope is, by the title a person knows it by. */
+function useHeldPlace(
   environmentId: EnvironmentId,
   scope: HeldPersonLevel["scope"] | null,
-): string | null {
+): HeldPlace | null {
   const thread = useThreadShell(
     scope?.kind === "thread" ? scopeThreadRef(environmentId, scope.threadId) : null,
   );
@@ -388,9 +481,9 @@ function useHeldTitle(
     scope?.kind === "project" ? scopeProjectRef(environmentId, scope.projectId) : null,
   );
   if (scope === null) return null;
-  if (scope.kind === "server") return "whole server";
-  if (scope.kind === "project") return project?.title ?? "a project that is no longer listed";
-  return thread?.title ?? "a thread that is no longer listed";
+  if (scope.kind === "server") return { kind: "server" };
+  if (scope.kind === "project") return { kind: "project", title: project?.title ?? null };
+  return { kind: "thread", title: thread?.title ?? null };
 }
 
 /** "Owner · whole server · 2 devices", "Collaborator · [icon] Live test repo · Viewer · 1 thread". */
@@ -398,21 +491,30 @@ function Summary({
   environmentId,
   levels,
   devices,
+  signIn = null,
 }: {
   readonly environmentId: EnvironmentId;
   readonly levels: ReadonlyArray<HeldPersonLevel>;
   readonly devices: number | null;
+  /** On a server joined to a J5 Connect, who they sign in as (admin design, section 4). */
+  readonly signIn?: string | null;
 }) {
+  const messages = useMessages();
   const parts = summaryParts(levels);
   return (
     <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-      {parts.length === 0 ? <span>Nothing shared yet</span> : null}
+      {parts.length === 0 ? (
+        <span>
+          <T>Nothing shared yet</T>
+        </span>
+      ) : null}
       {parts.map((part, index) => (
         // The parts are rebuilt whole from the levels on every change.
         // oxlint-disable-next-line react/no-array-index-key -- see above
         <SummaryItem key={index} environmentId={environmentId} part={part} first={index === 0} />
       ))}
-      {devices === null ? null : <span>· {devicesLabel(devices)}</span>}
+      {devices === null ? null : <span>· {devicesLabel(devices, messages)}</span>}
+      {signIn === null ? null : <span className="min-w-0 truncate">· {signIn}</span>}
     </p>
   );
 }
@@ -426,19 +528,22 @@ function SummaryItem({
   readonly part: SummaryPart;
   readonly first: boolean;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const project = useProject(
     part.kind === "project" ? scopeProjectRef(environmentId, part.projectId as ProjectId) : null,
   );
   const where =
     part.kind === "server"
-      ? "whole server"
+      ? gt("whole server", { $context: "where a level is held" })
       : part.kind === "threads"
-        ? threadsLabel(part.count)
-        : (project?.title ?? "a project that is no longer listed");
+        ? threadsLabel(part.count, messages)
+        : (project?.title ?? gt("a project that is no longer listed"));
   return (
     <span className="flex items-center gap-1.5">
       {first ? null : <span>·</span>}
-      {levelLabel(part.level)} ·{project === null ? null : <ProjectFavicon project={project} />}
+      {levelLabel(part.level, messages)} ·
+      {project === null ? null : <ProjectFavicon project={project} />}
       <span>{where}</span>
     </span>
   );
@@ -455,17 +560,24 @@ function PersonRow({
   person,
   canManage,
   nowMs,
+  connect,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly canManage: boolean;
   readonly nowMs: number;
+  /** The J5 Connect the server joined; `null` for none, when rows say nothing about sign-in. */
+  readonly connect: { readonly issuer: string } | null;
 }) {
+  const host = connect === null ? null : connectHost(connect.issuer);
+  const gt = useGT();
+  const messages = useMessages();
   const [expanded, setExpanded] = useState(false);
+  const suspended = person.signIn?.suspendedAt != null;
   const change = changeRunner(environmentId);
   const removePerson = useAtomCommand(sharingManage.removePerson, { reportFailure: false });
   const setLevel = useAtomCommand(sharingManage.setLevel, { reportFailure: false });
-  const name = person.name ?? "Someone without a name yet";
+  const name = person.name ?? gt("Someone without a name yet");
   const projects = useProjects().filter(
     (project) => project.environmentId === environmentId && project.isScratch !== true,
   );
@@ -476,35 +588,33 @@ function PersonRow({
   const widenProjects =
     widen === null ? [] : projects.filter((project) => widen.projectIds.includes(project.id));
 
-  const widenTo = async (level: PersonLevel, scope: PersonScope, title: string) => {
+  /** `title` is the project's; `null` widens to the whole server. */
+  const widenTo = async (level: PersonLevel, scope: PersonScope, title: string | null) => {
     const held = person.levels.find((entry) => sameScope(entry.scope, scope))?.level ?? null;
-    const confirmed = await requestConfirmDialog(
-      `Make ${person.name ?? "this person"} ${levelLabel(level)} on ${title}?`,
-      undefined,
-      {
-        content: (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">{historyNote(scope)}</p>
-            {raisesToWriting(held, level) ? <WritingWarning name={person.name} /> : null}
-          </div>
-        ),
-        confirmLabel: `Make ${levelLabel(level)}`,
-      },
-    );
+    const question = widenQuestion(level, person.name, title, m);
+    const confirmed = await requestConfirmDialog(question, undefined, {
+      content: (
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-muted-foreground">{historyNote(scope, m)}</p>
+          {raisesToWriting(held, level) ? <WritingWarning name={person.name} /> : null}
+        </div>
+      ),
+      confirmLabel: makeLevelLabel(level, m),
+    });
     if (confirmed !== true) return;
-    await change("Could not change the level", () =>
+    await change(m(msg("Could not change the level")), () =>
       setLevel({ environmentId, input: { personId: person.personId, scope, level } }),
     );
   };
 
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
-      removePersonWarning(person.name),
+      removePersonWarning(person.name, m),
       { variant: "destructive" },
-      { confirmLabel: "Remove person" },
+      { confirmLabel: m(msg("Remove person")) },
     );
     if (confirmed !== true) return;
-    await change(`Could not remove ${name}`, () =>
+    await change(m(msg("Could not remove {name}", { name })), () =>
       removePerson({ environmentId, input: { personId: person.personId } }),
     );
   };
@@ -516,23 +626,34 @@ function PersonRow({
           size="icon-xs"
           variant="ghost-muted"
           aria-expanded={expanded}
-          aria-label={expanded ? `Hide details for ${name}` : `Show details for ${name}`}
+          aria-label={
+            expanded
+              ? gt("Hide details for {name}", { name })
+              : gt("Show details for {name}", { name })
+          }
           onClick={() => setExpanded((open) => !open)}
         >
           {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
         </Button>
-        <PersonAvatar name={person.name} size="md" />
+        <span className={suspended ? "opacity-50" : undefined}>
+          <PersonAvatar name={person.name} size="md" />
+        </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <h3 className="truncate text-sm font-medium text-foreground">{name}</h3>
+            {suspended ? (
+              <Badge variant="destructive" size="sm">
+                <T context="badge, a person whose account couldn't be confirmed">suspended</T>
+              </Badge>
+            ) : null}
             {person.you ? (
               <Badge variant="outline" size="sm">
-                you
+                <T context="badge, marks the signed-in person">you</T>
               </Badge>
             ) : null}
             {person.firstOwner ? (
               <Badge variant="outline" size="sm">
-                first owner
+                <T context="badge, the person who set up the server">first owner</T>
               </Badge>
             ) : null}
           </div>
@@ -540,6 +661,7 @@ function PersonRow({
             environmentId={environmentId}
             levels={person.levels}
             devices={person.devices.length}
+            signIn={host === null ? null : signInSummaryLabel(person.signIn, messages)}
           />
         </div>
         <Menu>
@@ -548,7 +670,7 @@ function PersonRow({
               <Button
                 size="icon-xs"
                 variant="ghost-muted"
-                aria-label={`More actions for ${name}`}
+                aria-label={gt("More actions for {name}", { name })}
               />
             }
           >
@@ -565,14 +687,14 @@ function PersonRow({
                 })
               }
             >
-              Rename…
+              <T context="verb, renames the person">Rename…</T>
             </MenuItem>
             {widen === null ? null : (
               <>
                 <MenuSeparator />
                 <MenuSub>
                   <MenuSubTrigger disabled={!canManage || widenProjects.length === 0}>
-                    Make {levelLabel(widen.level)} on project
+                    {widenLabel(widen.level, "project", messages)}
                   </MenuSubTrigger>
                   <MenuSubPopup>
                     {widenProjects.map((project) => (
@@ -594,9 +716,9 @@ function PersonRow({
                 </MenuSub>
                 <MenuItem
                   disabled={!canManage}
-                  onClick={() => void widenTo(widen.level, { kind: "server" }, "the whole server")}
+                  onClick={() => void widenTo(widen.level, { kind: "server" }, null)}
                 >
-                  Make {levelLabel(widen.level)} on whole server…
+                  {widenLabel(widen.level, "server", messages)}
                 </MenuItem>
               </>
             )}
@@ -604,7 +726,7 @@ function PersonRow({
               <>
                 <MenuSeparator />
                 <MenuItem variant="destructive" disabled={!canManage} onClick={() => void remove()}>
-                  Remove…
+                  <T context="verb, removes the person from the server">Remove…</T>
                 </MenuItem>
               </>
             )}
@@ -615,7 +737,9 @@ function PersonRow({
         <div className="mt-3 ml-9.5 flex flex-col gap-3 sm:ml-16.5">
           {person.levels.length > 0 ? (
             <div>
-              <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">Reaches</h4>
+              <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
+                <T context="heading over the places a person can reach">Reaches</T>
+              </h4>
               {person.levels.map((held) => (
                 <HeldLevelLine
                   key={JSON.stringify(held.scope)}
@@ -627,10 +751,25 @@ function PersonRow({
               ))}
             </div>
           ) : null}
+          {host === null || connect === null ? null : (
+            <PersonSignInBlock
+              environmentId={environmentId}
+              person={person}
+              host={host}
+              issuer={connect.issuer}
+              nowMs={nowMs}
+              canManage={canManage}
+              onRemovePerson={person.firstOwner ? null : () => void remove()}
+            />
+          )}
           <div>
-            <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">Devices</h4>
+            <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
+              <T>Devices</T>
+            </h4>
             {person.devices.length === 0 ? (
-              <p className="text-xs text-muted-foreground">No devices paired.</p>
+              <p className="text-xs text-muted-foreground">
+                <T>No devices paired.</T>
+              </p>
             ) : (
               person.devices.map((device) => (
                 <DeviceLine
@@ -672,7 +811,11 @@ function HeldLevelLine({
   readonly held: HeldPersonLevel;
   readonly canManage: boolean;
 }) {
-  const title = useHeldTitle(environmentId, held.scope) ?? "";
+  const gt = useGT();
+  const messages = useMessages();
+  const place = useHeldPlace(environmentId, held.scope)!;
+  const title = heldPlaceLabel(place, messages);
+  const placeValues = heldPlaceVariables(place);
   const project = useProject(
     held.scope.kind === "project" ? scopeProjectRef(environmentId, held.scope.projectId) : null,
   );
@@ -684,18 +827,18 @@ function HeldLevelLine({
 
   const apply = async (level: PersonLevel) => {
     setPending(null);
-    await change("Could not change the level", () =>
+    await change(m(msg("Could not change the level")), () =>
       setLevel({ environmentId, input: { personId: person.personId, scope: held.scope, level } }),
     );
   };
   const remove = async () => {
     const confirmed = await requestConfirmDialog(
-      removeLevelWarning(person.name, title),
+      removeLevelWarning(person.name, place, m),
       { variant: "destructive" },
-      { confirmLabel: "Remove" },
+      { confirmLabel: m(msg("Remove", { $context: "verb, confirms taking a level away" })) },
     );
     if (confirmed !== true) return;
-    await change("Could not remove the level", () =>
+    await change(m(msg("Could not remove the level")), () =>
       removeLevel({ environmentId, input: { personId: person.personId, scope: held.scope } }),
     );
   };
@@ -716,26 +859,42 @@ function HeldLevelLine({
                 else void apply(level);
               }}
             >
-              <SelectTrigger size="xs" aria-label={`Level on ${title}`}>
-                <SelectValue>{levelLabel(pending ?? held.level)}</SelectValue>
+              <SelectTrigger
+                size="xs"
+                aria-label={gt(
+                  "{where, select, server {Level on whole server} missingProject {Level on a project that is no longer listed} missingThread {Level on a thread that is no longer listed} other {Level on {title}}}",
+                  placeValues,
+                )}
+              >
+                <SelectValue>{levelLabel(pending ?? held.level, messages)}</SelectValue>
               </SelectTrigger>
               <SelectPopup align="end" alignItemWithTrigger={false}>
                 {levelsAt(held.scope).map((level) => (
                   <SelectItem hideIndicator key={level} value={level}>
-                    {levelLabel(level)}
+                    {levelLabel(level, messages)}
                   </SelectItem>
                 ))}
               </SelectPopup>
             </Select>
             <IconAction
-              label={`Take ${title} away from ${person.name ?? "this person"}`}
+              label={
+                person.name === null
+                  ? gt(
+                      "{where, select, server {Take whole server away from this person} missingProject {Take a project that is no longer listed away from this person} missingThread {Take a thread that is no longer listed away from this person} other {Take {title} away from this person}}",
+                      placeValues,
+                    )
+                  : gt(
+                      "{where, select, server {Take whole server away from {name}} missingProject {Take a project that is no longer listed away from {name}} missingThread {Take a thread that is no longer listed away from {name}} other {Take {title} away from {name}}}",
+                      { ...placeValues, name: person.name },
+                    )
+              }
               onClick={() => void remove()}
             >
               <XIcon className="size-3.5" />
             </IconAction>
           </span>
         ) : (
-          <span className="text-muted-foreground">{levelLabel(held.level)}</span>
+          <span className="text-muted-foreground">{levelLabel(held.level, messages)}</span>
         )}
         {/* A person leaves what they hold, whatever their device may manage; the first owner
             leaves nothing (AC48, AC51). */}
@@ -746,7 +905,7 @@ function HeldLevelLine({
             onClick={() => openSharingDialog({ kind: "leave", environmentId, scope: held.scope })}
           >
             <LogOutIcon className="size-3" />
-            Leave
+            <T context="verb, gives up a level the person holds">Leave</T>
           </Button>
         ) : null}
       </div>
@@ -755,10 +914,10 @@ function HeldLevelLine({
           <WritingWarning name={person.name} />
           <div className="flex justify-end gap-2">
             <Button size="xs" variant="outline" onClick={() => setPending(null)}>
-              Cancel
+              <T>Cancel</T>
             </Button>
             <Button size="xs" onClick={() => void apply(pending)}>
-              Make {levelLabel(pending)}
+              {makeLevelLabel(pending, messages)}
             </Button>
           </div>
         </div>
@@ -777,29 +936,42 @@ function DeviceLine({
   readonly device: PersonDevice;
   readonly canManage: boolean;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
   const change = changeRunner(environmentId);
   const revokeDevice = useAtomCommand(sharingManage.revokeDevice, { reportFailure: false });
   const [busy, setBusy] = useState(false);
-  const ceiling = deviceCeiling(device);
+  const ceiling = deviceCeiling(device, messages);
   return (
     <div className="flex min-h-7 items-center gap-2 text-xs">
       <ConnectionStatusDot
-        tooltipText={device.connected ? "Connected" : "Not connected"}
+        tooltipText={
+          device.connected
+            ? gt("Connected", { $context: "a device's connection state" })
+            : gt("Not connected", { $context: "a device's connection state" })
+        }
         dotClassName={device.connected ? "bg-success" : "bg-muted-foreground/30"}
       />
-      <span className="min-w-0 truncate text-foreground">{deviceLabel(device)}</span>
+      <span className="min-w-0 truncate text-foreground">{deviceLabel(device, messages)}</span>
+      {device.signedIn ? (
+        <Badge variant="outline" size="sm">
+          <T context="badge, a device that got in by signing in through J5 Connect">signed in</T>
+        </Badge>
+      ) : null}
       {ceiling === null ? null : (
         <Tooltip>
           <TooltipTrigger
             render={
               <Badge variant="outline" size="sm">
-                limited
+                <T context="badge, a device paired with fewer permissions">limited</T>
               </Badge>
             }
           />
           <TooltipPopup side="top">
-            Paired with only: {ceiling.join(", ")}. It keeps only these, whatever its person's
-            level. Pair it again to change them.
+            <T>
+              Paired with only: <Var>{ceiling.join(", ")}</Var>. It keeps only these, whatever its
+              person's level. Pair it again to change them.
+            </T>
           </TooltipPopup>
         </Tooltip>
       )}
@@ -810,12 +982,12 @@ function DeviceLine({
         disabled={!canManage || busy}
         onClick={() => {
           setBusy(true);
-          void change("Could not revoke the device", () =>
+          void change(m(msg("Could not revoke the device")), () =>
             revokeDevice({ environmentId, input: { sessionId: device.sessionId } }),
           ).finally(() => setBusy(false));
         }}
       >
-        {busy ? "Revoking…" : "Revoke"}
+        {busy ? gt("Revoking…") : gt("Revoke", { $context: "verb, signs a paired device out" })}
       </Button>
     </div>
   );
@@ -838,6 +1010,11 @@ function OwnRow({
   readonly levels: ReadonlyArray<HeldPersonLevel>;
   readonly firstOwner: boolean;
 }) {
+  const gt = useGT();
+  const messages = useMessages();
+  // On a server joined to a J5 Connect, who they sign in as, and Add sign-in (J5 Connect AC50).
+  const own = useEnvironmentQuery(ownSignInQuery(environmentId)).data ?? null;
+  const host = own?.connect?.host ?? null;
   return (
     <div className={ITEM_ROW_CLASSNAME}>
       <div className="flex items-center gap-2.5">
@@ -845,16 +1022,27 @@ function OwnRow({
         <div className="min-w-0 flex-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <h3 className="truncate text-sm font-medium text-foreground">
-              {name ?? "You have not given your name yet"}
+              {name ?? gt("You have not given your name yet")}
             </h3>
             <Badge variant="outline" size="sm">
-              you
+              <T context="badge, marks the signed-in person">you</T>
             </Badge>
           </div>
-          <Summary environmentId={environmentId} levels={levels} devices={null} />
+          <Summary
+            environmentId={environmentId}
+            levels={levels}
+            devices={null}
+            signIn={
+              host === null || own === null
+                ? null
+                : own.account === null
+                  ? signInSummaryLabel(null, messages)
+                  : signInSummaryLabel(own.account, messages)
+            }
+          />
         </div>
         <IconAction
-          label="Rename yourself"
+          label={gt("Rename yourself")}
           variant="ghost"
           onClick={() =>
             openSharingDialog({
@@ -878,6 +1066,15 @@ function OwnRow({
           ))}
         </div>
       ) : null}
+      {own?.connect != null ? (
+        <div className="mt-3 ml-9.5">
+          <OwnSignInBlock
+            environmentId={environmentId}
+            connect={own.connect}
+            account={own.account}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -889,7 +1086,8 @@ function OwnLevelLine({
   readonly environmentId: EnvironmentId;
   readonly held: HeldPersonLevel;
 }) {
-  const title = useHeldTitle(environmentId, held.scope) ?? "";
+  const messages = useMessages();
+  const title = heldPlaceLabel(useHeldPlace(environmentId, held.scope)!, messages);
   const project = useProject(
     held.scope.kind === "project" ? scopeProjectRef(environmentId, held.scope.projectId) : null,
   );
@@ -897,14 +1095,14 @@ function OwnLevelLine({
     <div className="flex min-h-7 items-center gap-2 text-xs">
       {project === null ? null : <ProjectFavicon project={project} />}
       <span className="min-w-0 flex-1 truncate text-foreground">{title}</span>
-      <span className="text-muted-foreground">{levelLabel(held.level)}</span>
+      <span className="text-muted-foreground">{levelLabel(held.level, messages)}</span>
       <Button
         size="xs"
         variant="ghost-destructive"
         onClick={() => openSharingDialog({ kind: "leave", environmentId, scope: held.scope })}
       >
         <LogOutIcon className="size-3" />
-        Leave
+        <T context="verb, gives up a level the person holds">Leave</T>
       </Button>
     </div>
   );
@@ -922,6 +1120,7 @@ function ProjectRosters({
   readonly environmentId: EnvironmentId;
   readonly levels: ReadonlyArray<HeldPersonLevel>;
 }) {
+  const gt = useGT();
   const projects = useProjects();
   const listed = projects.filter(
     (project) => project.environmentId === environmentId && project.isScratch !== true,
@@ -935,7 +1134,7 @@ function ProjectRosters({
   const rostered = listed.filter((project) => shown.has(project.id));
   if (rostered.length === 0) return null;
   return (
-    <SettingsSection title="Projects">
+    <SettingsSection title={gt("Projects")}>
       {rostered.map((project) => (
         <ProjectRosterRow key={project.id} environmentId={environmentId} project={project} />
       ))}
@@ -950,6 +1149,7 @@ function ProjectRosterRow({
   readonly environmentId: EnvironmentId;
   readonly project: EnvironmentProject;
 }) {
+  const gt = useGT();
   const [expanded, setExpanded] = useState(false);
   return (
     <div className={ITEM_ROW_CLASSNAME}>
@@ -959,7 +1159,9 @@ function ProjectRosterRow({
           variant="ghost-muted"
           aria-expanded={expanded}
           aria-label={
-            expanded ? `Hide who reaches ${project.title}` : `Show who reaches ${project.title}`
+            expanded
+              ? gt("Hide who reaches {project}", { project: project.title })
+              : gt("Show who reaches {project}", { project: project.title })
           }
           onClick={() => setExpanded((open) => !open)}
         >
@@ -982,13 +1184,14 @@ function ProjectRoster({
   readonly environmentId: EnvironmentId;
   readonly projectId: ProjectId;
 }) {
+  const gt = useGT();
   const scope = { kind: "project" as const, projectId };
   const { rows, error } = useAccessRows(environmentId, scope);
-  const nowMs = Date.parse(useNowMinute());
+  const nowMs = minuteMs(useNowMinute());
   return (
     <div className="mt-2 ml-9.5 flex flex-col">
       {rows === null ? (
-        <p className={ROW_NOTE_CLASSNAME}>{error ?? "Reading who reaches this project…"}</p>
+        <p className={ROW_NOTE_CLASSNAME}>{error ?? gt("Reading who reaches this project…")}</p>
       ) : (
         rows.map((row, index) => (
           <AccessRowLine

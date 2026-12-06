@@ -4,6 +4,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { PLAYBOOK_MAX_BYTES, type PlaybookSource } from "@t3tools/contracts/j5";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { MoreHorizontalIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
+import { T, useGT, Var } from "gt-react";
 import { useEffect, useState } from "react";
 import { SettingsRow, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
@@ -53,6 +54,7 @@ export function PlaybookLibrarySettings({
 }: {
   environmentId: EnvironmentId | null;
 }) {
+  const gt = useGT();
   const { environments: connected } = useEnvironments();
   // Settings manages the servers the person owns (People and access AC27).
   const owned = useOwnedEnvironmentIds();
@@ -66,8 +68,8 @@ export function PlaybookLibrarySettings({
       environments={environments}
     />
   ) : (
-    <SettingsSection title="Playbooks" id="playbooks">
-      <SettingsRow title="No environment connected" />
+    <SettingsSection title={gt("Playbooks")} id="playbooks">
+      <SettingsRow title={gt("No environment connected")} />
     </SettingsSection>
   );
 }
@@ -81,6 +83,7 @@ function PlaybookLibrary({
   label: string;
   environments: ReadonlyArray<{ environmentId: EnvironmentId; label: string }>;
 }) {
+  const gt = useGT();
   const projects = useAtomValue(environmentProjects.projectsAtom).filter(
     (project) => project.environmentId === environmentId,
   );
@@ -134,7 +137,7 @@ function PlaybookLibrary({
       query.refresh();
       sources.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Playbook action failed.");
+      setError(cause instanceof Error ? cause.message : gt("Playbook action failed."));
     }
     setBusy(false);
   }
@@ -155,8 +158,8 @@ function PlaybookLibrary({
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
     toastManager.add({
       type: "success",
-      title: "Playbook copied",
-      description: "Available across the destination environment. Copies remain independent.",
+      title: gt("Playbook copied"),
+      description: gt("Available across the destination environment. Copies remain independent."),
     });
     setCopyTarget(null);
   }
@@ -167,7 +170,7 @@ function PlaybookLibrary({
   return (
     <>
       <SettingsSection
-        title="Playbooks"
+        title={gt("Playbooks")}
         id="playbooks"
         headerAction={
           <div className="flex items-center gap-1">
@@ -178,7 +181,7 @@ function PlaybookLibrary({
               onClick={() => setConversation({ name: null })}
             >
               <PlusIcon className="size-3" />
-              Create playbook
+              <T>Create playbook</T>
             </Button>
             <Button
               size="xs"
@@ -189,11 +192,11 @@ function PlaybookLibrary({
                 setImporting(true);
               }}
             >
-              Import YAML
+              <T>Import YAML</T>
             </Button>
             <Menu>
               <MenuTrigger
-                aria-label="Playbook library actions"
+                aria-label={gt("Playbook library actions")}
                 render={<Button size="icon-xs" variant="ghost-muted" />}
               >
                 <MoreHorizontalIcon className="size-3.5" />
@@ -207,13 +210,13 @@ function PlaybookLibrary({
                   }}
                 >
                   <RefreshCwIcon />
-                  Refresh
+                  <T context="verb, menu item that reloads the playbook library">Refresh</T>
                 </MenuItem>
                 <MenuItem
                   disabled={!canOperate || busy || !sources.data}
                   onClick={() => setPicking(true)}
                 >
-                  Add source folder
+                  <T>Add source folder</T>
                 </MenuItem>
               </MenuPopup>
             </Menu>
@@ -222,22 +225,27 @@ function PlaybookLibrary({
       >
         {projects.length > 0 ? (
           <SettingsRow
-            title="Project"
-            description="Also show a project's own playbooks from its .j5/playbooks folder. They override a library playbook with the same name in that project."
+            title={gt("Project", { $context: "noun, settings row that picks a project" })}
+            description={gt(
+              "Also show a project's own playbooks from its {folder} folder. They override a library playbook with the same name in that project.",
+              { folder: ".j5/playbooks" },
+            )}
             control={
               <Select
                 items={[
-                  { value: "", label: "Library only" },
+                  { value: "", label: gt("Library only") },
                   ...projects.map((entry) => ({ value: entry.id, label: entry.title })),
                 ]}
                 value={project?.id ?? ""}
                 onValueChange={(value) => setProjectId(value ? (value as ProjectId) : null)}
               >
-                <SelectTrigger aria-label="Project playbooks" className="w-40" size="sm">
+                <SelectTrigger aria-label={gt("Project playbooks")} className="w-40" size="sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectPopup>
-                  <SelectItem value="">Library only</SelectItem>
+                  <SelectItem value="">
+                    <T>Library only</T>
+                  </SelectItem>
                   {projects.map((entry) => (
                     <SelectItem key={entry.id} value={entry.id}>
                       {entry.title}
@@ -250,7 +258,7 @@ function PlaybookLibrary({
         ) : null}
         {(error && !importing && !renameTarget && !copyTarget) || query.error || sources.error ? (
           <SettingsRow
-            title="Playbooks unavailable"
+            title={gt("Playbooks unavailable")}
             status={
               <p role="alert" className="text-destructive">
                 {error ?? query.error ?? sources.error}
@@ -259,12 +267,12 @@ function PlaybookLibrary({
           />
         ) : null}
         {query.isPending && !query.data ? (
-          <SettingsRow title="Loading playbooks…" role="status" />
+          <SettingsRow title={gt("Loading playbooks…")} role="status" />
         ) : null}
         {query.data?.playbooks.length === 0 ? (
           <SettingsRow
-            title="No playbooks yet"
-            description="Create a repeatable workflow with your agent, or import a YAML file."
+            title={gt("No playbooks yet")}
+            description={gt("Create a repeatable workflow with your agent, or import a YAML file.")}
           />
         ) : null}
         {query.data?.playbooks.map((playbook) => {
@@ -277,10 +285,14 @@ function PlaybookLibrary({
               status={
                 <>
                   <span>
-                    {playbook.stepCount} {playbook.stepCount === 1 ? "step" : "steps"}
-                    {source.kind === "folder" ? " · From source folder" : ""}
-                    {source.kind === "workspace" ? ` · From ${project?.title ?? "project"}` : ""}
-                    {playbook.overridesLibrary ? " · Overrides library copy" : ""}
+                    {gt("{count, plural, one {{count} step} other {{count} steps}}", {
+                      count: playbook.stepCount,
+                    })}
+                    {source.kind === "folder" ? ` · ${gt("From source folder")}` : ""}
+                    {source.kind === "workspace"
+                      ? ` · ${project ? gt("From {project}", { project: project.title }) : gt("From project")}`
+                      : ""}
+                    {playbook.overridesLibrary ? ` · ${gt("Overrides library copy")}` : ""}
                   </span>
                   {playbook.issue ? (
                     <p role="alert" className="text-destructive">
@@ -306,12 +318,12 @@ function PlaybookLibrary({
                     disabled={busy || !!playbook.issue}
                     onClick={() => setConversation({ name: playbook.name })}
                   >
-                    Prepare chat
+                    <T>Prepare chat</T>
                   </Button>
                   <Menu>
                     <MenuTrigger
                       disabled={busy}
-                      aria-label={`More actions for ${playbook.title}`}
+                      aria-label={gt("More actions for {title}", { title: playbook.title })}
                       render={<Button size="icon-sm" variant="ghost" />}
                     >
                       <MoreHorizontalIcon className="size-4" />
@@ -321,7 +333,7 @@ function PlaybookLibrary({
                         disabled={!!playbook.issue}
                         onClick={() => setDetails(playbook.name)}
                       >
-                        View steps
+                        <T>View steps</T>
                       </MenuItem>
                       <MenuItem
                         disabled={!!playbook.issue}
@@ -343,7 +355,7 @@ function PlaybookLibrary({
                           })
                         }
                       >
-                        Export YAML
+                        <T>Export YAML</T>
                       </MenuItem>
                       <MenuItem
                         disabled={!canOperate || source.kind === "folder" || !!playbook.issue}
@@ -353,21 +365,21 @@ function PlaybookLibrary({
                         }}
                       >
                         {source.kind === "folder"
-                          ? "Rename unavailable: edit source folder"
-                          : "Rename"}
+                          ? gt("Rename unavailable: edit source folder")
+                          : gt("Rename", { $context: "verb, menu item that renames a playbook" })}
                       </MenuItem>
                       {source.kind !== "environment" ? (
                         <MenuItem
                           disabled={!canOperate || !!playbook.issue}
                           onClick={() => startCopy(playbook.name, source, environmentId)}
                         >
-                          Copy to library
+                          <T>Copy to library</T>
                         </MenuItem>
                       ) : null}
                       {environments.length > 1 ? (
                         <MenuSub>
                           <MenuSubTrigger disabled={!!playbook.issue}>
-                            Copy to environment
+                            <T>Copy to environment</T>
                           </MenuSubTrigger>
                           <MenuSubPopup>
                             {environments
@@ -390,7 +402,7 @@ function PlaybookLibrary({
                         variant="destructive"
                         disabled={!canOperate || source.kind === "folder"}
                         onClick={() => {
-                          if (window.confirm(`Delete ${playbook.title}?`))
+                          if (window.confirm(gt("Delete {title}?", { title: playbook.title })))
                             void act(async () => {
                               const result = await remove({
                                 environmentId,
@@ -401,8 +413,8 @@ function PlaybookLibrary({
                         }}
                       >
                         {source.kind === "folder"
-                          ? "Delete unavailable: edit source folder"
-                          : "Delete"}
+                          ? gt("Delete unavailable: edit source folder")
+                          : gt("Delete", { $context: "verb, menu item that deletes a playbook" })}
                       </MenuItem>
                     </MenuPopup>
                   </Menu>
@@ -415,27 +427,27 @@ function PlaybookLibrary({
       {(sources.data?.folders ?? []).some(
         (entry) => entry.source.kind === "folder" || entry.issue,
       ) ? (
-        <SettingsSection title="Playbook sources">
+        <SettingsSection title={gt("Playbook sources")}>
           {sources.data?.folders
             .filter((entry) => entry.source.kind === "folder" || entry.issue)
             .map((entry) => (
               <SettingsRow
                 key={entry.path}
-                title={entry.source.kind === "folder" ? entry.path : "Environment library"}
+                title={entry.source.kind === "folder" ? entry.path : gt("Environment library")}
                 status={
                   entry.issue ? (
                     <p role="alert" className="text-destructive">
                       {entry.issue.message}
                     </p>
                   ) : (
-                    "Read-only source"
+                    gt("Read-only source")
                   )
                 }
                 control={
                   entry.source.kind === "folder" ? (
                     <Menu>
                       <MenuTrigger
-                        aria-label={`Actions for source ${entry.path}`}
+                        aria-label={gt("Actions for source {path}", { path: entry.path })}
                         render={<Button size="icon-sm" variant="ghost" />}
                       >
                         <MoreHorizontalIcon className="size-4" />
@@ -454,7 +466,7 @@ function PlaybookLibrary({
                             )
                           }
                         >
-                          Remove source
+                          <T>Remove source</T>
                         </MenuItem>
                       </MenuPopup>
                     </Menu>
@@ -468,8 +480,8 @@ function PlaybookLibrary({
         <AgentFolderPickerDialog
           environmentId={environmentId}
           environmentLabel={label}
-          title="Add playbook source folder"
-          confirmLabel="Add folder"
+          title={gt("Add playbook source folder")}
+          confirmLabel={gt("Add folder")}
           onClose={() => setPicking(false)}
           onSelect={(path) => {
             setPicking(false);
@@ -506,7 +518,7 @@ function PlaybookLibrary({
             </DialogPanel>
             <DialogFooter>
               <Button variant="outline" onClick={() => setDetails(null)}>
-                Close
+                <T context="verb, button that closes the playbook steps dialog">Close</T>
               </Button>
             </DialogFooter>
           </DialogPopup>
@@ -535,12 +547,14 @@ function PlaybookLibrary({
               }}
             >
               <DialogHeader>
-                <DialogTitle>Rename playbook</DialogTitle>
+                <DialogTitle>
+                  <T>Rename playbook</T>
+                </DialogTitle>
               </DialogHeader>
               <DialogPanel>
                 <Input
                   autoFocus
-                  aria-label="Playbook title"
+                  aria-label={gt("Playbook title")}
                   value={renameTarget.title}
                   disabled={busy}
                   onChange={(event) =>
@@ -560,10 +574,10 @@ function PlaybookLibrary({
                   disabled={busy}
                   onClick={() => setRenameTarget(null)}
                 >
-                  Cancel
+                  <T>Cancel</T>
                 </Button>
                 <Button type="submit" disabled={busy || !renameTarget.title.trim()}>
-                  Save
+                  <T context="verb, saves the new playbook title">Save</T>
                 </Button>
               </DialogFooter>
             </form>
@@ -586,18 +600,24 @@ function PlaybookLibrary({
               }}
             >
               <DialogHeader>
-                <DialogTitle>Copy playbook</DialogTitle>
+                <DialogTitle>
+                  <T>Copy playbook</T>
+                </DialogTitle>
                 <DialogDescription>
-                  Name the copy. It will be available in every project on{" "}
-                  {environments.find((entry) => entry.environmentId === copyTarget.destination)
-                    ?.label ?? label}
-                  .
+                  <T>
+                    Name the copy. It will be available in every project on{" "}
+                    <Var>
+                      {environments.find((entry) => entry.environmentId === copyTarget.destination)
+                        ?.label ?? label}
+                    </Var>
+                    .
+                  </T>
                 </DialogDescription>
               </DialogHeader>
               <DialogPanel>
                 <Input
                   autoFocus
-                  aria-label="Name for the copied playbook"
+                  aria-label={gt("Name for the copied playbook")}
                   value={copyTarget.targetName}
                   disabled={busy}
                   onChange={(event) =>
@@ -617,10 +637,10 @@ function PlaybookLibrary({
                   disabled={busy}
                   onClick={() => setCopyTarget(null)}
                 >
-                  Cancel
+                  <T>Cancel</T>
                 </Button>
                 <Button type="submit" disabled={busy || !copyTarget.targetName.trim()}>
-                  Copy
+                  <T context="verb, button that copies the playbook">Copy</T>
                 </Button>
               </DialogFooter>
             </form>
@@ -649,17 +669,21 @@ function PlaybookLibrary({
               }}
             >
               <DialogHeader>
-                <DialogTitle>Import playbook</DialogTitle>
+                <DialogTitle>
+                  <T>Import playbook</T>
+                </DialogTitle>
                 <DialogDescription>
-                  Choose a YAML file or paste a definition. It will be available in every project on
-                  this environment.
+                  <T>
+                    Choose a YAML file or paste a definition. It will be available in every project
+                    on this environment.
+                  </T>
                 </DialogDescription>
               </DialogHeader>
               <DialogPanel>
                 <Input
                   type="file"
                   accept=".yaml,.yml"
-                  aria-label="Playbook file"
+                  aria-label={gt("Playbook file")}
                   disabled={busy}
                   onChange={(event) => {
                     const file = event.currentTarget.files?.[0];
@@ -668,7 +692,7 @@ function PlaybookLibrary({
                         const nextName = playbookImportName(file.name, file.size);
                         const text = await file.text();
                         if (new TextEncoder().encode(text).byteLength > PLAYBOOK_MAX_BYTES)
-                          throw new Error("Playbook is too large.");
+                          throw new Error(gt("Playbook is too large."));
                         setName(nextName);
                         setYaml(text);
                       });
@@ -676,7 +700,7 @@ function PlaybookLibrary({
                 />
                 <div className="space-y-2">
                   <label htmlFor="playbook-import-name" className="text-sm">
-                    Name
+                    <T context="noun, label for the playbook name field">Name</T>
                   </label>
                   <Input
                     id="playbook-import-name"
@@ -688,7 +712,7 @@ function PlaybookLibrary({
                 </div>
                 <div className="space-y-2">
                   <label htmlFor="playbook-import-yaml" className="text-sm">
-                    YAML
+                    <T context="label for the field holding the playbook's YAML definition">YAML</T>
                   </label>
                   <Textarea
                     id="playbook-import-yaml"
@@ -710,13 +734,13 @@ function PlaybookLibrary({
                   disabled={busy}
                   onClick={() => setImporting(false)}
                 >
-                  Cancel
+                  <T>Cancel</T>
                 </Button>
                 <Button
                   type="submit"
                   disabled={busy || !canOperate || !name.trim() || !yaml.trim()}
                 >
-                  Import
+                  <T context="verb, button that imports the playbook">Import</T>
                 </Button>
               </DialogFooter>
             </form>

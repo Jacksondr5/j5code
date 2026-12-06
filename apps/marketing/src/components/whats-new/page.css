@@ -1,0 +1,257 @@
+/*
+ * What a What's new page is laid out with: chart paper by day and open water by night, following
+ * the visitor's scheme (the app windows on it follow too), and the sections that sit on it.
+ * Everything is under .wn, the page's wrapper.
+ */
+.wn {
+  --wn-bg: var(--canvas);
+  --wn-surface: #fbf7ee;
+  --wn-fg: var(--ink);
+  --wn-muted: var(--ink-muted);
+  --wn-dim: var(--ink-dim);
+  --wn-line: rgba(18, 32, 47, 0.14);
+  --wn-line-strong: rgba(18, 32, 47, 0.32);
+  --wn-tint: rgba(18, 32, 47, 0.045);
+  --wn-tint-strong: rgba(18, 32, 47, 0.16);
+  --wn-grid: rgba(18, 32, 47, 0.05);
+  --wn-j5: var(--brass-deep);
+  --wn-window-edge: rgba(18, 32, 47, 0.18);
+  --wn-window-shadow: 0 1px 0 rgba(18, 32, 47, 0.04), 0 26px 50px -30px rgba(18, 32, 47, 0.5);
+  color-scheme: light;
+  background-color: var(--wn-bg);
+  background-image:
+    linear-gradient(to right, var(--wn-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--wn-grid) 1px, transparent 1px);
+  background-size: 56px 56px;
+  color: var(--wn-fg);
+}
+
+/* Open water between stretches of chart paper, as the home page alternates them. */
+.wn .band--deep {
+  --wn-bg: var(--navy-950);
+  --wn-surface: var(--navy-900);
+  --wn-fg: var(--foam);
+  --wn-muted: var(--foam-muted);
+  --wn-dim: var(--foam-dim);
+  --wn-line: var(--line);
+  --wn-line-strong: var(--line-strong);
+  --wn-tint: rgba(223, 233, 238, 0.04);
+  --wn-tint-strong: rgba(223, 233, 238, 0.16);
+  --wn-j5: var(--brass);
+  --wn-window-edge: rgba(223, 233, 238, 0.2);
+  --wn-window-shadow: 0 40px 80px -36px rgba(0, 0, 0, 0.9);
+  margin-top: 96px;
+  background: linear-gradient(180deg, var(--navy-950) 0%, var(--navy-900) 100%);
+  color: var(--wn-fg);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .wn {
+    --wn-bg: var(--navy-950);
+    --wn-surface: var(--navy-900);
+    --wn-fg: var(--foam);
+    --wn-muted: var(--foam-muted);
+    --wn-dim: var(--foam-dim);
+    --wn-line: var(--line);
+    --wn-line-strong: var(--line-strong);
+    --wn-tint: rgba(223, 233, 238, 0.04);
+    --wn-tint-strong: rgba(223, 233, 238, 0.16);
+    --wn-grid: rgba(223, 233, 238, 0.035);
+    --wn-j5: var(--brass);
+    --wn-window-edge: rgba(223, 233, 238, 0.16);
+    --wn-window-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.85);
+    color-scheme: dark;
+  }
+}
+
+.wn .container {
+  max-width: 1200px;
+}
+
+.wn :focus-visible {
+  outline-color: var(--wn-fg);
+}
+
+/* With reduced motion nothing on the page moves, hover and press feedback included. */
+@media (prefers-reduced-motion: reduce) {
+  .wn *,
+  .wn *::before,
+  .wn *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* Hints that ask the reader to try something show only once the script that makes it work runs. */
+.wn:not([data-live]) .live-only {
+  display: none;
+}
+
+/* A pennant says whose work a section is: filled for J5 Code's own, hollow for T3 Code's. */
+.wn .pennant {
+  width: 14px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+.wn .pennant--j5 {
+  fill: var(--wn-j5);
+}
+
+.wn .pennant--t3 {
+  fill: none;
+  stroke: var(--wn-muted);
+  stroke-width: 1.2;
+}
+
+.wn .feature {
+  padding: 88px 0 0;
+  scroll-margin-top: 48px;
+}
+
+.wn .feature.band--deep {
+  padding: 88px 0 96px;
+}
+
+.wn .band--deep + .band--deep {
+  margin-top: 0;
+}
+
+.wn .feature__head {
+  max-width: 720px;
+  margin-bottom: 32px;
+}
+
+.wn .origin {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--wn-muted);
+}
+
+.wn .feature__head h2 {
+  font-size: clamp(28px, 3.1vw, 40px);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.wn .feature__intro {
+  max-width: 62ch;
+  margin-top: 14px;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--wn-muted);
+}
+
+.wn .items {
+  list-style: none;
+  display: grid;
+  gap: 28px 40px;
+  margin-top: 40px;
+}
+
+/* On chart paper, small text lies on a plain sheet, so no grid line runs behind its letters. */
+.wn .sheet,
+.wn .feature:not(.band--deep) .items {
+  padding: 28px;
+  border: 1px solid var(--wn-line);
+  border-radius: 14px;
+  background: var(--wn-surface);
+}
+
+/* A line of small text on chart paper gets a slip of the same plain paper, fitted to it. The slip
+   overhangs its text evenly, so the text keeps its place whether it fits one line or wraps. */
+.wn .slip,
+.wn .feature:not(.band--deep) .origin {
+  width: fit-content;
+  padding: 3px 9px;
+  margin-inline: -9px;
+  border-radius: 7px;
+  background: var(--wn-surface);
+}
+
+/* Inside a sheet the paper is already plain. */
+.wn .sheet .slip {
+  padding: 0;
+  margin-inline: 0;
+  background: none;
+}
+
+.wn .items--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 0;
+}
+
+.wn .items--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: 0;
+}
+
+.wn .items--4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.wn .items--5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 28px 32px;
+  margin-top: 56px;
+}
+
+/* An item's title and text share their rows with its neighbours', so a title that wraps moves
+   every text in that row down with it and none sits lower than the rest. */
+.wn .items li {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  row-gap: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--wn-line);
+}
+
+.wn .items h3 {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.wn .items p {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--wn-muted);
+}
+
+@media (max-width: 1000px) {
+  .wn .items--4,
+  .wn .items--5 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .wn .container {
+    padding: 0 16px;
+  }
+
+  .wn .feature {
+    padding-top: 64px;
+  }
+
+  .wn .sheet,
+  .wn .feature:not(.band--deep) .items {
+    padding: 20px 16px;
+  }
+
+  .wn .items--2,
+  .wn .items--3,
+  .wn .items--4,
+  .wn .items--5 {
+    grid-template-columns: 1fr;
+  }
+}

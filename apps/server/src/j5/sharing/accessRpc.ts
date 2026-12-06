@@ -1,12 +1,12 @@
 import { AuthOrchestrationReadScope } from "@t3tools/contracts";
 import {
-  type ClaimDeviceRequest,
   type ConnectionAccess,
   type FirstOwnerNameRequest,
   J5_ACCESS_WS_METHODS,
   type LeaveScopeRequest,
   type ThreadLevelRequest,
   levelReaches,
+  type J5PeopleRefusalCode,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -15,20 +15,17 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { ParticipantId } from "../a2a/contracts.ts";
 import { failAsJ5ActionError } from "../rpcActionError.ts";
 import type { Access } from "./Access.ts";
 import { type PersonAccess, type SessionIdentity, isWide } from "./PersonAccess.ts";
 
 /**
  * Every request here needs only what every paired device holds: each answers for the connection's
- * own session, and a device the server cannot place asks them to say whose it is.
+ * own session.
  */
 export const ACCESS_RPC_SCOPES = {
   [J5_ACCESS_WS_METHODS.getConnectionAccess]: AuthOrchestrationReadScope,
   [J5_ACCESS_WS_METHODS.subscribeThreadLevel]: AuthOrchestrationReadScope,
-  [J5_ACCESS_WS_METHODS.listClaimablePeople]: AuthOrchestrationReadScope,
-  [J5_ACCESS_WS_METHODS.claimDevice]: AuthOrchestrationReadScope,
   [J5_ACCESS_WS_METHODS.setFirstOwnerName]: AuthOrchestrationReadScope,
   [J5_ACCESS_WS_METHODS.leave]: AuthOrchestrationReadScope,
   [J5_ACCESS_WS_METHODS.markRetiredLinksSeen]: AuthOrchestrationReadScope,
@@ -43,10 +40,9 @@ const refused = failAsJ5ActionError({
     "PersonNameTakenError",
     "FirstOwnerFixedError",
     "NotYoursToLeaveError",
-    "DeviceAlreadyClaimedError",
     "NotTheFirstOwnerError",
     "AccessRenewalError",
-  ],
+  ] satisfies ReadonlyArray<J5PeopleRefusalCode>,
   failed: "Your access could not be read or changed.",
 });
 
@@ -127,38 +123,6 @@ export const makeAccessRpcHandlers = Effect.fn("j5.sharing.accessRpc.makeAccessR
             );
           }),
         ).pipe(Stream.catch((cause) => Stream.fromEffect(refused(cause)))),
-
-      [J5_ACCESS_WS_METHODS.listClaimablePeople]: Effect.fn(
-        "j5.sharing.accessRpc.listClaimablePeople",
-      )(function* () {
-        const reach = yield* people.sessionReach(session);
-        // Asked only by a device that is no one's yet; anyone else is told no one.
-        if (reach.kind !== "unknown") return { people: [] };
-        const everyone = yield* people.listPeople;
-        return {
-          people: everyone.flatMap((record) =>
-            record.person.displayName === null
-              ? []
-              : [
-                  {
-                    personId: record.person.personId,
-                    name: record.person.displayName,
-                    levels: record.levels,
-                  },
-                ],
-          ),
-        };
-      }, Effect.catch(refused)),
-
-      [J5_ACCESS_WS_METHODS.claimDevice]: (input: ClaimDeviceRequest) =>
-        access
-          .claimDevice(
-            session,
-            input.kind === "person"
-              ? { kind: "person", personId: ParticipantId.make(input.personId) }
-              : { kind: "new", displayName: input.name },
-          )
-          .pipe(Effect.as({}), Effect.catch(refused)),
 
       [J5_ACCESS_WS_METHODS.setFirstOwnerName]: Effect.fn("j5.sharing.accessRpc.setFirstOwnerName")(
         function* (input: FirstOwnerNameRequest) {
