@@ -14,6 +14,7 @@ import { participantIdForThread } from "../a2a/HomeRegistrar.ts";
 import { AgentPersonaEscalations } from "./agentPersonaEscalation.ts";
 import { AgentPersonaPickError, pickAgentPersona, turnPickSource } from "./agentPersonaPick.ts";
 import { withReviewIndependenceNote } from "./agentPersonaReviewIndependence.ts";
+import { errorText } from "../rpcActionError.ts";
 
 const {
   target: _target,
@@ -48,7 +49,7 @@ export const invokeAgent = Effect.fn("j5.invokeAgent")(function* (
     .pipe(
       Effect.mapError(
         (error) =>
-          new OrchestratorMcpFailure({ code: "orchestration_error", message: String(error) }),
+          new OrchestratorMcpFailure({ code: "orchestration_error", message: errorText(error) }),
       ),
     );
   // Upstream's failure codes are fixed, so a persona's block code rides in the message text.

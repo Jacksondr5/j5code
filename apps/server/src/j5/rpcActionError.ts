@@ -19,3 +19,7 @@ export const failAsJ5ActionError =
             Effect.fail(new J5ActionError({ code: error._tag, message: options.failed })),
           ),
         );
+
+/** An error's own words for a person or agent; `String(error)` would prefix its class name. */
+export const errorText = (cause: unknown) =>
+  cause instanceof Error ? cause.message : String(cause);

@@ -18,6 +18,7 @@ import { NodeHttpClient } from "@effect/platform-node";
 
 import { isLineHost } from "./lineAddress.ts";
 import { encodeFrame, FrameType, LineClosedError, LineMux, type LineStream } from "./LineMux.ts";
+import { errorText } from "../../rpcActionError.ts";
 
 /** How often each side of a line says it is there, and how many quiet periods end the line. */
 export const LINE_PING_INTERVAL = "10 seconds";
@@ -81,7 +82,7 @@ const make = Effect.gen(function* () {
     try {
       return line.mux.open();
     } catch (error) {
-      return error instanceof LineClosedError ? error : new LineClosedError(String(error));
+      return error instanceof LineClosedError ? error : new LineClosedError(errorText(error));
     }
   };
 

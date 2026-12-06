@@ -103,7 +103,7 @@ export const readArtifact = Effect.fn("j5.artifacts.client.read")(function* (
     Effect.mapError((error) =>
       error._tag === "J5HttpError"
         ? new ArtifactHttpError({ status: error.status, detail: error.detail })
-        : new ArtifactHttpError({ status: 0, detail: String(error) }),
+        : new ArtifactHttpError({ status: 0, detail: error.message }),
     ),
   );
   return yield* HttpClientResponse.schemaBodyJson(ArtifactContent)(response);
