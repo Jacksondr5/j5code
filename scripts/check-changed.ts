@@ -258,17 +258,25 @@ export const docReaderTests = (files: ReadonlyArray<string>) =>
     ? ["apps/server/src/cloud/ConnectReachability.test.ts"]
     : [];
 
-// J5 (FORK.md case 93): GuestArtifacts.test.ts checks every J5 client read against a project guest.
+// J5 (FORK.md case 93): tests of a guest's access that no test beside these files selects.
+const j5GuestAccessTriggers = {
+  "apps/server/src/j5/sharing/GuestArtifacts.test.ts": [
+    "packages/contracts/src/j5.ts",
+    "apps/server/src/j5/a2a/clientReadRpc.ts",
+    "apps/server/src/j5/sharing/AccessGate.ts",
+    "apps/server/src/j5/sharing/PersonAccess.ts",
+    "apps/server/src/j5/sharing/connectionWriter.ts",
+  ],
+  "apps/server/src/j5/a2a/crewAccessRpc.test.ts": [
+    "apps/server/src/j5/a2a/clientReadRpc.ts",
+    "apps/server/src/j5/a2a/clientActionRpc.ts",
+    "apps/server/src/j5/sharing/connectionWriter.ts",
+  ],
+};
 export const j5GuestReadTests = (files: ReadonlyArray<string>) =>
-  files.some((file) =>
-    [
-      "packages/contracts/src/j5.ts",
-      "apps/server/src/j5/a2a/clientReadRpc.ts",
-      "apps/server/src/j5/sharing/AccessGate.ts",
-    ].includes(file),
-  )
-    ? ["apps/server/src/j5/sharing/GuestArtifacts.test.ts"]
-    : [];
+  Object.entries(j5GuestAccessTriggers)
+    .filter(([, triggers]) => triggers.some((file) => files.includes(file)))
+    .map(([test]) => test);
 
 const checkChanged = Effect.fn("checkChanged")(function* (input: {
   readonly ref: Option.Option<string>;
@@ -379,7 +387,7 @@ const checkChanged = Effect.fn("checkChanged")(function* (input: {
     }
   }
   for (const test of docReaderTests(files)) tests.add(test);
-  for (const test of j5GuestReadTests(files)) tests.add(test);
+  for (const test of j5GuestReadTests(files)) tests.add(test); // J5 (FORK.md case 93)
   // It reads files other than the ones beside it, so no changed file selects it.
   if (affected.includes("t3")) tests.add("apps/server/src/provider/AgentContextBudget.test.ts");
   const { vitestTests, nodeTests } = splitTests(tests);
