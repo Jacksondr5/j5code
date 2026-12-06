@@ -203,11 +203,18 @@ export function ShareDialog({
                     canManage={canManage}
                     nowMs={nowMs}
                     indent={false}
-                    // A link for one person who is not on the server yet names who it is for.
+                    // A link for one person who is not on the server yet names who it is for; an
+                    // invitation shows its label in quotes, so it never reads as a name.
                     label={
                       link.use === "one" ? (
                         <>
-                          {link.personName ?? gt("One person", { $context: "who a link is for" })}{" "}
+                          {link.label !== null
+                            ? gt("“{label}”", {
+                                label: link.label,
+                                $context: "an Owner's label on an invitation, in quotes",
+                              })
+                            : (link.personName ??
+                              gt("One person", { $context: "who a link is for" }))}{" "}
                           ·{" "}
                         </>
                       ) : null
@@ -604,7 +611,8 @@ function AddForm({
       onShared();
       return;
     }
-    if (mode === "person" && !isPersonName(typed)) {
+    // An invitation's label is optional; a link's name isn't.
+    if (mode === "person" && (typed !== "" || !inviting) && !isPersonName(typed)) {
       setError(m(NAME_NOT_USABLE));
       return;
     }
@@ -628,7 +636,7 @@ function AddForm({
                 scope,
                 level,
                 use: "one",
-                name: typed,
+                ...(typed === "" ? {} : { name: typed }),
                 lifetime,
                 ...(inviting ? { signIn: true as const } : {}),
               },
@@ -674,7 +682,13 @@ function AddForm({
         <>
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-foreground">
-              <T context="a person's name">Name</T>
+              {host === null ? (
+                <T context="a person's name">Name</T>
+              ) : (
+                <T context="field for someone already here, or an invitation's optional label">
+                  Who it's for (optional)
+                </T>
+              )}
             </span>
             <Autocomplete
               items={matches}
@@ -687,10 +701,14 @@ function AddForm({
               }}
             >
               <AutocompleteInput
-                placeholder={gt("Their name on this server")}
+                placeholder={
+                  host === null
+                    ? gt("Their name on this server")
+                    : gt("Someone here, or a label for someone new")
+                }
                 disabled={busy}
                 maxLength={80}
-                required
+                required={host === null}
               />
               {matches.length > 0 ? (
                 <AutocompletePopup>
@@ -708,6 +726,14 @@ function AddForm({
               ) : null}
             </Autocomplete>
           </label>
+          {inviting ? (
+            <p className="text-xs text-muted-foreground">
+              <T>
+                A label is only a reminder for owners. The person you invite never sees it, and
+                their name comes from their account.
+              </T>
+            </p>
+          ) : null}
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs font-medium text-foreground">
               <T context="access level a person gets">Level</T>
@@ -745,7 +771,12 @@ function AddForm({
               invitation={inviting}
             />
           )}
-          {warn ? <WritingWarning name={existing?.name ?? (typed === "" ? null : typed)} /> : null}
+          {warn ? (
+            <WritingWarning
+              // An invitation's label names no one (People and access AC53).
+              name={existing?.name ?? (inviting || typed === "" ? null : typed)}
+            />
+          ) : null}
         </>
       ) : (
         <>
@@ -775,8 +806,9 @@ function AddForm({
       <div className="flex justify-end">
         <Button
           size="sm"
-          // A link for one person names who it is for, so the links in force say so.
-          disabled={busy || doorKnown !== true || (mode === "person" && typed === "")}
+          // A link for one person names who it is for, so the links in force say so; an
+          // invitation's label is optional.
+          disabled={busy || doorKnown !== true || (mode === "person" && typed === "" && !inviting)}
           onClick={() => void submit()}
         >
           {raises
@@ -835,21 +867,17 @@ function MadeLink({
               host,
             }),
           }
-        : person === null
-          ? {
-              title: gt("Invitation for one person"),
-              description: gt(
-                "Send it to them. They sign in with {host} to use it, and whichever account signs in first becomes their sign-in.",
-                { host },
-              ),
-            }
-          : {
-              title: gt("Invitation for {person}", { person }),
-              description: gt(
-                "Send it to {person}, who signs in with {host} to use it. Whichever account signs in first becomes their sign-in, so send it only to them.",
-                { person, host },
-              ),
-            }
+        : {
+            // The label is the Owner's own words, never a name (People and access AC53).
+            title:
+              link.label === null
+                ? gt("Invitation for one person")
+                : gt("Invitation for “{label}”", { label: link.label }),
+            description: gt(
+              "Send it only to the person it's for. They sign in with {host} to use it, and whichever account signs in first is the one that joins. They'll appear under the name their account gives.",
+              { host },
+            ),
+          }
       : null;
   const title =
     invitation !== null

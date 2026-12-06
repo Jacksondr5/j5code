@@ -132,6 +132,7 @@ const link = (overrides: Partial<PeopleLink>): PeopleLink => ({
   expiresAt: DateTime.makeUnsafe(NOW + 6 * DAY),
   joined: 2,
   signIn: false,
+  label: null,
   ...overrides,
 });
 

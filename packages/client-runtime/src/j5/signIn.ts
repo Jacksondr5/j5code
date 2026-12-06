@@ -5,7 +5,6 @@ import {
   J5_INVITATION_ACCOUNT_FRAGMENT,
   J5_INVITATION_OUTCOME_PARAM,
   J5_INVITATION_PERSON_FRAGMENT,
-  J5_INVITATION_TICKET_FRAGMENT,
   J5_ADD_SIGN_IN_NAME_PARAM,
   J5_ADD_SIGN_IN_PARAM,
   J5_IDENTITY_SIGN_IN_PATH,
@@ -101,15 +100,15 @@ export function addSignInResultOf(
 }
 
 /**
- * A sign-in through an invitation that came back without pairing, from the pairing page's
- * address: how, with the account's email, whose sign-in it already is, or the ticket to choose a
- * name with, each from the fragment. `null` when the page isn't one.
+ * A sign-in through an invitation that didn't end as a new person, from the pairing page's
+ * address: how, with the account's email, or, for someone already here, the credential that pairs
+ * the device and who they are, each from the fragment. `null` when the page isn't one.
  */
 export function invitationResultOf(href: string): {
   readonly outcome: InvitationOutcome;
   readonly email: string | null;
   readonly personName: string | null;
-  readonly ticket: string | null;
+  readonly credential: string | null;
 } | null {
   const url = new URL(href);
   const outcome = url.searchParams.get(J5_INVITATION_OUTCOME_PARAM);
@@ -123,7 +122,7 @@ export function invitationResultOf(href: string): {
     outcome,
     email: read(J5_INVITATION_ACCOUNT_FRAGMENT),
     personName: read(J5_INVITATION_PERSON_FRAGMENT),
-    ticket: read(J5_INVITATION_TICKET_FRAGMENT),
+    credential: read("token"),
   };
 }
 

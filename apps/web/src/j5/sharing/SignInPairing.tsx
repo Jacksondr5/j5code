@@ -354,10 +354,9 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
       invitation: invitationResultOf(href) !== null,
     };
   });
-  // A browser paired here that signed in with an invitation is told how it went too; one that
-  // pairs again starts afresh.
+  // A browser that signed in with an invitation is told how it went, paired here or not.
   if (result.invitation) {
-    return <InvitationResult onAuthenticated={() => window.location.replace("/")} />;
+    return <InvitationResult />;
   }
   if (description === undefined) return <PairingPendingSurface />;
   const server = description?.serverLabel ?? "";

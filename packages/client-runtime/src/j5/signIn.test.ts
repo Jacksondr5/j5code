@@ -95,14 +95,14 @@ describe("sign-in on the pairing page", () => {
   it("reads an invitation's result, with its details from the fragment only", () => {
     expect(
       invitationResultOf(
-        "https://j5.example.test/pair?j5-invitation=name&account=leak#invitation=t1&person=Grace",
+        "https://j5.example.test/pair?j5-invitation=here&account=leak#token=c1&person=Kai",
       ),
-    ).toEqual({ outcome: "name", email: null, personName: "Grace", ticket: "t1" });
+    ).toEqual({ outcome: "here", email: null, personName: "Kai", credential: "c1" });
     expect(
       invitationResultOf(
         "https://j5.example.test/pair?j5-invitation=used#account=a%40example.test",
       ),
-    ).toEqual({ outcome: "used", email: "a@example.test", personName: null, ticket: null });
+    ).toEqual({ outcome: "used", email: "a@example.test", personName: null, credential: null });
     expect(invitationResultOf("https://j5.example.test/pair?j5-invitation=maybe")).toBeNull();
   });
 

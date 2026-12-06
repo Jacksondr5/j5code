@@ -47,7 +47,7 @@ describe("what the join page asks", () => {
       use: "many",
       personName: null,
       level: "viewer",
-      device: { state: "paired", name: "Priya K.", samePerson: false, reaches: false },
+      device: { state: "paired", name: "Priya K.", samePerson: false },
     });
     expect(joinView(description)).toEqual({ kind: "as-yourself", name: "Priya K." });
     expect(asYourselfWords(description, "Priya K.")).toBe(
@@ -57,17 +57,13 @@ describe("what the join page asks", () => {
 
   it("refuses a link for one person on a device that is someone else's", () => {
     expect(
-      joinView(
-        link({ device: { state: "paired", name: "Priya K.", samePerson: false, reaches: false } }),
-      ),
+      joinView(link({ device: { state: "paired", name: "Priya K.", samePerson: false } })),
     ).toEqual({ kind: "someone-elses", name: "Marco R." });
   });
 
   it("refuses a link for one person on a device that is already theirs", () => {
     expect(
-      joinView(
-        link({ device: { state: "paired", name: "Marco R.", samePerson: true, reaches: false } }),
-      ),
+      joinView(link({ device: { state: "paired", name: "Marco R.", samePerson: true } })),
     ).toEqual({
       kind: "already-yours",
     });
@@ -96,15 +92,14 @@ describe("what the pairing page does with a link", () => {
     ).toEqual({ kind: "invitation-ended" });
   });
 
-  it("starts no sign-in on a paired browser an invitation adds nothing for (J5 Connect AC58)", () => {
+  it("starts no sign-in on any paired browser, suspended or not (J5 Connect AC58, AC172)", () => {
     const signIn = { host: "connect.example.test" };
-    const paired = (reaches: boolean) =>
-      ({ state: "paired", name: "Priya K.", samePerson: false, reaches }) as const;
+    const paired = { state: "paired", name: "Priya K.", samePerson: false } as const;
     const state = (body: unknown, status = 200) => joinPageState({ marked: true, status, body });
     const here = { kind: "already-here", name: "Priya K.", server: "openclaw" };
-    // For one person, and for many to what they already reach, named by the description.
-    expect(state(link({ signIn, device: paired(false) }))).toEqual(here);
-    expect(state(link({ signIn, use: "many", device: paired(true) }))).toEqual(here);
+    // For one person and for many alike, named by the description.
+    expect(state(link({ signIn, device: paired }))).toEqual(here);
+    expect(state(link({ signIn, use: "many", device: paired }))).toEqual(here);
     // Used or ended, told with who this browser is; the page reads the server's name itself.
     expect(state({ error: "invitation_used", paired: { name: "Priya K." } }, 410)).toEqual({
       ...here,
@@ -115,8 +110,6 @@ describe("what the pairing page does with a link", () => {
       name: null,
       server: null,
     });
-    // An invitation for many that adds something still describes.
-    expect(state(link({ signIn, use: "many", device: paired(false) })).kind).toBe("described");
   });
 
   it("leaves a link to upstream when the server cannot be asked", () => {

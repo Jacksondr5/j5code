@@ -445,7 +445,16 @@ function LinkOpens({
   return (
     <>
       {link.use === "one" ? (
-        <>{link.personName ?? gt("One person", { $context: "who a link is for" })} · </>
+        <>
+          {/* An invitation's label shows in quotes, so it never reads as a name. */}
+          {link.label !== null
+            ? gt("“{label}”", {
+                label: link.label,
+                $context: "an Owner's label on an invitation, in quotes",
+              })
+            : (link.personName ?? gt("One person", { $context: "who a link is for" }))}{" "}
+          ·{" "}
+        </>
       ) : null}
       {link.kind === "device" ? (
         <>{gt("another device", { $context: "what a link adds" })} · </>

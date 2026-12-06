@@ -17,8 +17,8 @@ export type JoinPageState =
   | { readonly kind: "invitation-used" }
   | { readonly kind: "invitation-ended" }
   /**
-   * An invitation opened in a browser already paired here, adding nothing for that person: no
-   * sign-in starts (J5 Connect AC58).
+   * An invitation opened in a browser already paired here, a suspended person's included: no
+   * sign-in starts, and the page says who they are (J5 Connect AC58, AC172).
    */
   | {
       readonly kind: "already-here";
@@ -44,10 +44,9 @@ export function joinPageState(input: {
 }): JoinPageState {
   if (!input.marked) return { kind: "upstream" };
   if (input.status === 200 && isDescription(input.body)) {
-    const { device, signIn, use } = input.body;
-    // One for one person adds nothing for someone already here; one for many adds nothing they
-    // already reach.
-    if (signIn !== null && device.state === "paired" && (use === "one" || device.reaches)) {
+    const { device, signIn } = input.body;
+    // An invitation never changes the access of someone already here, so it starts no sign-in.
+    if (signIn !== null && device.state === "paired") {
       return { kind: "already-here", name: device.name, server: input.body.serverName };
     }
     return { kind: "described", description: input.body };

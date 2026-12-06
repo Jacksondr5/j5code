@@ -1,21 +1,15 @@
 import { invitationResultOf } from "@t3tools/client-runtime/j5/sign-in";
 import {
-  J5_IDENTITY_INVITATION_NAME_PATH,
   J5_IDENTITY_INVITATION_SIGN_IN_PATH,
   INVITATION_ADDRESS_REFUSAL,
-  INVITATION_ENDED_REFUSAL,
-  INVITATION_SIGN_IN_EXPIRED_REFUSAL,
-  INVITATION_USED_REFUSAL,
-  isPersonName,
 } from "@t3tools/contracts/j5";
-import { msg, T, useGT } from "gt-react";
-import { ArrowRightIcon, LogInIcon } from "lucide-react";
+import { msg, useGT } from "gt-react";
+import { LogInIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { PairingPendingSurface } from "../../components/auth/PairingRouteSurface";
 import { Alert, AlertDescription } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
-import { Input } from "../../components/ui/input";
 import { StandalonePage, StandalonePageHeader } from "../../components/ui/standalone-page";
 import {
   resolvePrimaryEnvironmentHttpUrl,
@@ -23,8 +17,7 @@ import {
 } from "../../environments/primary";
 import { m } from "../../i18n/messages";
 import { invitationRefusal } from "./joinPage.logic";
-import { NAME_NOT_USABLE } from "./shareLink.logic";
-import { CouldNotReach, Page, SignInButton, useDescription } from "./signInPage";
+import { CouldNotReach, Page, useDescription } from "./signInPage";
 
 const post = (path: string, body: unknown) =>
   fetch(resolvePrimaryEnvironmentHttpUrl(path), {
@@ -129,8 +122,8 @@ export function InvitationSurface({
 }
 
 /**
- * An invitation that no longer works, before or after signing in (J5 Connect AC21, AC23): used by
- * another account, which may be theirs, or ended.
+ * An invitation that no longer works, before or after signing in (J5 Connect AC103, AC108,
+ * AC109): used, or ended. Neither offers a sign-in.
  */
 export function InvitationEnded({
   kind,
@@ -139,7 +132,7 @@ export function InvitationEnded({
 }: {
   readonly kind: "invitation-used" | "invitation-ended";
   readonly email: string | null;
-  /** After a sign-in: the account they used is not the one that used it. */
+  /** After a sign-in by an account that isn't on the server and isn't the one that used it. */
   readonly signedIn?: boolean;
 }) {
   const gt = useGT();
@@ -157,30 +150,25 @@ export function InvitationEnded({
       </Page>
     );
   }
-  const signIn = host === null ? undefined : <SignInButton host={host} app={null} label="first" />;
   return (
-    <Page
-      server={server}
-      title={gt("This invitation has already been used")}
-      {...(signIn === undefined ? {} : { actions: signIn })}
-    >
+    <Page server={server} title={gt("This invitation has already been used")}>
       {signedIn
         ? email === null
           ? gt(
-              "You signed in with a different account from the one that used this invitation. If the other account is yours too, sign in with it instead. If not, ask an owner of {server} for a new invitation.",
+              "The account you signed in with isn't the one that used this invitation, so you weren't added. If the other account is yours too, open {server} at its own address and sign in with it. If not, ask an owner of {server} for a new invitation.",
               { server },
             )
           : gt(
-              "You're signed in as {email}, but a different account has already used this invitation. If that account is yours too, sign in with it instead. If not, ask an owner of {server} for a new invitation.",
+              "You signed in as {email}, but a different account had already used this invitation, so you weren't added. If that account is yours too, open {server} at its own address and sign in with it. If not, ask an owner of {server} for a new invitation.",
               { email, server },
             )
         : host === null
           ? gt(
-              "It was for one person, and it has been used. If that was you, sign in to {server} without it. If not, ask an owner of {server} for a new one.",
+              "It was for one person, and it has been used. If that was you, you don't need it again: open {server} at its own address and sign in there. If not, ask an owner of {server} for a new one.",
               { server },
             )
           : gt(
-              "It was for one person, and it has been used. If that was you, you don't need it again: sign in with {host} to open {server}. If not, ask an owner of {server} for a new one.",
+              "It was for one person, and it has been used. If that was you, you don't need it again: open {server} at its own address and sign in with {host}. If not, ask an owner of {server} for a new one.",
               { host, server },
             )}
     </Page>
@@ -188,14 +176,14 @@ export function InvitationEnded({
 }
 
 /**
- * Where a sign-in through an invitation comes back when it didn't pair (J5 Connect AC21, AC22):
- * used by another account, ended, a name to choose, or a failure that left the invitation as it
- * was.
+ * Where a sign-in through an invitation comes back when it didn't make a new person (J5 Connect
+ * AC103, AC172): used by another account, ended, someone already here, or a failure that left the
+ * invitation as it was.
  */
-export function InvitationResult({ onAuthenticated }: { readonly onAuthenticated: () => void }) {
+export function InvitationResult() {
   const [result] = useState(() => invitationResultOf(window.location.href));
   const description = useDescription();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the naming ticket leaves the address bar and history once read; a reload then starts the sign-in again.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the credential and email leave the address bar and history once read.
   useEffect(() => {
     if (window.location.hash !== "") {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -211,58 +199,71 @@ export function InvitationResult({ onAuthenticated }: { readonly onAuthenticated
       />
     );
   }
+  if (result.outcome === "here" && result.credential !== null) {
+    return <PairedAsThemselves credential={result.credential} name={result.personName} />;
+  }
   if (description === undefined) return <PairingPendingSurface />;
   if (description === null) return <CouldNotReach />;
-  const { serverLabel: server, host } = description;
-  if (result.outcome === "name" && result.ticket !== null) {
-    return (
-      <ChooseName
-        ticket={result.ticket}
-        taken={result.personName}
-        server={server}
-        host={host}
-        onAuthenticated={onAuthenticated}
-      />
-    );
-  }
-  // A name to choose with its ticket gone, as after a reload, is a sign-in that can't go on.
-  return <SignInDidNotFinish server={server} host={host} stale={result.outcome === "name"} />;
+  return <SignInDidNotFinish server={description.serverLabel} host={description.host} />;
 }
 
+/** Credentials already sent: each can be exchanged once, and a remount must not send it again. */
+const exchanged = new Set<string>();
+
 /**
- * A sign-in through an invitation that failed, which left the invitation as it was; or one that
- * can't go on to a name, whose invitation may have ended meanwhile (`stale`).
+ * Someone already on the server signed in with an invitation: the device pairs as them, then
+ * shows who they are (J5 Connect AC171, AC172).
  */
+function PairedAsThemselves({
+  credential,
+  name,
+}: {
+  readonly credential: string;
+  readonly name: string | null;
+}) {
+  const [state, setState] = useState<"pairing" | "paired" | "failed">(() =>
+    exchanged.has(credential) ? "paired" : "pairing",
+  );
+  const description = useDescription();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- exchanges the sign-in's credential with the server once, then shows who this device is.
+  useEffect(() => {
+    if (exchanged.has(credential)) return;
+    exchanged.add(credential);
+    void submitServerAuthCredential(credential).then(
+      () => setState("paired"),
+      () => setState("failed"),
+    );
+  }, [credential]);
+  if (state === "pairing" || description === undefined) return <PairingPendingSurface />;
+  if (state === "paired") return <AlreadyOnServer name={name} server={null} />;
+  if (description === null) return <CouldNotReach />;
+  return <SignInDidNotFinish server={description.serverLabel} host={description.host} />;
+}
+
+/** A sign-in through an invitation that failed, which left the invitation as it was. */
 function SignInDidNotFinish({
   server,
   host,
-  stale = false,
 }: {
   readonly server: string;
   readonly host: string | null;
-  readonly stale?: boolean;
 }) {
   const gt = useGT();
   return (
     <Page server={server} title={gt("Sign-in didn't finish")}>
-      {stale
-        ? gt(
-            "The step where you choose your name was interrupted or took too long, so this sign-in can't go on. To start again, open your invitation once more. If the invitation has ended by then, ask an owner of {server} to invite you again.",
-            { server },
-          )
-        : host === null
-          ? gt("Your invitation still works. To try again, open your invitation once more.")
-          : gt(
-              "Something went wrong between {server} and {host}. Your invitation still works. To try again, open your invitation once more.",
-              { server, host },
-            )}
+      {host === null
+        ? gt("Your invitation still works. To try again, open your invitation once more.")
+        : gt(
+            "Something went wrong between {server} and {host}. Your invitation still works. To try again, open your invitation once more.",
+            { server, host },
+          )}
     </Page>
   );
 }
 
 /**
- * An invitation opened in a browser already paired here that adds nothing for its person: no
- * sign-in, only who they are and a way in (J5 Connect AC58).
+ * An invitation on a device already paired here, a suspended person's included: no sign-in, only
+ * who they are, a way in, and that an owner changes their access (J5 Connect AC58, AC172).
  */
 export function AlreadyOnServer({
   name,
@@ -294,126 +295,10 @@ export function AlreadyOnServer({
         </Button>
       }
     >
-      {null}
+      {gt(
+        "This invitation doesn't change what you can reach. If you need more, ask an owner of {server} to change your access.",
+        { server },
+      )}
     </Page>
-  );
-}
-
-/** An invitation for many that couldn't name its person: they choose (J5 Connect AC22). */
-function ChooseName({
-  ticket,
-  taken,
-  server,
-  host,
-  onAuthenticated,
-}: {
-  readonly ticket: string;
-  /** The account's own name, already someone's here; `null` when it gave none. */
-  readonly taken: string | null;
-  readonly server: string;
-  readonly host: string | null;
-  readonly onAuthenticated: () => void;
-}) {
-  const gt = useGT();
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [ended, setEnded] = useState<"invitation" | "used" | "sign-in" | null>(null);
-
-  const join = async () => {
-    const typed = name.trim();
-    if (!isPersonName(typed)) {
-      setError(m(NAME_NOT_USABLE));
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const response = await post(J5_IDENTITY_INVITATION_NAME_PATH, { ticket, name: typed });
-      const body = (await response.json().catch(() => null)) as unknown;
-      const credential =
-        typeof body === "object" && body !== null && "credential" in body
-          ? (body as { readonly credential: unknown }).credential
-          : null;
-      if (response.ok && typeof credential === "string") {
-        // The ticket leaves the address before the browser pairs.
-        window.history.replaceState(null, "", "/pair");
-        await submitServerAuthCredential(credential);
-        onAuthenticated();
-        return;
-      }
-      const error = errorOf(body);
-      if (error === INVITATION_ENDED_REFUSAL) setEnded("invitation");
-      else if (error === INVITATION_USED_REFUSAL) setEnded("used");
-      else if (error === INVITATION_SIGN_IN_EXPIRED_REFUSAL) setEnded("sign-in");
-      else if (error === "name_taken") {
-        setError(m(msg("Someone on {server} already has that name. Choose another.", { server })));
-      } else setError(m(msg("The server could not let you in. Try again.")));
-    } catch {
-      setError(m(msg("The server could not let you in. Try again.")));
-    }
-    setBusy(false);
-  };
-
-  if (ended === "invitation") return <InvitationEnded kind="invitation-ended" email={null} />;
-  if (ended === "used") return <InvitationEnded kind="invitation-used" email={null} signedIn />;
-  if (ended === "sign-in") return <SignInDidNotFinish server={server} host={host} stale />;
-  return (
-    <StandalonePage>
-      <StandalonePageHeader
-        context={server}
-        title={gt("Choose your name on {server}", { server })}
-        description={
-          taken !== null
-            ? gt(
-                "The name {name} is already taken on {server}. Choose what people and agents should call you instead.",
-                { name: taken, server },
-              )
-            : host === null
-              ? gt("Choose what people and agents on {server} should call you.", { server })
-              : gt(
-                  "Your account at {host} didn't give a name. Choose what people and agents on {server} should call you.",
-                  { host, server },
-                )
-        }
-      />
-      <form
-        className="mt-6 space-y-4"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void join();
-        }}
-      >
-        <div className="space-y-2">
-          <label className="text-sm font-medium text-foreground" htmlFor="invitation-name">
-            <T>Your name</T>
-          </label>
-          <Input
-            id="invitation-name"
-            autoComplete="name"
-            autoFocus
-            disabled={busy}
-            maxLength={80}
-            nativeInput
-            onChange={(event) => {
-              setName(event.currentTarget.value);
-              setError(null);
-            }}
-            value={name}
-          />
-        </div>
-        {error === null ? null : (
-          <Alert variant="error">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        <Button disabled={busy || name.trim() === ""} size="sm" type="submit">
-          {busy
-            ? gt("Joining…")
-            : gt("Join", { $context: "verb, button that joins the server with this link" })}
-          {busy ? null : <ArrowRightIcon className="size-3.5" />}
-        </Button>
-      </form>
-    </StandalonePage>
   );
 }
