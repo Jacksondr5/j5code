@@ -128,7 +128,17 @@ export const IdentityDescription = Schema.Struct({
    * The J5 Connect's host, to name it on the button, and its issuer, which a managed client
    * checks against its own policy; `null` when the server joined none.
    */
-  signIn: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
+  signIn: Schema.NullOr(
+    Schema.Struct({
+      host: Schema.String,
+      issuer: Schema.String,
+      /**
+       * Whether the address the client asked at is one the server registered, the only kind a
+       * sign-in can return to (J5 Connect AC10). A server from before this field omits it.
+       */
+      addressRegistered: Schema.optionalKey(Schema.Boolean),
+    }),
+  ),
   /** The server's label, which the page names it by before anyone is let in. */
   serverLabel: Schema.String,
 });

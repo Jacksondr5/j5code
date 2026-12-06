@@ -39,6 +39,7 @@ const REQUEST_READ_TIMEOUT_MS = 40_000;
 
 interface Description {
   readonly host: string | null;
+  readonly addressRegistered: boolean;
   readonly serverLabel: string;
 }
 
@@ -409,6 +410,21 @@ export function SignInPairing(props: ComponentProps<typeof PairingRouteSurface>)
   if (door.kind === "unreachable") return <CouldNotReach />;
   if (description === null || door.kind === "token") return <PairingRouteSurface {...props} />;
   const host = door.host;
+  if (door.kind === "unregistered") {
+    return (
+      <div className="flex h-full flex-col bg-background">
+        <div className="min-h-0 flex-1">
+          <PairingRouteSurface {...props} />
+        </div>
+        <p className="px-4 pb-6 text-center text-muted-foreground text-sm">
+          {gt(
+            "Sign-in with {host} doesn't work at this address. To sign in, open {server} at its own address.",
+            { host, server: description.serverLabel },
+          )}
+        </p>
+      </div>
+    );
+  }
   if (withToken) {
     // Upstream's card scrolls in its own space, with the way back to sign-in below it.
     return (

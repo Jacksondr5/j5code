@@ -106,6 +106,31 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
   );
 });
 
+describe("J5 Connect S9: a joined server opened at an address the server didn't register", () => {
+  it.effect("AC10, AC78: sign-in is offered only at the address it registered", () =>
+    Effect.gen(function* () {
+      const server = yield* startServer;
+      yield* server.joinFromCli;
+      const device = makeDevice(server);
+
+      const registered = yield* device.describeAt("127.0.0.1");
+      assert.isTrue(registered.signIn?.addressRegistered);
+
+      // A tailnet name added after the server joined reaches the same server.
+      const later = yield* device.describeAt("later.tailnet.test");
+      assert.strictEqual(later.signIn?.issuer, FakeConnect.ISSUER);
+      assert.isFalse(later.signIn?.addressRegistered);
+      // A sign-in started there anyway never reaches J5 Connect.
+      assert.deepStrictEqual(yield* device.signInAt("later.tailnet.test"), {
+        kind: "sign-in",
+        outcome: "failed",
+        ticket: null,
+      });
+      assert.isFalse((yield* device.session).authenticated);
+    }),
+  );
+});
+
 describe("J5 Connect S15: a new account waits, and an Owner lets them in as a Viewer", () => {
   it.effect("AC15, AC16: the waiting device is let in with a Viewer's permission alone", () =>
     Effect.gen(function* () {

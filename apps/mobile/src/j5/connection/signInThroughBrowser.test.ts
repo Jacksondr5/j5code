@@ -55,6 +55,11 @@ describe("signing in to add a server from the app (J5 Connect AC10)", () => {
   });
 
   it("opens no browser for a server that isn't joined or doesn't answer", async () => {
+    // J5 Connect S9: joined, but at an address it didn't register.
+    setup({ ...JOINED, signIn: { ...JOINED.signIn, addressRegistered: false } });
+    expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
+      note: "To sign in to Test, use its own address, not j5.example.test.",
+    });
     setup({ serverLabel: "Test", signIn: null });
     expect(await signInThroughBrowser(BASE, "j5code-dev", resolve)).toEqual({
       note: "j5.example.test hasn't joined a J5 Connect. Add it with a pairing code instead.",

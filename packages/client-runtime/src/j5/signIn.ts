@@ -32,21 +32,25 @@ export function joinResultOf(href: string): JoinOutcome | null {
 
 /**
  * What the pairing page names: the server's label, and the J5 Connect's host when the server
- * offers sign-in (`null` when it doesn't). `null` for an answer that isn't a description.
+ * joined one (`null` when it didn't), with whether a sign-in can come back to the address asked
+ * at. `null` for an answer that isn't a description.
  */
 export function signInDescription(body: unknown): {
   readonly host: string | null;
   readonly issuer: string | null;
+  readonly addressRegistered: boolean;
   readonly serverLabel: string;
 } | null {
   const description = decodeDescription(body);
-  return description._tag === "Some"
-    ? {
-        host: description.value.signIn?.host ?? null,
-        issuer: description.value.signIn?.issuer ?? null,
-        serverLabel: description.value.serverLabel,
-      }
-    : null;
+  if (description._tag === "None") return null;
+  const signIn = description.value.signIn;
+  return {
+    host: signIn?.host ?? null,
+    issuer: signIn?.issuer ?? null,
+    // A server from before the field offered sign-in at every address.
+    addressRegistered: signIn !== null && (signIn.addressRegistered ?? true),
+    serverLabel: description.value.serverLabel,
+  };
 }
 
 /** A request's standing as the server answered it; `null` for an answer that isn't one. */
@@ -63,21 +67,24 @@ export function requestTicketOf(href: string): string | null {
 
 /**
  * What the pairing page opens on. A server that offers no sign-in, or doesn't answer, gets the
- * token form, except that someone waiting has no token to type: they get a way to try again.
+ * token form, except that someone waiting has no token to type: they get a way to try again. At
+ * an address the server didn't register, the token form says to open the server at its own.
  */
 export function pairingDoor(
-  description: { readonly host: string | null } | null,
+  description: { readonly host: string | null; readonly addressRegistered: boolean } | null,
   href: string,
 ):
   | { readonly kind: "sign-in"; readonly host: string }
   | { readonly kind: "token" }
+  | { readonly kind: "unregistered"; readonly host: string }
   | { readonly kind: "unreachable" } {
   if (description === null) {
     return requestTicketOf(href) === null ? { kind: "token" } : { kind: "unreachable" };
   }
-  return description.host === null
-    ? { kind: "token" }
-    : { kind: "sign-in", host: description.host };
+  if (description.host === null) return { kind: "token" };
+  return description.addressRegistered
+    ? { kind: "sign-in", host: description.host }
+    : { kind: "unregistered", host: description.host };
 }
 
 /**

@@ -294,8 +294,10 @@ type ChangeFailure =
 export class Identity extends Context.Service<
   Identity,
   {
-    /** Whether this server offers sign-in, for the pairing page. */
-    readonly describe: Effect.Effect<Pick<IdentityDescription, "signIn">, IdentityStorageError>;
+    /** Whether this server offers sign-in at `origin`, the address the client asked at. */
+    readonly describe: (
+      origin: string,
+    ) => Effect.Effect<Pick<IdentityDescription, "signIn">, IdentityStorageError>;
     /**
      * The J5 Connect joined, the door and the requests waiting, for Owners, and whether the
      * asking device's session came from sign-in.
@@ -1307,12 +1309,19 @@ const make = Effect.gen(function* () {
   });
 
   return Identity.of({
-    describe: readConnect.pipe(
-      Effect.map((row) => ({
-        signIn: row === null ? null : { host: new URL(row.issuer).host, issuer: row.issuer },
-      })),
-      Effect.withSpan("j5.identity.describe"),
-    ),
+    describe: Effect.fn("j5.identity.describe")(function* (origin) {
+      const row = yield* readConnect;
+      return {
+        signIn:
+          row === null
+            ? null
+            : {
+                host: new URL(row.issuer).host,
+                issuer: row.issuer,
+                addressRegistered: toConnect(row).returnUrls.includes(callbackUrl(origin)),
+              },
+      };
+    }),
 
     state: Effect.fn("j5.identity.state")(function* (sessionId) {
       const connect = yield* readConnect;

@@ -5744,6 +5744,7 @@
   "88c2c65f33b0cb19": "如果此服务器已加入 J5 Connect，请通过浏览器登录。",
   "54ba8c87cc339103": "无法连接 {host}。请检查地址后重试。",
   "559590db9c112c33": "{host} 尚未加入 J5 Connect。请改用配对码添加它。",
+  "a7dddfa2739b3493": "To sign in to {server}, use its own address, not {address}.",
   "db9fda3b490d69ee": "你尚未登录。如果你正在等待 {server} 的所有者批准你进入，获准后请在这里重新登录。",
   "fcc42ed5b8d32582": "登录流程返回时未提供添加 {server} 的方式。请重试。",
   "6df23d0789715b58": "无法打开浏览器进行登录",

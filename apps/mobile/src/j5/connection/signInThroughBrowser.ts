@@ -83,6 +83,16 @@ export async function signInThroughBrowser(
       ),
     };
   }
+  if (!described.addressRegistered) {
+    return {
+      note: resolve(
+        msg("To sign in to {server}, use its own address, not {address}.", {
+          server: described.serverLabel,
+          address: typed,
+        }),
+      ),
+    };
+  }
   const returnUrl = `${scheme}://pair`;
   try {
     const result = await WebBrowser.openAuthSessionAsync(signInUrl(base, scheme), returnUrl);

@@ -64,6 +64,16 @@ export function SignInToAddServer({
       });
       return;
     }
+    if (!described.addressRegistered) {
+      toastManager.add({
+        type: "error",
+        title: gt("To sign in to {server}, use its own address, not {address}.", {
+          server: described.serverLabel,
+          address: typed,
+        }),
+      });
+      return;
+    }
     const allowed =
       (await window.desktopBridge?.j5ConnectAllowed(described.issuer).catch(() => false)) ?? false;
     if (!allowed) {

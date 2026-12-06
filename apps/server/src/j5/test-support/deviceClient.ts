@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off - `fetch` won't send another address's Host header.
+import * as NodeHttp from "node:http";
+
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import * as NodeWS from "@effect/platform-node/NodeWS";
 import {
@@ -13,7 +16,9 @@ import {
 } from "@t3tools/contracts";
 import {
   type AddSignInOutcome,
+  IdentityDescription,
   J5_ADD_SIGN_IN_PARAM,
+  J5_IDENTITY_DESCRIBE_PATH,
   J5_IDENTITY_REQUEST_PATH,
   J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_SUSPENSION_PATH,
@@ -117,6 +122,34 @@ const locationOf = (response: HttpClientResponse.HttpClientResponse) => {
   return Effect.succeed(location);
 };
 
+/**
+ * GETs `path` from the server as if it were reached at `host`, another name for the same machine,
+ * such as a tailnet name added after the server joined. Answers the status, `Location` and body.
+ */
+const getAt = (server: TestServer, host: string, path: string) =>
+  Effect.callback<{ status: number; location: string | undefined; body: string }>((resume) => {
+    const request = NodeHttp.get(
+      new URL(path, server.origin),
+      { headers: { host: `${host}:${new URL(server.origin).port}` } },
+      (response) => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => (body += chunk));
+        response.on("end", () =>
+          resume(
+            Effect.succeed({
+              status: response.statusCode ?? 0,
+              location: response.headers.location,
+              body,
+            }),
+          ),
+        );
+      },
+    );
+    request.on("error", (error) => resume(Effect.die(error)));
+  });
+
+const decodeDescription = Schema.decodeUnknownEffect(Schema.fromJsonString(IdentityDescription));
 const AuthBrowserSessionJson = Schema.toCodecJson(AuthBrowserSessionResult);
 const AuthAccessTokenJson = Schema.toCodecJson(AuthAccessTokenResult);
 const AuthSessionStateJson = Schema.toCodecJson(AuthSessionState);
@@ -195,6 +228,24 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
 
     /** Finishes at J5 Connect a sign-in the server started elsewhere, such as a join. */
     returnFrom,
+
+    /** What the pairing page reads about sign-in, opened at `host`. */
+    describeAt: Effect.fn("test.device.describeAt")(function* (host: string) {
+      const answer = yield* getAt(server, host, J5_IDENTITY_DESCRIBE_PATH);
+      if (answer.status !== 200) {
+        return yield* Effect.die(new Error(`describe answered ${String(answer.status)}`));
+      }
+      return yield* decodeDescription(answer.body).pipe(Effect.orDie);
+    }),
+
+    /** Starts a sign-in at `host`, and reads where the server sends the browser. */
+    signInAt: Effect.fn("test.device.signInAt")(function* (host: string) {
+      const answer = yield* getAt(server, host, J5_IDENTITY_SIGN_IN_PATH);
+      if (answer.location === undefined) {
+        return yield* Effect.die(new Error(`expected a redirect, got ${String(answer.status)}`));
+      }
+      return readLanding(`http://${host}:${new URL(server.origin).port}`, answer.location);
+    }),
 
     /**
      * Back from registering at J5 Connect while joining, as its registrar sends the browser:

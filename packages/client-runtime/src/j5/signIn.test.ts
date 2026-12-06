@@ -17,19 +17,17 @@ import {
 
 describe("sign-in on the pairing page", () => {
   it("names the server, and the J5 Connect only when the server offers sign-in", () => {
+    const signIn = { host: "connect.example.test", issuer: "https://connect.example.test" };
+    const joined = { ...signIn, addressRegistered: true, serverLabel: "Test" };
+    // A server from before `addressRegistered` offered sign-in at every address.
+    expect(signInDescription({ signIn, serverLabel: "Test" })).toEqual(joined);
     expect(
-      signInDescription({
-        signIn: { host: "connect.example.test", issuer: "https://connect.example.test" },
-        serverLabel: "Test",
-      }),
-    ).toEqual({
-      host: "connect.example.test",
-      issuer: "https://connect.example.test",
-      serverLabel: "Test",
-    });
+      signInDescription({ signIn: { ...signIn, addressRegistered: false }, serverLabel: "Test" }),
+    ).toEqual({ ...joined, addressRegistered: false });
     expect(signInDescription({ signIn: null, serverLabel: "Test" })).toEqual({
       host: null,
       issuer: null,
+      addressRegistered: false,
       serverLabel: "Test",
     });
     expect(signInDescription("not a description")).toBeNull();
@@ -56,11 +54,21 @@ describe("sign-in on the pairing page", () => {
     const waiting = `${plain}?j5-sign-in=waiting#request=ticket-1`;
     expect(pairingDoor(null, waiting)).toEqual({ kind: "unreachable" });
     expect(pairingDoor(null, plain)).toEqual({ kind: "token" });
-    expect(pairingDoor({ host: null }, waiting)).toEqual({ kind: "token" });
-    expect(pairingDoor({ host: "connect.example.test" }, waiting)).toEqual({
-      kind: "sign-in",
-      host: "connect.example.test",
+    expect(pairingDoor({ host: null, addressRegistered: false }, waiting)).toEqual({
+      kind: "token",
     });
+    expect(pairingDoor({ host: "connect.example.test", addressRegistered: true }, waiting)).toEqual(
+      { kind: "sign-in", host: "connect.example.test" },
+    );
+  });
+
+  it("offers no sign-in at an address the server didn't register (J5 Connect S9)", () => {
+    expect(
+      pairingDoor(
+        { host: "connect.example.test", addressRegistered: false },
+        "https://j5.example.test/pair",
+      ),
+    ).toEqual({ kind: "unregistered", host: "connect.example.test" });
   });
 
   it("reads a request's answer, with its dates", () => {
