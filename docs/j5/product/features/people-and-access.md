@@ -131,8 +131,10 @@ A person's name is how people and agents know that person. A name is never how t
 - The person shows the name that the J5 Connect gives for the account.
 - The server shows that name exactly as the J5 Connect sends it. The server doesn't normalize, trim or shorten the name.
 - When the account gives no name, the person's name is the local part of the account's verified email.
-  A name change at the identity provider reaches the server at the next successful confirmation of the account, normally within the hour, or at the person's next sign-in. Each verified ID token the server receives updates the name. When that token gives no name, the local part of the verified email is used. The server makes no separate name sync.
-  A name change at the identity provider reaches the server at the next confirmation of the account: at most an hour after the change, or at the person's next sign-in, whichever comes first. Each verified ID token the server receives updates the name. The server makes no separate name sync.
+- When the account gives neither a name nor a verified email, the person's name is the account's username.
+- When the account gives none of the three, the sign-in is refused, with a message that the J5 Connect gave no name.
+
+A name change at the identity provider reaches the server at the next successful confirmation of the account, normally within the hour, or at the person's next sign-in. Each verified ID token the server receives updates the name, by the same order. When a token gives none of the three, the person keeps the current name. The server makes no separate name sync.
 
 **Nobody renames a person with an account in J5.** An Owner can't rename that person. That person can't rename themselves either. The name is changed at the identity provider that the J5 Connect signs people in with.
 
@@ -283,10 +285,17 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 #### A name from an account
 
 54. A person with an account shows the name that the server's J5 Connect gives for the account.
-55. When the account gives no name, the person's name is the local part of the account's verified email.
-56. Each time the server receives a verified ID token for a person's account, at a sign-in or at the hourly check, the person's name becomes the name in that token. When that token gives no name, the person's name becomes the local part of the token's verified email (AC55; [J5 Connect](j5-connect.md) AC12, AC26, AC118). The server makes no separate name sync.
+55. A person with an account is named in this order:
+    - the name the account gives;
+    - when the account gives no name, the local part of the account's verified email;
+    - when the account gives neither, the account's username.
+56. Each time the server receives a verified ID token for a person's account, at a sign-in or at the hourly check, the person's name becomes the name that token gives, in the order of AC55 ([J5 Connect](j5-connect.md) AC12, AC26, AC118). When a refreshed token gives none of the three, the person keeps the current name. The server makes no separate name sync.
 57. When a person with a local name adds a sign-in, the account's name replaces the local name ([J5 Connect](j5-connect.md) AC50, AC82).
 58. When the first owner joins the server by signing in, the account's name replaces the first owner's local name ([J5 Connect](j5-connect.md) AC3).
+
+#### An account with no name
+
+81. When an account gives no name, no verified email and no username, the sign-in is refused, and the person is told that the J5 Connect gave no name.
 
 #### A name exactly as sent
 
@@ -382,3 +391,4 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-12-05 — a person with an account takes their name from their J5 Connect, which acts as the identity provider (Jackson, 2026-12-05; [record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). The name refreshes at each confirmation, nobody renames that person in J5, and two people may share a name, shown with the account's email or username where it could be ambiguous. People with no account keep a local name until they add a sign-in. An invitation for one person carries an optional label in place of a name. People and devices, Names, the Invitations paragraph and the Cases of "Sharing is trust" rewritten; AC6, AC31, AC32, AC41 and AC44 to AC47 rewritten; AC53 to AC64 added.
 - 2026-12-05 — Jackson's decisions on the names questions ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). Names aren't unique, so the server keys every person by the person id and never by a name. People tell two people apart by a full name, an avatar and the person card's email. Agents get the person id beside a name that has ever been shared, and never the email. An account's name is shown exactly as sent, and refreshes at every confirmation of the account, at a sign-in or the hourly check, with no separate name sync. Someone who loses their account keeps the last name as a local name. `j5 pair` chooses an Owner with an account only by `--email`. An invitation's label is seen only by Owners. AC4, AC56, AC62 and AC64 rewritten; AC44 and AC60 retired, so a typed local name may match another person's; AC65 to AC80 added.
 - 2026-12-05 — Jackson's evening review ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). An invitation never changes the access of someone already on the server, and an Owner changes access directly (AC32 and AC33 rewritten; AC48 says coming back takes a level from an Owner). A name refreshes at the next successful check, normally within the hour, and a token with no name falls back to the verified email's local part (AC56). A local name kept from a lost account stays exactly as sent (AC45).
+- 2026-12-05 — a person with an account is named by the account's name, then the local part of its verified email, then its username; an account with none of the three is refused at sign-in, and a refresh with none of them keeps the current name (AC55 and AC56 rewritten, AC81 added; [record](../../worklog/2026-12-05-j5-connect-names-and-push.md)).

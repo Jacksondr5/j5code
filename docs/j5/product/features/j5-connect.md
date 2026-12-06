@@ -887,10 +887,10 @@ These scenarios hold on every client. "The device" is the device that signed in.
   - The colleague becomes a new person, a Viewer on that thread.
   - The new person shows the name the account gives. No one chooses a name.
   - When another person with an account already has that name, the sign-in is not refused. Both people keep the name. Each person shows their own avatar beside the name, and each person's card shows that account's email. Agents are told each name with that person's id.
-  - When the account gives no name, the new person's name is the local part of the account's verified email.
+  - When the account gives no name, the new person's name is the local part of the account's verified email, and failing that, the account's username. An account that gives none of the three is refused at sign-in.
   - The device is paired as the new person.
   - The invitation stays usable for the next person until the invitation expires or is revoked.
-- **Criteria:** AC22, AC57, AC104, AC111; [People and access](people-and-access.md) AC40, AC41, AC54, AC55, AC61, AC62, AC73, AC74, AC76, AC78.
+- **Criteria:** AC22, AC57, AC104, AC111; [People and access](people-and-access.md) AC40, AC41, AC54, AC55, AC61, AC62, AC73, AC74, AC76, AC78, AC81.
 
 #### S21. An invitation opened on a new device by someone already on the server
 

@@ -55,3 +55,5 @@ Jackson read the next version that evening and decided the rest.
 - **The gateway address** is a random `<adjective>-<noun>` name from fixed word lists, picked again when taken. The Owner doesn't choose it.
 - **The waiting page** in the desktop app's sign-in hands back to the app by itself. Jackson had asked whether a person must go back to the J5 Connect page and press a button. They don't. If they close the page, they sign in again once let in, and that sign-in goes straight through.
 - **Names refresh** at the next successful check, normally within the hour, since a check that gets no answer brings no new name.
+
+The Eng Lead settled the last three points the same night. An unjoined server used only by its Owners is a normal, permanent way to run. Only the devices left from old links are temporary. A sign-in still pairs the device it happens on. And a person with an account is named by the account's name, then the local part of its verified email, then its username. An account with none of the three is refused at sign-in, and a refresh with none of them keeps the name the person has.
