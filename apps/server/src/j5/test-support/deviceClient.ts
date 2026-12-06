@@ -26,8 +26,6 @@ import {
   J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_SUSPENSION_PATH,
   J5_JOIN_OUTCOME_PARAM,
-  J5_LINK_JOIN_PATH,
-  JoinLinkResult,
   J5_SIGN_IN_APP_PARAM,
   LinkDescription,
   J5_SIGN_IN_OUTCOME_PARAM,
@@ -301,15 +299,6 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
         Effect.flatMap(expectOk(Schema.Struct({ authorizationUrl: Schema.String }))),
       );
       return yield* returnFrom(authorizationUrl, subject);
-    }),
-
-    /** Joins with a link's token, as the page a link opens does; pair with what it gives. */
-    joinLink: Effect.fn("test.device.joinLink")(function* (token: string) {
-      const request = yield* HttpClientRequest.bodyJson(
-        HttpClientRequest.post(`${server.origin}${J5_LINK_JOIN_PATH}`),
-        { token },
-      ).pipe(Effect.orDie);
-      return yield* fromDevice(request).pipe(Effect.flatMap(expectOk(JoinLinkResult)));
     }),
 
     /** What a waiting page reads with its ticket; with `wait`, held while the request waits. */

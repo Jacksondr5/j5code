@@ -323,11 +323,6 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
   ScopeNotSharedError: (server) => msg("This isn't shared with you on {server}.", { server }),
   DeviceNotAPersonsError: (server) =>
     msg("That device doesn't belong to anyone on {server}.", { server }),
-  PersonAlreadyHereError: (server) =>
-    msg(
-      "That person is already on {server}. To give them more access, use Settings › People instead of a link.",
-      { server },
-    ),
   LinkForManyIsViewerError: () =>
     msg(
       "A link for many people always gives Viewer. To bring someone in at a higher level, make a link for one person.",
@@ -338,10 +333,11 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
       "The first owner of {server} needs to set a name before anyone new is brought in, so people know whose server it is.",
       { server },
     ),
-  InvitationNeedsJ5ConnectError: (server) =>
-    msg("{server} isn't joined to a J5 Connect anymore, so it can't make an invitation.", {
-      server,
-    }),
+  SharingNeedsJ5ConnectError: (server) =>
+    msg(
+      "{server} hasn't joined a J5 Connect, so it can't invite people or give anyone more access. Join one in Settings › People.",
+      { server },
+    ),
   AccessRenewalError: null,
   AccessRenewalUnchangedError: () =>
     msg("Nothing was changed, because a device couldn't be updated. Try again in a moment."),

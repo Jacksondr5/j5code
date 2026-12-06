@@ -33,7 +33,7 @@ import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import { Access } from "../sharing/Access.ts";
 import * as AccessGate from "../sharing/AccessGate.ts";
-import { Links } from "../sharing/Links.ts";
+import { Links, mintPairingCredential } from "../sharing/Links.ts";
 import { PairingIntents } from "../sharing/PairingIntents.ts";
 import * as PersonAccess from "../sharing/PersonAccess.ts";
 import { makeSessionRenewal } from "../sharing/SessionRenewal.ts";
@@ -195,6 +195,10 @@ const grantAs = Effect.fn("test.grantAs")(function* (
 });
 
 const grantAda = grantAs("ada", "Ada");
+
+/** A credential that pairs a device as `personId`, as a link made before links for people retired. */
+const oldLinkCredential = (personId: Parameters<typeof mintPairingCredential>[0]["personId"]) =>
+  mintPairingCredential({ linkId: null, signInAccountId: null, personId, name: null });
 
 /** Runs the hourly pass `hours` times, an hour apart. */
 const passes = Effect.fn("test.passes")(function* (hours: number) {
@@ -943,7 +947,6 @@ it.effect("a disabled account suspends its person after a day, and confirming li
   Effect.gen(function* () {
     const sessions = yield* SessionStore.SessionStore;
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
-    const links = yield* Links;
     const identity = yield* Identity.Identity;
     const connect = yield* FakeConnect.FakeConnect;
     yield* joined;
@@ -958,17 +961,10 @@ it.effect("a disabled account suspends its person after a day, and confirming li
     );
     const phoneSession = (yield* sessions.verify(phone.access_token)).sessionId;
     // A device paired from a link, with no sign-in of its own.
-    const deviceLink = yield* links.create(
-      { sessionId: browser.sessionId, subject: "j5:link" },
-      { kind: "device", personId: adaId },
+    const linked = yield* auth.createBrowserSession(
+      yield* oldLinkCredential(adaId),
+      requestMetadata,
     );
-    const joinedLink = yield* links.join({
-      token: deviceLink.token,
-      name: undefined,
-      session: null,
-    });
-    if (joinedLink.kind !== "pair") return assert.fail(joinedLink.kind);
-    const linked = yield* auth.createBrowserSession(joinedLink.credential, requestMetadata);
     const socket = yield* Effect.forkChild(sessions.awaitInvalidation(browser.sessionId));
 
     yield* disable("ada");
@@ -1023,7 +1019,6 @@ it.effect("signing in again, or removing the sign-in, lifts a suspension", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
-    const links = yield* Links;
     yield* joined;
     const adaId = yield* grantAda;
     const browser = yield* pairedBrowser("ada");
@@ -1034,17 +1029,10 @@ it.effect("signing in again, or removing the sign-in, lifts a suspension", () =>
     assert.strictEqual((yield* signIn("ada")).kind, "pair");
     assert.isTrue(yield* admitted(browser.token));
 
-    const deviceLink = yield* links.create(
-      { sessionId: browser.sessionId, subject: "j5:link" },
-      { kind: "device", personId: adaId },
+    const linked = yield* auth.createBrowserSession(
+      yield* oldLinkCredential(adaId),
+      requestMetadata,
     );
-    const joinedLink = yield* links.join({
-      token: deviceLink.token,
-      name: undefined,
-      session: null,
-    });
-    if (joinedLink.kind !== "pair") return assert.fail(joinedLink.kind);
-    const linked = yield* auth.createBrowserSession(joinedLink.credential, requestMetadata);
     yield* disable("ada");
     yield* passes(25);
     assert.isFalse(yield* admitted(linked.sessionToken));
@@ -1126,7 +1114,6 @@ it.effect("a phone paired from a signed-in browser is that sign-in's; a link's d
     const auth = yield* EnvironmentAuth.EnvironmentAuth;
     const sessions = yield* SessionStore.SessionStore;
     const intents = yield* PairingIntents;
-    const links = yield* Links;
     const identity = yield* Identity.Identity;
     yield* joined;
     const adaId = yield* grantAs("ada", "Ada", "owner");
@@ -1152,18 +1139,8 @@ it.effect("a phone paired from a signed-in browser is that sign-in's; a link's d
     const phoneSession = (yield* sessions.verify(phone.access_token)).sessionId;
     // A J5 link for Ada's tablet, on the same device key as a signed-in session there.
     const tabletKey = makeDpopKey();
-    const deviceLink = yield* links.create(
-      { sessionId: browser.sessionId, subject: "j5:link" },
-      { kind: "device", personId: adaId },
-    );
-    const joinedLink = yield* links.join({
-      token: deviceLink.token,
-      name: undefined,
-      session: null,
-    });
-    if (joinedLink.kind !== "pair") return assert.fail(joinedLink.kind);
     const tablet = yield* auth.exchangeBootstrapCredentialForAccessToken(
-      joinedLink.credential,
+      yield* oldLinkCredential(adaId),
       undefined,
       phoneMetadata,
       { proofKeyThumbprint: tabletKey.thumbprint },
@@ -1683,12 +1660,6 @@ it.effect("an invitation for one person goes to the first new account to finish 
     assert.strictEqual(invitation.label, "Sam, design");
     assert.isNull(invitation.personName);
     assert.isNull((yield* links.describe(invitation.token, null)).description.personName);
-    // Holding it pairs nothing: it is used only by signing in.
-    assert.strictEqual(
-      (yield* Effect.flip(links.join({ token: invitation.token, name: undefined, session: null })))
-        ._tag,
-      "LinkRefusedError",
-    );
 
     // Grace starts first, but Linus finishes first: Grace is told it was used.
     const graceStarted = yield* startedWithInvitation(invitation.token, "grace");
@@ -1773,7 +1744,7 @@ it.effect("an invitation ends when revoked, when what it opens is gone, or on le
 );
 
 // J5 Connect AC7, AC23; People and access AC39.
-it.effect("leaving ends every invitation, and a link made before joining keeps working", () =>
+it.effect("leaving ends every invitation, and makes no more", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     const links = yield* Links;
@@ -1785,8 +1756,6 @@ it.effect("leaving ends every invitation, and a link made before joining keeps w
       use: "many" as const,
       name: null,
     };
-    const before = yield* links.create(owner, forMany);
-    assert.isFalse(before.signIn);
     yield* joined;
     const invitation = yield* links.create(owner, forMany);
     yield* addUser("grace", "Grace");
@@ -1802,13 +1771,10 @@ it.effect("leaving ends every invitation, and a link made before joining keeps w
       (yield* Effect.flip(identity.completeSignIn(graceStarted)))._tag,
       "SignInExpiredError",
     );
-    const held = yield* links.describe(before.token, null);
-    assert.isNull(held.description.signIn);
-    // One asked for as an invitation, from a dialog that still showed the server joined, is
-    // refused rather than made as a link.
+    // One asked for from a dialog that still showed the server joined is refused.
     assert.strictEqual(
-      (yield* Effect.flip(links.create(owner, { ...forMany, signIn: true })))._tag,
-      "InvitationNeedsJ5ConnectError",
+      (yield* Effect.flip(links.create(owner, forMany)))._tag,
+      "SharingNeedsJ5ConnectError",
     );
   }).pipe(Effect.provide(makeLayer())),
 );

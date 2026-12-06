@@ -19,18 +19,27 @@ An Owner shares a thread from its menu, its header or its details panel, and a p
 server from **Settings → People → Share…**. The Share dialog lists who already reaches the thing.
 Change or remove a level there; a level held through a wider scope is changed at that scope.
 
-To bring someone in, make a link. **Add a person** makes a link for one person and one device, at
-any level, under the name you type for them. Typing the name of someone already on the server
-gives them the level directly, with no link; if they already reach the thing at that level, the
-link pairs one more device as them. **Anyone with the link** makes a link many people can open, as
-Viewers. A link lasts an hour, a day, seven days or thirty days. Copy a link again, or revoke it, from the dialog or from People
-until it expires or is used. Revoking it stops new people joining and removes no one.
+Sharing needs a J5 Connect. Join one from **Settings → People**. On a server that isn't joined to
+one:
 
-The link opens on the server itself, by an address the server is already reachable at. Whoever
-opens it confirms or types their name.
+- each place you would share says to join one instead;
+- no one can be given a level, or a higher one;
+- people who came in before keep their devices.
 
-To add your own phone or laptop, type your own name under **Add a person** and open the link on that
-device.
+To bring someone in, make an invitation. **Add a person** makes an invitation for one person, at
+any level. You can give it a label to remind you who it's for. Only Owners see the label.
+**Anyone with the link** makes an invitation many people can use, as Viewers.
+
+An invitation lasts an hour, a day, seven days or thirty days. Copy it again, or revoke it, from
+the dialog or from People, until it expires or is used. Revoking it stops new people joining. It
+removes no one.
+
+Whoever opens an invitation signs in at the server's J5 Connect, and their name comes from their
+account. An invitation never changes the access of someone already on the server. Give them more
+from their row in **Settings → People**.
+
+To add your own phone or laptop, sign in on it, or open a pairing link from **Settings →
+Connections** on it.
 
 ## Pairing a device from the terminal
 
@@ -62,7 +71,7 @@ owner. Whoever opens it uses the server as the first owner, so hand it to no one
 ## People
 
 **Settings → People** lists everyone on a server you own, with their levels and devices, and the
-links in force. Use the picker to choose among your servers. Revoke a device paired with the wrong
+invitations in force. Use the picker to choose among your servers. Revoke a device paired with the wrong
 link, then pair it again with the right one.
 
 To give someone who reaches a thread or a project more of the server, open the **…** menu on their
