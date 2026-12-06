@@ -9,6 +9,7 @@ import {
   AuthOrchestrationReadScope,
   AuthStandardClientScopes,
   EnvironmentHttpApi,
+  type ManagedPolicyDocument,
 } from "@t3tools/contracts";
 import { type CliPairingRequest, J5_CLI_PAIRING_PATH } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
@@ -203,6 +204,17 @@ export const startServer = Effect.gen(function* () {
         ),
     /** A thread in the server's projection, for links and levels scoped to it. */
     seedThread: (id: string) => thread(id).pipe(Effect.provideContext(services), Effect.orDie),
+    /**
+     * The server starting again under `policy`, as far as sign-in goes: its startup leave runs
+     * over the same database and sessions, and the routes keep the policy they started with.
+     */
+    restartUnderPolicy: (policy: ManagedPolicyDocument) =>
+      Layer.build(
+        Identity.confirmationLayer.pipe(
+          Layer.provideMerge(Layer.fresh(Identity.layer)),
+          Layer.provide(ManagedPolicy.layerTest(policy)),
+        ),
+      ).pipe(Effect.asVoid, Effect.provideContext(services), Effect.orDie),
     /** The server's hourly confirmation, run `hours` times an hour apart. */
     hourlyPasses: Effect.fn("test.hourlyPasses")(function* (hours: number) {
       for (let hour = 0; hour < hours; hour += 1) {

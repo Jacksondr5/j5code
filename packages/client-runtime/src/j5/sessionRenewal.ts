@@ -120,14 +120,13 @@ const suspensionAt = Effect.fn("j5.sessionRenewal.suspensionAt")(function* (inpu
     DESCRIPTOR_TIMEOUT_MS,
   );
   const answer = yield* decodeSuspension(response);
-  return { suspended: answer.suspended, httpBaseUrl: input.httpBaseUrl };
+  return { suspended: answer.suspended, left: answer.left ?? null, httpBaseUrl: input.httpBaseUrl };
 });
 
 /**
- * Whether a saved server refuses its stored token because the person is suspended (J5 Connect
- * AC31), asked with that token as the renewal is: a refused connection has no prepared one to ask
- * with. Each usable bearer route is asked in turn, and the first to answer decides. `null` for a
- * person not suspended, or a server no route can ask; `SuspensionUnanswered` when none answered.
+ * Whether a saved server refuses its stored token as a suspended person's (J5 Connect AC31) or as
+ * one leaving signed out (AC72), asked with that token: a refused connection has no prepared one.
+ * The first usable bearer route to answer decides; `null` for neither, or no route to ask.
  */
 export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspension")(function* (
   entry: ConnectionCatalogEntry,
@@ -148,9 +147,12 @@ export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspens
       Effect.orElseSucceed(() => null),
     );
     if (answer === null) continue;
-    return answer.suspended === null
+    if (answer.suspended !== null) {
+      return { kind: "suspended" as const, ...answer.suspended, httpBaseUrl: answer.httpBaseUrl };
+    }
+    return answer.left === null
       ? null
-      : { ...answer.suspended, httpBaseUrl: answer.httpBaseUrl };
+      : { kind: "left" as const, ...answer.left, httpBaseUrl: answer.httpBaseUrl };
   }
   // No answer is not "not suspended": the caller may ask again later.
   if (asked) return yield* new SuspensionUnanswered();

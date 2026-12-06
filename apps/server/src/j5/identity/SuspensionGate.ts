@@ -37,6 +37,13 @@ export class SuspendedDevices extends Context.Service<
       SessionIdentity | null,
       EnvironmentAuth.ServerAuthCredentialError | EnvironmentAuth.ServerAuthInternalError
     >;
+    /**
+     * The session a request's token names, when that token is genuine but its session was
+     * revoked, so a device that leaving signed out can be told so (J5 Connect AC72).
+     */
+    readonly revokedSession: (
+      request: HttpServerRequest.HttpServerRequest,
+    ) => Effect.Effect<AuthSessionId | null>;
   }
 >()("t3/j5/identity/SuspensionGate/SuspendedDevices") {}
 
@@ -168,7 +175,21 @@ const suspendedDevicesLayer = Layer.effect(
   Effect.gen(function* () {
     const inner = yield* EnvironmentAuth.EnvironmentAuth;
     const sql = yield* SqlClient.SqlClient;
+    const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
     return SuspendedDevices.of({
+      revokedSession: Effect.fn("j5.identity.suspendedDevices.revokedSession")(function* (request) {
+        if (Option.isNone(sessions)) return null;
+        const credential = EnvironmentAuth.selectRequestCredential(
+          request,
+          sessions.value.cookieName,
+          sessions.value.legacyCookieName,
+        );
+        if (credential === undefined) return null;
+        const verified = yield* Effect.result(sessions.value.verify(credential.token));
+        return verified._tag === "Failure" && verified.failure._tag === "SessionTokenRevokedError"
+          ? verified.failure.sessionId
+          : null;
+      }),
       authenticate: Effect.fn("j5.identity.suspendedDevices.authenticate")(function* (request) {
         const session = yield* inner.authenticateHttpRequest(request);
         const suspension = yield* sessionSuspension(sql, session).pipe(Effect.mapError(unreadable));

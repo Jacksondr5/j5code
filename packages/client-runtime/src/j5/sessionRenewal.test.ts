@@ -118,7 +118,10 @@ const TAILNET = {
  * answer) and the suspension read as given; every request is recorded with its credential.
  */
 const suspensionHarness = (
-  hosts: Record<string, { readonly environmentId: string | null; readonly suspended?: unknown }>,
+  hosts: Record<
+    string,
+    { readonly environmentId: string | null; readonly suspended?: unknown; readonly left?: unknown }
+  >,
 ) => {
   const asked: Array<string> = [];
   const layer = Layer.mergeAll(
@@ -148,7 +151,10 @@ const suspensionHarness = (
                     serverVersion: "0.0.0-test",
                     capabilities: { repositoryIdentity: true },
                   }
-                : { suspended: host.suspended ?? null };
+                : {
+                    suspended: host.suspended ?? null,
+                    ...(host.left === undefined ? {} : { left: host.left }),
+                  };
           return HttpClientResponse.fromWeb(
             request,
             body === null
@@ -177,7 +183,7 @@ it.effect(
         "team.example": { environmentId: ENVIRONMENT, suspended: SUSPENDED },
       });
       const answer = yield* readSavedSuspension(ENTRY).pipe(Effect.provide(suspended.layer));
-      assert.strictEqual(answer?.email, "ada@example.test");
+      assert.strictEqual(answer?.kind === "suspended" && answer.email, "ada@example.test");
       assert.strictEqual(answer?.httpBaseUrl, "https://team.example/");
       assert.deepStrictEqual(suspended.asked, [
         "team.example/.well-known/t3/environment -",
@@ -186,6 +192,20 @@ it.effect(
 
       const notSuspended = suspensionHarness({ "team.example": { environmentId: ENVIRONMENT } });
       assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(notSuspended.layer)));
+
+      // AC72: a device that leaving a J5 Connect signed out is told that instead.
+      const left = suspensionHarness({
+        "team.example": {
+          environmentId: ENVIRONMENT,
+          left: { server: "Team server", host: "connect.example.test" },
+        },
+      });
+      assert.deepStrictEqual(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(left.layer)), {
+        kind: "left",
+        server: "Team server",
+        host: "connect.example.test",
+        httpBaseUrl: "https://team.example/",
+      });
     }),
 );
 

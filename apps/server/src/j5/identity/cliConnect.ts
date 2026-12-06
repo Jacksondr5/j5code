@@ -5,10 +5,12 @@ import { AuthAccessWriteScope } from "@t3tools/contracts";
 import {
   J5_IDENTITY_CLI_JOIN_PATH,
   J5_IDENTITY_CLI_LEAVE_PATH,
+  J5_IDENTITY_CLI_LEAVE_WARNING_PATH,
   J5_IDENTITY_CLI_RETURN_URLS_PATH,
   J5_IDENTITY_CLI_START_JOIN_PATH,
   type JoinConnectRequest,
   JoinedConnectJson,
+  LeaveWarning,
   ReturnUrls,
 } from "@t3tools/contracts/j5";
 import * as Console from "effect/Console";
@@ -192,6 +194,113 @@ const change = Effect.fn("j5.identity.cli.change")(function* <A>(input: {
   );
 });
 
+const yesFlag = Flag.Boolean("yes").pipe(
+  Flag.withDescription(
+    "Leave the J5 Connect this server is joined to without asking first. Leaving signs people out.",
+  ),
+  Flag.withDefault(false),
+);
+
+const decodeLeaveWarning = Schema.decodeUnknownEffect(LeaveWarning);
+
+/** What leaving would end, as `j5 auth connect leave` and a switching `join` print it (AC7). */
+function leaveWarningLines(
+  warning: NonNullable<LeaveWarning["warning"]>,
+  action: "leave" | "switch",
+): ReadonlyArray<string> {
+  const lines = [
+    action === "leave"
+      ? `Leaving ${warning.host} signs people out.`
+      : `Joining another J5 Connect, or joining ${warning.host} again, leaves ${warning.host} first. That signs people out.`,
+  ];
+  if (warning.signedOut.length > 0) {
+    lines.push(
+      "These people sign in through it. Every device they signed in on is signed out, and so is every device paired from one of those:",
+      ...warning.signedOut.map((person) =>
+        person.name === null
+          ? `  ${person.email ?? "Someone without a name yet"}`
+          : person.email === null
+            ? `  ${person.name}`
+            : `  ${person.name} (${person.email})`,
+      ),
+    );
+  }
+  if (warning.waiting > 0) {
+    lines.push(
+      warning.waiting === 1
+        ? "1 person is waiting to be let in, and their request ends."
+        : `${String(warning.waiting)} people are waiting to be let in, and their requests end.`,
+    );
+  }
+  if (warning.invitations > 0) {
+    lines.push(
+      warning.invitations === 1
+        ? "1 invitation is still open, and it ends."
+        : `${String(warning.invitations)} invitations are still open, and they end.`,
+    );
+  }
+  lines.push(
+    "Nobody is removed. Everyone keeps their levels on this server.",
+    `Nothing has changed yet. To ${action === "leave" ? "leave" : "join"}, run this again with --yes.`,
+  );
+  return lines;
+}
+
+/**
+ * Refuses, after printing what would end, to leave the J5 Connect this server is joined to unless
+ * `--yes` was given (AC7, AC66). Joining the client this server already trusts leaves nothing.
+ */
+const confirmLeaving = Effect.fn("j5.identity.cli.confirmLeaving")(function* (
+  flags: {
+    readonly baseDir: Option.Option<string>;
+    readonly devUrl: Option.Option<URL>;
+    readonly yes: boolean;
+  },
+  joining: { readonly issuer: string; readonly clientId: string | null } | null,
+) {
+  if (flags.yes) return;
+  const { warning } = yield* change({
+    flags,
+    viaServer: (origin) =>
+      throughServer({ origin, path: J5_IDENTITY_CLI_LEAVE_WARNING_PATH, body: {} }).pipe(
+        Effect.flatMap((body) =>
+          decodeLeaveWarning(body).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ConnectCommandError({ reason: "The server's answer was unreadable.", cause }),
+            ),
+          ),
+        ),
+      ),
+    locally: Effect.flatMap(Identity.Identity, (identity) => identity.leaveWarning).pipe(
+      Effect.mapError((cause) => new ConnectCommandError({ reason: cause.message, cause })),
+    ),
+  });
+  const lines = unconfirmedLeave(warning, joining);
+  if (lines === null) return;
+  yield* Console.error([...lines.slice(0, -1), ""].join("\n"));
+  return yield* new ConnectCommandError({ reason: lines.at(-1)! });
+});
+
+/**
+ * The warning a command without `--yes` stops at, or `null` when it leaves nothing: the server is
+ * joined to none, or `joining` names the client it already trusts.
+ */
+export function unconfirmedLeave(
+  warning: LeaveWarning["warning"],
+  joining: { readonly issuer: string; readonly clientId: string | null } | null,
+): ReadonlyArray<string> | null {
+  if (warning === null) return null;
+  if (
+    joining !== null &&
+    joining.issuer === warning.issuer &&
+    joining.clientId === warning.clientId
+  ) {
+    return null;
+  }
+  return leaveWarningLines(warning, joining === null ? "leave" : "switch");
+}
+
 const addressesFlag = Flag.String("address").pipe(
   Flag.withDescription(
     "Another address this server is reached at, such as an HTTPS name in front of it. Repeat for several.",
@@ -299,13 +408,16 @@ const joinCommand = Command.make("join", {
     Flag.optional,
   ),
   addresses: addressesFlag,
+  yes: yesFlag,
 }).pipe(
   Command.withDescription(
-    "Trust a J5 Connect to sign people in. Prints an address to sign in at, on this machine, which registers this server; with --client-id and --client-secret-file, joins with a client its operator registered by hand.",
+    "Trust a J5 Connect to sign people in. Prints an address to sign in at, on this machine, which registers this server; with --client-id and --client-secret-file, joins with a client its operator registered by hand. On a server already joined, it says who would be signed out and asks for --yes.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
       if (Option.isNone(flags.clientId) && Option.isNone(flags.clientSecretFile)) {
+        // Signing in registers a new client, so it leaves even the J5 Connect it names (AC66).
+        yield* confirmLeaving(flags, { issuer: flags.issuer, clientId: null });
         return yield* joinBySigningIn(flags);
       }
       if (Option.isNone(flags.clientId) || Option.isNone(flags.clientSecretFile)) {
@@ -313,6 +425,7 @@ const joinCommand = Command.make("join", {
           reason: "Joining by hand takes both --client-id and --client-secret-file.",
         });
       }
+      yield* confirmLeaving(flags, { issuer: flags.issuer, clientId: flags.clientId.value });
       const secret = yield* readSecret(flags.clientSecretFile.value);
       const request: JoinConnectRequest = {
         issuer: flags.issuer,
@@ -360,12 +473,13 @@ const joinCommand = Command.make("join", {
   ),
 );
 
-const leaveCommand = Command.make("leave", { ...authLocationFlags }).pipe(
+const leaveCommand = Command.make("leave", { ...authLocationFlags, yes: yesFlag }).pipe(
   Command.withDescription(
-    "Stop trusting the J5 Connect: clears its bindings and requests, and ends every session that came from sign-in.",
+    "Stop trusting the J5 Connect: clears its bindings and requests, and ends every session that came from sign-in. Says who would be signed out and asks for --yes.",
   ),
   Command.withHandler((flags) =>
     Effect.gen(function* () {
+      yield* confirmLeaving(flags, null);
       yield* change({
         flags,
         viaServer: (origin) =>

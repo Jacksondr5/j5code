@@ -1422,8 +1422,25 @@ it.effect(
       // J5 Connect AC7, admin-ux item 9: the Leave dialog knows this device signed in.
       assert.isTrue((yield* identity.state(asker)).thisDeviceSignedIn);
       assert.isFalse((yield* identity.state(asker)).left);
+      // AC7: the CLI's warning names who is signed out, and what else ends.
+      assert.deepStrictEqual(yield* identity.leaveWarning, {
+        warning: {
+          host: new URL(FakeConnect.ISSUER).host,
+          issuer: FakeConnect.ISSUER,
+          clientId: FakeConnect.CLIENT_ID,
+          signedOut: [{ name: "Ada", email: "ada@example.test" }],
+          waiting: 1,
+          invitations: 0,
+        },
+      });
 
       yield* identity.leave(asker);
+      // AC72: the device that was signed out can be told why; the one that left was not.
+      assert.deepStrictEqual(yield* identity.leftOf(sessionId), {
+        host: new URL(FakeConnect.ISSUER).host,
+      });
+      assert.isNull(yield* identity.leftOf(asker));
+      assert.deepStrictEqual(yield* identity.leaveWarning, { warning: null });
       assert.isFalse(yield* isLive(sessionId));
       // The device that left stays, as a plain device of its person's, tied to no sign-in.
       assert.isTrue(yield* isLive(asker));

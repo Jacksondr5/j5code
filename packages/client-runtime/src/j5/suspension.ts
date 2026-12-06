@@ -212,3 +212,19 @@ export const suspendedNotice = (
     signInAgain: resolve(msg("Sign in again")),
   };
 };
+
+/** What a device that leaving signed out shows in place of the server (J5 Connect AC72). */
+export const leftNotice = (
+  input: { readonly server: string; readonly host: string },
+  resolve: MFunctionType = mFallback,
+) => ({
+  title: resolve(msg("{server} left {host}", input)),
+  why: resolve(
+    msg(
+      "This device signed in through {host}. {server} no longer uses {host}, so this device was signed out.",
+      input,
+    ),
+  ),
+  next: resolve(msg("Nobody removed you from {server}. Ask an owner how to get back in.", input)),
+  continue: resolve(msg("Continue")),
+});

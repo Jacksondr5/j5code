@@ -46,6 +46,7 @@ export const J5_IDENTITY_SUSPENSION_PATH = "/api/j5/identity/suspension";
 export const J5_IDENTITY_CLI_JOIN_PATH = "/api/j5/identity/cli/join";
 export const J5_IDENTITY_CLI_LEAVE_PATH = "/api/j5/identity/cli/leave";
 export const J5_IDENTITY_CLI_RETURN_URLS_PATH = "/api/j5/identity/cli/return-urls";
+export const J5_IDENTITY_CLI_LEAVE_WARNING_PATH = "/api/j5/identity/cli/leave-warning";
 
 /**
  * What the callback tells the pairing page in its query, as `j5-sign-in=<outcome>`: waiting for
@@ -202,6 +203,26 @@ export type JoinedConnect = typeof JoinedConnect.Type;
 /** How the `j5 auth connect join` route sends `JoinedConnect`, and the CLI reads it. */
 export const JoinedConnectJson = Schema.toCodecJson(JoinedConnect);
 
+/**
+ * What leaving the J5 Connect this server is joined to would end, for the CLI to warn of before
+ * it leaves or switches (AC7, AC66). `null` on a server joined to none.
+ */
+export const LeaveWarning = Schema.Struct({
+  warning: Schema.NullOr(
+    Schema.Struct({
+      host: Schema.String,
+      issuer: Schema.String,
+      clientId: Schema.String,
+      signedOut: Schema.Array(
+        Schema.Struct({ name: Schema.NullOr(Schema.String), email: Schema.NullOr(Schema.String) }),
+      ),
+      waiting: Schema.Number,
+      invitations: Schema.Number,
+    }),
+  ),
+});
+export type LeaveWarning = typeof LeaveWarning.Type;
+
 export const AccessRequest = Schema.Struct({
   accountId: Schema.String,
   email: Schema.NullOr(Schema.String),
@@ -303,6 +324,13 @@ export const SuspensionAnswer = Schema.Struct({
       email: Schema.NullOr(Schema.String),
       lastConfirmedAt: Schema.NullOr(Schema.DateTimeUtc),
     }),
+  ),
+  /**
+   * For a device the server signed out when it left a J5 Connect (AC72): the server's label and
+   * that J5 Connect's host. Optional for older servers.
+   */
+  left: Schema.optionalKey(
+    Schema.NullOr(Schema.Struct({ server: Schema.String, host: Schema.String })),
   ),
 });
 export type SuspensionAnswer = typeof SuspensionAnswer.Type;

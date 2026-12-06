@@ -874,6 +874,8 @@ export function SignInSection({
           people={people}
           waiting={identity.data.requests.length}
           thisDeviceSignedIn={identity.data.thisDeviceSignedIn}
+          refused={identity.data.joinRefused}
+          locked={policy?.kind === "locked" ? policy : null}
         />
       )}
     </SettingsSection>
@@ -891,11 +893,14 @@ function JoinRow({
   environmentId,
   refused,
   locked,
+  confirmLeaving,
 }: {
   readonly environmentId: EnvironmentId;
   readonly refused: { readonly host: string; readonly account: string | null } | null;
   /** The company J5 Connect a managed policy locks the server to, with no field (AC46). */
   readonly locked: { readonly issuer: string; readonly host: string } | null;
+  /** On a joined server: the leave warning a switch confirms first (AC66). */
+  readonly confirmLeaving?: (() => Promise<boolean>) | undefined;
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
@@ -910,6 +915,13 @@ function JoinRow({
   const join = async () => {
     const typed = address.trim();
     if (returnAddress === null || busy || !canJoin || (locked === null && typed === "")) return;
+    // Asked before the tab is reserved, so cancelling leaves no blank tab behind.
+    if (confirmLeaving !== undefined) {
+      setBusy(true);
+      const confirmed = await confirmLeaving();
+      setBusy(false);
+      if (!confirmed) return;
+    }
     const connect = joinConnect(typed, locked);
     const { issuer } = connect;
     const named = locked?.host ?? typed;
@@ -1044,24 +1056,117 @@ function JoinRow({
   );
 }
 
+/**
+ * What leaving the J5 Connect ends, named before an Owner leaves it or switches from it (AC7,
+ * AC66): who is signed out, the waiting requests and open invitations that end.
+ */
+function LeaveWarningBody({
+  server,
+  signingIn,
+  waiting,
+  invitations,
+  thisDeviceSignedIn,
+}: {
+  readonly server: string;
+  readonly signingIn: ReadonlyArray<PeopleEntry>;
+  readonly waiting: number;
+  readonly invitations: number;
+  readonly thisDeviceSignedIn: boolean;
+}) {
+  const gt = useGT();
+  return (
+    <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+      {signingIn.length === 0 ? null : (
+        <>
+          <p>
+            {gt(
+              "These people sign in through it. Leaving signs out every device they signed in on.",
+            )}
+          </p>
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+            {signingIn.map((person) => (
+              <li
+                key={person.personId}
+                className="flex items-center gap-2 px-2.5 py-1.5 text-foreground"
+              >
+                <PersonAvatar name={person.name} size="xs" />
+                <span className="min-w-0 truncate">
+                  {person.name ?? gt("Someone without a name yet")}
+                </span>
+                {person.you ? (
+                  <Badge variant="outline" size="sm">
+                    <T context="badge, marks the signed-in person">you</T>
+                  </Badge>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {waiting === 0 ? null : (
+        <p>
+          {gt(
+            "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
+            { count: waiting },
+          )}
+        </p>
+      )}
+      {invitations === 0 ? null : (
+        <p>
+          {gt(
+            "{count, plural, one {{count} invitation is still open, and it ends.} other {{count} invitations are still open, and they end.}}",
+            { count: invitations },
+          )}
+        </p>
+      )}
+      <p>
+        {gt(
+          "Nobody is removed. Everyone keeps their levels on {server}, and a link from you gets them back in.",
+          {
+            server,
+          },
+        )}
+      </p>
+      {/* The device that leaves stays, as a plain owner device (AC7). */}
+      {thisDeviceSignedIn ? (
+        <Alert variant="info">
+          <AlertDescription>
+            <p>
+              {gt(
+                "This device stays connected, so you can join again or send links from here. Your other signed-in devices are signed out.",
+              )}
+            </p>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </div>
+  );
+}
+
 function JoinedRow({
   environmentId,
   host,
   people,
   waiting,
   thisDeviceSignedIn,
+  refused,
+  locked,
 }: {
   readonly environmentId: EnvironmentId;
   readonly host: string;
   readonly people: ReadonlyArray<PeopleEntry> | null;
   readonly waiting: number;
   readonly thisDeviceSignedIn: boolean;
+  readonly refused: { readonly host: string; readonly account: string | null } | null;
+  readonly locked: { readonly issuer: string; readonly host: string } | null;
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
   const change = changeRunner(environmentId);
   const leave = useAtomCommand(identityManage.leave, { reportFailure: false });
   const canLeave = useAtomValue(identityManage.leave.permissionAtom(environmentId));
+  const canJoin = useAtomValue(identityManage.startJoin.permissionAtom(environmentId));
+  const [switching, setSwitching] = useState(false);
   const signingIn = (people ?? []).filter((person) => person.signIn !== null);
   // Leaving ends every invitation still open (AC7).
   const nowMs = minuteMs(useNowMinute());
@@ -1070,6 +1175,16 @@ function JoinedRow({
   const invitations = (links?.links ?? []).filter(
     (link) => link.signIn && linkInForce(link, nowMs),
   ).length;
+  const warning = (
+    <LeaveWarningBody
+      server={server}
+      signingIn={signingIn}
+      waiting={waiting}
+      invitations={invitations}
+      thisDeviceSignedIn={thisDeviceSignedIn}
+    />
+  );
+  const warningRead = people !== null && links !== null;
 
   const leaveConnect = async () => {
     const confirmed = await requestConfirmDialog(
@@ -1077,73 +1192,7 @@ function JoinedRow({
       { variant: "destructive" },
       {
         confirmLabel: gt("Leave", { $context: "verb, confirms leaving a J5 Connect" }),
-        content: (
-          <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-            {signingIn.length === 0 ? null : (
-              <>
-                <p>
-                  {gt(
-                    "These people sign in through it. Leaving signs out every device they signed in on.",
-                  )}
-                </p>
-                <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-                  {signingIn.map((person) => (
-                    <li
-                      key={person.personId}
-                      className="flex items-center gap-2 px-2.5 py-1.5 text-foreground"
-                    >
-                      <PersonAvatar name={person.name} size="xs" />
-                      <span className="min-w-0 truncate">
-                        {person.name ?? gt("Someone without a name yet")}
-                      </span>
-                      {person.you ? (
-                        <Badge variant="outline" size="sm">
-                          <T context="badge, marks the signed-in person">you</T>
-                        </Badge>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {waiting === 0 ? null : (
-              <p>
-                {gt(
-                  "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
-                  { count: waiting },
-                )}
-              </p>
-            )}
-            {invitations === 0 ? null : (
-              <p>
-                {gt(
-                  "{count, plural, one {{count} invitation is still open, and it ends.} other {{count} invitations are still open, and they end.}}",
-                  { count: invitations },
-                )}
-              </p>
-            )}
-            <p>
-              {gt(
-                "Nobody is removed. Everyone keeps their levels on {server}, and a link from you gets them back in.",
-                {
-                  server,
-                },
-              )}
-            </p>
-            {/* The device that leaves stays, as a plain owner device (AC7). */}
-            {thisDeviceSignedIn ? (
-              <Alert variant="info">
-                <AlertDescription>
-                  <p>
-                    {gt(
-                      "This device stays connected, so you can join again or send links from here. Your other signed-in devices are signed out.",
-                    )}
-                  </p>
-                </AlertDescription>
-              </Alert>
-            ) : null}
-          </div>
-        ),
+        content: warning,
       },
     );
     if (confirmed !== true) return;
@@ -1152,27 +1201,59 @@ function JoinedRow({
     );
   };
 
+  // Switching is leaving first, so it warns as Leave does (AC66).
+  const confirmSwitch = async () =>
+    (await requestConfirmDialog(
+      gt("Switch from {host}?", { host }),
+      { variant: "destructive" },
+      {
+        confirmLabel: gt("Switch", { $context: "verb, confirms switching to another J5 Connect" }),
+        content: warning,
+      },
+    )) === true;
+
   return (
-    <div className={`${ITEM_ROW_CLASSNAME} flex items-center gap-3`}>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{gt("People sign in with {host}", { host })}</p>
-        {people === null ? null : (
-          <p className="truncate text-xs text-muted-foreground">
-            {gt(
-              "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
-              { count: signingIn.length },
-            )}
+    <>
+      <div className={`${ITEM_ROW_CLASSNAME} flex items-center gap-3`}>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">
+            {gt("People sign in with {host}", { host })}
           </p>
-        )}
+          {people === null ? null : (
+            <p className="truncate text-xs text-muted-foreground">
+              {gt(
+                "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
+                { count: signingIn.length },
+              )}
+            </p>
+          )}
+        </div>
+        <Button
+          size="xs"
+          variant="outline"
+          aria-expanded={switching}
+          disabled={!canJoin || !warningRead}
+          onClick={() => setSwitching((open) => !open)}
+        >
+          <T context="verb, opens the form that switches to another J5 Connect">Switch…</T>
+        </Button>
+        <Button
+          size="xs"
+          variant="destructive-outline"
+          disabled={!canLeave || !warningRead}
+          onClick={() => void leaveConnect()}
+        >
+          <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
+        </Button>
       </div>
-      <Button
-        size="xs"
-        variant="destructive-outline"
-        disabled={!canLeave || people === null || links === null}
-        onClick={() => void leaveConnect()}
-      >
-        <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
-      </Button>
-    </div>
+      {switching ? (
+        <JoinRow
+          environmentId={environmentId}
+          refused={refused}
+          locked={locked}
+          confirmLeaving={confirmSwitch}
+        />
+      ) : null}
+    </>
   );
 }

@@ -1329,3 +1329,90 @@ describe("J5 Connect S9: a browser opens a joined server at an address it didn't
     }),
   );
 });
+
+/** What a device that leaving signed out is told, with the server's name as it gives it. */
+const toldLeft = Effect.fn("test.toldLeft")(function* (device: Device) {
+  const told = yield* device.suspension;
+  if (told === "not-paired") return assert.fail("the device was told nothing");
+  assert.isNull(told.suspended);
+  return told.left?.host ?? null;
+});
+
+const CONNECT_HOST = new URL(FakeConnect.ISSUER).host;
+
+describe("J5 Connect S36: the server leaves its J5 Connect", () => {
+  it.effect(
+    "AC67, AC68, AC71, AC72: the device left from stays, and each device signed out is told why",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* startServer;
+        yield* server.joinFromCli;
+        const owner = yield* firstOwnerDevice(server);
+        server.addAccount("root", "Root");
+        assert.deepStrictEqual(yield* addSignIn(server, owner, "root"), {
+          kind: "add-sign-in",
+          outcome: "added",
+        });
+        const laptop = (yield* signedIn(server, "root")).device;
+        // The phone, paired from the laptop, inherits its sign-in.
+        const phone = makeDevice(server, "app");
+        yield* phone.pair(yield* laptop.connectionsLink);
+        const grace = yield* letIn(server, owner, "grace", "Grace", "collaborator");
+        server.addAccount("hal", "Hal");
+        const halTicket = yield* waitAs(makeDevice(server), "hal");
+
+        yield* laptop.call((rpc) => rpc[J5_IDENTITY_WS_METHODS.leave]({}));
+
+        // AC71: the laptop stays, as Root's, an Owner, with nothing to be told.
+        assert.isTrue(yield* getsIn(laptop));
+        assert.isTrue((yield* personOf(laptop)).owner);
+        assert.isNull(yield* toldLeft(laptop));
+        // AC67, AC72: every other device that signed in, or was paired from one, is signed out
+        // and told the server left that J5 Connect.
+        for (const device of [phone, grace.device]) {
+          assert.isFalse(yield* getsIn(device));
+          assert.strictEqual(yield* toldLeft(device), CONNECT_HOST);
+        }
+        // The first owner's device from the startup link had no sign-in, so it stays.
+        assert.isTrue(yield* getsIn(owner));
+        // AC68: the waiting request is dropped.
+        assert.deepStrictEqual(yield* waiting(owner), []);
+        assert.notStrictEqual((yield* makeDevice(server).requestStatus(halTicket)).kind, "waiting");
+        // A browser that was never paired here is told nothing.
+        assert.strictEqual(yield* makeDevice(server).suspension, "not-paired");
+      }),
+  );
+});
+
+describe("J5 Connect S37: the server starts under a policy that doesn't allow its J5 Connect", () => {
+  it.effect(
+    "AC49, AC72, AC167: every signed-in device ends and is told why; no-sign-in ones stay",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* startServer;
+        yield* server.joinFromCli;
+        const owner = yield* firstOwnerDevice(server);
+        server.addAccount("root", "Root");
+        assert.deepStrictEqual(yield* addSignIn(server, owner, "root"), {
+          kind: "add-sign-in",
+          outcome: "added",
+        });
+        const laptop = (yield* signedIn(server, "root")).device;
+        const grace = yield* letIn(server, owner, "grace", "Grace", "collaborator");
+
+        yield* server.restartUnderPolicy({
+          schemaVersion: 1,
+          organization: "Example Corp",
+          limits: { j5Connect: "disabled" },
+        });
+
+        // Even the Owner's signed-in laptop ends this time: no device left.
+        for (const device of [laptop, grace.device]) {
+          assert.isFalse(yield* getsIn(device));
+          assert.strictEqual(yield* toldLeft(device), CONNECT_HOST);
+        }
+        // The first owner's device from the server's own machine stays (P&A AC2, AC5).
+        assert.isTrue(yield* getsIn(owner));
+      }),
+  );
+});

@@ -116,7 +116,9 @@ Changing the identity provider behind the same J5 Connect keeps its issuer but g
 
 Leaving works today: `j5 auth connect leave --base-dir <home>` on the server's machine, or, with the admin and sign-in release, Leave in Settings. [Keep a way back in](#keep-a-way-back-in) first.
 
-Leaving from Settings first warns you, naming who will be signed out. It then signs out every other device that signed in through the J5 Connect and every device paired from one of those, each told why. The device you left from stays connected as yours, with no sign-in. `j5 auth connect leave` on the machine has no such device, so it signs out every device that signed in. Leaving also drops waiting requests, ends unused invitations, revokes guest links, ends the gateway address, and lifts every suspension, since it clears every account. People keep their names and levels. A server that has left keeps its people and lets no one new in.
+Leaving first warns you, naming who will be signed out. In Settings you confirm the warning. `j5 auth connect leave` prints it and changes nothing until you run it again with `--yes`. Leaving then signs out every other device that signed in through the J5 Connect and every device paired from one of those. Each of those devices is told the server left that J5 Connect. The device you left from stays connected as yours, with no sign-in. `j5 auth connect leave` on the machine has no such device, so it signs out every device that signed in.
+
+Switching is leaving first. Switch in Settings, or `j5 auth connect join` on a server that is already joined, gives the same warning. It has the same effects, even when you join the same J5 Connect again by signing in. Leaving also drops waiting requests, ends unused invitations, revokes guest links, ends the gateway address, and lifts every suspension, since it clears every account. People keep their names and levels. A server that has left keeps its people and lets no one new in.
 
 Devices paired without a sign-in:
 
