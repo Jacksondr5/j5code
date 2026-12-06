@@ -29,6 +29,11 @@ export interface NeutralisedJ5State {
   /** Stops and archives still owed to seats on other machines (`CrewSeatFollower`). Dropped. */
   readonly crewOwedActs: number;
   /**
+   * The real worktrees J5 created for Crew seats, which archiving a Crew in the copy removes or
+   * files for approval. Deleted, so the copy's Crews own no worktrees.
+   */
+  readonly crewWorktrees: number;
+  /**
    * Open worktree cleanup approvals, which name real worktrees that answering one removes.
    * Withdrawn, as restoring the Crew withdraws them.
    */
@@ -126,6 +131,10 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
           WHERE host_owed_stop_json IS NOT NULL OR host_owed_archive_json IS NOT NULL
           RETURNING thread_id`,
       );
+      const crewWorktrees = yield* count(
+        "j5_crew_worktree",
+        sql`DELETE FROM j5_crew_worktree RETURNING thread_id`,
+      );
       const crewWorktreeCleanups = yield* count(
         "j5_crew_worktree_cleanup",
         sql`DELETE FROM j5_crew_worktree_cleanup WHERE decided_at IS NULL RETURNING id`,
@@ -178,6 +187,7 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
         exchanges,
         crews,
         crewOwedActs,
+        crewWorktrees,
         crewWorktreeCleanups,
         crewLaunchReports,
         crewProposals,

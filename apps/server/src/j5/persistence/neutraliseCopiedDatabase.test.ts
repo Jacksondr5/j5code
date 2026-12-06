@@ -98,6 +98,8 @@ const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
     yield* sql`INSERT INTO j5_agent_crew_member
       (crew_instance_id, seat_name, participant_id, thread_id, ordinal, added_version)
       VALUES (${id}, 'builder', ${`agent:${id}`}, ${`thread-${id}`}, 0, 1)`;
+    yield* sql`INSERT INTO j5_crew_worktree (thread_id, project_id, path, branch, created_at)
+      VALUES (${`thread-${id}`}, 'project', ${`/tmp/worktrees/${id}`}, ${id}, ${at})`;
   }
   yield* sql`UPDATE j5_agent_crew_member
     SET host_environment_id = 'env-pushed', host_owed_archive_json = '{}'
@@ -168,6 +170,7 @@ const actingRows = Effect.fn("test.j5.neutralise.actingRows")(function* () {
     crewOwedActs: yield* count(
       "j5_agent_crew_member WHERE host_owed_stop_json IS NOT NULL OR host_owed_archive_json IS NOT NULL",
     ),
+    crewWorktrees: yield* count("j5_crew_worktree"),
     crewWorktreeCleanups: yield* count("j5_crew_worktree_cleanup WHERE decided_at IS NULL"),
     crewLaunchReports: yield* count(
       "j5_agent_crew_proposal WHERE status = 'approved' AND reported_at IS NULL",
@@ -193,6 +196,7 @@ const nothingActing = {
   exchanges: 0,
   crews: 0,
   crewOwedActs: 0,
+  crewWorktrees: 0,
   crewWorktreeCleanups: 0,
   crewLaunchReports: 0,
   crewProposals: 0,
@@ -216,6 +220,7 @@ it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
         exchanges: 1,
         crews: 1,
         crewOwedActs: 1,
+        crewWorktrees: 2,
         crewWorktreeCleanups: 1,
         crewLaunchReports: 1,
         crewProposals: 1,
