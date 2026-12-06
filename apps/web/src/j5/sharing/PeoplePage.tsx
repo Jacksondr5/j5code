@@ -669,7 +669,13 @@ function PersonRow({
             levels={person.levels}
             devices={person.devices.length}
             signIn={
-              signInShown ? signInSummaryLabel(person.signIn, messages, connect !== null) : null
+              signInShown
+                ? signInSummaryLabel(
+                    connect === null ? null : person.signIn,
+                    messages,
+                    connect !== null,
+                  )
+                : null
             }
           />
         </div>
