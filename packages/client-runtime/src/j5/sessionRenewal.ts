@@ -1,16 +1,25 @@
-import { J5_SESSION_RENEW_PATH, SessionRenewal } from "@t3tools/contracts/j5";
+import {
+  J5_IDENTITY_SUSPENSION_PATH,
+  J5_SESSION_RENEW_PATH,
+  SessionRenewal,
+  SuspensionAnswerJson,
+} from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import { BearerConnectionCredential, type ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { ConnectionCredentialStore } from "../connection/credentialStore.ts";
+import type { BearerConnectionTarget, PreparedHttpAuthorization } from "../connection/model.ts";
 import { EnvironmentRegistry } from "../connection/registry.ts";
-import { credentialConnectionId, routeHttpBaseUrl } from "../connection/routes.ts";
+import { credentialConnectionId, routeHttpBaseUrl, usableRoutes } from "../connection/routes.ts";
+import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
+import { executeJ5Request } from "./http.ts";
 
 /**
  * Renews a saved bearer token's session that J5 ended for a change of its person's level (People
@@ -20,12 +29,13 @@ import { credentialConnectionId, routeHttpBaseUrl } from "../connection/routes.t
  */
 
 const decodeRenewal = HttpClientResponse.schemaBodyJson(SessionRenewal);
+const decodeSuspension = HttpClientResponse.schemaBodyJson(SuspensionAnswerJson);
 
 /**
  * The bearer connection a saved entry stores its token under, and where it is reached. A T3
  * Connect route proves itself with DPoP, whose sessions are never renewed.
  */
-const bearerOf = (entry: ConnectionCatalogEntry) =>
+const bearerOf = (entry: Pick<ConnectionCatalogEntry, "target" | "profile">) =>
   entry.target._tag === "BearerConnectionTarget" &&
   Option.getOrNull(entry.profile)?._tag === "BearerConnectionProfile" &&
   (Option.getOrNull(entry.profile) as { readonly authorization?: string }).authorization ===
@@ -61,6 +71,97 @@ export const renewSavedSession = Effect.fn("j5.sessionRenewal.renewSavedSession"
   );
   return true;
 });
+
+const SUSPENSION_TIMEOUT = "10 seconds";
+const DESCRIPTOR_TIMEOUT_MS = 5_000;
+
+/**
+ * One direct route's answer, with the credential stored for it, a bearer token or a key-bound
+ * (DPoP) one as a paired phone holds; `null` when it can't answer. The credential leaves only
+ * once the address answers as this environment, as a connection checks first: a saved LAN address
+ * can belong to another machine on another network.
+ */
+const suspensionAt = Effect.fn("j5.sessionRenewal.suspensionAt")(function* (input: {
+  readonly target: BearerConnectionTarget;
+  readonly connectionId: string;
+  readonly httpBaseUrl: string;
+}) {
+  const descriptor = yield* fetchRemoteEnvironmentDescriptor({
+    httpBaseUrl: input.httpBaseUrl,
+    timeoutMs: DESCRIPTOR_TIMEOUT_MS,
+  });
+  if (descriptor.environmentId !== input.target.environmentId) return null;
+  const credentials = yield* ConnectionCredentialStore;
+  const stored = Option.getOrNull(yield* credentials.get(input.connectionId));
+  const httpAuthorization: PreparedHttpAuthorization | null =
+    stored?._tag === "BearerConnectionCredential"
+      ? { _tag: "Bearer", token: stored.token }
+      : stored?._tag === "DpopConnectionCredential"
+        ? {
+            _tag: "Dpop",
+            accessToken: stored.accessToken,
+            expiresAtEpochMs: stored.expiresAtEpochMs,
+            directConnection: { connectionId: input.connectionId, httpBaseUrl: input.httpBaseUrl },
+          }
+        : null;
+  if (httpAuthorization === null) return null;
+  // The connection's own HTTP path signs a DPoP request and renews its token as the socket does.
+  const response = yield* executeJ5Request(
+    {
+      environmentId: input.target.environmentId,
+      label: input.target.label,
+      httpBaseUrl: input.httpBaseUrl,
+      socketUrl: input.httpBaseUrl,
+      httpAuthorization,
+      target: input.target,
+      descriptor,
+    },
+    HttpClientRequest.get(J5_IDENTITY_SUSPENSION_PATH),
+    DESCRIPTOR_TIMEOUT_MS,
+  );
+  const answer = yield* decodeSuspension(response);
+  return { suspended: answer.suspended, httpBaseUrl: input.httpBaseUrl };
+});
+
+/**
+ * Whether a saved server refuses its stored token because the person is suspended (J5 Connect
+ * AC31), asked with that token as the renewal is: a refused connection has no prepared one to ask
+ * with. Each usable bearer route is asked in turn, and the first to answer decides. `null` for a
+ * person not suspended, or a server no route can ask; `SuspensionUnanswered` when none answered.
+ */
+export const readSavedSuspension = Effect.fn("j5.sessionRenewal.readSavedSuspension")(function* (
+  entry: ConnectionCatalogEntry,
+) {
+  let asked = false;
+  for (const route of usableRoutes(entry)) {
+    const bearer = bearerOf(route);
+    if (bearer === null || bearer.httpBaseUrl === null) continue;
+    if (route.target._tag !== "BearerConnectionTarget") continue;
+    if (route.target.environmentId !== entry.target.environmentId) continue;
+    asked = true;
+    const answer = yield* suspensionAt({
+      target: route.target,
+      connectionId: bearer.connectionId,
+      httpBaseUrl: bearer.httpBaseUrl,
+    }).pipe(
+      Effect.timeout(SUSPENSION_TIMEOUT),
+      Effect.orElseSucceed(() => null),
+    );
+    if (answer === null) continue;
+    return answer.suspended === null
+      ? null
+      : { ...answer.suspended, httpBaseUrl: answer.httpBaseUrl };
+  }
+  // No answer is not "not suspended": the caller may ask again later.
+  if (asked) return yield* new SuspensionUnanswered();
+  return null;
+});
+
+/** No saved route of the server answered whether the person is suspended. */
+export class SuspensionUnanswered extends Schema.TaggedError<SuspensionUnanswered>()(
+  "SuspensionUnanswered",
+  {},
+) {}
 
 /**
  * Follows one saved server's connection, renewing each time it is refused for authentication. It

@@ -1,4 +1,8 @@
-import type { LinkDescription, LinkOpens } from "@t3tools/contracts/j5";
+import {
+  INVITATION_ENDED_REFUSAL,
+  INVITATION_USED_REFUSAL,
+  type LinkDescription,
+} from "@t3tools/contracts/j5";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -8,6 +12,19 @@ export type JoinPageState =
   /** Not a J5 link, or nothing can be said of it: upstream's pairing page takes it. */
   | { readonly kind: "upstream" }
   | { readonly kind: "dead" }
+  /** An invitation, told apart as used or ended (J5 Connect AC23). */
+  | { readonly kind: "invitation-used" }
+  | { readonly kind: "invitation-ended" }
+  /**
+   * An invitation opened in a browser already paired here, a suspended person's included: no
+   * sign-in starts, and the page says who they are (J5 Connect AC58, AC172).
+   */
+  | {
+      readonly kind: "already-here";
+      readonly name: string | null;
+      /** The server's name when the description gave it; a refusal doesn't. */
+      readonly server: string | null;
+    }
   | { readonly kind: "described"; readonly description: LinkDescription };
 
 /** How long the page waits to be told what a link opens before upstream's page takes it. */
@@ -26,21 +43,56 @@ export function joinPageState(input: {
 }): JoinPageState {
   if (!input.marked) return { kind: "upstream" };
   if (input.status === 200 && isDescription(input.body)) {
+    const { device, signIn, use } = input.body;
+    // An invitation, or a link for many, never changes the access of someone already here, so
+    // nothing starts (People and access AC33).
+    if (device.state === "paired" && (signIn !== null || use === "many")) {
+      return { kind: "already-here", name: device.name, server: input.body.serverName };
+    }
     return { kind: "described", description: input.body };
   }
+  const refusal = invitationRefusal(input.status ?? 0, input.body);
+  const paired = pairedOf(input.body);
+  if (refusal !== null && paired !== null) {
+    return { kind: "already-here", name: paired.name, server: null };
+  }
+  if (refusal === "invitation-used") return { kind: "invitation-used" };
+  if (refusal === "invitation-ended") return { kind: "invitation-ended" };
   if (input.status === 404) return { kind: "dead" };
   return { kind: "upstream" };
 }
 
+/** Who the browser is, told with a used or ended invitation when it is paired here. */
+const pairedOf = (body: unknown): { readonly name: string | null } | null => {
+  if (typeof body !== "object" || body === null || !("paired" in body)) return null;
+  const paired = (body as { readonly paired: unknown }).paired;
+  if (typeof paired !== "object" || paired === null) return null;
+  const name = (paired as { readonly name?: unknown }).name;
+  return { name: typeof name === "string" ? name : null };
+};
+
+/** Whether the server refused an invitation as used or ended; `null` for any other answer. */
+export function invitationRefusal(
+  status: number,
+  body: unknown,
+): "invitation-used" | "invitation-ended" | null {
+  const error =
+    typeof body === "object" && body !== null && "error" in body
+      ? (body as { readonly error: unknown }).error
+      : null;
+  if (status === 410 && error === INVITATION_USED_REFUSAL) return "invitation-used";
+  if (status === 404 && error === INVITATION_ENDED_REFUSAL) return "invitation-ended";
+  return null;
+}
+
 /**
  * What the page asks of the person, from what the browser already is on the server (design §4):
- * a name to give, prefilled for a link that names someone; nothing for a browser already on the
- * server joining a link for many (AC33); or a refusal that leaves the link usable (AC32, AC43).
+ * a name to give, prefilled for a link that names someone; or a refusal that leaves the link
+ * usable (AC32, AC43). A browser already here opening one for many is `joinPageState`'s.
  */
 export type JoinView =
   | { readonly kind: "name"; readonly prefill: string; readonly placeholder: string | null }
   | { readonly kind: "confirm" }
-  | { readonly kind: "as-yourself"; readonly name: string | null }
   | { readonly kind: "someone-elses"; readonly name: string | null }
   | { readonly kind: "already-yours" };
 
@@ -50,9 +102,6 @@ export function joinView(description: LinkDescription, resolve: MessageResolver 
     return device.samePerson
       ? { kind: "already-yours" }
       : { kind: "someone-elses", name: description.personName };
-  }
-  if (description.use === "many" && device.state === "paired") {
-    return { kind: "as-yourself", name: device.name };
   }
   // A device link pairs a further device of someone already on the server, under their name.
   if (description.kind === "device") return { kind: "confirm" };
@@ -145,71 +194,6 @@ export const someoneElsesWords = (name: string | null, resolve: MessageResolver 
         msg("This link is for someone new, and this device is already someone's. Send it to them."),
       )
     : resolve(msg("This link is for {name}. Send it to them.", { name }));
-
-const opensWords = (opens: LinkOpens) => ({
-  title:
-    opens.kind === "server"
-      ? null
-      : opens.kind === "project"
-        ? opens.projectTitle
-        : opens.threadTitle,
-});
-
-/** "This link adds <thread> as a Viewer." for a browser already on the server (AC33). */
-export function asYourselfWords(
-  description: LinkDescription,
-  name: string | null,
-  resolve: MessageResolver = m,
-): string {
-  const { title } = opensWords(description.opens);
-  const server = description.serverName;
-  // Each level is its own sentence, so a language can make the level's words agree.
-  const level = description.level ?? "viewer";
-  if (name === null) {
-    return title === null
-      ? resolve(
-          msg(
-            "{level, select, viewer {You are already on {server}. This link adds the whole server as a Viewer.} collaborator {You are already on {server}. This link adds the whole server as a Collaborator.} other {You are already on {server}. This link adds the whole server as an Owner.}}",
-            { server, level },
-          ),
-        )
-      : resolve(
-          msg(
-            "{level, select, viewer {You are already on {server}. This link adds {title} as a Viewer.} collaborator {You are already on {server}. This link adds {title} as a Collaborator.} other {You are already on {server}. This link adds {title} as an Owner.}}",
-            { server, title, level },
-          ),
-        );
-  }
-  // A name that ends in a full stop, "Priya K.", ends the sentence itself.
-  if (name.endsWith(".")) {
-    return title === null
-      ? resolve(
-          msg(
-            "{level, select, viewer {You are already on {server} as {name} This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name} This link adds the whole server as a Collaborator.} other {You are already on {server} as {name} This link adds the whole server as an Owner.}}",
-            { server, name, level },
-          ),
-        )
-      : resolve(
-          msg(
-            "{level, select, viewer {You are already on {server} as {name} This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name} This link adds {title} as a Collaborator.} other {You are already on {server} as {name} This link adds {title} as an Owner.}}",
-            { server, name, title, level },
-          ),
-        );
-  }
-  return title === null
-    ? resolve(
-        msg(
-          "{level, select, viewer {You are already on {server} as {name}. This link adds the whole server as a Viewer.} collaborator {You are already on {server} as {name}. This link adds the whole server as a Collaborator.} other {You are already on {server} as {name}. This link adds the whole server as an Owner.}}",
-          { server, name, level },
-        ),
-      )
-    : resolve(
-        msg(
-          "{level, select, viewer {You are already on {server} as {name}. This link adds {title} as a Viewer.} collaborator {You are already on {server} as {name}. This link adds {title} as a Collaborator.} other {You are already on {server} as {name}. This link adds {title} as an Owner.}}",
-          { server, name, title, level },
-        ),
-      );
-}
 
 function isDescription(body: unknown): body is LinkDescription {
   if (typeof body !== "object" || body === null) return false;

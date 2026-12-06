@@ -49,8 +49,10 @@ const ownership = createSharingOwnershipAtoms({
  * manage (People and access AC27). One that has not answered yet is counted, so an Owner's page
  * does not flicker.
  */
+export const ownedEnvironmentIdsAtom = ownership.ownedEnvironmentIds;
+
 export function useOwnedEnvironmentIds(): ReadonlySet<EnvironmentId> {
-  return useAtomValue(ownership.ownedEnvironmentIds);
+  return useAtomValue(ownedEnvironmentIdsAtom);
 }
 
 /** Whether the person owns a connected server, or `"loading"`; see `ownerSomewhereState`. */
