@@ -43,6 +43,7 @@ import { archiveCrew } from "../crew/crewArchiveClient";
 import {
   classifyCrewSeat,
   crewHasRunningSeat,
+  crewSeatThreadRef,
   hostSeatThread,
   seatQuietLabel,
   summarizeCrewState,
@@ -828,6 +829,7 @@ export function FleetRowItem(
   const { agent } = props.row;
   const { environmentId } = props.project;
   const thread = threadFor(props.threadsByKey, environmentId, agent);
+  const opens = crewSeatThreadRef(environmentId, agent);
   const title = thread?.title ?? agent.displayName ?? agent.participantId;
   const gt = useGT();
   return (
@@ -839,9 +841,9 @@ export function FleetRowItem(
           "w-full px-3 py-2 text-left text-sm outline-hidden hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default",
         )}
         style={{ paddingInlineStart: `${0.75 + props.row.depth * 1.25}rem` }}
-        disabled={agent.threadId === null}
+        disabled={opens === null}
         onClick={() => {
-          if (agent.threadId !== null) props.onOpenThread(environmentId, agent.threadId);
+          if (opens !== null) props.onOpenThread(opens.environmentId, opens.threadId);
         }}
       >
         <span className="flex min-w-0 items-center gap-2">
