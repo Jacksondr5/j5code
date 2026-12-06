@@ -18,7 +18,10 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { environmentProjects } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useRemoteConnectionStatus } from "../../state/use-remote-environment-registry";
+import {
+  useRemoteConnectionStatus,
+  useRemoteEnvironmentRuntime,
+} from "../../state/use-remote-environment-registry";
 import { InfoRow } from "../agents/InfoRow";
 import { FormSelectRow } from "../agents/PersonaFormRows";
 import { useSettingsFormNavigation } from "../agents/SettingsFormScreen";
@@ -31,7 +34,7 @@ export function PlaybookLibrarySettingsSection({
   offline,
 }: {
   environmentId: EnvironmentId | null;
-  /** Agent Setup says the server isn't connected; the section holds its errors and writes. */
+  /** Agent Setup says the server isn't connected; the section holds its writes. */
   offline: boolean;
 }) {
   const gt = useGT();
@@ -82,12 +85,18 @@ function PlaybookLibrary({
   const sources = useEnvironmentQuery(j5Environment.playbookSources({ environmentId, input: {} }));
   const canOperate =
     useAtomValue(j5Environment.savePlaybook.permissionAtom(environmentId)) && !offline;
+  // Read errors from while the server was away are stale until the reads re-run on reconnect.
+  const connected = useRemoteEnvironmentRuntime(environmentId)?.connectionState === "connected";
   const setFolders = useAtomCommand(j5Environment.setPlaybookFolders, { reportFailure: false });
   const exportDefinition = useAtomCommand(j5Environment.exportPlaybook, { reportFailure: false });
   const remove = useAtomCommand(j5Environment.deletePlaybook, { reportFailure: false });
   const navigation = useSettingsFormNavigation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const shownError =
+    error ??
+    (connected && !sources.isPending ? sources.error : null) ??
+    (connected && !query.isPending ? query.error : null);
   const startConversation = useStartPlaybookConversation(environmentId);
   const openConversation = (playbook: string | null) =>
     void act(() => startConversation({ playbook, projects, projectId: project?.id ?? null }));
@@ -164,9 +173,7 @@ function PlaybookLibrary({
           )}
         />
       ) : null}
-      {error || (!offline && (sources.error || query.error)) ? (
-        <InfoRow borderTop tone="danger" text={error ?? sources.error ?? query.error ?? ""} />
-      ) : null}
+      {shownError ? <InfoRow borderTop tone="danger" text={shownError} /> : null}
       {query.isPending && !query.data ? (
         <InfoRow borderTop text={gt("Loading playbooks…")} />
       ) : null}
