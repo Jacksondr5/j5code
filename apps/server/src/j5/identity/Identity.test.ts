@@ -648,6 +648,7 @@ it.effect("someone here adds a sign-in to themselves, and an account is one pers
     assert.deepStrictEqual(yield* identity.ownSignIn(linLaptop.identity), {
       connect: { host: "connect.example.test", issuer: FakeConnect.ISSUER },
       account: { email: "lin@example.test", name: "Lin" },
+      left: false,
     });
     assert.strictEqual((yield* signIn("lin")).kind, "pair");
 
@@ -1410,6 +1411,7 @@ it.effect(
       yield* signIn("grace");
       // J5 Connect AC7, admin-ux item 9: the Leave dialog knows this device signed in.
       assert.isTrue((yield* identity.state(asker)).thisDeviceSignedIn);
+      assert.isFalse((yield* identity.state(asker)).left);
 
       yield* identity.leave(asker);
       assert.isFalse(yield* isLive(sessionId));
@@ -1426,6 +1428,8 @@ it.effect(
         thisDeviceSignedIn: false,
         policy: { kind: "owner-chooses" },
         leftByPolicy: null,
+        // AC73: People still says nobody has a sign-in, as it would not had the server never joined.
+        left: true,
       });
       assert.strictEqual(yield* countSignIns, 0);
       assert.isNull((yield* identity.describe).signIn);
@@ -1585,6 +1589,7 @@ it.effect("a server started under a policy that disallows its J5 Connect leaves 
         thisDeviceSignedIn: false,
         policy: { kind: "locked", issuer: COMPANY_ISSUER, host: "connect.company.test" },
         leftByPolicy: "connect.example.test",
+        left: true,
       },
     );
     assert.strictEqual(yield* countSignIns, 0);

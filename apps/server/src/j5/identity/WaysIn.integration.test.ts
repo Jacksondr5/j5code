@@ -790,6 +790,7 @@ describe("J5 Connect S30: someone already on the server adds a sign-in", () => {
         {
           connect: { host: new URL(FakeConnect.ISSUER).host, issuer: FakeConnect.ISSUER },
           account: { email: "eli@example.test", name: "Elias Ng" },
+          left: false,
         },
       );
       // The decline is lifted: Eli's next device signs in (S14).
