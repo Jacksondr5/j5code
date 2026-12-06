@@ -1,0 +1,211 @@
+/*
+ * A thread's work log, for the pieces that open it: the turn's "Worked for" line, a work group's
+ * summary row, tool rows, and what a tool row shows when it opens. Measured from apps/web
+ * chat/WorkLog.tsx, TimelineWorkEntryRow.tsx, TimelineWorkGroupRows.tsx and V2ItemInspector.tsx
+ * at v0.0.55-nightly.20261206.40. The tokens are app.css's.
+ */
+.app .wl-turn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 4px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--a-border);
+  background: none;
+  font: 400 14px/1.625 var(--a-font);
+  color: var(--a-muted-fg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.app .wl-turn:hover {
+  color: var(--a-fg);
+}
+
+.app .wl-turn .ico {
+  width: 12px;
+  height: 12px;
+  transition: rotate 0.2s ease;
+}
+
+.app .wl-turn[aria-expanded="true"] .ico {
+  rotate: 90deg;
+}
+
+.app .wl-list {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+}
+
+/* WorkLogRow: one line, its icon in a 24px slot, and the label in the secondary label colour. */
+.app .wl-row {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+.app .wl-row[role="button"],
+.app button.wl-row {
+  cursor: pointer;
+}
+
+.app .wl-row:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--a-primary) 70%, transparent);
+  outline-offset: -2px;
+}
+
+.app .wl-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.625;
+  user-select: none;
+}
+
+.app .wl-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  color: var(--a-muted-fg);
+}
+
+.app .wl-icon > svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+  opacity: 0.7;
+}
+
+.app .wl-icon > .wl-mark {
+  width: auto;
+  height: 10px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.app .wl-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--a-muted-fg);
+}
+
+.app .wl-chev {
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app .wl-chev .ico {
+  width: 12px;
+  height: 12px;
+  color: var(--a-muted-fg);
+  opacity: 0.7;
+  transition: rotate 0.2s ease;
+}
+
+.app [aria-expanded="true"] > .wl-line .wl-chev .ico {
+  rotate: 90deg;
+}
+
+/* TimelineRowTimestamp shows on hover and focus, and stays on an open group's summary. */
+.app .wl-time {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--a-muted-fg);
+  opacity: 0;
+}
+
+.app .wl-row:is(:hover, :focus-visible) .wl-time,
+.app .wl-row[aria-expanded="true"] > .wl-line .wl-time--group {
+  opacity: 1;
+}
+
+/* A work group's rows sit tighter than a lone row. */
+.app .wl-group {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(min(18rem, 50dvh) + 8px);
+  overflow-y: auto;
+}
+
+.app .wl-group > .wl-row {
+  padding-block: 0;
+}
+
+/* WorkLogDetails kind="panel" with V2ItemInspector's tool body: the input as key and value lines,
+   then the output pretty-printed. */
+.app .wl-details {
+  display: grid;
+  gap: 8px;
+  margin: 2px 0 6px;
+  padding: 0 0 8px 30px;
+  font-size: 12px;
+  cursor: auto;
+}
+
+.app .wl-input {
+  display: grid;
+  gap: 2px;
+  color: color-mix(in srgb, var(--a-fg) 85%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.app .wl-input span {
+  color: var(--a-muted-fg);
+}
+
+.app .wl-output {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+  font: 12.5px/1.625 var(--a-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--a-muted-fg);
+}
+
+.app .wl-output .k {
+  color: oklch(50% 0.15 264);
+}
+
+.app .wl-output .s {
+  color: oklch(48% 0.12 160);
+}
+
+@media (prefers-color-scheme: dark) {
+  .app .wl-output .k {
+    color: oklch(76% 0.11 264);
+  }
+
+  .app .wl-output .s {
+    color: oklch(78% 0.12 160);
+  }
+}
+
+@media (max-width: 640px) {
+  .app .wl-details {
+    padding-left: 6px;
+  }
+}

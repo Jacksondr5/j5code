@@ -1,0 +1,441 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Boat from "../../components/Boat.astro";
+import FleetVignette from "../../components/whats-new/FleetVignette.astro";
+import McpAppsVignette from "../../components/whats-new/McpAppsVignette.astro";
+import RemoteToolsVignette from "../../components/whats-new/RemoteToolsVignette.astro";
+import "../../components/whats-new/app.css";
+import "../../components/whats-new/roundup.css";
+import "../../components/whats-new/worklog.css";
+import "../../components/whats-new/motion.css";
+import "../../components/whats-new/page.css";
+import "../../components/whats-new/pieces.css";
+
+// The release this page describes. The file name and the highlights' learnMoreUrl carry it too.
+// It has no T3 Code roundup: this release doesn't move J5 Code to a newer T3 Code.
+const RELEASE = "0.0.55";
+
+interface Item {
+  title: string;
+  body: string;
+  origin?: "j5" | "t3";
+}
+
+const acrossMachines: ReadonlyArray<Item> = [
+  {
+    title: "Allow this once, across machines",
+    body: "When another machine blocks a persona because of one limit, Allow this once lifts it for that launch. Your app asks that machine directly, and it checks your access there first.",
+  },
+  {
+    title: "Stop, archive, restore and settle",
+    body: "Stopping or archiving a Crew reaches its members on other machines. A machine that's asleep gets the stop or the archive when it wakes. Settling the Captain or bringing it back reaches them too.",
+  },
+  {
+    title: "Personas travel with the ask",
+    body: "A persona comes from the library of the agent that asks, so the other machine doesn't need a copy. It runs on that machine's models, within the link's access.",
+  },
+];
+
+const more: ReadonlyArray<Item> = [
+  {
+    title: "Links in an ask open in the app",
+    body: "On the phone, a pull request or thread link in an Inbox ask opens in J5 Code, as it does in a thread.",
+  },
+  {
+    title: "Agent Setup on the phone explains itself",
+    body: "It retries a persona list that failed to load. It says when a save failed. It says when a server is stopped.",
+  },
+  {
+    title: "Crew cleanup finds squash-merged work",
+    body: "Archiving a Crew now recognises a reviewer's worktree whose work went out in a squash-merged pull request, and offers to remove it.",
+  },
+  {
+    title: "Full access Codex stops asking",
+    body: "Codex with Full access no longer stops to ask before a forced delete. It still asks about network access.",
+    origin: "t3",
+  },
+  {
+    title: "Codex keeps to J5's delegates",
+    body: "Codex under ChatGPT subscription sharing no longer starts its own sub-agents, which failed the turn. It delegates through J5 Code instead.",
+    origin: "t3",
+  },
+];
+
+const contents = [
+  { href: "#j5-connect", title: "J5 Connect", line: "Invite people to sign in as themselves.", origin: "j5" },
+  { href: "#across-machines", title: "Crew members on other machines", line: "Seat a reviewer on the Mac and follow it from here.", origin: "j5" },
+  { href: "#mcp-apps", title: "MCP app cards", line: "Show them inline, as one line, or not at all.", origin: "j5" },
+  { href: "#more", title: "Smaller changes", line: "Phone links, Agent Setup, Crew cleanup and Codex.", origin: "j5" },
+] as const;
+
+const J5_PENNANT = "M0 0h14L9.5 5 14 10H0z";
+const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
+---
+
+<Layout
+  title={`What's new in ${RELEASE} — J5 Code`}
+  description="Crew members on your other machines, MCP app cards that stay out of the way, and smaller fixes."
+>
+  <div class="wn" data-wn>
+    <section class="hero">
+      <div class="container">
+        <p class="hero__tag" data-rise>
+          <svg viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>
+          What's new in J5 Code {RELEASE}
+        </p>
+        {/* Placeholder: the hero waits for J5 Connect's story. */}
+        <h1 class="display" data-rise style="--d: 80ms">Your Crew reaches every machine you've linked.</h1>
+        <p class="hero__lead" data-rise style="--d: 160ms">
+          Seat a Crew member on another of your machines and follow it from here. Choose how MCP app cards show in a
+          thread. And a set of smaller fixes.
+        </p>
+      </div>
+      <div class="hero__waterline" aria-hidden="true">
+        <span class="hero__boat hero__boat--1"><Boat tone="dark" size={40} /></span>
+        <span class="hero__boat hero__boat--2"><Boat captain tone="dark" size={54} /></span>
+        <span class="hero__boat hero__boat--3"><Boat tone="dark" status="waiting" size={36} /></span>
+        <svg viewBox="0 0 1440 48" preserveAspectRatio="none">
+          <path class="hero__wave" d="M0 22 Q 60 6 120 22 T 240 22 T 360 22 T 480 22 T 600 22 T 720 22 T 840 22 T 960 22 T 1080 22 T 1200 22 T 1320 22 T 1440 22 V48 H0 Z"></path>
+          <path class="hero__crest" d="M0 22 Q 60 6 120 22 T 240 22 T 360 22 T 480 22 T 600 22 T 720 22 T 840 22 T 960 22 T 1080 22 T 1200 22 T 1320 22 T 1440 22" vector-effect="non-scaling-stroke"></path>
+        </svg>
+      </div>
+    </section>
+
+    <nav class="manifest" aria-labelledby="wn-manifest">
+      <div class="container">
+        <div class="sheet manifest__sheet">
+          <div class="manifest__head">
+            <h2 class="display" id="wn-manifest">In this release</h2>
+            <p class="manifest__key">
+              <span><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</span>
+              <span><svg class="pennant pennant--t3" viewBox="0 0 14 10" aria-hidden="true"><path d={T3_PENNANT}></path></svg>From T3 Code</span>
+            </p>
+          </div>
+          <ol class="manifest__list">
+            {
+              contents.map((entry) => (
+                <li>
+                  <a href={entry.href}>
+                    <svg class:list={["pennant", `pennant--${entry.origin}`]} viewBox="0 0 14 10" role="img" aria-label="J5 Code's own">
+                      <path d={J5_PENNANT} />
+                    </svg>
+                    <span class="manifest__title">{entry.title}</span>
+                    <span class="manifest__line">{entry.line}</span>
+                  </a>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+      </div>
+    </nav>
+
+    {/* Slot: J5 Connect. Its copy waits for track 1. */}
+    <section id="j5-connect" class="feature">
+      <div class="container">
+        <div class="feature__head">
+          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
+          <h2 class="display">J5 Connect</h2>
+        </div>
+        <div class="sheet slot">J5 Connect's section goes here.</div>
+      </div>
+    </section>
+
+    <section id="across-machines" class="feature band--deep">
+      <div class="container">
+        <div class="feature__head">
+          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
+          <h2 class="display">Seat a Crew member on another machine</h2>
+          <p class="feature__intro">
+            Ask a Captain for a member on another of your machines, such as a Mac with Xcode. Fleet shows where it
+            runs. Stopping or archiving the Crew reaches it there.
+          </p>
+        </div>
+        <p class="try live-only">
+          Try it: open the reviewer on studio-mac, stop the Crew, or{" "}
+          <button type="button" class="try__inline" data-fl-unlink>remove the link</button>.
+          <button type="button" data-fl-back hidden>Back to Fleet</button>
+          <button type="button" data-piece-reset="fleet">Start over</button>
+        </p>
+        <FleetVignette />
+        <p class="piece-note">
+          Fleet on the Captain's machine. When the link ends, the reviewer keeps running on studio-mac, and this
+          machine stops following it.
+        </p>
+
+        <div class="split split--tools">
+          <div class="feature__head">
+            <h3 class="display subhead">Agents start work there too</h3>
+            <p class="feature__intro">
+              An agent can start a Peer Agent or run a delegate on a linked machine. It picks the persona from its own
+              library.
+            </p>
+          </div>
+          <div>
+            <p class="try live-only">
+              Try it: open the work, then each call.
+              <button type="button" data-piece-reset="remote-tools">Start over</button>
+            </p>
+            <RemoteToolsVignette />
+          </div>
+        </div>
+
+        <ul class="items items--3 items--after">
+          {acrossMachines.map((item) => <li><h3>{item.title}</h3><p>{item.body}</p></li>)}
+        </ul>
+      </div>
+    </section>
+
+    <section id="mcp-apps" class="feature">
+      <div class="container">
+        <div class="feature__head">
+          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
+          <h2 class="display">Keep MCP app cards from taking over a thread</h2>
+          <p class="feature__intro">
+            Some MCP tools draw an app in the thread. Choose how those apps show in Settings › Chat › Activity, under
+            Tool calls in chat.
+          </p>
+        </div>
+        <div class="sheet">
+          <p class="try live-only">
+            Try it: pick Collapsed and open a line, or pick Off.
+            <button type="button" data-piece-reset="mcp-apps">Start over</button>
+          </p>
+          <McpAppsVignette />
+          <p class="piece-note">
+            Inline is the default. Collapsed shows one line for each app, and the line opens it. Off shows only the tool
+            call. The choice covers every MCP server, and it's saved on this device. On web and desktop.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="more" class="feature band--deep">
+      <div class="container">
+        <div class="feature__head">
+          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own, and two from T3 Code</p>
+          <h2 class="display">Smaller changes</h2>
+        </div>
+        <ul class="items items--5 items--flush">
+          {
+            more.map((item) => (
+              <li>
+                <h3>
+                  {item.origin === "t3" ? (
+                    <svg class="pennant pennant--t3 items__pennant" viewBox="0 0 14 10" role="img" aria-label="From T3 Code">
+                      <path d={T3_PENNANT} />
+                    </svg>
+                  ) : null}
+                  {item.title}
+                </h3>
+                <p>{item.body}</p>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<script>
+  import { startWhatsNew } from "../../lib/whatsNew";
+  import { startPieces0055 } from "../../lib/whatsNew0055";
+
+  const root = document.querySelector<HTMLElement>("[data-wn]");
+  if (root) {
+    startWhatsNew(root);
+    startPieces0055(root);
+  }
+</script>
+
+<style>
+  /* The hero is the sea in both schemes, with the fleet on the waterline. */
+  .hero {
+    position: relative;
+    padding: 72px 0 132px;
+    background:
+      radial-gradient(ellipse 60% 70% at 78% 30%, rgba(59, 143, 174, 0.2), transparent 70%),
+      linear-gradient(180deg, var(--navy-900) 0%, var(--navy-950) 100%);
+    color: var(--foam);
+  }
+
+  .hero__tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 22px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--brass);
+  }
+
+  .hero__tag svg { width: 17px; height: 12px; fill: currentColor; }
+
+  .hero h1 {
+    max-width: 20ch;
+    font-size: clamp(34px, 4.4vw, 58px);
+    line-height: 1.06;
+    text-wrap: balance;
+  }
+
+  .hero__lead {
+    max-width: 58ch;
+    margin-top: 22px;
+    font-size: clamp(16px, 1.35vw, 19px);
+    line-height: 1.6;
+    color: var(--foam-muted);
+  }
+
+  .hero__waterline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 48px;
+    pointer-events: none;
+  }
+
+  .hero__waterline > svg { width: 100%; height: 100%; }
+  .hero__wave { fill: var(--wn-bg); }
+
+  /* At night the paper below is water too, so the crest is what the boats sit on. */
+  .hero__crest { fill: none; stroke: none; }
+
+  @media (prefers-color-scheme: dark) {
+    .hero__crest { stroke: rgba(59, 143, 174, 0.7); stroke-width: 1.5; }
+  }
+
+  /* The wave crests every sixth of the width, from 1/24, and dips halfway between. Each boat is
+     placed by its centre on a crest or in a trough, at that water's height, so it rides the wave. */
+  .hero__boat {
+    position: absolute;
+    animation: wn-sail 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.5s backwards;
+  }
+
+  .hero__boat--1 { left: calc(62.5% - 20px); bottom: 13px; rotate: -1.5deg; }
+  .hero__boat--2 { left: calc(70.833% - 27px); bottom: 29px; rotate: 1deg; animation-delay: 0.62s; }
+  .hero__boat--3 { left: calc(79.167% - 18px); bottom: 13px; rotate: -1deg; animation-delay: 0.74s; }
+
+  /* On a narrow page the waves are short, so each boat takes a crest of its own, a little deeper. */
+  @media (max-width: 760px) {
+    .hero__boat--1 { left: calc(54.167% - 20px); bottom: 24px; }
+    .hero__boat--2 { bottom: 24px; }
+    .hero__boat--3 { left: calc(87.5% - 18px); bottom: 24px; }
+  }
+
+  @keyframes wn-sail {
+    from {
+      opacity: 0;
+      translate: -40px 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero__boat { animation: none; }
+  }
+
+  .manifest { padding: 56px 0 8px; }
+
+  .manifest__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px 32px;
+    margin-bottom: 20px;
+  }
+
+  .manifest__head h2 { font-size: 26px; }
+  .manifest__key { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--wn-muted); }
+  .manifest__key span { display: inline-flex; align-items: center; gap: 8px; }
+
+  .manifest__list {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    overflow-x: clip;
+    border-top: 1px solid var(--wn-line);
+  }
+
+  .manifest__list li { border-bottom: 1px solid var(--wn-line); }
+  .manifest__list li:last-child { position: relative; }
+
+  /* Carries the rule from the last entry across however many cells its row leaves empty. */
+  .manifest__list li:last-child::after {
+    content: "";
+    position: absolute;
+    left: 100%;
+    bottom: -1px;
+    width: 100vw;
+    border-bottom: 1px solid var(--wn-line);
+  }
+
+  .manifest__list a {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    align-content: start;
+    gap: 3px 12px;
+    height: 100%;
+    padding: 14px 16px 16px 2px;
+    transition: background-color 0.15s ease;
+  }
+
+  .manifest__list a:hover { background: var(--wn-tint); }
+  .manifest__list .pennant { margin-top: 6px; transition: translate 0.2s ease; }
+  .manifest__list a:hover .pennant { translate: 3px 0; }
+  .manifest__title { font-size: 15px; font-weight: 600; line-height: 22px; }
+  .manifest__line { grid-column: 2; font-size: 13.5px; line-height: 1.45; color: var(--wn-muted); }
+
+  /* A sentence's own control, which needs no gap before it. */
+  .try .try__inline { margin-left: 0; }
+
+  .slot {
+    display: grid;
+    place-items: center;
+    min-height: 240px;
+    border-style: dashed;
+    font-size: 15px;
+    color: var(--wn-muted);
+  }
+
+  /* Words beside a piece of the app. */
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 56px;
+  }
+
+  .split .feature__head { margin-bottom: 0; }
+  .split--tools { margin-top: 88px; }
+
+  .subhead {
+    font-size: clamp(24px, 2.4vw, 30px);
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+
+  .items--flush { margin-top: 0; }
+  .items--after { margin-top: 64px; }
+
+  .items__pennant {
+    display: inline-block;
+    margin-right: 8px;
+    vertical-align: 0.1em;
+  }
+
+  /* The page ends on open water, so the last band runs to the footer. */
+  #more { padding-bottom: 96px; }
+
+  @media (max-width: 1000px) {
+    .hero { padding-top: 48px; }
+    .split { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+    .split--tools { margin-top: 64px; }
+  }
+
+  @media (max-width: 640px) {
+    .hero { padding: 36px 0 104px; }
+    .manifest { padding-top: 40px; }
+  }
+</style>

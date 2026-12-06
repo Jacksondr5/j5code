@@ -1,0 +1,796 @@
+---
+import Icon from "./Icon.astro";
+
+/**
+ * The Fleet page with a Crew whose reviewer seat runs on another machine (j5/fleet/FleetPage.tsx,
+ * FleetFacts.tsx and fleetPresentation.ts at v0.0.55-nightly.20261206.40, with the link removal
+ * dialog from j5/links/LinkPairRow.tsx and the archive dialog from a2a/ArchiveWarningContent.tsx).
+ * lib/whatsNew0055.ts plays it: follow the remote seat, stop or archive the Crew, end the link.
+ */
+interface Seat {
+  id: string;
+  title: string;
+  seat: string;
+  activity: string;
+  remote?: boolean;
+}
+
+const seats: ReadonlyArray<Seat> = [
+  { id: "builder", title: "Write the CSV exporter", seat: "builder", activity: "Turn started 5m ago" },
+  { id: "web", title: "Review the export screen", seat: "web-reviewer", activity: "Turn started 2m ago" },
+  {
+    id: "ios",
+    title: "Check the iOS share sheet",
+    seat: "ios-reviewer",
+    activity: "Turn started 3m ago",
+    remote: true,
+  },
+];
+---
+
+<div class="fl" data-piece="fleet">
+  <div class="app app--window piece fl__window" data-vignette>
+    <div class="fl__view" data-fl-view="roster">
+      <div class="topbar-a">Fleet</div>
+      <div class="fl__main">
+        <div class="fl__head">
+          <div>
+            <p class="fl__title">Fleet</p>
+            <p class="fl__sub" data-fl-count>4 agents across 1 project</p>
+          </div>
+          <button type="button" class="btn-a btn-a--outline btn-a--sm" aria-label="Refresh fleet" data-fl-refresh>
+            <Icon name="refresh-cw" class="fl__refresh" />Refresh
+          </button>
+        </div>
+        <p class="fl__readout">work-server · ledger read <span data-fl-read>2:14 PM</span> · runtime live</p>
+
+        <p class="fl__section">Active</p>
+        <div class="fl__table">
+          <div class="fl__grid">
+            <div class="fl__cols fl__colhead">
+              <span>Agent</span><span>Project</span><span>Status</span><span class="fl__r">Open asks</span><span class="fl__r">Last activity</span>
+            </div>
+            <ul class="fl__rows">
+              <li data-fl-agent="captain">
+                <div class="fl__cols fl__row fl__row--static" style="--depth: 0">
+                  <span class="fl__name">
+                    <span class="truncate">Ship the invoice export</span>
+                    <span class="fl__anchor" role="img" aria-label="Captain. Commands Invoice export" data-fl-anchor><Icon name="anchor" class="ico-35" /></span>
+                  </span>
+                  <span class="fl__project"><span class="fl__favicon" aria-hidden="true">IA</span><span class="truncate">invoice-app</span></span>
+                  <span class="fl__cell" data-fl-status>Working</span>
+                  <span class="fl__cell fl__r tnum">Owes 0 · Awaiting 1</span>
+                  <span class="fl__cell fl__r t-muted" data-fl-activity>Turn started 6m ago</span>
+                </div>
+                <div class="fl__facts">
+                  <button type="button" class="btn-a btn-a--ghost btn-a--xs" aria-expanded="false" aria-label="Facts for Ship the invoice export" data-fl-facts>Facts</button>
+                  <div class="fl__facts-body" hidden data-fl-facts-body></div>
+                </div>
+              </li>
+
+              <li class="fl__crew" data-fl-crew>
+                <div class="fl__crewhead" style="--depth: 1">
+                  <button type="button" class="fl__crewtoggle" aria-expanded="true" data-fl-crew-toggle>
+                    <Icon name="chevron-right" class="ico-35 fl__chev" />
+                    <span>Crew · Invoice export</span>
+                    <span class="fl__dim">3 seats · <span data-fl-summary>3 working</span></span>
+                  </button>
+                  <span class="fl__crewacts">
+                    <button type="button" class="btn-a btn-a--outline btn-a--xs" aria-label="Stop crew Invoice export" data-fl-stop data-hot>Stop crew</button>
+                    <button type="button" class="btn-a btn-a--ghost btn-a--xs" aria-label="Archive crew Invoice export" data-fl-archive>Archive crew</button>
+                  </span>
+                </div>
+                <ul class="fl__members" data-fl-members>
+                  {
+                    seats.map((seat) => {
+                      // Only the seat on studio-mac opens here; the page has no thread for the others.
+                      const Row = seat.remote ? "button" : "div";
+                      return (
+                      <li data-fl-agent={seat.id} data-remote={seat.remote ? "" : undefined}>
+                        <Row
+                          type={seat.remote ? "button" : undefined}
+                          class:list={["fl__cols fl__row", { "fl__row--static": !seat.remote }]}
+                          style="--depth: 2"
+                          aria-label={seat.remote ? `${seat.title}, on studio-mac` : undefined}
+                          data-fl-open={seat.remote ? seat.id : undefined}
+                          data-hot={seat.remote ? "" : undefined}
+                        >
+                          <span class="fl__name">
+                            <span class="truncate">{seat.title}</span>
+                            <span class="badge-a badge-a--outline">{seat.seat}</span>
+                          </span>
+                          {seat.remote ? (
+                            <span class="fl__where" data-fl-where>On studio-mac · as of 1m</span>
+                          ) : (
+                            <span />
+                          )}
+                          <span class="fl__cell" data-fl-status>Working</span>
+                          <span class="fl__cell fl__r tnum">Owes 0 · Awaiting 0</span>
+                          <span class="fl__cell fl__r t-muted" data-fl-activity>{seat.activity}</span>
+                          {seat.remote ? <span class="fl__problems" data-fl-problems hidden>Problems ?</span> : null}
+                        </Row>
+                        <div class="fl__facts">
+                          <button type="button" class="btn-a btn-a--ghost btn-a--xs" aria-expanded="false" aria-label={`Facts for ${seat.title}`} data-fl-facts>Facts</button>
+                          <div class="fl__facts-body" hidden data-fl-facts-body></div>
+                        </div>
+                      </li>
+                      );
+                    })
+                  }
+                </ul>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="fl__retired" data-fl-retired hidden>
+          <button type="button" class="fl__expander" aria-expanded="false" data-fl-retired-toggle>
+            <Icon name="chevron-right" class="ico-35 fl__chev" />Retired crews (1)
+          </button>
+          <div class="fl__retired-list" hidden data-fl-retired-list>
+            <button type="button" class="fl__retired-row" aria-expanded="false" data-fl-retired-row>
+              <Icon name="chevron-right" class="ico-35 fl__chev" />
+              <span class="fl__retired-name">Invoice export</span>
+              <span class="fl__project"><span class="fl__favicon" aria-hidden="true">IA</span>invoice-app</span>
+              <span class="fl__retired-meta tnum">v1 · 3 seats · retired just now</span>
+            </button>
+            <div class="fl__retired-body" hidden data-fl-retired-body>
+              <p>Captain: <span class="fl__link">Ship the invoice export</span></p>
+              <p class="fl__brief">Add a CSV export to the invoice list, with a review on the web and on iOS.</p>
+              <ul>
+                <li><span class="fl__caps">builder</span><span>Custom seat</span><span class="t-muted">approved at v1</span></li>
+                <li><span class="fl__caps">web-reviewer</span><span>web-reviewer</span><span class="t-muted">approved at v1</span></li>
+                <li><span class="fl__caps">ios-reviewer</span><span>ios-reviewer</span><span class="t-muted">approved at v1 · Runs the iOS build on studio-mac</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="fl__view" data-fl-view="thread" hidden>
+      <div class="topbar-a fl__crumbs">
+        <span class="fl__project"><span class="fl__favicon" aria-hidden="true">IN</span>invoice-ios</span>
+        <i>/</i>
+        <span class="truncate">Check the iOS share sheet</span>
+      </div>
+      <div class="fl__thread">
+        <p class="fl__author"><Icon name="bot" class="ico-35" /><b>Ship the invoice export</b><span>· brief</span></p>
+        <div class="bubble-a">
+          You're the ios-reviewer seat of Invoice export. Build the share sheet change on the iPhone simulator, run its
+          tests, and send me what fails.
+        </div>
+        <div class="fl__work">
+          <div class="work-a"><Icon name="file-text" /><span>Read ShareSheetView.swift</span><Icon name="chevron-right" /></div>
+          <div class="work-a"><Icon name="square-terminal" /><span>xcodebuild test -scheme Invoice -destination "platform=iOS Simulator"</span><Icon name="chevron-right" /></div>
+        </div>
+        <p class="reply-a" data-fl-reply>
+          The build passes. I'm running the share sheet tests on the simulator now, and four of nine have passed so far.
+        </p>
+      </div>
+    </div>
+
+    <div class="fl__scrim" data-fl-dialog="unlink" hidden>
+      <div class="fl__dialog" role="alertdialog" aria-modal="true" aria-labelledby="wn-fl-unlink-title" aria-describedby="wn-fl-unlink-desc">
+        <div class="fl__dialog-head">
+          <p class="fl__dialog-title" id="wn-fl-unlink-title">Remove the link between work-server and studio-mac?</p>
+          <div class="fl__dialog-desc" id="wn-fl-unlink-desc">
+            <p>Their agents can no longer message each other or use tools on the other server.</p>
+            <p>
+              Messages still waiting are cancelled and open Exchanges between them are dropped, and each agent involved
+              is told. Work that one server's agents started on the other keeps running there, but is no longer followed.
+            </p>
+          </div>
+        </div>
+        <div class="fl__dialog-foot">
+          <button type="button" class="btn-a btn-a--outline" data-fl-cancel>Cancel</button>
+          <button type="button" class="btn-a fl__destructive" data-fl-confirm="unlink">Remove link</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="fl__scrim" data-fl-dialog="archive" hidden>
+      <div class="fl__dialog" role="alertdialog" aria-modal="true" aria-labelledby="wn-fl-archive-title">
+        <div class="fl__dialog-head">
+          <p class="fl__dialog-title" id="wn-fl-archive-title">Archive crew Invoice export?</p>
+          <div class="fl__dialog-desc">
+            <p>Its seats retire together:</p>
+            <ul class="fl__seats">
+              {
+                seats.map((seat) => (
+                  <li>
+                    <span class="fl__caps">{seat.seat}</span>
+                    <b>{seat.title}</b>
+                    <span class="fl__consequence" data-fl-consequence>running turn</span>
+                  </li>
+                ))
+              }
+            </ul>
+            <div class="fl__worktrees">
+              <p class="fl__wt-head">Worktrees removed, if still clean and merged at archive time:</p>
+              <ul class="fl__seats">
+                <li><span class="fl__caps">builder</span><span class="mono">worktrees/invoice-export-builder</span></li>
+                <li><span class="fl__caps">web-reviewer</span><span class="mono">worktrees/invoice-export-web</span></li>
+              </ul>
+              <p>This is an estimate; each is checked again when you archive. Branches and pull requests remain.</p>
+              <p>
+                Worktrees on other machines aren't listed here. When you archive, each linked machine removes its own
+                clean, merged ones that nothing else uses, and keeps the rest. It may ask in its Inbox whether to remove
+                unfinished ones.
+              </p>
+            </div>
+            <p>The roster stays readable under Retired crews.</p>
+          </div>
+        </div>
+        <div class="fl__dialog-foot">
+          <button type="button" class="btn-a btn-a--outline" data-fl-cancel>Cancel</button>
+          <button type="button" class="btn-a fl__destructive" data-fl-confirm="archive">Archive anyway</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="fl__away" data-fl-away hidden>
+    <p class="fl__away-note slip">Meanwhile, on studio-mac</p>
+    <div class="app app--window fl__window fl__window--away">
+      <div class="topbar-a">Fleet</div>
+      <div class="fl__main fl__main--away">
+        <div class="fl__table">
+          <div class="fl__grid">
+            <div class="fl__cols fl__colhead">
+              <span>Agent</span><span>Project</span><span>Status</span><span class="fl__r">Open asks</span><span class="fl__r">Last activity</span>
+            </div>
+            <ul class="fl__rows">
+              <li>
+                <div class="fl__cols fl__row fl__row--static" style="--depth: 0">
+                  <span class="fl__name">
+                    <span class="truncate">Check the iOS share sheet</span>
+                    <span class="badge-a badge-a--outline">ios-reviewer</span>
+                  </span>
+                  <span class="fl__where-stack">
+                    <span class="fl__project"><span class="fl__favicon" aria-hidden="true">IN</span>invoice-ios</span>
+                    <span class="fl__where">Seat of Invoice export · Captain on work-server</span>
+                  </span>
+                  <span class="fl__cell">Working</span>
+                  <span class="fl__cell fl__r tnum">Owes 0 · Awaiting 0</span>
+                  <span class="fl__cell fl__r t-muted">Turn started 3m ago</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .fl__window {
+    display: grid;
+  }
+
+  /* The roster and the followed seat's thread take turns in one window. */
+  .fl__view {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .fl__main {
+    padding: 28px 32px 32px;
+  }
+
+  .fl__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--a-border);
+  }
+
+  .fl__title {
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 32px;
+  }
+
+  .fl__sub {
+    margin-top: 4px;
+    font-size: 14px;
+    color: var(--a-muted-fg);
+  }
+
+  :global(.fl__refresh) {
+    width: 16px;
+    height: 16px;
+  }
+
+  .fl__window[data-refreshing] :global(.fl__refresh) {
+    animation: wn-turn 0.8s linear 1;
+  }
+
+  .fl__readout {
+    margin: 12px 0;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__section {
+    margin: 32px 0 8px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__table {
+    overflow-x: auto;
+    border: 1px solid var(--a-border);
+    border-radius: 8px;
+  }
+
+  .fl__grid {
+    min-width: 960px;
+  }
+
+  /* FLEET_GRID_CLASS: one template for the header and every row. */
+  .fl__cols {
+    display: grid;
+    grid-template-columns: minmax(192px, 1fr) 160px 176px 144px 192px;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .fl__colhead {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--a-border);
+    background: color-mix(in srgb, var(--a-muted) 40%, transparent);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__r {
+    text-align: right;
+  }
+
+  .fl__rows,
+  .fl__members,
+  .fl__seats,
+  .fl__retired-body ul {
+    list-style: none;
+  }
+
+  .fl__rows > li + li,
+  .fl__members > li + li {
+    border-top: 1px solid color-mix(in srgb, var(--a-border) 60%, transparent);
+  }
+
+  .fl__row {
+    width: 100%;
+    padding: 8px 12px;
+    padding-inline-start: calc(12px + var(--depth) * 20px);
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 14px;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .fl__row:hover:not(:disabled, .fl__row--static) {
+    background: color-mix(in srgb, var(--a-accent) 40%, transparent);
+  }
+
+  .fl__row:disabled,
+  .fl__row--static {
+    cursor: default;
+  }
+
+  .fl__row:focus-visible {
+    outline: 2px solid var(--a-primary);
+    outline-offset: -2px;
+    border-radius: 0;
+  }
+
+  .fl__name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .fl__anchor {
+    display: inline-flex;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__project {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  /* ProjectFavicon's lettered tile, for a project with no icon of its own. */
+  .fl__favicon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    border-radius: 3px;
+    background: oklch(94% 0.04 300);
+    font-size: 7px;
+    font-weight: 700;
+    color: oklch(48% 0.2 300);
+  }
+
+  .fl__where,
+  .fl__cell {
+    font-size: 12px;
+  }
+
+  .fl__where {
+    color: var(--a-muted-fg);
+  }
+
+  .fl__where-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .fl__problems {
+    grid-column: 1 / -1;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__facts {
+    padding: 0 12px 8px;
+    font-size: 12px;
+  }
+
+  .fl__facts .btn-a {
+    color: var(--a-fg);
+  }
+
+  .fl__facts-body {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__crew {
+    background: color-mix(in srgb, var(--a-muted) 20%, transparent);
+  }
+
+  .fl__crewhead {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    padding-inline-start: calc(12px + var(--depth) * 20px);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__crewtoggle,
+  .fl__expander,
+  .fl__retired-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .fl__crewtoggle:hover,
+  .fl__expander:hover {
+    color: var(--a-fg);
+  }
+
+  :global(.fl__chev) {
+    flex-shrink: 0;
+    transition: rotate 0.15s ease;
+  }
+
+  [aria-expanded="true"] > :global(.fl__chev) {
+    rotate: 90deg;
+  }
+
+  .fl__dim {
+    color: color-mix(in srgb, var(--a-muted-fg) 70%, transparent);
+  }
+
+  .fl__crewacts {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .fl__members {
+    border-top: 1px solid color-mix(in srgb, var(--a-border) 40%, transparent);
+  }
+
+  .fl__retired {
+    margin-top: 12px;
+  }
+
+  .fl__expander {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__retired-list {
+    margin-top: 8px;
+    overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--a-border) 60%, transparent);
+    border-radius: 6px;
+  }
+
+  .fl__retired-row {
+    width: 100%;
+    padding: 6px 12px;
+    font-size: 14px;
+  }
+
+  .fl__retired-row > :global(.fl__chev) {
+    color: var(--a-muted-fg);
+  }
+
+  .fl__retired-name {
+    font-weight: 500;
+    color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+  }
+
+  .fl__retired-meta {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__retired-body {
+    display: grid;
+    gap: 8px;
+    padding: 8px 12px 8px 34px;
+    border-top: 1px solid color-mix(in srgb, var(--a-border) 40%, transparent);
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__retired-body li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+  }
+
+  .fl__retired-body li > span:nth-child(2) {
+    color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+  }
+
+  .fl__link {
+    color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .fl__caps {
+    flex-shrink: 0;
+    font-size: 12px;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+    color: var(--a-muted-fg);
+  }
+
+  /* The followed seat's thread, as its own machine shows it. */
+  .fl__crumbs {
+    gap: 10px;
+    font-weight: 500;
+  }
+
+  .fl__crumbs .fl__project {
+    font-size: 14px;
+    font-weight: 400;
+  }
+
+  .fl__crumbs i {
+    font-style: normal;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__thread {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-width: 768px;
+    margin: 0 auto;
+    padding: 20px 24px 32px;
+  }
+
+  .fl__author {
+    display: flex;
+    align-self: flex-end;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__author b {
+    font-weight: 500;
+    color: var(--a-fg);
+  }
+
+  .fl__work {
+    display: flex;
+    flex-direction: column;
+    margin-top: 12px;
+  }
+
+  .fl__work .work-a span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The app's confirm dialog: AlertDialogPopup over its backdrop, inside the window. */
+  .fl__scrim {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: grid;
+    place-items: center;
+    padding: 16px;
+    background: color-mix(in srgb, var(--a-bg) 60%, transparent);
+    backdrop-filter: blur(4px);
+  }
+
+  .fl__dialog {
+    width: min(100%, 512px);
+    max-height: 100%;
+    overflow: auto;
+    border: 1px solid color-mix(in srgb, var(--a-fg) 10%, transparent);
+    border-radius: 16px;
+    background: var(--a-bg);
+    box-shadow: 0 24px 64px -24px rgb(0 0 0 / 65%);
+  }
+
+  .fl__dialog-head {
+    display: grid;
+    gap: 8px;
+    padding: 24px;
+  }
+
+  .fl__dialog-title {
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 1.375;
+  }
+
+  .fl__dialog-desc {
+    display: grid;
+    gap: 12px;
+    font-size: 14px;
+    color: var(--a-muted-fg);
+  }
+
+  .fl__seats {
+    display: grid;
+    gap: 4px;
+  }
+
+  .fl__seats li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 14px;
+  }
+
+  .fl__seats b {
+    font-weight: 500;
+    color: var(--a-fg);
+  }
+
+  .fl__seats .mono {
+    font-size: 12px;
+    color: var(--a-fg);
+  }
+
+  .fl__consequence {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-size: 12px;
+  }
+
+  .fl__worktrees {
+    display: grid;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid color-mix(in srgb, var(--a-border) 60%, transparent);
+  }
+
+  .fl__wt-head {
+    font-weight: 500;
+    color: var(--a-fg);
+  }
+
+  .fl__dialog-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 16px 24px;
+    border-top: 1px solid var(--a-border);
+    border-radius: 0 0 15px 15px;
+    background: color-mix(in srgb, var(--a-muted) 72%, transparent);
+  }
+
+  .app .fl__destructive {
+    border-color: var(--a-destructive);
+    background: var(--a-destructive);
+    color: #fff;
+  }
+
+  .app .fl__destructive:hover {
+    background: color-mix(in srgb, var(--a-destructive) 90%, transparent);
+  }
+
+  .fl__away {
+    margin-top: 28px;
+  }
+
+  .fl__away-note {
+    margin-bottom: 12px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--wn-muted);
+  }
+
+  .fl__main--away {
+    padding: 20px 32px 24px;
+  }
+
+  .wn-motion .fl__away:not([hidden]) {
+    animation: wn-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  @media (max-width: 640px) {
+    .fl__main,
+    .fl__main--away {
+      padding: 20px 16px 24px;
+    }
+
+    .fl__thread {
+      padding: 16px;
+    }
+
+    .fl__dialog-head {
+      padding: 20px;
+    }
+
+    .fl__dialog-foot {
+      flex-direction: column-reverse;
+      padding: 16px 20px;
+    }
+  }
+</style>

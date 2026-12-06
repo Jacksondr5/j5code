@@ -1,0 +1,409 @@
+---
+import Icon from "./Icon.astro";
+import Pick from "./Pick.astro";
+import { highlightJson } from "./worklog";
+
+/**
+ * Settings › Chat › Activity › MCP apps beside a thread with two app cards, measured from
+ * j5/mcpApps/McpAppDisplaySetting.tsx and J5McpAppRow.tsx over upstream's McpAppFrame.tsx.
+ * lib/whatsNew0055.ts switches the thread live.
+ */
+interface Ticket {
+  id: string;
+  title: string;
+  owner: string;
+  project: string;
+}
+
+const tickets: ReadonlyArray<Ticket> = [
+  { id: "ACME-214", title: "Fix the date picker on Safari", owner: "Rosa Lindqvist", project: "Acme Web" },
+  { id: "ACME-215", title: "Add a CSV export to reports", owner: "Tomás Reyes", project: "Acme Web" },
+];
+---
+
+<div class="mcp" data-piece="mcp-apps">
+  <div class="app app--window piece mcp__settings" data-vignette>
+    <p class="mcp__crumbs"><span class="t-muted">Settings</span><i>/</i>Chat</p>
+    <div class="mcp__page">
+      <p class="settings-a__heading">Activity</p>
+      <div class="settings-a">
+        <div class="settings-a__row">
+          <div>
+            <p class="mcp__title">
+              <span class="settings-a__title">MCP apps</span>
+              <button type="button" class="mcp__reset" aria-label="Reset MCP apps to default" data-mcp-reset hidden>
+                <Icon name="undo-2" class="ico-3" />
+              </button>
+            </p>
+            <p class="settings-a__desc">
+              How apps from MCP tools show in chat. Collapsed shows one line that opens the app. Off shows only the tool
+              call. Saved only on this device.
+            </p>
+          </div>
+          <Pick
+            name="mcp-display"
+            label="MCP apps"
+            value="inline"
+            hot
+            class="mcp__pick"
+            options={[
+              { value: "inline", label: "Inline" },
+              { value: "collapsed", label: "Collapsed" },
+              { value: "off", label: "Off" },
+            ]}
+          />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app app--window piece mcp__window" data-vignette>
+    <div class="mcp__topbar topbar-a">
+      <span class="mcp__project"><span class="mcp__favicon" aria-hidden="true">AW</span>acme-web</span>
+      <i>/</i>
+      <span class="truncate">Summarise two Acme tickets</span>
+    </div>
+    <div class="mcp__thread" data-mcp-thread data-mode="inline">
+      <div class="bubble-a">Look up ACME-214 and ACME-215 in Acme Tickets, and summarise each in one sentence.</div>
+
+      <div class="mcp__work">
+        <button type="button" class="wl-turn" aria-expanded="false" data-wl-toggle="mcp-turn">
+          Worked for 5.3s<Icon name="chevron-right" />
+        </button>
+        <div class="wl-list" id="mcp-turn" hidden>
+          <div class="wl-row" role="button" tabindex="0" aria-expanded="false" aria-label="Used Acme Tickets integration and used 1 tool" data-wl-toggle="mcp-group">
+            <span class="wl-line">
+              <span class="wl-icon"><Icon name="wrench" /></span>
+              <span class="wl-label">Used Acme Tickets integration and used 1 tool</span>
+              <span class="wl-time wl-time--group">2:22 PM</span>
+            </span>
+          </div>
+          <div class="wl-group" id="mcp-group" hidden>
+            <div class="wl-row" role="button" tabindex="0" aria-expanded="false" aria-label="ToolSearch" data-wl-toggle="mcp-search">
+              <span class="wl-line">
+                <span class="wl-icon"><Icon name="wrench" /></span>
+                <span class="wl-label">ToolSearch</span>
+                <span class="wl-chev"><Icon name="chevron-right" /></span>
+                <span class="wl-time">2:22 PM</span>
+              </span>
+            </div>
+            <div class="wl-details" id="mcp-search" hidden>
+              <div class="wl-input"><p><span>query </span>acme tickets</p></div>
+              <pre class="wl-output" set:html={highlightJson({ tools: ["getTicket", "listTickets"] })} />
+            </div>
+            {
+              tickets.map((ticket) => (
+                <>
+                  <div class="wl-row" role="button" tabindex="0" aria-expanded="false" aria-label="GetTicket" data-wl-toggle={`mcp-${ticket.id}`}>
+                    <span class="wl-line">
+                      <span class="wl-icon"><Icon name="wrench" /></span>
+                      <span class="wl-label">GetTicket</span>
+                      <span class="wl-chev"><Icon name="chevron-right" /></span>
+                      <span class="wl-time">2:22 PM</span>
+                    </span>
+                  </div>
+                  <div class="wl-details" id={`mcp-${ticket.id}`} hidden>
+                    <div class="wl-input"><p><span>id </span>{ticket.id}</p></div>
+                    <pre class="wl-output" set:html={highlightJson({ id: ticket.id, title: ticket.title, status: "In progress", owner: ticket.owner })} />
+                  </div>
+                </>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+
+      {
+        tickets.map((ticket, index) => (
+          <div class="mcp__app" data-mcp-app>
+            <div class="mcp__line">
+              <button type="button" class="mcp__toggle" aria-expanded="false" data-mcp-line data-hot={index === 0 ? "" : undefined}>
+                <Icon name="app-window" class="ico-35" />
+                <span class="truncate">Acme Tickets app</span>
+                <span class="truncate mcp__tool">getTicket</span>
+                <Icon name="chevron-down" class="ico-35 mcp__chev" />
+              </button>
+            </div>
+            <div class="mcp__frame">
+              <div class="mcp__card" role="img" aria-label={`Acme Tickets app: ${ticket.id}, ${ticket.title}, in progress`}>
+                <p class="mcp__brand">Acme Tickets</p>
+                <p class="mcp__id">{ticket.id}</p>
+                <p class="mcp__status">In progress</p>
+                <p class="mcp__summary">{ticket.title}</p>
+                <p class="mcp__meta">Owner: {ticket.owner}<br />Project: {ticket.project}</p>
+              </div>
+            </div>
+          </div>
+        ))
+      }
+
+      <ul class="mcp__reply reply-a">
+        <li><b>ACME-214:</b> "Fix the date picker on Safari" is in progress, owned by Rosa Lindqvist.</li>
+        <li><b>ACME-215:</b> "Add a CSV export to reports" is in progress, owned by Tomás Reyes.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<style>
+  .mcp {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: stretch;
+    gap: 28px;
+  }
+
+  /* SettingsRow lays out by its own width: under 32rem it stacks the control under the text. */
+  .mcp__settings {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 560px) {
+    .mcp__settings :global(.settings-a__row) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .mcp__settings :global(.pick),
+    .mcp__settings :global(.select-a) {
+      width: 100%;
+    }
+  }
+
+  .mcp__crumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 20px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .mcp__crumbs i {
+    font-style: normal;
+    color: var(--a-muted-fg);
+  }
+
+  .mcp__page {
+    padding: 16px 20px 28px;
+  }
+
+  .mcp__title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 20px;
+  }
+
+  /* SettingResetButton: an undo mark beside the title, only while the value isn't the default. */
+  .mcp__reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--a-muted-fg);
+    cursor: pointer;
+  }
+
+  .mcp__reset:hover {
+    background: var(--a-accent);
+    color: var(--a-fg);
+  }
+
+  .mcp__pick :global(.select-a) {
+    min-width: 160px;
+  }
+
+  .mcp__window {
+    display: flex;
+    flex-direction: column;
+    height: 600px;
+  }
+
+  .mcp__topbar {
+    flex-shrink: 0;
+    gap: 10px;
+    border-bottom: 1px solid var(--a-border);
+  }
+
+  .mcp__topbar i {
+    font-style: normal;
+    color: var(--a-muted-fg);
+  }
+
+  .mcp__project {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+    font-weight: 400;
+    white-space: nowrap;
+    color: var(--a-muted-fg);
+  }
+
+  .mcp__favicon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    background: oklch(94% 0.05 160);
+    font-size: 7px;
+    font-weight: 700;
+    color: oklch(45% 0.12 160);
+  }
+
+  .mcp__thread {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 12px;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px;
+  }
+
+  .mcp__work {
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* McpAppTimelineRow's px-1 around McpAppFrame, sized as the app asked. */
+  .mcp__frame {
+    padding: 0 4px;
+  }
+
+  .mcp__card {
+    height: 200px;
+    overflow: hidden;
+    padding: 20px 22px;
+    background: oklch(97.2% 0.008 250);
+    color: oklch(25% 0.03 260);
+  }
+
+  .mcp__brand {
+    font-size: 11px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: oklch(50% 0.02 260);
+  }
+
+  .mcp__id {
+    margin-top: 6px;
+    font-size: 21px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  .mcp__status {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: oklch(93% 0.04 255);
+    font-size: 12px;
+    color: oklch(48% 0.16 260);
+  }
+
+  .mcp__summary {
+    margin-top: 10px;
+    font-size: 13px;
+  }
+
+  .mcp__meta {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+
+  /* J5McpAppRow: the grey line that stands for an app while it is collapsed. */
+  .mcp__line {
+    display: none;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .mcp__toggle {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 80%;
+    min-width: 0;
+    padding: 2px 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .mcp__tool {
+    color: color-mix(in srgb, var(--a-muted-fg) 70%, transparent);
+  }
+
+  :global(.mcp__chev) {
+    transition: rotate 0.15s ease;
+  }
+
+  .mcp__toggle[aria-expanded="true"] :global(.mcp__chev) {
+    rotate: 180deg;
+  }
+
+  .mcp__thread[data-mode="collapsed"] .mcp__line {
+    display: block;
+  }
+
+  .mcp__thread[data-mode="collapsed"] .mcp__frame {
+    display: none;
+    margin: 4px 0 0 6px;
+    padding: 0 0 0 12px;
+    border-left: 1px solid var(--a-border);
+  }
+
+  .mcp__thread[data-mode="collapsed"] .mcp__app[data-open] .mcp__frame {
+    display: block;
+  }
+
+  .mcp__thread[data-mode="off"] .mcp__app {
+    display: none;
+  }
+
+  .mcp__reply {
+    display: grid;
+    gap: 4px;
+    padding-left: 22px;
+  }
+
+  .mcp__reply b {
+    font-weight: 600;
+  }
+
+  @media (max-width: 1000px) {
+    .mcp {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .mcp__window {
+      height: 560px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .mcp__thread {
+      padding: 14px;
+    }
+
+    .mcp__page {
+      padding: 12px 12px 20px;
+    }
+  }
+</style>
