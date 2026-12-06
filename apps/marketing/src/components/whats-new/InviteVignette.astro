@@ -326,11 +326,14 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     font-size: 20px;
     font-weight: 600;
     line-height: 1.375;
+    /* A typed label is kept whole where it fits; one wider than the line still breaks. */
+    overflow-wrap: anywhere;
   }
 
   .inv__desc {
     font-size: 14px;
     color: var(--a-muted-fg);
+    overflow-wrap: anywhere;
   }
 
   .inv__favicon {
@@ -436,6 +439,7 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
 
   .inv__add {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 12px;
     padding: 12px;
     border: 1px dashed var(--a-border);
@@ -476,7 +480,10 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     margin-bottom: 6px;
   }
 
+  /* Without a width, an input keeps the browser's default size and holds a narrow dialog open. */
   .inv__input {
+    width: 100%;
+    min-width: 0;
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--a-input);
@@ -655,10 +662,12 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     line-height: 1.25;
   }
 
+  /* A hostname longer than a narrow card wraps inside it. */
   .inv__body {
     margin-top: 8px;
     font-size: 14px;
     color: var(--a-muted-fg);
+    overflow-wrap: anywhere;
   }
 
   /* A name such as invoice-app stays on one line. */
@@ -676,6 +685,7 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     padding-block: 4px;
     white-space: normal;
     text-align: left;
+    overflow-wrap: anywhere;
     line-height: 1.3;
   }
 

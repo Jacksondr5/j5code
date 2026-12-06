@@ -174,10 +174,12 @@ const J5_MARK =
     font-weight: 600;
   }
 
+  /* A hostname longer than a narrow card wraps inside it. */
   .cs__body {
     margin-top: 6px;
     font-size: 13.5px;
     color: var(--a-muted-fg);
+    overflow-wrap: anywhere;
   }
 
   .cs__body strong {
@@ -206,6 +208,7 @@ const J5_MARK =
     margin-top: 20px;
     padding-block: 4px;
     white-space: normal;
+    overflow-wrap: anywhere;
     line-height: 1.3;
     cursor: default;
   }
