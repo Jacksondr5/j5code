@@ -84,6 +84,8 @@ From your worktree, run:
 node scripts/j5/setup-agent-live-test.ts
 ```
 
+Start the test script with `J5_LIVE_TEST_SERVER_NAME="Acme build"` or another plain name.
+
 Follow what it prints. It builds a test home and a small test repository under
 your worktree's ignored `.j5code/live-test`, starts the server, and prints the
 ports, the pairing URL, the project to use, and its commands. Nothing in that
