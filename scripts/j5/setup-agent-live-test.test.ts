@@ -1509,7 +1509,7 @@ describe("formatGuest", () => {
         },
         pairingUrl,
       }),
-      `Made a link that adds a new person to the live-test server when it is opened:
+      `Made a link that adds a new person to the live-test server once someone opens it and presses Join:
 
   Name          Priya
   Level         viewer on project p-1

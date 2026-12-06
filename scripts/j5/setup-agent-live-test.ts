@@ -3013,7 +3013,7 @@ export function formatGuest(input: {
   const { outcome } = input;
   const body =
     outcome.kind === "new"
-      ? `Made a link that adds a new person to ${server} when it is opened:
+      ? `Made a link that adds a new person to ${server} once someone opens it and presses Join:
 
   Name          ${outcome.name}
   Level         ${outcome.level} on ${
