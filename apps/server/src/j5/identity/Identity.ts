@@ -880,14 +880,15 @@ const make = Effect.gen(function* () {
     if (connect !== null) {
       const now = yield* nowIso;
       // Only the devices this leave ends (AC72): a key-bound session's row runs to its renewal
-      // window's end, so a phone that could still renew counts.
+      // window's end, so a phone that could still renew counts, as does one J5 ended for renewal.
       yield* sql`
         INSERT INTO j5_identity_left_session (session_id, host, left_at)
         SELECT bound.session_id, ${new URL(connect.issuer).host}, ${now}
         FROM j5_a2a_person_session AS bound
         JOIN auth_sessions AS session ON session.session_id = bound.session_id
         WHERE bound.sign_in_account_id IS NOT NULL
-          AND session.revoked_at IS NULL AND session.expires_at > ${now}
+          AND (session.revoked_at IS NULL OR bound.renew_pending_since IS NOT NULL)
+          AND session.expires_at > ${now}
         ON CONFLICT (session_id) DO UPDATE SET host = excluded.host, left_at = excluded.left_at
       `;
     }

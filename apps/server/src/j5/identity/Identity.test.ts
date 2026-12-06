@@ -1450,6 +1450,13 @@ it.effect(
       // Signed out before the leave, so the leave didn't end it and it isn't told.
       const endedBefore = (yield* pairedBrowser("ada")).sessionId;
       yield* (yield* SessionStore.SessionStore).revoke(endedBefore);
+      // Ended for renewal by a level change while offline, so it could still renew until the leave.
+      const awaitingRenewal = (yield* pairedBrowser("ada")).sessionId;
+      yield* (yield* SessionStore.SessionStore).revoke(awaitingRenewal);
+      yield* (yield* SqlClient.SqlClient)`
+        UPDATE j5_a2a_person_session SET renew_pending_since = ${new Date(0).toISOString()}
+        WHERE session_id = ${awaitingRenewal}
+      `;
       yield* addUser("grace", "Grace");
       yield* signIn("grace");
       // J5 Connect AC7, admin-ux item 9: the Leave dialog knows this device signed in.
@@ -1474,6 +1481,9 @@ it.effect(
       });
       assert.isNull(yield* identity.leftOf(asker));
       assert.isNull(yield* identity.leftOf(endedBefore));
+      assert.deepStrictEqual(yield* identity.leftOf(awaitingRenewal), {
+        host: new URL(FakeConnect.ISSUER).host,
+      });
       assert.deepStrictEqual(yield* identity.leaveWarning, { warning: null });
       assert.isFalse(yield* isLive(sessionId));
       // The device that left stays, as a plain device of its person's, tied to no sign-in.
