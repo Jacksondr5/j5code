@@ -122,7 +122,7 @@ const program = Effect.gen(function* () {
   );
   const rpc = yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
 
-  // Joining again would forget every account, so it happens only on a server joined to none.
+  // Joined once; a server joined to another J5 Connect is left for whoever joined it to undo.
   const { connect } = yield* rpc[J5_IDENTITY_WS_METHODS.getIdentity]({});
   if (connect !== null && connect.issuer !== issuer) {
     return yield* new GuestRefusal({
@@ -148,13 +148,19 @@ const program = Effect.gen(function* () {
     }
   }
 
-  const { name: accountName, email } = addLiveTestAccount(files.accounts, name);
+  const { name: accountName, email } = addLiveTestAccount(files.accounts, name, personNameKey);
   const account = { name: accountName, email };
   const { people } = yield* rpc[J5_PEOPLE_WS_METHODS.listPeople]({});
   const here = people.some(
     (entry) => entry.name !== null && personNameKey(entry.name) === personNameKey(name),
   );
-  if (here && values["sign-in-if-here"] === true) {
+  if (here) {
+    // An invitation never changes the access of someone already here (People and access AC33).
+    if (values["sign-in-if-here"] !== true) {
+      return yield* new GuestRefusal({
+        reason: `${name} is already on this server. Change their level on the People page, or run guest "${name}" with no flags to sign in on another device.`,
+      });
+    }
     return { kind: "signIn" as const, url: new URL("/pair", web).toString(), account };
   }
   const scope = scopeOf(values.scope, values["scope-id"]);

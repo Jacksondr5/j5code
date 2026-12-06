@@ -3074,7 +3074,7 @@ async function stopConnect(paths: LiveTestPaths): Promise<void> {
   const group = runningConnect(paths);
   if (group !== undefined) {
     await stopGroups([group]);
-    console.log("Live-test J5 Connect: STOPPED (`guest` starts it again)");
+    console.log("Live-test J5 Connect: STOPPED (a start or `guest` starts it again)");
   }
   NodeFS.rmSync(connectRecordPath(paths), { force: true });
 }
@@ -3351,10 +3351,13 @@ async function main(): Promise<void> {
     NodeFS.rmSync(paths.root, { recursive: true, force: true });
   }
   // A restart keeps the mode that is built; only a start or rebuild chooses one.
-  if (command === "restart") {
-    return start(paths, builtMode(paths) ?? "default", builtBaseRef(paths), mobile);
+  await (command === "restart"
+    ? start(paths, builtMode(paths) ?? "default", builtBaseRef(paths), mobile)
+    : start(paths, mode, baseRef, mobile));
+  // A server that joined the live-test J5 Connect needs it back for its sign-ins.
+  if (NodeFS.existsSync(NodePath.join(connectDir(paths), "port"))) {
+    console.log(`Live-test J5 Connect: RUNNING at ${await ensureConnect(paths)}`);
   }
-  await start(paths, mode, baseRef, mobile);
 }
 
 if (import.meta.main) {

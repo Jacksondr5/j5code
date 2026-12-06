@@ -44,13 +44,17 @@ function readLiveTestAccounts(file: string): ReadonlyArray<LiveTestAccount> {
     : [];
 }
 
-/** Adds an account to the issuer's list, once; returns it. */
-export function addLiveTestAccount(file: string, name: string): LiveTestAccount {
-  const account = liveTestAccount(name);
+/** The account for a name, added to the issuer's list unless one with the same `key` is there. */
+export function addLiveTestAccount(
+  file: string,
+  name: string,
+  key: (name: string) => string,
+): LiveTestAccount {
   const accounts = readLiveTestAccounts(file);
-  if (!accounts.some((known) => known.subject === account.subject)) {
-    NodeFS.writeFileSync(file, `${JSON.stringify([...accounts, account], null, 2)}\n`);
-  }
+  const known = accounts.find((account) => key(account.name) === key(name));
+  if (known !== undefined) return known;
+  const account = liveTestAccount(name);
+  NodeFS.writeFileSync(file, `${JSON.stringify([...accounts, account], null, 2)}\n`);
   return account;
 }
 
