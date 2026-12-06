@@ -110,6 +110,7 @@ it.layer(accessLayer)("j5 pair chooses an Owner", (it) => {
         yield* person("Owen", atServer("owner"));
         yield* person('Jo "JJ" Ray', atServer("owner"));
         yield* withAccount("Una", "owner", null);
+        yield* withAccount("Quin", "owner", "q$uin@example.test");
         yield* withAccount("Cora", "collaborator", "cora@example.test");
         yield* person("Vic", atServer("viewer"));
         const everyone = (yield* people.listPeople).length;
@@ -138,6 +139,7 @@ it.layer(accessLayer)("j5 pair chooses an Owner", (it) => {
           assert.include(message, '  Owen: --person "Owen"');
           // A name with a quote in it is printed as one shell word.
           assert.include(message, `  Jo "JJ" Ray: --person 'Jo "JJ" Ray'`);
+          assert.include(message, "  Quin: --email 'q$uin@example.test'");
           assert.include(
             message,
             "  Una: has an account with no verified email, so the CLI can't choose them",
@@ -180,7 +182,7 @@ it.layer(accessLayer)("j5 pair chooses an Owner", (it) => {
   );
 
   it.effect(
-    "lets auth pairing create make upstream's link for a device of the first owner's (People and access AC5, AC89)",
+    "lets auth pairing create make upstream's link for a device of the first owner's (People and access AC5, and AC89's bare half)",
     () =>
       Effect.gen(function* () {
         const intents = yield* PairingIntents;

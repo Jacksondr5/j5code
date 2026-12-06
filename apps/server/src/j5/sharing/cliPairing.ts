@@ -117,16 +117,16 @@ const describeOwner = (owner: OwnerChoice, sameName: boolean) => {
   const how = owner.account
     ? owner.email === null
       ? "has an account with no verified email, so the CLI can't choose them"
-      : `--email ${owner.email}`
+      : `--email ${/^[\w.@+-]+$/u.test(owner.email) ? owner.email : shellWord(owner.email)}`
     : displayName === null
       ? "the CLI can choose them once they give a name"
       : `--person ${shellWord(displayName)}`;
   return `  ${displayName ?? "The first owner, with no name yet"}${which}: ${how}`;
 };
 
-/** A name as one shell word to paste: double-quoted, or single-quoted when it holds `"$\``. */
-const shellWord = (name: string) =>
-  /["$`\\]/.test(name) ? `'${name.replaceAll("'", `'\\''`)}'` : `"${name}"`;
+/** A value as one shell word to paste: double-quoted, or single-quoted when it holds `"$\``. */
+const shellWord = (value: string) =>
+  /["$`\\]/.test(value) ? `'${value.replaceAll("'", `'\\''`)}'` : `"${value}"`;
 
 /** The Owners a refusal lists, so whoever ran the command can choose one (AC67, AC82, AC83). */
 const listOwners = (owners: ReadonlyArray<OwnerChoice>) => {

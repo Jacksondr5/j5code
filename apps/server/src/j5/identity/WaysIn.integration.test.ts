@@ -1255,7 +1255,7 @@ describe("J5 Connect S34: an Owner pairs a new device from the server's own mach
         if (collaborator.kind !== "refused") return assert.fail("made a link for a Collaborator");
         assert.strictEqual(collaborator.status, 400);
         assert.include(collaborator.message, ": --email root@example.test");
-        assert.notInclude(collaborator.message, "grace@example.test:");
+        assert.notInclude(collaborator.message, "--email grace@example.test");
 
         const made = yield* server.pairOnMachine({ email: "root@example.test" });
         if (made.kind !== "link") return assert.fail(made.message);
