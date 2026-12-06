@@ -6,13 +6,14 @@ import {
   type SuspensionAnswer,
 } from "@t3tools/contracts/j5";
 import * as Schema from "effect/Schema";
-import { useLocale, useMessages } from "gt-react";
+import { useGT, useLocale, useMessages } from "gt-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { PairingPendingSurface } from "../../components/auth/PairingRouteSurface";
 import { Button } from "../../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../../components/ui/standalone-page";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
+import { describeServer } from "./describeServer";
 
 type Suspended = NonNullable<SuspensionAnswer["suspended"]>;
 
@@ -44,8 +45,10 @@ function SuspendedNoticeCard({
   onSignInAgain,
 }: {
   readonly suspended: Suspended;
-  readonly onSignInAgain: () => void;
+  /** `null` at an address the server didn't register, where a sign-in can't start (AC10). */
+  readonly onSignInAgain: (() => void) | null;
 }) {
+  const gt = useGT();
   const messages = useMessages();
   const locale = useLocale();
   const notice = suspendedNotice(
@@ -63,8 +66,12 @@ function SuspendedNoticeCard({
   return (
     <>
       <StandalonePageHeader title={notice.title} description={notice.why} />
-      <p className="mt-3 text-sm text-muted-foreground">{notice.next}</p>
-      {suspended.host === null ? null : (
+      <p className="mt-3 text-sm text-muted-foreground">
+        {onSignInAgain === null
+          ? gt("To sign in again, open {server} at its own address.", { server: suspended.server })
+          : notice.next}
+      </p>
+      {suspended.host === null || onSignInAgain === null ? null : (
         <div className="mt-5 flex justify-end">
           <Button onClick={onSignInAgain} type="button">
             {notice.signInAgain}
@@ -81,13 +88,22 @@ function SuspendedNoticeCard({
  */
 export function SuspendedOrPairing({ children }: { readonly children: ReactNode }) {
   const [suspended, setSuspended] = useState<Suspended | null | undefined>(undefined);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server once whether this browser's session is suspended.
+  const [registered, setRegistered] = useState(true);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server once whether this browser's session is suspended, and whether it can sign in here.
   useEffect(() => {
     let cancelled = false;
-    void readSuspension().then((answer) => {
+    void (async () => {
+      const answer = await readSuspension();
+      // Only a suspended person is offered a sign-in here, so only they wait to hear where.
+      const described =
+        answer === null || answer === "unknown"
+          ? null
+          : await describeServer(resolvePrimaryEnvironmentHttpUrl("/"));
+      if (cancelled) return;
       // A server that can't be asked shows the page as it was.
-      if (!cancelled) setSuspended(answer === "unknown" ? null : answer);
-    });
+      setSuspended(answer === "unknown" ? null : answer);
+      setRegistered(described?.registered ?? true);
+    })();
     return () => {
       cancelled = true;
     };
@@ -117,8 +133,11 @@ export function SuspendedOrPairing({ children }: { readonly children: ReactNode 
   return (
     <StandalonePage>
       <SuspendedNoticeCard
-        onSignInAgain={() =>
-          window.location.assign(resolvePrimaryEnvironmentHttpUrl(J5_IDENTITY_SIGN_IN_PATH))
+        onSignInAgain={
+          registered
+            ? () =>
+                window.location.assign(resolvePrimaryEnvironmentHttpUrl(J5_IDENTITY_SIGN_IN_PATH))
+            : null
         }
         suspended={suspended}
       />

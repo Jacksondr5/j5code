@@ -24,7 +24,7 @@ import {
   UserPlusIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { ConnectionStatusDot } from "../../components/ConnectionStatusDot";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
@@ -535,10 +535,9 @@ function SummaryItem({
 }
 
 /**
- * One person on a server the asker owns. Expanded, each level they hold with its control and
- * remove, and their devices with Revoke. The first owner has no level control or removal, and
- * keeps rename and devices (AC51). The menu widens them to a project or the whole server at their
- * highest level, as the Share dialog would for someone already on the server (AC35).
+ * One person on a server the asker owns. The first owner has no level control or removal (AC51).
+ * The menu widens them to a project or the whole server at their highest level, or at a level the
+ * Owner chooses when they hold none (AC35).
  */
 function PersonRow({
   environmentId,
@@ -569,9 +568,10 @@ function PersonRow({
   const widen = widenTargets(
     person.levels,
     projects.map((project) => project.id),
-  );
-  const widenProjects =
-    widen === null ? [] : projects.filter((project) => widen.projectIds.includes(project.id));
+  ).map((target) => ({
+    level: target.level,
+    projects: projects.filter((project) => target.projectIds.includes(project.id)),
+  }));
 
   /** `title` is the project's; `null` widens to the whole server. */
   const widenTo = async (level: PersonLevel, scope: PersonScope, title: string | null) => {
@@ -674,7 +674,7 @@ function PersonRow({
             >
               <T context="verb, renames the person">Rename…</T>
             </MenuItem>
-            {widen === null ? null : connect === null ? (
+            {widen.length > 0 && connect === null ? (
               <>
                 <MenuSeparator />
                 {/* Only a server joined to a J5 Connect shares (People and access AC34). */}
@@ -682,39 +682,42 @@ function PersonRow({
                   <T>Join a J5 Connect to give access</T>
                 </MenuItem>
               </>
-            ) : (
-              <>
+            ) : null}
+            {(connect === null ? [] : widen).map((target) => (
+              <Fragment key={target.level}>
                 <MenuSeparator />
-                <MenuSub>
-                  <MenuSubTrigger disabled={!canManage || widenProjects.length === 0}>
-                    {widenLabel(widen.level, "project", messages)}
-                  </MenuSubTrigger>
-                  <MenuSubPopup>
-                    {widenProjects.map((project) => (
-                      <MenuItem
-                        key={project.id}
-                        onClick={() =>
-                          void widenTo(
-                            widen.level,
-                            { kind: "project", projectId: project.id },
-                            project.title,
-                          )
-                        }
-                      >
-                        <ProjectFavicon project={project} />
-                        {project.title}
-                      </MenuItem>
-                    ))}
-                  </MenuSubPopup>
-                </MenuSub>
+                {target.level === "owner" ? null : (
+                  <MenuSub>
+                    <MenuSubTrigger disabled={!canManage || target.projects.length === 0}>
+                      {widenLabel(target.level, "project", messages)}
+                    </MenuSubTrigger>
+                    <MenuSubPopup>
+                      {target.projects.map((project) => (
+                        <MenuItem
+                          key={project.id}
+                          onClick={() =>
+                            void widenTo(
+                              target.level,
+                              { kind: "project", projectId: project.id },
+                              project.title,
+                            )
+                          }
+                        >
+                          <ProjectFavicon project={project} />
+                          {project.title}
+                        </MenuItem>
+                      ))}
+                    </MenuSubPopup>
+                  </MenuSub>
+                )}
                 <MenuItem
                   disabled={!canManage}
-                  onClick={() => void widenTo(widen.level, { kind: "server" }, null)}
+                  onClick={() => void widenTo(target.level, { kind: "server" }, null)}
                 >
-                  {widenLabel(widen.level, "server", messages)}
+                  {widenLabel(target.level, "server", messages)}
                 </MenuItem>
-              </>
-            )}
+              </Fragment>
+            ))}
             {person.firstOwner ? null : (
               <>
                 <MenuSeparator />

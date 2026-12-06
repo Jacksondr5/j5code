@@ -50,6 +50,8 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { useRegisteredAt } from "./describeServer";
 import { identityManage, identityQuery, refreshIdentity } from "./identityManage";
+import { joinConnect } from "./joinConnect.logic";
+import { machinePolicyRefusal } from "./machinePolicy";
 import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
@@ -108,20 +110,23 @@ const inDesktopApp = () =>
   desktopAppScheme(window.location.protocol) !== null && window.desktopBridge !== undefined;
 
 /**
- * Whether this machine's managed policy lets the desktop app sign in through the J5 Connect at
- * `issuer` (AC46, AC47), asked before anything starts; a browser has no machine policy to ask.
- * A check that fails allows nothing.
+ * Whether this machine's managed policy lets the desktop app sign in through the J5 Connect,
+ * asked before anything starts; a browser has no machine policy to ask.
  */
-async function machineAllows(issuer: string, notAllowed: string): Promise<boolean> {
-  if (!inDesktopApp()) return true;
-  const allowed = await window.desktopBridge!.j5ConnectAllowed(issuer).catch(() => false);
-  if (!allowed) toastManager.add({ type: "error", title: notAllowed });
-  return allowed;
+async function machineAllows(
+  connect: { readonly issuer: string; readonly host: string },
+  gt: ReturnType<typeof useGT>,
+): Promise<boolean> {
+  // By scheme alone, so a desktop page that lost its bridge is refused rather than let through.
+  if (desktopAppScheme(window.location.protocol) === null) return true;
+  const refusal = await machinePolicyRefusal(connect, gt);
+  if (refusal !== null) toastManager.add({ type: "error", title: refusal });
+  return refusal === null;
 }
 
 /** On the web, a tab for another server's sign-in, taken while the click counts, so no browser blocks it. */
 function reserveTab(servesPage: boolean): Window | null | "blocked" {
-  if (inDesktopApp() || servesPage) return null;
+  if (desktopAppScheme(window.location.protocol) !== null || servesPage) return null;
   const tab = window.open("", "_blank");
   if (tab === null) return "blocked";
   tab.opener = null;
@@ -736,7 +741,6 @@ function AddSignIn({
 
   const add = async () => {
     if (returnAddress === null || unregistered || busy) return;
-    const notAllowed = gt("Your organization doesn't allow signing in through {host}.", { host });
     const tab = reserveTab(servesPage);
     // A blocked tab must not turn into leaving this page.
     if (tab === "blocked") {
@@ -748,7 +752,7 @@ function AddSignIn({
     }
     // Held from here, so a second click or Enter can't start another while this one runs.
     setBusy(true);
-    if (!(await machineAllows(issuer, notAllowed))) {
+    if (!(await machineAllows({ issuer, host }, gt))) {
       setBusy(false);
       return;
     }
@@ -840,7 +844,8 @@ export function SignInSection({
           {policy?.kind === "disabled" ? (
             <p className={ROW_NOTE_CLASSNAME}>
               {gt(
-                "Your organization turned off sign-in through a J5 Connect. People get in with links.",
+                "Your organization turned off signing in through a J5 Connect. No one new can get into {server} until that changes.",
+                { server },
               )}
             </p>
           ) : (
@@ -866,12 +871,6 @@ export function SignInSection({
 
 /** The public J5 Connect, which the address starts on when no company policy names one. */
 const PUBLIC_CONNECT = "connect.j5.codes";
-
-/** An address as typed, as the J5 Connect's issuer: HTTPS unless it says otherwise. */
-const issuerOf = (typed: string) => {
-  const address = typed.trim();
-  return /^https?:\/\//i.test(address) ? address : `https://${address}`;
-};
 
 /**
  * Joining a J5 Connect by signing in there (admin design, section 1): one field and one button.
@@ -900,10 +899,9 @@ function JoinRow({
   const join = async () => {
     const typed = address.trim();
     if (returnAddress === null || busy || !canJoin || (locked === null && typed === "")) return;
-    // Under a locked policy, the issuer exactly as the policy names it.
-    const issuer = locked?.issuer ?? issuerOf(typed);
+    const connect = joinConnect(typed, locked);
+    const { issuer } = connect;
     const named = locked?.host ?? typed;
-    const notAllowed = gt("Your organization doesn't allow joining {address}.", { address: named });
     const tab = reserveTab(servesPage);
     // A blocked tab must not turn into leaving this page.
     if (tab === "blocked") {
@@ -915,7 +913,7 @@ function JoinRow({
     }
     // Held from here, so a second click or Enter can't start another while this one runs.
     setBusy(true);
-    if (!(await machineAllows(issuer, notAllowed))) {
+    if (!(await machineAllows(connect, gt))) {
       setBusy(false);
       return;
     }
@@ -932,7 +930,7 @@ function JoinRow({
           }),
         );
       } else if (code === "J5ConnectPolicyRefusedError") {
-        setFailure(notAllowed);
+        setFailure(refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId));
       } else {
         toastManager.add({
           type: "error",

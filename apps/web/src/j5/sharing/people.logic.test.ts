@@ -371,7 +371,7 @@ describe("where an Owner can widen a person from their row", () => {
   it("is the server and every project, at the level of a thread they hold", () => {
     expect(
       widenTargets([{ scope: { kind: "thread", threadId: THREAD }, level: "viewer" }], listed),
-    ).toEqual({ level: "viewer", projectIds: listed });
+    ).toEqual([{ level: "viewer", projectIds: listed }]);
   });
 
   it("is at their highest level, leaving out projects they already reach at it", () => {
@@ -384,7 +384,7 @@ describe("where an Owner can widen a person from their row", () => {
         ],
         listed,
       ),
-    ).toEqual({ level: "collaborator", projectIds: ["project:a", "project:c"] });
+    ).toEqual([{ level: "collaborator", projectIds: ["project:a", "project:c"] }]);
   });
 
   it("still offers projects and the server above a lower server level", () => {
@@ -393,12 +393,19 @@ describe("where an Owner can widen a person from their row", () => {
         [{ scope: { kind: "server" }, level: "viewer" }, onProject("project:a", "collaborator")],
         listed,
       ),
-    ).toEqual({ level: "collaborator", projectIds: ["project:b", "project:c"] });
+    ).toEqual([{ level: "collaborator", projectIds: ["project:b", "project:c"] }]);
   });
 
-  it("is nothing for someone who holds nothing, or the server at their highest level", () => {
-    expect(widenTargets([], listed)).toBeNull();
-    expect(widenTargets([{ scope: { kind: "server" }, level: "owner" }], listed)).toBeNull();
+  it("is every level for someone who holds none, Owner at the server only (AC35, J5 Connect S38)", () => {
+    expect(widenTargets([], listed)).toEqual([
+      { level: "viewer", projectIds: listed },
+      { level: "collaborator", projectIds: listed },
+      { level: "owner", projectIds: [] },
+    ]);
+  });
+
+  it("is nothing for someone who holds the server at their highest level", () => {
+    expect(widenTargets([{ scope: { kind: "server" }, level: "owner" }], listed)).toEqual([]);
     expect(
       widenTargets(
         [
@@ -407,7 +414,7 @@ describe("where an Owner can widen a person from their row", () => {
         ],
         listed,
       ),
-    ).toBeNull();
+    ).toEqual([]);
   });
 });
 

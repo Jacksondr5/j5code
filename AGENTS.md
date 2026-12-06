@@ -101,7 +101,7 @@ For a live test, run `node scripts/j5/setup-agent-live-test.ts` and follow its o
 A copy of real data is for a server the developer will use, or for rehearsing a migration. Take no agent turns on one: its threads point at the real checkouts and resume the real provider sessions.
 
 - A new worktree's first `vp run dev` starts on an empty database. Upstream seeds it from the live install; J5 turns that off, so real data only enters a worktree when you ask for it.
-- `vp run migrate-dev-db` from a worktree makes a copy that is safe to start a server on, in one command: recent stopped threads only, with pending work, schedules, peer servers and their credentials, links to other environments, undelivered agent messages and live Crews stood down. Its threads still point at the real checkouts, so a message you send to one runs a real agent there.
+- `vp run migrate-dev-db` from a worktree makes a copy that is safe to start a server on, in one command: recent stopped threads only, with pending work, schedules, peer servers and their credentials, links to other environments, undelivered agent messages, live Crews and open worktree-cleanup approvals stood down. Its threads still point at the real checkouts, so a message you send to one runs a real agent there.
 - For a whole database, copy it yourself. Nothing in a raw copy is stood down: a server started on it resumes real deliveries and polls real peers.
 - Copy from `~/.j5code/userdata` (the developer's real data, the most realistic test set) or `~/.j5code/dev`. Worktree state lives at `<worktree>/.j5code/userdata`.
 - The server reads `statev2.sqlite`. A home that has not yet run a V2 server has only `state.sqlite`; once it has, `state.sqlite` is a frozen pre-V2 copy, so take `statev2.sqlite`.
