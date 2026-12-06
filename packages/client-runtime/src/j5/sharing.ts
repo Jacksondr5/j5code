@@ -279,7 +279,7 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
     ),
   AccountUnnamedError: (server) =>
     msg(
-      "This account has no name, verified email or username, so {server} can't tell who is signing in. Ask them to add a name or email with their identity provider, then sign in again.",
+      "This account has no name, verified email or username, so {server} can't tell who is signing in. Ask the person to add a name or a verified email with their identity provider and then sign in again.",
       { server },
     ),
   PersonAlreadyBoundError: (server) =>

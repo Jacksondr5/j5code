@@ -223,11 +223,11 @@ function SignInGaveNoName({
     <Page server={server} title={gt("Your account needs a name")}>
       {host === null
         ? gt(
-            "Your account didn't give {server} a name for you. Add a name or email to your account, then open your invitation again. It still works.",
+            "Your account didn't give {server} a name. Add a name or a verified email to it, then open your invitation again. It still works.",
             { server },
           )
         : gt(
-            "{host} didn't give {server} a name for you. Add a name or email to your account there, then open your invitation again. It still works.",
+            "{host} didn't give {server} a name. Add a name or a verified email there, then open your invitation again. It still works.",
             { server, host },
           )}
     </Page>

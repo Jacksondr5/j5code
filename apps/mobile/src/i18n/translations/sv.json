@@ -862,7 +862,7 @@
   "17408e751c8951da": "Your organization doesn't allow J5 Connect sign-in on {server}.",
   "35ae03d7fe4d4a9e": "To join, open {server} at its own address, not over SSH or a relay.",
   "656ecb3220f5380e": "That request isn't waiting to be let in anymore. Another owner may have already decided it, or it ran out of time.",
-  "4e5ae5911680cbf8": "This account has no name, verified email or username, so {server} can't tell who is signing in. Ask them to add a name or email with their identity provider, then sign in again.",
+  "e6430fbeb0e6f637": "This account has no name, verified email or username, so {server} can't tell who is signing in. Ask the person to add a name or a verified email with their identity provider and then sign in again.",
   "139de844e4b15d91": "You already sign in to {server} with an account. To use a different one, remove that sign-in first.",
   "424db80a95b2d2ae": "That person's sign-in on {server} is already gone, so there's nothing to remove.",
   "8fa8164e4c60c33e": "Sign-in isn't set up for this address. Open {server} at an address it joined J5 Connect from, or ask an owner to join again from this one.",

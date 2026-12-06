@@ -290,7 +290,7 @@ function SignInCard({
         }
       >
         {gt(
-          "{host} didn't give {server} a name for you. Add a name or email to your account there, then try again.",
+          "{host} didn't give {server} a name for you. Add a name or a verified email to your account there, then try again.",
           { server, host },
         )}
       </Page>
@@ -420,6 +420,8 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
   if (description === undefined) return <PairingPendingSurface />;
   const server = description?.serverLabel ?? "";
   const host = description?.host ?? null;
+  // Mid-sentence only: the description that names the server may not have loaded.
+  const named = server === "" ? gt("this server") : server;
   const told =
     result.added !== null
       ? {
@@ -440,29 +442,27 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
             ? host === null
               ? {
                   detail: gt(
-                    "Your account didn't give {server} a name for you. Add a name or email to your account, then add your sign-in again. You can close this tab.",
-                    { server },
+                    "Add a name or a verified email to your J5 Connect account, then add your sign-in again. You can close this tab.",
                   ),
                   toast: gt(
-                    "Your account didn't give {server} a name for you. Add a name or email to your account, then add your sign-in again.",
-                    { server },
+                    "Your J5 Connect account needs a name. Add a name or a verified email to it, then add your sign-in again.",
                   ),
                 }
               : {
                   detail: gt(
-                    "{host} didn't give {server} a name for you. Add a name or email to your account there, then add your sign-in again. You can close this tab.",
-                    { server, host },
+                    "Add a name or a verified email to your account at {host}, then add your sign-in again. You can close this tab.",
+                    { host },
                   ),
                   toast: gt(
-                    "{host} didn't give {server} a name for you. Add a name or email to your account there, then add your sign-in again.",
-                    { server, host },
+                    "Your account at {host} needs a name. Add a name or a verified email there, then add your sign-in again.",
+                    { host },
                   ),
                 }
             : {}),
         }
       : result.joined !== null
         ? {
-            ok: result.joined === "joined",
+            ok: result.joined === "joined" || result.joined === "unnamed",
             title:
               result.joined === "joined"
                 ? host === null
@@ -472,7 +472,7 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
                   ? gt("Joining didn't work")
                   : result.joined === "unnamed"
                     ? host === null
-                      ? gt("{server} joined its J5 Connect", { server })
+                      ? gt("J5 Connect now includes {server}", { server: named })
                       : gt("{server} joined {host}", { server, host })
                     : gt("Joining didn't finish"),
             // People says why a join was refused, under the field.
@@ -484,18 +484,18 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
                 : result.joined === "unnamed"
                   ? host === null
                     ? gt(
-                        "{server} joined its J5 Connect. Add a name or email to your account there, then add your sign-in.",
-                        { server },
+                        "J5 Connect now includes {server}. Add a name or a verified email to your account there, then add your sign-in.",
+                        { server: named },
                       )
                     : gt(
-                        "{server} joined {host}. Add a name or email to your account there, then add your sign-in.",
+                        "{server} joined {host}. Add a name or a verified email to your account there, then add your sign-in.",
                         { server, host },
                       )
                   : null,
             ...(result.joined === "unnamed"
               ? {
                   detail: gt(
-                    "Your account there needs a name before it can be your sign-in. Add a name or email to your account, then go to Settings › People to add your sign-in. You can close this tab.",
+                    "Your account there needs a name before it can be your sign-in. Add a name or a verified email to it, then go to Settings › People to add your sign-in. You can close this tab.",
                   ),
                 }
               : {}),
