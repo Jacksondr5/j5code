@@ -352,10 +352,12 @@ describe("J5 Connect S4 and S8: a device that signs in and waits is let in by it
         assert.isFalse((yield* systemBrowser.session).authenticated);
 
         // Had Ash closed the waiting page, signing in again from the app goes straight back to it.
-        const again = yield* makeDevice(server).signInAs("ash", "j5code");
+        const retryBrowser = makeDevice(server);
+        const again = yield* retryBrowser.signInAs("ash", "j5code");
         if (again.kind !== "elsewhere") return assert.fail(again.kind);
         const desktopAgain = yield* pairedFromAppLink(server, again.location);
         assert.strictEqual((yield* personOf(desktopAgain)).personId, ashId);
+        assert.isFalse((yield* retryBrowser.session).authenticated);
       }),
   );
 });
@@ -536,6 +538,9 @@ const backupOwner = Effect.fn("test.backupOwner")(function* (server: TestServer,
   };
 });
 
+/** How `/mcp` refuses a suspended person's MCP client. */
+const refusedAsSuspended = { diagnostic: SUSPENDED_DIAGNOSTIC, cause: null };
+
 /** Who `owner`'s suspension Inbox item lists. */
 const suspendedList = (owner: Device) =>
   owner.call((rpc) => rpc[J5_CLIENT_READ_WS_METHODS.listSuspendedPeople]({}));
@@ -554,11 +559,16 @@ describe("J5 Connect S27: a suspended Owner's devices, removed or restored", () 
     assert.isNull(yield* server.mcpClientRefusal(bo.mcpClient));
     server.connect.users.get("bo")!.active = false;
 
-    yield* server.hourlyPasses(23);
-    // Each check is answered: Kim's account is confirmed at it.
-    assert.strictEqual(yield* lastConfirmed(owner, kim.personId), yield* Clock.currentTimeMillis);
-    for (const device of [bo.laptop, bo.phone]) assert.isTrue(yield* getsIn(device));
-    yield* server.hourlyPasses(1);
+    // Only two checks run, at hours 23 and 24, so a run of 24 unanswered ones can't suspend Bo.
+    yield* TestClock.adjust("22 hours");
+    for (const boGetsIn of [true, false]) {
+      yield* server.hourlyPasses(1);
+      // Each check is answered: Kim's account is confirmed at it.
+      assert.strictEqual(yield* lastConfirmed(owner, kim.personId), yield* Clock.currentTimeMillis);
+      for (const device of [bo.laptop, bo.phone]) {
+        assert.strictEqual(yield* getsIn(device), boGetsIn);
+      }
+    }
     return { server, owner, bo };
   });
 
@@ -586,7 +596,7 @@ describe("J5 Connect S27: a suspended Owner's devices, removed or restored", () 
           assert.strictEqual(told.suspended?.email, "bo@example.test");
           assert.deepStrictEqual(told.suspended?.lastConfirmedAt, DateTime.makeUnsafe(0));
         }
-        assert.strictEqual(yield* server.mcpClientRefusal(bo.mcpClient), SUSPENDED_DIAGNOSTIC);
+        assert.deepStrictEqual(yield* server.mcpClientRefusal(bo.mcpClient), refusedAsSuspended);
       }),
   );
 
@@ -599,9 +609,11 @@ describe("J5 Connect S27: a suspended Owner's devices, removed or restored", () 
       for (const device of [bo.laptop, bo.phone]) {
         assert.strictEqual(yield* device.suspension, "not-paired");
       }
-      const mcpRefusal = yield* server.mcpClientRefusal(bo.mcpClient);
-      assert.isNotNull(mcpRefusal);
-      assert.notStrictEqual(mcpRefusal, SUSPENDED_DIAGNOSTIC);
+      // So is the MCP client they approved.
+      assert.strictEqual(
+        (yield* server.mcpClientRefusal(bo.mcpClient))?.cause,
+        "SessionTokenRevokedError",
+      );
     }),
   );
 
@@ -633,7 +645,7 @@ describe("J5 Connect S28: a suspended person signs in", () => {
         yield* server.hourlyPasses(24);
         server.connect.outage = false;
         assert.isFalse(yield* getsIn(cy.device));
-        assert.strictEqual(yield* server.mcpClientRefusal(mcpClient), SUSPENDED_DIAGNOSTIC);
+        assert.deepStrictEqual(yield* server.mcpClientRefusal(mcpClient), refusedAsSuspended);
 
         // While the account is disabled, J5 Connect refuses the sign-in, and nothing changes.
         server.connect.users.get("cy")!.active = false;
@@ -642,7 +654,7 @@ describe("J5 Connect S28: a suspended person signs in", () => {
         assert.strictEqual(landing.kind === "sign-in" && landing.outcome, "failed");
         assert.isFalse((yield* refused.session).authenticated);
         assert.isFalse(yield* getsIn(cy.device));
-        assert.strictEqual(yield* server.mcpClientRefusal(mcpClient), SUSPENDED_DIAGNOSTIC);
+        assert.deepStrictEqual(yield* server.mcpClientRefusal(mcpClient), refusedAsSuspended);
         assert.strictEqual((yield* suspendedList(owner)).people.length, 1);
 
         // One sign-in, on a new laptop, lifts the suspension for everything of Cy's.

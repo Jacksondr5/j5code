@@ -8,6 +8,7 @@ import { AuthOrchestrationReadScope, EnvironmentHttpApi } from "@t3tools/contrac
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Predicate from "effect/Predicate";
 import * as TestClock from "effect/testing/TestClock";
 import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
 import * as HttpApi from "effect/http-api/HttpApi";
@@ -126,7 +127,10 @@ export const startServer = Effect.gen(function* () {
       );
       return issued.token;
     }, Effect.orDie),
-    /** Why `/mcp` refuses the MCP client holding `token`: `null` when it lets it in. */
+    /**
+     * Why `/mcp` refuses the MCP client holding `token`, as its credential refusal's diagnostic
+     * and the tag of its cause; `null` when it lets it in. Any other failure fails the test.
+     */
     mcpClientRefusal: (token: string) =>
       Context.get(services, EnvironmentAuth.EnvironmentAuth)
         .authenticateMcpClient(
@@ -136,9 +140,16 @@ export const startServer = Effect.gen(function* () {
         )
         .pipe(
           Effect.as(null),
-          Effect.catch((error) =>
-            Effect.succeed("diagnostic" in error ? String(error.diagnostic) : error._tag),
+          Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, (error) =>
+            Effect.succeed({
+              diagnostic: "diagnostic" in error ? (error.diagnostic ?? null) : null,
+              cause:
+                "cause" in error && Predicate.hasProperty(error.cause, "_tag")
+                  ? String(error.cause._tag)
+                  : null,
+            }),
           ),
+          Effect.orDie,
         ),
     /** The server's hourly confirmation, run `hours` times an hour apart. */
     hourlyPasses: Effect.fn("test.hourlyPasses")(function* (hours: number) {
