@@ -877,7 +877,8 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         yield* forgetAccounts(keep);
         yield* sql`
-          INSERT INTO j5_identity_left (singleton, left_at) VALUES (1, ${yield* nowIso})
+          INSERT INTO j5_identity_left (singleton, left_at)
+          SELECT 1, ${yield* nowIso} FROM j5_identity_connect WHERE true
           ON CONFLICT (singleton) DO UPDATE SET left_at = excluded.left_at
         `;
         yield* sql`DELETE FROM j5_identity_connect`;

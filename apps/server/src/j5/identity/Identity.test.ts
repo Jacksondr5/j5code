@@ -375,6 +375,8 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
       "SignInExpiredError",
     );
     assert.isNull((yield* identity.describe).signIn);
+    // It never joined, so People still says nothing about sign-in (J5 Connect AC73).
+    assert.isFalse((yield* identity.state(null)).left);
 
     // So does a leave while the join is still checking its new client at J5 Connect.
     const checking = yield* registeredAs(yield* start(SECOND_ADDRESS), "grace");
