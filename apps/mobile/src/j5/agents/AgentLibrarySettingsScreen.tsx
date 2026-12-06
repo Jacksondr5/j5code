@@ -99,7 +99,10 @@ function OwnerAgentLibrarySettingsScreen() {
     ? selectedEnvironmentId
     : (connectedEnvironments[0]?.environmentId ?? null);
   // Every read of a server that isn't connected fails with its raw id, so the page says it once.
-  const offline = environmentOffline(useRemoteEnvironmentRuntime(effectiveEnvironmentId));
+  const runtime = useRemoteEnvironmentRuntime(effectiveEnvironmentId);
+  const offline = environmentOffline(runtime);
+  // A read that failed while the server was away re-runs once it's back, so its error is stale till then.
+  const readsLive = runtime?.connectionState === "connected";
   const providers = useAtomValue(
     effectiveEnvironmentId === null
       ? noProvidersAtom
@@ -592,9 +595,13 @@ function OwnerAgentLibrarySettingsScreen() {
             <InfoRow text={gt("No connected environments")} />
           ) : !settled ? (
             <InfoRow text={gt("Loading…")} />
-          ) : catalog.error && !offline ? (
+          ) : catalog.error && readsLive && !catalog.isPending ? (
             <InfoRow tone="danger" text={catalog.error} />
-          ) : catalog.data === null ? null : personas.length === 0 ? (
+          ) : catalog.data === null ? (
+            offline ? null : (
+              <InfoRow text={gt("Loading…")} />
+            )
+          ) : personas.length === 0 ? (
             <InfoRow text={gt("No personas in this library")} />
           ) : (
             personas.map((persona, index) => (
@@ -660,7 +667,7 @@ function OwnerAgentLibrarySettingsScreen() {
                   )
             }
           >
-            {librarySources.error && !offline ? (
+            {librarySources.error && readsLive && !librarySources.isPending ? (
               <InfoRow tone="danger" text={librarySources.error} />
             ) : librarySources.data === null ? null : folders.length === 0 ? (
               <InfoRow
