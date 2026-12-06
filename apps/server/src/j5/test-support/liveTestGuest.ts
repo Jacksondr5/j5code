@@ -1,6 +1,10 @@
-// The live-test rig's `guest` link, made over the socket as the People page makes it, since
-// `j5 pair` pairs only Owners. Takes a Manage token on stdin, flags as `parseArgs` below; prints
-// `{"kind":"device"|"new","url":...}`. `--device-if-here` gives someone already here a device link.
+// @effect-diagnostics nodeBuiltinImport:off - reads the live-test J5 Connect's client secret.
+// The live-test rig's `guest`, made over the socket as the People page makes it. Adds the test
+// account to the rig's J5 Connect (`liveTestConnect.ts`), and joins it first if the server isn't
+// joined to it. Takes a Manage token on stdin, flags as `parseArgs` below; prints
+// `{"kind":"signIn"|"new","url":...,"account":...}`. `--sign-in-if-here` gives someone already
+// here the server's sign-in page.
+import * as NodeFS from "node:fs";
 import * as NodeSocket from "@effect/platform-node/NodeSocket";
 import * as NodeUtil from "node:util";
 import {
@@ -11,6 +15,8 @@ import {
   WsRpcGroup,
 } from "@t3tools/contracts";
 import {
+  J5_IDENTITY_CLI_JOIN_PATH,
+  J5_IDENTITY_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   markedAsShareLink,
   type PersonLevel,
@@ -24,6 +30,11 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
 import { personNameKey } from "../sharing/PersonAccess.ts";
+import {
+  LIVE_TEST_CLIENT_ID,
+  addLiveTestAccount,
+  liveTestConnectFiles,
+} from "./liveTestConnect.ts";
 
 const { values } = NodeUtil.parseArgs({
   options: {
@@ -33,7 +44,9 @@ const { values } = NodeUtil.parseArgs({
     level: { type: "string" },
     scope: { type: "string" },
     "scope-id": { type: "string" },
-    "device-if-here": { type: "boolean" },
+    issuer: { type: "string" },
+    "connect-dir": { type: "string" },
+    "sign-in-if-here": { type: "boolean" },
   },
 });
 
@@ -59,10 +72,20 @@ class GuestRefusal extends Schema.TaggedError<GuestRefusal>()("GuestRefusal", {
 }
 
 const program = Effect.gen(function* () {
-  const { server, web, name } = values;
-  if (server === undefined || web === undefined || name === undefined) {
-    return yield* new GuestRefusal({ reason: "Give --server, --web and --name." });
+  const { server, web, name, issuer } = values;
+  const connectDir = values["connect-dir"];
+  if (
+    server === undefined ||
+    web === undefined ||
+    name === undefined ||
+    issuer === undefined ||
+    connectDir === undefined
+  ) {
+    return yield* new GuestRefusal({
+      reason: "Give --server, --web, --name, --issuer and --connect-dir.",
+    });
   }
+  const files = liveTestConnectFiles(connectDir);
   const urlFor = (token: string) =>
     markedAsShareLink(setPairingTokenOnUrl(new URL("/pair", web), token).toString());
   if (values.level !== undefined && !LEVELS.includes(values.level)) {
@@ -99,16 +122,40 @@ const program = Effect.gen(function* () {
   );
   const rpc = yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
 
+  // Joining again would forget every account, so it happens only on a server joined to none.
+  const { connect } = yield* rpc[J5_IDENTITY_WS_METHODS.getIdentity]({});
+  if (connect !== null && connect.issuer !== issuer) {
+    return yield* new GuestRefusal({
+      reason: `This server is joined to ${connect.issuer}, not the live-test J5 Connect. Leave it first: node apps/server/src/bin.ts auth connect leave --base-dir <home>`,
+    });
+  }
+  if (connect === null) {
+    // The token is a CLI session, so the server takes it where the j5 CLI joins.
+    const joined = yield* HttpClientRequest.post(`${server}${J5_IDENTITY_CLI_JOIN_PATH}`).pipe(
+      HttpClientRequest.bearerToken(token),
+      HttpClientRequest.bodyJson({
+        issuer,
+        clientId: LIVE_TEST_CLIENT_ID,
+        clientSecret: NodeFS.readFileSync(files.secret, "utf8").trim(),
+        addresses: [web],
+      }),
+      Effect.flatMap(client.execute),
+    );
+    if (joined.status !== 200) {
+      return yield* new GuestRefusal({
+        reason: `The server did not join the live-test J5 Connect (HTTP ${joined.status}): ${yield* joined.text}`,
+      });
+    }
+  }
+
+  const { name: accountName, email } = addLiveTestAccount(files.accounts, name);
+  const account = { name: accountName, email };
   const { people } = yield* rpc[J5_PEOPLE_WS_METHODS.listPeople]({});
-  const here = people.find(
+  const here = people.some(
     (entry) => entry.name !== null && personNameKey(entry.name) === personNameKey(name),
   );
-  if (here !== undefined && values["device-if-here"] === true) {
-    const link = yield* rpc[J5_PEOPLE_WS_METHODS.createLink]({
-      kind: "device",
-      personId: here.personId,
-    });
-    return { kind: "device" as const, url: urlFor(link.token) };
+  if (here && values["sign-in-if-here"] === true) {
+    return { kind: "signIn" as const, url: new URL("/pair", web).toString(), account };
   }
   const scope = scopeOf(values.scope, values["scope-id"]);
   if (scope === undefined) {
@@ -123,8 +170,9 @@ const program = Effect.gen(function* () {
     level: (values.level ?? "viewer") as PersonLevel,
     use: "one",
     name,
+    signIn: true,
   });
-  return { kind: "new" as const, url: urlFor(link.token) };
+  return { kind: "new" as const, url: urlFor(link.token), account };
 });
 
 if (import.meta.main) {
