@@ -11,6 +11,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { ServerConfig } from "../../config.ts";
+import { errorText } from "../rpcActionError.ts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import {
   decodePlaybookDocument,
@@ -101,7 +102,7 @@ export const makePlaybookLibrary = Effect.gen(function* () {
         configured._tag === "Failure" && entry.source.kind === "environment"
           ? playbookError(
               "invalid_configuration",
-              `Fix ${path.join(stateDir!, "playbooks.json")}: ${configured.failure instanceof Error ? configured.failure.message : String(configured.failure)}`,
+              `Fix ${path.join(stateDir!, "playbooks.json")}: ${errorText(configured.failure)}`,
             )
           : files._tag === "Failure" &&
               !(entry.source.kind !== "folder" && files.failure.reason._tag === "NotFound")

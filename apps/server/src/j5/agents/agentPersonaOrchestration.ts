@@ -48,6 +48,7 @@ import {
 } from "./agentPersonaRouting.ts";
 import { mapAgentPersonaPolicy } from "./agentPersonas.ts";
 import { validateAgentPersonaSubagent } from "./agentPersonaSubagent.ts";
+import { errorText } from "../rpcActionError.ts";
 import {
   AgentPersonaLibraryError,
   makeAgentPersonaLibrary,
@@ -59,7 +60,9 @@ type PersonaThread = Pick<OrchestrationV2AppThread, "id" | "agentPersonaAssignme
 
 const isLibraryError = Schema.is(AgentPersonaLibraryError);
 const libraryError = (cause: unknown) =>
-  isLibraryError(cause) ? cause : new AgentPersonaLibraryError({ message: String(cause), cause });
+  isLibraryError(cause)
+    ? cause
+    : new AgentPersonaLibraryError({ message: errorText(cause), cause });
 
 /**
  * `thread.create` guard: a persona assignment must reference an intact snapshot, the

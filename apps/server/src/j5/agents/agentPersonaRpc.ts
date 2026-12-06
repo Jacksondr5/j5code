@@ -22,6 +22,7 @@ import { agentPersonaFolderGitStatus } from "./agentPersonaLibraryGit.ts";
 import { agentPersonaPolicyEnforcement } from "./agentPersonaProviderPolicy.ts";
 import { buildAgentPersonaCatalog, agentPersonaDefinitionView } from "./agentPersonaRouting.ts";
 import { agentPersonaUsage } from "./agentPersonaUsage.ts";
+import { errorText } from "../rpcActionError.ts";
 
 const METHODS = J5_AGENT_PERSONA_WS_METHODS;
 
@@ -56,7 +57,7 @@ type Input<K extends keyof typeof J5AgentPersonaRpcSchemas> =
 
 const isImportConflict = Schema.is(AgentPersonaImportConflictError);
 export const catalogError = (cause: unknown) =>
-  new AgentPersonaCatalogError({ message: cause instanceof Error ? cause.message : String(cause) });
+  new AgentPersonaCatalogError({ message: errorText(cause) });
 
 /** Handlers for `J5AgentPersonaRpcGroup`; spread once into the upstream handler object. */
 export const makeAgentPersonaRpcHandlers = Effect.fn("j5.makeAgentPersonaRpcHandlers")(
