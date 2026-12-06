@@ -6037,6 +6037,7 @@
     }
   ],
   "9feed9b899bf7bcf": "The agent was given a note with the next message",
+  "310502e81b8fa533": "To sign in again, open {server} at its own address.",
   "d15514a35623f2ba": "Hides this until the app next opens. {server} reconnects by itself if the account is confirmed again.",
   "fd85a59f065e7a57": "answered",
   "1e35c81035d1bd75": "answered by you",

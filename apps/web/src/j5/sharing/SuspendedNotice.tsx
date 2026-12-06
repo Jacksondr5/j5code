@@ -92,15 +92,18 @@ export function SuspendedOrPairing({ children }: { readonly children: ReactNode 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server once whether this browser's session is suspended, and whether it can sign in here.
   useEffect(() => {
     let cancelled = false;
-    void Promise.all([
-      readSuspension(),
-      describeServer(resolvePrimaryEnvironmentHttpUrl("/")),
-    ]).then(([answer, described]) => {
+    void (async () => {
+      const answer = await readSuspension();
+      // Only a suspended person is offered a sign-in here, so only they wait to hear where.
+      const described =
+        answer === null || answer === "unknown"
+          ? null
+          : await describeServer(resolvePrimaryEnvironmentHttpUrl("/"));
       if (cancelled) return;
       // A server that can't be asked shows the page as it was.
       setSuspended(answer === "unknown" ? null : answer);
       setRegistered(described?.registered ?? true);
-    });
+    })();
     return () => {
       cancelled = true;
     };
