@@ -918,7 +918,7 @@
   "5e304d7c68c3c67c": "Sign in again to confirm it. If that doesn't work, talk to an owner.",
   "2cf284a7b130b411": "Sign in again",
   "c3069f7977edc5e1": "{server} left {host}",
-  "197af5e8fd6d68ca": "You signed in on this device through {host}. {server} doesn't use it anymore, so you've been signed out here.",
+  "43c89d33ff1e82eb": "You signed in on this device through {host}. {server} doesn't use that sign-in anymore, so you've been signed out here.",
   "566969ec678be089": "Nobody removed you from {server}. Ask an owner how to get back in.",
   "2630e7b58f5f271b": "Continue",
   "91bc2702b2a269e8": "Automation",

@@ -490,6 +490,31 @@ it.effect("a switch interrupted while it ends the old devices still stores its s
   }).pipe(Effect.provide(makeLayer())),
 );
 
+it.effect("a leave interrupted while it ends devices still ends every one (AC67)", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    const revokeGate = yield* RevokeGate;
+    yield* joined;
+    yield* grantAda;
+    const first = (yield* pairedBrowser("ada")).sessionId;
+    const second = (yield* pairedBrowser("ada")).sessionId;
+
+    const gate = yield* FakeConnect.makeGate;
+    yield* Ref.set(revokeGate, gate);
+    const leaving = yield* Effect.forkChild(identity.leave(null));
+    yield* Deferred.await(gate.entered);
+    // As when the request that asked to leave goes away mid-leave.
+    const interrupting = yield* Effect.forkChild(Fiber.interrupt(leaving));
+    yield* Deferred.succeed(gate.release, undefined);
+    yield* Fiber.join(interrupting);
+
+    assert.isFalse(yield* isLive(first));
+    assert.isFalse(yield* isLive(second));
+    assert.isTrue(Option.isNone(yield* secrets.get("j5-connect-client-secret")));
+  }).pipe(Effect.provide(makeLayer())),
+);
+
 it.effect("a join approved by an account that is already someone else's says so", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;

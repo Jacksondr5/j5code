@@ -19,6 +19,7 @@ import type { BearerConnectionTarget, PreparedHttpAuthorization } from "../conne
 import { EnvironmentRegistry } from "../connection/registry.ts";
 import { credentialConnectionId, routeHttpBaseUrl, usableRoutes } from "../connection/routes.ts";
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.ts";
+import { environmentEndpointUrl } from "../environment/endpoint.ts";
 import { executeJ5Request } from "./http.ts";
 
 /**
@@ -118,6 +119,25 @@ const suspensionAt = Effect.fn("j5.sessionRenewal.suspensionAt")(function* (inpu
     },
     HttpClientRequest.get(J5_IDENTITY_SUSPENSION_PATH),
     DESCRIPTOR_TIMEOUT_MS,
+  ).pipe(
+    // A session leaving ended can't renew, so its stored token is shown as it is (AC72).
+    Effect.catch((error) =>
+      stored?._tag === "DpopConnectionCredential"
+        ? HttpClient.HttpClient.pipe(
+            Effect.flatMap((client) =>
+              client.execute(
+                HttpClientRequest.get(
+                  environmentEndpointUrl(input.httpBaseUrl, J5_IDENTITY_SUSPENSION_PATH),
+                ).pipe(HttpClientRequest.setHeader("authorization", `DPoP ${stored.accessToken}`)),
+              ),
+            ),
+            Effect.filterOrFail(
+              (response) => response.status === 200,
+              () => error,
+            ),
+          )
+        : Effect.fail(error),
+    ),
   );
   const answer = yield* decodeSuspension(response);
   return { suspended: answer.suspended, left: answer.left ?? null, httpBaseUrl: input.httpBaseUrl };

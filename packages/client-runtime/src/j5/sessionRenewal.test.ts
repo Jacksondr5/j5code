@@ -9,6 +9,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import {
   BearerConnectionCredential,
   BearerConnectionProfile,
+  DpopConnectionCredential,
   type ConnectionCatalogEntry,
   type ConnectionCredential,
 } from "../connection/catalog.ts";
@@ -122,13 +123,17 @@ const suspensionHarness = (
     string,
     { readonly environmentId: string | null; readonly suspended?: unknown; readonly left?: unknown }
   >,
+  credential?: ConnectionCredential,
 ) => {
   const asked: Array<string> = [];
   const layer = Layer.mergeAll(
     Layer.succeed(
       ConnectionCredentialStore.ConnectionCredentialStore,
       ConnectionCredentialStore.make({
-        get: (id) => Effect.succeedSome(new BearerConnectionCredential({ token: `token-${id}` })),
+        get: (id) =>
+          Effect.succeedSome(
+            credential ?? new BearerConnectionCredential({ token: `token-${id}` }),
+          ),
         put: () => Effect.void,
         remove: () => Effect.void,
       }),
@@ -193,19 +198,24 @@ it.effect(
       const notSuspended = suspensionHarness({ "team.example": { environmentId: ENVIRONMENT } });
       assert.isNull(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(notSuspended.layer)));
 
-      // AC72: a device that leaving a J5 Connect signed out is told that instead.
-      const left = suspensionHarness({
-        "team.example": {
-          environmentId: ENVIRONMENT,
-          left: { server: "Team server", host: "connect.example.test" },
+      // AC72: a device that leaving a J5 Connect signed out is told that instead. Its DPoP token
+      // can't renew, so it is shown as it was stored.
+      const left = suspensionHarness(
+        {
+          "team.example": {
+            environmentId: ENVIRONMENT,
+            left: { server: "Team server", host: "connect.example.test" },
+          },
         },
-      });
+        new DpopConnectionCredential({ accessToken: "dpop-token", expiresAtEpochMs: 0 }),
+      );
       assert.deepStrictEqual(yield* readSavedSuspension(ENTRY).pipe(Effect.provide(left.layer)), {
         kind: "left",
         server: "Team server",
         host: "connect.example.test",
         httpBaseUrl: "https://team.example/",
       });
+      assert.include(left.asked, `team.example${J5_IDENTITY_SUSPENSION_PATH} DPoP dpop-token`);
     }),
 );
 

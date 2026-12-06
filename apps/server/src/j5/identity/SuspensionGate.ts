@@ -39,7 +39,8 @@ export class SuspendedDevices extends Context.Service<
     >;
     /**
      * The session a request's token names, when that token is genuine but its session was
-     * revoked, so a device that leaving signed out can be told so (J5 Connect AC72).
+     * revoked or has expired, so a device that leaving signed out can be told so (J5 Connect
+     * AC72). Only sessions leaving ended have anything to tell.
      */
     readonly revokedSession: (
       request: HttpServerRequest.HttpServerRequest,
@@ -186,8 +187,12 @@ const suspendedDevicesLayer = Layer.effect(
         );
         if (credential === undefined) return null;
         const verified = yield* Effect.result(sessions.value.verify(credential.token));
-        return verified._tag === "Failure" && verified.failure._tag === "SessionTokenRevokedError"
-          ? verified.failure.sessionId
+        if (verified._tag === "Success") return null;
+        // Expiry is checked before revocation, and a phone's token often expires while it's away.
+        const { failure } = verified;
+        return failure._tag === "SessionTokenRevokedError" ||
+          failure._tag === "SessionTokenExpiredError"
+          ? failure.sessionId
           : null;
       }),
       authenticate: Effect.fn("j5.identity.suspendedDevices.authenticate")(function* (request) {

@@ -151,7 +151,10 @@ export function SuspendedOrPairing({ children }: { readonly children: ReactNode 
       if (document.visibilityState !== "visible") return;
       void readRefusal().then((answer) => {
         // Not once the page has moved on, as to a link pasted meanwhile.
-        if (answer === null && !left) window.location.reload();
+        if (left) return;
+        if (answer === null) window.location.reload();
+        // Leaving clears the suspension and signs the device out (AC70, AC72).
+        else if (answer !== "unknown" && answer.kind === "left") setRefusal(answer);
       });
     };
     document.addEventListener("visibilitychange", onReturn);

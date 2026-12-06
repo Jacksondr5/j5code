@@ -1380,6 +1380,9 @@ describe("J5 Connect S36: the server leaves its J5 Connect", () => {
         assert.notStrictEqual((yield* makeDevice(server).requestStatus(halTicket)).kind, "waiting");
         // A browser that was never paired here is told nothing.
         assert.strictEqual(yield* makeDevice(server).suspension, "not-paired");
+        // A device away until its token has expired is still told.
+        yield* TestClock.adjust(Duration.days(400));
+        assert.strictEqual(yield* toldLeft(grace.device), CONNECT_HOST);
       }),
   );
 });

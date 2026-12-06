@@ -893,25 +893,30 @@ const make = Effect.gen(function* () {
     `;
   });
 
-  const leave = Effect.fn("j5.identity.leave")(function* (keep: AuthSessionId | null) {
-    yield* committed(
-      "leave J5 Connect",
-      Effect.gen(function* () {
-        yield* forgetAccounts(keep);
-        yield* sql`
+  const leave = Effect.fn("j5.identity.leave")(
+    function* (keep: AuthSessionId | null) {
+      yield* committed(
+        "leave J5 Connect",
+        Effect.gen(function* () {
+          yield* forgetAccounts(keep);
+          yield* sql`
           INSERT INTO j5_identity_left (singleton)
           SELECT 1 FROM j5_identity_connect WHERE true
           ON CONFLICT (singleton) DO NOTHING
         `;
-        yield* sql`DELETE FROM j5_identity_connect`;
-        // A join still on its way back would otherwise join again after this leave.
-        yield* sql`DELETE FROM j5_identity_join`;
-      }),
-    );
-    yield* endSignIn({ every: true });
-    yield* secrets.remove(CLIENT_SECRET_NAME);
-    yield* peopleChanged;
-  }, changingClient.withPermits(1));
+          yield* sql`DELETE FROM j5_identity_connect`;
+          // A join still on its way back would otherwise join again after this leave.
+          yield* sql`DELETE FROM j5_identity_join`;
+        }),
+      );
+      yield* endSignIn({ every: true });
+      yield* secrets.remove(CLIENT_SECRET_NAME);
+      yield* peopleChanged;
+      // A request that goes away mid-leave must not leave devices signed in until the next start.
+    },
+    changingClient.withPermits(1),
+    Effect.uninterruptible,
+  );
 
   const leaveAtStartup: Identity["Service"]["leaveAtStartup"] = Effect.gen(function* () {
     const connect = yield* readConnect;
