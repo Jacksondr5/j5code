@@ -49,6 +49,7 @@ import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { identityManage, identityQuery, refreshIdentity } from "./identityManage";
+import { joinConnect } from "./joinConnect.logic";
 import { machinePolicyRefusal } from "./machinePolicy";
 import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
@@ -124,7 +125,7 @@ async function machineAllows(
 
 /** On the web, a tab for another server's sign-in, taken while the click counts, so no browser blocks it. */
 function reserveTab(servesPage: boolean): Window | null | "blocked" {
-  if (inDesktopApp() || servesPage) return null;
+  if (desktopAppScheme(window.location.protocol) !== null || servesPage) return null;
   const tab = window.open("", "_blank");
   if (tab === null) return "blocked";
   tab.opener = null;
@@ -863,12 +864,6 @@ export function SignInSection({
 /** The public J5 Connect, which the address starts on when no company policy names one. */
 const PUBLIC_CONNECT = "connect.j5.codes";
 
-/** An address as typed, as the J5 Connect's issuer: HTTPS unless it says otherwise. */
-const issuerOf = (typed: string) => {
-  const address = typed.trim();
-  return /^https?:\/\//i.test(address) ? address : `https://${address}`;
-};
-
 /**
  * Joining a J5 Connect by signing in there (admin design, section 1): one field and one button.
  * The server registers itself, and the owner's account becomes their sign-in.
@@ -896,8 +891,8 @@ function JoinRow({
   const join = async () => {
     const typed = address.trim();
     if (returnAddress === null || busy || !canJoin || (locked === null && typed === "")) return;
-    // Under a locked policy, the issuer exactly as the policy names it.
-    const issuer = locked?.issuer ?? issuerOf(typed);
+    const connect = joinConnect(typed, locked);
+    const { issuer } = connect;
     const named = locked?.host ?? typed;
     const tab = reserveTab(servesPage);
     // A blocked tab must not turn into leaving this page.
@@ -910,7 +905,7 @@ function JoinRow({
     }
     // Held from here, so a second click or Enter can't start another while this one runs.
     setBusy(true);
-    if (!(await machineAllows({ issuer, host: named }, gt))) {
+    if (!(await machineAllows(connect, gt))) {
       setBusy(false);
       return;
     }
