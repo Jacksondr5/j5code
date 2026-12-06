@@ -1454,7 +1454,7 @@ it.effect(
       const awaitingRenewal = (yield* pairedBrowser("ada")).sessionId;
       yield* (yield* SessionStore.SessionStore).revoke(awaitingRenewal);
       yield* (yield* SqlClient.SqlClient)`
-        UPDATE j5_a2a_person_session SET renew_pending_since = ${new Date(0).toISOString()}
+        UPDATE j5_a2a_person_session SET renew_pending_since = '2026-01-01T00:00:00.000Z'
         WHERE session_id = ${awaitingRenewal}
       `;
       yield* addUser("grace", "Grace");
