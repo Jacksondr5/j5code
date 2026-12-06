@@ -4,30 +4,34 @@ import * as NodeHttp from "node:http";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { EnvironmentHttpApi } from "@t3tools/contracts";
+import { AuthOrchestrationReadScope, EnvironmentHttpApi } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
-import { HttpRouter, HttpServer } from "effect/http";
+import { HttpRouter, HttpServer, HttpServerRequest } from "effect/http";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as AuthHttp from "../../auth/http.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
+import * as SessionStore from "../../auth/SessionStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import * as Ws from "../../ws.ts";
+import { ParticipantId } from "../a2a/contracts.ts";
 import { humanPersonRegistryLayer } from "../a2a/HumanPersonRegistry.ts";
 import { layer as readChangesLayer } from "../a2a/ReadChanges.ts";
 import * as Identity from "../identity/Identity.ts";
 import { identityHttpRouteLayer } from "../identity/IdentityHttp.ts";
 import * as FakeConnect from "../identity/test-support/fakeConnect.ts";
 import { joinedAt } from "../identity/test-support/signIn.ts";
+import { Access } from "../sharing/Access.ts";
 import { gateEnvironmentAuthUnconfirmed } from "../sharing/AccessGate.ts";
 import { linkHttpRouteLayer } from "../sharing/LinkHttp.ts";
 import { peopleLayer as peopleRecordsLayer } from "../sharing/PairingIntents.ts";
@@ -107,6 +111,31 @@ export const startServer = Effect.gen(function* () {
       ),
     /** Joins J5 Connect as `j5 auth connect join` does, at this address too. */
     joinFromCli: joinedAt([origin]).pipe(Effect.provideContext(services)),
+    /**
+     * An MCP client `personId` approved, as the approval page issues one; returns its token. The
+     * harness serves neither the MCP sign-in nor `/mcp`, so the client is checked as `/mcp` does.
+     */
+    mcpClientApprovedBy: Effect.fn("test.mcpClientApprovedBy")(function* (personId: string) {
+      const access = Context.get(services, Access);
+      const issued = yield* access.issueMcpClient(
+        { generation: yield* access.ownersGeneration, approver: ParticipantId.make(personId) },
+        Context.get(services, SessionStore.SessionStore).issue({
+          method: "bearer-access-token",
+          subject: "mcp-client",
+          scopes: [AuthOrchestrationReadScope],
+        }),
+      );
+      return issued.token;
+    }, Effect.orDie),
+    /** Whether `/mcp` lets in the MCP client holding `token`. */
+    mcpClientAdmitted: (token: string) =>
+      Context.get(services, EnvironmentAuth.EnvironmentAuth)
+        .authenticateMcpClient(
+          HttpServerRequest.fromWeb(
+            new Request(`${origin}/mcp`, { headers: { authorization: `Bearer ${token}` } }),
+          ),
+        )
+        .pipe(Effect.exit, Effect.map(Exit.isSuccess)),
     /** The server's hourly confirmation, run `hours` times an hour apart. */
     hourlyPasses: Effect.fn("test.hourlyPasses")(function* (hours: number) {
       for (let hour = 0; hour < hours; hour += 1) {

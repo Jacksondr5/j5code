@@ -5,6 +5,7 @@ import {
   AuthAccessTokenType,
   AuthBrowserSessionResult,
   AuthEnvironmentBootstrapTokenType,
+  AuthPairingCredentialResult,
   AuthSessionState,
   AuthTokenExchangeGrantType,
   ORCHESTRATION_PROTOCOL_QUERY_PARAM,
@@ -13,6 +14,7 @@ import {
 } from "@t3tools/contracts";
 import {
   type AddSignInOutcome,
+  J5_ADD_SIGN_IN_NAME_PARAM,
   J5_ADD_SIGN_IN_PARAM,
   J5_IDENTITY_REQUEST_PATH,
   J5_IDENTITY_SIGN_IN_PATH,
@@ -20,6 +22,7 @@ import {
   J5_JOIN_OUTCOME_PARAM,
   J5_LINK_JOIN_PATH,
   JoinLinkResult,
+  J5_SIGN_IN_APP_PARAM,
   J5_SIGN_IN_OUTCOME_PARAM,
   J5_SIGN_IN_TICKET_FRAGMENT,
   type JoinOutcome,
@@ -53,7 +56,12 @@ export type Landing =
   | { readonly kind: "credential"; readonly credential: string }
   | { readonly kind: "sign-in"; readonly outcome: SignInOutcome; readonly ticket: string | null }
   | { readonly kind: "join"; readonly outcome: JoinOutcome }
-  | { readonly kind: "add-sign-in"; readonly outcome: AddSignInOutcome }
+  | {
+      readonly kind: "add-sign-in";
+      readonly outcome: AddSignInOutcome;
+      /** Whose sign-in the account already is, when it is taken. */
+      readonly name?: string;
+    }
   | { readonly kind: "elsewhere"; readonly location: string };
 
 /** Where `location` lands a browser that is at `origin`; only this server's pairing page counts. */
@@ -74,7 +82,14 @@ const readLanding = (origin: string, location: string): Landing => {
   const join = url.searchParams.get(J5_JOIN_OUTCOME_PARAM);
   if (join !== null) return { kind: "join", outcome: join as JoinOutcome };
   const added = url.searchParams.get(J5_ADD_SIGN_IN_PARAM);
-  if (added !== null) return { kind: "add-sign-in", outcome: added as AddSignInOutcome };
+  if (added !== null) {
+    const name = url.searchParams.get(J5_ADD_SIGN_IN_NAME_PARAM);
+    return {
+      kind: "add-sign-in",
+      outcome: added as AddSignInOutcome,
+      ...(name === null ? {} : { name }),
+    };
+  }
   return { kind: "elsewhere", location };
 };
 
@@ -120,6 +135,7 @@ const locationOf = (response: HttpClientResponse.HttpClientResponse) => {
 const AuthBrowserSessionJson = Schema.toCodecJson(AuthBrowserSessionResult);
 const AuthAccessTokenJson = Schema.toCodecJson(AuthAccessTokenResult);
 const AuthSessionStateJson = Schema.toCodecJson(AuthSessionState);
+const AuthPairingCredentialJson = Schema.toCodecJson(AuthPairingCredentialResult);
 const WebSocketTicketJson = Schema.Struct({ ticket: Schema.String });
 
 export type Credential =
@@ -188,9 +204,14 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
       return credential;
     },
 
-    /** Signs in with J5 Connect from the server's sign-in page as `subject`. */
-    signInAs: Effect.fn("test.device.signInAs")(function* (subject: string) {
-      return yield* returnFrom(yield* hop(`${server.origin}${J5_IDENTITY_SIGN_IN_PATH}`), subject);
+    /**
+     * Signs in with J5 Connect from the server's sign-in page as `subject`; with `app`, in the
+     * system browser for the app with that link scheme, as the desktop and mobile apps do.
+     */
+    signInAs: Effect.fn("test.device.signInAs")(function* (subject: string, app?: string) {
+      const start = new URL(`${server.origin}${J5_IDENTITY_SIGN_IN_PATH}`);
+      if (app !== undefined) start.searchParams.set(J5_SIGN_IN_APP_PARAM, app);
+      return yield* returnFrom(yield* hop(start.toString()), subject);
     }),
 
     /** Finishes at J5 Connect a sign-in the server started elsewhere, such as a join. */
@@ -219,14 +240,27 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
       return yield* send(request).pipe(Effect.flatMap(expectOk(JoinLinkResult)));
     }),
 
-    /** What a waiting page reads with its ticket, without holding the read open. */
-    requestStatus: Effect.fn("test.device.requestStatus")(function* (ticket: string) {
+    /** What a waiting page reads with its ticket; with `wait`, held while the request waits. */
+    requestStatus: Effect.fn("test.device.requestStatus")(function* (ticket: string, wait = false) {
       const request = yield* HttpClientRequest.bodyJson(
         HttpClientRequest.post(`${server.origin}${J5_IDENTITY_REQUEST_PATH}`),
-        { ticket, wait: false },
+        { ticket, wait },
       ).pipe(Effect.orDie);
       return yield* send(request).pipe(Effect.flatMap(expectOk(SignInRequestStatusJson)));
     }),
+
+    /** Makes a pairing link in Settings › Connections; returns its credential. */
+    connectionsLink: Effect.suspend(() =>
+      HttpClientRequest.bodyJson(
+        withCredential(HttpClientRequest.post(`${server.origin}/api/auth/pairing-token`)),
+        {},
+      ),
+    ).pipe(
+      Effect.orDie,
+      Effect.flatMap(send),
+      Effect.flatMap(expectOk(AuthPairingCredentialJson)),
+      Effect.map((link) => link.credential),
+    ),
 
     /**
      * Pairs with a credential as the pairing page does: a browser for its session cookie, an app
