@@ -37,6 +37,26 @@ function keepHyphenatedWords(root: HTMLElement) {
   }
 }
 
+/** A hostname as text with a break allowed only after each dot, as people.ts's hostWithBreaks. */
+const hostNodes = (host: string) =>
+  host
+    .split(".")
+    .flatMap((part, index, parts): Array<Node | string> =>
+      index === parts.length - 1 ? [part] : [`${part}.`, document.createElement("wbr")],
+    );
+
+/** A typed label in quotes: one line, shortened with "…" when it can't fit, and whole on hover. */
+function quotedLabel(label: string) {
+  const quoted = document.createElement("span");
+  quoted.className = "inv__quoted";
+  const name = document.createElement("span");
+  name.className = "inv__label-name";
+  name.title = label;
+  name.textContent = keep(label);
+  quoted.append("“", name, "”");
+  return quoted;
+}
+
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Work-log rows that open what they name, by id, as the app's rows and groups do. */
@@ -427,19 +447,26 @@ const wireInvite: Wire = (piece) => {
     const level = mode === "anyone" ? "viewer" : pickValue(levelPick);
     const typed = label?.value.trim() ?? "";
     const madeTitle = one(piece, "[data-inv-made-title]");
-    if (madeTitle)
-      madeTitle.textContent =
-        mode === "anyone"
-          ? "Invitation for anyone"
-          : typed === ""
-            ? "Invitation for one person"
-            : keep(`Invitation for “${typed}”`);
+    if (madeTitle) {
+      if (mode === "anyone") madeTitle.textContent = "Invitation for anyone";
+      else if (typed === "") madeTitle.textContent = "Invitation for one person";
+      else madeTitle.replaceChildren("Invitation for ", quotedLabel(typed));
+    }
     const madeDesc = one(piece, "[data-inv-made-desc]");
     if (madeDesc)
-      madeDesc.textContent =
-        mode === "anyone"
-          ? `Anyone new who opens it can sign in with ${CONNECT_HOST} and join as a Viewer. People already here keep the access they have.`
-          : `Send it only to the person it's for. They sign in with ${CONNECT_HOST} to use it, and the first account to sign in that isn't already on this server is the one that joins. They'll appear under the name their account gives.`;
+      madeDesc.replaceChildren(
+        ...(mode === "anyone"
+          ? [
+              "Anyone new who opens it can sign in with ",
+              ...hostNodes(CONNECT_HOST),
+              " and join as a Viewer. People already here keep the access they have.",
+            ]
+          : [
+              "Send it only to the person it's for. They sign in with ",
+              ...hostNodes(CONNECT_HOST),
+              " to use it, and the first account to sign in that isn't already on this server is the one that joins. They'll appear under the name their account gives.",
+            ]),
+      );
     showView("made");
     one(piece, "[data-inv-copy]")?.focus({ preventScroll: true });
     paintLanding(what, level);

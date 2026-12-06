@@ -2,7 +2,7 @@
 import Icon from "./Icon.astro";
 import PersonAvatar from "./PersonAvatar.astro";
 import Pick from "./Pick.astro";
-import { CONNECT_HOST, SERVER } from "./people";
+import { CONNECT_HOST, SERVER, hostWithBreaks } from "./people";
 
 /**
  * The Share dialog from Settings › People beside what the invitee sees, from sharing/ShareDialog.tsx
@@ -150,7 +150,7 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
 
         <div data-inv-view="made" hidden>
           <div class="inv__head">
-            <p class="inv__title" data-inv-made-title>Invitation for one person</p>
+            <p class="inv__title inv__title--made" data-inv-made-title>Invitation for one person</p>
             <p class="inv__desc" data-inv-made-desc></p>
           </div>
           <div class="inv__panel">
@@ -178,9 +178,9 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
         <p class="inv__h1">Join {SERVER}</p>
         <p class="inv__body" data-inv-sentence>You have been invited to <strong>invoice-app</strong> as a <span class="inv__tag">Collaborator</span>.</p>
         <p class="inv__body" data-inv-viewer-note hidden>You can read it and watch the agent work; you cannot send it anything.</p>
-        <p class="inv__body">Sign in with your account at {CONNECT_HOST} to join.</p>
+        <p class="inv__body">Sign in with your account at <Fragment set:html={hostWithBreaks(CONNECT_HOST)} /> to join.</p>
         <div class="inv__actions">
-          <button type="button" class="btn-a btn-a--primary btn-a--sm" disabled data-inv-signin><Icon name="log-in" class="ico-35" />Sign in with {CONNECT_HOST}</button>
+          <button type="button" class="btn-a btn-a--primary btn-a--sm" disabled data-inv-signin><Icon name="log-in" class="ico-35" /><span>Sign in with <Fragment set:html={hostWithBreaks(CONNECT_HOST)} /></span></button>
         </div>
       </div>
       <p class="inv__preview-note" data-inv-preview-note>This is the page your invitation opens. Make the invitation to try it.</p>
@@ -326,8 +326,6 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     font-size: 20px;
     font-weight: 600;
     line-height: 1.375;
-    /* A typed label is kept whole where it fits; one wider than the line still breaks. */
-    overflow-wrap: anywhere;
   }
 
   .inv__desc {
@@ -687,6 +685,29 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     text-align: left;
     overflow-wrap: anywhere;
     line-height: 1.3;
+  }
+
+  /* The label is one flex item, so it wraps at the hostname's dots rather than per word. */
+  .app .inv__actions .btn-a > span {
+    min-width: 0;
+  }
+
+  /* The made title: the typed label stays on one line, shortened with "…" when it can't fit. */
+  .inv__title--made {
+    display: block;
+  }
+
+  .inv__title :global(.inv__quoted) {
+    display: inline-flex;
+    max-width: 100%;
+    vertical-align: bottom;
+  }
+
+  .inv__title :global(.inv__label-name) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .inv__body :global(.inv__tag) {

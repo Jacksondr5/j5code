@@ -39,3 +39,6 @@ export function avatarFor(name: string) {
 export const SERVER = "work-server";
 export const CONNECT_HOST = "connect.lumenworks.example";
 export const LOGIN_HOST = "login.lumenworks.example";
+
+/** A hostname that may break only after its dots, for running text and buttons. Hosts are ours. */
+export const hostWithBreaks = (host: string) => host.replaceAll(".", ".<wbr>");
