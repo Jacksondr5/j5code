@@ -80,12 +80,16 @@ These entries are the distinctions the whole team must share; the glossary owns 
 | --------------------------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
 | person id                   | The durable local identity of one person; nothing may assume there is exactly one person           | [features/people-and-access.md](features/people-and-access.md)       |
 | person                      | Someone on a server, with a name, a level at one or more scopes, and devices                       | [features/people-and-access.md](features/people-and-access.md)       |
+| device                      | One client paired with a server: a browser, a desktop app or a mobile app                          | [features/people-and-access.md](features/people-and-access.md)       |
 | first owner                 | The person the server's own machine belongs to                                                     | [features/people-and-access.md](features/people-and-access.md)       |
 | scope                       | Where a person's access applies: the server, a project, or a thread and the agents beneath it      | [features/people-and-access.md](features/people-and-access.md)       |
 | Viewer, Collaborator, Owner | The three levels a person can hold at a scope; Owner at server scope only                          | [features/people-and-access.md](features/people-and-access.md)       |
+| Owner                       | The level that configures a server and shares it; also a person who holds that level               | [features/people-and-access.md](features/people-and-access.md)       |
 | home scope                  | The smallest scope a surface can be cut down to, and so the narrowest that shows it                | [features/people-and-access.md](features/people-and-access.md)       |
 | **J5 Connect**              | The service a server joins so people sign in to it, which can also give a server a gateway address | [features/j5-connect.md](features/j5-connect.md)                     |
+| joined server               | A server that has joined a J5 Connect                                                              | [features/j5-connect.md](features/j5-connect.md)                     |
 | account                     | Who a J5 Connect says someone is                                                                   | [features/people-and-access.md](features/people-and-access.md)       |
+| sign-in                     | A person's account, as the way that person gets into a server                                      | [features/j5-connect.md](features/j5-connect.md)                     |
 | invitation                  | What brings another person in                                                                      | [features/people-and-access.md](features/people-and-access.md)       |
 | waiting room                | Where an account that signed in with no invitation waits for an Owner to let it in                 | [features/j5-connect.md](features/j5-connect.md)                     |
 | suspended                   | A person whose account their server's J5 Connect couldn't confirm                                  | [features/j5-connect.md](features/j5-connect.md)                     |
@@ -94,6 +98,7 @@ These entries are the distinctions the whole team must share; the glossary owns 
 | gateway                     | The address a J5 Connect gives a server whose Owner turns it on                                    | [features/j5-connect.md](features/j5-connect.md)                     |
 | shared conversation         | A thread more than one person can write to                                                         | [features/shared-conversations.md](features/shared-conversations.md) |
 | inbox                       | The person's queue of open asks addressed to them                                                  | [features/inbox.md](features/inbox.md)                               |
+| push                        | How a server tells a person's phone that something needs that person                               | [features/push.md](features/push.md)                                 |
 | **Fleet page**              | The page that shows every agent with its measured status                                           | [features/fleet-page.md](features/fleet-page.md)                     |
 | **Memo**                    | A small self-addressed note an agent keeps through the platform, visible to the person             | [features/memos.md](features/memos.md)                               |
 | backlog pane                | The person's view of all agents' Memos                                                             | [features/memos.md](features/memos.md)                               |
