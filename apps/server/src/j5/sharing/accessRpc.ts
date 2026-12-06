@@ -36,7 +36,6 @@ const RETIRED_LINKS_NOTICE = Duration.days(30);
 const refused = failAsJ5ActionError({
   refusals: [
     "PersonNotFoundError",
-    "PersonNameTakenError",
     "FirstOwnerFixedError",
     "NotYoursToLeaveError",
     "NotTheFirstOwnerError",

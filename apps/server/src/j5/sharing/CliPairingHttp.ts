@@ -82,7 +82,6 @@ const route = Effect.gen(function* () {
       PairingPersonError: (error) => refused(error),
       PairingPersonUnknownError: (error) => refused(error, { personName: error.personName }),
       PersonNameError: (error) => refused(error),
-      PersonNameTakenError: (error) => refused(error),
       OwnerOutsideServerError: (error) => refused(error),
       ScopeNotFoundError: (error) => refused(error),
     }),

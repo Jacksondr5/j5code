@@ -204,7 +204,34 @@ export function InvitationResult() {
   }
   if (description === undefined) return <PairingPendingSurface />;
   if (description === null) return <CouldNotReach />;
+  if (result.outcome === "unnamed") {
+    return <SignInGaveNoName server={description.serverLabel} host={description.host} />;
+  }
   return <SignInDidNotFinish server={description.serverLabel} host={description.host} />;
+}
+
+/** A sign-in through an invitation by an account that gave no name, email or username (AC81). */
+function SignInGaveNoName({
+  server,
+  host,
+}: {
+  readonly server: string;
+  readonly host: string | null;
+}) {
+  const gt = useGT();
+  return (
+    <Page server={server} title={gt("Your account needs a name")}>
+      {host === null
+        ? gt(
+            "Your account didn't give {server} a name for you. Add a name or email to your account, then open your invitation again. It still works.",
+            { server },
+          )
+        : gt(
+            "{host} didn't give {server} a name for you. Add a name or email to your account there, then open your invitation again. It still works.",
+            { server, host },
+          )}
+    </Page>
+  );
 }
 
 /** Exchanges already started: each credential is exchanged once, and a remount waits on it. */

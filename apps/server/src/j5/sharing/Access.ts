@@ -28,7 +28,6 @@ import {
   type OwnerOutsideServerError,
   PersonAccess,
   PersonAccessStorageError,
-  type PersonNameTakenError,
   type PersonNotFoundError,
   type SessionIdentity,
   sameScope,
@@ -131,7 +130,7 @@ export interface AccessShape {
   readonly rename: (input: {
     readonly personId: ParticipantId;
     readonly displayName: string;
-  }) => Effect.Effect<void, PersonAccessStorageError | PersonNotFoundError | PersonNameTakenError>;
+  }) => Effect.Effect<void, PersonAccessStorageError | PersonNotFoundError>;
   /**
    * Revokes for renewal every live device holding a permission its person's level and its ceiling
    * no longer give. Run once at startup; a device only short of a newly added one keeps its session.

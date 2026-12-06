@@ -30,7 +30,6 @@ import {
   type OwnerOutsideServerError,
   PersonAccess,
   type PersonAccessStorageError,
-  type PersonNameTakenError,
   PersonNotFoundError,
   type SessionIdentity,
   isWide,
@@ -66,6 +65,16 @@ export class DeviceNotAPersonsError extends Schema.TaggedError<DeviceNotAPersons
 export class NotAPersonError extends Schema.TaggedError<NotAPersonError>()("NotAPersonError", {}) {
   override get message(): string {
     return "This device is no one's on this server yet. Say who you are first.";
+  }
+}
+
+/** A person with an account is named by it, and renamed at its identity provider (AC59). */
+export class PersonNamedByAccountError extends Schema.TaggedError<PersonNamedByAccountError>()(
+  "PersonNamedByAccountError",
+  {},
+) {
+  override get message(): string {
+    return "This person's name comes from their J5 Connect account. Change it there.";
   }
 }
 
@@ -128,20 +137,25 @@ export interface PeopleShape {
   }) => Effect.Effect<void, ChangeError>;
   /** Removes a person: their devices and unused links end, and what they held goes (AC49). */
   readonly remove: (personId: string) => Effect.Effect<void, ChangeError>;
+  /** An Owner renames someone with no account (AC63); one with an account is refused (AC59). */
   readonly rename: (input: {
     readonly personId: string;
     readonly name: string;
   }) => Effect.Effect<
     void,
-    StorageError | PersonNotFoundError | PersonNameError | PersonNameTakenError
+    StorageError | PersonNotFoundError | PersonNameError | PersonNamedByAccountError
   >;
-  /** A person renames themselves (AC46). */
+  /** A person with no account renames themselves (AC46, AC59). */
   readonly renameSelf: (
     session: SessionIdentity,
     name: string,
   ) => Effect.Effect<
     void,
-    StorageError | PersonNotFoundError | PersonNameError | PersonNameTakenError | NotAPersonError
+    | StorageError
+    | PersonNotFoundError
+    | PersonNameError
+    | PersonNamedByAccountError
+    | NotAPersonError
   >;
   /** Ends one device of a person's; the person and their levels stay (AC50). */
   readonly revokeDevice: (
@@ -179,6 +193,23 @@ export const layer: Layer.Layer<
       isParticipantId(personId)
         ? Effect.succeed(personId)
         : Effect.fail(new PersonNotFoundError({ personId }));
+
+    /** A typed local name, for a person with no account; one with an account is refused (AC59). */
+    const renameLocal = Effect.fn("j5.sharing.people.renameLocal")(function* (
+      personId: ParticipantId,
+      name: string,
+    ) {
+      const accounts = yield* sql`
+        SELECT 1 AS found FROM j5_identity_account WHERE person_id = ${personId}
+      `.pipe(
+        Effect.mapError(
+          (cause) => new PeopleStorageError({ operation: "read a person's sign-in", cause }),
+        ),
+      );
+      if (accounts.length > 0) return yield* new PersonNamedByAccountError({});
+      const displayName = yield* checkedPersonName(name);
+      yield* access.rename({ personId, displayName });
+    });
 
     const titleOf = Effect.fn("j5.sharing.people.titleOf")(function* (scope: PersonScope) {
       if (scope.kind === "server") return null;
@@ -418,15 +449,13 @@ export const layer: Layer.Layer<
 
       rename: Effect.fn("j5.sharing.people.rename")(function* (input) {
         const personId = yield* personIdOf(input.personId);
-        const displayName = yield* checkedPersonName(input.name);
-        yield* access.rename({ personId, displayName });
+        yield* renameLocal(personId, input.name);
       }),
 
       renameSelf: Effect.fn("j5.sharing.people.renameSelf")(function* (session, name) {
         const reach = yield* people.sessionReach(session);
         if (reach.kind !== "person") return yield* new NotAPersonError({});
-        const displayName = yield* checkedPersonName(name);
-        yield* access.rename({ personId: reach.person.personId, displayName });
+        yield* renameLocal(reach.person.personId, name);
       }),
 
       revokeDevice: Effect.fn("j5.sharing.people.revokeDevice")(function* (sessionId) {

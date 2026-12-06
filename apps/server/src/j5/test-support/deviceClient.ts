@@ -347,7 +347,7 @@ export const makeDevice = (server: TestServer, as: "browser" | "app" = "browser"
         const paired = yield* fromDevice(request).pipe(
           Effect.flatMap(expectOk(AuthBrowserSessionJson)),
         );
-        return paired.scopes;
+        return paired.permissions ?? paired.scopes;
       }
       const request = HttpClientRequest.bodyUrlParams(
         HttpClientRequest.post(`${server.origin}/oauth/token`),

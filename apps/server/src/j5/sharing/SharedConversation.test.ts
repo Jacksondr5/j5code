@@ -302,6 +302,14 @@ it.effect(
       assert.include(after, "Sam (collaborator) can no longer write to this thread.");
       // Nothing changed since: no note.
       assert.isFalse(hasNote(yield* say(owner, message(threadId, "Quiet."))));
+
+      // An account's name taking over writes the name as `Identity` does, and is told alike
+      // (People and access AC64).
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Priya Kapoor" });
+      assert.include(
+        yield* say(owner, message(threadId, "From the account.")),
+        "Renamed: Priya K (collaborator) is now Priya Kapoor (collaborator).",
+      );
     }).pipe(Effect.provide(conversationLayer)),
 );
 

@@ -188,7 +188,6 @@ const grantAs = Effect.fn("test.grantAs")(function* (
   )!;
   return yield* identity.grant({
     accountId: request.accountId,
-    name,
     scope: { kind: "server" },
     level,
   });
@@ -586,7 +585,6 @@ it.effect("an account that is no one yet waits for an Owner, and sign-in makes n
     assert.strictEqual((yield* identity.state(null)).requests.length, 0);
     const letIn = identity.grant({
       accountId: graceRequest,
-      name: "Grace",
       scope: { kind: "server" },
       level: "viewer",
     });
@@ -702,7 +700,6 @@ it.effect("a waiting page opens the server once let in, and is told a decline ap
       .pipe(Effect.forkChild({ startImmediately: true }));
     yield* identity.grant({
       accountId: yield* requestOf("grace@example.test"),
-      name: "Grace",
       scope: { kind: "server" },
       level: "viewer",
     });
@@ -825,7 +822,6 @@ it.effect("an app's sign-in that waits keeps its app through the Owner's approva
     const [request] = (yield* identity.state(null)).requests;
     yield* identity.grant({
       accountId: request!.accountId,
-      name: "Grace",
       scope: { kind: "server" },
       level: "viewer",
     });

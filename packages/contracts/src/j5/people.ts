@@ -321,7 +321,7 @@ export type JoinLinkRequest = typeof JoinLinkRequest.Type;
 /**
  * What joining did: a credential the browser pairs with at once on upstream's pairing route, or,
  * for a browser already paired that joined a link for many, nothing more to do. Refusals carry a
- * status and `error`: 404 `link_refused`, 409 `name_taken`, 409 `paired_as_someone_else`,
+ * status and `error`: 404 `link_refused`, 409 `paired_as_someone_else`,
  * 409 `already_yours`.
  */
 export const JoinLinkResult = Schema.Union([

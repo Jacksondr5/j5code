@@ -116,7 +116,9 @@ function SignInCard({
       app: signInAppOf(href),
     };
   });
-  const { status, lost } = useRequestStatus(page.outcome === "failed" ? null : page.ticket);
+  // A sign-in that failed, or gave no name, made no request to wait on.
+  const settled = page.outcome === "failed" || page.outcome === "unnamed";
+  const { status, lost } = useRequestStatus(settled ? null : page.ticket);
   const { host, serverLabel: server } = description;
   const { app } = page;
   const token = onToken === null ? null : <TokenLink onClick={onToken} />;
@@ -131,7 +133,7 @@ function SignInCard({
 
   const shown: SignInOutcome | "before" =
     status === null
-      ? page.ticket === null && page.outcome !== "failed"
+      ? page.ticket === null && !settled
         ? "before"
         : (page.outcome ?? "before")
       : status.kind === "ended"
@@ -275,6 +277,25 @@ function SignInCard({
       </Page>
     );
   }
+  if (shown === "unnamed") {
+    return (
+      <Page
+        server={server}
+        title={gt("Your account needs a name")}
+        actions={
+          <>
+            <SignInButton host={host} app={app} label="again" />
+            {token}
+          </>
+        }
+      >
+        {gt(
+          "{host} didn't give {server} a name for you. Add a name or email to your account there, then try again.",
+          { server, host },
+        )}
+      </Page>
+    );
+  }
   return (
     <Page
       server={server}
@@ -374,7 +395,11 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
                   : gt("That account is already {name}'s sign-in", {
                       name: result.added.personName,
                     })
-                : gt("Sign-in didn't finish"),
+                : result.added.outcome === "unnamed"
+                  ? host === null
+                    ? gt("Your account needs a name first")
+                    : gt("Your account at {host} needs a name first", { host })
+                  : gt("Sign-in didn't finish"),
         }
       : result.joined !== null
         ? {
@@ -386,7 +411,17 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
                   : gt("People can now sign in to {server} with {host}", { server, host })
                 : result.joined === "refused"
                   ? gt("Joining didn't work")
-                  : gt("Joining didn't finish"),
+                  : result.joined === "unnamed"
+                    ? host === null
+                      ? gt(
+                          "{server} joined its J5 Connect. Add your sign-in once your account there has a name.",
+                          { server },
+                        )
+                      : gt(
+                          "{server} joined {host}. Add your sign-in once your account there has a name.",
+                          { server, host },
+                        )
+                    : gt("Joining didn't finish"),
             // People says why a join was refused, under the field.
             quiet: result.joined === "refused",
             // The toast is a sentence; the heading isn't.

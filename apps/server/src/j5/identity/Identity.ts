@@ -14,7 +14,6 @@ import {
   type JoinedConnect,
   type OwnSignIn,
   isJ5AppLinkScheme,
-  isPersonName,
   type PersonLevel,
   type PersonScope,
   type SignInRequestStatus,
@@ -56,7 +55,6 @@ import {
   toScope,
 } from "../sharing/Links.ts";
 import { PairingIntents } from "../sharing/PairingIntents.ts";
-import { checkedPersonName } from "../sharing/personNames.ts";
 import { PersonAccess, type SessionIdentity } from "../sharing/PersonAccess.ts";
 import * as Oidc from "./Oidc.ts";
 import * as Registration from "./Registration.ts";
@@ -156,15 +154,29 @@ export class AddressNotRegisteredError extends Schema.TaggedError<AddressNotRegi
   }
 }
 
-/** An account that gives no name a person may have, joining through an invitation. */
+/** A sign-in refused because the account gave no name, verified email or username (AC81). */
 export class AccountUnnamedError extends Schema.TaggedError<AccountUnnamedError>()(
   "AccountUnnamedError",
   {},
 ) {
   override get message(): string {
-    return "The account gives no name to join with.";
+    return "J5 Connect gave no name for this account.";
   }
 }
+
+/**
+ * The name an account gives its person (People and access AC55): its name, else its verified
+ * email's local part, else its username, exactly as sent (AC69). `null` when it gives none.
+ */
+const accountName = (account: {
+  readonly name: string | null;
+  readonly email: string | null;
+  readonly username: string | null;
+}): string | null => {
+  const given = (value: string | null) => (value === null || value.trim() === "" ? null : value);
+  const localPart = account.email?.replace(/@[^@]*$/u, "") ?? null;
+  return given(account.name) ?? given(localPart) ?? given(account.username);
+};
 
 /** The sign-in's state was never issued here, was used, or is more than ten minutes old. */
 export class SignInExpiredError extends Schema.TaggedError<SignInExpiredError>()(
@@ -329,10 +341,10 @@ const decodeUrls = Schema.decodeUnknownOption(StoredUrls);
 const encodeUrls = Schema.encodeSync(StoredUrls);
 const isSqlError = Schema.is(SqlError.SqlError);
 
-/** What letting an account in through an invitation can fail with, past storage. */
-type InvitationFailure =
-  | Effect.Error<ReturnType<typeof checkedPersonName>>
+/** What recording a sign-in can fail with, past storage: naming its person, or an invitation. */
+type SignInFailure =
   | Effect.Error<ReturnType<PersonAccess["Service"]["createPerson"]>>
+  | Effect.Error<ReturnType<PersonAccess["Service"]["setName"]>>
   | Effect.Error<ReturnType<Access["Service"]["setLevel"]>>
   | Effect.Error<ReturnType<typeof spendLink>>
   | Effect.Error<ReturnType<typeof recordLinkJoin>>
@@ -494,19 +506,21 @@ export class Identity extends Context.Service<
       | Oidc.OidcError
       | IdentityStorageError
       | ServerSecretStore.SecretStoreError
-      | InvitationFailure
+      | SignInFailure
     >;
-    /** Lets in an account that is waiting, as a new person at a scope and level. */
+    /**
+     * Lets in an account that is waiting, as a new person at a scope and level, named by the
+     * account (People and access AC55).
+     */
     readonly grant: (input: {
       readonly accountId: string;
-      readonly name: string;
       readonly scope: PersonScope;
       readonly level: PersonLevel;
     }) => Effect.Effect<
       ParticipantId,
       | AccountNotFoundError
+      | AccountUnnamedError
       | IdentityStorageError
-      | Effect.Error<ReturnType<typeof checkedPersonName>>
       | Effect.Error<ReturnType<PersonAccess["Service"]["createPerson"]>>
       | Effect.Error<ReturnType<Access["Service"]["setLevel"]>>
       | Effect.Error<ReturnType<typeof requireScope>>
@@ -596,6 +610,7 @@ interface AccountRow {
   readonly subject: string;
   readonly email: string | null;
   readonly name: string | null;
+  readonly username: string | null;
   readonly person_id: string | null;
   readonly person_removed: number | null;
   readonly refresh_token: string | null;
@@ -774,6 +789,7 @@ const make = Effect.gen(function* () {
 
   const selectAccounts = sql`
     SELECT account.account_id, account.issuer, account.subject, account.email, account.name,
+      account.username,
       account.person_id, person.removed_at IS NOT NULL AS person_removed, account.refresh_token,
       account.last_confirmed_at, account.requested_at, account.declined_at
     FROM j5_identity_account AS account
@@ -948,6 +964,23 @@ const make = Effect.gen(function* () {
   });
 
   /**
+   * Names a person by their account (People and access AC56 to AC58), inside the caller's
+   * transaction. Written only when it changed, so a confirmation that changes nothing tells no
+   * one; a shared conversation's agent is told the change at its next message (AC64).
+   */
+  const nameFromAccount = Effect.fn("j5.identity.nameFromAccount")(function* (
+    personId: string,
+    name: string,
+  ) {
+    const [person] = yield* sql<{ readonly display_name: string | null }>`
+      SELECT display_name FROM j5_a2a_human_person
+      WHERE person_id = ${personId} AND removed_at IS NULL
+    `;
+    if (person === undefined || person.display_name === name) return;
+    yield* people.setName({ personId: ParticipantId.make(personId), displayName: name });
+  });
+
+  /**
    * Refreshes one account; its own failure is logged and leaves the others alone. Whether J5
    * Connect answered it for certain, as a success or a refusal it gave, not an outage's.
    */
@@ -981,16 +1014,28 @@ const make = Effect.gen(function* () {
       });
       return Oidc.answered(refreshed.failure);
     }
-    // Only over the token it refreshed: a sign-in meanwhile keeps the newer one it brought. A
-    // confirmation lifts a suspension (J5 Connect AC52).
-    const confirmed = yield* sql`
-      UPDATE j5_identity_account
-      SET refresh_token = ${refreshed.success}, last_confirmed_at = ${yield* nowIso},
-        suspended_at = NULL
-      WHERE account_id = ${account.account_id} AND refresh_token = ${account.refresh_token}
-      RETURNING account_id
-    `.pipe(Effect.mapError(storage("record a confirmation")));
-    if (confirmed.length > 0 && account.suspended_at !== null) lifted.push(account.person_id);
+    const { refreshToken, identity } = refreshed.success;
+    const name = accountName(identity);
+    const at = yield* nowIso;
+    // Only over the token it refreshed: a sign-in meanwhile keeps the newer one it brought, and
+    // the name it gave. A confirmation lifts a suspension (J5 Connect AC52), and renames the
+    // person unless the token gives no name, which keeps the one they have (People and access AC56).
+    const confirmed = yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const rows = yield* sql`
+            UPDATE j5_identity_account
+            SET refresh_token = ${refreshToken}, last_confirmed_at = ${at}, suspended_at = NULL,
+              email = ${identity.email}, name = ${identity.name}, username = ${identity.username}
+            WHERE account_id = ${account.account_id} AND refresh_token = ${account.refresh_token}
+            RETURNING account_id
+          `;
+          if (rows.length > 0 && name !== null) yield* nameFromAccount(account.person_id, name);
+          return rows.length > 0;
+        }),
+      )
+      .pipe(Effect.mapError(storage("record a confirmation")));
+    if (confirmed && account.suspended_at !== null) lifted.push(account.person_id);
     return true;
   });
 
@@ -1184,13 +1229,14 @@ const make = Effect.gen(function* () {
 
   /**
    * Makes an account the sign-in of the person who started it (J5 Connect AC50), inside the
-   * sign-in's transaction. An account already someone else's, or a second one for a person who
-   * has one, is refused (AC20).
+   * sign-in's transaction, and the account's name theirs (People and access AC57, AC58). An
+   * account already someone else's, or a second one for a person who has one, is refused (AC20).
    */
   const attach = Effect.fn("j5.identity.attach")(function* (input: {
     readonly account: AccountRow;
     readonly standing: RequestStanding;
     readonly personId: string;
+    readonly name: string;
     readonly refreshToken: string | null;
   }) {
     const at = yield* nowIso;
@@ -1218,6 +1264,7 @@ const make = Effect.gen(function* () {
         requested_at = NULL, declined_at = NULL, suspended_at = NULL
       WHERE account_id = ${input.account.account_id}
     `;
+    yield* nameFromAccount(input.personId, input.name);
     return { kind: "added" as const };
   });
 
@@ -1249,8 +1296,9 @@ const make = Effect.gen(function* () {
 
   /**
    * Makes the account a new person through an invitation, inside the sign-in's transaction: under
-   * `name`, at the invitation's scope and level, with the account as their sign-in, confirmed
-   * now. Any request it had waiting goes with it. The credential pairs the device that signed in.
+   * the account's `name`, at the invitation's scope and level, with the account as their sign-in,
+   * confirmed now. Any request it had waiting goes with it. The credential pairs the device that
+   * signed in.
    */
   const letInThrough = Effect.fn("j5.identity.letInThrough")(function* (input: {
     readonly account: AccountRow;
@@ -1259,9 +1307,8 @@ const make = Effect.gen(function* () {
     readonly refreshToken: string | null;
   }) {
     const { invitation } = input;
-    const name = yield* checkedPersonName(input.name);
     if (invitation.use === "one") yield* spendLink(sql, invitation.link_id);
-    const person = yield* people.createPerson({ displayName: name });
+    const person = yield* people.createPerson({ displayName: input.name });
     yield* access.setLevel({
       personId: person.personId,
       scope: toScope(invitation.scope_kind, invitation.scope_id)!,
@@ -1290,6 +1337,7 @@ const make = Effect.gen(function* () {
     readonly account: AccountRow;
     readonly standing: RequestStanding;
     readonly linkId: string;
+    readonly name: string;
     readonly refreshToken: string | null;
     readonly pair: Effect.Effect<SignInOutcome, E>;
   }) {
@@ -1314,17 +1362,12 @@ const make = Effect.gen(function* () {
     const standing = yield* invitationStanding(invitation);
     if (standing === "used") return { kind: "invitation-used" as const, email: account.email };
     if (standing === "ended") return { kind: "invitation-ended" as const };
-    // The account names the new person: its name, else its verified email's part before the @.
-    // An invitation's label never does (People and access AC53).
-    const name = [account.name, account.email?.split("@")[0]]
-      .map((candidate) => candidate?.trim() ?? "")
-      .find(isPersonName);
-    if (name === undefined) return yield* new AccountUnnamedError({});
-    // Refused after reading it as open: another sign-in used it first, or it expired meanwhile.
+    // The account names the new person; an invitation's label never does (People and access
+    // AC53). Refused after reading it as open: another sign-in used it first, or it expired.
     return yield* letInThrough({
       account,
       invitation,
-      name,
+      name: input.name,
       refreshToken: input.refreshToken,
     }).pipe(
       Effect.map((credential) => ({ kind: "pair" as const, credential, appLink: null })),
@@ -1806,6 +1849,9 @@ const make = Effect.gen(function* () {
           nowMillis: yield* nowMillis,
         }),
       );
+      // Refused before anything is recorded: no person is made, and nothing pairs (AC81).
+      const name = accountName(identity);
+      if (name === null) return yield* new AccountUnnamedError({});
       const outcome = yield* committed(
         "record a sign-in",
         Effect.gen(function* () {
@@ -1821,13 +1867,13 @@ const make = Effect.gen(function* () {
           }
           const at = yield* nowIso;
           yield* sql`
-            INSERT INTO j5_identity_account (account_id, issuer, subject, email, name)
+            INSERT INTO j5_identity_account (account_id, issuer, subject, email, name, username)
             VALUES (
               ${`account:${NodeCrypto.randomUUID()}`}, ${identity.issuer}, ${identity.subject},
-              ${identity.email}, ${identity.name}
+              ${identity.email}, ${identity.name}, ${identity.username}
             )
             ON CONFLICT (issuer, subject) DO UPDATE SET
-              email = excluded.email, name = excluded.name
+              email = excluded.email, name = excluded.name, username = excluded.username
           `;
           const [account] = yield* sql<AccountRow>`
             ${selectAccounts}
@@ -1836,7 +1882,13 @@ const make = Effect.gen(function* () {
           if (account === undefined) return yield* Effect.die("account just written is missing");
           const standing = requestStanding(account, at);
           if (pending.purpose === "attach" && pending.person_id !== null) {
-            return yield* attach({ account, standing, personId: pending.person_id, refreshToken });
+            return yield* attach({
+              account,
+              standing,
+              personId: pending.person_id,
+              name,
+              refreshToken,
+            });
           }
           if (pending.purpose === "join" && pending.person_id !== null) {
             // The joining owner signs in as the account J5 Connect approved from now on (AC3);
@@ -1847,6 +1899,7 @@ const make = Effect.gen(function* () {
               account,
               standing,
               personId: pending.person_id,
+              name,
               refreshToken,
             });
             return attached.kind === "added" ? { kind: "joined" as const } : attached;
@@ -1858,6 +1911,7 @@ const make = Effect.gen(function* () {
                 suspended_at = NULL
               WHERE account_id = ${account.account_id}
             `;
+            yield* nameFromAccount(account.person_id!, name);
             const credential = yield* mintFor(account);
             return {
               kind: "pair" as const,
@@ -1870,6 +1924,7 @@ const make = Effect.gen(function* () {
               account,
               standing,
               linkId: pending.link_id,
+              name,
               refreshToken,
               pair: pairBound,
             });
@@ -1946,12 +2001,14 @@ const make = Effect.gen(function* () {
     }),
 
     grant: Effect.fn("j5.identity.grant")(function* (input) {
-      const name = yield* checkedPersonName(input.name);
       yield* requireScope(sql, input.scope);
       const personId = yield* committed(
         "let an account in",
         Effect.gen(function* () {
-          yield* waitingRequest(input.accountId);
+          const account = yield* waitingRequest(input.accountId);
+          // A request from before such accounts were refused at sign-in can still name no one.
+          const name = accountName(account);
+          if (name === null) return yield* new AccountUnnamedError({});
           const person = yield* people.createPerson({ displayName: name });
           yield* access.setLevel({
             personId: person.personId,
