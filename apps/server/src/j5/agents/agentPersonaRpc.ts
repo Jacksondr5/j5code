@@ -55,7 +55,8 @@ type Input<K extends keyof typeof J5AgentPersonaRpcSchemas> =
   (typeof J5AgentPersonaRpcSchemas)[K]["input"]["Type"];
 
 const isImportConflict = Schema.is(AgentPersonaImportConflictError);
-const catalogError = (cause: unknown) => new AgentPersonaCatalogError({ message: String(cause) });
+export const catalogError = (cause: unknown) =>
+  new AgentPersonaCatalogError({ message: cause instanceof Error ? cause.message : String(cause) });
 
 /** Handlers for `J5AgentPersonaRpcGroup`; spread once into the upstream handler object. */
 export const makeAgentPersonaRpcHandlers = Effect.fn("j5.makeAgentPersonaRpcHandlers")(
