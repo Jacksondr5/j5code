@@ -221,7 +221,7 @@ export const leftNotice = (
   title: resolve(msg("{server} left {host}", input)),
   why: resolve(
     msg(
-      "This device signed in through {host}. {server} no longer uses {host}, so this device was signed out.",
+      "You signed in on this device through {host}. {server} doesn't use it anymore, so you've been signed out here.",
       input,
     ),
   ),

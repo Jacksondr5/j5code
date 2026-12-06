@@ -211,11 +211,11 @@ function leaveWarningLines(
   const lines = [
     action === "leave"
       ? `Leaving ${warning.host} signs people out.`
-      : `Joining another J5 Connect, or joining ${warning.host} again, leaves ${warning.host} first. That signs people out.`,
+      : `Joining leaves ${warning.host} first, even if you're joining ${warning.host} again. That signs people out.`,
   ];
   if (warning.signedOut.length > 0) {
     lines.push(
-      "These people sign in through it. Every device they signed in on is signed out, and so is every device paired from one of those:",
+      "These people sign in through it. Leaving signs out every device they signed in on, and any device paired from one of them:",
       ...warning.signedOut.map((person) =>
         person.name === null
           ? `  ${person.email ?? "Someone without a name yet"}`

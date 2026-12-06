@@ -1204,7 +1204,7 @@ function JoinedRow({
   // Switching is leaving first, so it warns as Leave does (AC66).
   const confirmSwitch = async () =>
     (await requestConfirmDialog(
-      gt("Switch from {host}?", { host }),
+      gt("Leave {host} to switch?", { host }),
       { variant: "destructive" },
       {
         confirmLabel: gt("Switch", { $context: "verb, confirms switching to another J5 Connect" }),
