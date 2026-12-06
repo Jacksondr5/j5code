@@ -117,14 +117,15 @@ are missing, install them and run it again.
 | `rebuild` | Stops, discards the test home, builds a new one, and starts it        |
 | `remove`  | Stops, then deletes the test home                                     |
 
-`guest` adds someone to the running test server and prints a pairing URL:
+`guest` makes a link on the running test server and prints its URL:
 
 - `guest "<name>"` makes a link for another device of someone already on the
-  server. For a name nobody has, it adds that person as a Viewer on the test
-  project. A `--fresh` home has no test project, so give a scope there.
-- `guest "<name>" --server | --project <id> | --thread <id>` adds a new person
-  at that scope, with `--level viewer|collaborator|owner`. Owner is given only
-  with `--server`.
+  server. For a name nobody has, it makes a link that adds that person as a
+  Viewer on the test project once someone opens it and presses **Join**. A
+  `--fresh` home has no test project, so give a scope there.
+- `guest "<name>" --server | --project <id> | --thread <id>` makes a link for a
+  new person at that scope, with `--level viewer|collaborator|owner`. Owner is
+  given only with `--server`.
 
 The output says which one it made. Open each URL in a new tab
 (`reuseExistingTab: false`). Each tab is its own person, so open one per person
