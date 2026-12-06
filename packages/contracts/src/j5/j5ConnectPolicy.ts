@@ -67,11 +67,20 @@ export function j5ConnectPolicyOf(document: PolicyDocument): J5ConnectPolicy {
   return { kind: "locked", issuer: limit, host: new URL(limit).host };
 }
 
+/** Whether a policy allows a J5 Connect, and if not, whether it names another or turns them off. */
+export const J5ConnectVerdict = Schema.Literals(["allowed", "locked", "disabled"]);
+export type J5ConnectVerdict = typeof J5ConnectVerdict.Type;
+
 /**
  * Whether a server may join, or a managed client sign in to, the J5 Connect at `issuer`. Issuers
  * match exactly, as OIDC discovery holds the J5 Connect's own issuer to the one asked for.
  */
-export function allowsJ5Connect(document: PolicyDocument, issuer: string): boolean {
+export function j5ConnectVerdict(document: PolicyDocument, issuer: string): J5ConnectVerdict {
   const policy = j5ConnectPolicyOf(document);
-  return policy.kind === "owner-chooses" || (policy.kind === "locked" && policy.issuer === issuer);
+  if (policy.kind === "owner-chooses") return "allowed";
+  if (policy.kind === "disabled") return "disabled";
+  return policy.issuer === issuer ? "allowed" : "locked";
 }
+
+export const allowsJ5Connect = (document: PolicyDocument, issuer: string): boolean =>
+  j5ConnectVerdict(document, issuer) === "allowed";
