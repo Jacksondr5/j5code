@@ -28,9 +28,16 @@ import {
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+// The native-agent flags of managedCodexLaunchArgs in CodexManagedRuntime.ts, the sharing launch.
+const SUBSCRIPTION_SHARING_ARGS = [
+  "features.multi_agent=false",
+  "features.multi_agent_v2=false",
+  "agents.enabled=false",
+].flatMap((value) => ["-c", value]);
+
 /** A small JSON-RPC client for app-server's newline-delimited stdio protocol. */
-const startAppServer = (env: NodeJS.ProcessEnv) => {
-  const child = NodeChildProcess.spawn("codex", ["app-server"], {
+const startAppServer = (env: NodeJS.ProcessEnv, configArgs: ReadonlyArray<string>) => {
+  const child = NodeChildProcess.spawn("codex", ["app-server", ...configArgs], {
     stdio: ["pipe", "pipe", "pipe"],
     env,
   });
@@ -118,6 +125,7 @@ export const runCodex = async (
     readonly hookUrl: string;
     readonly maxTurns: number;
     readonly effort: string;
+    readonly subscriptionSharing: boolean;
     readonly setHook: (
       hook: (input: Readonly<Record<string, unknown>>) => Promise<unknown>,
     ) => void;
@@ -167,7 +175,10 @@ export const runCodex = async (
       },
     };
   });
-  const server = startAppServer({ ...process.env, EVAL_HOOK_URL: options.hookUrl });
+  const server = startAppServer(
+    { ...process.env, EVAL_HOOK_URL: options.hookUrl },
+    options.subscriptionSharing ? SUBSCRIPTION_SHARING_ARGS : [],
+  );
   try {
     await server.request("initialize", {
       clientInfo: { name: "j5-eval", title: null, version: "0" },
@@ -198,6 +209,7 @@ export const runCodex = async (
           options: [{ id: "reasoningEffort", value: options.effort }],
         },
         hasT3Mcp: true,
+        subscriptionSharing: options.subscriptionSharing,
         browserToolsAvailable: true,
         deviceToolsAvailable: testCase.setup.world?.deviceAgentAccess !== false,
       }),

@@ -16,7 +16,10 @@ describe("J5 delegate_task description", () => {
       "Pass persona=ID when the user writes @persona:ID",
     );
     assert.include(J5_DELEGATE_TASK_DESCRIPTION, "omit target and runtimeMode");
-    assert.include(J5_DELEGATE_TASK_DESCRIPTION, "provider's native subagent mechanism");
+    assert.include(
+      J5_DELEGATE_TASK_DESCRIPTION,
+      "provider's native subagent tool instead when your session has one",
+    );
     // Upstream's opening sentences would make this tool the default for any subagent request.
     assert.notInclude(J5_DELEGATE_TASK_DESCRIPTION, "Use this whenever the user asks for an agent");
     // Upstream's text comes after J5's persona rules; its mechanics are on the fields J5 reuses.

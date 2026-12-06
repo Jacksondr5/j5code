@@ -64,14 +64,26 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 const upstreamDir = NodePath.join(import.meta.dirname, "../mcp-tool-use");
 const decodeCase = Schema.decodeUnknownSync(Schema.fromJsonString(McpToolUseCase));
 
-const readCases = (dir: string) =>
+/** A case plus J5's own setup fields, which upstream's schema leaves out. */
+export type J5Case = McpToolUseCase & {
+  /** Codex as J5 launches it under ChatGPT subscription sharing: no native subagent tools. */
+  readonly subscriptionSharing: boolean;
+};
+
+const readCases = (dir: string): Array<J5Case> =>
   NodeFS.readdirSync(dir)
     .filter((name) => name.endsWith(".ndjson"))
     .flatMap((name) =>
       NodeFS.readFileSync(NodePath.join(dir, name), "utf8")
         .split("\n")
         .filter((line) => line.trim())
-        .map((line) => withJ5Turns(decodeCase(line), JSON.parse(line))),
+        .map((line) => {
+          const raw = JSON.parse(line);
+          return {
+            ...withJ5Turns(decodeCase(line), raw),
+            subscriptionSharing: raw.subscriptionSharing === true,
+          };
+        }),
     );
 
 /**
