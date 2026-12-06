@@ -236,6 +236,14 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         allowed ? ClaudeResetCredits.readClaudeOrganizationId(accountConfigPath) : Effect.undefined,
       ),
     );
+    // Model entitlements live in the same file, so they wait for the same answer.
+    const readRestrictedModels = usageAccess.pipe(
+      Effect.flatMap((allowed) =>
+        allowed
+          ? readClaudeRestrictedModels(accountConfigPath)
+          : Effect.succeed(new Set<string>() as ReadonlySet<string>),
+      ),
+    );
     // Per-instance capabilities cache: keyed on binary + resolved HOME so
     // account-specific probes never share auth metadata across instances.
     // A transient miss may reuse the last account once, but its usage windows keep their age.
@@ -244,7 +252,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       () =>
         probeClaudeCapabilities(effectiveConfig, processEnv, stateDir).pipe(
           Effect.flatMap((capabilities) =>
-            Effect.all([readOrganizationId, readClaudeRestrictedModels(accountConfigPath)]).pipe(
+            Effect.all([readOrganizationId, readRestrictedModels]).pipe(
               Effect.map(([workspaceId, restrictedModels]) => ({
                 _tag: "fresh" as const,
                 capabilities: {
