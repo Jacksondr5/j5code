@@ -102,6 +102,17 @@ const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
   yield* sql`UPDATE j5_agent_crew_member
     SET host_environment_id = 'env-pushed', host_owed_archive_json = '{}'
     WHERE crew_instance_id = 'crew-retired'`;
+  // One per archive of the Crew: an earlier one, answered, and the current one, still open.
+  for (const [id, archivedAt, decidedAt] of [
+    ["cleanup-decided", "2026-07-01T00:00:00.000Z", at],
+    ["cleanup-open", at, null],
+  ] as const) {
+    yield* sql`INSERT INTO j5_crew_worktree_cleanup
+      (id, crew_instance_id, crew_name, project_id, captain_thread_id, archived_at, filed_at,
+       decided_at, entries_json)
+      VALUES (${id}, 'crew-retired', 'crew-retired', 'project', 'thread-captain', ${archivedAt},
+        ${archivedAt}, ${decidedAt}, '[]')`;
+  }
   for (const [id, status, resolvedAt, reportedAt] of [
     ["proposal-unreported", "approved", at, null],
     ["proposal-reported", "approved", at, at],
@@ -157,6 +168,7 @@ const actingRows = Effect.fn("test.j5.neutralise.actingRows")(function* () {
     crewOwedActs: yield* count(
       "j5_agent_crew_member WHERE host_owed_stop_json IS NOT NULL OR host_owed_archive_json IS NOT NULL",
     ),
+    crewWorktreeCleanups: yield* count("j5_crew_worktree_cleanup WHERE decided_at IS NULL"),
     crewLaunchReports: yield* count(
       "j5_agent_crew_proposal WHERE status = 'approved' AND reported_at IS NULL",
     ),
@@ -181,6 +193,7 @@ const nothingActing = {
   exchanges: 0,
   crews: 0,
   crewOwedActs: 0,
+  crewWorktreeCleanups: 0,
   crewLaunchReports: 0,
   crewProposals: 0,
   playbookRuns: 0,
@@ -203,6 +216,7 @@ it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
         exchanges: 1,
         crews: 1,
         crewOwedActs: 1,
+        crewWorktreeCleanups: 1,
         crewLaunchReports: 1,
         crewProposals: 1,
         playbookRuns: 1,
@@ -241,6 +255,10 @@ it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
           { id: "crew-retired", retired: 1, retired_with_captain: 0 },
         ],
       );
+      // Answering one in the copy would remove the real worktrees it names.
+      assert.deepEqual(yield* sql`SELECT id FROM j5_crew_worktree_cleanup`, [
+        { id: "cleanup-decided" },
+      ]);
       assert.deepEqual(yield* sql`SELECT id, status FROM j5_agent_crew_proposal ORDER BY id`, [
         { id: "proposal-open", status: "declined" },
         { id: "proposal-reported", status: "approved" },
