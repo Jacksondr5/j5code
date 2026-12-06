@@ -98,7 +98,7 @@ import {
   type SpawnWorkspaceChoice,
 } from "./spawnWorkspace.ts";
 import { fakeSpawnWorkspaceLayer } from "./test-support/spawnWorkspaceFakes.ts";
-import { crewSeatRequestKey, lifecycleId, spawnThreadId } from "./spawnIds.ts";
+import { crewSeatRequestKey, lifecycleId, spawnCrewInstanceId, spawnThreadId } from "./spawnIds.ts";
 import { CREW_PROPOSAL_SESSION } from "./crewSeatIds.ts";
 import { ParticipantId, LedgerProjectId } from "./contracts.ts";
 
@@ -244,7 +244,7 @@ const fakeLauncher = (crews: AgentCrewInstanceService["Service"]) =>
         ? Effect.fail(launchFailure(new Error("provider unavailable")))
         : crews
             .record({
-              id: `crew:${input.requestKey}`,
+              id: spawnCrewInstanceId(input),
               projectId: input.captain.projectId,
               captainParticipantId: input.captain.participantId,
               captainThreadId: input.captain.thread.id,
@@ -1692,6 +1692,145 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
+it.effect(
+  "a Crew whose approval failed after it was recorded takes no added member until the card is resolved",
+  () =>
+    Effect.gen(function* () {
+      const { layer, attachFailure, resolveFailure } = yield* fixture;
+      yield* Effect.gen(function* () {
+        const gate = withPreview(yield* CrewProposalService);
+        const crews = yield* AgentCrewInstanceService;
+        const proposals = yield* AgentCrewProposalService;
+        const seat = (name: string) => ({
+          workspace: { type: "shared" as const },
+          seat: name,
+          agentId: "builder",
+          reason: `Does the ${name} work`,
+        });
+        // The link write fails, or the link lands and the resolution write fails: either way the
+        // Crew is on record and its card is still open.
+        for (const failure of [attachFailure, resolveFailure]) {
+          const [requestKey, maker] =
+            failure === attachFailure ? ["unlinked", "maker"] : ["unresolved", "fixer"];
+          const opened = yield* gate.propose({
+            requestKey,
+            captain,
+            displayName: "Invoice Export Crew",
+            brief: "Export invoices.",
+            seats: [seat(maker)],
+          });
+          yield* Ref.set(failure, true);
+          yield* gate
+            .resolve({ proposalId: opened.proposal.id, decision: "approve" })
+            .pipe(Effect.flip);
+          yield* Ref.set(failure, false);
+          const crewInstanceId = spawnCrewInstanceId({
+            providerSessionId: CREW_PROPOSAL_SESSION,
+            requestKey: opened.proposal.id,
+          });
+          assert.isNotNull(yield* crews.read(crewInstanceId));
+
+          // A member added now would outlive a decline, or drop off a renamed roster, unstopped.
+          const addDocs = gate.requestMember({
+            requestKey: `${requestKey}-docs`,
+            captain,
+            crewInstanceId,
+            seat: seat("docs"),
+            brief: null,
+          });
+          const refused = yield* addDocs.pipe(Effect.flip);
+          assert.equal(refused._tag, "CrewProposalRequestError");
+          assert.include(refused.message, "still waiting for the person to approve");
+          assert.isNull(
+            yield* proposals.read(
+              lifecycleId({
+                kind: "crew",
+                operation: "proposal",
+                providerSessionId: CREW_PROPOSAL_SESSION,
+                requestKey: `${requestKey}-docs`,
+              }),
+            ),
+          );
+          assert.deepStrictEqual(
+            (yield* crews.read(crewInstanceId))!.members.map(({ seatName }) => seatName),
+            [maker],
+          );
+
+          if (failure === attachFailure) {
+            // Declining the card retires the Crew, so the same request still adds nobody.
+            yield* gate.resolve({ proposalId: opened.proposal.id, decision: "decline" });
+            assert.isNotNull((yield* crews.read(crewInstanceId))!.archivedAt);
+            const retried = yield* addDocs.pipe(Effect.flip);
+            assert.equal(retried._tag, "CrewProposalRequestError");
+            assert.include(retried.message, "You command no live crew");
+          } else {
+            // Once the card is approved, the same request adds the member.
+            yield* gate.resolve({ proposalId: opened.proposal.id, decision: "approve" });
+            const added = yield* addDocs;
+            assert.equal(added.proposal.status, "approved");
+          }
+        }
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "an automatic roster whose approval failed after it was recorded sends its Captain back to propose",
+  () =>
+    Effect.gen(function* () {
+      const { layer, attachFailure } = yield* fixtureWithSettings({ crewAutoApprove: true });
+      yield* Effect.gen(function* () {
+        const gate = yield* CrewProposalService;
+        const crews = yield* AgentCrewInstanceService;
+        const seat = (name: string) => ({
+          workspace: { type: "shared" as const },
+          seat: name,
+          agentId: "builder",
+          reason: `Does the ${name} work`,
+        });
+        const roster = {
+          requestKey: "automatic-unlinked",
+          captain,
+          displayName: "Invoice Export Crew",
+          brief: "Export invoices.",
+          seats: [seat("maker")],
+        };
+        yield* Ref.set(attachFailure, true);
+        yield* gate.propose(roster).pipe(Effect.flip);
+        yield* Ref.set(attachFailure, false);
+        const crewInstanceId = spawnCrewInstanceId({
+          providerSessionId: CREW_PROPOSAL_SESSION,
+          requestKey: lifecycleId({
+            kind: "crew",
+            operation: "proposal",
+            providerSessionId: CREW_PROPOSAL_SESSION,
+            requestKey: roster.requestKey,
+          }),
+        });
+        assert.isNotNull(yield* crews.read(crewInstanceId));
+
+        // No card reaches the person, so the refusal sends the Captain to finish the start itself.
+        const addDocs = gate.requestMember({
+          requestKey: "automatic-unlinked-docs",
+          captain,
+          crewInstanceId,
+          seat: seat("docs"),
+          brief: null,
+        });
+        const refused = yield* addDocs.pipe(Effect.flip);
+        assert.equal(refused._tag, "CrewProposalRequestError");
+        assert.include(refused.message, "didn't finish starting");
+        assert.notInclude(refused.message, "approve");
+
+        const started = yield* gate.propose(roster);
+        assert.equal(started.proposal.status, "approved");
+        assert.equal(started.instance!.id, crewInstanceId);
+        const added = yield* addDocs;
+        assert.equal(added.proposal.status, "approved");
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
+);
+
 it.effect("a roster left open while its Captain was archived is refused, and still declines", () =>
   Effect.gen(function* () {
     const { layer, archivedThreads, watched } = yield* fixture;
@@ -1723,7 +1862,14 @@ it.effect("a roster left open while its Captain was archived is refused, and sti
         .pipe(Effect.flip);
       assert.equal(refused._tag, "CrewProposalRequestError");
       assert.include(refused.message, "Unarchive the Captain");
-      assert.isNull(yield* crews.read(`crew:archived-captain`));
+      assert.isNull(
+        yield* crews.read(
+          spawnCrewInstanceId({
+            providerSessionId: CREW_PROPOSAL_SESSION,
+            requestKey: opened.proposal.id,
+          }),
+        ),
+      );
       assert.lengthOf(yield* Ref.get(watched), 0);
 
       const declined = yield* gate.resolve({ proposalId: opened.proposal.id, decision: "decline" });
@@ -1777,7 +1923,14 @@ it.effect(
           assert.equal(refused._tag, "CrewProposalRequestError");
           assert.include(refused.message, `Captain Thread ${captainThread} has been deleted`);
         }
-        assert.isNull(yield* crews.read(`crew:deleted-captain`));
+        assert.isNull(
+          yield* crews.read(
+            spawnCrewInstanceId({
+              providerSessionId: CREW_PROPOSAL_SESSION,
+              requestKey: roster.proposal.id,
+            }),
+          ),
+        );
         assert.deepStrictEqual(
           (yield* crews.read(instance.id))!.members.map((member) => member.seatName),
           ["s0"],
