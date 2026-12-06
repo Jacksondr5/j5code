@@ -849,7 +849,12 @@ const joinedServerWithOwner = Effect.gen(function* () {
 const invite = (
   owner: Device,
   invitation:
-    | { readonly use: "one"; readonly label?: string; readonly level: "viewer" | "collaborator" }
+    | {
+        readonly use: "one";
+        readonly label?: string;
+        readonly level: "viewer" | "collaborator";
+        readonly lifetime?: "1h";
+      }
     | { readonly use: "many"; readonly scope?: PersonScope },
 ) =>
   owner.call((rpc) =>
@@ -861,6 +866,7 @@ const invite = (
             level: invitation.level,
             use: "one",
             ...(invitation.label === undefined ? {} : { name: invitation.label }),
+            ...(invitation.lifetime === undefined ? {} : { lifetime: invitation.lifetime }),
             signIn: true,
           }
         : {
@@ -1016,6 +1022,10 @@ describe("J5 Connect S21: an invitation opened on a new device by someone alread
       ]);
       // (a): the invitation for someone else stays unused, and still works once.
       assert.include(yield* invitationsInForce(owner), forSomeoneElse.linkId);
+      server.addAccount("sam", "Sam Okafor");
+      const forSam = yield* pairedThroughInvitation(server, forSomeoneElse.token, "sam");
+      assert.strictEqual(forSam.landing.kind, "credential");
+      assert.notInclude(yield* invitationsInForce(owner), forSomeoneElse.linkId);
     }),
   );
 
@@ -1094,6 +1104,24 @@ describe("J5 Connect S23: an invitation that has ended", () => {
       assert.isFalse((yield* browser.session).authenticated);
     }),
   );
+
+  it.effect("AC108, AC109: an expired invitation says it ended, pairs nothing, files nothing", () =>
+    Effect.gen(function* () {
+      const { server, owner } = yield* joinedServerWithOwner;
+      const invitation = yield* invite(owner, { use: "one", level: "viewer", lifetime: "1h" });
+      yield* TestClock.adjust("1 hour");
+      const browser = makeDevice(server);
+      assert.deepStrictEqual(yield* browser.describeLink(invitation.token), {
+        status: 404,
+        error: "invitation_ended",
+      });
+      server.addAccount("sam", "Sam Okafor");
+      const signIn = yield* Effect.exit(browser.signInWithInvitation(invitation.token, "sam"));
+      assert.isTrue(signIn._tag === "Failure");
+      assert.isFalse((yield* browser.session).authenticated);
+      assert.deepStrictEqual(yield* waiting(owner), []);
+    }),
+  );
 });
 
 describe("J5 Connect S24: an invitation on a device already paired", () => {
@@ -1120,6 +1148,10 @@ describe("J5 Connect S24: an invitation on a device already paired", () => {
       });
       const revoked = yield* invite(owner, { use: "many" });
       yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.revokeLink]({ linkId: revoked.linkId }));
+      const used = yield* invite(owner, { use: "one", level: "viewer" });
+      server.addAccount("sam", "Sam Okafor");
+      const usedBySam = yield* pairedThroughInvitation(server, used.token, "sam");
+      assert.strictEqual(usedBySam.landing.kind, "credential");
 
       const told = Effect.fn("test.told")(function* (token: string) {
         const opened = yield* teammate.device.describeLink(token);
@@ -1130,8 +1162,9 @@ describe("J5 Connect S24: an invitation on a device already paired", () => {
         }
         return opened.paired?.name ?? "unpaired";
       });
-      // (a) one person, (b) many, (c) ended: each says who they are, and starts no sign-in.
-      for (const token of [unused.token, forMany.token, revoked.token]) {
+      // (a) one person, (b) many, (c) revoked or used: each says who they are, and starts no
+      // sign-in.
+      for (const token of [unused.token, forMany.token, revoked.token, used.token]) {
         assert.strictEqual(yield* told(token), "Kai");
       }
       // (a): the invitation stays unused. (b): Kai reaches only what they did before.
