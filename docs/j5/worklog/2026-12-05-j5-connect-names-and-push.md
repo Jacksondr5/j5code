@@ -57,3 +57,7 @@ Jackson read the next version that evening and decided the rest.
 - **Names refresh** at the next successful check, normally within the hour, since a check that gets no answer brings no new name.
 
 The Eng Lead settled the last three points the same night. An unjoined server used only by its Owners is a normal, permanent way to run. Only the devices left from old links are temporary. A sign-in still pairs the device it happens on. And a person with an account is named by the account's name, then the local part of its verified email, then its username. An account with none of the three is refused at sign-in, and a refresh with none of them keeps the name the person has.
+
+## A council's review (2026-12-06)
+
+A council (Opus, Sol and Neon) read the pull request, and Jackson approved its fixes. He made one new decision. Someone already on the server with no sign-in, who uses an invitation, becomes a second person, since the server can't tell the two apart. Such a person adds a sign-in first. If a duplicate is made anyway, an Owner removes it. This holds only while servers move their people onto J5 Connect. He also approved two smaller behaviours: deleting what an invitation opens ends the invitation, and an Owner chooses the level on the row of a person who holds none. The rest made the definitions agree with themselves: the waiting page, leaving at startup, `j5 pair`, the gateway, and the cross-references.

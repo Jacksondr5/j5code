@@ -65,7 +65,7 @@ A **person** has a name, a level at one or more scopes, and devices. Every devic
 
 Who a person is comes from one of two places. On a server with one person, it is the first owner's own pairing. Everyone else is known by an **account**: who the server's [J5 Connect](j5-connect.md) says they are, known by that J5 Connect and the id it gives them, never by a name or an email. Each person has at most one account, and each account belongs to at most one person. Signing in never makes a person: an Owner invites someone, or lets in an account that is waiting as a new person. For now, while servers move their people onto J5 Connect, someone already on the server adds a sign-in to themselves from a device they already use; no Owner matches an account to them ([J5 Connect](j5-connect.md)). Removing a person's sign-in, or adding one, changes how they sign in, never who they are, which is why the person id stays apart from the account.
 
-The **first owner** is the person the server's own machine belongs to. The desktop app on that machine, the link a server prints when it starts, and any link made on that machine with no person, pair a device as the first owner. That pairing is how every server starts, with or without a J5 Connect, and how an Owner gets back in when sign-in can't help. The first owner gains an account when they join the server to a J5 Connect by signing in there. A device paired without a sign-in, from the server's machine or from an Owner's Connections settings, is not tied to one, so leaving a J5 Connect doesn't end it; removing its person or ending it does. A suspension of its person refuses it with every other device of theirs, except a device the first owner paired on the server's own machine, which is never suspended, so the machine is always a way back in ([J5 Connect](j5-connect.md)).
+The **first owner** is the person the server's own machine belongs to. The desktop app on that machine, the link a server prints when it starts, and any link made on that machine with no person, pair a device as the first owner. That pairing is how every server starts, with or without a J5 Connect, and how an Owner gets back in when sign-in can't help. The Owner who joins the server to a J5 Connect by signing in gains an account there. A device paired without a sign-in, from the server's machine or from an Owner's Connections settings, is not tied to one, so leaving a J5 Connect doesn't end it; removing its person or ending it does. A suspension of its person refuses it with every other device of theirs, except a device the first owner paired on the server's own machine, which is never suspended, so the machine is always a way back in ([J5 Connect](j5-connect.md)).
 
 ### Scopes and levels
 
@@ -99,7 +99,7 @@ Settings configures a server, so it belongs to that server's Owners. Settings an
 
 ### Invitations and own devices
 
-**Sharing needs a J5 Connect.** A server shares with another person only while it is joined to a [J5 Connect](j5-connect.md), and says to join one wherever it would share. A server that has never joined one has its first owner and their own devices; one that has left keeps its people and lets no one new in.
+**Sharing needs a J5 Connect.** A server shares with another person only while it is joined to a [J5 Connect](j5-connect.md), and says to join one wherever it would share. A server that has never joined one has its first owner and their own devices, and, for now, people who came in by a link before links for people retired. A server that has left keeps its people and lets no one new in.
 
 An **invitation** brings a person in. An invitation carries a scope, a level and a lifetime. An invitation also says whether one person or many may use the invitation.
 
@@ -116,9 +116,9 @@ An Owner can copy any invitation again until the invitation expires or is used u
 
 Someone who signs in with no invitation waits until an Owner lets that person in ([J5 Connect](j5-connect.md), the waiting room). The Owner chooses the new person's scope and level, and no name.
 
-An Owner whose device holds upstream's Manage access shares from one Share dialog. A thread is shared from the thread itself; a project or the whole server is shared from the People page, which is the one place for both, so no project page carries a sharing section of its own. There, an Owner also widens someone already on the server to a project or the whole server from that person's own row, at the highest level they hold. Nobody else shares with a person, and no agent does. A guest, who is not a person, is given a thread the same way, by an Owner, and anyone who can write to the thread sends or dismisses what the guest proposes ([J5 Connect](j5-connect.md)).
+An Owner whose device holds upstream's Manage access shares from one Share dialog. A thread is shared from the thread itself; a project or the whole server is shared from the People page, which is the one place for both, so no project page carries a sharing section of its own. There, an Owner also widens someone already on the server to a project or the whole server from that person's own row, at the highest level they hold. When that person holds no level, the Owner chooses the level on that person's row. Nobody else shares with a person, and no agent does. A guest, who is not a person, is given a thread the same way, by an Owner, and anyone who can write to the thread sends or dismisses what the guest proposes ([J5 Connect](j5-connect.md)).
 
-**A person's own devices.** On a server joined to a J5 Connect, a person's further device signs in. On a server that has never joined a J5 Connect, the only person is the first owner, who pairs their further devices with upstream's pairing link from Connections, which records each device as theirs.
+**A person's own devices.** On a server joined to a J5 Connect, a person's further device signs in. On a server that has never joined a J5 Connect, the only people are the first owner and, for now, people who came in by a link before links for people retired. The first owner pairs further devices with upstream's pairing link from Connections, which records each device as theirs.
 
 **Links for people are retired.** Nothing an Owner hands to someone else pairs a device without a sign-in. What stays is the first owner's own pairing, an Owner's Connections link for their own device, and the links agents and servers use, which are not people's ([cross-device](../cross-device.md), [divergence D33](../upstream.md)). A device someone paired from a link for them before then keeps working; once they add a sign-in, their account's offboarding covers it too, and leaving a J5 Connect doesn't end it.
 
@@ -134,7 +134,7 @@ A person's name is how people and agents know that person. A name is never how t
 - When the account gives neither a name nor a verified email, the person's name is the account's username.
 - When the account gives none of the three, the sign-in is refused, with a message that the J5 Connect gave no name.
 
-A name change at the identity provider reaches the server at the next successful confirmation of the account, normally within the hour, or at the person's next sign-in. Each verified ID token the server receives updates the name, by the same order. When a token gives none of the three, the person keeps the current name. The server makes no separate name sync.
+A name change at the identity provider reaches the server at the next successful confirmation of the account, normally within the hour, or at the person's next sign-in. Each verified ID token the server receives updates the name, by the same order. When a refreshed token gives none of the three, the person keeps the current name. The server makes no separate name sync.
 
 **Nobody renames a person with an account in J5.** An Owner can't rename that person. That person can't rename themselves either. The name is changed at the identity provider that the J5 Connect signs people in with.
 
@@ -148,7 +148,7 @@ People tell two people apart by what they see:
 - Each person shows a full name and an avatar.
 - When the J5 Connect supplies no picture, the avatar is generated. The generated avatar shows the person's initials on a colour derived from the person id. People with no account get a generated avatar too.
 - When the J5 Connect supplies a picture, the picture replaces the generated avatar.
-- A person's card, opened by hovering or tapping, shows the account's email.
+- A person's card, opened by hovering or tapping, shows the account's verified email, when the account has one.
 - In places that show only text, such as push notifications, the name stands alone.
 
 Agents tell two people apart by the person id.
@@ -170,7 +170,7 @@ A person with a local name changes that person's own name. An Owner changes the 
 The account's name takes over from a local name in two cases:
 
 - When a person with a local name adds a sign-in, the account's name takes over.
-- When the first owner joins the server by signing in, the account's name takes over.
+- When the Owner who joins the server by signing in has a local name, the account's name takes over.
 
 Agents are told the old name and the new name whenever a person's name changes. A message keeps the name its author had when the message was sent.
 
@@ -181,7 +181,7 @@ A person leaves a scope they hold from their own client. An Owner removes a pers
 ### What it is not
 
 - **Not containment.** Anything that can write reaches the whole machine through its agents and terminals.
-- **Not identity without a J5 Connect.** Only an account a J5 Connect vouches for says who someone is, and only once an Owner has let it in. A server that has never joined one has no one but its first owner to know.
+- **Not identity without a J5 Connect.** Only an account a J5 Connect vouches for says who someone is, and only once the account is a person's. A server that has never joined one has no one but its first owner to know.
 - **Not isolation.** Every person's agents run with the server's one set of provider and git credentials.
 
 ### Later
@@ -200,16 +200,29 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 1. Every paired device belongs to exactly one person, and every person's id is stable across restarts and independent of how the device signed in.
 2. The desktop app on the server's own machine, and the link the server prints when it starts, pair a device as the first owner.
 3. A pairing link made in upstream's Connections settings, which only Owners are shown, pairs a device for the person whose device made it. On a joined server, a person's further device signs in ([J5 Connect](j5-connect.md) AC24).
-4. On the server's own machine, an Owner runs `j5 pair` to make a link for one more device of their own: the Owner is chosen as AC65 to AC67 say, and must be an Owner. `j5 pair` without `--email` or `--person` refuses and lists the Owners. Neither creates a person or makes a link for anyone below Owner, and a device paired this way is not tied to a sign-in, so leaving a J5 Connect doesn't end it; a suspension of that Owner refuses it, and removing the Owner or ending the device ends it. `j5 auth pairing create` without `--person`, run on the server's own machine, is the only way to make a link with no person, and that link pairs a device as the first owner (AC5). Upstream's `--scope` keeps its meaning: it narrows the device's permissions, within the person's level. The command says what it did.
+4. On the server's own machine, an Owner runs `j5 pair` to make a link for one more device of that Owner's own, choosing the Owner as AC65 to AC67 say.
 5. Only `j5 auth pairing create` run on the server's own machine makes a link with no person, and a device paired from that link is the first owner's: it is not asked whose it is, and nothing on it can choose another person. A link made in upstream's Connections settings always belongs to the Owner who made it. A session that is no person's, such as a peer server's, the CLI's own or an older device no one has claimed, cannot make a Connections link, and neither can a session of someone who isn't an Owner. This rule goes only so far: anyone who can run an agent turn on the server has the machine's shell, which is the first owner's trust, and a bare link adds nothing to that.
 6. A server's first owner gives a local name on the first owner's first device to connect, before that device can use the server.
 7. Devices paired before this definition held belong to the first owner.
 
 #### Choosing the Owner for `j5 pair`
 
-65. `j5 pair --email <email>` chooses an Owner with an account, by the email of that Owner's account. An Owner with an account is chosen only by email.
+65. `j5 pair --email <email>` chooses an Owner with an account, by the verified email of that Owner's account. An Owner with an account is chosen only by email.
 66. `j5 pair --person <name>` chooses only an Owner with no account, by that Owner's local name.
-67. When a `--person` name matches more than one person, `j5 pair` refuses and lists those people.
+67. When more than one Owner with no account has the `--person` name, `j5 pair` refuses and lists those Owners.
+
+#### What `j5 pair` and `j5 auth pairing create` do
+
+82. When the `--email` or the `--person` matches no Owner, `j5 pair` refuses, makes no link, and lists the Owners.
+83. `j5 pair` without `--email` or `--person` refuses and lists the Owners.
+84. Neither `j5 pair` nor `j5 auth pairing create` creates a person.
+85. Neither `j5 pair` nor `j5 auth pairing create` makes a link for anyone below Owner.
+86. A device paired with `j5 pair` is not tied to a sign-in, so leaving a J5 Connect doesn't end the device.
+87. A suspension of the Owner refuses a device that Owner paired with `j5 pair`.
+88. Removing the Owner, or ending the device, ends a device paired with `j5 pair`.
+89. `j5 auth pairing create` without `--email` or `--person`, run on the server's own machine, is the only way to make a link with no person. That link pairs a device as the first owner (AC5).
+90. Upstream's `--scope` narrows the device's permissions, within the person's level, as upstream's flag does.
+91. Both `j5 pair` and `j5 auth pairing create` say what they did.
 
 ### Scopes and levels
 
@@ -257,7 +270,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 32. An invitation is used by signing in at the server's J5 Connect, as [J5 Connect](j5-connect.md) AC21 to AC23, AC99, AC100, AC103, AC104, AC108 and AC109 say.
 33. Someone already on the server who opens an invitation, or signs in with one, keeps exactly the access they already have ([J5 Connect](j5-connect.md) AC171).
 34. Only an Owner whose device holds upstream's Manage access shares with a person, and only on a server joined to a J5 Connect: a thread from its menu, its header and its details panel, and a project or the server from the People page, each opening the same Share dialog; elsewhere the control follows upstream's convention for a permission the device lacks. On a server joined to none, each of those places says to join a J5 Connect instead. No agent can share.
-35. Giving a person already on the server more access produces no invitation; raising anyone to Collaborator or Owner shows the statement of AC37 before it applies. A person's row on the People page offers an Owner the whole server and each project the person does not already reach at their highest level, at that level; a narrower level the new one covers stays until an Owner removes it.
+35. Giving a person already on the server more access produces no invitation; raising anyone to Collaborator or Owner shows the statement of AC37 before it applies. A person's row on the People page offers an Owner the whole server and each project the person does not already reach at their highest level, at that level; a narrower level the new one covers stays until an Owner removes it. When the person holds no level, the Owner chooses the level on that person's row.
 36. The Share dialog shows everyone who already reaches the thing being shared, with their levels, and lets an Owner change or remove a level held on that thing; someone who reaches it through a wider scope is shown with that scope, and their level is changed only there.
 37. Before an invitation for a person at Collaborator or Owner is made, the Share dialog states that the person can have an agent do anything it can do. The dialog always states that sharing a thread shares its whole history, and that sharing a project shares every thread in it.
 38. An invitation uses an address at which the server is already reachable; making one opens no new route.
@@ -291,7 +304,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
     - when the account gives neither, the account's username.
 56. Each time the server receives a verified ID token for a person's account, at a sign-in or at the hourly check, the person's name becomes the name that token gives, in the order of AC55 ([J5 Connect](j5-connect.md) AC12, AC26, AC118). When a refreshed token gives none of the three, the person keeps the current name. The server makes no separate name sync.
 57. When a person with a local name adds a sign-in, the account's name replaces the local name ([J5 Connect](j5-connect.md) AC50, AC82).
-58. When the first owner joins the server by signing in, the account's name replaces the first owner's local name ([J5 Connect](j5-connect.md) AC3).
+58. When the Owner who joins the server by signing in has a local name, the account's name replaces that local name ([J5 Connect](j5-connect.md) AC3).
 
 #### An account with no name
 
@@ -313,7 +326,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 #### Two people with one name
 
-61. No sign-in is refused because the name an account gives is already the name of another person with an account.
+61. No sign-in is refused because the name an account gives is already another person's name.
 62. The server keys every person by the person id that the server makes, and never by a name.
 
 #### How people and agents tell two people apart
@@ -322,7 +335,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 73. Each person is shown with a full name and an avatar.
 74. When the J5 Connect supplies no picture, the person's avatar shows the person's initials on a colour derived from the person id, for people with or without an account.
 75. When the J5 Connect supplies a picture, the picture replaces the generated avatar.
-76. A person's card, opened by hovering or tapping, shows the account's email.
+76. A person's card, opened by hovering or tapping, shows the account's verified email, when the account has one ([J5 Connect](j5-connect.md) AC81).
 77. In places that show only text, such as push notifications, a person's name stands alone.
 78. When a name has ever belonged to two people on the server, active or not, agents are told that name with the person id.
 79. Agents are never told a person's email.
@@ -392,3 +405,4 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-12-05 — Jackson's decisions on the names questions ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). Names aren't unique, so the server keys every person by the person id and never by a name. People tell two people apart by a full name, an avatar and the person card's email. Agents get the person id beside a name that has ever been shared, and never the email. An account's name is shown exactly as sent, and refreshes at every confirmation of the account, at a sign-in or the hourly check, with no separate name sync. Someone who loses their account keeps the last name as a local name. `j5 pair` chooses an Owner with an account only by `--email`. An invitation's label is seen only by Owners. AC4, AC56, AC62 and AC64 rewritten; AC44 and AC60 retired, so a typed local name may match another person's; AC65 to AC80 added.
 - 2026-12-05 — Jackson's evening review ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). An invitation never changes the access of someone already on the server, and an Owner changes access directly (AC32 and AC33 rewritten; AC48 says coming back takes a level from an Owner). A name refreshes at the next successful check, normally within the hour, and a token with no name falls back to the verified email's local part (AC56). A local name kept from a lost account stays exactly as sent (AC45).
 - 2026-12-05 — a person with an account is named by the account's name, then the local part of its verified email, then its username; an account with none of the three is refused at sign-in, and a refresh with none of them keeps the current name (AC55 and AC56 rewritten, AC81 added; [record](../../worklog/2026-12-05-j5-connect-names-and-push.md)).
+- 2026-12-06 — a council's review, with Jackson's approval ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). AC4 split into one requirement per sentence (AC82 to AC91 added; AC82 refuses an email or name that matches no Owner). AC65 uses the verified email, and AC67 refuses only when more than one Owner with no account shares the name. AC58, AC61 and AC76 rewritten: the Owner who joins takes the account's name, and the card shows a verified email when there is one. AC35: when a person holds no level, the Owner chooses the level on that person's row. People and devices, Invitations, Names and What it is not name the people who came in by a link before links for people retired.
