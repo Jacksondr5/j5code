@@ -14101,6 +14101,7 @@
   "8f24a5a35ae6c433": "Det går inte att importera \"{fileName}\": YAML-filer får vara högst {size} KiB.",
   "2fc1d033ef4fed24": "Kunde inte släppa in {name}",
   "15662539f9b9a4d9": "ingen inloggning ännu",
+  "580649d768f2d184": "no sign-in",
   "16bea6bf0f0e9a7c": "kontot har inte bekräftats sedan {date}",
   "ab19df0b4b9ecd0b": "loggar in med ett konto som saknar namn",
   "067579ae87537901": "loggar in som {account}",

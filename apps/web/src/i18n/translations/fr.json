@@ -14089,6 +14089,7 @@
   "8f24a5a35ae6c433": "Impossible d’importer « {fileName} » : les fichiers YAML ne doivent pas dépasser {size} Kio.",
   "2fc1d033ef4fed24": "Impossible de laisser entrer {name}",
   "15662539f9b9a4d9": "pas encore de connexion",
+  "580649d768f2d184": "no sign-in",
   "16bea6bf0f0e9a7c": "compte non confirmé depuis le {date}",
   "ab19df0b4b9ecd0b": "se connecte avec un compte qui n’a pas de nom",
   "067579ae87537901": "se connecte en tant que {account}",

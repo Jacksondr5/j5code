@@ -762,6 +762,11 @@ const make = Effect.gen(function* () {
     Effect.mapError(storage("read the J5 Connect this server trusts")),
   );
 
+  const readLeft = sql`SELECT 1 AS found FROM j5_identity_left`.pipe(
+    Effect.map((rows) => rows.length > 0),
+    Effect.mapError(storage("read whether this server left J5 Connect")),
+  );
+
   const requireConnect = readConnect.pipe(
     Effect.filterOrFail(
       (row): row is ConnectRow => row !== null,
@@ -877,6 +882,11 @@ const make = Effect.gen(function* () {
       "leave J5 Connect",
       Effect.gen(function* () {
         yield* forgetAccounts(keep);
+        yield* sql`
+          INSERT INTO j5_identity_left (singleton)
+          SELECT 1 FROM j5_identity_connect WHERE true
+          ON CONFLICT (singleton) DO NOTHING
+        `;
         yield* sql`DELETE FROM j5_identity_connect`;
         // A join still on its way back would otherwise join again after this leave.
         yield* sql`DELETE FROM j5_identity_join`;
@@ -1566,6 +1576,7 @@ const make = Effect.gen(function* () {
         thisDeviceSignedIn: signedIn.length > 0,
         policy: j5ConnectPolicyOf(managedPolicy.document),
         leftByPolicy: yield* readLeftByPolicy,
+        left: yield* readLeft,
       };
     }),
 
@@ -1955,6 +1966,7 @@ const make = Effect.gen(function* () {
         connect:
           connect === null ? null : { host: new URL(connect.issuer).host, issuer: connect.issuer },
         account: account === undefined ? null : { email: account.email, name: account.name },
+        left: yield* readLeft,
       };
     }),
 

@@ -14101,6 +14101,7 @@
   "8f24a5a35ae6c433": "Cannot import \"{fileName}\": YAML files must be no larger than {size} KiB.",
   "2fc1d033ef4fed24": "Could not let {name} in",
   "15662539f9b9a4d9": "no sign-in yet",
+  "580649d768f2d184": "no sign-in",
   "16bea6bf0f0e9a7c": "account not confirmed since {date}",
   "ab19df0b4b9ecd0b": "signs in with an account that has no name",
   "067579ae87537901": "signs in as {account}",
