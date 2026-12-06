@@ -19,7 +19,6 @@ import {
   pathFromLsofFields,
   guestRefusal,
   parseGuest,
-  refusedAsUnknownPerson,
   LiveTestRefusal,
   addRemoteUrl,
   baseEnvironment,
@@ -1468,21 +1467,6 @@ describe("parseGuest", () => {
   });
 });
 
-describe("refusedAsUnknownPerson", () => {
-  it("tells the CLI's refusal of a name no one has by its tag, and no other", () => {
-    assert.isTrue(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonUnknownError: No one on this server is called Priya.\n    at refuse (file:///cliPairing.ts:96:52)",
-      ),
-    );
-    assert.isFalse(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonError: Priya is already on this server.\n    at refuse",
-      ),
-    );
-  });
-});
-
 describe("guestRefusal", () => {
   const startCommand = "node script";
   const ask = (built: LiveTestMode | undefined, serving = true) =>
@@ -1513,7 +1497,7 @@ describe("guestRefusal", () => {
 describe("formatGuest", () => {
   const pairingUrl = "http://localhost:5000/pair#token=T";
 
-  it("says a new person was added, at what level where, and how to open the link", () => {
+  it("says the link adds a new person, at what level where, and how to open it", () => {
     assert.equal(
       formatGuest({
         peer: false,
@@ -1525,7 +1509,7 @@ describe("formatGuest", () => {
         },
         pairingUrl,
       }),
-      `Added a new person to the live-test server:
+      `Made a link that adds a new person to the live-test server once someone opens it and presses Join:
 
   Name          Priya
   Level         viewer on project p-1
@@ -1551,7 +1535,7 @@ Open it in a new tab.
       pairingUrl,
     });
     assert.include(output, "Made a link for a new device of someone already on");
-    assert.notInclude(output, "Added a new person");
+    assert.notInclude(output, "adds a new person");
   });
 
   it("in a peer build says the person went to Local, and that Remote is not reached", () => {

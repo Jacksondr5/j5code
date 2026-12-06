@@ -73,7 +73,7 @@ export class IdentityNotJoinedError extends Schema.TaggedError<IdentityNotJoined
   {},
 ) {
   override get message(): string {
-    return "This server trusts no J5 Connect. An Owner joins one with `j5 auth connect join` or in Settings.";
+    return "This server trusts no J5 Connect. An owner joins one with `j5 auth connect join` or in Settings.";
   }
 }
 
@@ -132,7 +132,7 @@ export class JoinerNotOwnerError extends Schema.TaggedError<JoinerNotOwnerError>
   {},
 ) {
   override get message(): string {
-    return "Only an Owner of this server can finish joining a J5 Connect.";
+    return "Only an owner of this server can finish joining a J5 Connect.";
   }
 }
 
@@ -152,7 +152,7 @@ export class AddressNotRegisteredError extends Schema.TaggedError<AddressNotRegi
   { origin: Schema.String },
 ) {
   override get message(): string {
-    return `Sign-in isn't set up for ${this.origin}. Open this server at an address an Owner registered when joining J5 Connect, or join again from this one.`;
+    return `Sign-in isn't set up for ${this.origin}. Open this server at an address an owner registered when joining J5 Connect, or join again from this one.`;
   }
 }
 

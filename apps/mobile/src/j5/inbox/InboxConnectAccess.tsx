@@ -12,9 +12,8 @@ import {
 import {
   levelLabel,
   levelsAt,
-  NAME_IN_USE,
   NAME_NOT_USABLE,
-  nameIsInUse,
+  refusalWords,
   raisesToWriting,
   removePersonWarning,
   writingWarning,
@@ -63,13 +62,15 @@ export interface ConnectAccessNotice {
   readonly title: string;
 }
 
-/** Why the server refused, in words: its own message, or that it gave none. */
+/** Why the server refused, in words: the app's own for a refusal it knows, or else the server's. */
 const refusal = (
   result: Parameters<typeof squashAtomCommandFailure>[0],
+  server: string,
   resolve: MessageResolver = m,
 ) => {
   const error = squashAtomCommandFailure(result);
-  if (nameIsInUse(error)) return resolve(NAME_IN_USE);
+  const known = refusalWords(error, server, resolve);
+  if (known !== null) return known;
   return error instanceof Error && error.message.trim() !== ""
     ? error.message
     : resolve(msg("The server did not say why."));
@@ -239,7 +240,7 @@ function AccessRequestCard(props: {
     const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
     // A name already someone's here, or one the server won't take, is changed here and sent again.
     if (code === "PersonNameTakenError" || code === "PersonNameError") setTypedName(name);
-    setError(refusal(result, resolve));
+    setError(refusal(result, server, resolve));
   };
   const turnDown = async () => {
     const result = await settle("decline", () =>
@@ -249,7 +250,7 @@ function AccessRequestCard(props: {
       props.onNotice({ type: "success", title: declinedToast(account, resolve) });
       return;
     }
-    setError(refusal(result, resolve));
+    setError(refusal(result, server, resolve));
   };
 
   const hold = !canDecide || sending !== null;
@@ -419,7 +420,7 @@ function SuspensionCard(props: {
         refused.push(
           gt("Could not remove {name}: {reason}", {
             name: person.personName ?? gt("Someone without a name yet"),
-            reason: refusal(result, resolve),
+            reason: refusal(result, item.environmentLabel, resolve),
           }),
         );
       }
