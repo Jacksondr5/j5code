@@ -133,19 +133,8 @@ const pairedWithNoSignIn = Effect.fn("test.pairedWithNoSignIn")(function* (
 ) {
   // The startup link's dialog asks the first owner's name before they share.
   yield* owner.call((rpc) => rpc[J5_ACCESS_WS_METHODS.setFirstOwnerName]({ name: "Root" }));
-  const link = yield* owner.call((rpc) =>
-    rpc[J5_PEOPLE_WS_METHODS.createLink]({
-      kind: "invite",
-      scope: { kind: "server" },
-      level: "collaborator",
-      use: "one",
-      name,
-    }),
-  );
   const device = makeDevice(server);
-  const joined = yield* device.joinLink(link.token);
-  if (joined.kind !== "pair") return yield* Effect.die(new Error(joined.kind));
-  yield* device.pair(joined.credential);
+  yield* device.pair(yield* server.oldLinkCredential({ name, level: "collaborator" }));
   return device;
 });
 
@@ -444,13 +433,8 @@ describe("J5 Connect S27: a suspended person's paired device is refused", () => 
       // A phone of Grace's paired from a device link, with no sign-in of its own.
       const graceReach = yield* reach(grace.device);
       if (graceReach.kind !== "person") return assert.fail(graceReach.kind);
-      const link = yield* owner.call((rpc) =>
-        rpc[J5_PEOPLE_WS_METHODS.createLink]({ kind: "device", personId: graceReach.personId }),
-      );
       const phone = makeDevice(server, "app");
-      const joined = yield* phone.joinLink(link.token);
-      if (joined.kind !== "pair") return assert.fail(joined.kind);
-      yield* phone.pair(joined.credential);
+      yield* phone.pair(yield* server.oldLinkCredential({ personId: graceReach.personId }));
       assert.strictEqual((yield* reach(phone)).kind, "person");
 
       // IT disables both accounts. A day of hourly checks with no answer suspends, no sooner.
@@ -981,13 +965,8 @@ describe("J5 Connect S29: an account signs in after its person, or its sign-in, 
       const phone = makeDevice(server, "app");
       yield* phone.pair(yield* tam.device.connectionsLink);
       // A tablet paired from a device link has no sign-in.
-      const link = yield* owner.call((rpc) =>
-        rpc[J5_PEOPLE_WS_METHODS.createLink]({ kind: "device", personId: tam.personId }),
-      );
       const tablet = makeDevice(server);
-      const joined = yield* tablet.joinLink(link.token);
-      if (joined.kind !== "pair") return assert.fail(joined.kind);
-      yield* tablet.pair(joined.credential);
+      yield* tablet.pair(yield* server.oldLinkCredential({ personId: tam.personId }));
 
       yield* owner.call((rpc) =>
         rpc[J5_IDENTITY_WS_METHODS.removeSignIn]({ personId: tam.personId }),
@@ -1170,7 +1149,6 @@ const invite = (
             use: "one",
             ...(invitation.label === undefined ? {} : { name: invitation.label }),
             ...(invitation.lifetime === undefined ? {} : { lifetime: invitation.lifetime }),
-            signIn: true,
           }
         : {
             kind: "invite",
@@ -1178,7 +1156,6 @@ const invite = (
             level: "viewer",
             use: "many",
             name: null,
-            signIn: true,
           },
     ),
   );
@@ -1496,19 +1473,8 @@ describe("J5 Connect S21: an invitation opened on a new device by someone alread
       const owner = yield* firstOwnerDevice(server);
       yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.renameSelf]({ name: "Test owner" }));
       // An engineer came in by a link before the server joined, and has no sign-in.
-      const link = yield* owner.call((rpc) =>
-        rpc[J5_PEOPLE_WS_METHODS.createLink]({
-          kind: "invite",
-          scope: { kind: "server" },
-          level: "collaborator",
-          use: "one",
-          name: "Ines",
-        }),
-      );
       const laptop = makeDevice(server);
-      const joinedByLink = yield* laptop.joinLink(link.token);
-      if (joinedByLink.kind !== "pair") return assert.fail(joinedByLink.kind);
-      yield* laptop.pair(joinedByLink.credential);
+      yield* laptop.pair(yield* server.oldLinkCredential({ name: "Ines", level: "collaborator" }));
       const engineer = yield* reach(laptop);
       if (engineer.kind !== "person") return assert.fail(engineer.kind);
 
@@ -1690,6 +1656,69 @@ describe("J5 Connect S26: an invitation used by an account that is waiting or wa
         assert.isFalse((yield* device.session).authenticated);
       }
     }),
+  );
+});
+
+describe("J5 Connect S33: a server joined to no J5 Connect lets no one new in", () => {
+  it.effect(
+    "AC8, AC76; P&A AC34: no invitation, no more access, and people already here stay",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* startServer;
+        const owner = yield* firstOwnerDevice(server);
+        yield* owner.call((rpc) => rpc[J5_ACCESS_WS_METHODS.setFirstOwnerName]({ name: "Root" }));
+        const refusalOf = <A, E>(attempt: Effect.Effect<A, E>) =>
+          Effect.flip(attempt).pipe(
+            Effect.map((error) => (error as { readonly code?: unknown }).code),
+          );
+
+        for (const invitation of [{ use: "one", level: "viewer" }, { use: "many" }] as const) {
+          assert.strictEqual(
+            yield* refusalOf(invite(owner, invitation)),
+            "SharingNeedsJ5ConnectError",
+          );
+        }
+        assert.deepStrictEqual(yield* invitationsInForce(owner), []);
+
+        // Someone who came in by a link before links for people retired keeps their device.
+        const laptop = makeDevice(server);
+        yield* laptop.pair(yield* server.oldLinkCredential({ name: "Lee", level: "collaborator" }));
+        assert.isTrue(yield* getsIn(laptop));
+        const lee = yield* personOf(laptop);
+        const threadId = yield* server.seedThread("thread-s33");
+        const setLevel = (scope: PersonScope, level: "viewer" | "collaborator" | "owner") =>
+          owner.call((rpc) =>
+            rpc[J5_PEOPLE_WS_METHODS.setLevel]({ personId: lee.personId, scope, level }),
+          );
+        // Raising them, or giving them a level somewhere new, is refused.
+        assert.strictEqual(
+          yield* refusalOf(setLevel({ kind: "server" }, "owner")),
+          "SharingNeedsJ5ConnectError",
+        );
+        assert.strictEqual(
+          yield* refusalOf(setLevel({ kind: "thread", threadId }, "viewer")),
+          "SharingNeedsJ5ConnectError",
+        );
+        // The refusals leave their device in on its existing session.
+        assert.isTrue(yield* getsIn(laptop));
+        const leesLevels = owner
+          .call((rpc) => rpc[J5_PEOPLE_WS_METHODS.listPeople]({}))
+          .pipe(
+            Effect.map(
+              ({ people }) => people.find((entry) => entry.personId === lee.personId)?.levels,
+            ),
+          );
+        // Lowering what they hold, or removing it, is not refused.
+        yield* setLevel({ kind: "server" }, "viewer");
+        assert.deepStrictEqual(yield* leesLevels, [{ scope: { kind: "server" }, level: "viewer" }]);
+        yield* owner.call((rpc) =>
+          rpc[J5_PEOPLE_WS_METHODS.removeLevel]({
+            personId: lee.personId,
+            scope: { kind: "server" },
+          }),
+        );
+        assert.deepStrictEqual(yield* leesLevels, []);
+      }),
   );
 });
 

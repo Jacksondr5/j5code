@@ -176,7 +176,6 @@ const program = Effect.gen(function* () {
     level: (values.level ?? "viewer") as PersonLevel,
     use: "one",
     name,
-    signIn: true,
   });
   return { kind: "new" as const, url: urlFor(link.token), account };
 });

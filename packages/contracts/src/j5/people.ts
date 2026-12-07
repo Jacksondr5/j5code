@@ -89,10 +89,7 @@ export const PeopleLink = Schema.Struct({
   expiresAt: Schema.DateTimeUtc,
   /** How many people have joined with it. */
   joined: Schema.Number,
-  /**
-   * An invitation, used by signing in at the server's J5 Connect (J5 Connect AC21); `false` for a
-   * link made before the server joined one, which pairs whoever holds it.
-   */
+  /** An invitation, used by signing in at the server's J5 Connect (J5 Connect AC21). */
   signIn: Schema.Boolean,
   /** An invitation for one person's label, which only Owners see; `null` for none. */
   label: Schema.NullOr(Schema.String),
@@ -192,29 +189,19 @@ export const DeviceRequest = Schema.Struct({ sessionId: AuthSessionId });
 export type DeviceRequest = typeof DeviceRequest.Type;
 
 /**
- * A link to make. A `device` link pairs one more device for someone already on the server. An
- * `invite` brings someone in: for one named person at any level the scope allows, so the links in
- * force say who each is for; for many, at Viewer only.
+ * An invitation to make, used by signing in at the server's J5 Connect and refused on a server
+ * joined to none (J5 Connect AC76, AC170): for one person at any level the scope allows, or for
+ * many at Viewer only.
  */
 export const CreateLinkRequest = Schema.Union([
-  Schema.Struct({
-    kind: Schema.Literal("device"),
-    personId: TrimmedNonEmptyString,
-    lifetime: Schema.optionalKey(SharingLinkLifetime),
-  }),
   Schema.Struct({
     kind: Schema.Literal("invite"),
     scope: PersonScope,
     level: PersonLevel,
     use: Schema.Literal("one"),
-    /**
-     * On a server joined to a J5 Connect, an optional label only Owners see, which never names
-     * anyone (People and access AC31, AC53, AC68); on one joined to none, the name to offer.
-     */
+    /** A label only Owners see, which never names anyone (People and access AC31, AC53, AC68). */
     name: Schema.optionalKey(SharingPersonName),
     lifetime: Schema.optionalKey(SharingLinkLifetime),
-    /** Made as an invitation: refused, rather than made as a link, on a server joined to none. */
-    signIn: Schema.optionalKey(Schema.Literal(true)),
   }),
   Schema.Struct({
     kind: Schema.Literal("invite"),
@@ -223,8 +210,6 @@ export const CreateLinkRequest = Schema.Union([
     use: Schema.Literal("many"),
     name: Schema.Null,
     lifetime: Schema.optionalKey(SharingLinkLifetime),
-    /** Made as an invitation: refused, rather than made as a link, on a server joined to none. */
-    signIn: Schema.optionalKey(Schema.Literal(true)),
   }),
 ]);
 export type CreateLinkRequest = typeof CreateLinkRequest.Type;
@@ -237,8 +222,6 @@ export type PeopleLinks = typeof PeopleLinks.Type;
 
 /** Where a client asks what a link opens. It takes no sign-in and spends nothing. */
 export const J5_LINK_DESCRIBE_PATH = "/api/j5/links/describe";
-/** Where someone who opens a link joins. It takes no sign-in: the link's token is what it trusts. */
-export const J5_LINK_JOIN_PATH = "/api/j5/links/join";
 
 /** A link's token, sent in the body and never in a URL a server logs. */
 export const LinkTokenRequest = Schema.Struct({
@@ -310,25 +293,6 @@ export const INVITATION_USED_REFUSAL = "invitation_used";
 export const INVITATION_ENDED_REFUSAL = "invitation_ended";
 /** 409: an invitation opened at an address its J5 Connect doesn't send browsers back to. */
 export const INVITATION_ADDRESS_REFUSAL = "invitation_address_not_registered";
-
-/** What someone sends to join; a browser already paired for a link for many sends no name. */
-export const JoinLinkRequest = Schema.Struct({
-  token: TrimmedNonEmptyString.check(Schema.isMaxLength(200)),
-  name: Schema.optionalKey(SharingPersonName),
-});
-export type JoinLinkRequest = typeof JoinLinkRequest.Type;
-
-/**
- * What joining did: a credential the browser pairs with at once on upstream's pairing route, or,
- * for a browser already paired that joined a link for many, nothing more to do. Refusals carry a
- * status and `error`: 404 `link_refused`, 409 `paired_as_someone_else`,
- * 409 `already_yours`.
- */
-export const JoinLinkResult = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("pair"), credential: TrimmedNonEmptyString }),
-  Schema.Struct({ kind: Schema.Literal("joined") }),
-]);
-export type JoinLinkResult = typeof JoinLinkResult.Type;
 
 /**
  * Where `j5 pair` and `j5 auth pairing create` make their link while a server runs for the home.
