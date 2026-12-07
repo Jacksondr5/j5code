@@ -2395,7 +2395,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       // J5 (case 71): Owners' items leave unless the person owns every selected thread's server.
       const showMenu = showWithBulkSharingMenuItems(
         api.contextMenu.show,
-        selectedThreads.map((thread) => scopeThreadRef(thread.environmentId, thread.id)),
+        selectedThreads.map((thread) => thread.environmentId),
       );
       const clicked = await settlePromise(() =>
         showMenu(

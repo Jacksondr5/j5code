@@ -138,23 +138,13 @@ describe("the menu for several selected threads", () => {
     { id: "mark-unread", label: "Mark unread (2)" },
     { id: "delete", label: "Delete (2)" },
   ];
-  const as = (owner: boolean) => ({
-    owner,
-    level: owner ? ("owner" as const) : ("collaborator" as const),
-    holdsThread: !owner,
-    startsInProject: owner,
-  });
-
   it("offers Delete only when the person owns every selected thread's server", () => {
-    expect(labels(bulkSharingMenuItems(bulk, [as(true), null]))).toEqual([
+    expect(labels(bulkSharingMenuItems(bulk, true))).toEqual([
       "Settle (2)",
       "Mark unread (2)",
       "Delete (2)",
     ]);
-    expect(labels(bulkSharingMenuItems(bulk, [as(true), as(false)]))).toEqual([
-      "Settle (2)",
-      "Mark unread (2)",
-    ]);
+    expect(labels(bulkSharingMenuItems(bulk, false))).toEqual(["Settle (2)", "Mark unread (2)"]);
   });
 });
 
