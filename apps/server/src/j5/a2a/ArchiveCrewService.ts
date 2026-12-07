@@ -17,7 +17,6 @@ import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
-import { PlaybookStore } from "../playbooks/PlaybookStore.ts";
 import {
   AgentCrewInstanceService,
   crewArchiveThreads,
@@ -341,7 +340,6 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const archiveAgent = yield* ArchiveAgentService;
     const crews = yield* AgentCrewInstanceService;
-    const playbooks = yield* PlaybookStore;
     const worktrees = yield* CrewWorktrees;
     const secrets = yield* ServerSecretStore;
     const secret = secrets
@@ -598,9 +596,6 @@ export const layer = Layer.effect(
             callerParticipantId: input.callerParticipantId,
           });
 
-        // Archiving a Crew ends its playbook run. Idempotent, and also on the already-archived
-        // retry, so a crash between the cancel and the retired stamp is repaired.
-        const cancelPlaybookRun = playbooks.cancelForCrew(instance.id).pipe(Effect.orDie);
         const { facts, delegatingElsewhere, unansweredElsewhere, endedElsewhere } =
           yield* readFacts(instance);
         // A seat whose host's answer ended it is no longer followed from here on, and isn't asked again.
@@ -617,7 +612,6 @@ export const layer = Layer.effect(
           instance.archivedAt !== null &&
           facts.members.every((member) => member.alreadyArchived || member.neverCreated)
         ) {
-          yield* cancelPlaybookRun;
           return {
             status: "already_archived" as const,
             members: facts.members.map((member) => {
@@ -774,7 +768,6 @@ export const layer = Layer.effect(
             );
           results.push({ seatName: member.seatName, participantId: member.participantId, result });
         }
-        yield* cancelPlaybookRun;
         yield* crews
           .markArchived(instance.id, input.archivedAt, { withCaptain: input.withCaptain === true })
           .pipe(Effect.orDie);
