@@ -427,11 +427,17 @@ seats retired so far and the seat that failed; retry with the same `client_reque
 reported to its Captain; the platform never settles a seat because its run finished, and settlement is not archive. `t3_thread_interrupt` on a member is still allowed;
 stopping retires nothing.
 
+### `j5_playbook_cancel`
+
+**Description (contract):** "Cancel your playbook. This does not interrupt or archive your agent. Reuse client_request_id only to retry this exact operation; use a fresh ID for each new action. Active-run retries return current live progress without moving again. After completion or cancellation, only start and finish retries are retained."
+
+Cancellation preserves the run and its saved procedure in history.
+
 ### Crew playbook runs
 
 A Captain runs the playbook its Crew follows with `j5_playbook_start(name, client_request_id,
 crew_instance_id)`. The call is refused with `crew_not_linkable` unless the Crew is the caller's,
-is live, and follows that playbook. Each landing (start, next, back, reselect) hands the step's live
+is live, and follows that playbook. Each landing (start, next, back) hands the step's saved
 prompt to the seat that owns it, once per landing, as a `<j5_playbook_step>` notice in the seat's
 thread. A step no live seat owns is the Captain's, and no notice is sent for it.
 
@@ -439,7 +445,7 @@ Every step tool on a Crew-linked run returns `delivery`: `{ state, seat, thread_
 is `delivered` (the seat has the step), `captain` (the Captain does it from `currentStep.prompt`),
 or `pending` (the hand-off hasn't finished; nobody should start the step). Only `captain` means
 the Captain does it. `j5_playbook_current` reports the same `delivery` without handing off again.
-While an earlier hand-off is still pending, `j5_playbook_next`, `j5_playbook_back`, `j5_playbook_reselect`,
+While an earlier hand-off is still pending, `j5_playbook_next`, `j5_playbook_back`,
 and `j5_playbook_complete` refuse with `delivery_pending` and don't move; retry the same call. Nothing
 retries a pending hand-off in the background, including after a restart: the Captain's next step
 call, or a retry of the same one, finishes it.
@@ -583,3 +589,4 @@ run; `j5_stop_crew` doesn't, and unarchiving doesn't restart it.
 - 2026-11-22 — at the advance onto T3 Code v0.1.11: `auto` is left out for now rather than as a harm, since upstream's default no longer aborts a running turn; the tools that need a calling thread are hidden from outside agents, as upstream hides its own, where they used to be listed and refused; AC34 (Jackson; [divergence D4](../upstream.md), [divergence D2](../upstream.md)).
 - 2026-11-22 — a seat finish notice posts only for a failed run; a completed run posts nothing and the seat reports its own result (Jackson; [#1191](https://github.com/Jacksondr5/j5code/issues/1191)).
 - 2026-11-23 — `mode` left out is upstream's `auto`, and `queue` is a choice a sender makes, kept across peer servers; the description says so ([#1188](https://github.com/Jacksondr5/j5code/issues/1188); [divergence D51](../upstream.md)).
+- 2026-11-30 — Playbook moves use the copy saved at start, and cancel remains available for an unreadable copy ([#795](https://github.com/Jacksondr5/j5code/issues/795)).
