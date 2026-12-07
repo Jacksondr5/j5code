@@ -157,7 +157,7 @@ describe("CodexAdapterV2 assistant message streaming", () => {
 });
 
 describe("CodexAdapterV2 runtime policy", () => {
-  it.effect("routes subscription-sharing subagents through T3 delegation", () =>
+  it.effect("keeps subscription-sharing subagent guidance on the J5 orchestration path", () =>
     Effect.gen(function* () {
       const build = (subscriptionSharing: boolean) =>
         CodexAdapterV2.buildCodexTurnStartParams({
@@ -171,7 +171,10 @@ describe("CodexAdapterV2 runtime policy", () => {
 
       const sharing = yield* build(true);
       const sharingInstructions = sharing.additionalContext?.["t3_code_orchestration_01"]?.value;
-      assert.include(sharingInstructions, "Use `delegate_task` for subagents");
+      assert.include(
+        sharingInstructions,
+        "Use subagents when the work splits into independent assignments",
+      );
       // J5: backticked, because J5's text names its own Peer Agent tool, `j5_spawn_agent`.
       assert.notInclude(sharingInstructions, "`spawn_agent`");
 
