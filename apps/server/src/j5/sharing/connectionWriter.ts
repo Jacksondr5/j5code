@@ -1,4 +1,4 @@
-import type { ThreadId } from "@t3tools/contracts";
+import type { ProjectId, ThreadId } from "@t3tools/contracts";
 import { J5ActionError, levelReaches } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 
@@ -85,6 +85,28 @@ const requireAt =
 
 export const requireWrites = requireAt("write");
 export const requireReaches = requireAt("read");
+
+/** What the connection holds over a project as a whole: it writes to its threads, or reads them. */
+export const projectReach = Effect.fn("j5.sharing.connectionWriter.projectReach")(function* (
+  session: SessionIdentity,
+  projectId: ProjectId,
+) {
+  const people = yield* PersonAccess;
+  const reach = yield* people.sessionReach(session).pipe(Effect.mapError(unreadable));
+  if (isWide(reach)) return "write" as const;
+  if (reach.kind !== "person") return null;
+  const level = yield* people
+    .projectLevel(reach.person.personId, projectId)
+    .pipe(Effect.mapError(unreadable));
+  return levelReaches(level, "collaborator")
+    ? ("write" as const)
+    : level === null
+      ? null
+      : ("read" as const);
+});
+
+/** The refusal of a request about something the connection cannot reach. */
+export const notReached = () => refusal("read");
 
 /** Whether the connection is an Owner of the server, or a service session, which acts for one. */
 export const isOwner = Effect.fn("j5.sharing.connectionWriter.isOwner")(function* (

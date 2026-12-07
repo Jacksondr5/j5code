@@ -1,5 +1,6 @@
 import { useLocale, useMessages } from "gt-react";
 import { useState } from "react";
+import { useJ5VisibleTimelineEntries } from "../j5/mcpApps/mcpAppDisplay";
 import {
   deriveTimelineEntriesFromVisibleTurnItemsWithState,
   type TimelineEntriesInput,
@@ -19,6 +20,14 @@ function sameInput(left: TimelineEntriesInput, right: TimelineEntriesInput): boo
 }
 
 export function useIncrementalTimelineEntries(
+  threadKey: string | null,
+  timelineInput: TimelineEntriesInput,
+): TimelineEntriesProjection["entries"] {
+  // J5 (FORK.md case 136): the MCP apps setting's Off drops app entries.
+  return useJ5VisibleTimelineEntries(useProjectedTimelineEntries(threadKey, timelineInput));
+}
+
+function useProjectedTimelineEntries(
   threadKey: string | null,
   timelineInput: TimelineEntriesInput,
 ): TimelineEntriesProjection["entries"] {

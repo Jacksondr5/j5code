@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { connectHost } from "@t3tools/client-runtime/j5/access-requests";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { AuthAccessReadScope, type EnvironmentId, type ProjectId } from "@t3tools/contracts";
@@ -10,6 +11,8 @@ import type {
   PersonLevel,
   PersonScope,
 } from "@t3tools/contracts/j5";
+import { levelReaches } from "@t3tools/contracts/j5";
+import { useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   ChevronDownIcon,
@@ -21,7 +24,7 @@ import {
   UserPlusIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 
 import { ConnectionStatusDot } from "../../components/ConnectionStatusDot";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
@@ -59,7 +62,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useConnectionAccess } from "./access";
-import { PersonAvatar } from "./PersonAvatar";
+import { PersonCard } from "./PersonCard";
 import {
   deviceCeiling,
   deviceLabel,
@@ -89,7 +92,6 @@ import {
 } from "./people.logic";
 import { IconAction } from "./IconAction";
 import {
-  connectHost,
   OwnSignInBlock,
   PersonSignInBlock,
   SignInSection,
@@ -103,6 +105,7 @@ import { openSharingDialog } from "./sharingDialogs";
 import {
   linksQuery,
   peopleQuery,
+  readFailureMessage,
   refreshSharing,
   refusalMessage,
   sharingManage,
@@ -121,7 +124,7 @@ function changeRunner(environmentId: EnvironmentId) {
       toastManager.add({
         type: "error",
         title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
     }
     refreshSharing(environmentId);
@@ -140,9 +143,11 @@ export function PeoplePage() {
   const { environments, isReady } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const [hasOwnServer] = useState(() => readPrimaryEnvironmentTarget() !== null);
+  const asked = (useSearch({ strict: false }) as { readonly server?: string }).server;
   const [chosen, setChosen] = useState<EnvironmentId | null>(null);
   const environmentId =
     chosen ??
+    environments.find((environment) => environment.environmentId === asked)?.environmentId ??
     (environments.some((environment) => environment.environmentId === primaryEnvironmentId)
       ? primaryEnvironmentId
       : (environments[0]?.environmentId ?? null));
@@ -262,8 +267,11 @@ function OwnedServerPeople({
   const everyone = (people.data?.people ?? []).toSorted(byStanding);
   const shown = filterPeople(everyone, query, messages);
   const inForce = (links.data?.links ?? []).filter((link) => linkInForce(link, nowMs));
-  // On a server joined to a J5 Connect, each person's row says who they sign in as.
-  const connect = useEnvironmentQuery(identityQuery(environmentId)).data?.connect ?? null;
+  // On a server joined to a J5 Connect, each person's row says who they sign in as; after it
+  // leaves, that nobody has a sign-in (J5 Connect AC73).
+  const identity = useEnvironmentQuery(identityQuery(environmentId)).data;
+  const connect = identity?.connect ?? null;
+  const signInShown = connect !== null || identity?.left === true;
 
   return (
     <SettingsPageContainer width="wide">
@@ -335,7 +343,8 @@ function OwnedServerPeople({
         </div>
         {people.data === null ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            {people.error ?? gt("Reading who is on this server…")}
+            {readFailureMessage(people, environmentId, messages) ??
+              gt("Reading who is on this server…")}
           </p>
         ) : shown.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
@@ -350,13 +359,14 @@ function OwnedServerPeople({
               canManage={canManage}
               nowMs={nowMs}
               connect={connect}
+              signInShown={signInShown}
             />
           ))
         )}
       </SettingsSection>
 
       <SettingsSection
-        title={gt("Links", { $context: "section listing share links" })}
+        title={gt("Invitations", { $context: "section listing invitations to the server" })}
         titleAction={
           links.data === null ? null : (
             <span className="text-xs text-muted-foreground">
@@ -369,10 +379,16 @@ function OwnedServerPeople({
         }
       >
         {links.data === null ? (
-          <p className={ROW_NOTE_CLASSNAME}>{links.error ?? gt("Reading links…")}</p>
+          <p className={ROW_NOTE_CLASSNAME}>
+            {readFailureMessage(links, environmentId, messages) ?? gt("Reading links…")}
+          </p>
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
-            <T>No links in force. Share the server, a project or a thread to make one.</T>
+            {connect === null ? (
+              <T>No invitations. To invite people, this server needs to join a J5 Connect.</T>
+            ) : (
+              <T>No invitations in force. Share the server, a project or a thread to make one.</T>
+            )}
           </p>
         ) : (
           <div className="py-1">
@@ -422,7 +438,16 @@ function LinkOpens({
   return (
     <>
       {link.use === "one" ? (
-        <>{link.personName ?? gt("One person", { $context: "who a link is for" })} · </>
+        <>
+          {/* An invitation's label shows in quotes, so it never reads as a name. */}
+          {link.label !== null
+            ? gt("“{label}”", {
+                label: link.label,
+                $context: "an Owner's label on an invitation, in quotes",
+              })
+            : (link.personName ?? gt("One person", { $context: "who a link is for" }))}{" "}
+          ·{" "}
+        </>
       ) : null}
       {link.kind === "device" ? (
         <>{gt("another device", { $context: "what a link adds" })} · </>
@@ -514,10 +539,9 @@ function SummaryItem({
 }
 
 /**
- * One person on a server the asker owns. Expanded, each level they hold with its control and
- * remove, and their devices with Revoke. The first owner has no level control or removal, and
- * keeps rename and devices (AC51). The menu widens them to a project or the whole server at their
- * highest level, as the Share dialog would for someone already on the server (AC35).
+ * One person on a server the asker owns. The first owner has no level control or removal (AC51).
+ * The menu widens them to a project or the whole server at their highest level, or at a level the
+ * Owner chooses when they hold none (AC35).
  */
 function PersonRow({
   environmentId,
@@ -525,13 +549,16 @@ function PersonRow({
   canManage,
   nowMs,
   connect,
+  signInShown,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly canManage: boolean;
   readonly nowMs: number;
-  /** The J5 Connect the server joined; `null` for none, when rows say nothing about sign-in. */
+  /** The J5 Connect the server joined; `null` for none, when the row has no Sign-in block. */
   readonly connect: { readonly issuer: string } | null;
+  /** Whether the summary says who they sign in as: joined, or ever left (J5 Connect AC73). */
+  readonly signInShown: boolean;
 }) {
   const host = connect === null ? null : connectHost(connect.issuer);
   const gt = useGT();
@@ -548,9 +575,13 @@ function PersonRow({
   const widen = widenTargets(
     person.levels,
     projects.map((project) => project.id),
-  );
-  const widenProjects =
-    widen === null ? [] : projects.filter((project) => widen.projectIds.includes(project.id));
+  ).map((target) => ({
+    level: target.level,
+    projects: projects.filter((project) => target.projectIds.includes(project.id)),
+  }));
+  // A person with an account is named by it, and renamed only at its identity provider (AC59).
+  const renamable = person.signIn === null;
+  const hasActions = renamable || widen.length > 0 || !person.firstOwner;
 
   /** `title` is the project's; `null` widens to the whole server. */
   const widenTo = async (level: PersonLevel, scope: PersonScope, title: string | null) => {
@@ -560,7 +591,9 @@ function PersonRow({
       content: (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">{historyNote(scope, m)}</p>
-          {raisesToWriting(held, level) ? <WritingWarning name={person.name} /> : null}
+          {raisesToWriting(held, level) ? (
+            <WritingWarning name={person.name} change="raise" />
+          ) : null}
         </div>
       ),
       confirmLabel: makeLevelLabel(level, m),
@@ -600,7 +633,13 @@ function PersonRow({
           {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
         </Button>
         <span className={suspended ? "opacity-50" : undefined}>
-          <PersonAvatar name={person.name} size="md" />
+          <PersonCard
+            personId={person.personId}
+            name={person.name}
+            label={name}
+            email={person.signIn?.email}
+            size="md"
+          />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-h-5 items-center gap-1.5">
@@ -625,77 +664,104 @@ function PersonRow({
             environmentId={environmentId}
             levels={person.levels}
             devices={person.devices.length}
-            signIn={host === null ? null : signInSummaryLabel(person.signIn, messages)}
+            signIn={
+              signInShown
+                ? signInSummaryLabel(
+                    connect === null ? null : person.signIn,
+                    messages,
+                    connect !== null,
+                  )
+                : null
+            }
           />
         </div>
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label={gt("More actions for {name}", { name })}
-              />
-            }
-          >
-            <EllipsisIcon className="size-3.5" />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem
-              disabled={!canManage && !person.you}
-              onClick={() =>
-                openSharingDialog({
-                  kind: "rename",
-                  environmentId,
-                  person: { personId: person.personId, name: person.name, you: person.you },
-                })
+        {!hasActions ? null : (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={gt("More actions for {name}", { name })}
+                />
               }
             >
-              <T context="verb, renames the person">Rename…</T>
-            </MenuItem>
-            {widen === null ? null : (
-              <>
-                <MenuSeparator />
-                <MenuSub>
-                  <MenuSubTrigger disabled={!canManage || widenProjects.length === 0}>
-                    {widenLabel(widen.level, "project", messages)}
-                  </MenuSubTrigger>
-                  <MenuSubPopup>
-                    {widenProjects.map((project) => (
-                      <MenuItem
-                        key={project.id}
-                        onClick={() =>
-                          void widenTo(
-                            widen.level,
-                            { kind: "project", projectId: project.id },
-                            project.title,
-                          )
-                        }
-                      >
-                        <ProjectFavicon project={project} />
-                        {project.title}
-                      </MenuItem>
-                    ))}
-                  </MenuSubPopup>
-                </MenuSub>
+              <EllipsisIcon className="size-3.5" />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              {!renamable ? null : (
                 <MenuItem
-                  disabled={!canManage}
-                  onClick={() => void widenTo(widen.level, { kind: "server" }, null)}
+                  disabled={!canManage && !person.you}
+                  onClick={() =>
+                    openSharingDialog({
+                      kind: "rename",
+                      environmentId,
+                      person: { personId: person.personId, name: person.name, you: person.you },
+                    })
+                  }
                 >
-                  {widenLabel(widen.level, "server", messages)}
+                  <T context="verb, renames the person">Rename…</T>
                 </MenuItem>
-              </>
-            )}
-            {person.firstOwner ? null : (
-              <>
-                <MenuSeparator />
-                <MenuItem variant="destructive" disabled={!canManage} onClick={() => void remove()}>
-                  <T context="verb, removes the person from the server">Remove…</T>
-                </MenuItem>
-              </>
-            )}
-          </MenuPopup>
-        </Menu>
+              )}
+              {widen.length > 0 && connect === null ? (
+                <>
+                  {renamable ? <MenuSeparator /> : null}
+                  {/* Only a server joined to a J5 Connect shares (People and access AC34). */}
+                  <MenuItem disabled>
+                    <T>Join a J5 Connect to give access</T>
+                  </MenuItem>
+                </>
+              ) : null}
+              {(connect === null ? [] : widen).map((target, index) => (
+                <Fragment key={target.level}>
+                  {renamable || index > 0 ? <MenuSeparator /> : null}
+                  {target.level === "owner" ? null : (
+                    <MenuSub>
+                      <MenuSubTrigger disabled={!canManage || target.projects.length === 0}>
+                        {widenLabel(target.level, "project", messages)}
+                      </MenuSubTrigger>
+                      <MenuSubPopup>
+                        {target.projects.map((project) => (
+                          <MenuItem
+                            key={project.id}
+                            onClick={() =>
+                              void widenTo(
+                                target.level,
+                                { kind: "project", projectId: project.id },
+                                project.title,
+                              )
+                            }
+                          >
+                            <ProjectFavicon project={project} />
+                            {project.title}
+                          </MenuItem>
+                        ))}
+                      </MenuSubPopup>
+                    </MenuSub>
+                  )}
+                  <MenuItem
+                    disabled={!canManage}
+                    onClick={() => void widenTo(target.level, { kind: "server" }, null)}
+                  >
+                    {widenLabel(target.level, "server", messages)}
+                  </MenuItem>
+                </Fragment>
+              ))}
+              {person.firstOwner ? null : (
+                <>
+                  {renamable || widen.length > 0 ? <MenuSeparator /> : null}
+                  <MenuItem
+                    variant="destructive"
+                    disabled={!canManage}
+                    onClick={() => void remove()}
+                  >
+                    <T context="verb, removes the person from the server">Remove…</T>
+                  </MenuItem>
+                </>
+              )}
+            </MenuPopup>
+          </Menu>
+        )}
       </div>
       {expanded ? (
         <div className="mt-3 ml-9.5 flex flex-col gap-3 sm:ml-16.5">
@@ -711,6 +777,7 @@ function PersonRow({
                   person={person}
                   held={held}
                   canManage={canManage}
+                  raises={connect !== null}
                 />
               ))}
             </div>
@@ -769,11 +836,14 @@ function HeldLevelLine({
   person,
   held,
   canManage,
+  raises,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly held: HeldPersonLevel;
   readonly canManage: boolean;
+  /** Whether the server gives more access: only one joined to a J5 Connect does (P&A AC34). */
+  readonly raises: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -833,11 +903,13 @@ function HeldLevelLine({
                 <SelectValue>{levelLabel(pending ?? held.level, messages)}</SelectValue>
               </SelectTrigger>
               <SelectPopup align="end" alignItemWithTrigger={false}>
-                {levelsAt(held.scope).map((level) => (
-                  <SelectItem hideIndicator key={level} value={level}>
-                    {levelLabel(level, messages)}
-                  </SelectItem>
-                ))}
+                {levelsAt(held.scope)
+                  .filter((level) => raises || levelReaches(held.level, level))
+                  .map((level) => (
+                    <SelectItem hideIndicator key={level} value={level}>
+                      {levelLabel(level, messages)}
+                    </SelectItem>
+                  ))}
               </SelectPopup>
             </Select>
             <IconAction
@@ -875,7 +947,7 @@ function HeldLevelLine({
       </div>
       {pending !== null ? (
         <div className="flex flex-col gap-2">
-          <WritingWarning name={person.name} />
+          <WritingWarning name={person.name} change="raise" />
           <div className="flex justify-end gap-2">
             <Button size="xs" variant="outline" onClick={() => setPending(null)}>
               <T>Cancel</T>
@@ -982,7 +1054,13 @@ function OwnRow({
   return (
     <div className={ITEM_ROW_CLASSNAME}>
       <div className="flex items-center gap-2.5">
-        <PersonAvatar name={name} size="md" />
+        <PersonCard
+          personId={personId}
+          name={name}
+          label={name ?? gt("You have not given your name yet")}
+          email={own?.account?.email}
+          size="md"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <h3 className="truncate text-sm font-medium text-foreground">
@@ -997,27 +1075,28 @@ function OwnRow({
             levels={levels}
             devices={null}
             signIn={
-              host === null || own === null
+              own === null || (host === null && !own.left)
                 ? null
-                : own.account === null
-                  ? signInSummaryLabel(null, messages)
-                  : signInSummaryLabel(own.account, messages)
+                : signInSummaryLabel(own.account, messages, host !== null)
             }
           />
         </div>
-        <IconAction
-          label={gt("Rename yourself")}
-          variant="ghost"
-          onClick={() =>
-            openSharingDialog({
-              kind: "rename",
-              environmentId,
-              person: { personId, name, you: true },
-            })
-          }
-        >
-          <PenLineIcon className="size-3.5" />
-        </IconAction>
+        {/* Someone with an account is named by it, and renamed only at its identity provider (AC59). */}
+        {own === null || own.account !== null ? null : (
+          <IconAction
+            label={gt("Rename yourself")}
+            variant="ghost"
+            onClick={() =>
+              openSharingDialog({
+                kind: "rename",
+                environmentId,
+                person: { personId, name, you: true },
+              })
+            }
+          >
+            <PenLineIcon className="size-3.5" />
+          </IconAction>
+        )}
       </div>
       {levels.length > 0 && !firstOwner ? (
         <div className="mt-3 ml-9.5 flex flex-col">

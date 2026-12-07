@@ -20,6 +20,7 @@ import { Pressable, View } from "react-native";
 
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
+import { Menu } from "../../components/ui/Menu";
 import { useOpenLinkedThread } from "../../features/threads/useOpenLinkedThread";
 import { cn } from "../../lib/cn";
 import { useQuietThreadShell } from "../../state/entities";
@@ -374,7 +375,12 @@ export function J5MessageAuthorLine(props: {
       );
     }
     return (
-      <PersonLine name={author.name}>
+      <PersonLine
+        personId={author.personId ?? null}
+        name={author.name}
+        label={author.name ?? gt("Someone without a name")}
+        email={author.email}
+      >
         {author.editedBy === null ? (
           <Text className="font-t3-medium text-xs text-foreground">
             {author.name ?? gt("Someone without a name")}
@@ -403,7 +409,12 @@ export function J5MessageAuthorLine(props: {
       resolve,
     });
     return (
-      <PersonLine name={j5.senderName ?? props.timeline.labels.get(j5.senderId) ?? null}>
+      <PersonLine
+        personId={j5.senderId}
+        name={j5.senderName ?? props.timeline.labels.get(j5.senderId) ?? null}
+        label={name ?? gt("Someone without a name")}
+        email={props.timeline.personEmails?.get(j5.senderId)}
+      >
         <T context="sender of a message another person sent from the Inbox">
           <Text className="font-t3-medium text-xs text-foreground">
             <Var>{name}</Var>
@@ -417,14 +428,37 @@ export function J5MessageAuthorLine(props: {
   return <ParticipantAuthorLine {...props} j5={j5} />;
 }
 
-/** Another person's line above their message: their avatar, then their name and what follows. */
-function PersonLine(props: { readonly name: string | null; readonly children: ReactNode }) {
+/**
+ * Another person's line above their message: their avatar, then their name and what follows.
+ * Tapped, it opens their card: the full name and their account's verified email, so two people
+ * with one name are told apart (People and access AC76).
+ */
+function PersonLine(props: {
+  readonly personId: string | null;
+  readonly name: string | null;
+  /** The name as the line shows it, or its stand-in for someone without one. */
+  readonly label: string;
+  readonly email: string | null | undefined;
+  readonly children: ReactNode;
+}) {
   return (
-    <View className="mb-1 max-w-[85%] flex-row items-center gap-1.5 pl-1">
-      <PersonAvatar name={props.name} />
-      <Text className="shrink text-xs text-foreground-muted" numberOfLines={1}>
-        {props.children}
-      </Text>
+    <View className="mb-1 max-w-[85%] flex-row pl-1">
+      <Menu
+        actions={[
+          {
+            id: "person",
+            title: props.label,
+            ...(props.email == null ? {} : { subtitle: props.email }),
+          },
+        ]}
+      >
+        <Pressable accessibilityRole="button" className="flex-row items-center gap-1.5">
+          <PersonAvatar personId={props.personId} name={props.name} />
+          <Text className="shrink text-xs text-foreground-muted" numberOfLines={1}>
+            {props.children}
+          </Text>
+        </Pressable>
+      </Menu>
     </View>
   );
 }

@@ -4,9 +4,11 @@ import { ThreadManagementService } from "../../orchestration-v2/ThreadManagement
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import {
   personaBlockedThereNextStep,
+  pickAgentPersona,
   pickDelegatedPersona,
   receivedPersonaDefinition,
 } from "./agentPersonaPick.ts";
+import { AgentPersonaEscalations } from "./agentPersonaEscalation.ts";
 import { CrewMemberModels } from "./crewMemberModels.ts";
 import {
   type AgentPersonaId,
@@ -29,6 +31,7 @@ import { modelSelectionsEqual } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -48,6 +51,7 @@ import {
 } from "./agentPersonaRouting.ts";
 import { mapAgentPersonaPolicy } from "./agentPersonas.ts";
 import { validateAgentPersonaSubagent } from "./agentPersonaSubagent.ts";
+import { errorText } from "../rpcActionError.ts";
 import {
   AgentPersonaLibraryError,
   makeAgentPersonaLibrary,
@@ -59,7 +63,9 @@ type PersonaThread = Pick<OrchestrationV2AppThread, "id" | "agentPersonaAssignme
 
 const isLibraryError = Schema.is(AgentPersonaLibraryError);
 const libraryError = (cause: unknown) =>
-  isLibraryError(cause) ? cause : new AgentPersonaLibraryError({ message: String(cause), cause });
+  isLibraryError(cause)
+    ? cause
+    : new AgentPersonaLibraryError({ message: errorText(cause), cause });
 
 /**
  * `thread.create` guard: a persona assignment must reference an intact snapshot, the
@@ -278,7 +284,14 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
     runtimeModeRank(delegated.callerAccess.runtimeMode) < runtimeModeRank(linkLevel)
       ? delegated.callerAccess.runtimeMode
       : linkLevel;
-  const picked = yield* pickDelegatedPersona({
+  const { escalation } = delegated;
+  // Upstream's launch service holds none, so it comes from `t3_thread_launch` (upstreamCatalog.ts).
+  const escalations = Option.getOrUndefined(yield* Effect.serviceOption(AgentPersonaEscalations));
+  if (escalation !== undefined && escalations === undefined)
+    return yield* new AgentPersonaLibraryError({
+      message: `Persona ${personaId} can't be picked here for another machine's agent on this launch path.`,
+    });
+  const pickInput = {
     personaId,
     definition,
     source: delegated.pickSource,
@@ -289,7 +302,18 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
       models: delegated.authorModels,
       partlyUnknown: delegated.authorsPartlyUnknown,
     },
-  }).pipe(
+  };
+  const picked = yield* (
+    escalation === undefined || escalations === undefined
+      ? pickDelegatedPersona(pickInput)
+      : pickAgentPersona({
+          ...pickInput,
+          escalateFor: escalation.callerParticipantId,
+          elsewhereEscalationId: escalation.id,
+          ceiling: linkLevel,
+          allowOnce: escalation.allowOnce,
+        }).pipe(Effect.provideService(AgentPersonaEscalations, escalations))
+  ).pipe(
     Effect.provideService(ProviderRegistry, services.providerRegistry),
     Effect.provideService(ThreadManagementService, services.threads),
     Effect.provideService(CrewMemberModels, services.memberModels),
@@ -297,19 +321,21 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
       (error) =>
         new AgentPersonaLibraryError({
           message:
-            error.code !== undefined || error.constraint !== null
+            error.escalationId === undefined &&
+            (error.code !== undefined || error.constraint !== null)
               ? `${error.message} ${personaBlockedThereNextStep}`
               : error.message,
         }),
     ),
   );
-  if (
-    delegated.pickSource === "person" &&
-    runtimeModeRank(picked.runtimeMode) > runtimeModeRank(linkLevel)
-  )
+  if (runtimeModeRank(picked.runtimeMode) > runtimeModeRank(linkLevel))
     return yield* new AgentPersonaLibraryError({
       message: `Persona ${personaId} runs in ${picked.runtimeMode} here, broader than the link from your machine and your thread's own mode allow (${linkLevel}). Choose a persona within that level, delegate it from a thread that runs with more access, or link the machines again with broader access.`,
     });
+  if (picked.assignment.pickSource?.kind === "allow-once")
+    yield* escalations!
+      .use(escalation!.allowOnce!)
+      .pipe(Effect.mapError((error) => new AgentPersonaLibraryError({ message: error.message })));
   return {
     modelSelection: picked.assignment.resolvedModelSelection,
     agentPersonaAssignment: picked.assignment,

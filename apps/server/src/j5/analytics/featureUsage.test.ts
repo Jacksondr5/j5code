@@ -72,11 +72,6 @@ it("counts each J5 person action as its feature, with its enum variant", () => {
       { feature: "sharing.invite.create", variant: "collaborator" },
     ],
     [
-      J5_PEOPLE_WS_METHODS.createLink,
-      { kind: "device", personId: "person-private" },
-      { feature: "sharing.device_link.create" },
-    ],
-    [
       J5_PEOPLE_WS_METHODS.revokeLink,
       { linkId: "link-private" },
       { feature: "sharing.link.revoke" },

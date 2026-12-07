@@ -89,6 +89,7 @@
         "src/j5/fleet-load.ts",
         "src/j5/updates/printReleaseMetadata.ts",
         "src/j5/a2a/test-support/devDeliverySeedRunner.ts",
+        "src/j5/test-support/liveTestGuest.ts",
         // graphqlgen reads its config.
         "graphql.config.ts",
       ],

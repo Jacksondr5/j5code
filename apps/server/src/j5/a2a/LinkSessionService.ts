@@ -31,6 +31,8 @@ export class LinkSessionService extends Context.Service<
     readonly release: (sessionId: AuthSessionId) => Effect.Effect<void, LinkSessionError>;
     /** Revoke every session the named server's links hold here; the count of those still live. */
     readonly revokeFor: (environmentId: string) => Effect.Effect<number, LinkSessionError>;
+    /** The server a link's session claimed to be held by; null for one that never said. */
+    readonly holderOf: (sessionId: string) => Effect.Effect<string | null, SqlError>;
   }
 >()("t3/j5/a2a/LinkSessionService") {}
 
@@ -83,6 +85,12 @@ const make = Effect.gen(function* () {
         `,
       );
     }, serial.withPermit),
+    holderOf: Effect.fn("j5.a2a.linkSessions.holderOf")(function* (sessionId) {
+      const [row] = yield* sql<{ readonly environment_id: string }>`
+        SELECT environment_id FROM j5_link_session WHERE session_id = ${sessionId}
+      `;
+      return row?.environment_id ?? null;
+    }),
   });
 });
 

@@ -47,6 +47,7 @@ import { SharedConversation } from "./sharing/SharedConversation.ts";
 import { SharedThreads } from "./sharing/SharedThreads.ts";
 import { makeSkillCatalogRpcHandlers } from "./skills/skillCatalogRpc.ts";
 import { makeSkillLinkRpcHandlers } from "./skills/skillLinkRpc.ts";
+import { errorText } from "./rpcActionError.ts";
 
 /** J5's own WebSocket RPCs: the groups `WsRpcGroup` merges into upstream's in contracts. */
 const J5WsRpcGroup = J5AgentPersonaRpcGroup.merge(
@@ -139,7 +140,7 @@ export const layerJ5WsRpc = (
               Effect.map((project) =>
                 Option.isSome(project) ? project.value.workspaceRoot : undefined,
               ),
-              Effect.mapError((cause) => new SkillLinkError({ message: String(cause) })),
+              Effect.mapError((cause) => new SkillLinkError({ message: errorText(cause) })),
             ),
         })),
         ...(yield* makePlaybookRpcHandlers({ store: yield* PlaybookStore })),

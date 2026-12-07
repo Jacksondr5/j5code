@@ -34,6 +34,7 @@ import { type McpSample, startMcpServer } from "./mcp.ts";
 import {
   DATE_DEPENDENT,
   isCatalog,
+  type J5Case,
   loadCases,
   sampleFor,
   splitConversation,
@@ -167,7 +168,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
   NodeFS.writeFileSync(resultsFile, "");
 
   let nextSample = 0;
-  const runOne = async (testCase: McpToolUseCase): Promise<Row> => {
+  const runOne = async (testCase: J5Case): Promise<Row> => {
     const key = `s${nextSample++}`;
     const sample = sampleFor(testCase, model, catalog);
     makeCheckout(testCase);
@@ -189,6 +190,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
       },
       maxTurns: testCase.maxSteps ?? Number(values["max-turns"]),
       effort: values.effort,
+      subscriptionSharing: testCase.subscriptionSharing,
       signal: AbortSignal.timeout(Number(values["timeout-minutes"]) * 60_000),
     };
     let run: (SampleRun & { readonly usage: Usage }) | undefined;
@@ -249,7 +251,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
   };
 
   // Without --samples, a case whose 2 samples disagree gets a 3rd to settle it, as upstream does.
-  const runCase = async (testCase: McpToolUseCase) => {
+  const runCase = async (testCase: J5Case) => {
     const rows: Array<Row> = [];
     for (let n = 0; n < Number(values.samples ?? 2); n++) rows.push(await runOne(testCase));
     const split = values.samples === undefined && new Set(rows.map((row) => row.pass)).size > 1;
