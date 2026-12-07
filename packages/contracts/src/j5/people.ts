@@ -133,9 +133,14 @@ export const ScopeReach = Schema.Struct({
 export type ScopeReach = typeof ScopeReach.Type;
 
 export const ScopePerson = Schema.Struct({
-  /** Told to an Owner, who acts on the person by it; `null` for anyone else. */
+  /**
+   * What an Owner acts on the person by, and what everyone's avatar colour comes from (AC74).
+   * `null` only from a server that told it to Owners alone.
+   */
   personId: Schema.NullOr(Schema.String),
   name: Schema.NullOr(Schema.String),
+  /** The account's verified email, for the person's card (AC76); absent from older servers. */
+  email: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** The highest level they hold over the scope. */
   level: PersonLevel,
   /** Where each of those levels is held, told to an Owner; empty for anyone else. */
