@@ -7,6 +7,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 
+import { A2AParticipantNotFoundError } from "../../apps/server/src/j5/a2a/SendService.ts";
 import type { Sample } from "./upstream.ts";
 
 const EVAL_ENVIRONMENT_ID = EnvironmentId.make("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
@@ -18,7 +19,7 @@ const linkTo = (threadId: string) =>
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const participantRow = (row: {
+export const participantRow = (row: {
   readonly id: string;
   readonly kind: "agent" | "person";
   readonly name: string;
@@ -40,6 +41,22 @@ const participantRow = (row: {
   display_name: row.name,
 });
 
+const defaultParticipants = [
+  participantRow({
+    id: SELF,
+    kind: "agent",
+    name: "This agent",
+    threadId: uuid(0),
+    self: true,
+  }),
+  participantRow({
+    id: "participant-user",
+    kind: "person",
+    name: "Acme Dev",
+    threadId: null,
+  }),
+];
+
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (
   sample: Sample,
@@ -49,8 +66,12 @@ export const j5Default = (
   switch (name) {
     case "j5_spawn_agent": {
       const n = sample.nextTask++;
+      const id = `participant-${n}`;
+      sample.additionalParticipants.push(
+        participantRow({ id, name: String(input.name ?? id), kind: "agent", threadId: uuid(n) }),
+      );
       return {
-        participant_id: `participant-${n}`,
+        participant_id: id,
         thread_id: uuid(n),
         link: linkTo(uuid(n)),
         run_id: `run-${n}`,
@@ -67,6 +88,18 @@ export const j5Default = (
       };
     }
     case "j5_send_message": {
+      const directory = sample.testCase.setup.mocks?.j5_list_participants;
+      const listed =
+        isRecord(directory) && Array.isArray(directory.participants)
+          ? directory.participants
+          : defaultParticipants;
+      if (
+        ![...listed, ...sample.additionalParticipants].some(
+          (row) => isRecord(row) && row.participant_id === input.to,
+        )
+      ) {
+        return new A2AParticipantNotFoundError({ participantId: String(input.to) });
+      }
       const n = sample.nextTask++;
       const expectReply = input.expect_reply === true;
       return {
@@ -79,21 +112,7 @@ export const j5Default = (
       };
     }
     case "j5_list_participants": {
-      const participants = [
-        participantRow({
-          id: SELF,
-          kind: "agent",
-          name: "This agent",
-          threadId: uuid(0),
-          self: true,
-        }),
-        participantRow({
-          id: "participant-user",
-          kind: "person",
-          name: "Acme Dev",
-          threadId: null,
-        }),
-      ];
+      const participants = [...defaultParticipants, ...sample.additionalParticipants];
       return {
         participants,
         next_cursor: null,

@@ -12,11 +12,8 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 
 import {
@@ -24,9 +21,8 @@ import {
   pastedText,
   worldFilePaths,
   type McpToolUseCase,
-  type SampleRun,
-  withDevices,
 } from "../mcp-tool-use/run.ts";
+import { gradePlaybookDraft, type PlaybookTrace } from "./playbook-grading.ts";
 import { runClaude } from "./claude.ts";
 import { runCodex } from "./codex.ts";
 import { emptyUsage, shellUsage, type Usage } from "./usage.ts";
@@ -36,6 +32,7 @@ import {
   isCatalog,
   type J5Case,
   loadCases,
+  prepareSampleWorld,
   sampleFor,
   splitConversation,
   UNSUPPORTED_DATE,
@@ -107,7 +104,9 @@ if (cases.length === 0 && !values.merge) throw new Error("No case matches --case
 // Prints the conversation each case hands the harness, without starting a CLI or a container.
 if (values["dry-run"]) {
   for (const testCase of cases) {
-    const { history, prompt } = splitConversation(sampleFor(testCase, model, catalog));
+    const sample = sampleFor(testCase, model, catalog);
+    await Effect.runPromise(Effect.scoped(prepareSampleWorld(sample)));
+    const { history, prompt } = splitConversation(sample);
     console.log(JSON.stringify({ id: testCase.id, history, prompt }, null, 2));
   }
   process.exit(0);
@@ -193,30 +192,30 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
       subscriptionSharing: testCase.subscriptionSharing,
       signal: AbortSignal.timeout(Number(values["timeout-minutes"]) * 60_000),
     };
-    let run: (SampleRun & { readonly usage: Usage }) | undefined;
+    let run: (PlaybookTrace & { readonly usage: Usage }) | undefined;
     let error: string | undefined;
     const startedAt = Date.now();
-    // Upstream's fake device hosts live for the sample, in this scope.
-    const deviceScope = Scope.makeUnsafe();
+    const worldScope = Scope.makeUnsafe();
     try {
       if (DATE_DEPENDENT.has(testCase.id)) throw new Error(UNSUPPORTED_DATE);
-      await Effect.runPromise(
-        withDevices(sample).pipe(
-          Scope.provide(deviceScope),
-          Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-        ),
-      );
+      await Effect.runPromise(prepareSampleWorld(sample).pipe(Scope.provide(worldScope)));
       run =
         harness === "codex" ? await runCodex(sample, options) : await runClaude(sample, options);
     } catch (cause) {
       error = cause instanceof Error ? (cause.stack ?? cause.message) : String(cause);
     } finally {
-      await Effect.runPromise(Scope.close(deviceScope, Exit.void));
+      await Effect.runPromise(Scope.close(worldScope, Exit.void));
     }
     const durationMs = Date.now() - startedAt;
     const checks = run
-      ? gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase))
+      ? gradeSample(
+          testCase.expect,
+          sample.planMode && harness === "codex" ? { ...run, text: run.planText ?? "" } : run,
+          pastedText(testCase),
+          worldFilePaths(testCase),
+        )
       : [];
+    if (run && testCase.draftPattern) checks.push(gradePlaybookDraft(testCase.draftPattern, run));
     const pass = run !== undefined && checks.every((check) => check.pass);
     const row: Row = {
       id: testCase.id,

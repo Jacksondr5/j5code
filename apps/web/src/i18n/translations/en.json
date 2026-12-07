@@ -643,18 +643,6 @@
   "a5ff2020db6e5850": "New worktree from {ref}",
   "4da3f53a1967b072": "New worktree from {ref} @ {commit}",
   "e1c52a6fe6461df0": "Existing worktree on {branch}",
-  "35ed727d0ec7689e": "wants {wanted}; {seat} is a custom seat ({wanted} is missing)",
-  "398b0ac1ace52ebe": "wants {wanted}; {seat} is a custom seat ({wanted} is turned off)",
-  "d800b3a327e6b55e": "wants {wanted}; {seat} is a custom seat",
-  "82afb47ef1382ebb": "wants {wanted}; {seat} is {persona} ({wanted} is missing)",
-  "47cf5d20ea5ff483": "wants {wanted}; {seat} is {persona} ({wanted} is turned off)",
-  "03806082989d7f3f": "wants {wanted}; {seat} is {persona}",
-  "56d71cb1e37d9184": "{step} wants {wanted}; {seat} is a custom seat ({wanted} is missing)",
-  "3aeabfe804c18365": "{step} wants {wanted}; {seat} is a custom seat ({wanted} is turned off)",
-  "7b0f386ddbc84cb8": "{step} wants {wanted}; {seat} is a custom seat",
-  "a3c3aa62bba09de9": "{step} wants {wanted}; {seat} is {persona} ({wanted} is missing)",
-  "912ab836278c9c03": "{step} wants {wanted}; {seat} is {persona} ({wanted} is turned off)",
-  "e6edf2e400fea47c": "{step} wants {wanted}; {seat} is {persona}",
   "9cfb45b2a70f867f": "This Crew proposal is no longer open.",
   "53350d839daedb3b": "This Crew proposal was approved.",
   "9ae7ae2807ec33b9": "This Crew proposal was declined.",
@@ -831,20 +819,24 @@
   "7f8f4f413ba932db": "Playbook Author needs an authenticated Codex provider with an available model. Configure one in Settings → Providers for this environment.",
   "373658aa88c8e162": "Playbook Author is unavailable. Enable or restore it and check its model route in Settings → Agent Setup for this environment.",
   "5c54a751c71f01e1": "Playbook Author needs Workspace write authority to save YAML. Update it in Settings → Agent Setup for this environment.",
-  "c0fe4bb4c69a127c": "Needs attention",
   "33929f7abfa5489b": "In progress",
   "9e97b52f5dcc88b3": "Completed",
   "a49fa4e8302f84f2": "Cancelled",
-  "67746382825549ce": "Step unavailable",
+  "2ce72d87fcb1eb0b": "Last step: {stepId}",
   "3334862198a166db": "Step {position} of {total}",
+  "4dccb48528cb04d2": "Blocked",
+  "fe127bcbd3a2197d": "Held by {name}",
+  "8f88acd64fd45b30": "The owning conversation was archived.",
+  "b1bc6fa48bae6dbc": "The owning conversation was deleted.",
+  "3e4df441586e29bb": "Cancelled by the playbook owner.",
+  "7eeadb42171bffcd": "Revisions: {count} · Latest change requested",
+  "e0f41ea515ed1923": "Revisions: {count} · Latest change approved",
   "781d40af2e82c695": "Current",
   "4e1450e440147106": "Last position",
   "d95177275701a0fa": "Available",
   "ab0000f5cbcf59ff": "Earlier",
   "205baed4f6855140": "Later",
-  "bea4db310d80e1ef": "Completed",
-  "b271afe82b91a766": "Running",
-  "dd36e38d2285d6e7": "Pending",
+  "7e23f39747816631": "Approval required",
   "76ae724a6372bef5": "Someone",
   "e1a4a430288c06a8": "You",
   "21ed6ab21f6537ba": "Viewer",
@@ -12539,6 +12531,7 @@
   "79655cadb6e3718f": "FYI",
   "5d76881531d99123": "Show full question",
   "cbcfe1460b846f5d": "Answer {intent}",
+  "badade0397e9bf83": "Optional reason for declining",
   "47a4e57dcd1633d2": "Type the answer exactly as it should be delivered",
   "f375d950b3125069": "Delivering…",
   "2e026bb449e89fa9": "Answer",
@@ -12631,6 +12624,8 @@
   "9b2f91590783d3f6": "Waiting for an answer to continue.",
   "942bb33378327a58": "Asked a question while continuing its work.",
   "65bab5ab25f00109": "Agent questions",
+  "bb5857f07ea71858": "An environment Owner can answer this request.",
+  "f1e5c1be1ac92361": "Approve",
   "c669216988282596": "another agent",
   "3d29c4d7718e0f75": "{label} (outside agent)",
   "2f6303007079187c": "an outside agent",
@@ -12878,50 +12873,6 @@
   "8cd3eb1720955569": "Open Captain",
   "cc142cc12182f213": "View less",
   "161ed59dee345d82": "View more",
-  "ad399158aaa12f1e": [
-    "Follows playbook:",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
-  "16daacc09008d08a": [
-    "Steps: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "8b6293d6f059f503": [
-    "Removing ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " leaves ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " unowned."
-  ],
-  "74de27726d66536a": [
-    "Unowned steps, done by the Captain: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "d63208f5ff32eeb3": "Refresh runtime",
   "2204aec5bd4be989": "Add member",
   "4ded69266072369e": "Working…",
@@ -13223,14 +13174,6 @@
   "2991288d19463f04": "Open asks",
   "2ab075f5376c8fee": "Last activity",
   "a07086b9f33a189f": "The roster stays readable under Retired crews.",
-  "82fd288d3a4b8e3c": [
-    "Playbook: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "f2cb06b6e938c1d8": "Stop crew",
   "ef480b12734b6753": "Archive crew",
   "5f4486b86f904d50": [
@@ -13364,6 +13307,8 @@
       "v": "v"
     }
   ],
+  "983e9475597cfdb0": "Waiting for required persona",
+  "e97e409bef7c68db": "Owner",
   "7b4a9b4b1211e552": [
     "Seat of ",
     {
@@ -13379,12 +13324,9 @@
       "v": "v"
     }
   ],
-  "adb1feda3af407a6": "Seat",
   "9c2b004e063096a7": "Captain",
-  "2bd5b02093231fd6": "handing off",
   "8a08109c1c89ac16": "handing off to {seat}",
   "00afccd1b63dffb0": "Step {position} of {total}: {stepTitle} · {owner}",
-  "0ca2c269c6f6bfe4": "Step {stepId} · needs attention",
   "fe92dbe81ea8dd5d": "Open fleet",
   "b9b8ef515a1f29d7": "Problem coverage is incomplete: some environments are unavailable or do not report Fleet facts.",
   "95316016b0d404b0": "{count, plural, one {{count} agent unmeasured.} other {{count} agents unmeasured.}}",
@@ -13982,6 +13924,7 @@
   "886d7b30cdfc3613": "From {project}",
   "06e4f62041ef08b6": "From project",
   "61da43cd5c2e8467": "Overrides library copy",
+  "3bed91bb765d8540": "Overrides team folder",
   "222adeae9ca42e22": "More actions for {title}",
   "2c72e8a8413647b1": "Rename unavailable: edit source folder",
   "76d01e66a6b9580e": "Rename",
@@ -14094,10 +14037,9 @@
   "469ada245b7d671f": "Earlier run",
   "12273dfc9a42ac2b": "Progress out of date",
   "77e33f7cc7826707": "History",
-  "b837df1bda3d2295": "{total, plural, one {{completed} of {total} stages complete} other {{completed} of {total} stages complete}}",
-  "12fc7b9436dcf3be": "Stage",
   "7089bfbdeea9b5a4": "Playbook stages",
   "0d9201dfe3b379ae": "Playbook run",
+  "363f06ffc3243b66": "Submitted for approval: {summary}",
   "7fc0204d09136cfd": "Playbook stage list",
   "3e68fa73a03842e8": "Out of date",
   "352957ce4a7d1ca4": "Progress could not refresh. Showing the last received state.",
@@ -15023,6 +14965,7 @@
   "7f27f2cac362e400": "Not detected",
   "08328e1a88ebb641": "Refresh failed",
   "482b2a698c0987a4": "Not checked",
+  "9c2b004e063096a7": "Captain",
   "14d59df12a272e5b": "Parent agent",
   "07d3e12faea426d5": "Crew seat",
   "36df4a7f7bc398ac": "Peer Agent",

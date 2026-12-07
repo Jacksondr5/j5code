@@ -643,18 +643,6 @@
   "a5ff2020db6e5850": "Ny worktree från {ref}",
   "4da3f53a1967b072": "Ny worktree från {ref} @ {commit}",
   "e1c52a6fe6461df0": "Befintlig worktree på {branch}",
-  "35ed727d0ec7689e": "vill ha {wanted}. {seat} är en anpassad plats ({wanted} saknas)",
-  "398b0ac1ace52ebe": "vill ha {wanted}. {seat} är en anpassad plats ({wanted} är avstängd)",
-  "d800b3a327e6b55e": "vill ha {wanted}. {seat} är en anpassad plats",
-  "82afb47ef1382ebb": "vill ha {wanted}. {seat} är {persona} ({wanted} saknas)",
-  "47cf5d20ea5ff483": "vill ha {wanted}. {seat} är {persona} ({wanted} är avstängd)",
-  "03806082989d7f3f": "vill ha {wanted}. {seat} är {persona}",
-  "56d71cb1e37d9184": "{step} vill ha {wanted}. {seat} är en anpassad plats ({wanted} saknas)",
-  "3aeabfe804c18365": "{step} vill ha {wanted}. {seat} är en anpassad plats ({wanted} är avstängd)",
-  "7b0f386ddbc84cb8": "{step} vill ha {wanted}. {seat} är en anpassad plats",
-  "a3c3aa62bba09de9": "{step} vill ha {wanted}. {seat} är {persona} ({wanted} saknas)",
-  "912ab836278c9c03": "{step} vill ha {wanted}. {seat} är {persona} ({wanted} är avstängd)",
-  "e6edf2e400fea47c": "{step} vill ha {wanted}. {seat} är {persona}",
   "9cfb45b2a70f867f": "Det här Teamförslaget är inte längre öppet.",
   "53350d839daedb3b": "Det här Teamförslaget godkändes.",
   "9ae7ae2807ec33b9": "Det här Teamförslaget avböjdes.",
@@ -831,20 +819,24 @@
   "7f8f4f413ba932db": "Körschemaförfattaren behöver en autentiserad Codex-leverantör med en tillgänglig modell. Konfigurera en under Inställningar → Leverantörer för den här miljön.",
   "373658aa88c8e162": "Körschemaförfattaren är otillgänglig. Aktivera eller återställ den och kontrollera modellvägen under Inställningar → Agentkonfiguration för den här miljön.",
   "5c54a751c71f01e1": "Körschemaförfattaren behöver skrivåtkomst till arbetsytan för att spara YAML. Uppdatera den under Inställningar → Agentkonfiguration för den här miljön.",
-  "c0fe4bb4c69a127c": "Behöver åtgärdas",
   "33929f7abfa5489b": "Pågår",
   "9e97b52f5dcc88b3": "Slutförd",
   "a49fa4e8302f84f2": "Avbruten",
-  "67746382825549ce": "Steget är otillgängligt",
+  "2ce72d87fcb1eb0b": "Senaste steg: {stepId}",
   "3334862198a166db": "Steg {position} av {total}",
+  "4dccb48528cb04d2": "Blockerad",
+  "fe127bcbd3a2197d": "Ansvarig: {name}",
+  "8f88acd64fd45b30": "Den ansvariga konversationen har arkiverats.",
+  "b1bc6fa48bae6dbc": "Den ansvariga konversationen har tagits bort.",
+  "3e4df441586e29bb": "Avbröts av körschemats ägare.",
+  "7eeadb42171bffcd": "Antal ändringar: {count} · Senaste ändringen begärdes",
+  "e0f41ea515ed1923": "Antal ändringar: {count} · Senaste ändringen godkändes",
   "781d40af2e82c695": "Aktuellt",
   "4e1450e440147106": "Senaste position",
   "d95177275701a0fa": "Tillgängligt",
   "ab0000f5cbcf59ff": "Tidigare",
   "205baed4f6855140": "Senare",
-  "bea4db310d80e1ef": "Slutfört",
-  "b271afe82b91a766": "Körs",
-  "dd36e38d2285d6e7": "Väntar",
+  "7e23f39747816631": "Godkännande krävs",
   "76ae724a6372bef5": "Någon",
   "e1a4a430288c06a8": "Du",
   "21ed6ab21f6537ba": "Läsare",
@@ -5821,52 +5813,7 @@
   "58568e940eda9d78": "Redan besvarad",
   "3ba79636a0f189bd": "Den här servern är inte ansluten. Du kan svara när den är tillbaka.",
   "01eb9787f63b0e66": "Ber om godkännanden",
-  "dc8914aa8eae4654": [
-    "Steg:",
-    " ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
-  "ad399158aaa12f1e": [
-    "Följer Körschema:",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "k": "_gt_value_2",
-        "v": "v"
-      }
-    }
-  ],
   "6adc653dd61f46a0": "Fastställer körmiljö…",
-  "8b6293d6f059f503": [
-    "Om ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    },
-    " tas bort lämnas ",
-    {
-      "i": 2,
-      "k": "_gt_value_2",
-      "v": "v"
-    },
-    " utan ansvarig."
-  ],
-  "74de27726d66536a": [
-    "Steg utan ansvarig, utförs av Kaptenen: ",
-    {
-      "i": 1,
-      "k": "_gt_value_1",
-      "v": "v"
-    }
-  ],
   "902eb73c4cc7c6f1": "Läser in förslaget…",
   "0e2fbdbfeb34d11f": "Kapten",
   "cbd1bcc44e1e49ed": "Överordnad",
@@ -5961,8 +5908,7 @@
   "8da1d972732f6e47": "Bilagor läggs fortfarande till",
   "ac6f7fbe0a94cf78": "Bilagor laddas fortfarande upp",
   "e809eaa981684f46": "Bilagorna har inte laddats upp ännu",
-  "0e56ea6a22e303ca": "Behöver åtgärdas",
-  "2fd4e1238da79542": "Körschema {title}. {position}. {currentTitle}",
+  "37f9397b2b479651": "Körschema",
   "00edfd69e60c9afd": "Körschema",
   "1a524f85edf00358": "Körschemats framsteg",
   "30dfed87ca79e9da": "Fäll ihop Körschema {title}",
@@ -5970,6 +5916,7 @@
   "bef0e3c96ae1ebf2": "Körschemakörningar",
   "9d7037a22cd20d2b": "Senaste",
   "6ff0d12d059ca352": "{title}, {status}, {time}",
+  "363f06ffc3243b66": "Skickat för godkännande: {summary}",
   "352957ce4a7d1ca4": "Det gick inte att uppdatera framstegen. Visar senast mottagna status.",
   "a5442da4e21ef94a": "Importera Körschema",
   "9fb821cebabdec1f": "Kopiera Körschema",
@@ -5983,6 +5930,7 @@
   "f2cd9283421b51c9": "Titel",
   "537d11aece6902d1": "Klistra in YAML",
   "08cfb5a23de3ed5a": "Tillgängligt i alla projekt i miljön.",
+  "9a4e1713bcf1e835": "Kopian i biblioteket döljer senare uppdateringar från teammappen. Om du tar bort bibliotekskopian återställs teamets version.",
   "239de1e5faeccb6b": "Ingen miljö ansluten.",
   "caccc52da1a6409b": "Skapa Körschema",
   "e4577e79f938a512": "Importera YAML",
@@ -5999,6 +5947,7 @@
   "b74eb8dfda3e0845": "Från {project} i {environment}",
   "70c24a47714123ea": "Från projektet i {environment}",
   "e7d806c2ccd351c0": "Bibliotek i {environment}",
+  "3bed91bb765d8540": "Har företräde framför teammappen",
   "61da43cd5c2e8467": "Har företräde framför bibliotekets kopia",
   "222adeae9ca42e22": "Fler åtgärder för {title}",
   "1864d93c9ed10034": "Förbered chatt",

@@ -9,6 +9,9 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Layer from "effect/Layer";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -50,25 +53,40 @@ import {
   makeSample,
   McpToolUseCase,
   t3Default,
+  withBackgroundWait,
+  withDevices,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
-import { j5Default } from "./j5Results.ts";
+import { A2AParticipantNotFoundError } from "../../apps/server/src/j5/a2a/SendService.ts";
+import { j5Default, type participantRow } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 
-export type Sample = ReturnType<typeof makeSample>;
+export type Sample = ReturnType<typeof makeSample> & {
+  planMode?: boolean;
+  additionalParticipants: Array<ReturnType<typeof participantRow>>;
+};
 type BaseModel = Parameters<typeof buildBase>[1]["model"];
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const upstreamDir = NodePath.join(import.meta.dirname, "../mcp-tool-use");
-const decodeCase = Schema.decodeUnknownSync(Schema.fromJsonString(McpToolUseCase));
+const isParticipantNotFound = Schema.is(A2AParticipantNotFoundError);
+const decodeCase = Schema.decodeUnknownSync(McpToolUseCase);
+
+const decodeDraftCheck = Schema.decodeUnknownSync(
+  Schema.Struct({
+    planMode: Schema.optional(Schema.Boolean),
+    draftPattern: Schema.optional(Schema.NonEmptyString),
+  }),
+);
 
 /** A case plus J5's own setup fields, which upstream's schema leaves out. */
-export type J5Case = McpToolUseCase & {
-  /** Codex as J5 launches it under ChatGPT subscription sharing: no native subagent tools. */
-  readonly subscriptionSharing: boolean;
-};
+export type J5Case = McpToolUseCase &
+  ReturnType<typeof decodeDraftCheck> & {
+    /** Codex as J5 launches it under ChatGPT subscription sharing: no native subagent tools. */
+    readonly subscriptionSharing: boolean;
+  };
 
 const readCases = (dir: string): Array<J5Case> =>
   NodeFS.readdirSync(dir)
@@ -78,10 +96,11 @@ const readCases = (dir: string): Array<J5Case> =>
         .split("\n")
         .filter((line) => line.trim())
         .map((line) => {
-          const raw = JSON.parse(line);
+          const raw: unknown = JSON.parse(line);
           return {
-            ...withJ5Turns(decodeCase(line), raw),
-            subscriptionSharing: raw.subscriptionSharing === true,
+            ...withJ5Turns(decodeCase(raw), raw),
+            ...decodeDraftCheck(raw),
+            subscriptionSharing: isRecord(raw) && raw.subscriptionSharing === true,
           };
         }),
     );
@@ -106,7 +125,14 @@ export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog) => {
  * Upstream's sample state, built on its Claude template. Only the state is used here (the fake
  * world, linked PRs, task numbers); the real harness supplies its own prompt and tools.
  */
-export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Catalog) => {
+export const sampleFor = (
+  testCase: McpToolUseCase & {
+    planMode?: boolean | undefined;
+    crewParticipants?: Array<ReturnType<typeof participantRow>>;
+  },
+  model: string,
+  catalog: Catalog,
+) => {
   const template = JSON.parse(
     NodeZlib.gunzipSync(
       NodeFS.readFileSync(NodePath.join(upstreamDir, "templates/claude.json.gz")),
@@ -129,12 +155,26 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
       input_schema: tool.inputSchema,
     }))
     .filter((tool) => !base.deferred.some(({ name }) => name === tool.name));
-  return makeSample(testCase, {
-    ...base,
-    deferred: [...base.deferred, ...missing],
-    model: model as BaseModel,
-  });
+  return Object.assign(
+    makeSample(testCase, {
+      ...base,
+      deferred: [...base.deferred, ...missing],
+      model: model as BaseModel,
+    }),
+    {
+      planMode: testCase.planMode === true,
+      additionalParticipants: [...(testCase.crewParticipants ?? [])],
+    },
+  );
 };
+
+export const prepareSampleWorld = Effect.fn("j5Eval.prepareSampleWorld")(
+  function* (sample: Sample) {
+    yield* withDevices(sample);
+    yield* withBackgroundWait(sample);
+  },
+  Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
 
 /** Neither CLI can resume a turn without a new user message, which these cases need. */
 export const UNSUPPORTED_EMPTY_PROMPT = "Unsupported: the case resumes without a user message.";
@@ -357,6 +397,7 @@ export const t3Result = async (
   }
   if (name.startsWith("j5_") && (mock === undefined || mock === "default")) {
     const value = j5Default(sample, name, input);
+    if (isParticipantNotFound(value)) return { value: value.message, isError: true };
     if (value !== undefined) return { value, isError: false };
   }
   if (name === "orchestrator_capabilities") {

@@ -1,6 +1,7 @@
 import {
   type PlaybookStagesView,
   playbookRunSelection,
+  playbookRunStatus,
   playbookStagesView,
   presentPlaybook,
   rememberPlaybookStagesView,
@@ -46,6 +47,7 @@ export function PlaybookStages({
   const historical = run.runId !== runs[0]?.runId;
   const warning = stale;
   const runItems = runs.map((entry, index) => {
+    const status = playbookRunStatus(entry.status, messages);
     const createdAt = new Date(entry.createdAt).toLocaleString();
     return {
       value: entry.runId,
@@ -53,10 +55,10 @@ export function PlaybookStages({
         index === 0
           ? gt("Latest: {title} · {status} · {createdAt}", {
               title: entry.title,
-              status: entry.status,
+              status,
               createdAt,
             })
-          : `${entry.title} · ${entry.status} · ${createdAt}`,
+          : `${entry.title} · ${status} · ${createdAt}`,
     };
   });
   const toggleVariables = {
