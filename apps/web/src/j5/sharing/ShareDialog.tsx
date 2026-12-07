@@ -59,7 +59,14 @@ import {
   NAME_NOT_USABLE,
 } from "./shareLink.logic";
 import { ShareLinkPanel, useLinkAddress } from "./ShareLinkPanel";
-import { linksQuery, refreshSharing, refusalMessage, sharingManage } from "./sharingManage";
+import {
+  failureToast,
+  linksQuery,
+  readFailureMessage,
+  refreshSharing,
+  refusalMessage,
+  sharingManage,
+} from "./sharingManage";
 import { identityQuery } from "./identityManage";
 import { WhatPicker } from "./WhatPicker";
 
@@ -215,7 +222,9 @@ export function ShareDialog({
               </div>
               {!canManage || identity.data === null ? (
                 identity.error === null ? null : (
-                  <p className="text-xs text-destructive">{identity.error}</p>
+                  <p className="text-xs text-destructive">
+                    {readFailureMessage(identity, environmentId, messages)}
+                  </p>
                 )
               ) : host === null ? (
                 unjoinedFromPeople ? null : (
@@ -288,11 +297,7 @@ export function AccessRowLine({
     setBusy(false);
     setPending(null);
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: m(msg("Could not change the level")),
-        description: refusalMessage(result, environmentId),
-      });
+      toastManager.add(failureToast(result, environmentId, m(msg("Could not change the level"))));
     }
     refreshSharing(environmentId);
   };
@@ -308,11 +313,9 @@ export function AccessRowLine({
     const result = await removeLevel({ environmentId, input: { personId: row.personId, scope } });
     setBusy(false);
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: m(msg("Could not remove {name}", { name })),
-        description: refusalMessage(result, environmentId),
-      });
+      toastManager.add(
+        failureToast(result, environmentId, m(msg("Could not remove {name}", { name }))),
+      );
     }
     refreshSharing(environmentId);
   };
@@ -498,13 +501,15 @@ export function LinkLine({
     const result = await revokeLink({ environmentId, input: { linkId: link.linkId } });
     setBusy(false);
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: link.signIn
-          ? m(msg("Could not revoke the invitation"))
-          : m(msg("Could not revoke the link")),
-        description: refusalMessage(result, environmentId),
-      });
+      toastManager.add(
+        failureToast(
+          result,
+          environmentId,
+          link.signIn
+            ? m(msg("Could not revoke the invitation"))
+            : m(msg("Could not revoke the link")),
+        ),
+      );
     }
     refreshSharing(environmentId);
   };

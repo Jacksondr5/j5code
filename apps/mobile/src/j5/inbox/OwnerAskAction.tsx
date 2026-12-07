@@ -13,6 +13,9 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { j5Environment } from "../state";
 import { inboxCountQueryAtom, readInboxSources } from "./inboxSources";
 import { usePersonaBlock } from "./personaBlock";
+import { refusalWords } from "@t3tools/client-runtime/j5/sharing";
+import { m } from "../../i18n/messages";
+import { serverLabel } from "../serverLabel";
 
 type Choice = "take" | "decline";
 
@@ -70,7 +73,11 @@ export function useOwnerAskAction(
     } else {
       const cause = squashAtomCommandFailure(result);
       const failed = choice === "decline" && decline !== null ? decline.failed : action.failed;
-      Dialog.alert(failed, cause instanceof Error ? cause.message : undefined);
+      Dialog.alert(
+        failed,
+        refusalWords(cause, serverLabel(environmentId), m) ??
+          (cause instanceof Error ? cause.message : undefined),
+      );
     }
     setPending(null);
   };

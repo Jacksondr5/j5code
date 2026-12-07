@@ -5,7 +5,12 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { J5_ACCESS_WS_METHODS, J5_PEOPLE_WS_METHODS } from "@t3tools/contracts/j5";
-import { refusalWords } from "@t3tools/client-runtime/j5/sharing";
+import {
+  CHANGE_SAVED_TITLE,
+  changeSaved,
+  changeSavedWords,
+  refusalWords,
+} from "@t3tools/client-runtime/j5/sharing";
 import { msg } from "gt-react";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -81,6 +86,25 @@ export function refusalMessage(
   return error instanceof Error && error.message.trim() !== ""
     ? error.message
     : m(msg("The server did not say why."));
+}
+
+/**
+ * The toast for a change that failed, under `title`; or, when it saved and only a device is left
+ * to sign out, under a title that says it saved.
+ */
+export function failureToast(
+  result: Parameters<typeof squashAtomCommandFailure>[0],
+  environmentId: EnvironmentId,
+  title: string,
+) {
+  const server = readEnvironment(environmentId)?.label ?? null;
+  return changeSaved(squashAtomCommandFailure(result)) && server !== null
+    ? {
+        type: "warning" as const,
+        title: m(CHANGE_SAVED_TITLE),
+        description: m(changeSavedWords(server)),
+      }
+    : { type: "error" as const, title, description: refusalMessage(result, environmentId) };
 }
 
 /** A read's failure in words, as `refusalMessage` words an action's; `null` while it hasn't failed. */

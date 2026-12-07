@@ -1,10 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, J5_ARTIFACT_WS_METHODS, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationReadScope,
+  EnvironmentAuthorizationError,
+  EnvironmentId,
+  J5_ARTIFACT_WS_METHODS,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
 import {
   type ConnectionAccess,
   type HeldPersonLevel,
   J5ActionError,
   J5_ACCESS_WS_METHODS,
+  J5_ACTION_FAILED,
+  J5_NOT_SHARED_MESSAGE,
   J5_CLIENT_READ_WS_METHODS,
   type PersonLevel,
 } from "@t3tools/contracts/j5";
@@ -673,9 +682,16 @@ describe("a refusal from people or J5 Connect, in the client's own words", () =>
     new J5ActionError({ code, message: "Refused on this server by an Owner." });
 
   it("names the server by its label, never as this server", () => {
-    const words = refusalWords(refused("IdentityNotJoinedError"), "Build box");
-    expect(words).toContain("Build box");
-    expect(words).not.toContain("this server");
+    const notShared = new EnvironmentAuthorizationError({
+      message: J5_NOT_SHARED_MESSAGE,
+      requiredScope: AuthOrchestrationReadScope,
+    });
+    // A refusal, any J5 action the server failed, and the access gate's refusal of any request.
+    for (const error of [refused("IdentityNotJoinedError"), refused(J5_ACTION_FAILED), notShared]) {
+      const words = refusalWords(error, "Build box");
+      expect(words).toContain("Build box");
+      expect(words).not.toContain("this server");
+    }
   });
 
   it("words apart the refusals one server error covers", () => {

@@ -1,5 +1,6 @@
 import type { AuthSessionId } from "@t3tools/contracts";
 import {
+  J5_NOT_SHARED_MESSAGE,
   type PeopleEntry,
   type PersonDevice,
   type PersonLevel,
@@ -62,7 +63,7 @@ export class ScopeNotSharedError extends Schema.TaggedError<ScopeNotSharedError>
   {},
 ) {
   override get message(): string {
-    return "This is not shared with you on this server.";
+    return J5_NOT_SHARED_MESSAGE;
   }
 }
 

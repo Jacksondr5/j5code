@@ -41,6 +41,9 @@ import { j5Environment } from "../state";
 import { J5ParentRow, parentRoleLabel, useJ5ParentRow } from "./J5ParentRow";
 import { useServerConnection } from "./serverConnection";
 import { useThreadSpawnedChildren } from "./spawnedChildren";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { m } from "../../i18n/messages";
+import { serverLabel } from "../serverLabel";
 
 type ChildTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 
@@ -176,7 +179,7 @@ function SpawnedAgentGroup(props: {
         // The server names the Crew by its id, which agents need; the person knows it by name.
         Dialog.alert(
           gt("Couldn't stop crew {crew}", { crew: crew.crewName }),
-          (error instanceof Error ? error.message : String(error)).replaceAll(
+          failureText(error, serverLabel(props.environmentId), String(error), m).replaceAll(
             crew.crewInstanceId,
             crew.crewName,
           ),

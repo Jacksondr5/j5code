@@ -57,7 +57,13 @@ import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.log
 import { PersonAvatar } from "./PersonAvatar";
 import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
-import { linksQuery, readFailureMessage, refreshSharing, refusalMessage } from "./sharingManage";
+import {
+  failureToast,
+  linksQuery,
+  readFailureMessage,
+  refreshSharing,
+  refusalMessage,
+} from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -71,11 +77,9 @@ function changeRunner(environmentId: EnvironmentId) {
   ) => {
     const result = await run();
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
-      });
+      toastManager.add(
+        failureToast(result as Parameters<typeof refusalMessage>[0], environmentId, title),
+      );
     }
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
@@ -207,11 +211,13 @@ function RequestDecision({
     if (code === "PersonNameTakenError" || code === "PersonNameError") {
       setTypedName(name);
     }
-    toastManager.add({
-      type: "error",
-      title: m(msg("Could not let {name} in", { name })),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
-    });
+    toastManager.add(
+      failureToast(
+        result as Parameters<typeof refusalMessage>[0],
+        environmentId,
+        m(msg("Could not let {name} in", { name })),
+      ),
+    );
   };
   const turnDown = async () => {
     setBusy(true);

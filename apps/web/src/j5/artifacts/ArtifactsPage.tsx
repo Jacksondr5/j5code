@@ -50,6 +50,8 @@ import {
   closeDesktopFind,
 } from "./artifactFind";
 import { nextArtifactRefreshGeneration } from "./artifactRefresh";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
 
 const isJ5ActionError = Schema.is(J5ActionError);
 const projectKey = (project: Pick<EnvironmentProject, "environmentId" | "id">) =>
@@ -225,7 +227,14 @@ export function ArtifactsPage({
         if (!current) return;
         setEntries([]);
         setSelectedPath(null);
-        setError(cause instanceof Error ? cause.message : m(msg("Artifacts could not be loaded.")));
+        setError(
+          failureText(
+            cause,
+            serverLabel(selectedEnvironmentId),
+            m(msg("Artifacts could not be loaded.")),
+            m,
+          ),
+        );
         if (isJ5ActionError(cause) && cause.code === "ArtifactListTooLargeError") {
           setOversizedProjectKey(`${selectedEnvironmentId}:${selectedProjectId}`);
         }
@@ -346,7 +355,12 @@ export function ArtifactsPage({
     }).then(
       () => null,
       (cause: unknown) =>
-        cause instanceof Error ? cause.message : gt("The artifact could not be deleted."),
+        failureText(
+          cause,
+          serverLabel(selectedEnvironmentId),
+          gt("The artifact could not be deleted."),
+          m,
+        ),
     );
     if (failure === null) {
       // Re-read whichever project is current when the request completes. The list effect cancels
@@ -388,7 +402,12 @@ export function ArtifactsPage({
     }).then(
       () => null,
       (cause: unknown) =>
-        cause instanceof Error ? cause.message : gt("Artifacts could not be deleted."),
+        failureText(
+          cause,
+          serverLabel(selectedProject.environmentId),
+          gt("Artifacts could not be deleted."),
+          m,
+        ),
     );
     if (failure !== null && currentProjectKey.current === requestProjectKey) {
       setDeleteError(gt("{failure} Some artifacts may already have been deleted.", { failure }));

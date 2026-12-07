@@ -16,6 +16,9 @@ import {
 } from "./humanInboxClient";
 import { notifyHumanInboxChanged } from "./humanInboxRefresh";
 import { usePersonaBlock } from "./personaBlock";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 type Item = Pick<
   HumanInboxItem,
@@ -70,7 +73,7 @@ export function OwnerAskAction(props: {
       props.onDone?.();
     } catch (cause) {
       const failed = choice === "decline" && decline !== null ? decline.failed : action.failed;
-      setError(cause instanceof Error ? cause.message : failed);
+      setError(failureText(cause, serverLabel(environmentId), failed, m));
     }
     setPending(null);
   };

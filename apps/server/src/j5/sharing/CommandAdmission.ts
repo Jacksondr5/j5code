@@ -11,7 +11,7 @@ import {
   ThreadId,
   authScopeRequiredResponse,
 } from "@t3tools/contracts";
-import { type PersonLevel, levelReaches } from "@t3tools/contracts/j5";
+import { J5_NOT_SHARED_MESSAGE, type PersonLevel, levelReaches } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -136,7 +136,6 @@ const refused = (message: string) =>
     ...authScopeRequiredResponse(AuthOrchestrationOperateScope),
   });
 
-const NOT_SHARED = "This is not shared with you on this server.";
 const OWNERS_ONLY =
   "Only an Owner of this server archives or deletes a thread, for now. Ask an Owner to do it.";
 
@@ -220,9 +219,9 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
     )(
       function* (scope, level) {
         if (isWide(reach)) return;
-        if (reach.kind !== "person") return yield* refused(NOT_SHARED);
+        if (reach.kind !== "person") return yield* refused(J5_NOT_SHARED_MESSAGE);
         const held = yield* levelAt(reach.person.personId, scope);
-        if (!levelReaches(held, level)) return yield* refused(NOT_SHARED);
+        if (!levelReaches(held, level)) return yield* refused(J5_NOT_SHARED_MESSAGE);
       },
       Effect.catchTags({ PersonAccessStorageError: refuseUnreadable }),
     );
@@ -275,7 +274,7 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
       const scopeOf = NARROWED_COMMAND_SCOPES[command.type] as
         | ((command: OrchestrationV2Command) => CommandScope)
         | undefined;
-      if (scopeOf === undefined) return yield* refused(NOT_SHARED);
+      if (scopeOf === undefined) return yield* refused(J5_NOT_SHARED_MESSAGE);
       yield* requireLevel(scopeOf(command), "collaborator");
       if (command.type === "thread.visit") {
         // The thread's `opens` rank its owner's Cmd+K, so a narrowed person's open and the query

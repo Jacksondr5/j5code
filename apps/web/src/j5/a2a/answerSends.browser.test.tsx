@@ -51,6 +51,7 @@ it("locks and reports each ask's send on its own, even when two sends overlap", 
       send,
       refresh: async () => undefined,
       notifyChanged: () => undefined,
+      server: null,
       ...answerSendCallbacks(current(), "ask-a", () => undefined),
     });
   });

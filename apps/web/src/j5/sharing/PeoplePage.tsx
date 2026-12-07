@@ -103,6 +103,7 @@ import { AccessRowLine, LinkLine, WritingWarning } from "./ShareDialog";
 import { useAccessRows } from "./scopeAccess";
 import { openSharingDialog } from "./sharingDialogs";
 import {
+  failureToast,
   linksQuery,
   peopleQuery,
   readFailureMessage,
@@ -121,11 +122,9 @@ function changeRunner(environmentId: EnvironmentId) {
   ) => {
     const result = await run();
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
-      });
+      toastManager.add(
+        failureToast(result as Parameters<typeof refusalMessage>[0], environmentId, title),
+      );
     }
     refreshSharing(environmentId);
     return result._tag === "Success";

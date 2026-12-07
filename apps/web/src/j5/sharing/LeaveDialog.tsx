@@ -15,12 +15,13 @@ import {
   DialogPopup,
   DialogTitle,
 } from "../../components/ui/dialog";
+import { toastManager } from "../../components/ui/toast";
 import { m } from "../../i18n/messages";
 import { useEnvironment } from "../../state/environments";
 import { useProject, useThreadShell } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { leaveWording } from "./people.logic";
-import { refreshSharing, refusalMessage, sharingManage } from "./sharingManage";
+import { failureToast, refreshSharing, refusalMessage, sharingManage } from "./sharingManage";
 
 /**
  * A person gives up a level they hold, at a thread, a project or the server (People and access
@@ -63,10 +64,17 @@ export function LeaveDialog({
     const result = await leave({ environmentId, input: { scope } });
     setBusy(false);
     if (result._tag === "Failure") {
-      setError(
-        m(msg("You could not leave. {reason}", { reason: refusalMessage(result, environmentId) })),
-      );
-      return;
+      // A leave that saved, with only a device left to sign out, goes on as a leave.
+      const saved = failureToast(result, environmentId, "");
+      if (saved.type === "error") {
+        setError(
+          m(
+            msg("You could not leave. {reason}", { reason: refusalMessage(result, environmentId) }),
+          ),
+        );
+        return;
+      }
+      toastManager.add(saved);
     }
     refreshSharing(environmentId);
     onClose();
