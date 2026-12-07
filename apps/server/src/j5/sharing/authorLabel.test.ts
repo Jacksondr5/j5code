@@ -32,4 +32,11 @@ it("an account named by an email address is told to agents by its local part (Pe
     authorLabel({ displayName: "Alex <alex@example.test>", level: "owner" }),
     "Alex alex (owner)",
   );
+  assert.strictEqual(
+    authorLabel({
+      displayName: "Alex (alex@work.example,alex@alt.example)",
+      level: "collaborator",
+    }),
+    "Alex (alex,alex) (collaborator)",
+  );
 });

@@ -81,10 +81,10 @@ export const changeNote = (before: ReadonlyArray<Writer>, after: ReadonlyArray<W
       const relabelled = previous.label.replace(`(${previous.level})`, `(${writer.level})`);
       // A label also changes when someone else comes to hold the name, adding the id; only the
       // stored name says whether this person was renamed. What was told before names were kept
-      // has only the label, read without the id.
+      // has only the label.
       const renamed =
         previous.name === undefined || writer.name === undefined
-          ? relabelled !== writer.label.replace(` (${writer.personId})`, "")
+          ? relabelled !== writer.label
           : previous.name !== writer.name;
       // A level alone is said in words; a new name with the labels, which carry any new level.
       if (!renamed) {

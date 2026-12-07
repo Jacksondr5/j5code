@@ -360,12 +360,20 @@ it.effect(
       // leaves, so the departure carries the id.
       const sam = yield* personWith("Sam", onThread(threadId));
       yield* say(owner, message(threadId, "Sam joins."));
+      // As a note recorded before names were kept: labels alone.
+      yield* (yield* SqlClient.SqlClient)`
+        UPDATE j5_a2a_message_author
+        SET told_json = (
+          SELECT json_group_array(json_remove(value, '$.name')) FROM json_each(told_json)
+        )
+        WHERE told_json IS NOT NULL
+      `;
       yield* personWith("sam", []);
       yield* access.removeLevel({ personId: sam, scope: { kind: "thread", threadId } });
-      assert.include(
-        yield* say(owner, message(threadId, "Sam left.")),
-        `Sam (collaborator) (${sam}) can no longer write to this thread.`,
-      );
+      const left = yield* say(owner, message(threadId, "Sam left."));
+      assert.include(left, `Sam (collaborator) (${sam}) can no longer write to this thread.`);
+      // Alex's label is the same read back from the old note: no rename.
+      assert.notInclude(left, "Renamed");
       // A name only one person has held stays bare.
       assert.isTrue(
         afterNote(yield* say(owner, message(threadId, "Owner."))).startsWith(

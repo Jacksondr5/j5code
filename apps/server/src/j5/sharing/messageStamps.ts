@@ -228,30 +228,42 @@ export const makeMessageStamps = Effect.fn("j5.sharing.sharedConversation.makeMe
       const writers = yield* shared.writers(threadId, launchingIn);
       const last = yield* lastTold(threadId);
       // Who the agent was told of is named as now, so a name someone else has since come to hold
-      // carries the id on both sides of a change.
-      const told = (last ?? []).flatMap((writer) =>
-        writer.name === undefined
+      // carries the id on both sides of a change. A note from before names were kept holds only
+      // `<name> (<level>)`, so its name is read back from the label.
+      const toldName = (writer: Writer) => {
+        if (writer.name !== undefined) return writer.name;
+        const suffix = ` (${writer.level})`;
+        return writer.label.endsWith(suffix) ? writer.label.slice(0, -suffix.length) : null;
+      };
+      const told = (last ?? []).flatMap((writer) => {
+        const name = toldName(writer);
+        return name === null
           ? []
           : [
               {
                 personId: writer.personId as ParticipantId,
-                displayName: writer.name,
+                displayName: name,
                 level: writer.level,
               },
-            ],
-      );
+            ];
+      });
       const labelled = yield* writerLabels([...writers, ...told]);
       const now = labelled.slice(0, writers.length);
       const renamed = new Map(
         labelled.slice(writers.length).map((writer) => [writer.personId, writer]),
       );
+      const relabelled = (writer: Writer): Writer => {
+        const fresh = renamed.get(writer.personId);
+        if (fresh === undefined) return writer;
+        // Without its stored name, a change is read from the labels.
+        return writer.name === undefined
+          ? { personId: fresh.personId, level: fresh.level, label: fresh.label }
+          : fresh;
+      };
       const note =
         last === null
           ? firstNote(now, launchingIn === null ? yield* earlierAuthor(threadId) : null)
-          : changeNote(
-              last.map((writer) => renamed.get(writer.personId) ?? writer),
-              now,
-            );
+          : changeNote(last.map(relabelled), now);
       return { note, told: note === null ? null : yield* encodeTold(now) };
     });
 

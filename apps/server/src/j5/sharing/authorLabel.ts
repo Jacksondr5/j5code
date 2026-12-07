@@ -12,7 +12,8 @@ export const personNameInLine = (name: string) =>
   withoutEmails(name.normalize("NFKC").replace(/[[\]<>\s]+/g, " ")).trim();
 
 /** Text with each email address cut to its local part. */
-export const withoutEmails = (text: string) => text.replace(/(\S+)@\S+\.\S+/gu, "$1");
+export const withoutEmails = (text: string) =>
+  text.replace(/([^\s@,;:()<>"'[\]]+)@[^\s@,;:()<>"'[\]]+\.[^\s@,;:()<>"'[\]]+/gu, "$1");
 
 /**
  * How an author is named to the agent: `Priya (collaborator)`, or `an owner` with no name. A name

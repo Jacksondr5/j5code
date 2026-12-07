@@ -46,7 +46,7 @@ export default Effect.gen(function* () {
     const key = row.display_name
       .normalize("NFKC")
       .replace(/[[\]<>\s]+/g, " ")
-      .replace(/(\S+)@\S+\.\S+/gu, "$1")
+      .replace(/([^\s@,;:()<>"'[\]]+)@[^\s@,;:()<>"'[\]]+\.[^\s@,;:()<>"'[\]]+/gu, "$1")
       .trim()
       .normalize("NFKC")
       .toLowerCase()
