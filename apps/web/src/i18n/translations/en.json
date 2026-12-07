@@ -13324,9 +13324,7 @@
       "v": "v"
     }
   ],
-  "adb1feda3af407a6": "Seat",
   "9c2b004e063096a7": "Captain",
-  "2bd5b02093231fd6": "handing off",
   "8a08109c1c89ac16": "handing off to {seat}",
   "00afccd1b63dffb0": "Step {position} of {total}: {stepTitle} · {owner}",
   "fe92dbe81ea8dd5d": "Open fleet",

@@ -13337,9 +13337,7 @@
       "v": "v"
     }
   ],
-  "adb1feda3af407a6": "席位",
   "9c2b004e063096a7": "队长",
-  "2bd5b02093231fd6": "正在交接",
   "8a08109c1c89ac16": "正在交接给 {seat}",
   "00afccd1b63dffb0": "步骤 {position}/{total}：{stepTitle} · {owner}",
   "fe92dbe81ea8dd5d": "打开智能体总览",
