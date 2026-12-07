@@ -457,6 +457,7 @@ export function FleetFactCells({
   const live = useAtomValue(fleetLiveAgentAtom(key));
   const asOf = useAtomValue(fleetReadTimeAtom(environmentId));
   const runtime = facts?.runtime;
+  const archived = runtime?.state === "known" && runtime.status === "archived";
   const activity = facts?.lastActivity;
   const gt = useGT();
   const messages = useMessages();
@@ -473,7 +474,7 @@ export function FleetFactCells({
               : undefined
         }
       >
-        {notStarted ? (
+        {notStarted && !archived ? (
           <T context="Crew seat status before its first assignment">Not started</T>
         ) : runtime === undefined ? (
           "?"

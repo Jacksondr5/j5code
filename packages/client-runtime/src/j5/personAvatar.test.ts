@@ -3,19 +3,34 @@ import { describe, expect, it } from "vite-plus/test";
 import { initialsOf, presentPersonAvatar } from "./personAvatar.ts";
 
 describe("presentPersonAvatar", () => {
-  it("gives the same name the same colour, whatever its case and spacing", () => {
-    expect(presentPersonAvatar("Priya")).toEqual(presentPersonAvatar("  priya "));
-    expect(presentPersonAvatar("Priya")?.color).not.toBe("gray");
+  it("gives two people with one name their own colours (People and access AC74)", () => {
+    const first = presentPersonAvatar("human:alex-kim-1", "Alex Kim");
+    const second = presentPersonAvatar("human:alex-kim-2", "Alex Kim");
+    expect(first?.initials).toBe("AK");
+    expect(second?.initials).toBe("AK");
+    expect(first?.color).not.toBe(second?.color);
   });
 
-  it("keeps the colour web has always drawn for a name", () => {
-    // Web's palette is the project icon colours in contract order, gray aside.
-    expect(presentPersonAvatar("Priya")?.color).toBe("sky");
-    expect(presentPersonAvatar("Test owner")?.color).toBe("yellow");
+  it("keeps a person's colour when their name changes", () => {
+    expect(presentPersonAvatar("human:alex-kim-1", "Alex Kim")?.color).toBe(
+      presentPersonAvatar("human:alex-kim-1", "Alexandra Kim")?.color,
+    );
+  });
+
+  it("picks the same colour for an id on every client", () => {
+    // The palette is the project icon colours in contract order, gray aside.
+    expect(presentPersonAvatar("human:alex-kim-1", "Alex Kim")?.color).toBe("pink");
+    expect(presentPersonAvatar("human:alex-kim-2", "Alex Kim")?.color).toBe("fuchsia");
+  });
+
+  it("falls back on the name when an older server tells no id", () => {
+    expect(presentPersonAvatar(null, "Alex Kim")).toEqual(
+      presentPersonAvatar("Alex Kim", "Alex Kim"),
+    );
   });
 
   it("draws nothing for someone without a name", () => {
-    expect(presentPersonAvatar(null)).toBeNull();
+    expect(presentPersonAvatar("human:alex-kim-1", null)).toBeNull();
   });
 });
 

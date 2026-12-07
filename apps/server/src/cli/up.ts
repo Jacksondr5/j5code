@@ -204,9 +204,11 @@ const formatNextSteps = (routes: Routes, serviceInstalled: boolean, hints: Hints
     ...(routes.connect
       ? ["On your other device, sign in to T3 Connect with the same account."]
       : []),
-    // J5 (register D36): `j5 pair` names the person a device is for.
+    // J5 (register D36): `j5 pair` names the Owner a device is for.
     ...(routes.lan
-      ? [`Run \`${hints.pair} --person <name>\`. Use the code on your other device.`]
+      ? [
+          `Run \`${hints.pair} --person <your name>\`, or \`--email <your account email>\` with a J5 Connect account. Use the code on your other device.`,
+        ]
       : []),
     ...(routes.connect || routes.lan
       ? []
