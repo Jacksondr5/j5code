@@ -3,9 +3,6 @@ import {
   INVITATION_USED_REFUSAL,
   type LinkDescription,
 } from "@t3tools/contracts/j5";
-import { msg } from "gt-react";
-
-import { m, type MessageResolver } from "../../i18n/messages";
 
 /** What the page shows for a link before anything is spent. */
 export type JoinPageState =
@@ -43,10 +40,12 @@ export function joinPageState(input: {
 }): JoinPageState {
   if (!input.marked) return { kind: "upstream" };
   if (input.status === 200 && isDescription(input.body)) {
-    const { device, signIn, use } = input.body;
-    // An invitation, or a link for many, never changes the access of someone already here, so
-    // nothing starts (People and access AC33).
-    if (device.state === "paired" && (signIn !== null || use === "many")) {
+    const { device, signIn } = input.body;
+    // Only an invitation, used by signing in, works (J5 Connect AC8, AC170).
+    if (signIn === null) return { kind: "dead" };
+    // An invitation never changes the access of someone already here, so nothing starts
+    // (People and access AC33).
+    if (device.state === "paired") {
       return { kind: "already-here", name: device.name, server: input.body.serverName };
     }
     return { kind: "described", description: input.body };
@@ -84,116 +83,6 @@ export function invitationRefusal(
   if (status === 404 && error === INVITATION_ENDED_REFUSAL) return "invitation-ended";
   return null;
 }
-
-/**
- * What the page asks of the person, from what the browser already is on the server (design §4):
- * a name to give, prefilled for a link that names someone; or a refusal that leaves the link
- * usable (AC32, AC43). A browser already here opening one for many is `joinPageState`'s.
- */
-export type JoinView =
-  | { readonly kind: "name"; readonly prefill: string; readonly placeholder: string | null }
-  | { readonly kind: "confirm" }
-  | { readonly kind: "someone-elses"; readonly name: string | null }
-  | { readonly kind: "already-yours" };
-
-export function joinView(description: LinkDescription, resolve: MessageResolver = m): JoinView {
-  const { device } = description;
-  if (description.use === "one" && device.state === "paired") {
-    return device.samePerson
-      ? { kind: "already-yours" }
-      : { kind: "someone-elses", name: description.personName };
-  }
-  // A device link pairs a further device of someone already on the server, under their name.
-  if (description.kind === "device") return { kind: "confirm" };
-  return description.personName === null
-    ? {
-        kind: "name",
-        prefill: "",
-        placeholder: resolve(
-          msg("What should people and agents on {server} call you?", {
-            server: description.serverName,
-          }),
-        ),
-      }
-    : { kind: "name", prefill: description.personName, placeholder: null };
-}
-
-/**
- * The refusals the join route answers with a reason the page words itself. `invalid_request` is
- * a join without a name where one is needed, as when the browser joining as itself turns out to
- * be no one's: the page then asks for a name.
- */
-export type JoinRefusal =
-  | "dead"
-  | "name_taken"
-  | "paired_as_someone_else"
-  | "already_yours"
-  | "invalid_request";
-
-export function joinRefusal(status: number, body: unknown): JoinRefusal | null {
-  const error =
-    typeof body === "object" && body !== null && "error" in body
-      ? (body as { readonly error: unknown }).error
-      : null;
-  if (status === 404) return "dead";
-  if (status === 400 && error === "invalid_request") return "invalid_request";
-  if (status === 409 && error === "name_taken") return "name_taken";
-  if (status === 409 && error === "paired_as_someone_else") return "paired_as_someone_else";
-  if (status === 409 && error === "already_yours") return "already_yours";
-  return null;
-}
-
-/** "Someone on openclaw already has that name." and the rest, by refusal. */
-export function refusalWords(
-  refusal: JoinRefusal,
-  description: LinkDescription,
-  resolve: MessageResolver = m,
-): string {
-  const server = description.serverName;
-  switch (refusal) {
-    case "dead":
-      return resolve(
-        msg(
-          "This link does not work. It may have been used, expired or revoked. Ask whoever sent it for a new one.",
-        ),
-      );
-    // A browser already on the server joins a link for many as itself, but is turned away by a
-    // link for one person.
-    case "name_taken":
-      return description.kind === "device"
-        ? resolve(msg("Someone on {server} already has that name.", { server }))
-        : description.use === "many"
-          ? resolve(
-              msg(
-                "Someone on {server} already has that name. If it is yours, open the link on the device you paired before, or ask for a link for this device.",
-                { server },
-              ),
-            )
-          : resolve(
-              msg(
-                "Someone on {server} already has that name. If it is yours, ask whoever sent this link for a link for this device.",
-                { server },
-              ),
-            );
-    case "paired_as_someone_else":
-      return someoneElsesWords(description.personName, resolve);
-    case "already_yours":
-      return resolve(ALREADY_YOURS);
-    case "invalid_request":
-      return resolve(msg("Give the name people and agents should call you, then join."));
-  }
-}
-
-export const ALREADY_YOURS = msg(
-  "This device is already yours. Open the link on the device you want to add.",
-);
-
-export const someoneElsesWords = (name: string | null, resolve: MessageResolver = m) =>
-  name === null
-    ? resolve(
-        msg("This link is for someone new, and this device is already someone's. Send it to them."),
-      )
-    : resolve(msg("This link is for {name}. Send it to them.", { name }));
 
 function isDescription(body: unknown): body is LinkDescription {
   if (typeof body !== "object" || body === null) return false;

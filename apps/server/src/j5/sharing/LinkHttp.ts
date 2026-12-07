@@ -2,8 +2,6 @@ import {
   INVITATION_ENDED_REFUSAL,
   INVITATION_USED_REFUSAL,
   J5_LINK_DESCRIBE_PATH,
-  J5_LINK_JOIN_PATH,
-  JoinLinkRequest,
   LinkTokenRequest,
 } from "@t3tools/contracts/j5";
 import { PROJECT_FAVICON_FALLBACK_MARKER } from "@t3tools/shared/projectFavicon";
@@ -18,10 +16,8 @@ import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { SuspendedDevices } from "../identity/SuspensionGate.ts";
 import { issueGuestProjectIconUrl } from "./GuestProjectIcons.ts";
 import { Links } from "./Links.ts";
-import { PAIRED_AS_SOMEONE_ELSE_REFUSAL } from "./PairingIntents.ts";
 
 const decodeDescribe = Schema.decodeUnknownEffect(LinkTokenRequest);
-const decodeJoin = Schema.decodeUnknownEffect(JoinLinkRequest);
 
 const refusal = (status: number, error: string, message: string) =>
   HttpServerResponse.jsonUnsafe({ error, message }, { status });
@@ -45,9 +41,9 @@ const invitationRefusal = (
   );
 
 /**
- * Where someone who opens a link is told what it opens, and joins (AC31 to AC43). No sign-in, as
- * with upstream's pairing: the token in the body is all they trust. A browser's cookie only says
- * what it already is here, which decides whether it may join. Every dead link is answered alike.
+ * Where someone who opens an invitation is told what it opens, before signing in to use it. No
+ * sign-in, as with upstream's pairing: the token in the body is all they trust. A browser's
+ * cookie only says what it already is here. Every dead link is answered alike.
  */
 export const linkHttpRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
@@ -133,45 +129,6 @@ export const linkHttpRouteLayer = Layer.unwrap(
       }),
     );
 
-    const joinRoute = HttpRouter.add(
-      "POST",
-      J5_LINK_JOIN_PATH,
-      Effect.gen(function* () {
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const decoded = yield* request.json.pipe(Effect.flatMap(decodeJoin), Effect.option);
-        if (Option.isNone(decoded)) {
-          return refusal(
-            400,
-            "invalid_request",
-            "A link is needed, and any name given is one line of visible characters, up to 80 of them, with no square or angle brackets.",
-          );
-        }
-        const session = yield* sessionOf(request);
-        return yield* links
-          .join({ token: decoded.value.token, name: decoded.value.name, session })
-          .pipe(
-            Effect.map((outcome) => HttpServerResponse.jsonUnsafe(outcome)),
-            Effect.catchTags({
-              LinkRefusedError: (error) =>
-                Effect.succeed(refusal(404, "link_refused", error.message)),
-              LinkForSomeoneElseError: (error) =>
-                Effect.succeed(refusal(409, PAIRED_AS_SOMEONE_ELSE_REFUSAL, error.message)),
-              LinkAlreadyYoursError: (error) =>
-                Effect.succeed(refusal(409, "already_yours", error.message)),
-              LinkNameNeededError: (error) =>
-                Effect.succeed(refusal(400, "invalid_request", error.message)),
-              PersonNameError: (error) =>
-                Effect.succeed(refusal(400, "invalid_request", error.message)),
-            }),
-            Effect.catch((cause) =>
-              Effect.logError("J5 link join failed", { cause }).pipe(
-                Effect.as(refusal(500, "join_failed", "Joining failed. Try again.")),
-              ),
-            ),
-          );
-      }),
-    );
-
-    return Layer.mergeAll(describeRoute, joinRoute);
+    return describeRoute;
   }),
 );

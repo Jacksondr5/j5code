@@ -11,6 +11,8 @@ import type {
   PersonLevel,
   PersonScope,
 } from "@t3tools/contracts/j5";
+import { levelReaches } from "@t3tools/contracts/j5";
+import { useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   ChevronDownIcon,
@@ -141,9 +143,11 @@ export function PeoplePage() {
   const { environments, isReady } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const [hasOwnServer] = useState(() => readPrimaryEnvironmentTarget() !== null);
+  const asked = (useSearch({ strict: false }) as { readonly server?: string }).server;
   const [chosen, setChosen] = useState<EnvironmentId | null>(null);
   const environmentId =
     chosen ??
+    environments.find((environment) => environment.environmentId === asked)?.environmentId ??
     (environments.some((environment) => environment.environmentId === primaryEnvironmentId)
       ? primaryEnvironmentId
       : (environments[0]?.environmentId ?? null));
@@ -362,11 +366,7 @@ function OwnedServerPeople({
       </SettingsSection>
 
       <SettingsSection
-        title={
-          connect === null
-            ? gt("Links", { $context: "section listing share links" })
-            : gt("Invitations", { $context: "section listing invitations to the server" })
-        }
+        title={gt("Invitations", { $context: "section listing invitations to the server" })}
         titleAction={
           links.data === null ? null : (
             <span className="text-xs text-muted-foreground">
@@ -385,7 +385,7 @@ function OwnedServerPeople({
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
             {connect === null ? (
-              <T>No links in force. Share the server, a project or a thread to make one.</T>
+              <T>No invitations. To invite people, this server needs to join a J5 Connect.</T>
             ) : (
               <T>No invitations in force. Share the server, a project or a thread to make one.</T>
             )}
@@ -400,22 +400,7 @@ function OwnedServerPeople({
                 canManage={canManage}
                 nowMs={nowMs}
                 indent={false}
-                label={
-                  <>
-                    {/* A link made before the server joined still pairs whoever holds it. */}
-                    {connect !== null && !link.signIn ? (
-                      <>
-                        <Badge variant="outline" size="sm">
-                          {gt("link", {
-                            $context:
-                              "badge on a row, marks a pairing link made before the server joined a J5 Connect",
-                          })}
-                        </Badge>{" "}
-                      </>
-                    ) : null}
-                    <LinkOpens environmentId={environmentId} link={link} />
-                  </>
-                }
+                label={<LinkOpens environmentId={environmentId} link={link} />}
               />
             ))}
           </div>
@@ -718,7 +703,16 @@ function PersonRow({
                   <T context="verb, renames the person">Rename…</T>
                 </MenuItem>
               )}
-              {widen.map((target, index) => (
+              {widen.length > 0 && connect === null ? (
+                <>
+                  {renamable ? <MenuSeparator /> : null}
+                  {/* Only a server joined to a J5 Connect shares (People and access AC34). */}
+                  <MenuItem disabled>
+                    <T>Join a J5 Connect to give access</T>
+                  </MenuItem>
+                </>
+              ) : null}
+              {(connect === null ? [] : widen).map((target, index) => (
                 <Fragment key={target.level}>
                   {renamable || index > 0 ? <MenuSeparator /> : null}
                   {target.level === "owner" ? null : (
@@ -783,6 +777,7 @@ function PersonRow({
                   person={person}
                   held={held}
                   canManage={canManage}
+                  raises={connect !== null}
                 />
               ))}
             </div>
@@ -841,11 +836,14 @@ function HeldLevelLine({
   person,
   held,
   canManage,
+  raises,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly held: HeldPersonLevel;
   readonly canManage: boolean;
+  /** Whether the server gives more access: only one joined to a J5 Connect does (P&A AC34). */
+  readonly raises: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -905,11 +903,13 @@ function HeldLevelLine({
                 <SelectValue>{levelLabel(pending ?? held.level, messages)}</SelectValue>
               </SelectTrigger>
               <SelectPopup align="end" alignItemWithTrigger={false}>
-                {levelsAt(held.scope).map((level) => (
-                  <SelectItem hideIndicator key={level} value={level}>
-                    {levelLabel(level, messages)}
-                  </SelectItem>
-                ))}
+                {levelsAt(held.scope)
+                  .filter((level) => raises || levelReaches(held.level, level))
+                  .map((level) => (
+                    <SelectItem hideIndicator key={level} value={level}>
+                      {levelLabel(level, messages)}
+                    </SelectItem>
+                  ))}
               </SelectPopup>
             </Select>
             <IconAction

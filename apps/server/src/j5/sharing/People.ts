@@ -23,7 +23,14 @@ import * as SessionStore from "../../auth/SessionStore.ts";
 import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { Access, type AccessRenewalError } from "./Access.ts";
-import { Links, type LinkStorageError, type ScopeNotFoundError, requireScope } from "./Links.ts";
+import {
+  Links,
+  type LinkStorageError,
+  type ScopeNotFoundError,
+  type SharingNeedsJ5ConnectError,
+  requireJ5Connect,
+  requireScope,
+} from "./Links.ts";
 import {
   type PersonNameError,
   type PersonNamedByAccountError,
@@ -38,6 +45,7 @@ import {
   PersonNotFoundError,
   type SessionIdentity,
   isWide,
+  sameScope,
   scopeColumns,
 } from "./PersonAccess.ts";
 import type { PairingIntentError } from "./PairingIntents.ts";
@@ -120,12 +128,15 @@ export interface PeopleShape {
     asker: SessionIdentity,
     scope: ProjectOrThreadScope,
   ) => Stream.Stream<number, StorageError | ScopeNotSharedError>;
-  /** Gives a person a level at a scope, or changes the one they hold there. */
+  /**
+   * Gives a person a level at a scope, or changes the one they hold there. On a server joined to
+   * no J5 Connect, only lowering a level held there is allowed (People and access AC34).
+   */
   readonly setLevel: (input: {
     readonly personId: string;
     readonly scope: PersonScope;
     readonly level: PersonLevel;
-  }) => Effect.Effect<void, ChangeError | ScopeNotFoundError>;
+  }) => Effect.Effect<void, ChangeError | ScopeNotFoundError | SharingNeedsJ5ConnectError>;
   readonly removeLevel: (input: {
     readonly personId: string;
     readonly scope: PersonScope;
@@ -430,6 +441,10 @@ export const layer: Layer.Layer<
       setLevel: Effect.fn("j5.sharing.people.setLevel")(function* (input) {
         const personId = yield* personIdOf(input.personId);
         yield* requireScope(sql, input.scope);
+        const held = (yield* people.listLevels(personId)).find((level) =>
+          sameScope(level.scope, input.scope),
+        );
+        if (!levelReaches(held?.level, input.level)) yield* requireJ5Connect(sql);
         yield* access.setLevel({ personId, scope: input.scope, level: input.level });
       }),
 

@@ -191,39 +191,6 @@ export function linkMeta(link: PeopleLink, nowMs: number, resolve: MessageResolv
         }),
       );
 }
-
-/** The person someone typed, when the name is exactly one already on the server (AC44's rule). */
-export function personNamed(people: ReadonlyArray<PeopleEntry>, typed: string): PeopleEntry | null {
-  const key = nameKey(typed);
-  if (key === "") return null;
-  return people.find((person) => person.name !== null && nameKey(person.name) === key) ?? null;
-}
-
-/**
- * Who "Add a person" is for, and the people offered as the Owner types. On a joined server the
- * field is an invitation's label, which never picks a person (People and access AC53; J5 Connect AC170): an
- * Owner raises someone already here from their row in People (AC35).
- */
-export function addingFor(
-  people: ReadonlyArray<PeopleEntry>,
-  typed: string,
-  joined: boolean,
-): { readonly existing: PeopleEntry | null; readonly matches: ReadonlyArray<PeopleEntry> } {
-  if (joined) return { existing: null, matches: [] };
-  const existing = personNamed(people, typed);
-  return { existing, matches: existing === null ? peopleMatching(people, typed) : [] };
-}
-
-/** The people whose name holds what was typed, offered as the Owner types. */
-function peopleMatching(
-  people: ReadonlyArray<PeopleEntry>,
-  typed: string,
-): ReadonlyArray<PeopleEntry> {
-  const key = nameKey(typed);
-  if (key === "") return [];
-  return people.filter((person) => person.name !== null && nameKey(person.name).includes(key));
-}
-
 // Names are compared without case and surrounding or repeated whitespace (AC44).
 const nameKey = (name: string) => name.trim().replace(/\s+/gu, " ").toLowerCase();
 

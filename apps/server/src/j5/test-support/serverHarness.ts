@@ -11,7 +11,11 @@ import {
   EnvironmentHttpApi,
   type ManagedPolicyDocument,
 } from "@t3tools/contracts";
-import { type CliPairingRequest, J5_CLI_PAIRING_PATH } from "@t3tools/contracts/j5";
+import {
+  type CliPairingRequest,
+  J5_CLI_PAIRING_PATH,
+  type PersonLevel,
+} from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -52,7 +56,9 @@ import { gateEnvironmentAuthUnconfirmed } from "../sharing/AccessGate.ts";
 import { CLI_SESSION_SUBJECT } from "../sharing/cliPairing.ts";
 import { cliPairingHttpRouteLayer } from "../sharing/CliPairingHttp.ts";
 import { linkHttpRouteLayer } from "../sharing/LinkHttp.ts";
+import { mintPairingCredential } from "../sharing/Links.ts";
 import { peopleLayer as peopleRecordsLayer } from "../sharing/PairingIntents.ts";
+import { PersonAccess } from "../sharing/PersonAccess.ts";
 import { thread } from "../sharing/test-support/accessHarness.ts";
 import { layerUpstreamWsServices } from "./upstreamWsServices.ts";
 
@@ -186,6 +192,34 @@ export const startServer = Effect.gen(function* () {
       return response.status === 200
         ? { kind: "link" as const, credential: body.credential! }
         : { kind: "refused" as const, status: response.status, message: body.message ?? "" };
+    }, Effect.orDie),
+    /**
+     * A credential that pairs a device as a link made before links for people retired did: for
+     * someone already here, or for a new person at `level` on the server.
+     */
+    oldLinkCredential: Effect.fn("test.oldLinkCredential")(function* (
+      person:
+        | { readonly personId: string }
+        | { readonly name: string; readonly level: PersonLevel },
+    ) {
+      const people = Context.get(services, PersonAccess);
+      const personId =
+        "personId" in person
+          ? ParticipantId.make(person.personId)
+          : (yield* people.createPerson({ displayName: person.name })).personId;
+      if ("level" in person) {
+        yield* Context.get(services, Access).setLevel({
+          personId,
+          scope: { kind: "server" },
+          level: person.level,
+        });
+      }
+      return yield* mintPairingCredential({
+        linkId: null,
+        signInAccountId: null,
+        personId,
+        name: "name" in person ? person.name : null,
+      }).pipe(Effect.provideContext(services));
     }, Effect.orDie),
     /** Joins J5 Connect as `j5 auth connect join` does, at this address too. */
     joinFromCli: joinedAt([origin]).pipe(Effect.provideContext(services)),
