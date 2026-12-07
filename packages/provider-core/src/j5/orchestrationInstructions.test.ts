@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 
 import {
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
-  T3_CODE_ORCHESTRATION_SECTIONS,
   t3AcpPromptWithInstructions,
+  t3CodeOrchestrationSections,
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
 } from "../server/orchestrationInstructions.ts";
@@ -11,6 +11,7 @@ import {
   J5_ACP_MCP_FALLBACK_INSTRUCTIONS,
   J5_ORCHESTRATION_INSTRUCTIONS,
   J5_ORCHESTRATION_SECTIONS,
+  j5OrchestrationSections,
 } from "./orchestrationInstructions.ts";
 import { PLAYBOOK_INSTRUCTIONS, PLAYBOOK_LIBRARY_INSTRUCTIONS } from "./playbookInstructions.ts";
 
@@ -20,7 +21,7 @@ const CODEX_ENTRY_MAX_BYTES = 4_000;
 
 describe("J5 orchestration instructions", () => {
   it("are what upstream's exported constants carry to every harness", () => {
-    assert.strictEqual(T3_CODE_ORCHESTRATION_SECTIONS, J5_ORCHESTRATION_SECTIONS);
+    assert.strictEqual(t3CodeOrchestrationSections, j5OrchestrationSections);
     assert.strictEqual(T3_CODE_ORCHESTRATION_INSTRUCTIONS, J5_ORCHESTRATION_INSTRUCTIONS);
     assert.strictEqual(t3OrchestrationSystemPrompt(true, false), J5_ORCHESTRATION_INSTRUCTIONS);
     assert.isUndefined(t3OrchestrationSystemPrompt(false, false));
@@ -36,22 +37,26 @@ describe("J5 orchestration instructions", () => {
     );
   });
 
-  it("fit each section whole into one Codex context entry", () => {
-    assert.isAbove(J5_ORCHESTRATION_SECTIONS.length, 1);
-    for (const [index, section] of J5_ORCHESTRATION_SECTIONS.entries()) {
-      const bytes = Buffer.byteLength(section, "utf8");
-      assert.isAtMost(
-        bytes,
-        CODEX_ENTRY_MAX_BYTES,
-        `section ${index + 1}: ${bytes} UTF-8 bytes exceeds Codex's ${CODEX_ENTRY_MAX_BYTES}-byte per-entry cap; split it`,
-      );
-      assert.strictEqual(
-        section,
-        section.trim(),
-        `section ${index + 1} has stray outer whitespace`,
-      );
-    }
-  });
+  it.each([true, false])(
+    "fit each section whole into one Codex context entry (native subagents %s)",
+    (nativeSubagents) => {
+      const sections = j5OrchestrationSections(nativeSubagents);
+      assert.isAbove(sections.length, 1);
+      for (const [index, section] of sections.entries()) {
+        const bytes = Buffer.byteLength(section, "utf8");
+        assert.isAtMost(
+          bytes,
+          CODEX_ENTRY_MAX_BYTES,
+          `section ${index + 1}: ${bytes} UTF-8 bytes exceeds Codex's ${CODEX_ENTRY_MAX_BYTES}-byte per-entry cap; split it`,
+        );
+        assert.strictEqual(
+          section,
+          section.trim(),
+          `section ${index + 1} has stray outer whitespace`,
+        );
+      }
+    },
+  );
 
   it("includes the complete owner and library instructions for every harness", () => {
     assert.includeMembers(

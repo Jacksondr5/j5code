@@ -75,8 +75,11 @@ export function useSettingsFormExit(options: {
   const gt = useGT();
   const navigation = useNavigation();
   const [exit] = useState(createFormExit<NavigationAction>);
-  const guardBack = options.hasChanges || options.saving;
-  usePreventRemove(guardBack, ({ data }) => {
+  const guarding = options.hasChanges || options.saving;
+  // iOS AppBar's swap back to the native Back left it dead and swipe off, so once raised it stays.
+  const [raised, setRaised] = useState(false);
+  if (guarding && !raised) setRaised(true);
+  usePreventRemove(guarding, ({ data }) => {
     const outcome = exit.onBack(data.action, options.saving);
     if (outcome === "leave") navigation.dispatch(data.action);
     if (outcome !== "ask") return;
@@ -90,7 +93,7 @@ export function useSettingsFormExit(options: {
     ]);
   });
   return {
-    guardBack,
+    guardBack: guarding || raised,
     leaveAfterSave: () => {
       const action = exit.saveLanded();
       if (action !== null) navigation.dispatch(action);

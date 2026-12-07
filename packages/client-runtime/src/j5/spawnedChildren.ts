@@ -88,7 +88,15 @@ export function selectSpawnedChildRows<T extends SpawnedChildThread>(
       if (thread === undefined) return child.seat === null ? [] : [{ child, thread }];
       return thread.archivedAt !== null
         ? []
-        : [{ child, thread: { ...thread, notStarted: child.seat?.notStarted ?? false } }];
+        : [
+            {
+              child,
+              thread: {
+                ...thread,
+                notStarted: child.seat?.notStarted ?? thread.notStarted ?? false,
+              },
+            },
+          ];
     })
     .sort((left, right) => activityOf(right).localeCompare(activityOf(left)));
 }

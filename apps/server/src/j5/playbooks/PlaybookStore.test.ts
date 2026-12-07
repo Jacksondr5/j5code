@@ -2037,7 +2037,15 @@ it.effect(
       yield* fs.writeFileString(path.join(stateDir, "playbooks.json"), "bad json");
       const listed = yield* store.discover(workspaceRoot);
       assert.equal(listed.playbooks.find((entry) => entry.name === "demo")?.issue, null);
-      assert.isTrue(listed.sources.some((entry) => entry.issue?.code === "invalid_configuration"));
+      const configIssue = listed.sources.find(
+        (entry) => entry.issue?.code === "invalid_configuration",
+      )?.issue;
+      assert.match(configIssue?.message ?? "", /: Expected a valid JSON string$/);
+      assert.notInclude(configIssue?.message ?? "", "SchemaError");
+      assert.notInclude(
+        (yield* Effect.flip(store.saveDefinition({ name: "typed", yaml: "title: 5\n" }))).message,
+        "SchemaError",
+      );
       assert.equal(
         (yield* Effect.flip(store.read(workspaceRoot, "shared"))).code,
         "invalid_configuration",

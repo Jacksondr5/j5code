@@ -81,7 +81,14 @@ const decodeDraftCheck = Schema.decodeUnknownSync(
   }),
 );
 
-const readCases = (dir: string) =>
+/** A case plus J5's own setup fields, which upstream's schema leaves out. */
+export type J5Case = McpToolUseCase &
+  ReturnType<typeof decodeDraftCheck> & {
+    /** Codex as J5 launches it under ChatGPT subscription sharing: no native subagent tools. */
+    readonly subscriptionSharing: boolean;
+  };
+
+const readCases = (dir: string): Array<J5Case> =>
   NodeFS.readdirSync(dir)
     .filter((name) => name.endsWith(".ndjson"))
     .flatMap((name) =>
@@ -90,7 +97,11 @@ const readCases = (dir: string) =>
         .filter((line) => line.trim())
         .map((line) => {
           const raw: unknown = JSON.parse(line);
-          return { ...withJ5Turns(decodeCase(raw), raw), ...decodeDraftCheck(raw) };
+          return {
+            ...withJ5Turns(decodeCase(raw), raw),
+            ...decodeDraftCheck(raw),
+            subscriptionSharing: isRecord(raw) && raw.subscriptionSharing === true,
+          };
         }),
     );
 

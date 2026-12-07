@@ -9,18 +9,20 @@ import type {
   ScopeReach,
 } from "@t3tools/contracts/j5";
 import { LEVEL_PERMISSIONS, levelReaches } from "@t3tools/contracts/j5";
-import { levelLabel } from "@t3tools/client-runtime/j5/sharing";
+import {
+  levelLabel,
+  levelsAt,
+  raisesToWriting,
+  removePersonWarning,
+  writingWarning,
+} from "@t3tools/client-runtime/j5/sharing";
 import { AUTH_SCOPE_OPTIONS } from "@t3tools/shared/authScopeOptions";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import { lifetimeLeft } from "./shareLink.logic";
 
-export { levelLabel };
-
-/** The levels offered at a scope: Owner only at server scope (AC8). */
-export const levelsAt = (scope: PersonScope): ReadonlyArray<PersonLevel> =>
-  scope.kind === "server" ? ["viewer", "collaborator", "owner"] : ["viewer", "collaborator"];
+export { levelLabel, levelsAt, raisesToWriting, removePersonWarning, writingWarning };
 
 export const sameScope = (left: PersonScope, right: PersonScope) =>
   left.kind === "server"
@@ -39,6 +41,8 @@ const RANK: Record<PersonLevel, number> = { owner: 0, collaborator: 1, viewer: 2
 export interface AccessRow {
   readonly personId: string | null;
   readonly name: string | null;
+  /** The account's verified email, for the person's card (AC76). */
+  readonly email: string | null;
   readonly level: PersonLevel;
   readonly here: PersonLevel | null;
   readonly wider: ScopeReach | null;
@@ -71,6 +75,7 @@ export function accessRowsFromScope(
       return {
         personId: person.personId,
         name: person.name,
+        email: person.email ?? null,
         level: person.level,
         here: here?.level ?? null,
         wider,
@@ -92,6 +97,7 @@ export function accessRowsForServer(people: ReadonlyArray<PeopleEntry>): Readonl
             {
               personId: person.personId,
               name: person.name,
+              email: person.signIn?.email ?? null,
               level: held.level,
               here: held.level,
               wider: null,
@@ -123,38 +129,6 @@ export function widerLabel(reach: ScopeReach, resolve: MessageResolver = m): str
     case "thread":
       return level;
   }
-}
-
-/**
- * Whether changing someone to `to` gives them writing they did not have, which shows the
- * statement of AC37 before it applies (AC35).
- */
-export const raisesToWriting = (from: PersonLevel | null, to: PersonLevel) =>
-  levelReaches(to, "collaborator") && !levelReaches(from, to);
-
-/** The statement before someone is given writing (AC37). */
-export function writingWarning(name: string | null, resolve: MessageResolver = m) {
-  const who = name === null || name.trim() === "" ? null : name.trim();
-  return {
-    lead:
-      who === null
-        ? resolve(msg("You are inviting them to talk to and control an AI agent on your device."))
-        : resolve(
-            msg("You are inviting {who} to talk to and control an AI agent on your device.", {
-              who,
-            }),
-          ),
-    rest:
-      who === null
-        ? resolve(
-            msg("Make sure you trust them. Anything the agent can do, they can ask it to do."),
-          )
-        : resolve(
-            msg("Make sure you trust them. Anything the agent can do, {who} can ask it to do.", {
-              who,
-            }),
-          ),
-  };
 }
 
 /** What sharing a thing gives away, said every time (AC37). */
@@ -191,6 +165,12 @@ export function linkMeta(link: PeopleLink, nowMs: number, resolve: MessageResolv
   const left = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, resolve);
   const { joined } = link;
   if (link.use === "one") {
+    // An invitation's list never calls it a link.
+    if (link.signIn) {
+      return left === null
+        ? resolve(msg("not used yet · expired"))
+        : resolve(msg("not used yet · {left} left", { left }));
+    }
     return left === null
       ? resolve(msg("link unused · expired"))
       : resolve(msg("link unused · {left} left", { left }));
@@ -211,24 +191,6 @@ export function linkMeta(link: PeopleLink, nowMs: number, resolve: MessageResolv
         }),
       );
 }
-
-/** The person someone typed, when the name is exactly one already on the server (AC44's rule). */
-export function personNamed(people: ReadonlyArray<PeopleEntry>, typed: string): PeopleEntry | null {
-  const key = nameKey(typed);
-  if (key === "") return null;
-  return people.find((person) => person.name !== null && nameKey(person.name) === key) ?? null;
-}
-
-/** The people whose name holds what was typed, offered as the Owner types. */
-export function peopleMatching(
-  people: ReadonlyArray<PeopleEntry>,
-  typed: string,
-): ReadonlyArray<PeopleEntry> {
-  const key = nameKey(typed);
-  if (key === "") return [];
-  return people.filter((person) => person.name !== null && nameKey(person.name).includes(key));
-}
-
 // Names are compared without case and surrounding or repeated whitespace (AC44).
 const nameKey = (name: string) => name.trim().replace(/\s+/gu, " ").toLowerCase();
 
@@ -313,22 +275,6 @@ export function deviceCeiling(
     const title = AUTH_SCOPE_OPTIONS.find((option) => option.scope === scope)?.title;
     return title === undefined ? scope : resolve(title);
   });
-}
-
-/** What an Owner is told before a person is removed altogether (AC49). */
-export function removePersonWarning(name: string | null, resolve: MessageResolver = m): string {
-  return name === null
-    ? resolve(
-        msg(
-          "Remove this person? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
-        ),
-      )
-    : resolve(
-        msg(
-          "Remove {name}? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.",
-          { name },
-        ),
-      );
 }
 
 /** What an Owner is told before one level is removed. */
@@ -572,24 +518,31 @@ export function peopleServerState(input: {
 }
 
 /**
- * Where an Owner can widen a person at their highest level: the server, then each listed project
- * not yet reached at it, in server order. `null` when they hold nothing, already hold the server at
- * that level, or are an Owner (server scope only). Narrower levels stay for the Owner to remove.
+ * Where an Owner can widen a person, by level: at their highest level, the server and then each
+ * listed project not yet reached at it, in server order; nothing when they already hold the server
+ * at that level, as an Owner does. Narrower levels stay for the Owner to remove. Someone who holds
+ * no level gets every level for the Owner to choose from, Owner at the server only (AC8, AC35).
  */
 export function widenTargets(
   levels: ReadonlyArray<HeldPersonLevel>,
   listedProjectIds: ReadonlyArray<string>,
-): { readonly level: PersonLevel; readonly projectIds: ReadonlyArray<string> } | null {
+): ReadonlyArray<{ readonly level: PersonLevel; readonly projectIds: ReadonlyArray<string> }> {
   const level = levels
     .map((held) => held.level)
     .toSorted((left, right) => RANK[left] - RANK[right])[0];
-  if (level === undefined) return null;
+  if (level === undefined) {
+    return [
+      { level: "viewer", projectIds: listedProjectIds },
+      { level: "collaborator", projectIds: listedProjectIds },
+      { level: "owner", projectIds: [] },
+    ];
+  }
   const reachedAt = (scope: (held: HeldPersonLevel) => boolean) =>
     levels.some((held) => scope(held) && levelReaches(held.level, level));
-  if (reachedAt((held) => held.scope.kind === "server")) return null;
+  if (reachedAt((held) => held.scope.kind === "server")) return [];
   const projectIds = listedProjectIds.filter(
     (projectId) =>
       !reachedAt((held) => held.scope.kind === "project" && held.scope.projectId === projectId),
   );
-  return { level, projectIds };
+  return [{ level, projectIds }];
 }

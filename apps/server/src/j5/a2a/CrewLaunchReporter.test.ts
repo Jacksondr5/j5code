@@ -1122,11 +1122,16 @@ it.effect("reports created seats waiting for work immediately, including after a
   Effect.gen(function* () {
     const f = yield* fixture;
     const id = "proposal:waiting";
-    const roster = [seat("builder", "scout"), seat("reviewer", "critic")];
+    const local = [seat("builder", "scout"), seat("reviewer", "critic")];
+    const roster = [...local, seat("sitter", "sentry")];
     yield* f.approvedLaunch({ id, requested: roster, approved: roster });
+    // The sitter was made on another machine: it has no thread or context here.
+    yield* f.dropThread(id, "sitter");
     yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      for (const entry of roster)
+      yield* sql`UPDATE j5_agent_crew_member SET host_environment_id = 'environment:mac',
+        host_project_id = 'project:mac' WHERE seat_name = 'sitter'`;
+      for (const entry of local)
         yield* sql`
         INSERT INTO j5_crew_seat_context (thread_id, first_turn_text, workspace)
         VALUES (${crewSeatThreadId(id, entry.seat)}, 'approved context', '{"type":"shared"}')
@@ -1134,7 +1139,8 @@ it.effect("reports created seats waiting for work immediately, including after a
       yield* (yield* CrewLaunchReporter).reconcile;
       const reports = yield* f.reports();
       assert.lengthOf(reports, 1);
-      assert.include(reports[0]!, "2 created and waiting for work");
+      assert.include(reports[0]!, "3 created and waiting for work");
+      assert.notInclude(reports[0]!, "seat_not_created");
       assert.include(reports[0]!, "start=waiting");
       assert.notInclude(reports[0]!, "seat_pending:");
       assert.notInclude(reports[0]!, "unconfirmed");

@@ -19,7 +19,6 @@ import {
   pathFromLsofFields,
   guestRefusal,
   parseGuest,
-  refusedAsUnknownPerson,
   LiveTestRefusal,
   addRemoteUrl,
   baseEnvironment,
@@ -1200,9 +1199,17 @@ describe("baseProgress", () => {
 describe("baseEnvironment", () => {
   const inherited = { T3CODE_PORT: "5773", J5CODE_HOME: "/home/dev/.j5code", PATH: "/usr/bin" };
 
-  it("gives the base the clock the head was built with, on every start", () => {
+  it("gives the base the clock the head was built with and the capture's server name, on every start", () => {
     const manifest = { baseClock: 1_760_000_000_000 };
     const first = baseEnvironment(inherited, "/w", manifest);
+    assert.equal(
+      baseEnvironment(
+        { ...inherited, J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        "/w",
+        manifest,
+      ).J5_LIVE_TEST_SERVER_NAME,
+      "Acme build",
+    );
     // A retry in a later invocation has no J5_LIVE_TEST_NOW of its own; the manifest supplies it.
     const retry = baseEnvironment({ PATH: "/usr/bin" }, "/w", manifest);
     assert.equal(first.J5_LIVE_TEST_NOW, "1760000000000");
@@ -1460,21 +1467,6 @@ describe("parseGuest", () => {
   });
 });
 
-describe("refusedAsUnknownPerson", () => {
-  it("tells the CLI's refusal of a name no one has by its tag, and no other", () => {
-    assert.isTrue(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonUnknownError: No one on this server is called Priya.\n    at refuse (file:///cliPairing.ts:96:52)",
-      ),
-    );
-    assert.isFalse(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonError: Priya is already on this server.\n    at refuse",
-      ),
-    );
-  });
-});
-
 describe("guestRefusal", () => {
   const startCommand = "node script";
   const ask = (built: LiveTestMode | undefined, serving = true) =>
@@ -1503,11 +1495,16 @@ describe("guestRefusal", () => {
 });
 
 describe("formatGuest", () => {
-  const pairingUrl = "http://localhost:5000/pair#token=T";
+  const given = {
+    url: "http://localhost:5000/pair#token=T",
+    account: { name: "Priya", email: "priya-123abc@example.test" },
+    issuer: "http://127.0.0.1:5999",
+  };
 
-  it("says a new person was added, at what level where, and how to open the link", () => {
+  it("says the invitation adds a new person, at what level where, and whom to sign in as", () => {
     assert.equal(
       formatGuest({
+        ...given,
         peer: false,
         outcome: {
           kind: "new",
@@ -1515,22 +1512,22 @@ describe("formatGuest", () => {
           level: "viewer",
           scope: { kind: "project", id: "p-1" },
         },
-        pairingUrl,
       }),
-      `Added a new person to the live-test server:
+      `Made an invitation that adds a new person to the live-test server once someone opens it and signs in:
 
-  Name          Priya
-  Level         viewer on project p-1
-  Pairing URL   http://localhost:5000/pair#token=T
+  Level           viewer on project p-1
+  Invitation URL  http://localhost:5000/pair#token=T
+  Sign in as      Priya (priya-123abc@example.test)
 
-Open it in a new tab.
+Open it in a new tab. The sign-in page is the live-test J5 Connect at http://127.0.0.1:5999, which only a
+browser on this machine reaches; pick the account above there.
 `,
     );
     assert.include(
       formatGuest({
+        ...given,
         peer: false,
         outcome: { kind: "new", name: "Backup", level: "owner", scope: { kind: "server" } },
-        pairingUrl,
       }),
       "owner on the server",
     );
@@ -1538,21 +1535,21 @@ Open it in a new tab.
 
   it("tells a further device of someone already here from a new person", () => {
     const output = formatGuest({
+      ...given,
       peer: false,
-      outcome: { kind: "device", name: "Priya" },
-      pairingUrl,
+      outcome: { kind: "signIn", name: "Priya" },
     });
-    assert.include(output, "Made a link for a new device of someone already on");
-    assert.notInclude(output, "Added a new person");
+    assert.include(output, "Priya is already on the live-test server. A new device of theirs");
+    assert.notInclude(output, "adds a new person");
   });
 
   it("in a peer build says the person went to Local, and that Remote is not reached", () => {
     const output = formatGuest({
+      ...given,
       peer: true,
-      outcome: { kind: "device", name: "Priya" },
-      pairingUrl,
+      outcome: { kind: "signIn", name: "Priya" },
     });
-    assert.include(output, "the live-test server Local:");
+    assert.include(output, "the live-test server Local");
     assert.include(output, "People are added to Local only; this command does not reach Remote.");
   });
 });

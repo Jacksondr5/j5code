@@ -3,6 +3,7 @@ import { m as resolveMessage } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
 import { NotificationVolumeSettings } from "../../j5/notifications/NotificationVolumeSettings";
 import { CompletionSoundSettings } from "../../j5/notifications/CompletionSoundSettings";
+import { McpAppDisplaySetting } from "../../j5/mcpApps/McpAppDisplaySetting";
 import { useFirstRunSetupOffered } from "../../j5/sharing/firstRunSetup";
 import { NotificationSettings } from "./NotificationSettings";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
@@ -1400,6 +1401,7 @@ export function ChatSettingsPanel() {
 
       <SettingsSection id="activity" title={gt("Activity")}>
         <ToolCallVisibilityRow />
+        <McpAppDisplaySetting />
       </SettingsSection>
 
       <SettingsSection id="screen-reader" title={gt("Screen reader")}>

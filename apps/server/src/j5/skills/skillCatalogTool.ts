@@ -110,9 +110,9 @@ export const createSkillCatalogTool = (deps: SkillCatalogToolDeps) => {
       return `${operation} timed out after five minutes. Filesystem changes may have occurred; retry to recover.`;
     }
     if (tag === "ProcessSpawnError") {
-      return `${operation} could not start ${command} (is Git installed?): ${redactGitUrlUserInfo(String(cause))}`;
+      return `${operation} could not start ${command} (is Git installed?): ${redactGitUrlUserInfo(messageOf(cause))}`;
     }
-    return `${operation} failed: ${redactGitUrlUserInfo(String(cause))}`;
+    return `${operation} failed: ${redactGitUrlUserInfo(messageOf(cause))}`;
   };
 
   const runCommand = Effect.fn("j5.skillCatalog.runCommand")(function* (
@@ -151,7 +151,7 @@ export const createSkillCatalogTool = (deps: SkillCatalogToolDeps) => {
       Effect.mapError(
         (cause) =>
           new SkillCatalogError({
-            message: `Skill catalog clone could not prepare state: ${String(cause)}`,
+            message: `Skill catalog clone could not prepare state: ${messageOf(cause)}`,
           }),
       ),
     );
@@ -179,7 +179,7 @@ export const createSkillCatalogTool = (deps: SkillCatalogToolDeps) => {
       Effect.mapError(
         (cause) =>
           new SkillCatalogError({
-            message: `Skill catalog clone could not publish its checkout: ${String(cause)}`,
+            message: `Skill catalog clone could not publish its checkout: ${messageOf(cause)}`,
           }),
       ),
     );
@@ -193,7 +193,7 @@ export const createSkillCatalogTool = (deps: SkillCatalogToolDeps) => {
         Effect.mapError(
           (cause) =>
             new SkillCatalogError({
-              message: `Skill catalog checkout check failed: ${String(cause)}`,
+              message: `Skill catalog checkout check failed: ${messageOf(cause)}`,
             }),
         ),
       ))
