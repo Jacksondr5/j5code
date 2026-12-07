@@ -46,21 +46,25 @@ it("retains data but reports an outage or refresh failure instead of an empty su
   expect(failed).toMatchObject({ status: "error", data: ["cached-row"], error: "Unavailable" });
 
   // The server's own failure, and the access gate's refusal, are told in the client's words.
-  const failedWith = (error: Error) =>
+  const failedWith = (error: Error, previous = Option.none<AsyncResult.Success<string[]>>()) =>
     j5SourceNotice(
-      resolveJ5ReadSource({ ...source, result: AsyncResult.failure(Cause.fail(error)) }),
+      resolveJ5ReadSource({
+        ...source,
+        result: AsyncResult.failure(Cause.fail(error), { previousSuccess: previous }),
+      }),
     );
+  const notShared = new EnvironmentAuthorizationError({
+    message: J5_NOT_SHARED_MESSAGE,
+    requiredScope: AuthOrchestrationReadScope,
+  });
   expect(
     failedWith(new J5ActionError({ code: J5_ACTION_FAILED, message: "Reading the Inbox failed." })),
   ).toBe("Remote: could not refresh");
-  expect(
-    failedWith(
-      new EnvironmentAuthorizationError({
-        message: J5_NOT_SHARED_MESSAGE,
-        requiredScope: AuthOrchestrationReadScope,
-      }),
-    ),
-  ).toBe("Remote: not shared with you.");
+  expect(failedWith(notShared)).toBe("Remote: not shared with you.");
+  // Rows kept from an earlier read are still said to be saved ones.
+  expect(failedWith(notShared, Option.some(success))).toBe(
+    "Remote: not shared with you (showing saved results).",
+  );
 });
 
 it("keeps unsupported, authentication failure, and not-yet-connected states distinct", () => {

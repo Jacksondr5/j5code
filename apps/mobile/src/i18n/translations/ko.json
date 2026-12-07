@@ -748,6 +748,7 @@
   "a8ddd10d2d0aa7e9": "{environment}: 오프라인.",
   "fa400a82d826e656": "{environment}: 나와 공유되지 않음.",
   "dc23171dca35c6a0": "{environment}: 이 서버는 이 J5 기능을 제공하지 않습니다.",
+  "3b007d4c9c1504d1": "{environment}: not shared with you (showing saved results).",
   "0644ca5b5650432e": "{environment}: 새로 고칠 수 없음(저장된 결과 표시).",
   "90dba7226f9bab5f": "{environment}: 새로 고칠 수 없음",
   "f6b7b22050d6ca74": "{environment}: {error}(저장된 결과 표시).",

@@ -748,6 +748,7 @@
   "a8ddd10d2d0aa7e9": "{environment}：离线。",
   "fa400a82d826e656": "{environment}：未与你共享。",
   "dc23171dca35c6a0": "{environment}：此服务器不提供这项 J5 功能。",
+  "3b007d4c9c1504d1": "{environment}: not shared with you (showing saved results).",
   "0644ca5b5650432e": "{environment}：无法刷新（显示已保存的结果）。",
   "90dba7226f9bab5f": "{environment}：无法刷新",
   "f6b7b22050d6ca74": "{environment}：{error}（显示已保存的结果）。",

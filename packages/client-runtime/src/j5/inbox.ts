@@ -173,7 +173,11 @@ export function j5SourceNotice(
           );
     case "error":
       if (source.notShared === true) {
-        return resolve(msg("{environment}: not shared with you.", { environment }));
+        return saved
+          ? resolve(
+              msg("{environment}: not shared with you (showing saved results).", { environment }),
+            )
+          : resolve(msg("{environment}: not shared with you.", { environment }));
       }
       return source.error === null
         ? saved

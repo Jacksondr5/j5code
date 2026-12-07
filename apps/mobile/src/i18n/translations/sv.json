@@ -748,6 +748,7 @@
   "a8ddd10d2d0aa7e9": "{environment}: offline.",
   "fa400a82d826e656": "{environment}: delas inte med dig.",
   "dc23171dca35c6a0": "{environment}: den här servern tillhandahåller inte den här J5-funktionen.",
+  "3b007d4c9c1504d1": "{environment}: not shared with you (showing saved results).",
   "0644ca5b5650432e": "{environment}: kunde inte uppdateras (visar sparade resultat).",
   "90dba7226f9bab5f": "{environment}: kunde inte uppdateras",
   "f6b7b22050d6ca74": "{environment}: {error} (visar sparade resultat).",

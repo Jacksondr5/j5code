@@ -748,6 +748,7 @@
   "a8ddd10d2d0aa7e9": "{environment}: offline.",
   "fa400a82d826e656": "{environment}: nicht für dich freigegeben.",
   "dc23171dca35c6a0": "{environment}: Dieser Server stellt diese J5-Funktion nicht bereit.",
+  "3b007d4c9c1504d1": "{environment}: not shared with you (showing saved results).",
   "0644ca5b5650432e": "{environment}: Aktualisierung fehlgeschlagen (gespeicherte Ergebnisse werden angezeigt).",
   "90dba7226f9bab5f": "{environment}: Aktualisierung fehlgeschlagen",
   "f6b7b22050d6ca74": "{environment}: {error} (gespeicherte Ergebnisse werden angezeigt).",

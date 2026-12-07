@@ -748,6 +748,7 @@
   "a8ddd10d2d0aa7e9": "{environment}: offline.",
   "fa400a82d826e656": "{environment}: not shared with you.",
   "dc23171dca35c6a0": "{environment}: this server does not provide this J5 feature.",
+  "3b007d4c9c1504d1": "{environment}: not shared with you (showing saved results).",
   "0644ca5b5650432e": "{environment}: could not refresh (showing saved results).",
   "90dba7226f9bab5f": "{environment}: could not refresh",
   "f6b7b22050d6ca74": "{environment}: {error} (showing saved results).",

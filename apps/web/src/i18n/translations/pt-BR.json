@@ -748,6 +748,7 @@
   "a8ddd10d2d0aa7e9": "{environment}: offline.",
   "fa400a82d826e656": "{environment}: não foi compartilhado com você.",
   "dc23171dca35c6a0": "{environment}: este servidor não oferece este recurso do J5.",
+  "3b007d4c9c1504d1": "{environment}: not shared with you (showing saved results).",
   "0644ca5b5650432e": "{environment}: não foi possível atualizar (mostrando resultados salvos).",
   "90dba7226f9bab5f": "{environment}: não foi possível atualizar",
   "f6b7b22050d6ca74": "{environment}: {error} (mostrando resultados salvos).",

@@ -748,6 +748,7 @@
   "a8ddd10d2d0aa7e9": "{environment}：オフラインです。",
   "fa400a82d826e656": "{environment}：あなたには共有されていません。",
   "dc23171dca35c6a0": "{environment}：このサーバーはこの J5 機能を提供していません。",
+  "3b007d4c9c1504d1": "{environment}: not shared with you (showing saved results).",
   "0644ca5b5650432e": "{environment}：更新できませんでした（保存済みの結果を表示しています）。",
   "90dba7226f9bab5f": "{environment}：更新できませんでした",
   "f6b7b22050d6ca74": "{environment}：{error}（保存済みの結果を表示しています）。",

@@ -748,6 +748,7 @@
   "a8ddd10d2d0aa7e9": "{environment}: не в сети.",
   "fa400a82d826e656": "{environment}: вам не предоставлен доступ.",
   "dc23171dca35c6a0": "{environment}: этот сервер не поддерживает эту функцию J5.",
+  "3b007d4c9c1504d1": "{environment}: not shared with you (showing saved results).",
   "0644ca5b5650432e": "{environment}: не удалось обновить (показаны сохранённые результаты).",
   "90dba7226f9bab5f": "{environment}: не удалось обновить",
   "f6b7b22050d6ca74": "{environment}: {error} (показаны сохранённые результаты).",
