@@ -29,6 +29,12 @@ export type WriterLevel = typeof WriterLevel.Type;
 export const MessageAuthor = Schema.Struct({
   messageId: Schema.String,
   name: Schema.NullOr(Schema.String),
+  /**
+   * For the author's avatar and card (People and access AC74, AC76): their person id and their
+   * account's verified email. `null` where the name is not told; absent from older servers.
+   */
+  personId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  email: Schema.optionalKey(Schema.NullOr(Schema.String)),
   level: WriterLevel,
   /** Someone else edited it while it was queued; the author's line stays the author's. */
   editedBy: Schema.NullOr(Schema.String),

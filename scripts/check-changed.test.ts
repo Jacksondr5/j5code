@@ -21,6 +21,7 @@ import {
   docReaderTests,
   gitLines,
   ignoredCheckInputs,
+  j5GuestReadTests,
   runSteps,
   splitTests,
   type Step,
@@ -47,6 +48,24 @@ describe("check:changed", () => {
       "apps/server/src/cloud/ConnectReachability.test.ts",
     ]);
     assert.deepStrictEqual(decide(["docs/user/install.md"], packages, false).affected, []);
+  });
+
+  // J5 (FORK.md case 93)
+  it("runs the guest access tests when a file that decides a guest's access changes", () => {
+    const guest = "apps/server/src/j5/sharing/GuestArtifacts.test.ts";
+    const crew = "apps/server/src/j5/a2a/crewAccessRpc.test.ts";
+    const cases: Array<[string, Array<string>]> = [
+      ["packages/contracts/src/j5.ts", [guest]],
+      ["apps/server/src/j5/a2a/clientReadRpc.ts", [guest, crew]],
+      ["apps/server/src/j5/sharing/AccessGate.ts", [guest]],
+      ["apps/server/src/j5/sharing/PersonAccess.ts", [guest, crew]],
+      ["apps/server/src/j5/sharing/connectionWriter.ts", [guest, crew]],
+      ["apps/server/src/j5/a2a/clientActionRpc.ts", [crew]],
+      ["packages/contracts/src/orchestration.ts", []],
+    ];
+    for (const [file, tests] of cases) {
+      assert.deepStrictEqual(j5GuestReadTests([file]), tests, file);
+    }
   });
 
   it.effect(
@@ -486,6 +505,20 @@ it("checks changed source paths through the Windows launcher", () => {
   expect(calls.some(({ args }) => args[0] === "install")).toBe(false);
   expect(result.stdout).toContain("fixture stdout: lint");
   expect(result.stdout).toContain("fixture stderr: lint");
+});
+
+// J5 (FORK.md case 93)
+it("adds the guest access tests to the test run", () => {
+  using project = launcherFixture();
+  project.write("apps/server/src/j5/sharing/connectionWriter.ts", "export const value = 1;\n");
+  const result = project.run();
+  expect(result.status, result.stdout + result.stderr).toBe(0);
+  expect(project.calls().find(({ args }) => args[0] === "test")?.args).toEqual(
+    expect.arrayContaining([
+      "apps/server/src/j5/sharing/GuestArtifacts.test.ts",
+      "apps/server/src/j5/a2a/crewAccessRpc.test.ts",
+    ]),
+  );
 });
 
 it("lints an Astro component and runs knip when only it changed", () => {

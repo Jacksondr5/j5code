@@ -10,6 +10,7 @@ import {
 } from "../AgentCaller.ts";
 import { type ChatAttachment, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { playbookHandlers } from "../../playbooks/mcp.ts";
+import { crewSeatHandler } from "./crewSeatHandler.ts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 
 import * as DateTime from "effect/DateTime";
@@ -246,7 +247,8 @@ const crewProposalNextStep = (error: CrewProposalError) =>
   error._tag === "CrewProposalRequestError"
     ? error.nextStep
     : error._tag === "CrewLaunchSeatUnavailableError"
-      ? "Or choose a different persona from j5_list_personas that fits the work, then retry."
+      ? (error.nextStep ??
+        "Or choose a different persona from j5_list_personas that fits the work, then retry.")
       : error._tag === "CrewLaunchModelNotEligibleError"
         ? "Give that custom member one of the eligible models or levels above, or leave its model unset to use yours if yours is eligible, then retry."
         : error._tag === "CrewLaunchCapError"
@@ -524,6 +526,7 @@ const handlers = {
       });
     }).pipe(Effect.mapError(failure)),
   ),
+  j5_crew_seat: crewSeatHandler,
   j5_clear_own_ask: actsAsThreadCaller(
     "j5_clear_own_ask",
     "An outside agent cannot ask, so it has no ask to withdraw.",
@@ -870,6 +873,19 @@ const handlers = {
       Effect.gen(function* () {
         const crypto = yield* SecureRandom.SecureRandom;
         const captain = yield* preflightCrewCaptain(scope, "j5_request_crew_member");
+        const elsewhere =
+          input.environment_id !== undefined && input.environment_id !== scope.environmentId;
+        if (elsewhere !== (input.project_id !== undefined))
+          return yield* stateError(
+            elsewhere
+              ? "A seat on another machine joins a project there, so j5_request_crew_member needs to be told which."
+              : input.environment_id === undefined
+                ? "project_id names a project on another machine, and environment_id names none."
+                : "project_id names a project on another machine, and environment_id names this one.",
+            elsewhere
+              ? "Call t3_project_list with that environmentId and retry with one of its project ids as project_id."
+              : "Retry without project_id to seat the member here, or with the environment_id it belongs to.",
+          );
         const requestKey = input.client_request_id ?? (yield* crypto.uuidV4().pipe(Effect.orDie));
         const outcome = yield* (yield* CrewProposalService)
           .requestMember({
@@ -889,6 +905,14 @@ const handlers = {
               ...(input.reviews === undefined ? {} : { reviews: input.reviews }),
               ...(input.replaces === undefined ? {} : { replaces: input.replaces }),
               workspace: spawnWorkspaceFromInput(input.workspace),
+              ...(elsewhere && input.project_id !== undefined
+                ? {
+                    host: {
+                      environmentId: input.environment_id!,
+                      projectId: ProjectId.make(input.project_id),
+                    },
+                  }
+                : {}),
             },
             brief: input.brief ?? null,
           })

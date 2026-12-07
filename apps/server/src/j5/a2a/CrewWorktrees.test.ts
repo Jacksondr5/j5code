@@ -54,6 +54,7 @@ import { runJ5A2AMigrations } from "./Migrations.ts";
 import { ReadChanges } from "./ReadChanges.ts";
 
 const projectId = ProjectId.make("project:crew-worktrees");
+const hostRepository = "github.com/acme/app";
 
 const gitLayer = GitVcsDriver.layer.pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "crew-worktrees-" })),
@@ -97,7 +98,9 @@ const fixture = Effect.gen(function* () {
   yield* run(repo, ["add", "."]);
   yield* run(repo, ["commit", "-m", "initial"]);
   yield* run(root, ["clone", "--bare", repo, origin]);
-  yield* run(repo, ["remote", "add", "origin", origin]);
+  // The remote has a host's URL, as a pull request names its repository, and fetches from the bare clone.
+  yield* run(repo, ["config", `url.${origin}.insteadOf`, `https://${hostRepository}.git`]);
+  yield* run(repo, ["remote", "add", "origin", `https://${hostRepository}.git`]);
   yield* run(repo, ["fetch", "origin"]);
   yield* run(repo, ["remote", "set-head", "origin", "main"]);
 
@@ -110,6 +113,7 @@ const fixture = Effect.gen(function* () {
   let openTerminals: Array<Pick<TerminalSummary, "cwd" | "worktreePath" | "status">> = [];
   let pullRequest: unknown = null;
   let pullRequestFails = false;
+  let onPullRequestLookup: Effect.Effect<void> | null = null;
   const pullRequestLookups: Array<string> = [];
   const invalidated: Array<string> = [];
   const notified: Array<ReadonlyArray<string>> = [];
@@ -174,9 +178,19 @@ const fixture = Effect.gen(function* () {
         Layer.mock(GitManager)({
           branchPullRequest: ({ branch }) => {
             pullRequestLookups.push(branch);
-            return pullRequestFails
-              ? Effect.die("the host is unreachable")
-              : Effect.succeed(pullRequest as never);
+            const hook = onPullRequestLookup ?? Effect.void;
+            onPullRequestLookup = null;
+            return hook.pipe(
+              Effect.andThen(
+                pullRequestFails
+                  ? Effect.die("the host is unreachable")
+                  : Effect.succeed(
+                      (pullRequest instanceof Map
+                        ? (pullRequest.get(branch) ?? null)
+                        : pullRequest) as never,
+                    ),
+              ),
+            );
           },
           invalidateStatus: (cwd) => Effect.sync(() => void invalidated.push(cwd)),
         }),
@@ -315,11 +329,16 @@ const fixture = Effect.gen(function* () {
         WHERE thread_id = ${threadId}
       `,
     setSession,
+    /** One answer for every branch, or a Map of what the host says for each branch. */
     setPullRequest: (next: unknown) => {
       pullRequest = next;
     },
     failPullRequest: () => {
       pullRequestFails = true;
+    },
+    /** Runs once, during the next pull request lookup. */
+    duringNextPullRequestLookup: (effect: Effect.Effect<void>) => {
+      onPullRequestLookup = effect;
     },
   };
 });
@@ -429,6 +448,7 @@ it.effect(
           headRef: "feature/squashed",
           baseRef: "main",
           headSha: head,
+          repositoryKey: hostRepository,
         });
         const result = yield* cleanup(f, [squashed]);
         assert.deepStrictEqual(result, [
@@ -502,6 +522,144 @@ it.effect(
     ),
 );
 
+it.effect(
+  "removes a reviewer's worktree on its own branch at a commit inside a squash-merged pull request",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const f = yield* fixture;
+        const builder = yield* f.seat("builder");
+        const reviewer = yield* f.seat("reviewer");
+        const tracking = yield* f.seat("tracking");
+        const pending = yield* f.seat("pending");
+        const openReviewer = yield* f.seat("open-reviewer");
+        const detached = yield* f.seat("detached");
+        yield* f.fs.writeFileString(f.path.join(builder.worktree, "tracked.txt"), "one\n");
+        yield* f.run(builder.worktree, ["commit", "-am", "first"]);
+        const reviewed = (yield* f.run(builder.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* f.fs.writeFileString(f.path.join(builder.worktree, "tracked.txt"), "two\n");
+        yield* f.run(builder.worktree, ["commit", "-am", "second"]);
+        const merged = (yield* f.run(builder.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* f.run(builder.worktree, ["push", "origin", builder.branch]);
+        // Reviewers made their branches at the commit they reviewed; one tracks the pull request's branch.
+        yield* f.run(reviewer.worktree, ["reset", "--hard", reviewed]);
+        yield* f.run(tracking.worktree, ["reset", "--hard", reviewed]);
+        yield* f.fs.writeFileString(f.path.join(pending.worktree, "other.txt"), "open\n");
+        yield* f.run(pending.worktree, ["add", "other.txt"]);
+        yield* f.run(pending.worktree, ["commit", "-m", "still open"]);
+        yield* f.run(pending.worktree, ["push", "origin", pending.branch]);
+        const open = (yield* f.run(pending.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* f.run(openReviewer.worktree, ["reset", "--hard", open]);
+        yield* f.run(f.repo, ["fetch", "origin"]);
+        yield* f.run(tracking.worktree, [
+          "branch",
+          "--set-upstream-to",
+          `origin/${builder.branch}`,
+        ]);
+        yield* f.run(detached.worktree, ["checkout", "--detach", merged]);
+        yield* f.run(f.repo, ["merge", "--squash", builder.branch]);
+        yield* f.run(f.repo, ["commit", "-m", "work (#1)"]);
+        yield* f.run(f.repo, ["push", "origin", "main"]);
+        // Only the remote branch holds the detached commit now, until a prune drops it.
+        yield* f.run(builder.worktree, ["reset", "--hard", "main"]);
+        const mergedPullRequest = {
+          state: "merged",
+          headRef: builder.branch,
+          baseRef: "main",
+          headSha: merged,
+          repositoryKey: hostRepository,
+        };
+        f.setPullRequest(
+          new Map([
+            [builder.branch, mergedPullRequest],
+            // The host finds the pull request through the branch the reviewer's branch tracks.
+            [tracking.branch, mergedPullRequest],
+            [
+              pending.branch,
+              {
+                state: "open",
+                headRef: pending.branch,
+                baseRef: "main",
+                headSha: open,
+                repositoryKey: hostRepository,
+              },
+            ],
+          ]),
+        );
+        const result = yield* cleanup(f, [reviewer, tracking, openReviewer, detached]);
+        assert.deepStrictEqual(
+          result.map((entry) => [entry.branch, entry.outcome, entry.reason]),
+          [
+            [reviewer.branch, "removed", null],
+            [tracking.branch, "removed", null],
+            [openReviewer.branch, "kept", "unmerged_commits"],
+            [detached.branch, "kept", "unverified"],
+          ],
+        );
+        assert.isTrue(yield* f.fs.exists(openReviewer.worktree));
+        assert.isTrue(yield* f.fs.exists(detached.worktree));
+      }),
+    ),
+);
+
+it.effect("keeps a worktree inside a pull request merged into another repository", () =>
+  run(
+    Effect.gen(function* () {
+      const f = yield* fixture;
+      const reviewer = yield* f.seat("reviewer");
+      yield* f.fs.writeFileString(f.path.join(reviewer.worktree, "tracked.txt"), "one\n");
+      yield* f.run(reviewer.worktree, ["commit", "-am", "work"]);
+      const head = (yield* f.run(reviewer.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+      // A fork's lookup that read the upstream repository: merged there, never into the fork.
+      f.setPullRequest({
+        state: "merged",
+        headRef: reviewer.branch,
+        baseRef: "main",
+        headSha: head,
+        repositoryKey: "github.com/upstream/app",
+      });
+      const result = yield* cleanup(f, [reviewer]);
+      assert.deepStrictEqual(
+        result.map((entry) => [entry.outcome, entry.reason]),
+        [["kept", "unmerged_commits"]],
+      );
+      assert.isTrue(yield* f.fs.exists(reviewer.worktree));
+    }),
+  ),
+);
+
+it.effect("keeps a worktree whose commit moved during the merge check", () =>
+  run(
+    Effect.gen(function* () {
+      const f = yield* fixture;
+      const reviewer = yield* f.seat("reviewer");
+      yield* f.fs.writeFileString(f.path.join(reviewer.worktree, "tracked.txt"), "one\n");
+      yield* f.run(reviewer.worktree, ["commit", "-am", "work"]);
+      const head = (yield* f.run(reviewer.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+      f.setPullRequest({
+        state: "merged",
+        headRef: reviewer.branch,
+        baseRef: "main",
+        headSha: head,
+        repositoryKey: hostRepository,
+      });
+      // The seat commits more work while the host is asked about the commit it had.
+      f.duringNextPullRequestLookup(
+        Effect.gen(function* () {
+          yield* f.fs.writeFileString(f.path.join(reviewer.worktree, "tracked.txt"), "two\n");
+          yield* f.run(reviewer.worktree, ["commit", "-am", "more work"]);
+        }).pipe(Effect.orDie),
+      );
+      const result = yield* cleanup(f, [reviewer]);
+      assert.deepStrictEqual(
+        result.map((entry) => [entry.outcome, entry.reason]),
+        [["kept", "unverified"]],
+      );
+      assert.isTrue(yield* f.fs.exists(reviewer.worktree));
+    }),
+  ),
+);
+
 it.effect("keeps a worktree whose pull request merged a different commit", () =>
   run(
     Effect.gen(function* () {
@@ -517,6 +675,7 @@ it.effect("keeps a worktree whose pull request merged a different commit", () =>
         headRef: later.branch,
         baseRef: "main",
         headSha: merged,
+        repositoryKey: hostRepository,
       });
       const result = yield* cleanup(f, [later]);
       assert.deepStrictEqual(

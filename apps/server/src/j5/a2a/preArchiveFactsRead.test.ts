@@ -1,4 +1,4 @@
-import { ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -7,6 +7,19 @@ import { AgentCrewInstanceService } from "./AgentCrewInstanceService.ts";
 import { ArchiveCrewService } from "./ArchiveCrewService.ts";
 import { A2AArchiveFacts, A2AArchiveFactsError } from "./ArchiveFactsService.ts";
 import { makePreArchiveFactsRead } from "./preArchiveFactsRead.ts";
+
+const elsewhere = {
+  environmentId: EnvironmentId.make("mac"),
+  projectId: ProjectId.make("project:mac"),
+};
+const crewMember = (seatName: string) => ({
+  seatName,
+  agentId: null,
+  participantId: `agent:${seatName}` as never,
+  threadId: ThreadId.make(`thread:${seatName}`),
+  addedVersion: 1,
+  reason: null,
+});
 
 it.effect("returns the pre-archive facts without turning a failed read into a clean archive", () =>
   Effect.gen(function* () {
@@ -49,7 +62,11 @@ it.effect("returns the pre-archive facts without turning a failed read into a cl
               version: 1,
               createdAt: "2026-09-14T10:00:00.000Z",
               archivedAt: null,
-              members: [],
+              members: [
+                crewMember("critic"),
+                { ...crewMember("mac"), host: elsewhere },
+                { ...crewMember("archived-there"), host: elsewhere },
+              ],
             },
             facts: {
               members: [
@@ -64,6 +81,14 @@ it.effect("returns the pre-archive facts without turning a failed read into a cl
                     runningTurn: { runId: "run:critic" as never, status: "running" },
                   },
                 },
+                ...["mac", "archived-there"].map((seatName) => ({
+                  seatName,
+                  participantId: `agent:${seatName}` as never,
+                  threadId: ThreadId.make(`thread:${seatName}`),
+                  alreadyArchived: seatName === "archived-there",
+                  neverCreated: false,
+                  facts: { openExchanges: [], runningTurn: null },
+                })),
               ],
             },
           },
@@ -91,6 +116,20 @@ it.effect("returns the pre-archive facts without turning a failed read into a cl
           crewName: "Review Pair",
           seats: [
             { seat: "critic", participantId: "agent:critic", runningTurn: true, openAsks: 0 },
+            {
+              seat: "mac",
+              participantId: "agent:mac",
+              runningTurn: false,
+              openAsks: 0,
+              elsewhere: true,
+            },
+            {
+              seat: "archived-there",
+              participantId: "agent:archived-there",
+              runningTurn: false,
+              openAsks: 0,
+              elsewhere: true,
+            },
           ],
         },
       ],

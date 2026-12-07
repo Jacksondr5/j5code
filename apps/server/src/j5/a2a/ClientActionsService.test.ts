@@ -5,6 +5,8 @@ import { agentPersonaDraftsTestLayer } from "../test-support/agentPersonaDrafts.
 import { agentPersonaEscalationsTestLayer } from "../test-support/agentPersonaEscalations.ts";
 import {
   ChatAttachmentId,
+  EnvironmentId,
+  ProjectId,
   ProviderDriverKind,
   RuntimeRequestId,
   ThreadId,
@@ -416,6 +418,7 @@ it.effect(
           escalationId,
           callerParticipantId: "agent:j5:a2a:thread:asker",
           personaId: "reviewer",
+          projectId: ProjectId.make("project:asker"),
         })).constraint,
         "access-above-caller",
       );
@@ -460,6 +463,7 @@ it.effect(
           escalationId: declinedId,
           callerParticipantId: "agent:j5:a2a:thread:asker",
           personaId: "reviewer",
+          projectId: ProjectId.make("project:asker"),
         })
         .pipe(Effect.flip);
       assert.include(retry.message, "has not been allowed");
@@ -471,6 +475,27 @@ it.effect(
         })
         .pipe(Effect.flip);
       assert.equal(allowAfter._tag, "A2AExchangeAlreadyAnsweredError");
+      // A block on another machine was decided there; the answer here names that machine.
+      yield* escalations.noteElsewhere({
+        escalationId: "escalation-sent",
+        callerParticipantId: "agent:j5:a2a:thread:asker",
+        personaId: "reviewer",
+        hostEnvironmentId: EnvironmentId.make("environment:mac"),
+        refusal: "escalation_id: escalation-sent.",
+      });
+      yield* escalations.linkAsk({
+        escalationId: "escalation-sent",
+        exchangeId: "exchange:elsewhere",
+      });
+      yield* actions.allowPersonaOnce({
+        personId: owner,
+        exchangeId: "exchange:elsewhere",
+        clientRequestId: "allow-elsewhere",
+      });
+      assert.include(
+        seen.answerMessages.at(-1),
+        `Allowed once on "environment:mac": reviewer. Only agent:j5:a2a:thread:asker`,
+      );
       // Nor does an Allow that reuses a typed answer's request id: a typed reply grants nothing.
       const typedId = yield* file("exchange:typed", "access-above-caller");
       yield* actions.answerHumanExchange({
@@ -492,6 +517,7 @@ it.effect(
           escalationId: typedId,
           callerParticipantId: "agent:j5:a2a:thread:asker",
           personaId: "reviewer",
+          projectId: ProjectId.make("project:asker"),
         })
         .pipe(Effect.flip);
       assert.include(typedRetry.message, "has not been allowed");

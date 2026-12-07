@@ -302,6 +302,14 @@ it.effect(
       assert.include(after, "Sam (collaborator) can no longer write to this thread.");
       // Nothing changed since: no note.
       assert.isFalse(hasNote(yield* say(owner, message(threadId, "Quiet."))));
+
+      // An account's name taking over writes the name as `Identity` does, and is told alike
+      // (People and access AC64).
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Priya Kapoor" });
+      assert.include(
+        yield* say(owner, message(threadId, "From the account.")),
+        "Renamed: Priya K (collaborator) is now Priya Kapoor (collaborator).",
+      );
     }).pipe(Effect.provide(conversationLayer)),
 );
 
@@ -371,6 +379,8 @@ it.effect("a fork names who wrote the messages it shows, and none after its fork
         {
           messageId: "message:fork-own",
           name: "Jackson",
+          personId: owner,
+          email: null,
           level: "owner",
           editedBy: null,
           you: false,
@@ -408,9 +418,11 @@ const unrecorded = Effect.fn("test.unrecorded")(function* (
 const typed = { createdBy: "user", creationSource: "web" };
 /** A user message upstream writes itself: an approval's feedback, or a usage-limit resume. */
 const feedback = { createdBy: "user", creationSource: "server" };
-const asOwner = (messageId: string) => ({
+const asOwner = (messageId: string, owner: string) => ({
   messageId,
   name: "Jackson",
+  personId: owner,
+  email: null,
   level: "owner" as const,
   editedBy: null,
   you: false,
@@ -452,8 +464,8 @@ it.effect("a message a person wrote before sharing is the first owner's to every
 
     for (const reader of [priya, sam]) {
       assert.deepStrictEqual((yield* authors(threadId, reader)).authors, [
-        asOwner("message:typed"),
-        asOwner("message:j5:a2a:delivery:inbox"),
+        asOwner("message:typed", owner),
+        asOwner("message:j5:a2a:delivery:inbox", owner),
       ]);
     }
     // The first owner's own view draws them as theirs already.
@@ -464,14 +476,14 @@ it.effect("a message a person wrote before sharing is the first owner's to every
 it.effect("a thread shared only with Viewers keeps the first owner's later messages theirs", () =>
   Effect.gen(function* () {
     const threadId = yield* thread("thread:viewers-only");
-    yield* jackson;
+    const owner = yield* jackson;
     const sam = yield* personWith("Sam", onThread(threadId, "viewer"));
     // Sent after Sam could read the thread: a Viewer does not make it shared, so none is recorded.
     yield* unrecorded(threadId, "message:while-watched", typed, iso(AFTER + 60_000));
 
     const read = yield* authors(threadId, sam);
     assert.isFalse(read.shared);
-    assert.deepStrictEqual(read.authors, [asOwner("message:while-watched")]);
+    assert.deepStrictEqual(read.authors, [asOwner("message:while-watched", owner)]);
   }).pipe(Effect.provide(conversationLayer)),
 );
 
@@ -527,6 +539,13 @@ it.effect("a fork tells its reader only what they could know of who wrote before
     `;
     // Sam reads only the fork, so Priya, who holds only its source, is not someone Sam may know.
     const sam = yield* personWith("Sam", onThread(fork, "viewer"));
+    yield* sql`
+      INSERT INTO j5_identity_account (account_id, issuer, subject, email, name, person_id, bound_at)
+      VALUES (
+        'account:priya', 'https://connect.example.test', 'priya', 'priya@example.test', 'Priya',
+        ${priya}, ${AT}
+      )
+    `;
 
     const read = yield* authors(fork, sam);
     // The slash command carries no line, so nothing of it is told; the message carries the note
@@ -535,6 +554,8 @@ it.effect("a fork tells its reader only what they could know of who wrote before
       {
         messageId: words.messageId,
         name: null,
+        personId: null,
+        email: null,
         level: "collaborator",
         editedBy: null,
         you: false,
@@ -543,11 +564,25 @@ it.effect("a fork tells its reader only what they could know of who wrote before
       },
     ]);
     assert.isTrue(stored.endsWith("[Message from Priya (collaborator)]\n\nDrop it."));
-    // The owner may know Priya, so is told her name, and still nothing of the command.
+    // The owner may know Priya, so is told her name, id and email, and still nothing of the command.
     const ownerRead = yield* authors(fork, owner);
     assert.deepStrictEqual(
-      ownerRead.authors.map((entry) => [entry.messageId, entry.name]),
-      [[words.messageId, "Priya"]],
+      ownerRead.authors.map((entry) => [entry.messageId, entry.name, entry.personId, entry.email]),
+      [[words.messageId, "Priya", priya, "priya@example.test"]],
+    );
+    // Once Priya reaches nothing, the inherited record names no one, even to the Owner, so no
+    // email is told without its name.
+    yield* (yield* Access).removeLevel({
+      personId: priya,
+      scope: { kind: "thread", threadId: source },
+    });
+    assert.deepStrictEqual(
+      (yield* authors(fork, owner)).authors.map((entry) => [
+        entry.name,
+        entry.personId,
+        entry.email,
+      ]),
+      [[null, null, null]],
     );
   }).pipe(Effect.provide(conversationLayer)),
 );
@@ -886,10 +921,20 @@ it.effect("the words a person answers a prompt with are theirs to every reader",
     });
     // Sent again, the decline is taken as before: it is refused nothing and recorded once.
     yield* answering(priya, "approval-feedback", decline);
+    // Her account's verified email is on her card for each reader (People and access AC76).
+    yield* sql`
+      INSERT INTO j5_identity_account (account_id, issuer, subject, email, name, person_id, bound_at)
+      VALUES (
+        'account:priya', 'https://connect.example.test', 'priya', 'priya@example.test', 'Priya',
+        ${priya}, ${AT}
+      )
+    `;
 
     const hers = (messageId: string, you: boolean) => ({
       messageId,
       name: "Priya",
+      personId: priya,
+      email: "priya@example.test",
       level: "collaborator" as const,
       editedBy: null,
       you,
@@ -919,6 +964,25 @@ it.effect("the words a person answers a prompt with are theirs to every reader",
       yield* sql`SELECT 1 FROM j5_a2a_message_author WHERE thread_id = ${threadId}`,
       2,
     );
+    // Once Priya no longer reaches the thread, her messages keep her name, and her email is
+    // told only to a reader who may still know her, or to an Owner, who sees it in People.
+    yield* (yield* Access).removeLevel({ personId: priya, scope: { kind: "thread", threadId } });
+    for (const [reader, email] of [
+      [sam, null],
+      [owner, "priya@example.test"],
+    ] as const) {
+      assert.deepStrictEqual(
+        (yield* authors(threadId, reader)).authors.map((entry) => [
+          entry.name,
+          entry.personId,
+          entry.email,
+        ]),
+        [
+          ["Priya", priya, email],
+          ["Priya", priya, email],
+        ],
+      );
+    }
   }).pipe(Effect.provide(conversationLayer)),
 );
 
@@ -1045,7 +1109,7 @@ it.effect("feedback on a thread not yet shared is recorded for no one, so the ow
     `;
     const priya = yield* personWith("Priya", onThread(threadId));
     assert.deepStrictEqual((yield* authors(threadId, priya)).authors, [
-      asOwner("approval-feedback:request:early"),
+      asOwner("approval-feedback:request:early", owner),
     ]);
   }).pipe(Effect.provide(conversationLayer)),
 );

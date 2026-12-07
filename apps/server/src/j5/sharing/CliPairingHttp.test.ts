@@ -10,7 +10,7 @@ import {
   AuthOrchestrationReadScope,
   AuthStandardClientScopes,
 } from "@t3tools/contracts";
-import { J5_CLI_PAIRING_PATH, type PersonLevel } from "@t3tools/contracts/j5";
+import { J5_CLI_PAIRING_PATH } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -44,7 +44,7 @@ import {
 import { PersonAccess } from "./PersonAccess.ts";
 
 /**
- * `j5 pair --person` and `j5 auth pairing create` against a running server: the server makes the
+ * `j5 pair` and `j5 auth pairing create` against a running server: the server makes the
  * change, so its change signal moves and an open People page re-reads. The server holds the home's
  * lock and publishes where it listens, as `server.ts` does; the CLI runs in separate layers.
  */
@@ -53,12 +53,9 @@ const homeConfig = ServerConfig.ServerConfig.pipe(
   Effect.provide(ServerConfig.layerTest(process.cwd(), { prefix: "j5-cli-pairing-http-" })),
 );
 
-/** Holds the home's lock as a server does, and publishes where it listens when told. */
-const holdHome = Effect.fn("test.holdHome")(function* (
-  config: ServerConfig.ServerConfig["Service"],
-) {
-  // A server migrates its home at startup (`layerConfig`) before it takes the home's lock.
-  yield* Effect.scoped(
+/** Migrates the home, as a server does at startup (`layerConfig`) before it takes the lock. */
+const migrateHome = (config: ServerConfig.ServerConfig["Service"]) =>
+  Effect.scoped(
     Layer.build(
       SqlitePersistence.layerConfig.pipe(
         Layer.provide(ServerConfig.layer(config)),
@@ -66,6 +63,12 @@ const holdHome = Effect.fn("test.holdHome")(function* (
       ),
     ),
   );
+
+/** Holds the home's lock as a server does, and publishes where it listens when told. */
+const holdHome = Effect.fn("test.holdHome")(function* (
+  config: ServerConfig.ServerConfig["Service"],
+) {
+  yield* migrateHome(config);
   const ownership = yield* acquireServerOwnership(config.serverRuntimeStatePath).pipe(
     Effect.provide(ProcessRunner.layer),
   );
@@ -159,21 +162,29 @@ const sharingRevision = (readChanges: ReadChanges["Service"]) =>
     Effect.map((revisions) => Option.getOrThrow(revisions).sharing),
   );
 
-const cliFlags = (input: { readonly person?: string; readonly level?: PersonLevel }) => ({
-  person: Option.fromUndefinedOr(input.person),
-  level: Option.fromUndefinedOr(input.level),
-  project: Option.none<string>(),
-  thread: Option.none<string>(),
-});
+/** An Owner with no account, whom `--person` chooses. */
+const addOwner = (people: PersonAccess["Service"], name: string) =>
+  people
+    .createPerson({ displayName: name })
+    .pipe(
+      Effect.tap((person) =>
+        people.setLevel({ personId: person.personId, scope: { kind: "server" }, level: "owner" }),
+      ),
+    );
+
+const PRIYA_SAID = "Made a link for a device of Priya, an Owner. Whoever opens it pairs as them.";
 
 const pairFromCli = (
   config: ServerConfig.ServerConfig["Service"],
-  input: { readonly person?: string; readonly level?: PersonLevel },
+  input: { readonly person?: string; readonly email?: string },
 ) =>
   pairingLinkFromCli({
     config,
     minimumLogLevel: "Error",
-    flags: cliFlags(input),
+    flags: {
+      person: Option.fromUndefinedOr(input.person),
+      email: Option.fromUndefinedOr(input.email),
+    },
     scopes: { scopes: AuthStandardClientScopes, given: false },
     ttl: Option.none(),
     label: Option.some("j5 pair"),
@@ -217,7 +228,6 @@ const post = (origin: string, token: string | null, body: unknown) =>
 
 const pairingRequest = {
   person: "Priya",
-  level: "viewer",
   scopes: [...AuthStandardClientScopes],
   scopesGiven: false,
   withoutPerson: "refuse",
@@ -232,41 +242,32 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         Effect.gen(function* () {
           const config = yield* homeConfig;
           const server = yield* startServer(config);
+          yield* addOwner(server.people, "Priya");
           const before = yield* sharingRevision(server.readChanges);
 
-          const made = yield* pairFromCli(config, { person: "Priya", level: "collaborator" });
-          assert.strictEqual(
-            made.said,
-            "Added Priya (Collaborator on the server), and made a link for them.",
-          );
+          const made = yield* pairFromCli(config, { person: "Priya" });
+          assert.strictEqual(made.said, PRIYA_SAID);
 
           assert.isAbove(yield* sharingRevision(server.readChanges), before);
-          const priya = (yield* server.people.listPeople).find(
-            (record) => record.person.displayName === "Priya",
-          );
-          assert.deepStrictEqual(priya?.levels, [
-            { scope: { kind: "server" }, level: "collaborator" },
-          ]);
           const links = yield* server.auth.listPairingLinks();
           assert.isTrue(links.some((link) => link.id === made.link.id && link.label === "j5 pair"));
           assert.deepStrictEqual(yield* cliSessionsLeft(server.auth), []);
         }),
     );
 
-    it.effect("keeps each refusal's tag, so the live-test rig can tell an unknown name", () =>
+    it.effect("prints the server's refusal, with its list of Owners, as its own", () =>
       Effect.gen(function* () {
         const config = yield* homeConfig;
         const server = yield* startServer(config);
+        yield* addOwner(server.people, "Priya");
 
-        const unknown = yield* pairFromCli(config, { person: "Newcomer" }).pipe(Effect.flip);
-        assert.strictEqual(unknown._tag, "PairingPersonUnknownError");
-        // The rig reads the tag from the CLI's log line, which prints the error's name.
-        assert.strictEqual(unknown.name, "PairingPersonUnknownError");
-        assert.include(unknown.message, "No one on this server is called Newcomer");
-
-        const refused = yield* pairFromCli(config, {}).pipe(Effect.flip);
-        assert.strictEqual(refused._tag, "PairingPersonError");
-        assert.include(refused.message, "--person");
+        const unknown = yield* pairFromCli(config, { email: "newcomer@example.test" }).pipe(
+          Effect.flip,
+        );
+        assert.strictEqual(unknown._tag, "PairingPersonError");
+        assert.include(unknown.message, "No Owner on this server has an account with the email");
+        assert.include(unknown.message, '  Priya: --person "Priya"');
+        assert.deepStrictEqual(yield* server.auth.listPairingLinks(), []);
         assert.deepStrictEqual(yield* cliSessionsLeft(server.auth), []);
       }),
     );
@@ -277,7 +278,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         const publish = yield* holdHome(config);
         // Never says where it listens, however long `j5 pair` waits.
         const activation = activationWaits();
-        const starting = yield* pairFromCli(config, { person: "Priya", level: "viewer" }).pipe(
+        const starting = yield* pairFromCli(config, { person: "Priya" }).pipe(
           activation.provide,
           Effect.flip,
         );
@@ -294,16 +295,12 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           Effect.scoped,
         );
         yield* publish(port);
-        const silent = yield* pairFromCli(config, { person: "Priya", level: "viewer" }).pipe(
-          Effect.flip,
-        );
+        const silent = yield* pairFromCli(config, { person: "Priya" }).pipe(Effect.flip);
         assert.strictEqual(silent._tag, "PairingServerUnreachableError");
         assert.include(silent.message, `at http://127.0.0.1:${String(port)}`);
 
-        const { auth, people } = yield* homeServices(config);
-        assert.isFalse(
-          (yield* people.listPeople).some((record) => record.person.displayName === "Priya"),
-        );
+        const { auth } = yield* homeServices(config);
+        assert.deepStrictEqual(yield* auth.listPairingLinks(), []);
         assert.deepStrictEqual(yield* cliSessionsLeft(auth), []);
       }),
     );
@@ -314,25 +311,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         Effect.gen(function* () {
           const config = yield* homeConfig;
           const server = yield* startServer(config, { published: false });
+          yield* addOwner(server.people, "Priya");
           // Left by a server that died: no process has this pid.
           yield* server.publish(1, 2 ** 31 - 1);
           const activation = activationWaits((n) =>
             n === 2 ? server.publish(server.port) : Effect.void,
           );
 
-          const made = yield* pairFromCli(config, { person: "Priya", level: "viewer" }).pipe(
-            activation.provide,
-          );
-          assert.strictEqual(
-            made.said,
-            "Added Priya (Viewer on the server), and made a link for them.",
-          );
+          const made = yield* pairFromCli(config, { person: "Priya" }).pipe(activation.provide);
+          assert.strictEqual(made.said, PRIYA_SAID);
           assert.deepStrictEqual(activation.waits, [1_000, 1_000]);
-          assert.isTrue(
-            (yield* server.people.listPeople).some(
-              (record) => record.person.displayName === "Priya",
-            ),
-          );
         }),
     );
 
@@ -354,7 +342,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         // Only the body is left to read once the CLI holds the answer's headers.
         const headers = Promise.withResolvers<void>();
         const fetch = yield* FetchHttpClient.Fetch;
-        const pairing = yield* pairFromCli(config, { person: "Priya", level: "viewer" }).pipe(
+        const pairing = yield* pairFromCli(config, { person: "Priya" }).pipe(
           Effect.provideService(FetchHttpClient.Fetch, (url, init) =>
             fetch(url, init).then((response) => {
               headers.resolve();
@@ -396,16 +384,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           request.pipe(forwarded);
         });
         yield* server.publish(proxy);
+        yield* addOwner(server.people, "Priya");
 
-        const lost = yield* pairFromCli(config, { person: "Priya", level: "viewer" }).pipe(
-          Effect.flip,
-        );
+        const lost = yield* pairFromCli(config, { person: "Priya" }).pipe(Effect.flip);
         assert.strictEqual(lost._tag, "PairingServerUnconfirmedError");
-        assert.include(lost.message, "may have added the person");
+        assert.include(lost.message, "may have made the link");
         assert.include(lost.message, "j5 auth pairing list");
-        assert.isTrue(
-          (yield* server.people.listPeople).some((record) => record.person.displayName === "Priya"),
-        );
+        assert.lengthOf(yield* server.auth.listPairingLinks(), 1);
         assert.deepStrictEqual(yield* cliSessionsLeft(server.auth), []);
       }),
     );
@@ -414,6 +399,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       Effect.gen(function* () {
         const config = yield* homeConfig;
         const server = yield* startServer(config);
+        yield* addOwner(server.people, "Priya");
         const issue = (
           subject: string,
           scopes: ReadonlyArray<typeof AuthAccessWriteScope | typeof AuthOrchestrationReadScope>,
@@ -438,16 +424,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           scopesGiven: true,
         });
         assert.strictEqual(machineScope.status, 400);
-        assert.isFalse(
-          (yield* server.people.listPeople).some((record) => record.person.displayName === "Priya"),
-        );
+        assert.deepStrictEqual(yield* server.auth.listPairingLinks(), []);
 
         const made = yield* post(server.origin, cli, pairingRequest);
         assert.strictEqual(made.status, 200);
-        assert.strictEqual(
-          made.body.said,
-          "Added Priya (Viewer on the server), and made a link for them.",
-        );
+        assert.strictEqual(made.body.said, PRIYA_SAID);
       }),
     );
   },
@@ -456,19 +437,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   "j5 pair with no server running",
   (it) => {
-    it.effect("writes the person and the link to the home itself", () =>
+    it.effect("writes the link to the home itself", () =>
       Effect.gen(function* () {
         const config = yield* homeConfig;
-        const made = yield* pairFromCli(config, { person: "Priya", level: "viewer" });
-        assert.strictEqual(
-          made.said,
-          "Added Priya (Viewer on the server), and made a link for them.",
-        );
-
+        yield* migrateHome(config);
         const { auth, people } = yield* homeServices(config);
-        assert.isTrue(
-          (yield* people.listPeople).some((record) => record.person.displayName === "Priya"),
-        );
+        yield* addOwner(people, "Priya");
+        const made = yield* pairFromCli(config, { person: "Priya" });
+        assert.strictEqual(made.said, PRIYA_SAID);
         assert.isTrue((yield* auth.listPairingLinks()).some((link) => link.id === made.link.id));
       }),
     );

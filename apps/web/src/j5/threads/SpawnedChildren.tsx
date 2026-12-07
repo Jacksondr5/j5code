@@ -27,7 +27,7 @@ import { useThreadShells } from "../../state/entities";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeAge } from "../RelativeAge";
-import { seatQuietLabel } from "@t3tools/client-runtime/j5/crew-state";
+import { hostSeatThread, seatQuietLabel } from "@t3tools/client-runtime/j5/crew-state";
 import { stopCrew } from "../crew/crewStopClient";
 import { j5Environment } from "../state";
 import { useSpawnedChildren, type SpawnedChild } from "./SpawnedChildrenClient";
@@ -102,11 +102,16 @@ function SpawnedChildrenRows(
   // environment's, since a child is placed where its parent runs.
   const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   // Children are placed on the parent's environment; the same local id elsewhere is unrelated.
-  const threadsById = new Map(
+  const threadsById = new Map<string, EnvironmentThreadShell>(
     threads
       .filter((thread) => thread.environmentId === props.thread.environmentId)
       .map((thread) => [thread.id as string, thread]),
   );
+  // A seat on another machine has no thread here: its state is what its host last showed.
+  for (const child of children) {
+    const hosted = child.host === undefined ? undefined : hostSeatThread(child.host);
+    if (hosted !== undefined) threadsById.set(child.threadId, hosted);
+  }
   const rows = selectSpawnedChildRows(children, threadsById);
   const open = (child: EnvironmentThreadShell) => {
     void navigate({
@@ -290,7 +295,7 @@ function SpawnedChildGroupRows(
                         ? gt("Idle", { $context: "status of a Peer Agent that is not running" })
                         : seatQuietLabel(
                             {
-                              notStarted: child.seat.notStarted,
+                              notStarted: child.seat.notStarted ?? child.host?.notStarted,
                               runtime: thread.runtime,
                             },
                             messages,
@@ -301,6 +306,17 @@ function SpawnedChildGroupRows(
                       <span aria-hidden className={cn("size-1.5 rounded-full", status.dotClass)} />
                       <span className={status.colorClass}>{status.label}</span>
                     </>
+                  )}
+                  {/* Read from its host, so its state is as fresh as the host's last answer. */}
+                  {child.host === undefined || child.host.readAt === null ? null : (
+                    <span>
+                      <T>
+                        as of{" "}
+                        <Var>
+                          <RelativeAge timestamp={child.host.readAt} fallback="?" />
+                        </Var>
+                      </T>
+                    </span>
                   )}
                   {providerEntry === null ? null : (
                     <span aria-hidden className="ms-auto inline-flex shrink-0 items-center">

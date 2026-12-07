@@ -2,17 +2,17 @@ import type { ProviderInteractionMode } from "@t3tools/contracts";
 
 import {
   J5_ACP_MCP_FALLBACK_INSTRUCTIONS,
-  J5_ORCHESTRATION_SECTIONS,
+  j5OrchestrationSections,
 } from "../j5/orchestrationInstructions.ts";
 
 // J5: every consumer of these sections, and of the instructions joined from them below, gets J5's
 // text (FORK.md case 8). Upstream's literal is removed, so an upstream edit to it conflicts here;
 // port it into the J5 file by hand.
-export const T3_CODE_ORCHESTRATION_SECTIONS: ReadonlyArray<string> = J5_ORCHESTRATION_SECTIONS;
+export const t3CodeOrchestrationSections = j5OrchestrationSections;
 
 export const T3_CODE_ORCHESTRATION_INSTRUCTIONS = `
 
-${T3_CODE_ORCHESTRATION_SECTIONS.join("\n\n")}
+${t3CodeOrchestrationSections().join("\n\n")}
 `;
 
 export const T3_CODE_BROWSER_TOOL_INSTRUCTIONS = `
