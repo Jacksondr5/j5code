@@ -78,7 +78,14 @@ export const changeNote = (before: ReadonlyArray<Writer>, after: ReadonlyArray<W
     ...after.flatMap((writer) => {
       const previous = was.get(writer.personId);
       if (previous === undefined) return [];
-      const relabelled = previous.label.replace(`(${previous.level})`, `(${writer.level})`);
+      // The level is the label's last part but for the id, so a name holding `(owner)` stays.
+      const id = ` (${previous.personId})`;
+      const named = previous.label.endsWith(id) ? previous.label.slice(0, -id.length) : null;
+      const base = named ?? previous.label;
+      const level = `(${previous.level})`;
+      const relabelled = base.endsWith(level)
+        ? `${base.slice(0, -level.length)}(${writer.level})${named === null ? "" : id}`
+        : previous.label;
       // A label also changes when someone else comes to hold the name, adding the id; only the
       // stored name says whether this person was renamed. What was told before names were kept
       // has only the label.

@@ -359,6 +359,7 @@ it.effect(
       // The agent was told of Sam by name alone; a second Sam arrives elsewhere before the first
       // leaves, so the departure carries the id.
       const sam = yield* personWith("Sam", onThread(threadId));
+      const robin = yield* personWith("Robin (collaborator)", onThread(threadId));
       yield* say(owner, message(threadId, "Sam joins."));
       // As a note recorded before names were kept: labels alone.
       yield* (yield* SqlClient.SqlClient)`
@@ -369,9 +370,13 @@ it.effect(
         WHERE told_json IS NOT NULL
       `;
       yield* personWith("sam", []);
+      yield* personWith("robin (collaborator)", []);
       yield* access.removeLevel({ personId: sam, scope: { kind: "thread", threadId } });
+      yield* access.setLevel({ personId: robin, scope: { kind: "server" }, level: "owner" });
       const left = yield* say(owner, message(threadId, "Sam left."));
       assert.include(left, `Sam (collaborator) (${sam}) can no longer write to this thread.`);
+      // A level, not a name, changed, though the name holds one and gained the id.
+      assert.include(left, `Robin (collaborator) (collaborator) (${robin}) is now an owner.`);
       // Alex's label is the same read back from the old note: no rename.
       assert.notInclude(left, "Renamed");
       // A name only one person has held stays bare.
