@@ -213,7 +213,7 @@ function AccessRequestCard(props: {
     where === SERVER ? { kind: "server" } : { kind: "project", projectId: where as ProjectId };
   const account = request.email ?? (name === "" ? null : name);
   const host = entry.issuer === null ? null : connectHost(entry.issuer);
-  const warning = raisesToWriting(null, level) ? writingWarning(name, resolve) : null;
+  const warning = raisesToWriting(null, level) ? writingWarning(name, "invite", resolve) : null;
   const whereLabel =
     where === SERVER
       ? allOfServerLabel(server, resolve)

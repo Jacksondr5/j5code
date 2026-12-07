@@ -603,7 +603,9 @@ function PersonRow({
       content: (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">{historyNote(scope, m)}</p>
-          {raisesToWriting(held, level) ? <WritingWarning name={person.name} /> : null}
+          {raisesToWriting(held, level) ? (
+            <WritingWarning name={person.name} change="raise" />
+          ) : null}
         </div>
       ),
       confirmLabel: makeLevelLabel(level, m),
@@ -928,7 +930,7 @@ function HeldLevelLine({
       </div>
       {pending !== null ? (
         <div className="flex flex-col gap-2">
-          <WritingWarning name={person.name} />
+          <WritingWarning name={person.name} change="raise" />
           <div className="flex justify-end gap-2">
             <Button size="xs" variant="outline" onClick={() => setPending(null)}>
               <T>Cancel</T>
