@@ -385,7 +385,7 @@ export function AccessRowLine({
       </div>
       {pending !== null ? (
         <div className="flex flex-col gap-2 px-2.5 pb-2.5">
-          <WritingWarning name={row.name} />
+          <WritingWarning name={row.name} change="raise" />
           <div className="flex justify-end gap-2">
             <Button size="xs" variant="outline" disabled={busy} onClick={() => setPending(null)}>
               <T>Cancel</T>
@@ -445,9 +445,15 @@ function LevelSelect({
 }
 
 /** The statement of AC37, before anyone is given writing. */
-export function WritingWarning({ name }: { readonly name: string | null }) {
+export function WritingWarning({
+  name,
+  change,
+}: {
+  readonly name: string | null;
+  readonly change: "invite" | "raise";
+}) {
   const messages = useMessages();
-  const { lead, rest } = writingWarning(name, messages);
+  const { lead, rest } = writingWarning(name, change, messages);
   return (
     <Alert variant="warning">
       <AlertDescription>
@@ -799,6 +805,7 @@ function AddForm({
             <WritingWarning
               // An invitation's label names no one (People and access AC53).
               name={existing?.name ?? (inviting || typed === "" ? null : typed)}
+              change={raises ? "raise" : "invite"}
             />
           ) : null}
         </>
@@ -953,7 +960,7 @@ function MadeLink({
         </DialogHeader>
         <DialogPanel>
           {link.use === "one" && link.level !== null && raisesToWriting(null, link.level) ? (
-            <WritingWarning name={person} />
+            <WritingWarning name={person} change="invite" />
           ) : null}
           <ShareLinkPanel
             environmentId={environmentId}

@@ -16,6 +16,7 @@ import {
   type PersonLevel,
   type PersonScope,
   type PersonSignIn,
+  PUBLIC_J5_CONNECT_HOST,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -291,7 +292,7 @@ function RequestDecision({
       {/* The writing warning comes under the controls, before the button that lets them in. */}
       {warns ? (
         <>
-          <WritingWarning name={name} />
+          <WritingWarning name={name} change="invite" />
           <div className="flex justify-end">{buttons}</div>
         </>
       ) : null}
@@ -850,9 +851,6 @@ export function SignInSection({
   );
 }
 
-/** The public J5 Connect, which the address starts on when no company policy names one. */
-const PUBLIC_CONNECT = "connect.j5.codes";
-
 /**
  * Joining a J5 Connect by signing in there (admin design, section 1): one field and one button.
  * The server registers itself, and the owner's account becomes their sign-in.
@@ -873,7 +871,8 @@ function JoinRow({
   const returnAddress = useReturnAddress(environmentId);
   const startJoin = useAtomCommand(identityManage.startJoin, { reportFailure: false });
   const canJoin = useAtomValue(identityManage.startJoin.permissionAtom(environmentId));
-  const [address, setAddress] = useState(PUBLIC_CONNECT);
+  // The address starts on the public J5 Connect when no company policy names one.
+  const [address, setAddress] = useState(PUBLIC_J5_CONNECT_HOST);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
