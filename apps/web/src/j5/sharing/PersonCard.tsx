@@ -2,8 +2,9 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 
 import { Popover, PopoverPopup, PopoverTrigger } from "../../components/ui/popover";
+import { useEnvironmentQuery } from "../../state/query";
 import { PersonAvatar } from "./PersonAvatar";
-import { useScopePeople } from "./scopeAccess";
+import { sharingManage } from "./sharingManage";
 
 const GAPS = { xs: "gap-1.5", sm: "gap-2", md: "gap-2.5" } as const;
 
@@ -76,9 +77,15 @@ export function InboxSenderCard({
   readonly name: string | null;
   readonly label: string;
 }) {
-  const people = useScopePeople(
-    threadRef?.environmentId ?? null,
-    threadRef === null ? null : { kind: "thread", threadId: threadRef.threadId },
+  // Read only: the timeline's own read of who reaches the thread keeps it current, so each card
+  // doesn't ask again when it changes.
+  const people = useEnvironmentQuery(
+    threadRef === null
+      ? null
+      : sharingManage.scopePeople({
+          environmentId: threadRef.environmentId,
+          input: { scope: { kind: "thread", threadId: threadRef.threadId } },
+        }),
   );
   const email = people.data?.people.find((person) => person.personId === personId)?.email;
   return (
