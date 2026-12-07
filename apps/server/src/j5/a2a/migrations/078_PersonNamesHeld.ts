@@ -57,7 +57,7 @@ export default Effect.gen(function* () {
       .normalize("NFKC")
       .trim()
       .replace(/\s+/gu, " ");
-    const pair = JSON.stringify([key, row.person_id]);
+    const pair = `${row.person_id}\n${key}`;
     if (key === "" || recorded.has(pair)) continue;
     recorded.add(pair);
     yield* sql`
