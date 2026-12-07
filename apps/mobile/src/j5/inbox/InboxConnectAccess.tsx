@@ -225,7 +225,11 @@ function AccessRequestCard(props: {
   };
   const letIn = async () => {
     const result = await settle("let-in", () =>
-      grant({ environmentId, input: { accountId: request.accountId, scope, level } }),
+      grant({
+        environmentId,
+        // A server from before names came from accounts still takes the name it needs from here.
+        input: { accountId: request.accountId, scope, level, ...(name === null ? {} : { name }) },
+      }),
     );
     if (result._tag === "Success") {
       props.onNotice({ type: "success", title: letInToast(name ?? "", resolve) });

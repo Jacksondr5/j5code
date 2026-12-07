@@ -186,7 +186,8 @@ function RequestDecision({
     setBusy(true);
     const result = await grant({
       environmentId,
-      input: { accountId: request.accountId, scope, level },
+      // A server from before names came from accounts still takes the name it needs from here.
+      input: { accountId: request.accountId, scope, level, ...(name === null ? {} : { name }) },
     });
     setBusy(false);
     refreshIdentity(environmentId);

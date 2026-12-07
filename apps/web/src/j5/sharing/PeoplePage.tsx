@@ -1082,7 +1082,7 @@ function OwnRow({
           />
         </div>
         {/* Someone with an account is named by it, and renamed only at its identity provider (AC59). */}
-        {own?.account != null ? null : (
+        {own === null || own.account !== null ? null : (
           <IconAction
             label={gt("Rename yourself")}
             variant="ghost"

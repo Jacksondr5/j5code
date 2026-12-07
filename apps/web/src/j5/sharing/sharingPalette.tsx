@@ -100,7 +100,7 @@ export function useSharingPaletteItems(input: {
     },
   );
   // Someone with an account is named by it, and renamed only at its identity provider (AC59).
-  if (access?.kind === "person" && own?.account == null) {
+  if (access?.kind === "person" && own != null && own.account === null) {
     items.push({
       kind: "action",
       value: "action:j5-change-your-name",

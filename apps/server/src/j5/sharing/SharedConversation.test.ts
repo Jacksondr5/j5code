@@ -539,6 +539,13 @@ it.effect("a fork tells its reader only what they could know of who wrote before
     `;
     // Sam reads only the fork, so Priya, who holds only its source, is not someone Sam may know.
     const sam = yield* personWith("Sam", onThread(fork, "viewer"));
+    yield* sql`
+      INSERT INTO j5_identity_account (account_id, issuer, subject, email, name, person_id, bound_at)
+      VALUES (
+        'account:priya', 'https://connect.example.test', 'priya', 'priya@example.test', 'Priya',
+        ${priya}, ${AT}
+      )
+    `;
 
     const read = yield* authors(fork, sam);
     // The slash command carries no line, so nothing of it is told; the message carries the note
@@ -557,11 +564,11 @@ it.effect("a fork tells its reader only what they could know of who wrote before
       },
     ]);
     assert.isTrue(stored.endsWith("[Message from Priya (collaborator)]\n\nDrop it."));
-    // The owner may know Priya, so is told her name, and still nothing of the command.
+    // The owner may know Priya, so is told her name, id and email, and still nothing of the command.
     const ownerRead = yield* authors(fork, owner);
     assert.deepStrictEqual(
-      ownerRead.authors.map((entry) => [entry.messageId, entry.name]),
-      [[words.messageId, "Priya"]],
+      ownerRead.authors.map((entry) => [entry.messageId, entry.name, entry.personId, entry.email]),
+      [[words.messageId, "Priya", priya, "priya@example.test"]],
     );
   }).pipe(Effect.provide(conversationLayer)),
 );
