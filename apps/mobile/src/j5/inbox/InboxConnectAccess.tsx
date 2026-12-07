@@ -5,14 +5,12 @@ import {
   allOfServerLabel,
   connectHost,
   declinedToast,
-  isPersonNameHere,
   letInToast,
   requestName,
 } from "@t3tools/client-runtime/j5/access-requests";
 import {
   levelLabel,
   levelsAt,
-  NAME_NOT_USABLE,
   refusalWords,
   raisesToWriting,
   removePersonWarning,
@@ -43,7 +41,7 @@ import { m, type MessageResolver } from "../../i18n/messages";
 import { relativeTime } from "../../lib/time";
 import { useProjects } from "../../state/entities";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { FormSelectRow, FormTextRow } from "../agents/PersonaFormRows";
+import { FormSelectRow } from "../agents/PersonaFormRows";
 import { J5Card, J5CardEyebrow } from "../components/J5Card";
 import { J5CompactButton } from "../components/J5CompactButton";
 import {
@@ -199,19 +197,15 @@ function AccessRequestCard(props: {
   const projects = useProjects().filter(
     (project) => project.environmentId === environmentId && project.isScratch !== true,
   );
-  const known = requestName(request);
-  // The account's name, unless the server won't take it as a name: then a field, filled in.
-  const [typedName, setTypedName] = useState<string | null>(() =>
-    known !== null && isPersonNameHere(known) ? null : (known ?? ""),
-  );
+  // The account names the person it becomes (People and access AC54), so no name is asked for.
+  const name = requestName(request);
   const [where, setWhere] = useState<string>(SERVER);
   const [level, setLevel] = useState<PersonLevel>("viewer");
   const [sending, setSending] = useState<"let-in" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const name = (typedName ?? known ?? "").trim();
   const scope: PersonScope =
     where === SERVER ? { kind: "server" } : { kind: "project", projectId: where as ProjectId };
-  const account = request.email ?? (name === "" ? null : name);
+  const account = request.email ?? name;
   const host = entry.issuer === null ? null : connectHost(entry.issuer);
   const warning = raisesToWriting(null, level) ? writingWarning(name, resolve) : null;
   const whereLabel =
@@ -231,15 +225,12 @@ function AccessRequestCard(props: {
   };
   const letIn = async () => {
     const result = await settle("let-in", () =>
-      grant({ environmentId, input: { accountId: request.accountId, name, scope, level } }),
+      grant({ environmentId, input: { accountId: request.accountId, scope, level } }),
     );
     if (result._tag === "Success") {
-      props.onNotice({ type: "success", title: letInToast(name, resolve) });
+      props.onNotice({ type: "success", title: letInToast(name ?? "", resolve) });
       return;
     }
-    const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
-    // A name already someone's here, or one the server won't take, is changed here and sent again.
-    if (code === "PersonNameTakenError" || code === "PersonNameError") setTypedName(name);
     setError(refusal(result, server, resolve));
   };
   const turnDown = async () => {
@@ -259,7 +250,7 @@ function AccessRequestCard(props: {
       <CardHead
         eyebrow={gt("Soon", { $context: "urgency of a question, it needs an answer soon" })}
         eyebrowClassName="text-warning-foreground"
-        title={accessRequestTitle({ name: known, server }, resolve)}
+        title={accessRequestTitle({ name, server }, resolve)}
         meta={metaLine(
           {
             server,
@@ -279,17 +270,6 @@ function AccessRequestCard(props: {
             </Text>
           )}
           <View className="overflow-hidden rounded-xl border border-border-subtle">
-            {typedName === null ? null : (
-              <FormTextRow
-                label={gt("Name", { $context: "the name a person is let in as" })}
-                placeholder={gt("Their name", { $context: "placeholder for a person's name" })}
-                value={typedName}
-                onChangeText={setTypedName}
-                autoCapitalize="words"
-                autoCorrect={false}
-                disabled={hold}
-              />
-            )}
             <FormSelectRow
               label={gt("Level", { $context: "a person's level" })}
               value={levelLabel(level, resolve)}
@@ -300,7 +280,6 @@ function AccessRequestCard(props: {
               }))}
               onSelect={(id) => setLevel(id as PersonLevel)}
               disabled={hold}
-              borderTop={typedName !== null}
             />
             <FormSelectRow
               label={gt("Where", { $context: "where a level is held" })}
@@ -326,9 +305,6 @@ function AccessRequestCard(props: {
               borderTop
             />
           </View>
-          {typedName !== null && name !== "" && !isPersonNameHere(name) ? (
-            <Text className="text-sm text-danger-foreground">{resolve(NAME_NOT_USABLE)}</Text>
-          ) : null}
           {/* The writing warning comes under the controls, before the button that lets them in. */}
           {warning === null ? null : (
             <View className="gap-1 rounded-xl border border-warning/40 bg-warning/10 p-3">
@@ -353,7 +329,7 @@ function AccessRequestCard(props: {
             <J5CompactButton
               label={gt("Let in", { $context: "verb, lets a waiting person in" })}
               tone="primary"
-              disabled={!canDecide || !isPersonNameHere(name)}
+              disabled={!canDecide}
               loading={sending === "let-in"}
               inactive={sending !== null}
               onPress={() => void letIn()}

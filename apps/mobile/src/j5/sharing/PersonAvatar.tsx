@@ -26,9 +26,15 @@ const BACKGROUND: Record<Exclude<ProjectIconColor, "gray">, string> = {
   rose: "bg-rose-500",
 };
 
-/** A person's initials on their colour, as web draws it beside their name. */
-export function PersonAvatar(props: { readonly name: string | null }) {
-  const avatar = presentPersonAvatar(props.name);
+/**
+ * A person's initials on the colour from their person id, as web draws it beside their name
+ * (People and access AC74). `personId` is `null` from an older server that tells none.
+ */
+export function PersonAvatar(props: {
+  readonly personId: string | null;
+  readonly name: string | null;
+}) {
+  const avatar = presentPersonAvatar(props.personId, props.name);
   return (
     <View
       accessibilityElementsHidden

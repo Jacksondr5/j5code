@@ -11,7 +11,9 @@ import {
 } from "../../components/CommandPalette.logic";
 import { useProject } from "../../state/entities";
 import { usePrimaryEnvironmentId } from "../../state/environments";
+import { useEnvironmentQuery } from "../../state/query";
 import { useConnectionAccess } from "./access";
+import { ownSignInQuery } from "./identityManage";
 import { openSharingDialog, type SharingDialogRequest } from "./sharingDialogs";
 import { sharingManage } from "./sharingManage";
 
@@ -35,6 +37,9 @@ export function useSharingPaletteItems(input: {
     activeThread?.environmentId ?? projectRef?.environmentId ?? primaryEnvironmentId;
   const canManage = useAtomValue(sharingManage.createLink.permissionAtom(environmentId));
   const access = useConnectionAccess(environmentId);
+  const own = useEnvironmentQuery(
+    environmentId === null ? null : ownSignInQuery(environmentId),
+  ).data;
   const project = useProject(
     projectRef === null ? null : scopeProjectRef(projectRef.environmentId, projectRef.projectId),
   );
@@ -94,7 +99,8 @@ export function useSharingPaletteItems(input: {
       },
     },
   );
-  if (access?.kind === "person") {
+  // Someone with an account is named by it, and renamed only at its identity provider (AC59).
+  if (access?.kind === "person" && own?.account == null) {
     items.push({
       kind: "action",
       value: "action:j5-change-your-name",

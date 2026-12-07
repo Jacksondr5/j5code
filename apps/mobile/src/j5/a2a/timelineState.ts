@@ -9,7 +9,7 @@ import { useMessages } from "gt-react-native";
 import { environmentShell } from "../../state/shell";
 import { accessConfirmedAtom } from "../connection/memory";
 import { j5Sharing } from "../sharing/guestAccess";
-import { useThreadAuthorIndex } from "../sharing/sharedConversation";
+import { useThreadAuthorIndex, useThreadPeople } from "../sharing/sharedConversation";
 import { useParticipantIdentities } from "./participantIdentities";
 import type { J5Timeline } from "./timelinePresentation";
 
@@ -25,6 +25,7 @@ export function useJ5Timeline(
   const narrow = useAtomValue(j5Sharing.isNarrow(environmentId));
   const threadListLive = useAtomValue(environmentShell.statusAtom(environmentId)) === "live";
   const { authors } = useThreadAuthorIndex(environmentId, threadId);
+  const people = useThreadPeople(environmentId, threadId);
   const identities = useParticipantIdentities(
     environmentId,
     messages.flatMap((message) => participantIdsForJ5UserMessage(message)),
@@ -37,6 +38,11 @@ export function useJ5Timeline(
     environmentId,
     viewerParticipantId: access?.kind === "person" ? access.personId : null,
     sharedAuthors: authors,
+    personEmails: new Map(
+      (people ?? []).flatMap((person) =>
+        person.personId === null ? [] : [[person.personId, person.email ?? null] as const],
+      ),
+    ),
     resolve,
   };
 }

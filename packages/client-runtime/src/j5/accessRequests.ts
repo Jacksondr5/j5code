@@ -1,5 +1,4 @@
-import { type AccessRequest, SharingPersonName } from "@t3tools/contracts/j5";
-import * as Schema from "effect/Schema";
+import type { AccessRequest } from "@t3tools/contracts/j5";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
@@ -19,9 +18,6 @@ const emailName = (email: string | null) => {
 /** The name a request is shown and let in by: the account's, else its email's local part. */
 export const requestName = (request: AccessRequest) =>
   (request.name?.trim() || null) ?? emailName(request.email);
-
-/** Whether the server takes `name` as a person's name, checked before it is sent. */
-export const isPersonNameHere = Schema.is(SharingPersonName);
 
 /** The Inbox item's title: "Grace Hopper is waiting to be let in to Test". */
 export const accessRequestTitle = (

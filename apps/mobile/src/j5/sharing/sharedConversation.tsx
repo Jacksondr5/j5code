@@ -37,7 +37,7 @@ const NO_PEOPLE_CHANGES = Atom.make(AsyncResult.initial(false)) as ReturnType<
  * Who reaches a thread, read again whenever the server says it changed, so a thread shared while
  * it is open is known to be shared before anyone else's first message arrives.
  */
-function useThreadPeople(environmentId: EnvironmentId | null, threadId: ThreadId | null) {
+export function useThreadPeople(environmentId: EnvironmentId | null, threadId: ThreadId | null) {
   const target =
     environmentId === null || threadId === null
       ? null
