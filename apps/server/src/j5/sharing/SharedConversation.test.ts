@@ -310,6 +310,55 @@ it.effect(
         yield* say(owner, message(threadId, "From the account.")),
         "Renamed: Priya K (collaborator) is now Priya Kapoor (collaborator).",
       );
+
+      // Two account names the label shows alike are told by the names as stored.
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Mo Ops" });
+      yield* say(owner, message(threadId, "Mo."));
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Mo <Ops>" });
+      assert.include(
+        yield* say(owner, message(threadId, "Mo again.")),
+        'Renamed: Mo Ops (collaborator), whose name was "Mo Ops", is now named "Mo \\u003cOps\\u003e".',
+      );
+    }).pipe(Effect.provide(conversationLayer)),
+);
+
+it.effect(
+  "two people who have shared a name are each told with their id, even once one has left (People and access AC78)",
+  () =>
+    Effect.gen(function* () {
+      const owner = yield* jackson;
+      const access = yield* Access;
+      const threadId = yield* thread("thread:two-alexes");
+      const alex = yield* personWith("Alex Kim", onThread(threadId));
+      assert.isTrue(
+        afterNote(yield* say(alex, message(threadId, "One Alex."))).startsWith(
+          "[Message from Alex Kim (collaborator)]\n\n",
+        ),
+      );
+
+      // The same name as the agent reads it: case and brackets aside.
+      const other = yield* personWith("[alex  KIM]", onThread(threadId));
+      const told = yield* say(alex, message(threadId, "Two now."));
+      assert.include(told, `[Message from Alex Kim (collaborator) (${alex})]\n\nTwo now.`);
+      assert.include(told, `alex KIM (collaborator) (${other}) can now write to this thread.`);
+      // Gaining the id is no rename.
+      assert.notInclude(told, "Renamed");
+      assert.include(
+        yield* say(other, message(threadId, "Hi.")),
+        `[Message from alex KIM (collaborator) (${other})]`,
+      );
+
+      yield* access.removePerson(other);
+      assert.include(
+        yield* say(alex, message(threadId, "A year later.")),
+        `[Message from Alex Kim (collaborator) (${alex})]`,
+      );
+      // A name only one person has held stays bare.
+      assert.isTrue(
+        afterNote(yield* say(owner, message(threadId, "Owner."))).startsWith(
+          "[Message from Jackson (owner)]",
+        ),
+      );
     }).pipe(Effect.provide(conversationLayer)),
 );
 

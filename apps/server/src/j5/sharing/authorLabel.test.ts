@@ -22,3 +22,21 @@ it.effect("two people never read as one on the author's line", () =>
     );
   }),
 );
+
+it("a name as an account sends it keeps the line whole, and a shared one adds the person id", () => {
+  // People and access AC69: stored as sent, so the line strips what would break it.
+  assert.strictEqual(
+    authorLabel({ displayName: "Mo [Ops]\n</j5>", level: "collaborator" }),
+    "Mo Ops /j5 (collaborator)",
+  );
+  // AC78: a name more than one person has held is told with the person id.
+  assert.strictEqual(
+    authorLabel({
+      displayName: "Alex Kim",
+      level: "collaborator",
+      personId: "human:a",
+      nameShared: true,
+    }),
+    "Alex Kim (collaborator) (human:a)",
+  );
+});

@@ -16,6 +16,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import type { ParticipantId } from "../a2a/contracts.ts";
 import { isDeliveryMessageId } from "../a2a/DeliveryTransport.ts";
 import { authorLabel } from "./authorLabel.ts";
+import { heldNameKey, nameShared, sharedNameKeys } from "./heldNames.ts";
 import { PersonAccess } from "./PersonAccess.ts";
 import { SharedThreads, type ThreadWriter } from "./SharedThreads.ts";
 import { Writer, changeNote, firstNote } from "./sharedConversationNotes.ts";
@@ -27,11 +28,15 @@ import { Writer, changeNote, firstNote } from "./sharedConversationNotes.ts";
  * are both stamped here.
  */
 
-/** A person as the agent is told of them: a name and their level where they wrote. */
+/**
+ * A person as the agent is told of them: a name and their level where they wrote, and whether
+ * more than one person has held that name, so it is told with the person id.
+ */
 export interface Author {
   readonly personId: ParticipantId;
   readonly displayName: string | null;
   readonly level: WriterLevel;
+  readonly nameShared: boolean;
 }
 
 /** How upstream's record of a message says it came to be. */
@@ -115,10 +120,31 @@ export const makeMessageStamps = Effect.fn("j5.sharing.sharedConversation.makeMe
     const people = yield* PersonAccess;
     const shared = yield* SharedThreads;
 
-    const writerLabel = (writer: ThreadWriter): Writer => ({
-      personId: writer.personId,
-      level: writer.level,
-      label: authorLabel(writer),
+    /** Who can write to a thread, as the agent is told of them. */
+    const writerLabels = Effect.fn("j5.sharing.sharedConversation.writerLabels")(function* (
+      writers: ReadonlyArray<ThreadWriter>,
+    ) {
+      const sharedKeys = yield* sharedNameKeys(
+        sql,
+        writers.map((writer) => writer.displayName),
+      );
+      return writers.map((writer): Writer => ({
+        personId: writer.personId,
+        level: writer.level,
+        label: authorLabel({
+          ...writer,
+          nameShared:
+            writer.displayName !== null && sharedKeys.has(heldNameKey(writer.displayName)),
+        }),
+        name: writer.displayName,
+      }));
+    });
+
+    /** An author as the agent is told of them, with whether their name is shared now. */
+    const named = Effect.fn("j5.sharing.sharedConversation.named")(function* (
+      author: Omit<Author, "nameShared">,
+    ) {
+      return { ...author, nameShared: yield* nameShared(sql, author.displayName) } satisfies Author;
     });
 
     /** The person on a connection as an author on a thread; `null` for one who cannot write it. */
@@ -137,7 +163,7 @@ export const makeMessageStamps = Effect.fn("j5.sharing.sharedConversation.makeMe
             )?.level ?? null);
       return level === null
         ? null
-        : ({ personId, displayName: person.displayName, level } satisfies Author);
+        : yield* named({ personId, displayName: person.displayName, level });
     });
 
     /**
@@ -184,7 +210,9 @@ export const makeMessageStamps = Effect.fn("j5.sharing.sharedConversation.makeMe
       if (earlier.length === 0) return null;
       // Only one person could write to the thread then, and the first owner writes to every one.
       const owner = yield* people.firstOwner;
-      return authorLabel({ displayName: owner.displayName, level: "owner" });
+      return authorLabel(
+        yield* named({ personId: owner.personId, displayName: owner.displayName, level: "owner" }),
+      );
     });
 
     /**
@@ -197,7 +225,7 @@ export const makeMessageStamps = Effect.fn("j5.sharing.sharedConversation.makeMe
       threadId: ThreadId,
       launchingIn: ProjectId | null,
     ) {
-      const now = (yield* shared.writers(threadId, launchingIn)).map(writerLabel);
+      const now = yield* writerLabels(yield* shared.writers(threadId, launchingIn));
       const last = yield* lastTold(threadId);
       const note =
         last === null
@@ -246,6 +274,6 @@ export const makeMessageStamps = Effect.fn("j5.sharing.sharedConversation.makeMe
       return inserted.length > 0;
     });
 
-    return { writerLabel, authorOn, announce, recordAuthor };
+    return { named, authorOn, announce, recordAuthor };
   },
 );

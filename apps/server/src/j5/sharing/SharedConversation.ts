@@ -234,7 +234,7 @@ const make = Effect.gen(function* () {
   const lifecycle = yield* A2ALifecycleService;
   const changed = yield* Effect.acquireRelease(PubSub.unbounded<ThreadId>(), PubSub.shutdown);
   const touch = (threadId: ThreadId) => PubSub.publish(changed, threadId);
-  const { authorOn, announce, recordAuthor } = yield* makeMessageStamps(touch);
+  const { named, authorOn, announce, recordAuthor } = yield* makeMessageStamps(touch);
 
   /**
    * Whether the answer's command settled its prompt, as a condition on
@@ -335,7 +335,11 @@ const make = Effect.gen(function* () {
     const row = rows[0];
     if (row === undefined || !typedByFirstOwner(row)) return null;
     const owner = yield* people.firstOwner;
-    return { personId: owner.personId, displayName: owner.displayName, level: "owner" } as Author;
+    return yield* named({
+      personId: owner.personId,
+      displayName: owner.displayName,
+      level: "owner",
+    });
   });
 
   /**
@@ -355,11 +359,11 @@ const make = Effect.gen(function* () {
     const original =
       recorded !== null
         ? {
-            author: {
+            author: yield* named({
               personId: recorded.person_id as ParticipantId,
               displayName: recorded.display_name,
               level: recorded.level,
-            } satisfies Author,
+            }),
             storedPrefix: recorded.stored_prefix,
             note: recorded.note,
             told: recorded.told_json,

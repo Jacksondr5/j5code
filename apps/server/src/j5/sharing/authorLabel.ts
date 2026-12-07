@@ -5,23 +5,33 @@ import type { WriterLevel } from "@t3tools/contracts/j5";
  * platform's notes, and on a reply they send from the inbox.
  */
 
-// `isPersonName` already refuses brackets, line breaks and a parenthesized level, so two people
-// never read as one. These are stripped here too, after compatibility folding catches look-alikes,
-// for a name that reached the record another way; angle brackets go as well, since a name sits
-// inside the platform's note, which a tag would close.
+// An account's name is stored as sent, brackets and line breaks included, so they are stripped
+// here, after compatibility folding catches look-alikes; angle brackets go as well, since a name
+// sits inside the platform's note, which a tag would close. Two names that read alike here are one
+// name to `heldNames`, so the person id tells them apart.
 export const personNameInLine = (name: string) =>
   name
     .normalize("NFKC")
     .replace(/[[\]<>\s]+/g, " ")
     .trim();
 
-/** How an author is named to the agent: `Priya (collaborator)`, or `an owner` with no name. */
+/**
+ * How an author is named to the agent: `Priya (collaborator)`, or `an owner` with no name. A name
+ * more than one person has held carries the person id, `Alex Kim (collaborator) (human:…)`, which
+ * tells them apart (People and access AC78).
+ */
 export const authorLabel = (author: {
   readonly level: WriterLevel;
   readonly displayName: string | null;
+  readonly personId?: string;
+  readonly nameShared?: boolean;
 }) => {
   const name = author.displayName === null ? "" : personNameInLine(author.displayName);
-  if (name.length > 0) return `${name} (${author.level})`;
+  if (name.length > 0) {
+    return author.nameShared === true && author.personId !== undefined
+      ? `${name} (${author.level}) (${author.personId})`
+      : `${name} (${author.level})`;
+  }
   return author.level === "owner" ? "an owner" : "a collaborator";
 };
 

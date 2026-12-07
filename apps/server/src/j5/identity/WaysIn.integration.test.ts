@@ -1373,6 +1373,64 @@ describe("J5 Connect S20: an invitation for many", () => {
         assert.include(yield* invitationsInForce(owner), invitation.linkId);
       }),
   );
+
+  it.effect(
+    "P&A AC78, AC79 (Two people called Alex): agents are told each name with that person's id, never the email, after one has left too",
+    () =>
+      Effect.gen(function* () {
+        const { server, owner } = yield* joinedServerWithOwner;
+        const threadId = yield* server.seedThread("thread-billing");
+        const invitation = yield* invite(owner, {
+          use: "many",
+          scope: { kind: "thread", threadId },
+        });
+        const alexes: Array<string> = [];
+        for (const subject of ["alex", "other-alex"]) {
+          server.addAccount(subject, "Alex Kim");
+          const { device, landing } = yield* pairedThroughInvitation(
+            server,
+            invitation.token,
+            subject,
+          );
+          if (landing.kind !== "credential") return assert.fail(JSON.stringify(landing));
+          yield* device.pair(landing.credential);
+          const { personId } = yield* personOf(device);
+          // Both contractors write to the thread.
+          yield* owner.call((rpc) =>
+            rpc[J5_PEOPLE_WS_METHODS.setLevel]({
+              personId,
+              scope: { kind: "thread", threadId },
+              level: "collaborator",
+            }),
+          );
+          alexes.push(personId);
+        }
+        const [alex, otherAlex] = alexes as [string, string];
+
+        const told = yield* server.messageFrom(alex, threadId, "Ready for review.");
+        assert.include(
+          told,
+          `[Message from Alex Kim (collaborator) (${alex})]\n\nReady for review.`,
+        );
+        assert.include(told, `Alex Kim (collaborator) (${otherAlex})`);
+        assert.include(
+          yield* server.messageFrom(otherAlex, threadId, "Me too."),
+          `[Message from Alex Kim (collaborator) (${otherAlex})]\n\nMe too.`,
+        );
+        assert.notInclude(told, "@example.test");
+
+        // A year later one of them has left; the other is still told with the id.
+        yield* owner.call((rpc) => rpc[J5_PEOPLE_WS_METHODS.removePerson]({ personId: otherAlex }));
+        const later = yield* server.messageFrom(alex, threadId, "Still here.");
+        assert.include(later, `[Message from Alex Kim (collaborator) (${alex})]\n\nStill here.`);
+        assert.notInclude(later, "@example.test");
+        // The owner's name was never anyone else's.
+        assert.include(
+          yield* server.messageFrom((yield* personOf(owner)).personId, threadId, "Thanks, both."),
+          "[Message from Test owner (owner)]\n\nThanks, both.",
+        );
+      }),
+  );
 });
 
 describe("J5 Connect S21: an invitation opened on a new device by someone already on the server", () => {
