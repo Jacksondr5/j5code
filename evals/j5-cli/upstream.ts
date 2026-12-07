@@ -55,7 +55,7 @@ import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
 import { j5Default } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 
-export type Sample = ReturnType<typeof makeSample>;
+export type Sample = ReturnType<typeof makeSample> & { planMode?: boolean };
 type BaseModel = Parameters<typeof buildBase>[1]["model"];
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -65,7 +65,10 @@ const upstreamDir = NodePath.join(import.meta.dirname, "../mcp-tool-use");
 const decodeCase = Schema.decodeUnknownSync(McpToolUseCase);
 
 const decodeDraftCheck = Schema.decodeUnknownSync(
-  Schema.Struct({ draftPattern: Schema.optional(Schema.NonEmptyString) }),
+  Schema.Struct({
+    planMode: Schema.optional(Schema.Boolean),
+    draftPattern: Schema.optional(Schema.NonEmptyString),
+  }),
 );
 
 const readCases = (dir: string) =>
@@ -101,7 +104,11 @@ export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog) => {
  * Upstream's sample state, built on its Claude template. Only the state is used here (the fake
  * world, linked PRs, task numbers); the real harness supplies its own prompt and tools.
  */
-export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Catalog) => {
+export const sampleFor = (
+  testCase: McpToolUseCase & { planMode?: boolean },
+  model: string,
+  catalog: Catalog,
+) => {
   const template = JSON.parse(
     NodeZlib.gunzipSync(
       NodeFS.readFileSync(NodePath.join(upstreamDir, "templates/claude.json.gz")),
@@ -124,11 +131,14 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
       input_schema: tool.inputSchema,
     }))
     .filter((tool) => !base.deferred.some(({ name }) => name === tool.name));
-  return makeSample(testCase, {
-    ...base,
-    deferred: [...base.deferred, ...missing],
-    model: model as BaseModel,
-  });
+  return Object.assign(
+    makeSample(testCase, {
+      ...base,
+      deferred: [...base.deferred, ...missing],
+      model: model as BaseModel,
+    }),
+    { planMode: testCase.planMode === true },
+  );
 };
 
 /** Neither CLI can resume a turn without a new user message, which these cases need. */

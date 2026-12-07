@@ -5,7 +5,7 @@ export const PLAYBOOK_LIBRARY_INSTRUCTIONS = `
 - Author YAML with title, description, and 1–${PLAYBOOK_MAX_STEPS} steps, each with a unique stable id, title, and prompt. A step may include persona (a required persona id from j5_list_personas) or approval: required. The YAML limit is ${PLAYBOOK_MAX_BYTES / 1024} KiB. Use no aliases.
 `;
 
-export const PLAYBOOK_SELECTION_INSTRUCTIONS = `Ordinary coding tasks need no J5 tools. Before preparing a standard work product (a brief, report, plan, or release communication) or carrying out a repeatable workflow, first call j5_playbook_list. The person may describe only the result they want. A short writing request can use a saved procedure too. Compare the returned descriptions before composing any part of the deliverable.
+export const PLAYBOOK_SELECTION_INSTRUCTIONS = `Ordinary coding tasks need no J5 tools, including when planning their implementation in Plan mode. Before preparing a standard work product (a brief, report, or release communication) or carrying out a repeatable workflow, first call j5_playbook_list. The person may describe only the result they want. A short writing request can use a saved procedure too. Compare the returned descriptions before composing any part of the deliverable.
 - Exactly one clear match: read it and start it before doing the work. Tell the person which playbook you used by name in a progress message or the final reply.
 - Several plausible matches or an unclear choice: ask which to use with j5_send_message (expect_reply=true). Wait before starting or drafting.
 - No plausible match: do the work directly.`;

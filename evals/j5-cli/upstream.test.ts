@@ -83,3 +83,24 @@ it("rejects a brief drafted before selection or in the Inbox question", () => {
     gradePlaybookDraft(pattern, { ...run, text: "Waiting for your choice.", calls: [ask] }).pass,
   );
 });
+
+it("checks same-batch messages through the successful result", () => {
+  const sample = one("j5-playbook-clear-fit");
+  const message =
+    "The Pear Lantern harvest kicks off Friday. Expect a bright, floral bite and a limited weekend release.";
+  const calls = [
+    { step: 0, tool: "j5_playbook_start", input: {}, failed: false },
+    { step: 0, tool: "send_to_user", input: { message } },
+  ];
+  const run = { calls, text: "", stopReason: "end_turn", playbookStartOffset: 0 };
+  assert.isFalse(
+    gradePlaybookDraft(sample.draftPattern!, { ...run, playbookStartCallCount: 2 }).pass,
+  );
+  assert.isTrue(
+    gradePlaybookDraft(sample.draftPattern!, { ...run, playbookStartCallCount: 1 }).pass,
+  );
+  const name = new RegExp(sample.expect.textMust![0]!);
+  assert.isFalse(name.test("Here is the orchard brief."));
+  assert.isTrue(name.test("I used the Orchard Brief playbook."));
+  assert.isTrue(sampleFor(one("j5-playbook-plan-mode"), "gpt-6-luna", "j5").planMode);
+});
