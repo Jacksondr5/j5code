@@ -6,6 +6,7 @@ import {
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ThreadProjection,
+  type RunId,
   type ThreadId,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
@@ -13,6 +14,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
@@ -41,7 +43,43 @@ export interface CrewSeatFinishNotifierShape {
    * failure that landed while the server was down. Returns the seat threads reported.
    */
   readonly reconcile: Effect.Effect<ReadonlyArray<ThreadId>>;
+  /**
+   * Tells the Captain a run of its seat on another machine failed, from the facts that machine
+   * read, by the same alert and notice a seat here gets. A run already told is not told again.
+   */
+  readonly reportFailedRun: (
+    instance: AgentCrewInstance,
+    seatName: string,
+    facts: SeatRunFacts,
+  ) => Effect.Effect<void, CrewSeatNoticeError>;
 }
+
+/** The alert or notice for a seat's failed run could not be recorded; told again on retry. */
+export class CrewSeatNoticeError extends Schema.TaggedError<CrewSeatNoticeError>()(
+  "CrewSeatNoticeError",
+  { cause: Schema.Defect() },
+) {}
+
+/** What the Captain is told about a seat's run: the run, its recorded error and its reply. */
+export interface SeatRunFacts {
+  readonly threadId: ThreadId;
+  readonly runId: RunId;
+  readonly runStatus: OrchestrationV2Run["status"];
+  readonly failure: OrchestrationV2ProviderFailure | null;
+  readonly reply: string | null;
+}
+
+/** A run's facts read from the seat's own thread, on whichever machine holds it. */
+export const seatRunFacts = (
+  projection: Pick<OrchestrationV2ThreadProjection, "thread" | "turnItems" | "messages">,
+  run: Pick<OrchestrationV2Run, "id" | "status">,
+): SeatRunFacts => ({
+  threadId: projection.thread.id,
+  runId: run.id,
+  runStatus: run.status,
+  failure: runFailureDetail(projection, run.id),
+  reply: runReply(projection),
+});
 
 export class CrewSeatFinishNotifier extends Context.Service<
   CrewSeatFinishNotifier,
@@ -195,27 +233,28 @@ const makeLayer = (daemon: boolean) =>
       const notifyCaptain = Effect.fn("j5.a2a.crewSeatFinish.notifyCaptain")(function* (
         instance: AgentCrewInstance,
         seatName: string,
-        projection: Pick<OrchestrationV2ThreadProjection, "thread" | "turnItems">,
-        run: OrchestrationV2Run,
-        reply: string | null,
+        run: SeatRunFacts,
       ) {
-        const threadId = projection.thread.id;
+        const { threadId } = run;
         // Seat notices are system-authored user messages; the digest is a queued run's user message.
         const captain = yield* threads.getThreadRecords(
           instance.captainThreadId,
           ["runs", "messages"],
           { messageRoles: ["user"] },
         );
-        const stable = { providerSessionId: FINISH_SESSION, requestKey: `${threadId}:${run.id}` };
+        const stable = {
+          providerSessionId: FINISH_SESSION,
+          requestKey: `${threadId}:${run.runId}`,
+        };
         const text = seatFinishedNoticeText({
           seatName,
           crewName: instance.displayName,
           participantId: participantIdForThread(threadId),
           threadId,
-          runId: run.id,
-          runStatus: run.status,
-          failure: runFailureDetail(projection, run.id),
-          reply,
+          runId: run.runId,
+          runStatus: run.runStatus,
+          failure: run.failure,
+          reply: run.reply,
         });
         if (latestSeatNotice(captain, participantIdForThread(threadId)) === text.trim())
           return "unchanged" as const;
@@ -269,11 +308,12 @@ const makeLayer = (daemon: boolean) =>
         );
         if (projection.thread.archivedAt !== null) return null;
         if (ThreadManagement.latestActiveRun(projection) !== undefined) return null;
+        const facts = seatRunFacts(projection, run);
         yield* alertHumanOfCrewFailure({
           instance,
           seatName: membership.seatName,
           runId: run.id,
-          failure: runFailureDetail(projection, run.id),
+          failure: facts.failure,
         });
         // A failed first turn belongs to an owed launch report, or to the exact run ids in
         // its durable message. This remains true after the report posts and after restart.
@@ -281,9 +321,25 @@ const makeLayer = (daemon: boolean) =>
         // Reported whatever the seat owes: the silence detector stays quiet about a seat's
         // failure to its Captain, so this is where the Captain hears it. A failed dispatch is
         // logged; retry is passive (a later failure or the boot sweep).
-        yield* notifyCaptain(instance, membership.seatName, projection, run, runReply(projection));
+        yield* notifyCaptain(instance, membership.seatName, facts);
         return threadId;
       });
+
+      /** A seat on another machine whose run failed there: the same alert and notice. */
+      const reportFailedRun: CrewSeatFinishNotifierShape["reportFailedRun"] = Effect.fn(
+        "j5.a2a.crewSeatFinish.reportFailedRun",
+      )(
+        function* (instance, seatName, facts) {
+          yield* alertHumanOfCrewFailure({
+            instance,
+            seatName,
+            runId: facts.runId,
+            failure: facts.failure,
+          });
+          yield* notifyCaptain(instance, seatName, facts);
+        },
+        Effect.mapError((cause) => new CrewSeatNoticeError({ cause })),
+      );
 
       /** Only report the latest run, never an older failure hidden behind a later run. */
       const outstandingFailure = (projection: Pick<OrchestrationV2ThreadProjection, "runs">) => {
@@ -377,7 +433,7 @@ const makeLayer = (daemon: boolean) =>
         yield* Effect.forkScoped(runDaemon);
       }
 
-      return CrewSeatFinishNotifier.of({ handleStoredEvent, reconcile });
+      return CrewSeatFinishNotifier.of({ handleStoredEvent, reconcile, reportFailedRun });
     }),
   );
 
