@@ -342,9 +342,11 @@ it.layer(testLayer)("a project guest and the artifact requests on the socket", (
         J5_CLIENT_READ_WS_METHODS.subscribeReadChanges,
       ]);
       // Each answers for the person on the connection alone: their inbox, a Crew's requests
-      // where they write to its Captain, and the Crews and agents of the threads they reach. A
-      // device no one has claimed is refused them.
+      // where they write to its Captain, the Crews and agents of the threads they reach, and a
+      // block another machine's agent hit in a project they write to (its handler checks that
+      // project, `crewAccessRpc.test.ts`). A device no one has claimed is refused them.
       const ownOnly = new Set<string>([
+        J5_CLIENT_READ_WS_METHODS.readPersonaBlock,
         J5_CLIENT_READ_WS_METHODS.listHumanInbox,
         J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
         J5_CLIENT_READ_WS_METHODS.listCrewProposals,

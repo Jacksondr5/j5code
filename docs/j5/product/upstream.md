@@ -484,7 +484,7 @@ Each advance checks for new upstream reads of `T3CODE_HOME` or `.t3` paths and n
 - **An invitation is J5's own token**, used by signing in at the server's J5 Connect, and only a server joined to one makes invitations. When it is used, it mints one of upstream's single-use pairing links for that device, whose session renews as one from upstream's own pairing link does. It lasts as long as the Owner chose, from an hour to thirty days. An account that is already one person's and opens an invitation for another is refused before upstream exchanges anything. Links for people, which paired a device for whoever held them, are retired.
 - **Upstream's own pairing** pairs a device for a person: the startup link and the desktop app for the first owner, a Connections link for the Owner whose device made it, and the CLI as divergence D36 says.
 - **A person's further device signs in** on a server joined to a J5 Connect. On a server with none, the first owner pairs theirs with upstream's Connections link, which records the device as theirs. For now, while servers move their people onto J5 Connect, someone already on a server adds a sign-in to themselves from a device they already use; no Owner matches an account to a person.
-- **A device paired from a link made with no person is the first owner's,** with nothing to choose, since making such a link takes the server's own machine, which is the first owner's trust. **A first owner with no name gives theirs** in a J5 dialog over upstream's app before the device is used. Pairing without a sign-in never adds a person, and claims no one but the first owner or, through `j5 pair --person`, the Owner who runs it.
+- **A device paired from a link made with no person is the first owner's,** with nothing to choose, since making such a link takes the server's own machine, which is the first owner's trust. **A first owner with no name gives theirs** in a J5 dialog over upstream's app before the device is used. Pairing without a sign-in never adds a person, and claims no one but the first owner or, through `j5 pair`, the Owner who runs it.
 - **Settings belongs to Owners.** Upstream's Settings lists every connected server and applies a change to all of them, and disables a row unless every one of them allows the change. J5 leaves out the servers where the person is not an Owner, so an Owner of one server keeps full Settings beside a server they only collaborate on. Someone who is an Owner of no connected server is shown only the pages about their own device, Language among them, and Voice if they are a Collaborator somewhere, from a list of the pages shown, so a page upstream adds is for Owners until someone decides otherwise. On Voice they opt their own device in; its key and model controls need permission to write settings, which only Owners hold. The People page uses the same server picker.
 - **The Welcome page is offered only to an Owner** of the server the client opened first, by that server's answer, where upstream offers it whenever that server's workspace looks empty; so is its entry in Settings → About.
 - **Whether a connection may write to a thread is asked of J5** by upstream's chat view and thread menu, since a level can differ from thread to thread.
@@ -502,7 +502,8 @@ Each advance checks for new upstream reads of `T3CODE_HOME` or `.t3` paths and n
   - case 73: the thread header, the details panel, and a narrow scope's client;
   - case 78: a person's commands and thread launches, held to their level and scope;
   - case 79: the CLI's `auth connect`, which joins and leaves a J5 Connect;
-  - case 80: the timeline of a shared conversation.
+  - case 80: the timeline of a shared conversation;
+  - case 135: the mobile app's Add environment screen, which signs in through J5 Connect.
 
   Sign-in on web, desktop and mobile adds a seam beside each pairing form, recorded with the change that builds it.
 
@@ -539,20 +540,20 @@ Each advance checks for new upstream reads of `T3CODE_HOME` or `.t3` paths and n
 - **Jackson, 2026-11-26/27/28** ([J5 Connect design sessions](../worklog/2026-11-26-j5-connect-design-sessions.md)): identity through J5 Connect, a sign-in that lasts while it is confirmed and checks that wait for the J5 Connect to answer, devices paired from a signed-in one ending with it, and links for people retired ([#632](https://github.com/Jacksondr5/j5code/issues/632), [#1263](https://github.com/Jacksondr5/j5code/issues/1263)). Invitations used by signing in, and pairing without a sign-in claiming only an Owner, were the Eng Lead's calls, approved by Jackson on the PR, 2026-11-29/30.
 - **Jackson, 2026-11-29**, reviewing the J5 Connect definition: own-device pairing dropped, a lapse suspending the person rather than ending their sessions ([#1305](https://github.com/Jacksondr5/j5code/issues/1305)), and matching an account to someone already on a server only for now, by the person adding a sign-in to themselves.
 
-Recorded in `FORK.md` cases 69 to 73, 78 to 80.
+Recorded in `FORK.md` cases 69 to 73, 78 to 80, and 135.
 
 #### D36. `j5 pair` names the person a device is for
 
 **Upstream:** `t3 pair` and `t3 auth pairing create` make a pairing link with the permissions given, every permission by default, access and T3 Connect management included. Each `--scope` flag replaces the whole default set, and the link carries no person.
 
-**J5:** `j5 pair` refuses to make a link without `--person`. `j5 auth pairing create` without `--person` makes upstream's own link, with the permissions upstream gives it, and the device that pairs with it is the first owner's, with nothing to choose: upstream's desktop app runs that bare command on a host it reaches over SSH, and knows no one's name there. With `--person`, an Owner on the server's own machine makes a link for one more device of their own, with an Owner's permissions: the name only selects which Owner's credential the link is, and must be an Owner's. Links for people are retired (D33), and what stays is an Owner getting back in from the server's own machine. Neither command creates a person or makes a link for anyone below Owner. A device paired this way is not tied to a sign-in, so a lapse at the J5 Connect doesn't end it; removing the Owner, or ending the device, does. The command says what it did. Upstream's `--scope` keeps its meaning: it narrows the device's permissions, within the person's level.
+**J5:** `j5 pair` refuses to make a link without `--email` or `--person`. `j5 auth pairing create` without `--person` makes upstream's own link, with the permissions upstream gives it, and the device that pairs with it is the first owner's, with nothing to choose: upstream's desktop app runs that bare command on a host it reaches over SSH, and knows no one's name there. With `--email`, an Owner who has a J5 Connect account, chosen by that account's verified email, or with `--person`, an Owner who has none, chosen by local name, makes a link for one more device of their own on the server's own machine, with an Owner's permissions. A choice that matches no Owner, or more than one, is refused, and the command lists the Owners. Links for people are retired (D33), and what stays is an Owner getting back in from the server's own machine. Neither command creates a person or makes a link for anyone below Owner. A device paired this way is not tied to a sign-in, so a lapse at the J5 Connect doesn't end it; removing the Owner, or ending the device, does. The command says what it did. Upstream's `--scope` keeps its meaning: it narrows the device's permissions, within the person's level.
 
 **Why:** with several people on a server, a device paired from a terminal would otherwise silently belong to whoever the server assumed, and nothing would show the mix-up. A bare form that works only while a server has one person would have to be maintained beside the named form, outside the upstream advance where J5 least wants that cost (Jackson, 2026-10-16). The bare `auth pairing create` keeps upstream's desktop app connecting over SSH without an edit to upstream's SSH code (Jackson confirmed, 2026-10-19). Its device is the first owner's because running a command on the server's machine is the machine access that makes someone the first owner; letting it choose among people would let whoever holds the link claim an Owner without signing in.
 
 **Consequences:**
 
 - **Every bare `j5 pair` stops working,** including upstream's documented usage and the habit agents learned from it. J5's live-test rig and AGENTS.md pass a person.
-- **Three upstream files carry the flag, the check or the hint:** `apps/server/src/cli/pair.ts`, `cli/auth.ts` for `auth pairing create`, and `cli/up.ts`, whose next step says `j5 pair --person <name>` since v0.1.7. Each advance checks whether upstream changed either command's flags, or added a place that tells a person to pair.
+- **Three upstream files carry the flag, the check or the hint:** `apps/server/src/cli/pair.ts`, `cli/auth.ts` for `auth pairing create`, and `cli/up.ts`, whose next step says `j5 pair --person <your name>`, or `--email` with an account, since v0.1.7. Each advance checks whether upstream changed either command's flags, or added a place that tells a person to pair.
 - **Another person can no longer be paired from the terminal.** They are invited, or let in from the waiting room, once the server has joined a J5 Connect ([J5 Connect](features/j5-connect.md)).
 
 **Decided:** Jackson, 2026-10-16 ([people and access session](../worklog/2026-10-16-people-and-access-session.md)); links for people retired, so the CLI pairs only an Owner's own device, Jackson, 2026-11-28 ([J5 Connect design sessions](../worklog/2026-11-26-j5-connect-design-sessions.md)). A bare link's device being the first owner's, with nothing to choose, was the Eng Lead's call, approved by Jackson on 2026-11-29 once only the server's machine can make such a link (People and access AC5).
@@ -649,6 +650,33 @@ Upstream's T3 Connect itself stays hidden: its sign-in, linking a server to an a
 **Consequences:** one selector in upstream's `ChatView.logic.ts` exclusion list, imported from J5's `artifactFind.ts` (FORK.md case 126). Check the list at each advance. It can retire if upstream stops refocusing the composer when focus is on panel content.
 
 **Decided:** Jackson, 2026-11-22 ([#1152](https://github.com/Jacksondr5/j5code/issues/1152), PR [#1153](https://github.com/Jacksondr5/j5code/pull/1153)). Recorded in FORK.md case 126.
+
+#### D55. MCP Apps can be collapsed or hidden on each device
+
+**Upstream:** an MCP App that a tool call attaches always shows inline below its tool row, at the height it asks for, up to 2,000px. The only host control is full screen. There is no setting, no collapse control and no per-server option. The request is open as discussion pingdotgg/t3code#31591, with no maintainer reply.
+
+**J5:** a device setting, **MCP apps**, offers three values:
+
+- **Inline** is the default and upstream's behaviour, unchanged.
+- **Collapsed** shows each app as one grey line in the look of J5's notice lines: an app icon, the server's name, the tool's name and a chevron. Clicking the line opens the app beneath it, and clicking again closes it. The app loads only when its line is opened. Whether a line is open isn't saved.
+- **Off** shows only the tool row. The server still captures the app, so switching back brings every app back.
+
+There are no per-server exceptions. Upstream's waiting rule is kept: an app open in full screen returns inline while the thread waits for the person. Collapsed and Off apps stay as they are while the thread waits, because approvals and questions never render inside an app.
+
+The setting is in Settings › Chat › Activity on web and desktop.
+
+**Why:** Atlassian's and Trello's connectors attach a whole ticket or card to tools an agent calls only to read context. One or two calls push the agent's reply out of view ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)).
+
+**Consequences:**
+
+- FORK.md case 136 carries the web seams: the timeline-entries hook, the MCP App row, the Chat settings mount and a search entry.
+- Upstream's MCP App frames, the server and the provider adapters are unchanged.
+- The setting is stored on each device outside upstream's settings. It doesn't sync between devices, and upstream's Restore defaults doesn't reset it.
+- It retires when upstream ships its own control. J5 then follows upstream's control and drops its own setting.
+
+**Alternatives considered:** follow upstream, and apps stay inline; support #31591 and wait; take the community branch `Niklas-Mezynski:feat/mcp-app-collapse` with Off added, which edits about 12 upstream files, including the MCP App frames that upstream is changing.
+
+**Decided:** Jackson, 2026-12-06 ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)). Recorded in FORK.md case 136.
 
 ### Awaiting a decision
 
@@ -808,3 +836,4 @@ J5 kept a run from resuming after a usage-limit reset when the person had presse
 - 2026-11-28 — D54 added: the standing text keeps the delegate re-check rule and leaves review method to skills; D1 says a delegate's re-check is a new `delegate_task`, without the review method ([#1283](https://github.com/Jacksondr5/j5code/issues/1283)).
 - 2026-11-29 — D25: J5's own screens are translated like upstream's, and upstream's rule against untranslated copy checks J5's folders too ([#1180](https://github.com/Jacksondr5/j5code/issues/1180)).
 - 2026-11-30 — the Eng Lead's calls in D33, D36, D40, D52 and D53 are approved, invitations used by signing in among them; a device paired from a link for a person before links retire keeps working and falls under its person's offboarding once they add a sign-in (Jackson, 2026-11-29/30).
+- 2026-12-06 — D55 added: MCP Apps can be collapsed or hidden on each device ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)).

@@ -278,7 +278,7 @@ Registering by hand is an operator's tool, for recovering a server whose registr
 
    Joining works out the redirect URIs again from those addresses and saves them, so an address left off here is one people can't sign in at. Pass `-` as the file to read the secret from stdin. Joining checks the secret and every redirect URI first. If one is missing, it prints the full list and changes nothing.
 
-To stop trusting a J5 Connect, run `j5 auth connect leave` on the server. Leaving signs out every device that signed in through it; see [Leaving a J5 Connect](j5-connect-migration.md#leaving-a-j5-connect).
+To stop trusting a J5 Connect, run `j5 auth connect leave` on the server. It prints who will be signed out, and leaves only when you run it again with `--yes`. Leaving signs out every device that signed in through it; see [Leaving a J5 Connect](j5-connect-migration.md#leaving-a-j5-connect).
 
 ### Manage clients
 

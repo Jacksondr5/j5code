@@ -1,5 +1,6 @@
 import * as SpawnAgentService from "./SpawnAgentService.ts";
 import { agentPersonaEscalationsTestLayer } from "../test-support/agentPersonaEscalations.ts";
+import { AgentPersonaEscalations } from "../agents/agentPersonaEscalation.ts";
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -259,6 +260,10 @@ const spawnHarness = (input: {
     readonly access?: AuthMcpClientAccess;
     readonly peered?: boolean;
     readonly answer?: Effect.Effect<unknown, OrchestratorMcpFailure>;
+    /** Answers by what was sent, in place of `answer`. */
+    readonly answerTo?: (
+      call: Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0],
+    ) => Effect.Effect<unknown, OrchestratorMcpFailure>;
     /** Routes can't be written here: the route table was never made. */
     readonly routesUnwritable?: boolean;
     /** What the linked machine says it can do; this release's by default. */
@@ -347,7 +352,11 @@ const spawnHarness = (input: {
       Layer.mock(PeerMcpClient.PeerMcpClient)({
         call: (call) =>
           Ref.update(peerCalls, (calls) => [...calls, call]).pipe(
-            Effect.andThen(peer?.answer ?? Effect.die("no linked machine answers in this test")),
+            Effect.andThen(
+              peer?.answerTo?.(call) ??
+                peer?.answer ??
+                Effect.die("no linked machine answers in this test"),
+            ),
             Effect.map((answer) => answer as never),
           ),
       }),
@@ -2473,6 +2482,7 @@ it.effect("starts an agent on a linked J5 machine as the caller, and records the
         caller_access: { runtime_mode: "full-access" },
         author_models: [],
         authors_partly_unknown: false,
+        escalation_id: (facts as { readonly escalation_id: string }).escalation_id,
       });
 
       yield* harness.call(args);
@@ -2540,7 +2550,12 @@ it.effect("refuses a spawn on another machine it can't make, and starts nothing"
         says: 'On "Build box": This server has no project ledger:j5:build-box. Retry j5_spawn_agent with client_request_id "remote-1"',
       },
       { name: "an outside agent", scope: outsideScope("full-access"), says: "outside agent" },
-      { name: "allow_once", args: { allow_once: "escalation:1" }, says: "Allow this once" },
+      {
+        name: "allow_once to an older J5 there",
+        args: { allow_once: "escalation:1" },
+        peer: { capabilities: { spawn: true } },
+        says: "'t take allow_once from another machine. Update J5 there, or run the work on this machine. Retry without allow_once.",
+      },
       { name: "own checkout", args: { workspace: { type: "shared" } }, says: "your own checkout" },
       { name: "no project", args: { project_id: undefined }, says: "t3_project_list" },
       {
@@ -2823,5 +2838,86 @@ it.effect("holds a person's pick on another machine to the thread it is asked fr
       );
       assert.deepStrictEqual(yield* Ref.get(older.peerCalls), []);
     }).pipe(Effect.provide(older.layer));
+  }),
+);
+
+it.effect("notes a persona another machine blocked, and takes its allowance back there", () =>
+  Effect.gen(function* () {
+    const sentId = (call: { readonly arguments: Record<string, unknown> }) =>
+      (call.arguments.linked_spawn as { readonly escalation_id: string }).escalation_id;
+    const harness = yield* spawnHarness({
+      checkout: { isRepo: false, refName: null },
+      peer: {
+        answerTo: (call) =>
+          call.arguments.allow_once === undefined
+            ? Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: "orchestration_error",
+                  message: JSON.stringify({
+                    code: "models_exhausted",
+                    message: `[models_exhausted] Blocked. escalation_id: ${sentId(call as never)}.`,
+                  }),
+                }),
+              )
+            : Effect.succeed(remoteResult),
+      },
+    });
+    yield* Effect.gen(function* () {
+      yield* importPersonas([reviewer]);
+      const escalations = yield* AgentPersonaEscalations;
+      const args = { ...withoutModel(remoteArgs), persona: "reviewer" };
+      const refused = yield* harness.call(args);
+      assert.isTrue(refused.isFailure);
+      const [first] = yield* Ref.get(harness.peerCalls);
+      const escalationId = sentId(first as never);
+      assert.include(message(refused), `On "Build box": [models_exhausted] Blocked.`);
+      assert.include(message(refused), escalationId);
+      // The agent here may ask about it, and the ask names the machine that decides.
+      yield* escalations.authorizeAsk({ escalationId, askerParticipantId: callerParticipantId });
+
+      const allowed = yield* harness.call({ ...args, allow_once: escalationId });
+      assert.isFalse(allowed.isFailure, JSON.stringify(allowed.result));
+      const [, retry] = yield* Ref.get(harness.peerCalls);
+      assert.equal(retry?.arguments.allow_once, escalationId);
+    }).pipe(Effect.provide(harness.layer));
+  }),
+);
+
+it.effect("records a linked machine's blocked persona under the id its server sent", () =>
+  Effect.gen(function* () {
+    const harness = yield* spawnHarness({
+      checkout: { isRepo: false, refName: null },
+      scope: linkedScope({}),
+    });
+    yield* Effect.gen(function* () {
+      const escalations = yield* AgentPersonaEscalations;
+      const spawn = (escalation_id?: string) =>
+        harness.call(
+          JSON.parse(
+            JSON.stringify({
+              ...withoutModel(linkedArgs),
+              persona: "reviewer",
+              linked_spawn: {
+                ...linkedArgs.linked_spawn,
+                persona_definition: reviewer,
+                ...(escalation_id === undefined ? {} : { escalation_id }),
+              },
+            }),
+          ),
+        );
+      const refused = yield* spawn("escalation-sent");
+      assert.isTrue(refused.isFailure);
+      assert.include(message(refused), "escalation_id: escalation-sent.");
+      assert.include(message(refused), "Or run the work on your own machine.");
+      assert.notInclude(message(refused), "have it unblocked there");
+      assert.equal(
+        (yield* escalations.readForElsewhere("escalation-sent")).projectId,
+        otherProjectId,
+      );
+      // A J5 that sends no id can't ask about one.
+      const older = yield* spawn();
+      assert.include(message(older), "have it unblocked there");
+      assert.notInclude(message(older), "escalation_id");
+    }).pipe(Effect.provide(harness.layer));
   }),
 );

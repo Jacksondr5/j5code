@@ -1,4 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
+import {
+  accessRequestSignedInThrough,
+  accessRequestTitle,
+  allOfServerLabel,
+  connectHost,
+  declinedToast,
+  letInToast,
+  requestName,
+} from "@t3tools/client-runtime/j5/access-requests";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
@@ -7,11 +16,10 @@ import {
   type PersonLevel,
   type PersonScope,
   type PersonSignIn,
-  SharingPersonName,
+  PUBLIC_J5_CONNECT_HOST,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon, LogInIcon } from "lucide-react";
 import { useState } from "react";
@@ -35,16 +43,19 @@ import { getActiveLocale, m } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
 import { useProjects } from "../../state/entities";
 import { useEnvironment, usePrimaryEnvironmentId } from "../../state/environments";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { useEnvironmentQuery } from "../../state/query";
 import { usePreparedConnection } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { useRegisteredAt } from "./describeServer";
 import { identityManage, identityQuery, refreshIdentity } from "./identityManage";
-import { levelLabel, raisesToWriting } from "./people.logic";
+import { joinConnect } from "./joinConnect.logic";
+import { machinePolicyRefusal } from "./machinePolicy";
+import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
-import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
-import { refreshSharing, refusalMessage } from "./sharingManage";
+import { linksQuery, readFailureMessage, refreshSharing, refusalMessage } from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -61,7 +72,7 @@ function changeRunner(environmentId: EnvironmentId) {
       toastManager.add({
         type: "error",
         title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
     }
     refreshIdentity(environmentId);
@@ -75,19 +86,6 @@ function useServerLabel(environmentId: EnvironmentId): string {
   // Named by its label, never "this server"; the label is there once the server is listed.
   return useEnvironment(environmentId)?.label ?? "…";
 }
-
-/** The J5 Connect's host, from the address it was joined at. */
-export const connectHost = (issuer: string) => new URL(issuer).host;
-
-const emailName = (email: string | null) => {
-  const local = email?.split("@")[0]?.trim() ?? "";
-  return local === "" ? null : local;
-};
-
-/** The name a request is shown and let in by: the account's, else its email's local part. */
-const requestName = (request: AccessRequest) =>
-  (request.name?.trim() || null) ?? emailName(request.email);
-const isPersonNameHere = Schema.is(SharingPersonName);
 
 /**
  * Where a sign-in started from this client comes back to: the address it reached the server at
@@ -111,20 +109,23 @@ const inDesktopApp = () =>
   desktopAppScheme(window.location.protocol) !== null && window.desktopBridge !== undefined;
 
 /**
- * Whether this machine's managed policy lets the desktop app sign in through the J5 Connect at
- * `issuer` (AC46, AC47), asked before anything starts; a browser has no machine policy to ask.
- * A check that fails allows nothing.
+ * Whether this machine's managed policy lets the desktop app sign in through the J5 Connect,
+ * asked before anything starts; a browser has no machine policy to ask.
  */
-async function machineAllows(issuer: string, notAllowed: string): Promise<boolean> {
-  if (!inDesktopApp()) return true;
-  const allowed = await window.desktopBridge!.j5ConnectAllowed(issuer).catch(() => false);
-  if (!allowed) toastManager.add({ type: "error", title: notAllowed });
-  return allowed;
+async function machineAllows(
+  connect: { readonly issuer: string; readonly host: string },
+  gt: ReturnType<typeof useGT>,
+): Promise<boolean> {
+  // By scheme alone, so a desktop page that lost its bridge is refused rather than let through.
+  if (desktopAppScheme(window.location.protocol) === null) return true;
+  const refusal = await machinePolicyRefusal(connect, gt);
+  if (refusal !== null) toastManager.add({ type: "error", title: refusal });
+  return refusal === null;
 }
 
 /** On the web, a tab for another server's sign-in, taken while the click counts, so no browser blocks it. */
 function reserveTab(servesPage: boolean): Window | null | "blocked" {
-  if (inDesktopApp() || servesPage) return null;
+  if (desktopAppScheme(window.location.protocol) !== null || servesPage) return null;
   const tab = window.open("", "_blank");
   if (tab === null) return "blocked";
   tab.opener = null;
@@ -170,44 +171,38 @@ function RequestDecision({
   const projects = useProjects().filter(
     (project) => project.environmentId === environmentId && project.isScratch !== true,
   );
-  const known = requestName(request);
-  // The account's name, unless it can't be a name here or the server refuses it: then a field,
-  // with it filled in.
-  const [typedName, setTypedName] = useState<string | null>(() =>
-    known !== null && isPersonNameHere(known) ? null : (known ?? ""),
-  );
+  // The account names the person it becomes (People and access AC54), so no name is asked for.
+  const name = requestName(request);
   const [where, setWhere] = useState<string>("server");
   const [level, setLevel] = useState<PersonLevel>("viewer");
   const [busy, setBusy] = useState(false);
-  const name = (typedName ?? known ?? "").trim();
   const levels = where === "server" ? LEVELS : LEVELS.filter((entry) => entry !== "owner");
   const scope: PersonScope =
     where === "server" ? { kind: "server" } : { kind: "project", projectId: where as ProjectId };
-  const account = request.email ?? (name === "" ? null : name);
+  const account = request.email ?? name;
   const warns = raisesToWriting(null, level);
 
   const letIn = async () => {
     setBusy(true);
     const result = await grant({
       environmentId,
-      input: { accountId: request.accountId, name, scope, level },
+      // A server from before names came from accounts still takes the name it needs from here.
+      input: { accountId: request.accountId, scope, level, ...(name === null ? {} : { name }) },
     });
     setBusy(false);
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
     if (result._tag === "Success") {
-      toastManager.add({ type: "success", title: gt("{name} is in.", { name }) });
+      toastManager.add({ type: "success", title: letInToast(name, messages) });
       return;
-    }
-    const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
-    // A name already someone's here, or one the server won't take, is changed here and sent again.
-    if (code === "PersonNameTakenError" || code === "PersonNameError") {
-      setTypedName(name);
     }
     toastManager.add({
       type: "error",
-      title: m(msg("Could not let {name} in", { name })),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      title:
+        name === null
+          ? gt("Could not let this account in")
+          : m(msg("Could not let {name} in", { name })),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
   const turnDown = async () => {
@@ -217,17 +212,13 @@ function RequestDecision({
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
     if (result._tag === "Success") {
-      toastManager.add({
-        type: "success",
-        title:
-          account === null ? gt("Declined the request.") : gt("Declined {account}.", { account }),
-      });
+      toastManager.add({ type: "success", title: declinedToast(account, messages) });
       return;
     }
     toastManager.add({
       type: "error",
       title: gt("Could not decline the request"),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };
 
@@ -241,11 +232,7 @@ function RequestDecision({
       >
         <T context="verb, refuses a request to be let in">Decline</T>
       </Button>
-      <Button
-        size="xs"
-        disabled={!canDecide || busy || !isPersonNameHere(name)}
-        onClick={() => void letIn()}
-      >
+      <Button size="xs" disabled={!canDecide || busy} onClick={() => void letIn()}>
         <T context="verb, lets a waiting person in">Let in</T>
       </Button>
     </span>
@@ -254,17 +241,6 @@ function RequestDecision({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {typedName !== null ? (
-          <div className="flex w-44">
-            <Input
-              size="sm"
-              aria-label={gt("Name", { $context: "the name a person is let in as" })}
-              placeholder={gt("Their name", { $context: "placeholder for a person's name" })}
-              value={typedName ?? ""}
-              onChange={(event) => setTypedName(event.currentTarget.value)}
-            />
-          </div>
-        ) : null}
         {/* Level and Where sit side by side, and on a narrow screen wrap at their own width. */}
         <span className="flex max-w-full shrink-0 items-center gap-2 max-sm:flex-wrap">
           <span className="flex max-w-full sm:contents">
@@ -296,14 +272,14 @@ function RequestDecision({
               >
                 <SelectValue>
                   {where === "server"
-                    ? gt("All of {server}", { server })
+                    ? allOfServerLabel(server, messages)
                     : (projects.find((project) => project.id === where)?.title ??
                       gt("A project", { $context: "a project with no title" }))}
                 </SelectValue>
               </SelectTrigger>
               <SelectPopup alignItemWithTrigger={false}>
                 <SelectItem hideIndicator value="server">
-                  {gt("All of {server}", { server })}
+                  {allOfServerLabel(server, messages)}
                 </SelectItem>
                 {projects.map((project) => (
                   <SelectItem hideIndicator key={project.id} value={project.id}>
@@ -317,13 +293,10 @@ function RequestDecision({
         <span className="flex-1" />
         {warns ? null : buttons}
       </div>
-      {typedName !== null && name !== "" && !isPersonNameHere(name) ? (
-        <p className="text-xs text-destructive">{m(NAME_NOT_USABLE)}</p>
-      ) : null}
       {/* The writing warning comes under the controls, before the button that lets them in. */}
       {warns ? (
         <>
-          <WritingWarning name={name === "" ? null : name} />
+          <WritingWarning name={name} change="invite" />
           <div className="flex justify-end">{buttons}</div>
         </>
       ) : null}
@@ -374,7 +347,7 @@ export function WaitingSection({
         const name = requestName(request);
         return (
           <div key={request.accountId} className={`${ITEM_ROW_CLASSNAME} flex items-start gap-2.5`}>
-            <PersonAvatar name={name} size="md" />
+            <PersonAvatar personId={request.accountId} name={name} size="md" />
             {/* The name shares a line with the decision where there's room, and wraps above it. */}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
               <div className="min-w-0 max-w-full sm:max-w-72">
@@ -435,13 +408,11 @@ function InboxAccessRequest({
   readonly request: AccessRequest;
   readonly nowMs: number;
 }) {
-  const gt = useGT();
+  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const identity = useEnvironmentQuery(identityQuery(environmentId));
   const connect = identity.data?.connect ?? null;
   const host = connect === null ? null : connectHost(connect.issuer);
-  const name =
-    requestName(request) ?? gt("Someone", { $context: "a waiting account with no name" });
   const age = formatRelativeTimeLabel(DateTime.formatIso(request.requestedAt), nowMs);
   return (
     <li className="border-b border-border/70 last:border-b-0">
@@ -461,7 +432,7 @@ function InboxAccessRequest({
               <span className="tabular-nums">{age}</span>
             </div>
             <h2 className="mt-1 break-words text-pretty text-base font-semibold leading-snug text-foreground">
-              {gt("{name} is waiting to be let in to {server}", { name, server })}
+              {accessRequestTitle({ name: requestName(request), server }, messages)}
             </h2>
           </div>
           <ChevronRightIcon
@@ -472,9 +443,7 @@ function InboxAccessRequest({
         <div className="flex flex-col gap-3 px-1 pb-4">
           {host === null ? null : (
             <p className="text-sm text-muted-foreground">
-              {request.email === null
-                ? gt("Signed in through {host}.", { host })
-                : gt("Signed in through {host} as {email}.", { host, email: request.email })}
+              {accessRequestSignedInThrough({ host, email: request.email }, messages)}
             </p>
           )}
           <RequestDecision environmentId={environmentId} server={server} request={request} />
@@ -485,8 +454,9 @@ function InboxAccessRequest({
 }
 
 /**
- * The label a joined server's People row adds to its summary (admin design, section 4): who the
- * person signs in as, that they have no sign-in yet, or that their account isn't confirmed.
+ * The label a People row adds to its summary on a server that is joined or has left (admin
+ * design, section 4; J5 Connect AC73): who the person signs in as, that they have no sign-in, or
+ * that their account isn't confirmed. Only a joined server's people can still add one ("yet").
  */
 export function signInSummaryLabel(
   signIn:
@@ -494,9 +464,16 @@ export function signInSummaryLabel(
         Partial<Pick<PersonSignIn, "suspendedAt" | "lastConfirmedAt">>)
     | null,
   resolve: ReturnType<typeof useMessages>,
+  joined = true,
 ): string {
   if (signIn === null)
-    return resolve(msg("no sign-in yet", { $context: "a person with no account" }));
+    return joined
+      ? resolve(msg("no sign-in yet", { $context: "a person with no account" }))
+      : resolve(
+          msg("no sign-in", {
+            $context: "a person with no account, on a server that left J5 Connect",
+          }),
+        );
   if (signIn.suspendedAt != null) {
     return resolve(
       msg("account not confirmed since {date}", {
@@ -741,12 +718,12 @@ function AddSignIn({
   const server = useServerLabel(environmentId);
   const servesPage = usePrimaryEnvironmentId() === environmentId;
   const returnAddress = useReturnAddress(environmentId);
+  const unregistered = useRegisteredAt(returnAddress) === false;
   const start = useAtomCommand(identityManage.startAddSignIn, { reportFailure: false });
   const [busy, setBusy] = useState(false);
 
   const add = async () => {
-    if (returnAddress === null || busy) return;
-    const notAllowed = gt("Your organization doesn't allow signing in through {host}.", { host });
+    if (returnAddress === null || unregistered || busy) return;
     const tab = reserveTab(servesPage);
     // A blocked tab must not turn into leaving this page.
     if (tab === "blocked") {
@@ -758,7 +735,7 @@ function AddSignIn({
     }
     // Held from here, so a second click or Enter can't start another while this one runs.
     setBusy(true);
-    if (!(await machineAllows(issuer, notAllowed))) {
+    if (!(await machineAllows({ issuer, host }, gt))) {
       setBusy(false);
       return;
     }
@@ -769,7 +746,7 @@ function AddSignIn({
       toastManager.add({
         type: "error",
         title: gt("Could not start adding a sign-in"),
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
       });
       return;
     }
@@ -787,11 +764,17 @@ function AddSignIn({
           ? gt("To add a sign-in, open {server} at its own address, not over SSH or a relay.", {
               server,
             })
-          : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
-              host,
-            })}
+          : unregistered
+            ? gt("To add a sign-in, open {server} at its own address.", { server })
+            : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
+                host,
+              })}
       </span>
-      <Button size="xs" disabled={returnAddress === null || busy} onClick={() => void add()}>
+      <Button
+        size="xs"
+        disabled={returnAddress === null || unregistered || busy}
+        onClick={() => void add()}
+      >
         <LogInIcon className="size-3" />
         <T context="verb, adds a sign-in to the person asking">Add sign-in</T>
       </Button>
@@ -812,6 +795,7 @@ export function SignInSection({
   readonly people: ReadonlyArray<PeopleEntry> | null;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const identity = useEnvironmentQuery(identityQuery(environmentId));
   const connect = identity.data?.connect ?? null;
@@ -822,15 +806,14 @@ export function SignInSection({
       title={gt("Sign-in", { $context: "section about signing in with J5 Connect" })}
       {...(identity.data !== null && connect === null && policy?.kind !== "disabled"
         ? {
-            description: gt(
-              "Let people sign in to {server} with an account, instead of sending each one a link.",
-              { server },
-            ),
+            description: gt("Let people sign in to {server} with an account.", { server }),
           }
         : {})}
     >
       {identity.data === null ? (
-        <p className={ROW_NOTE_CLASSNAME}>{identity.error ?? gt("Reading sign-in…")}</p>
+        <p className={ROW_NOTE_CLASSNAME}>
+          {readFailureMessage(identity, environmentId, messages) ?? gt("Reading sign-in…")}
+        </p>
       ) : connect === null ? (
         <>
           {leftByPolicy === null ? null : (
@@ -844,7 +827,8 @@ export function SignInSection({
           {policy?.kind === "disabled" ? (
             <p className={ROW_NOTE_CLASSNAME}>
               {gt(
-                "Your organization turned off sign-in through a J5 Connect. People get in with links.",
+                "Your organization turned off signing in through a J5 Connect. No one new can get into {server} until that changes.",
+                { server },
               )}
             </p>
           ) : (
@@ -862,20 +846,28 @@ export function SignInSection({
           people={people}
           waiting={identity.data.requests.length}
           thisDeviceSignedIn={identity.data.thisDeviceSignedIn}
+          refused={identity.data.joinRefused}
+          locked={policy?.kind === "locked" ? policy : null}
         />
       )}
     </SettingsSection>
   );
 }
 
-/** The public J5 Connect, which the address starts on when no company policy names one. */
-const PUBLIC_CONNECT = "connect.j5.codes";
-
-/** An address as typed, as the J5 Connect's issuer: HTTPS unless it says otherwise. */
-const issuerOf = (typed: string) => {
-  const address = typed.trim();
-  return /^https?:\/\//i.test(address) ? address : `https://${address}`;
-};
+/** Why the J5 Connect an Owner signed in at to join didn't let them add the server (AC63). */
+function joinRefusedText(
+  gt: ReturnType<typeof useGT>,
+  refused: { readonly host: string; readonly account: string | null },
+) {
+  return refused.account === null
+    ? gt("{host} doesn't let that account add servers. Ask whoever runs it.", {
+        host: refused.host,
+      })
+    : gt("{host} doesn't let {account} add servers. Ask whoever runs it.", {
+        host: refused.host,
+        account: refused.account,
+      });
+}
 
 /**
  * Joining a J5 Connect by signing in there (admin design, section 1): one field and one button.
@@ -885,11 +877,14 @@ function JoinRow({
   environmentId,
   refused,
   locked,
+  confirmLeaving,
 }: {
   readonly environmentId: EnvironmentId;
   readonly refused: { readonly host: string; readonly account: string | null } | null;
   /** The company J5 Connect a managed policy locks the server to, with no field (AC46). */
   readonly locked: { readonly issuer: string; readonly host: string } | null;
+  /** On a joined server: the leave warning a switch confirms first (AC66). */
+  readonly confirmLeaving?: (() => Promise<boolean>) | undefined;
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
@@ -897,17 +892,24 @@ function JoinRow({
   const returnAddress = useReturnAddress(environmentId);
   const startJoin = useAtomCommand(identityManage.startJoin, { reportFailure: false });
   const canJoin = useAtomValue(identityManage.startJoin.permissionAtom(environmentId));
-  const [address, setAddress] = useState(PUBLIC_CONNECT);
+  // The address starts on the public J5 Connect when no company policy names one.
+  const [address, setAddress] = useState(PUBLIC_J5_CONNECT_HOST);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   const join = async () => {
     const typed = address.trim();
     if (returnAddress === null || busy || !canJoin || (locked === null && typed === "")) return;
-    // Under a locked policy, the issuer exactly as the policy names it.
-    const issuer = locked?.issuer ?? issuerOf(typed);
+    // Asked before the tab is reserved, so cancelling leaves no blank tab behind.
+    if (confirmLeaving !== undefined) {
+      setBusy(true);
+      const confirmed = await confirmLeaving();
+      setBusy(false);
+      if (!confirmed) return;
+    }
+    const connect = joinConnect(typed, locked);
+    const { issuer } = connect;
     const named = locked?.host ?? typed;
-    const notAllowed = gt("Your organization doesn't allow joining {address}.", { address: named });
     const tab = reserveTab(servesPage);
     // A blocked tab must not turn into leaving this page.
     if (tab === "blocked") {
@@ -919,7 +921,7 @@ function JoinRow({
     }
     // Held from here, so a second click or Enter can't start another while this one runs.
     setBusy(true);
-    if (!(await machineAllows(issuer, notAllowed))) {
+    if (!(await machineAllows(connect, gt))) {
       setBusy(false);
       return;
     }
@@ -936,12 +938,15 @@ function JoinRow({
           }),
         );
       } else if (code === "J5ConnectPolicyRefusedError") {
-        setFailure(refusalMessage(result as Parameters<typeof refusalMessage>[0]));
+        setFailure(refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId));
       } else {
         toastManager.add({
           type: "error",
           title: gt("Could not join {address}", { address: named }),
-          description: refusalMessage(result as Parameters<typeof refusalMessage>[0]),
+          description: refusalMessage(
+            result as Parameters<typeof refusalMessage>[0],
+            environmentId,
+          ),
         });
       }
       return;
@@ -960,19 +965,12 @@ function JoinRow({
         ? failure
         : refused === null
           ? null
-          : refused.account === null
-            ? gt("{host} doesn't let that account add servers. Ask whoever runs it.", {
-                host: refused.host,
-              })
-            : gt("{host} doesn't let {account} add servers. Ask whoever runs it.", {
-                host: refused.host,
-                account: refused.account,
-              });
+          : joinRefusedText(gt, refused);
 
   return (
     <>
-      <div className={`${ITEM_ROW_CLASSNAME} flex flex-col gap-1.5`}>
-        <div className="flex items-center gap-3">
+      <div className={`${ITEM_ROW_CLASSNAME} @container/join flex flex-col gap-1.5`}>
+        <div className="flex flex-col gap-3 @min-[32rem]/join:flex-row @min-[32rem]/join:items-center">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">
               {locked === null ? (
@@ -989,38 +987,41 @@ function JoinRow({
                   )}
             </p>
           </div>
-          {locked === null ? (
-            <div className="flex w-48 shrink-0">
-              <Input
-                size="sm"
-                aria-label={gt("J5 Connect address")}
-                value={address}
-                disabled={returnAddress === null}
-                onChange={(event) => setAddress(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") void join();
-                }}
-              />
-            </div>
-          ) : null}
-          <Button
-            size="xs"
-            disabled={
-              !canJoin ||
-              busy ||
-              returnAddress === null ||
-              (locked === null && address.trim() === "")
-            }
-            onClick={() => void join()}
-          >
-            <LogInIcon className="size-3" />
-            <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
-          </Button>
+          {/* Breaks on the row's width, like upstream's SettingsRow: the settings dialog is narrower than the viewport. */}
+          <div className="flex flex-wrap items-center gap-3 @min-[32rem]/join:shrink-0 @min-[32rem]/join:flex-nowrap">
+            {locked === null ? (
+              <div className="flex min-w-40 flex-1 @min-[32rem]/join:w-48 @min-[32rem]/join:flex-none">
+                <Input
+                  size="sm"
+                  aria-label={gt("J5 Connect address")}
+                  value={address}
+                  disabled={returnAddress === null}
+                  onChange={(event) => setAddress(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") void join();
+                  }}
+                />
+              </div>
+            ) : null}
+            <Button
+              size="xs"
+              disabled={
+                !canJoin ||
+                busy ||
+                returnAddress === null ||
+                (locked === null && address.trim() === "")
+              }
+              onClick={() => void join()}
+            >
+              <LogInIcon className="size-3" />
+              <T context="verb, joins a J5 Connect by signing in there">Sign in to join</T>
+            </Button>
+          </div>
         </div>
         {problem === null ? null : (
           <p
             role="status"
-            className={`text-xs ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
+            className={`text-xs wrap-anywhere ${returnAddress === null ? "text-muted-foreground" : "text-destructive"}`}
           >
             {problem}
           </p>
@@ -1033,25 +1034,135 @@ function JoinRow({
   );
 }
 
+/**
+ * What leaving the J5 Connect ends, named before an Owner leaves it or switches from it (AC7,
+ * AC66): who is signed out, the waiting requests and open invitations that end.
+ */
+function LeaveWarningBody({
+  server,
+  signingIn,
+  waiting,
+  invitations,
+  thisDeviceSignedIn,
+}: {
+  readonly server: string;
+  readonly signingIn: ReadonlyArray<PeopleEntry>;
+  readonly waiting: number;
+  readonly invitations: number;
+  readonly thisDeviceSignedIn: boolean;
+}) {
+  const gt = useGT();
+  return (
+    <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+      {signingIn.length === 0 ? null : (
+        <>
+          <p>
+            {gt(
+              "These people sign in through it. Leaving signs out every device they signed in on.",
+            )}
+          </p>
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+            {signingIn.map((person) => (
+              <li
+                key={person.personId}
+                className="flex items-center gap-2 px-2.5 py-1.5 text-foreground"
+              >
+                <PersonAvatar personId={person.personId} name={person.name} size="xs" />
+                <span className="min-w-0 truncate">
+                  {person.name ?? gt("Someone without a name yet")}
+                </span>
+                {person.you ? (
+                  <Badge variant="outline" size="sm">
+                    <T context="badge, marks the signed-in person">you</T>
+                  </Badge>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {waiting === 0 ? null : (
+        <p>
+          {gt(
+            "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
+            { count: waiting },
+          )}
+        </p>
+      )}
+      {invitations === 0 ? null : (
+        <p>
+          {gt(
+            "{count, plural, one {{count} invitation is still open, and it ends.} other {{count} invitations are still open, and they end.}}",
+            { count: invitations },
+          )}
+        </p>
+      )}
+      <p>
+        {gt(
+          "Nobody is removed. Everyone keeps their levels on {server}. Anyone signed out can't get back in until {server} joins a J5 Connect again.",
+          {
+            server,
+          },
+        )}
+      </p>
+      {/* The device that leaves stays, as a plain owner device (AC7). */}
+      {thisDeviceSignedIn ? (
+        <Alert variant="info">
+          <AlertDescription>
+            <p>
+              {gt(
+                "This device stays connected, so you can join again from here. Your other signed-in devices are signed out.",
+              )}
+            </p>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </div>
+  );
+}
+
 function JoinedRow({
   environmentId,
   host,
   people,
   waiting,
   thisDeviceSignedIn,
+  refused,
+  locked,
 }: {
   readonly environmentId: EnvironmentId;
   readonly host: string;
   readonly people: ReadonlyArray<PeopleEntry> | null;
   readonly waiting: number;
   readonly thisDeviceSignedIn: boolean;
+  readonly refused: { readonly host: string; readonly account: string | null } | null;
+  readonly locked: { readonly issuer: string; readonly host: string } | null;
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
   const change = changeRunner(environmentId);
   const leave = useAtomCommand(identityManage.leave, { reportFailure: false });
   const canLeave = useAtomValue(identityManage.leave.permissionAtom(environmentId));
+  const canJoin = useAtomValue(identityManage.startJoin.permissionAtom(environmentId));
+  const [switching, setSwitching] = useState(false);
   const signingIn = (people ?? []).filter((person) => person.signIn !== null);
+  // Leaving ends every invitation still open (AC7).
+  const nowMs = minuteMs(useNowMinute());
+  // `null` until read, so Leave never warns of no invitations it hasn't counted.
+  const links = useEnvironmentQuery(linksQuery(environmentId)).data;
+  const invitations = (links?.links ?? []).filter(
+    (link) => link.signIn && linkInForce(link, nowMs),
+  ).length;
+  const warning = (
+    <LeaveWarningBody
+      server={server}
+      signingIn={signingIn}
+      waiting={waiting}
+      invitations={invitations}
+      thisDeviceSignedIn={thisDeviceSignedIn}
+    />
+  );
+  const warningRead = people !== null && links !== null;
 
   const leaveConnect = async () => {
     const confirmed = await requestConfirmDialog(
@@ -1059,65 +1170,7 @@ function JoinedRow({
       { variant: "destructive" },
       {
         confirmLabel: gt("Leave", { $context: "verb, confirms leaving a J5 Connect" }),
-        content: (
-          <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-            {signingIn.length === 0 ? null : (
-              <>
-                <p>
-                  {gt(
-                    "These people sign in through it. Leaving signs out every device they signed in on.",
-                  )}
-                </p>
-                <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-                  {signingIn.map((person) => (
-                    <li
-                      key={person.personId}
-                      className="flex items-center gap-2 px-2.5 py-1.5 text-foreground"
-                    >
-                      <PersonAvatar name={person.name} size="xs" />
-                      <span className="min-w-0 truncate">
-                        {person.name ?? gt("Someone without a name yet")}
-                      </span>
-                      {person.you ? (
-                        <Badge variant="outline" size="sm">
-                          <T context="badge, marks the signed-in person">you</T>
-                        </Badge>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {waiting === 0 ? null : (
-              <p>
-                {gt(
-                  "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
-                  { count: waiting },
-                )}
-              </p>
-            )}
-            <p>
-              {gt(
-                "Nobody is removed. Everyone keeps their levels on {server}, and a link from you gets them back in.",
-                {
-                  server,
-                },
-              )}
-            </p>
-            {/* The device that leaves stays, as a plain owner device (AC7). */}
-            {thisDeviceSignedIn ? (
-              <Alert variant="info">
-                <AlertDescription>
-                  <p>
-                    {gt(
-                      "This device stays connected, so you can join again or send links from here. Your other signed-in devices are signed out.",
-                    )}
-                  </p>
-                </AlertDescription>
-              </Alert>
-            ) : null}
-          </div>
-        ),
+        content: warning,
       },
     );
     if (confirmed !== true) return;
@@ -1126,27 +1179,70 @@ function JoinedRow({
     );
   };
 
+  // Switching is leaving first, so it warns as Leave does (AC66).
+  const confirmSwitch = async () =>
+    (await requestConfirmDialog(
+      gt("Leave {host} to switch?", { host }),
+      { variant: "destructive" },
+      {
+        confirmLabel: gt("Switch", { $context: "verb, confirms switching to another J5 Connect" }),
+        content: warning,
+      },
+    )) === true;
+
   return (
-    <div className={`${ITEM_ROW_CLASSNAME} flex items-center gap-3`}>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{gt("People sign in with {host}", { host })}</p>
-        {people === null ? null : (
-          <p className="truncate text-xs text-muted-foreground">
-            {gt(
-              "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
-              { count: signingIn.length },
+    <>
+      {/* Breaks on the row's width, as JoinRow does: two buttons leave no room for the host. */}
+      <div className={`${ITEM_ROW_CLASSNAME} @container/joined flex flex-col gap-1.5`}>
+        <div className="flex flex-col gap-3 @min-[28rem]/joined:flex-row @min-[28rem]/joined:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">
+              {gt("People sign in with {host}", { host })}
+            </p>
+            {people === null ? null : (
+              <p className="truncate text-xs text-muted-foreground">
+                {gt(
+                  "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
+                  { count: signingIn.length },
+                )}
+              </p>
             )}
+          </div>
+          <div className="flex items-center justify-end gap-3">
+            <Button
+              size="xs"
+              variant="outline"
+              aria-expanded={switching}
+              disabled={!canJoin || !warningRead}
+              onClick={() => setSwitching((open) => !open)}
+            >
+              <T context="verb, opens the form that switches to another J5 Connect">Switch…</T>
+            </Button>
+            <Button
+              size="xs"
+              variant="destructive-outline"
+              disabled={!canLeave || !warningRead}
+              onClick={() => void leaveConnect()}
+            >
+              <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
+            </Button>
+          </div>
+        </div>
+        {/* A switch the new J5 Connect refused comes back here, still joined (AC63). */}
+        {switching || refused === null ? null : (
+          <p role="status" className="text-xs wrap-anywhere text-destructive">
+            {joinRefusedText(gt, refused)}
           </p>
         )}
       </div>
-      <Button
-        size="xs"
-        variant="destructive-outline"
-        disabled={!canLeave || people === null}
-        onClick={() => void leaveConnect()}
-      >
-        <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
-      </Button>
-    </div>
+      {switching ? (
+        <JoinRow
+          environmentId={environmentId}
+          refused={refused}
+          locked={locked}
+          confirmLeaving={confirmSwitch}
+        />
+      ) : null}
+    </>
   );
 }

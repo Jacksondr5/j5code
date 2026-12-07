@@ -63,7 +63,9 @@ export function LeaveDialog({
     const result = await leave({ environmentId, input: { scope } });
     setBusy(false);
     if (result._tag === "Failure") {
-      setError(m(msg("You could not leave. {reason}", { reason: refusalMessage(result) })));
+      setError(
+        m(msg("You could not leave. {reason}", { reason: refusalMessage(result, environmentId) })),
+      );
       return;
     }
     refreshSharing(environmentId);

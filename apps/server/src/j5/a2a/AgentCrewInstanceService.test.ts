@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { ThreadId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -106,6 +106,90 @@ it.effect("records a crew once, exposes membership, and lists by captain", () =>
     assert.deepStrictEqual(yield* service.listLive(), []);
     // A retired Crew's seat is a plain agent again: it may spawn, propose, and be archived alone.
     assert.isNull(yield* service.findMembership(input.members[1]!.participantId));
+  }).pipe(Effect.provide(testLayer)),
+);
+
+it.effect("keeps a seat on another machine as a pointer, and holds a seat here to its record", () =>
+  Effect.gen(function* () {
+    yield* runJ5A2AMigrations();
+    const projectId = LedgerProjectId.make("project:crew-hosts");
+    yield* (yield* A2ALedger).ensureProject({ projectId, createdAt });
+    const service = yield* AgentCrewInstanceService;
+    // The Captain's side: the member row names the machine and project the seat lives in.
+    const host = {
+      environmentId: EnvironmentId.make("environment:mac"),
+      projectId: ProjectId.make("project:mac-app"),
+    };
+    const crew = yield* service.record({
+      id: "crew:hosts",
+      projectId,
+      captainParticipantId: ParticipantId.make("agent:j5:a2a:captain"),
+      captainThreadId: ThreadId.make("thread:captain"),
+      displayName: "Release",
+      brief: "Ship the build.",
+      createdAt,
+      members: [
+        {
+          seatName: "sitter",
+          agentId: null,
+          participantId: ParticipantId.make("agent:j5:a2a:thread:sitter"),
+          threadId: ThreadId.make("thread:sitter"),
+          reason: "Runs the iOS build",
+          host,
+        },
+      ],
+    });
+    assert.deepStrictEqual(crew.members[0]?.host, host);
+
+    // The host's side: a seat whose Crew is elsewhere is a member by its seat record.
+    const seat = {
+      threadId: ThreadId.make("thread:hosted"),
+      participantId: ParticipantId.make("agent:j5:a2a:thread:hosted"),
+      crewInstanceId: "crew:elsewhere",
+      crewDisplayName: "Elsewhere",
+      seatName: "sitter",
+      captainEnvironmentId: EnvironmentId.make("environment:work"),
+      captainParticipantId: ParticipantId.make("agent:j5:a2a:thread:far-captain"),
+      captainThreadId: ThreadId.make("thread:far-captain"),
+      roster: [
+        {
+          seat: "sitter",
+          participantId: "agent:j5:a2a:thread:hosted",
+          agentDisplayName: "custom",
+          reason: null,
+        },
+      ],
+      createdAt,
+    };
+    assert.isNull(yield* service.findMembership(seat.participantId));
+    assert.equal(yield* service.recordHostSeat(seat), "recorded");
+    assert.equal(yield* service.recordHostSeat(seat), "recorded");
+    assert.equal(
+      yield* service.recordHostSeat({ ...seat, crewInstanceId: "crew:other" }),
+      "conflict",
+    );
+    assert.equal(
+      yield* service.recordHostSeat({
+        ...seat,
+        captainEnvironmentId: EnvironmentId.make("environment:stranger"),
+      }),
+      "conflict",
+    );
+    assert.deepStrictEqual(yield* service.findMembership(seat.participantId), {
+      crewInstanceId: "crew:elsewhere",
+      seatName: "sitter",
+    });
+    const roster = [
+      ...seat.roster,
+      {
+        seat: "critic",
+        participantId: "agent:j5:a2a:thread:critic",
+        agentDisplayName: "Critic",
+        reason: "Reviews",
+      },
+    ];
+    yield* service.updateHostSeatRoster(seat.threadId, roster);
+    assert.deepStrictEqual((yield* service.readHostSeat(seat.threadId))?.roster, roster);
   }).pipe(Effect.provide(testLayer)),
 );
 

@@ -14,11 +14,11 @@ import {
   rosterProjectIds,
   linkMeta,
   minuteMs,
-  personNamed,
   raisesToWriting,
   summaryParts,
   widenTargets,
   widerLabel,
+  writingWarning,
 } from "./people.logic";
 
 const THREAD = ThreadId.make("thread:shared");
@@ -117,6 +117,18 @@ describe("raising someone to writing", () => {
     expect(raisesToWriting(null, "viewer")).toBe(false);
     expect(raisesToWriting("owner", "collaborator")).toBe(false);
   });
+
+  it("says a raise gives writing and only a new person's invitation invites (AC35, AC37)", () => {
+    expect(writingWarning("Marco R.", "raise").lead).toBe(
+      "You are giving Marco R. the ability to talk to and control an AI agent on your device.",
+    );
+    expect(writingWarning(null, "raise").lead).toBe(
+      "You are giving them the ability to talk to and control an AI agent on your device.",
+    );
+    expect(writingWarning("Marco R.", "invite").lead).toBe(
+      "You are inviting Marco R. to talk to and control an AI agent on your device.",
+    );
+  });
 });
 
 const link = (overrides: Partial<PeopleLink>): PeopleLink => ({
@@ -131,6 +143,8 @@ const link = (overrides: Partial<PeopleLink>): PeopleLink => ({
   createdAt: DateTime.makeUnsafe(NOW - DAY),
   expiresAt: DateTime.makeUnsafe(NOW + 6 * DAY),
   joined: 2,
+  signIn: false,
+  label: null,
   ...overrides,
 });
 
@@ -140,6 +154,12 @@ describe("the line under a link", () => {
     expect(linkMeta(link({ use: "one", expiresAt: DateTime.makeUnsafe(NOW + 2 * DAY) }), NOW)).toBe(
       "link unused · 2 days left",
     );
+    expect(
+      linkMeta(
+        link({ use: "one", signIn: true, expiresAt: DateTime.makeUnsafe(NOW + 2 * DAY) }),
+        NOW,
+      ),
+    ).toBe("not used yet · 2 days left");
   });
 });
 
@@ -148,15 +168,6 @@ describe("the minute People and the Inbox age things against", () => {
     vi.stubEnv("TZ", "America/New_York");
     expect(minuteMs("2026-10-18T12:00")).toBe(NOW);
     vi.unstubAllEnvs();
-  });
-});
-
-describe("a typed name that is already someone's", () => {
-  const people = [{ personId: "p1", name: "Priya  K." }] as unknown as ReadonlyArray<PeopleEntry>;
-
-  it("matches without case and surrounding or repeated whitespace", () => {
-    expect(personNamed(people, "  priya k. ")?.personId).toBe("p1");
-    expect(personNamed(people, "Priya")).toBeNull();
   });
 });
 
@@ -245,6 +256,7 @@ describe("one row of who has a thing", () => {
     accessRowView({
       personId: "p1",
       name: "Marco R.",
+      email: null,
       level: "viewer",
       here: null,
       wider: null,
@@ -373,7 +385,7 @@ describe("where an Owner can widen a person from their row", () => {
   it("is the server and every project, at the level of a thread they hold", () => {
     expect(
       widenTargets([{ scope: { kind: "thread", threadId: THREAD }, level: "viewer" }], listed),
-    ).toEqual({ level: "viewer", projectIds: listed });
+    ).toEqual([{ level: "viewer", projectIds: listed }]);
   });
 
   it("is at their highest level, leaving out projects they already reach at it", () => {
@@ -386,7 +398,7 @@ describe("where an Owner can widen a person from their row", () => {
         ],
         listed,
       ),
-    ).toEqual({ level: "collaborator", projectIds: ["project:a", "project:c"] });
+    ).toEqual([{ level: "collaborator", projectIds: ["project:a", "project:c"] }]);
   });
 
   it("still offers projects and the server above a lower server level", () => {
@@ -395,12 +407,19 @@ describe("where an Owner can widen a person from their row", () => {
         [{ scope: { kind: "server" }, level: "viewer" }, onProject("project:a", "collaborator")],
         listed,
       ),
-    ).toEqual({ level: "collaborator", projectIds: ["project:b", "project:c"] });
+    ).toEqual([{ level: "collaborator", projectIds: ["project:b", "project:c"] }]);
   });
 
-  it("is nothing for someone who holds nothing, or the server at their highest level", () => {
-    expect(widenTargets([], listed)).toBeNull();
-    expect(widenTargets([{ scope: { kind: "server" }, level: "owner" }], listed)).toBeNull();
+  it("is every level for someone who holds none, Owner at the server only (AC35, J5 Connect S38)", () => {
+    expect(widenTargets([], listed)).toEqual([
+      { level: "viewer", projectIds: listed },
+      { level: "collaborator", projectIds: listed },
+      { level: "owner", projectIds: [] },
+    ]);
+  });
+
+  it("is nothing for someone who holds the server at their highest level", () => {
+    expect(widenTargets([{ scope: { kind: "server" }, level: "owner" }], listed)).toEqual([]);
     expect(
       widenTargets(
         [
@@ -409,7 +428,7 @@ describe("where an Owner can widen a person from their row", () => {
         ],
         listed,
       ),
-    ).toBeNull();
+    ).toEqual([]);
   });
 });
 

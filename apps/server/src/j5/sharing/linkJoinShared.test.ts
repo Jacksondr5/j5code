@@ -1,38 +1,33 @@
 import { assert, it } from "@effect/vitest";
 import { CommandId, MessageId, type OrchestrationV2Command } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { Links, layer as linksLayer } from "./Links.ts";
+import { Access } from "./Access.ts";
 import * as PersonAccess from "./PersonAccess.ts";
 import { SharedConversation } from "./SharedConversation.ts";
-import { anySessionId, thread } from "./test-support/accessHarness.ts";
+import { thread } from "./test-support/accessHarness.ts";
 import { conversationLayer } from "./test-support/conversationHarness.ts";
 
 /**
- * A link brings a person in through the access core, so the shared-thread write hook records the
- * thread shared as they join, before they or anyone else writes to it (Shared conversations AC6).
+ * A person is given a level through the access core, as an invitation's sign-in gives it, so the
+ * shared-thread write hook records the thread shared as they join, before they or anyone else
+ * writes to it (Shared conversations AC6).
  */
-
-const ownerDesktop = { sessionId: anySessionId("owner-desktop"), subject: "desktop-bootstrap" };
 
 it.effect("a person brought in as a Collaborator on a thread makes it shared as they join", () =>
   Effect.gen(function* () {
     const people = yield* PersonAccess.PersonAccess;
-    const links = yield* Links;
     const sql = yield* SqlClient.SqlClient;
     const owner = yield* people.firstOwner;
     yield* people.setName({ personId: owner.personId, displayName: "Jackson" });
     const threadId = yield* thread("thread:invited");
-    const link = yield* links.create(ownerDesktop, {
-      kind: "invite",
+    const joined = yield* people.createPerson({ displayName: "Priya" });
+    yield* (yield* Access).setLevel({
+      personId: joined.personId,
       scope: { kind: "thread", threadId },
       level: "collaborator",
-      use: "one",
-      name: "Priya",
     });
-    yield* links.join({ token: link.token, name: "Priya", session: null });
 
     const recorded = yield* sql<{ readonly thread_id: string }>`
       SELECT thread_id FROM j5_a2a_shared_thread WHERE thread_id = ${threadId}
@@ -59,5 +54,5 @@ it.effect("a person brought in as a Collaborator on a thread makes it shared as 
     )) as { readonly text: string };
     assert.include(admitted.text, "Who can write: Jackson (owner), Priya (collaborator).");
     assert.isTrue(admitted.text.endsWith("[Message from Priya (collaborator)]\n\nHello."));
-  }).pipe(Effect.provide(linksLayer.pipe(Layer.provideMerge(conversationLayer)))),
+  }).pipe(Effect.provide(conversationLayer)),
 );

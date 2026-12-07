@@ -1,3 +1,4 @@
+import { crewSeatHostView } from "./crewSeatHostView.ts";
 import { ThreadId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as J5Contracts from "@t3tools/contracts/j5";
@@ -91,6 +92,10 @@ export const projectSpawnedChildren = (
           threadId: member.threadId,
           participantId: member.participantId,
           seat: seats.get(member.participantId) ?? null,
+          // A seat on another machine: its state is what its host last showed.
+          ...(member.host === undefined
+            ? {}
+            : { host: crewSeatHostView({ ...member, host: member.host }, null) }),
         });
       }
     }

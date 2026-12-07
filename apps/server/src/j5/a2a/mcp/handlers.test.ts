@@ -264,6 +264,7 @@ it.effect("namespaces mutating-tool idempotency and sender identity from authent
     assert.deepStrictEqual(Object.keys(J5Toolkit.tools).sort(), [
       "j5_archive_crew",
       "j5_clear_own_ask",
+      "j5_crew_seat",
       "j5_list_participants",
       "j5_list_personas",
       "j5_playbook_back",
