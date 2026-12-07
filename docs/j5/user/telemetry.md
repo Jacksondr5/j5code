@@ -18,6 +18,24 @@ step count when it starts, and the step it reached when it completes or is cance
 reports how many seats started when it launches. Every fifteen minutes the server reports counts
 of working threads, live Crews and waiting asks.
 
+A server that has joined a J5 Connect, the service people sign in with, also reports how J5 Connect
+is used. It reports on:
+
+- joining and leaving a J5 Connect. The report says only whether it is the public J5 Connect or one
+  a company runs.
+- sign-ins that start, finish or fail. A failure carries a broad reason, such as expired, cancelled,
+  or J5 Connect unreachable or refusing.
+- waiting requests that are let in, declined or run out.
+- invitations that are made or used.
+- a person adding a sign-in to themselves.
+- people being suspended, or having a suspension lifted.
+
+For now, while servers move their people onto J5 Connect, every server with usage data on reports
+how many people it has. It also reports how many of them have a J5 Connect account, and how many
+don't. It reports these counts fifteen minutes after it starts, and once a day after that.
+
+These reports never include names, email addresses, the address of the J5 Connect, or account IDs.
+
 Events do not include prompts, responses, file contents, authentication tokens, conversation IDs,
 raw provider events, or child-agent output. Child-agent token use is excluded from the totals.
 When an event arrives, PostHog looks up an approximate location (country, region, city, postcode

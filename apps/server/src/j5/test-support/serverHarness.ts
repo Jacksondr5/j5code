@@ -40,10 +40,12 @@ import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../../processRunner.ts";
+import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import * as Ws from "../../ws.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { humanPersonRegistryLayer } from "../a2a/HumanPersonRegistry.ts";
 import { layer as readChangesLayer } from "../a2a/ReadChanges.ts";
+import * as ConnectPeopleCount from "../analytics/ConnectPeopleCount.ts";
 import * as Identity from "../identity/Identity.ts";
 import { identityHttpRouteLayer } from "../identity/IdentityHttp.ts";
 import * as FakeConnect from "../identity/test-support/fakeConnect.ts";
@@ -92,9 +94,34 @@ const auth = gateEnvironmentAuthUnconfirmed(
   ),
 );
 
+export interface RecordedEvent {
+  readonly event: string;
+  readonly properties: Readonly<Record<string, unknown>>;
+}
+
+/** The usage events the server recorded, in order, for a test to read. */
+class RecordedEvents extends Context.Service<RecordedEvents, Array<RecordedEvent>>()(
+  "t3/j5/test-support/serverHarness/RecordedEvents",
+) {}
+
+const recordingAnalytics = Layer.effect(
+  AnalyticsService,
+  Effect.gen(function* () {
+    const events = yield* RecordedEvents;
+    return AnalyticsService.of({
+      record: Effect.fn("test.analytics.record")(function* (event, properties = {}) {
+        events.push({ event, properties });
+      }),
+      flush: Effect.void,
+      recordOwners: Effect.fn("test.analytics.recordOwners")(function* () {}),
+    });
+  }),
+).pipe(Layer.provideMerge(Layer.sync(RecordedEvents, () => [])));
+
 const serverLayer = HttpRouter.serve(routes, { disableListenLog: true, disableLogger: true }).pipe(
   Layer.provide(layerUpstreamWsServices),
   Layer.provideMerge(auth),
+  Layer.provideMerge(recordingAnalytics),
   Layer.provideMerge(readChangesLayer),
   Layer.provideMerge(ManagedPolicy.layerTest()),
   Layer.provideMerge(FakeConnect.layer),
@@ -237,6 +264,15 @@ export const startServer = Effect.gen(function* () {
         ),
     /** A thread in the server's projection, for links and levels scoped to it. */
     seedThread: (id: string) => thread(id).pipe(Effect.provideContext(services), Effect.orDie),
+    /** The J5 Connect usage events the server recorded so far (J5 Connect AC53, AC54). */
+    connectEvents: () =>
+      Context.get(services, RecordedEvents).filter(({ event }) => event.startsWith("j5.connect.")),
+    /** The server's daily count of people with and without an account, taken now (AC54). */
+    countPeople: ConnectPeopleCount.ConnectPeopleCount.pipe(
+      Effect.flatMap((count) => count.record),
+      Effect.provide(ConnectPeopleCount.manualLayer),
+      Effect.provideContext(services),
+    ),
     /** The server's hourly confirmation, run `hours` times an hour apart. */
     hourlyPasses: Effect.fn("test.hourlyPasses")(function* (hours: number) {
       for (let hour = 0; hour < hours; hour += 1) {

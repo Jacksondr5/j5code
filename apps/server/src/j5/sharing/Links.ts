@@ -21,6 +21,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
+import { j5AnalyticsRecorder } from "../analytics/recorder.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { ReadChanges, layer as readChangesLayer } from "../a2a/ReadChanges.ts";
 import {
@@ -399,6 +400,7 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const people = yield* PersonAccess;
   const peopleChanged = (yield* ReadChanges).notify("sharing");
+  const recordAnalytics = yield* j5AnalyticsRecorder;
   const storage = (operation: string) => (cause: unknown) =>
     new LinkStorageError({ operation, cause });
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
@@ -540,6 +542,11 @@ const make = Effect.gen(function* () {
         RETURNING link_id
       `.pipe(Effect.mapError(storage("make a link")));
       if (made.length === 0) return yield* new SharingNeedsJ5ConnectError({});
+      yield* recordAnalytics("j5.connect.invitation_made", {
+        use: request.use,
+        level: request.level,
+        scope: request.scope.kind,
+      });
       yield* peopleChanged;
       const rows = yield* sql<LinkRow>`${selectLinks} WHERE link.link_id = ${linkId}`.pipe(
         Effect.mapError(storage("read a link")),
