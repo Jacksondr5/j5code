@@ -169,15 +169,6 @@ export class OwnerOutsideServerError extends Schema.TaggedError<OwnerOutsideServ
   }
 }
 
-export class PersonNameTakenError extends Schema.TaggedError<PersonNameTakenError>()(
-  "PersonNameTakenError",
-  {},
-) {
-  override get message(): string {
-    return "That name is already in use on this server. Choose another.";
-  }
-}
-
 /**
  * A name folded for comparing, so that near-copies are one name: compatibility-normalised,
  * lower-cased, trimmed, with runs of whitespace made one space. "jackson", " Jackson ", "JACKSON"
@@ -186,18 +177,6 @@ export class PersonNameTakenError extends Schema.TaggedError<PersonNameTakenErro
  */
 export const personNameKey = (name: string) =>
   name.normalize("NFKC").toLowerCase().normalize("NFKC").trim().replace(/\s+/gu, " ");
-
-/** Whether a failed write broke the rule that no two people share a folded name. */
-const brokeNameRule = (cause: unknown): boolean => {
-  for (let seen: unknown = cause, depth = 0; depth < 6 && seen != null; depth += 1) {
-    const message = (seen as { readonly message?: unknown }).message;
-    if (typeof message === "string" && /UNIQUE constraint failed.*name_key/.test(message)) {
-      return true;
-    }
-    seen = (seen as { readonly cause?: unknown }).cause;
-  }
-  return false;
-};
 
 export const scopeColumns = (scope: PersonScope) =>
   scope.kind === "server"
@@ -295,14 +274,14 @@ export interface PersonAccessShape {
     personId: ParticipantId,
   ) => Effect.Effect<ReadonlyArray<BoundDevice>, PersonAccessStorageError>;
 
-  /** Records a person with a name and no level yet. A name someone else holds is refused. */
+  /** Records a person with a name and no level yet. Names aren't unique. */
   readonly createPerson: (input: {
     readonly displayName: string;
-  }) => Effect.Effect<Person, PersonAccessStorageError | PersonNameTakenError>;
+  }) => Effect.Effect<Person, PersonAccessStorageError>;
   readonly setName: (input: {
     readonly personId: ParticipantId;
     readonly displayName: string;
-  }) => Effect.Effect<void, PersonAccessStorageError | PersonNotFoundError | PersonNameTakenError>;
+  }) => Effect.Effect<void, PersonAccessStorageError | PersonNotFoundError>;
   /** Gives a person a level at a scope, replacing any they held at that scope. */
   readonly setLevel: (input: {
     readonly personId: ParticipantId;
@@ -419,14 +398,12 @@ const toDevice = (row: DeviceRow): BoundDevice => ({
 
 type PersonAccessError =
   | PersonAccessStorageError
-  | PersonNameTakenError
   | PersonNotFoundError
   | FirstOwnerFixedError
   | OwnerOutsideServerError;
 const isPersonAccessError = Schema.is(
   Schema.Union([
     PersonAccessStorageError,
-    PersonNameTakenError,
     PersonNotFoundError,
     FirstOwnerFixedError,
     OwnerOutsideServerError,
@@ -453,14 +430,6 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
         isPersonAccessError(cause)
           ? (cause as Extract<E, PersonAccessError>)
           : new PersonAccessStorageError({ operation, cause });
-    // A write of a name: the unique index on the folded name is what refuses a second holder,
-    // so two people writing one name at the same moment cannot both keep it.
-    const naming =
-      (operation: string) =>
-      <E>(
-        cause: E,
-      ): PersonAccessStorageError | PersonNameTakenError | Extract<E, PersonAccessError> =>
-        brokeNameRule(cause) ? new PersonNameTakenError({}) : storage(operation)(cause);
 
     const readPersonRow = (personId: ParticipantId) =>
       sql<PersonRow>`
@@ -985,24 +954,20 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
           const createdAt = DateTime.formatIso(yield* DateTime.now);
           yield* sql`
             INSERT INTO j5_a2a_human_person (
-              person_id, is_local_operator, created_at, display_name, name_key
-            ) VALUES (
-              ${personId}, 0, ${createdAt}, ${input.displayName},
-              ${personNameKey(input.displayName)}
-            )
+              person_id, is_local_operator, created_at, display_name
+            ) VALUES (${personId}, 0, ${createdAt}, ${input.displayName})
           `;
           // A person with no level yet reaches nothing, so only the People page is told.
           yield* readChanges.notify("sharing");
           return { personId, displayName: input.displayName, firstOwner: false };
         },
-        Effect.mapError(naming("record a person")),
+        Effect.mapError(storage("record a person")),
       ),
 
       setName: Effect.fn("j5.sharing.personAccess.setName")(
         function* (input) {
           const rows = yield* sql`
-            UPDATE j5_a2a_human_person
-            SET display_name = ${input.displayName}, name_key = ${personNameKey(input.displayName)}
+            UPDATE j5_a2a_human_person SET display_name = ${input.displayName}
             WHERE person_id = ${input.personId} AND removed_at IS NULL
             RETURNING person_id
           `;
@@ -1010,7 +975,7 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
             return yield* new PersonNotFoundError({ personId: input.personId });
           yield* announce(input.personId);
         },
-        Effect.mapError(naming("record a person's name")),
+        Effect.mapError(storage("record a person's name")),
       ),
 
       setLevel: Effect.fn("j5.sharing.personAccess.setLevel")(
@@ -1065,7 +1030,7 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
               // then pairs nothing, and is never taken for a device no one has claimed.
               const removedAt = DateTime.formatIso(yield* DateTime.now);
               yield* sql`
-                UPDATE j5_a2a_human_person SET removed_at = ${removedAt}, name_key = NULL
+                UPDATE j5_a2a_human_person SET removed_at = ${removedAt}
                 WHERE person_id = ${personId}
               `;
               return bound.map((row) => row.session_id as AuthSessionId);

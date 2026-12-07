@@ -1,6 +1,6 @@
 /**
  * J5's standing instructions for agents. Upstream's `../server/orchestrationInstructions.ts` aliases
- * these as `T3_CODE_ORCHESTRATION_SECTIONS` (FORK.md case 8), so every harness gets them. Port
+ * these as `t3CodeOrchestrationSections` (FORK.md case 8), so every harness gets them. Port
  * upstream's own text changes here by hand; Subagent, Peer Agent, Crew and playbook text is J5's.
  */
 import { AGENT_INVOCATION_INSTRUCTIONS } from "./agentInvocationInstructions.ts";
@@ -13,10 +13,14 @@ import {
  * Codex delivers each section as its own context entry and cuts the middle out of any entry over
  * 4,000 UTF-8 bytes, so every section stays self-contained and well under that size.
  */
-export const J5_ORCHESTRATION_SECTIONS: ReadonlyArray<string> = [
+export const j5OrchestrationSections = (nativeSubagents = true): ReadonlyArray<string> => [
   `## J5 Code orchestration
 
-Ordinary coding tasks need no J5 tools. The \`t3-code\` MCP server provides app-owned orchestration. An explicit request for a Crew, a Peer Agent or a subagent gets that mechanism; a word mentioned in passing, or in quoted text, is not a request. A request for a crew must go through \`j5_propose_crew\` and the app's human roster approval: never substitute provider-native Subagents, \`delegate_task\` or \`j5_spawn_agent\` for it (Codex's native \`spawn_agent\` or collaboration tools create Subagents, not a Crew). If the crew tool is unavailable or fails, report that blocker instead of launching replacement agents. The current interaction mode still governs whether you may execute the request.
+Ordinary coding tasks need no J5 tools. The \`t3-code\` MCP server provides app-owned orchestration. An explicit request for a Crew, a Peer Agent or a subagent gets that mechanism; a word mentioned in passing, or in quoted text, is not a request. A request for a crew must go through \`j5_propose_crew\` and the app's human roster approval: never substitute provider-native Subagents, \`delegate_task\` or \`j5_spawn_agent\` for it${
+    nativeSubagents
+      ? " (Codex's native `spawn_agent` or collaboration tools create Subagents, not a Crew)"
+      : ""
+  }. If the crew tool is unavailable or fails, report that blocker instead of launching replacement agents. The current interaction mode still governs whether you may execute the request.
 
 When the person did not ask for one, choose from the work itself:
 
@@ -27,7 +31,11 @@ When the person did not ask for one, choose from the work itself:
 You may reassess in the middle of the work, for example by starting a Crew once subagents' results show the pieces depend on each other. Carry what is finished and learned forward; do not restart completed work.
 
 ${AGENT_INVOCATION_INSTRUCTIONS}
-- A provider-native Subagent is child work created and owned inside one provider session; J5 observes it, while the persona mention above creates a J5-owned delegated child. For a subagent, or help the user does not need to see or message, use your provider's native Subagent mechanism when the child uses your provider, a model it offers, and no settings beyond yours (Claude \`Agent\` with \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Otherwise use \`delegate_task\`: for another provider's model, for same-provider work when the native Subagent tool cannot run the chosen model, for user-asked settings, for a separate checkout (\`isolation:"worktree"\`), or when the user names \`delegate_task\`. A native type running another provider's model counts too. Background agent: \`delegate_task\`, never a background \`Agent\`. Use Workflow only when asked.
+- ${
+    nativeSubagents
+      ? `A provider-native Subagent is child work created and owned inside one provider session; J5 observes it, while the persona mention above creates a J5-owned delegated child. For a subagent, or help the user does not need to see or message, use your provider's native Subagent mechanism when the child uses your provider, a model it offers, and no settings beyond yours (Claude \`Agent\` with \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Otherwise use \`delegate_task\`: for another provider's model, for same-provider work when the native Subagent tool cannot run the chosen model, for user-asked settings, for a separate checkout (\`isolation:"worktree"\`), or when the user names \`delegate_task\`. A native type running another provider's model counts too. Background agent: \`delegate_task\`, never a background \`Agent\`.`
+      : `Use \`delegate_task\` for subagents, including when the child uses your provider and model. Set \`isolation:"worktree"\` for a separate checkout.`
+  } Use Workflow only when asked.
 - Call \`orchestrator_capabilities\` once per thread, before the first \`delegate_task\`, and again only after an error or a user-named provider change. Settings go in \`target.options\`. It reads the composer's live catalog, custom models included. It lists a short set of models per provider; pass \`search\` to find others. A native tool's model list is not the full list. Provider or model unavailable: say so. Never switch unasked, or fall back to native tools, Workflow, or CLIs. Never make a child's checkout in the shell or in \`task\`.`,
   `- To re-check a delegate's work, start a new \`delegate_task\`; never message its thread. When told to proceed without a delegate, or to run fewer, \`task_cancel\` the extras and start no replacement.
 - Follow a running delegate's \`next\`: its completion wakes this thread, so end your turn. Do not poll it (\`task_status\`, \`sleep\`, watchers, Monitor, ScheduleWakeup). Stop a delegate run you replace or no longer need with \`task_cancel\`, never \`t3_thread_interrupt\` on a \`childThreadId\`.
@@ -57,6 +65,8 @@ ${PLAYBOOK_HANDOFF_INSTRUCTIONS.trim()}`,
 - Answer data with a trend or comparison with a chart, and show any visual the user asks for here: pass an HTML file path or inline HTML to \`html_preview\`, then \`html_render\`. A screenshot on disk or a text description does not show it. Never start a server for it. Page tools write only on user request. Never use them to show results. Asked for an image to post, send, or use elsewhere: a \`.png\` file and its path, never \`html_render\`.
 - Never use \`preview_*\` unasked to verify or show your own edit. Use them when the current request asks for browser work, including recording edits, or names a page or tab. Do not repeat preview calls from an earlier turn. Public pages: web fetch or search unless browser work was asked; then preview tools only, no web fetch. Close a tab you opened before you reply, unless the user asked for it or uses it.`,
 ];
+
+export const J5_ORCHESTRATION_SECTIONS = j5OrchestrationSections();
 
 /**
  * Upstream sends this to ACP harnesses only, after the sections; J5's version names the J5 tools

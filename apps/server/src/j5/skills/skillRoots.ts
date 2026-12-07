@@ -12,12 +12,13 @@ import * as Effect from "effect/Effect";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { canonicalSkillRoot } from "./skillFileSystem.ts";
+import { errorText } from "../rpcActionError.ts";
 import { resolveClaudeConfigDirPath } from "../../provider/Drivers/ClaudeSkills.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 
 const decodeCodexSettings = Schema.decodeUnknownEffect(CodexSettings);
 const decodeClaudeSettings = Schema.decodeUnknownEffect(ClaudeSettings);
-const failure = (cause: unknown) => new SkillCatalogError({ message: String(cause) });
+const failure = (cause: unknown) => new SkillCatalogError({ message: errorText(cause) });
 
 export const resolveSkillRoot = Effect.fn("j5.skills.resolveLinkRoot")(function* (
   instance: ProviderInstanceConfig,
