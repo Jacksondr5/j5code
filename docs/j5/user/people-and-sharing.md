@@ -76,8 +76,8 @@ owner. Whoever opens it uses the server as the first owner, so hand it to no one
 
 **Settings → People** lists everyone on a server you own, with their levels and devices, and the
 invitations in force. Use the picker to choose among your servers. Revoke a device that is paired
-as the wrong person. The person signs in on it again. For an Owner's own device, a new pairing link
-works too.
+as the wrong person. On a server joined to a J5 Connect, the person signs in on it again. For an
+Owner's own device, a new pairing link works too.
 
 To give someone who reaches a thread or a project more of the server, open the **…** menu on their
 row and make them their highest level on another project or the whole server. What they held
@@ -108,7 +108,7 @@ a fork or a new project is offered only where the person may start one.
 
 When a person's level changes, each of their devices reconnects once with the new level, the
 mobile app and web or desktop where that server was added as another environment included. A device
-that was offline longer than its session lasts asks to be paired again. The person signs in on it
-again. An Owner can also pair their own device with a new link. Someone who has
+that was offline longer than its session lasts asks to be paired again. On a server joined to a J5
+Connect, the person signs in on it again. An Owner can also pair their own device with a new link. Someone who has
 lost everything they were given sees "Nothing is shared with you" until an Owner shares something
 again.

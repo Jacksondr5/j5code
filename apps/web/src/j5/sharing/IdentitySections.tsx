@@ -1120,7 +1120,7 @@ function JoinedRow({
             )}
             <p>
               {gt(
-                "Nobody is removed. Everyone keeps their levels on {server}, and a link from you gets them back in.",
+                "Nobody is removed. Everyone keeps their levels on {server}. Anyone signed out can't get back in until {server} joins a J5 Connect again.",
                 {
                   server,
                 },
@@ -1132,7 +1132,7 @@ function JoinedRow({
                 <AlertDescription>
                   <p>
                     {gt(
-                      "This device stays connected, so you can join again or send links from here. Your other signed-in devices are signed out.",
+                      "This device stays connected, so you can join again from here. Your other signed-in devices are signed out.",
                     )}
                   </p>
                 </AlertDescription>
