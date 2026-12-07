@@ -71,7 +71,7 @@ it.layer(peopleLayer)("Links", (it) => {
     }),
   );
 
-  it.effect("gives a link for many Viewer only, and makes no link for someone already here", () =>
+  it.effect("gives a link for many Viewer only, and looks no one up by the name offered", () =>
     Effect.gen(function* () {
       const links = yield* Links;
       yield* namedOwner;
@@ -90,18 +90,15 @@ it.layer(peopleLayer)("Links", (it) => {
         ),
         "LinkForManyIsViewerError",
       );
-      assert.strictEqual(
-        yield* failure(
-          links.create(ownerDesktop, {
-            kind: "invite",
-            scope,
-            level: "viewer",
-            use: "one",
-            name: " morgan ",
-          }),
-        ),
-        "PersonAlreadyHereError",
-      );
+      // Names aren't unique, so one matching Morgan's names no one (People and access AC62).
+      const forAnotherMorgan = yield* links.create(ownerDesktop, {
+        kind: "invite",
+        scope,
+        level: "viewer",
+        use: "one",
+        name: " morgan ",
+      });
+      assert.strictEqual(forAnotherMorgan.kind, "invite");
       assert.strictEqual(
         yield* failure(
           links.create(ownerDesktop, {
@@ -245,14 +242,10 @@ it.layer(peopleLayer)("Links", (it) => {
       const links = yield* Links;
       yield* namedOwner;
       const prya = yield* person("Prya", [{ scope: { kind: "server" }, level: "viewer" }]);
-      yield* person("Taken name");
+      yield* person("Priya Shah");
       const link = yield* links.create(ownerDesktop, { kind: "device", personId: prya.personId });
 
-      // A name someone else has is refused, and the link is not spent (AC42, AC44).
-      assert.strictEqual(
-        yield* failure(links.join({ token: link.token, name: "taken  NAME", session: null })),
-        "PersonNameTakenError",
-      );
+      // Someone else's name may be taken too: names aren't unique (People and access AC71).
       yield* links.join({ token: link.token, name: "Priya Shah", session: null });
       const people = yield* PersonAccess.PersonAccess;
       assert.strictEqual((yield* people.readPerson(prya.personId))?.displayName, "Priya Shah");

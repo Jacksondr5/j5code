@@ -116,7 +116,9 @@ function SignInCard({
       app: signInAppOf(href),
     };
   });
-  const { status, lost } = useRequestStatus(page.outcome === "failed" ? null : page.ticket);
+  // A sign-in that failed, or gave no name, made no request to wait on.
+  const settled = page.outcome === "failed" || page.outcome === "unnamed";
+  const { status, lost } = useRequestStatus(settled ? null : page.ticket);
   const { host, serverLabel: server } = description;
   const { app } = page;
   const token = onToken === null ? null : <TokenLink onClick={onToken} />;
@@ -131,7 +133,7 @@ function SignInCard({
 
   const shown: SignInOutcome | "before" =
     status === null
-      ? page.ticket === null && page.outcome !== "failed"
+      ? page.ticket === null && !settled
         ? "before"
         : (page.outcome ?? "before")
       : status.kind === "ended"
@@ -275,6 +277,25 @@ function SignInCard({
       </Page>
     );
   }
+  if (shown === "unnamed") {
+    return (
+      <Page
+        server={server}
+        title={gt("Your account needs a name")}
+        actions={
+          <>
+            <SignInButton host={host} app={app} label="again" />
+            {token}
+          </>
+        }
+      >
+        {gt(
+          "{host} didn't give {server} a name for you. Add a name or a verified email to your account there, then try again.",
+          { server, host },
+        )}
+      </Page>
+    );
+  }
   return (
     <Page
       server={server}
@@ -399,6 +420,8 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
   if (description === undefined) return <PairingPendingSurface />;
   const server = description?.serverLabel ?? "";
   const host = description?.host ?? null;
+  // Mid-sentence only: the description that names the server may not have loaded.
+  const named = server === "" ? gt("this server") : server;
   const told =
     result.added !== null
       ? {
@@ -412,11 +435,34 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
                   : gt("That account is already {name}'s sign-in", {
                       name: result.added.personName,
                     })
-                : gt("Sign-in didn't finish"),
+                : result.added.outcome === "unnamed"
+                  ? gt("Your account needs a name")
+                  : gt("Sign-in didn't finish"),
+          ...(result.added.outcome === "unnamed"
+            ? host === null
+              ? {
+                  detail: gt(
+                    "Add a name or a verified email to your J5 Connect account, then add your sign-in again. You can close this tab.",
+                  ),
+                  toast: gt(
+                    "Your J5 Connect account needs a name. Add a name or a verified email to it, then add your sign-in again.",
+                  ),
+                }
+              : {
+                  detail: gt(
+                    "Add a name or a verified email to your account at {host}, then add your sign-in again. You can close this tab.",
+                    { host },
+                  ),
+                  toast: gt(
+                    "Your account at {host} needs a name. Add a name or a verified email there, then add your sign-in again.",
+                    { host },
+                  ),
+                }
+            : {}),
         }
       : result.joined !== null
         ? {
-            ok: result.joined === "joined",
+            ok: result.joined === "joined" || result.joined === "unnamed",
             title:
               result.joined === "joined"
                 ? host === null
@@ -424,14 +470,35 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
                   : gt("People can now sign in to {server} with {host}", { server, host })
                 : result.joined === "refused"
                   ? gt("Joining didn't work")
-                  : gt("Joining didn't finish"),
+                  : result.joined === "unnamed"
+                    ? host === null
+                      ? gt("J5 Connect now includes {server}", { server: named })
+                      : gt("{server} joined {host}", { server, host })
+                    : gt("Joining didn't finish"),
             // People says why a join was refused, under the field.
             quiet: result.joined === "refused",
             // The toast is a sentence; the heading isn't.
             toast:
               result.joined === "joined" && host !== null
                 ? gt("People can now sign in to {server} with {host}.", { server, host })
-                : null,
+                : result.joined === "unnamed"
+                  ? host === null
+                    ? gt(
+                        "J5 Connect now includes {server}. Add a name or a verified email to your account there, then add your sign-in.",
+                        { server: named },
+                      )
+                    : gt(
+                        "{server} joined {host}. Add a name or a verified email to your account there, then add your sign-in.",
+                        { server, host },
+                      )
+                  : null,
+            ...(result.joined === "unnamed"
+              ? {
+                  detail: gt(
+                    "Your account there needs a name before it can be your sign-in. Add a name or a verified email to it, then go to Settings › People to add your sign-in. You can close this tab.",
+                  ),
+                }
+              : {}),
           }
         : null;
   if (told !== null) {
@@ -447,11 +514,13 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
           {...(server === "" ? {} : { context: server })}
           title={told.title}
           description={
-            result.joined === "refused"
-              ? gt(
-                  "The reason is in Settings › People, where you started joining. You can close this tab.",
-                )
-              : gt("You can close this tab.")
+            "detail" in told
+              ? told.detail
+              : result.joined === "refused"
+                ? gt(
+                    "The reason is in Settings › People, where you started joining. You can close this tab.",
+                  )
+                : gt("You can close this tab.")
           }
         />
       </StandalonePage>

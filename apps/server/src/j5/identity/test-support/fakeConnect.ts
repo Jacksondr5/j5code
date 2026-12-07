@@ -26,7 +26,10 @@ export const CLIENT_SECRET = "invented-client-secret";
 
 interface User {
   readonly email: string;
-  readonly name: string;
+  /** Left out of the ID token when not set, as a connector with no name for the account does. */
+  readonly name?: string;
+  /** Sent as `preferred_username` when set. */
+  readonly username?: string;
   active: boolean;
   /** Whether J5 Connect says the email is verified; it does unless told otherwise. */
   readonly emailVerified?: boolean;
@@ -192,7 +195,8 @@ const make = Effect.promise(async () => {
       iat: 0,
       email: user.email,
       email_verified: user.emailVerified ?? true,
-      name: user.name,
+      ...(user.name === undefined ? {} : { name: user.name }),
+      ...(user.username === undefined ? {} : { preferred_username: user.username }),
       ...(nonce === undefined ? {} : { nonce }),
       ...fake.nextClaims,
     };
