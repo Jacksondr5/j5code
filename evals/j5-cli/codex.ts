@@ -210,6 +210,7 @@ export const runCodex = async (
       }),
     );
     const messages: Array<string> = [];
+    let planText: string | undefined;
     const mcpCalls = new Map<string, SampleRun["calls"][number]>();
     const done = new Promise<void>((resolve, reject) => {
       options.signal.addEventListener("abort", () => reject(options.signal.reason));
@@ -266,7 +267,9 @@ export const runCodex = async (
           method === "item/completed" &&
           (item?.type === "agentMessage" || item?.type === "plan")
         ) {
-          messages.push(String(item.text ?? ""));
+          const text = String(item.text ?? "");
+          messages.push(text);
+          if (item.type === "plan") planText = text;
         } else if (method === "thread/tokenUsage/updated" && isRecord(params.tokenUsage)) {
           const total = isRecord(params.tokenUsage.total) ? params.tokenUsage.total : {};
           usage.inputTokens = Number(total.inputTokens ?? 0) - Number(total.cachedInputTokens ?? 0);
@@ -285,6 +288,7 @@ export const runCodex = async (
     run.text = messages.join("\n");
     return {
       ...run,
+      ...(planText === undefined ? {} : { planText }),
       ...(playbookStartCallCount === undefined ? {} : { playbookStartCallCount }),
       ...(playbookStartOffset === undefined ? {} : { playbookStartOffset }),
       ...(messages.length > 0 ? { finalText: messages.at(-1)! } : {}),

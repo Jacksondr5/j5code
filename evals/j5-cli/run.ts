@@ -213,7 +213,12 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
     }
     const durationMs = Date.now() - startedAt;
     const checks = run
-      ? gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase))
+      ? gradeSample(
+          testCase.expect,
+          sample.planMode && harness === "codex" ? { ...run, text: run.planText ?? "" } : run,
+          pastedText(testCase),
+          worldFilePaths(testCase),
+        )
       : [];
     if (run && testCase.draftPattern) checks.push(gradePlaybookDraft(testCase.draftPattern, run));
     const pass = run !== undefined && checks.every((check) => check.pass);

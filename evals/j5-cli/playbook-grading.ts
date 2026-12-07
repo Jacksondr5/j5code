@@ -2,6 +2,7 @@ import type { SampleRun } from "../mcp-tool-use/run.ts";
 
 // Offset of the first successful start in the harness's accumulated assistant text.
 export type PlaybookTrace = SampleRun & {
+  readonly planText?: string;
   readonly playbookStartCallCount?: number;
   readonly playbookStartOffset?: number;
 };

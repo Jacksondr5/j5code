@@ -66,6 +66,7 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const upstreamDir = NodePath.join(import.meta.dirname, "../mcp-tool-use");
+const isParticipantNotFound = Schema.is(A2AParticipantNotFoundError);
 const decodeCase = Schema.decodeUnknownSync(McpToolUseCase);
 
 const decodeDraftCheck = Schema.decodeUnknownSync(
@@ -110,7 +111,7 @@ export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog) => {
  */
 export const sampleFor = (
   testCase: McpToolUseCase & {
-    planMode?: boolean;
+    planMode?: boolean | undefined;
     crewParticipants?: Array<ReturnType<typeof participantRow>>;
   },
   model: string,
@@ -372,8 +373,7 @@ export const t3Result = async (
   }
   if (name.startsWith("j5_") && (mock === undefined || mock === "default")) {
     const value = j5Default(sample, name, input);
-    if (value instanceof A2AParticipantNotFoundError)
-      return { value: value.message, isError: true };
+    if (isParticipantNotFound(value)) return { value: value.message, isError: true };
     if (value !== undefined) return { value, isError: false };
   }
   if (name === "orchestrator_capabilities") {
