@@ -38,7 +38,7 @@ export function useSharingPaletteItems(input: {
   const canManage = useAtomValue(sharingManage.createLink.permissionAtom(environmentId));
   const access = useConnectionAccess(environmentId);
   const own = useEnvironmentQuery(
-    environmentId === null ? null : ownSignInQuery(environmentId),
+    environmentId === null || access?.kind !== "person" ? null : ownSignInQuery(environmentId),
   ).data;
   const project = useProject(
     projectRef === null ? null : scopeProjectRef(projectRef.environmentId, projectRef.projectId),

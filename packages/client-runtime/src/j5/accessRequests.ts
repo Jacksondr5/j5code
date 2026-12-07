@@ -47,8 +47,8 @@ export const allOfServerLabel = (server: string, resolve: MFunctionType = mFallb
   resolve(msg("All of {server}", { server }));
 
 /** The toast once someone is let in. */
-export const letInToast = (name: string, resolve: MFunctionType = mFallback) =>
-  resolve(msg("{name} is in.", { name }));
+export const letInToast = (name: string | null, resolve: MFunctionType = mFallback) =>
+  name === null ? resolve(msg("The account is in.")) : resolve(msg("{name} is in.", { name }));
 
 /** The toast once a request is declined, naming the account when there is one to name. */
 export const declinedToast = (account: string | null, resolve: MFunctionType = mFallback) =>

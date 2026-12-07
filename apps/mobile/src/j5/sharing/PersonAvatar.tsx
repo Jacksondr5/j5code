@@ -45,7 +45,8 @@ export function PersonAvatar(props: {
       )}
     >
       {avatar === null ? null : (
-        <Text className="font-t3-bold text-3xs text-white">{avatar.initials}</Text>
+        // Black, as on web: white reaches at most 4.47:1 on a 500 swatch.
+        <Text className="font-t3-bold text-3xs text-black">{avatar.initials}</Text>
       )}
     </View>
   );

@@ -232,7 +232,7 @@ function AccessRequestCard(props: {
       }),
     );
     if (result._tag === "Success") {
-      props.onNotice({ type: "success", title: letInToast(name ?? "", resolve) });
+      props.onNotice({ type: "success", title: letInToast(name, resolve) });
       return;
     }
     setError(refusal(result, server, resolve));

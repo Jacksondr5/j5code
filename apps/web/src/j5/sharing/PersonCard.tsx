@@ -1,8 +1,9 @@
+import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { ReactNode } from "react";
 
 import { Popover, PopoverPopup, PopoverTrigger } from "../../components/ui/popover";
-import { useEnvironmentQuery } from "../../state/query";
+import { useEnvironmentQuerySelector } from "../../state/query";
 import { PersonAvatar } from "./PersonAvatar";
 import { sharingManage } from "./sharingManage";
 
@@ -79,15 +80,16 @@ export function InboxSenderCard({
 }) {
   // Read only: the timeline's own read of who reaches the thread keeps it current, so each card
   // doesn't ask again when it changes.
-  const people = useEnvironmentQuery(
+  const people = useEnvironmentQuerySelector(
     threadRef === null
       ? null
       : sharingManage.scopePeople({
           environmentId: threadRef.environmentId,
           input: { scope: { kind: "thread", threadId: threadRef.threadId } },
         }),
+    selectEnvironmentQueryData,
   );
-  const email = people.data?.people.find((person) => person.personId === personId)?.email;
+  const email = people?.people.find((person) => person.personId === personId)?.email;
   return (
     <PersonCard personId={personId} name={name} label={label} email={email} size="xs">
       <span className="font-medium text-foreground">{label}</span>

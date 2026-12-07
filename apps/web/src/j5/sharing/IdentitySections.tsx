@@ -193,12 +193,15 @@ function RequestDecision({
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
     if (result._tag === "Success") {
-      toastManager.add({ type: "success", title: letInToast(name ?? "", messages) });
+      toastManager.add({ type: "success", title: letInToast(name, messages) });
       return;
     }
     toastManager.add({
       type: "error",
-      title: m(msg("Could not let {name} in", { name: name ?? "" })),
+      title:
+        name === null
+          ? gt("Could not let this account in")
+          : m(msg("Could not let {name} in", { name })),
       description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
     });
   };

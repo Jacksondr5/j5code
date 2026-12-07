@@ -30,9 +30,11 @@ export function PersonAvatar({
 }) {
   const avatar = presentPersonAvatar(personId, name);
   return (
+    // Black initials: white reaches at most 4.47:1 on a 500 swatch (1.92 on yellow), black at
+    // least 4.7.
     <span
       aria-hidden
-      className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-white ${SIZES[size]} ${avatar === null ? "bg-muted" : SWATCH_BY_COLOR.get(avatar.color)}`}
+      className={`flex shrink-0 items-center justify-center rounded-full font-semibold text-black ${SIZES[size]} ${avatar === null ? "bg-muted" : SWATCH_BY_COLOR.get(avatar.color)}`}
     >
       {avatar?.initials ?? ""}
     </span>

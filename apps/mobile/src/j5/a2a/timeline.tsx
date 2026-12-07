@@ -449,7 +449,6 @@ function PersonLine(props: {
             id: "person",
             title: props.label,
             ...(props.email == null ? {} : { subtitle: props.email }),
-            attributes: { disabled: true },
           },
         ]}
       >

@@ -797,12 +797,17 @@ const make = Effect.gen(function* () {
       Effect.gen(function* () {
         // A message keeps its author's name (AC47), but their account's email, which is today's,
         // goes only to a reader who may know them now, or an Owner (People and access AC26, AC76).
-        const known = yield* mayKnow(row.person_id);
+        // Asked only where the answer can change what is told.
+        const email = emails.get(row.person_id) ?? null;
+        const known =
+          row.inherited === 1 || (email !== null && !viewerOwns)
+            ? yield* mayKnow(row.person_id)
+            : true;
         const author: MessageAuthor = {
           messageId: row.message_id,
           name: row.display_name,
           personId: row.person_id,
-          email: known || viewerOwns ? (emails.get(row.person_id) ?? null) : null,
+          email: known || viewerOwns ? email : null,
           level: row.level,
           editedBy: row.edited_by,
           you: row.person_id === viewer,
