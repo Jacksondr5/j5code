@@ -117,8 +117,8 @@ export interface PeopleShape {
     asker: SessionIdentity,
   ) => Effect.Effect<ReadonlyArray<PeopleEntry>, StorageError>;
   /**
-   * Who reaches a thread or project, for a connection that reaches it itself (AC26). Only an
-   * Owner is told each person's id, by which they act on them, and where each level is held.
+   * Who reaches a thread or project, for a connection that reaches it itself (AC26), with each
+   * person's id and verified email (AC74, AC76). Only an Owner is told where each level is held.
    */
   readonly scopePeople: (
     asker: SessionIdentity,
@@ -244,6 +244,16 @@ export const layer: Layer.Layer<
         const owner = reach.kind === "person" && levelReaches(reach.serverLevel, "owner");
         const askerId = reach.kind === "person" ? reach.person.personId : null;
         const everyone = yield* people.scopePeople(scope);
+        // Only an email the J5 Connect verified is stored, for the person's card (AC76).
+        const emails = new Map(
+          (yield* sql<{ readonly person_id: string; readonly email: string | null }>`
+            SELECT person_id, email FROM j5_identity_account WHERE person_id IS NOT NULL
+          `.pipe(
+            Effect.mapError(
+              (cause) => new PeopleStorageError({ operation: "read sign-ins", cause }),
+            ),
+          )).map((row) => [row.person_id, row.email]),
+        );
         const titles = new Map<string, string | null>();
         const title = Effect.fn("j5.sharing.people.title")(function* (held: PersonScope) {
           const columns = scopeColumns(held);
@@ -271,8 +281,10 @@ export const layer: Layer.Layer<
                       ),
                   );
               return {
-                personId: owner ? entry.person.personId : null,
+                // Everyone's avatar colour comes from it (AC74); agents are told it too (AC78).
+                personId: entry.person.personId,
                 name: entry.person.displayName,
+                email: emails.get(entry.person.personId) ?? null,
                 level: entry.level,
                 via,
                 firstOwner: entry.person.firstOwner,

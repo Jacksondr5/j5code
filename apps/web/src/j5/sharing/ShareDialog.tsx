@@ -37,7 +37,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { IconAction } from "./IconAction";
 import { LinkLifetimeRow } from "./LinkLifetimeRow";
-import { PersonAvatar } from "./PersonAvatar";
+import { PersonCard } from "./PersonCard";
 import {
   accessRowView,
   type AccessRow,
@@ -326,8 +326,15 @@ export function AccessRowLine({
           rather than squeezing it. */}
       <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1 text-sm">
         <span className="flex min-w-0 max-w-full items-center gap-2">
-          <PersonAvatar name={row.name} size="sm" />
-          <span className="min-w-0 truncate">{name}</span>
+          <PersonCard
+            personId={row.personId}
+            name={row.name}
+            label={name}
+            email={row.email}
+            size="sm"
+          >
+            <span className="min-w-0 truncate">{name}</span>
+          </PersonCard>
           {row.you ? (
             <span className="shrink-0 text-xs text-muted-foreground">
               <T context="marks the signed-in person in a list of people">· you</T>

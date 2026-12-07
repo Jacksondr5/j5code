@@ -256,6 +256,7 @@ describe("one row of who has a thing", () => {
     accessRowView({
       personId: "p1",
       name: "Marco R.",
+      email: null,
       level: "viewer",
       here: null,
       wider: null,

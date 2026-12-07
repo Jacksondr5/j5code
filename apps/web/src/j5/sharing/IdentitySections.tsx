@@ -5,7 +5,6 @@ import {
   allOfServerLabel,
   connectHost,
   declinedToast,
-  isPersonNameHere,
   letInToast,
   requestName,
 } from "@t3tools/client-runtime/j5/access-requests";
@@ -55,7 +54,6 @@ import { joinConnect } from "./joinConnect.logic";
 import { machinePolicyRefusal } from "./machinePolicy";
 import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
-import { NAME_NOT_USABLE } from "./shareLink.logic";
 import { WritingWarning } from "./ShareDialog";
 import {
   failureToast,
@@ -177,27 +175,23 @@ function RequestDecision({
   const projects = useProjects().filter(
     (project) => project.environmentId === environmentId && project.isScratch !== true,
   );
-  const known = requestName(request);
-  // The account's name, unless it can't be a name here or the server refuses it: then a field,
-  // with it filled in.
-  const [typedName, setTypedName] = useState<string | null>(() =>
-    known !== null && isPersonNameHere(known) ? null : (known ?? ""),
-  );
+  // The account names the person it becomes (People and access AC54), so no name is asked for.
+  const name = requestName(request);
   const [where, setWhere] = useState<string>("server");
   const [level, setLevel] = useState<PersonLevel>("viewer");
   const [busy, setBusy] = useState(false);
-  const name = (typedName ?? known ?? "").trim();
   const levels = where === "server" ? LEVELS : LEVELS.filter((entry) => entry !== "owner");
   const scope: PersonScope =
     where === "server" ? { kind: "server" } : { kind: "project", projectId: where as ProjectId };
-  const account = request.email ?? (name === "" ? null : name);
+  const account = request.email ?? name;
   const warns = raisesToWriting(null, level);
 
   const letIn = async () => {
     setBusy(true);
     const result = await grant({
       environmentId,
-      input: { accountId: request.accountId, name, scope, level },
+      // A server from before names came from accounts still takes the name it needs from here.
+      input: { accountId: request.accountId, scope, level, ...(name === null ? {} : { name }) },
     });
     setBusy(false);
     refreshIdentity(environmentId);
@@ -206,16 +200,13 @@ function RequestDecision({
       toastManager.add({ type: "success", title: letInToast(name, messages) });
       return;
     }
-    const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
-    // A name already someone's here, or one the server won't take, is changed here and sent again.
-    if (code === "PersonNameTakenError" || code === "PersonNameError") {
-      setTypedName(name);
-    }
     toastManager.add(
       failureToast(
         result as Parameters<typeof refusalMessage>[0],
         environmentId,
-        m(msg("Could not let {name} in", { name })),
+        name === null
+          ? gt("Could not let this account in")
+          : m(msg("Could not let {name} in", { name })),
       ),
     );
   };
@@ -246,11 +237,7 @@ function RequestDecision({
       >
         <T context="verb, refuses a request to be let in">Decline</T>
       </Button>
-      <Button
-        size="xs"
-        disabled={!canDecide || busy || !isPersonNameHere(name)}
-        onClick={() => void letIn()}
-      >
+      <Button size="xs" disabled={!canDecide || busy} onClick={() => void letIn()}>
         <T context="verb, lets a waiting person in">Let in</T>
       </Button>
     </span>
@@ -259,17 +246,6 @@ function RequestDecision({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {typedName !== null ? (
-          <div className="flex w-44">
-            <Input
-              size="sm"
-              aria-label={gt("Name", { $context: "the name a person is let in as" })}
-              placeholder={gt("Their name", { $context: "placeholder for a person's name" })}
-              value={typedName ?? ""}
-              onChange={(event) => setTypedName(event.currentTarget.value)}
-            />
-          </div>
-        ) : null}
         {/* Level and Where sit side by side, and on a narrow screen wrap at their own width. */}
         <span className="flex max-w-full shrink-0 items-center gap-2 max-sm:flex-wrap">
           <span className="flex max-w-full sm:contents">
@@ -322,13 +298,10 @@ function RequestDecision({
         <span className="flex-1" />
         {warns ? null : buttons}
       </div>
-      {typedName !== null && name !== "" && !isPersonNameHere(name) ? (
-        <p className="text-xs text-destructive">{m(NAME_NOT_USABLE)}</p>
-      ) : null}
       {/* The writing warning comes under the controls, before the button that lets them in. */}
       {warns ? (
         <>
-          <WritingWarning name={name === "" ? null : name} change="invite" />
+          <WritingWarning name={name} change="invite" />
           <div className="flex justify-end">{buttons}</div>
         </>
       ) : null}
@@ -379,7 +352,7 @@ export function WaitingSection({
         const name = requestName(request);
         return (
           <div key={request.accountId} className={`${ITEM_ROW_CLASSNAME} flex items-start gap-2.5`}>
-            <PersonAvatar name={name} size="md" />
+            <PersonAvatar personId={request.accountId} name={name} size="md" />
             {/* The name shares a line with the decision where there's room, and wraps above it. */}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
               <div className="min-w-0 max-w-full sm:max-w-72">
@@ -1099,7 +1072,7 @@ function LeaveWarningBody({
                 key={person.personId}
                 className="flex items-center gap-2 px-2.5 py-1.5 text-foreground"
               >
-                <PersonAvatar name={person.name} size="xs" />
+                <PersonAvatar personId={person.personId} name={person.name} size="xs" />
                 <span className="min-w-0 truncate">
                   {person.name ?? gt("Someone without a name yet")}
                 </span>

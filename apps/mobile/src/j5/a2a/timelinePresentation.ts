@@ -39,6 +39,8 @@ export interface J5Timeline extends ParticipantIdentities {
   readonly environmentId: EnvironmentId;
   readonly viewerParticipantId: string | null;
   readonly sharedAuthors: ReadonlyMap<string, MessageAuthor>;
+  /** Each verified email of who reaches the thread, by person id, for a person's card (AC76). */
+  readonly personEmails?: ReadonlyMap<string, string | null>;
   /** The render's `useMessages()`, so the rows' platform words follow the UI language. */
   readonly resolve?: MessageResolver;
 }

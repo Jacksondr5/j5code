@@ -62,7 +62,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useConnectionAccess } from "./access";
-import { PersonAvatar } from "./PersonAvatar";
+import { PersonCard } from "./PersonCard";
 import {
   deviceCeiling,
   deviceLabel,
@@ -578,6 +578,9 @@ function PersonRow({
     level: target.level,
     projects: projects.filter((project) => target.projectIds.includes(project.id)),
   }));
+  // A person with an account is named by it, and renamed only at its identity provider (AC59).
+  const renamable = person.signIn === null;
+  const hasActions = renamable || widen.length > 0 || !person.firstOwner;
 
   /** `title` is the project's; `null` widens to the whole server. */
   const widenTo = async (level: PersonLevel, scope: PersonScope, title: string | null) => {
@@ -629,7 +632,13 @@ function PersonRow({
           {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
         </Button>
         <span className={suspended ? "opacity-50" : undefined}>
-          <PersonAvatar name={person.name} size="md" />
+          <PersonCard
+            personId={person.personId}
+            name={person.name}
+            label={name}
+            email={person.signIn?.email}
+            size="md"
+          />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex min-h-5 items-center gap-1.5">
@@ -665,85 +674,93 @@ function PersonRow({
             }
           />
         </div>
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label={gt("More actions for {name}", { name })}
-              />
-            }
-          >
-            <EllipsisIcon className="size-3.5" />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem
-              disabled={!canManage && !person.you}
-              onClick={() =>
-                openSharingDialog({
-                  kind: "rename",
-                  environmentId,
-                  person: { personId: person.personId, name: person.name, you: person.you },
-                })
+        {!hasActions ? null : (
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  size="icon-xs"
+                  variant="ghost-muted"
+                  aria-label={gt("More actions for {name}", { name })}
+                />
               }
             >
-              <T context="verb, renames the person">Rename…</T>
-            </MenuItem>
-            {widen.length > 0 && connect === null ? (
-              <>
-                <MenuSeparator />
-                {/* Only a server joined to a J5 Connect shares (People and access AC34). */}
-                <MenuItem disabled>
-                  <T>Join a J5 Connect to give access</T>
-                </MenuItem>
-              </>
-            ) : null}
-            {(connect === null ? [] : widen).map((target) => (
-              <Fragment key={target.level}>
-                <MenuSeparator />
-                {target.level === "owner" ? null : (
-                  <MenuSub>
-                    <MenuSubTrigger disabled={!canManage || target.projects.length === 0}>
-                      {widenLabel(target.level, "project", messages)}
-                    </MenuSubTrigger>
-                    <MenuSubPopup>
-                      {target.projects.map((project) => (
-                        <MenuItem
-                          key={project.id}
-                          onClick={() =>
-                            void widenTo(
-                              target.level,
-                              { kind: "project", projectId: project.id },
-                              project.title,
-                            )
-                          }
-                        >
-                          <ProjectFavicon project={project} />
-                          {project.title}
-                        </MenuItem>
-                      ))}
-                    </MenuSubPopup>
-                  </MenuSub>
-                )}
+              <EllipsisIcon className="size-3.5" />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              {!renamable ? null : (
                 <MenuItem
-                  disabled={!canManage}
-                  onClick={() => void widenTo(target.level, { kind: "server" }, null)}
+                  disabled={!canManage && !person.you}
+                  onClick={() =>
+                    openSharingDialog({
+                      kind: "rename",
+                      environmentId,
+                      person: { personId: person.personId, name: person.name, you: person.you },
+                    })
+                  }
                 >
-                  {widenLabel(target.level, "server", messages)}
+                  <T context="verb, renames the person">Rename…</T>
                 </MenuItem>
-              </Fragment>
-            ))}
-            {person.firstOwner ? null : (
-              <>
-                <MenuSeparator />
-                <MenuItem variant="destructive" disabled={!canManage} onClick={() => void remove()}>
-                  <T context="verb, removes the person from the server">Remove…</T>
-                </MenuItem>
-              </>
-            )}
-          </MenuPopup>
-        </Menu>
+              )}
+              {widen.length > 0 && connect === null ? (
+                <>
+                  {renamable ? <MenuSeparator /> : null}
+                  {/* Only a server joined to a J5 Connect shares (People and access AC34). */}
+                  <MenuItem disabled>
+                    <T>Join a J5 Connect to give access</T>
+                  </MenuItem>
+                </>
+              ) : null}
+              {(connect === null ? [] : widen).map((target, index) => (
+                <Fragment key={target.level}>
+                  {renamable || index > 0 ? <MenuSeparator /> : null}
+                  {target.level === "owner" ? null : (
+                    <MenuSub>
+                      <MenuSubTrigger disabled={!canManage || target.projects.length === 0}>
+                        {widenLabel(target.level, "project", messages)}
+                      </MenuSubTrigger>
+                      <MenuSubPopup>
+                        {target.projects.map((project) => (
+                          <MenuItem
+                            key={project.id}
+                            onClick={() =>
+                              void widenTo(
+                                target.level,
+                                { kind: "project", projectId: project.id },
+                                project.title,
+                              )
+                            }
+                          >
+                            <ProjectFavicon project={project} />
+                            {project.title}
+                          </MenuItem>
+                        ))}
+                      </MenuSubPopup>
+                    </MenuSub>
+                  )}
+                  <MenuItem
+                    disabled={!canManage}
+                    onClick={() => void widenTo(target.level, { kind: "server" }, null)}
+                  >
+                    {widenLabel(target.level, "server", messages)}
+                  </MenuItem>
+                </Fragment>
+              ))}
+              {person.firstOwner ? null : (
+                <>
+                  {renamable || widen.length > 0 ? <MenuSeparator /> : null}
+                  <MenuItem
+                    variant="destructive"
+                    disabled={!canManage}
+                    onClick={() => void remove()}
+                  >
+                    <T context="verb, removes the person from the server">Remove…</T>
+                  </MenuItem>
+                </>
+              )}
+            </MenuPopup>
+          </Menu>
+        )}
       </div>
       {expanded ? (
         <div className="mt-3 ml-9.5 flex flex-col gap-3 sm:ml-16.5">
@@ -1036,7 +1053,13 @@ function OwnRow({
   return (
     <div className={ITEM_ROW_CLASSNAME}>
       <div className="flex items-center gap-2.5">
-        <PersonAvatar name={name} size="md" />
+        <PersonCard
+          personId={personId}
+          name={name}
+          label={name ?? gt("You have not given your name yet")}
+          email={own?.account?.email}
+          size="md"
+        />
         <div className="min-w-0 flex-1">
           <div className="flex min-h-5 items-center gap-1.5">
             <h3 className="truncate text-sm font-medium text-foreground">
@@ -1057,19 +1080,22 @@ function OwnRow({
             }
           />
         </div>
-        <IconAction
-          label={gt("Rename yourself")}
-          variant="ghost"
-          onClick={() =>
-            openSharingDialog({
-              kind: "rename",
-              environmentId,
-              person: { personId, name, you: true },
-            })
-          }
-        >
-          <PenLineIcon className="size-3.5" />
-        </IconAction>
+        {/* Someone with an account is named by it, and renamed only at its identity provider (AC59). */}
+        {own === null || own.account !== null ? null : (
+          <IconAction
+            label={gt("Rename yourself")}
+            variant="ghost"
+            onClick={() =>
+              openSharingDialog({
+                kind: "rename",
+                environmentId,
+                person: { personId, name, you: true },
+              })
+            }
+          >
+            <PenLineIcon className="size-3.5" />
+          </IconAction>
+        )}
       </div>
       {levels.length > 0 && !firstOwner ? (
         <div className="mt-3 ml-9.5 flex flex-col">

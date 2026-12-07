@@ -41,6 +41,8 @@ const RANK: Record<PersonLevel, number> = { owner: 0, collaborator: 1, viewer: 2
 export interface AccessRow {
   readonly personId: string | null;
   readonly name: string | null;
+  /** The account's verified email, for the person's card (AC76). */
+  readonly email: string | null;
   readonly level: PersonLevel;
   readonly here: PersonLevel | null;
   readonly wider: ScopeReach | null;
@@ -73,6 +75,7 @@ export function accessRowsFromScope(
       return {
         personId: person.personId,
         name: person.name,
+        email: person.email ?? null,
         level: person.level,
         here: here?.level ?? null,
         wider,
@@ -94,6 +97,7 @@ export function accessRowsForServer(people: ReadonlyArray<PeopleEntry>): Readonl
             {
               personId: person.personId,
               name: person.name,
+              email: person.signIn?.email ?? null,
               level: held.level,
               here: held.level,
               wider: null,
