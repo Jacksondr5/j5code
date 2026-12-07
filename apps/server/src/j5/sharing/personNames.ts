@@ -16,3 +16,27 @@ export const checkedPersonName = (name: string): Effect.Effect<string, PersonNam
   const trimmed = name.trim();
   return isPersonName(trimmed) ? Effect.succeed(trimmed) : Effect.fail(new PersonNameError({}));
 };
+
+/** A person with an account is named by it, and renamed at its identity provider (AC59). */
+export class PersonNamedByAccountError extends Schema.TaggedError<PersonNamedByAccountError>()(
+  "PersonNamedByAccountError",
+  {},
+) {
+  override get message(): string {
+    return "This person's name comes from their J5 Connect account. Change it there.";
+  }
+}
+
+/**
+ * The name an account gives its person (People and access AC55): its name, else its verified
+ * email's local part, else its username, exactly as sent (AC69). `null` when it gives none.
+ */
+export const accountName = (account: {
+  readonly name: string | null;
+  readonly email: string | null;
+  readonly username: string | null;
+}): string | null => {
+  const given = (value: string | null) => (value === null || value.trim() === "" ? null : value);
+  const localPart = account.email?.replace(/@[^@]*$/u, "") ?? null;
+  return given(account.name) ?? given(localPart) ?? given(account.username);
+};

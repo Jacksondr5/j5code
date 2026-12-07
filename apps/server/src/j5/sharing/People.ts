@@ -23,17 +23,29 @@ import * as SessionStore from "../../auth/SessionStore.ts";
 import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { Access, type AccessRenewalError } from "./Access.ts";
-import { Links, type LinkStorageError, type ScopeNotFoundError, requireScope } from "./Links.ts";
-import { type PersonNameError, checkedPersonName } from "./personNames.ts";
+import {
+  Links,
+  type LinkStorageError,
+  type ScopeNotFoundError,
+  type SharingNeedsJ5ConnectError,
+  requireJ5Connect,
+  requireScope,
+} from "./Links.ts";
+import {
+  type PersonNameError,
+  type PersonNamedByAccountError,
+  accountName,
+  checkedPersonName,
+} from "./personNames.ts";
 import {
   type FirstOwnerFixedError,
   type OwnerOutsideServerError,
   PersonAccess,
   type PersonAccessStorageError,
-  type PersonNameTakenError,
   PersonNotFoundError,
   type SessionIdentity,
   isWide,
+  sameScope,
   scopeColumns,
 } from "./PersonAccess.ts";
 import type { PairingIntentError } from "./PairingIntents.ts";
@@ -104,8 +116,8 @@ export interface PeopleShape {
     asker: SessionIdentity,
   ) => Effect.Effect<ReadonlyArray<PeopleEntry>, StorageError>;
   /**
-   * Who reaches a thread or project, for a connection that reaches it itself (AC26). Only an
-   * Owner is told each person's id, by which they act on them, and where each level is held.
+   * Who reaches a thread or project, for a connection that reaches it itself (AC26), with each
+   * person's id and verified email (AC74, AC76). Only an Owner is told where each level is held.
    */
   readonly scopePeople: (
     asker: SessionIdentity,
@@ -116,32 +128,40 @@ export interface PeopleShape {
     asker: SessionIdentity,
     scope: ProjectOrThreadScope,
   ) => Stream.Stream<number, StorageError | ScopeNotSharedError>;
-  /** Gives a person a level at a scope, or changes the one they hold there. */
+  /**
+   * Gives a person a level at a scope, or changes the one they hold there. On a server joined to
+   * no J5 Connect, only lowering a level held there is allowed (People and access AC34).
+   */
   readonly setLevel: (input: {
     readonly personId: string;
     readonly scope: PersonScope;
     readonly level: PersonLevel;
-  }) => Effect.Effect<void, ChangeError | ScopeNotFoundError>;
+  }) => Effect.Effect<void, ChangeError | ScopeNotFoundError | SharingNeedsJ5ConnectError>;
   readonly removeLevel: (input: {
     readonly personId: string;
     readonly scope: PersonScope;
   }) => Effect.Effect<void, ChangeError>;
   /** Removes a person: their devices and unused links end, and what they held goes (AC49). */
   readonly remove: (personId: string) => Effect.Effect<void, ChangeError>;
+  /** An Owner renames someone with no account (AC63); one with an account is refused (AC59). */
   readonly rename: (input: {
     readonly personId: string;
     readonly name: string;
   }) => Effect.Effect<
     void,
-    StorageError | PersonNotFoundError | PersonNameError | PersonNameTakenError
+    StorageError | PersonNotFoundError | PersonNameError | PersonNamedByAccountError
   >;
-  /** A person renames themselves (AC46). */
+  /** A person with no account renames themselves (AC46, AC59). */
   readonly renameSelf: (
     session: SessionIdentity,
     name: string,
   ) => Effect.Effect<
     void,
-    StorageError | PersonNotFoundError | PersonNameError | PersonNameTakenError | NotAPersonError
+    | StorageError
+    | PersonNotFoundError
+    | PersonNameError
+    | PersonNamedByAccountError
+    | NotAPersonError
   >;
   /** Ends one device of a person's; the person and their levels stay (AC50). */
   readonly revokeDevice: (
@@ -180,6 +200,15 @@ export const layer: Layer.Layer<
         ? Effect.succeed(personId)
         : Effect.fail(new PersonNotFoundError({ personId }));
 
+    /** A typed local name; `Access` refuses it for a person with an account (AC59). */
+    const renameLocal = Effect.fn("j5.sharing.people.renameLocal")(function* (
+      personId: ParticipantId,
+      name: string,
+    ) {
+      const displayName = yield* checkedPersonName(name);
+      yield* access.rename({ personId, displayName });
+    });
+
     const titleOf = Effect.fn("j5.sharing.people.titleOf")(function* (scope: PersonScope) {
       if (scope.kind === "server") return null;
       const rows = yield* (
@@ -214,6 +243,16 @@ export const layer: Layer.Layer<
         const owner = reach.kind === "person" && levelReaches(reach.serverLevel, "owner");
         const askerId = reach.kind === "person" ? reach.person.personId : null;
         const everyone = yield* people.scopePeople(scope);
+        // Only an email the J5 Connect verified is stored, for the person's card (AC76).
+        const emails = new Map(
+          (yield* sql<{ readonly person_id: string; readonly email: string | null }>`
+            SELECT person_id, email FROM j5_identity_account WHERE person_id IS NOT NULL
+          `.pipe(
+            Effect.mapError(
+              (cause) => new PeopleStorageError({ operation: "read sign-ins", cause }),
+            ),
+          )).map((row) => [row.person_id, row.email]),
+        );
         const titles = new Map<string, string | null>();
         const title = Effect.fn("j5.sharing.people.title")(function* (held: PersonScope) {
           const columns = scopeColumns(held);
@@ -241,8 +280,10 @@ export const layer: Layer.Layer<
                       ),
                   );
               return {
-                personId: owner ? entry.person.personId : null,
+                // Everyone's avatar colour comes from it (AC74); agents are told it too (AC78).
+                personId: entry.person.personId,
                 name: entry.person.displayName,
+                email: emails.get(entry.person.personId) ?? null,
                 level: entry.level,
                 via,
                 firstOwner: entry.person.firstOwner,
@@ -321,10 +362,11 @@ export const layer: Layer.Layer<
             readonly account_id: string;
             readonly email: string | null;
             readonly name: string | null;
+            readonly username: string | null;
             readonly last_confirmed_at: string | null;
             readonly suspended_at: string | null;
           }>`
-            SELECT person_id, account_id, email, name, last_confirmed_at, suspended_at
+            SELECT person_id, account_id, email, name, username, last_confirmed_at, suspended_at
             FROM j5_identity_account WHERE person_id IS NOT NULL
           `.pipe(
             Effect.mapError(
@@ -335,7 +377,7 @@ export const layer: Layer.Layer<
             {
               accountId: row.account_id,
               email: row.email,
-              name: row.name,
+              name: accountName(row),
               lastConfirmedAt:
                 row.last_confirmed_at === null ? null : DateTime.makeUnsafe(row.last_confirmed_at),
               suspendedAt: row.suspended_at === null ? null : DateTime.makeUnsafe(row.suspended_at),
@@ -399,6 +441,10 @@ export const layer: Layer.Layer<
       setLevel: Effect.fn("j5.sharing.people.setLevel")(function* (input) {
         const personId = yield* personIdOf(input.personId);
         yield* requireScope(sql, input.scope);
+        const held = (yield* people.listLevels(personId)).find((level) =>
+          sameScope(level.scope, input.scope),
+        );
+        if (!levelReaches(held?.level, input.level)) yield* requireJ5Connect(sql);
         yield* access.setLevel({ personId, scope: input.scope, level: input.level });
       }),
 
@@ -418,15 +464,13 @@ export const layer: Layer.Layer<
 
       rename: Effect.fn("j5.sharing.people.rename")(function* (input) {
         const personId = yield* personIdOf(input.personId);
-        const displayName = yield* checkedPersonName(input.name);
-        yield* access.rename({ personId, displayName });
+        yield* renameLocal(personId, input.name);
       }),
 
       renameSelf: Effect.fn("j5.sharing.people.renameSelf")(function* (session, name) {
         const reach = yield* people.sessionReach(session);
         if (reach.kind !== "person") return yield* new NotAPersonError({});
-        const displayName = yield* checkedPersonName(name);
-        yield* access.rename({ personId: reach.person.personId, displayName });
+        yield* renameLocal(reach.person.personId, name);
       }),
 
       revokeDevice: Effect.fn("j5.sharing.people.revokeDevice")(function* (sessionId) {

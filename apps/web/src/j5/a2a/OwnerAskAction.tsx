@@ -8,14 +8,19 @@ import { Button } from "../../components/ui/button";
 import { randomUUID } from "../../lib/utils";
 import { j5Environment } from "../state";
 import {
+  allowPersonaBlock,
   allowPersonaOnce,
   declinePersona,
   savePersonaDraft,
   type HumanInboxItem,
 } from "./humanInboxClient";
 import { notifyHumanInboxChanged } from "./humanInboxRefresh";
+import { usePersonaBlock } from "./personaBlock";
 
-type Item = Pick<HumanInboxItem, "exchangeId" | "escalation" | "personaDraft">;
+type Item = Pick<
+  HumanInboxItem,
+  "exchangeId" | "escalation" | "escalationElsewhere" | "personaDraft"
+>;
 type Choice = "take" | "decline";
 
 /**
@@ -40,7 +45,8 @@ export function OwnerAskAction(props: {
   // A retry after a lost reply reuses its request id, so it cannot answer twice; the other
   // button gets a fresh one, so it never replays the first's answer.
   const request = useRef<{ readonly choice: Choice; readonly id: string } | null>(null);
-  const action = ownerAskAction(item, messages);
+  const elsewhere = item.escalationElsewhere;
+  const action = ownerAskAction(item, messages, usePersonaBlock(elsewhere));
   if (action === null || !(action.kind === "allow-once" ? mayAllow : maySave)) return null;
   const decline = action.kind === "allow-once" ? action.decline : null;
 
@@ -51,6 +57,9 @@ export function OwnerAskAction(props: {
     setError(null);
     try {
       const input = { exchangeId: item.exchangeId, clientRequestId };
+      // The machine that holds the block allows it first; the ask here only tells the agent.
+      if (choice === "take" && elsewhere !== undefined)
+        await allowPersonaBlock(elsewhere.environmentId, { escalationId: elsewhere.escalationId });
       await (action.kind === "save-persona"
         ? savePersonaDraft(environmentId, input)
         : choice === "decline"
@@ -85,8 +94,11 @@ export function OwnerAskAction(props: {
           {pending === "decline" ? decline.pendingLabel : decline.label}
         </Button>
       )}
+      {action.unavailable === null ? null : (
+        <p className="text-sm text-muted-foreground">{action.unavailable}</p>
+      )}
       <Button
-        disabled={props.disabled || pending !== null}
+        disabled={props.disabled || pending !== null || action.unavailable !== null}
         onClick={() => void run("take")}
         size={props.size}
         title={action.detail}

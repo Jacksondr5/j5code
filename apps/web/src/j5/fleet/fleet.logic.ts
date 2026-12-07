@@ -196,13 +196,16 @@ function* fleetNodeAgents(node: FleetNode): Generator<FleetAgent> {
  * Settled only when every agent beneath, Crew seats included, reads as settled from the measured
  * runtime and settle facts its row displays: a settled Captain whose seats still work is not done,
  * and an agent the client cannot see is not assumed done. Idle is not settled; nothing is inferred
- * from silence.
+ * from silence. An archived seat on another machine holds nothing back, as a local one has no row.
  */
 const isSettledFleetNode = (
   node: FleetNode,
   classify: (agent: FleetAgent) => CrewSeatState,
 ): boolean => {
-  for (const agent of fleetNodeAgents(node)) if (classify(agent) !== "settled") return false;
+  for (const agent of fleetNodeAgents(node)) {
+    const state = classify(agent);
+    if (state !== "settled" && state !== "archived") return false;
+  }
   return true;
 };
 

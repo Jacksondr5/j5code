@@ -159,7 +159,15 @@ it.effect("tracks J5 A2A migrations independently from upstream migrations", () 
       { migration_id: 66, name: "IdentityPolicyLeave" },
       { migration_id: 67, name: "Suspension" },
       { migration_id: 68, name: "PairedOnMachine" },
-      { migration_id: 69, name: "PlaybookRunSnapshots" },
+      { migration_id: 69, name: "Invitations" },
+      { migration_id: 70, name: "CrewSeatsElsewhere" },
+      { migration_id: 71, name: "CrewSeatFollow" },
+      { migration_id: 72, name: "CrewSeatOwed" },
+      { migration_id: 73, name: "PersonaEscalationsElsewhere" },
+      { migration_id: 75, name: "IdentityLeft" },
+      { migration_id: 76, name: "PersonNamesFromAccounts" },
+      { migration_id: 77, name: "IdentityLeftSessions" },
+      { migration_id: 78, name: "PlaybookRunSnapshots" },
     ]);
     assert.deepStrictEqual(
       migrationEntries.map(([id, name]) => [id, name]),
@@ -231,7 +239,15 @@ it.effect("tracks J5 A2A migrations independently from upstream migrations", () 
         [66, "IdentityPolicyLeave"],
         [67, "Suspension"],
         [68, "PairedOnMachine"],
-        [69, "PlaybookRunSnapshots"],
+        [69, "Invitations"],
+        [70, "CrewSeatsElsewhere"],
+        [71, "CrewSeatFollow"],
+        [72, "CrewSeatOwed"],
+        [73, "PersonaEscalationsElsewhere"],
+        [75, "IdentityLeft"],
+        [76, "PersonNamesFromAccounts"],
+        [77, "IdentityLeftSessions"],
+        [78, "PlaybookRunSnapshots"],
       ],
     );
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
@@ -1481,7 +1497,7 @@ it.effect("recreates earlier-shaped crews tables when 14 runs over them", () =>
       [
         13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
         36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58,
-        59, 60, 61, 62, 63, 65, 66, 67, 68, 69,
+        59, 60, 61, 62, 63, 65, 66, 67, 68, 69, 70, 71, 72, 73, 75, 76, 77, 78,
       ],
     );
     const memberColumns = yield* sql<{ readonly name: string }>`
@@ -1702,7 +1718,7 @@ it.effect("cancels only active pre-copy playbook runs when adding snapshots", ()
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     yield* runMigrations();
-    yield* runJ5A2AMigrations({ toMigrationInclusive: 68 });
+    yield* runJ5A2AMigrations({ toMigrationInclusive: 77 });
     for (const status of ["active", "completed", "cancelled"] as const) {
       yield* sql`INSERT INTO j5_playbook_run
         (run_id, owner_thread_id, definition_path, current_step_id, status, created_at, updated_at)

@@ -44,6 +44,13 @@ import {
 import { AgentPersonaDrafts } from "../../agents/agentPersonaDrafts.ts";
 import { CrewMemberModels } from "../../agents/crewMemberModels.ts";
 import { AgentCrewInstanceService } from "../AgentCrewInstanceService.ts";
+import { ArchiveAgentService } from "../ArchiveAgentService.ts";
+import { A2AArchiveFacts } from "../ArchiveFactsService.ts";
+import { CrewLaunchService } from "../CrewLaunchService.ts";
+import { CrewWorktrees } from "../CrewWorktrees.ts";
+import { CREW_SEAT_TOOL, CrewSeatAction } from "../CrewSeatPeer.ts";
+import { LinkSessionService } from "../LinkSessionService.ts";
+import { linkSessionsOnly } from "./upstreamCatalog.ts";
 import { ArchiveCrewService } from "../ArchiveCrewService.ts";
 import {
   CREW_NAME_MAX_CHARS,
@@ -559,6 +566,17 @@ export const J5RequestCrewMemberInput = Schema.Struct({
   reviews: Schema.optional(CrewSeatReviews),
   replaces: Schema.optional(CrewSeatReplaces),
   workspace: CrewSeatWorkspace,
+  environment_id: Schema.optional(
+    EnvironmentId.annotate({
+      description:
+        "A linked J5 machine from t3_environment_links: seat the member there, in its project named by project_id (t3_project_list with that environmentId), on a new worktree or one of its worktrees. Omit to seat it here.",
+    }),
+  ),
+  project_id: Schema.optional(
+    LedgerProjectId.annotate({
+      description: "With environment_id: the project there the seat joins.",
+    }),
+  ),
   client_request_id: Schema.optional(NonEmptyString),
 });
 export type J5RequestCrewMemberInput = typeof J5RequestCrewMemberInput.Type;
@@ -608,13 +626,20 @@ export const J5StopCrewResult = Schema.Struct({
     Schema.Struct({
       seat: NonEmptyString,
       participant_id: ParticipantId,
-      result: Schema.Literals(["interrupt_requested", "already_idle", "archived", "never_created"]),
+      result: Schema.Literals([
+        "interrupt_requested",
+        "already_idle",
+        "archived",
+        "never_created",
+        "stop_owed",
+        "not_followed",
+      ]),
     }),
   ),
 });
 
 const J5_STOP_CREW_DESCRIPTION =
-  "Stop a Crew you command the way a user Stop does, seat by seat: each seat's running turn is interrupted now, turns already queued behind it, messages you sent it included, are held until a person resumes its queue or the next message reaches it (that message resumes the queue and runs after them, in order), its pull request watches end, and the tasks it delegated stop too. Nothing settles or is retired, and every seat can be messaged again afterwards. Captain-only. Reuse client_request_id to retry safely.";
+  "Stop a Crew you command the way a user Stop does, seat by seat: each seat's running turn is interrupted now, turns already queued behind it, messages you sent it included, are held until a person resumes its queue or the next message reaches it (that message resumes the queue and runs after them, in order), its pull request watches end, and the tasks it delegated stop too. Nothing settles or is retired, and every seat can be messaged again afterwards. A member on another machine is stopped there. If that machine doesn't answer, its result is stop_owed and the stop is retried until it lands. If this machine no longer follows it, its result is not_followed: it may still be running there. Only someone on that machine can stop it; linking the machines again doesn't change that. Captain-only. Reuse client_request_id to retry safely.";
 
 export const J5ArchiveResult = Schema.Literals(["archived", "already_archived"]);
 
@@ -648,7 +673,13 @@ export const J5ArchiveCrewResult = Schema.Struct({
       seat: NonEmptyString,
       participant_id: ParticipantId,
       // never_created: the seat's thread never came to exist, so the unit retired past it.
-      result: Schema.Literals(["archived", "already_archived", "never_created"]),
+      result: Schema.Literals([
+        "archived",
+        "already_archived",
+        "never_created",
+        "archive_owed",
+        "not_followed",
+      ]),
     }),
   ),
   // The worktrees J5 created for the Crew's seats on a new worktree, and what the archive did
@@ -715,7 +746,7 @@ export const J5_REQUEST_CREW_MEMBER_DESCRIPTION =
   " A persona marked independent_reviewer prefers a model none of the members it reviews runs on: every member that is not a reviewer, unless reviews names some. Optionally give a brief; otherwise the seat gets the Crew's brief. On a playbook Crew, steps may claim only unowned step ids from j5_playbook_read. To put a member's work on a different model, such as a reviewer whose model just wrote the work it will review, set replaces to that member's seat: the new member may reuse the seat name, and once it launches it takes over the seat's unfinished steps, gets any current step already handed to the old member, and is told where the old member's thread is. The replaced member is stopped and leaves the Crew, and its thread stays readable. If the new member fails to launch, nothing changes, except that an allow_once it used is spent. The result returns the updated roster or refuses the seat with its name and reason; creation is reported separately here. The new member waits for its first assignment; send it with j5_send_message when the work is ready. Each member's configured access still controls tool approvals. Captain-only: a member sends the concern to its Captain with j5_send_message. Reuse client_request_id to retry safely; a changed request is refused, so use a fresh one for new work. Works under every approval policy, including approval policy never.";
 
 const J5_ARCHIVE_CREW_DESCRIPTION =
-  "Retire a whole Crew you command. Crews archive only as a unit; members are never retired one by one. A clean archive completes immediately; otherwise the call refuses with the facts and a confirmation_token. Before retrying with that token, check with the user. Archiving removes the worktrees J5 created for the Crew's seats when they are clean, committed, merged, used by no other thread or project, and have no open session or terminal, and keeps every branch and pull request. Anything else stays and is listed in the result's worktrees with its reason: uncommitted_changes, unmerged_commits, shared, in_use, unverified (a check could not run), or failed (the removal itself failed). Worktrees from before this existed, the Captain's checkout, and existing worktrees a seat was pointed at are never removed. Ledgers stay readable. Reuse client_request_id to retry safely.";
+  "Retire a whole Crew you command. Crews archive only as a unit; members are never retired one by one. A clean archive completes immediately; otherwise the call refuses with the facts and a confirmation_token. Before retrying with that token, check with the user. Archiving removes the worktrees J5 created for the Crew's seats when they are clean, committed, merged, used by no other thread or project, and have no open session or terminal, and keeps every branch and pull request. Anything else stays and is listed in the result's worktrees with its reason: uncommitted_changes, unmerged_commits, shared, in_use, unverified (a check could not run), or failed (the removal itself failed). Worktrees from before this existed, the Captain's checkout, and existing worktrees a seat was pointed at are never removed. A member on another machine is archived there; its worktrees there aren't in this result. If that machine doesn't answer, its result is archive_owed and the archive is retried until it lands. If this machine no longer follows it, its result is not_followed: it may still be running there. Only someone on that machine can archive it; linking the machines again doesn't change that. Ledgers stay readable. Reuse client_request_id to retry safely.";
 
 // McpToolAccess reads the calling thread before any tool that needs one, so each of those
 // tools depends on ThreadManagementService whether or not its handler does.
@@ -994,6 +1025,37 @@ const J5ClearOwnAskTool = Tool.make("j5_clear_own_ask", {
   .annotate(Tool.OpenWorld, false)
   .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
 
+/**
+ * A linked J5 server's door for the Crew seats its Captains keep here. Hidden from every agent;
+ * the request rides opaque and each action decodes its own, so the tool list stays small.
+ */
+const J5CrewSeatTool = Tool.make(CREW_SEAT_TOOL, {
+  description: "For a linked J5 server's Crews; not for agents.",
+  parameters: Schema.Struct({ action: CrewSeatAction, request: Schema.Unknown }),
+  success: Schema.Unknown,
+  failure: J5McpFailure,
+  failureMode: "return",
+  dependencies: [
+    McpInvocationContext.McpInvocationContext,
+    CrewLaunchService,
+    ArchiveAgentService,
+    A2AArchiveFacts,
+    CrewWorktrees,
+    AgentCrewInstanceService,
+    LinkSessionService,
+    ProjectService,
+    ThreadManagementService,
+    // The routes to a seat's crewmates.
+    SqlClient.SqlClient,
+  ],
+})
+  .annotate(Tool.Title, "Crew seat for a linked server")
+  .annotate(Tool.Readonly, false)
+  .annotate(Tool.Destructive, true)
+  .annotate(Tool.Idempotent, true)
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, linkSessionsOnly);
+
 /** Shared J5 toolkit bootstrap. Later J5 milestones append their tools here. */
 export const J5Toolkit = Toolkit.make(
   ...playbookTools,
@@ -1008,4 +1070,5 @@ export const J5Toolkit = Toolkit.make(
   J5StopCrewTool,
   J5ArchiveCrewTool,
   J5ClearOwnAskTool,
+  J5CrewSeatTool,
 );

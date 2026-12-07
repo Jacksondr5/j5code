@@ -1,7 +1,9 @@
 import {
+  EnvironmentId,
   EventId,
   MessageId,
   NodeId,
+  OrchestratorMcpFailure,
   ProjectId,
   ProviderInstanceId,
   RunId,
@@ -18,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { OrchestratorProjectionError } from "../../orchestration-v2/Orchestrator.ts";
 import {
   ProjectionStoreThreadNotFoundError,
@@ -26,6 +29,7 @@ import {
   threadShellFromProjection,
 } from "../../orchestration-v2/ProjectionStore.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { layerMemory as sqliteMemory } from "../../persistence/Sqlite.ts";
 import { AgentCrewInstanceService, type AgentCrewInstance } from "./AgentCrewInstanceService.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
@@ -411,6 +415,7 @@ it.effect("unarchiving a Captain brings back the Crews that retired with it", ()
           }),
           Layer.mock(AgentCrewInstanceService)({
             // The store lists only Crews that retired with this Captain, never one retired alone.
+            read: () => Effect.succeed(null),
             listRetiredWithCaptain: (threadId) =>
               Effect.succeed(
                 threadId === captainThread
@@ -492,6 +497,7 @@ it.effect("unarchiving a Captain brings a replaced member's thread back, still r
         Layer.mergeAll(
           noWorktrees,
           Layer.mock(AgentCrewInstanceService)({
+            read: () => Effect.succeed(null),
             listRetiredWithCaptain: () => Effect.succeed([retired]),
             restoreWithCaptain: () => Effect.succeed(true),
             serialize: (_id, effect) => effect,
@@ -537,6 +543,7 @@ it.effect("a Captain archived again after an unarchive retires its Crew again", 
           noWorktrees,
           Layer.mock(AgentCrewInstanceService)({
             listInvolving: () => Effect.map(current, (instance) => [instance]),
+            read: () => Effect.succeed(null),
             listRetiredWithCaptain: () =>
               Effect.map(current, (instance) => (instance.archivedAt === null ? [] : [instance])),
             restoreWithCaptain: () => Ref.set(retiredAt, null).pipe(Effect.as(true)),
@@ -902,4 +909,125 @@ it.effect("a Captain's settle decides each seat from the SQL shell and skips a d
       );
     }).pipe(Effect.provide(layer));
   }),
+);
+
+it.effect(
+  "a seat on another machine settles and comes back there, and an unanswered one is not retried",
+  () =>
+    Effect.gen(function* () {
+      const sent = yield* Ref.make<
+        ReadonlyArray<{ readonly action: string; readonly request: unknown }>
+      >([]);
+      const answers = yield* Ref.make(true);
+      const cleared = yield* Ref.make<ReadonlyArray<string>>([]);
+      const far = (archivedAt: string | null): AgentCrewInstance => ({
+        ...crew("crew:far", archivedAt),
+        members: [
+          {
+            ...crew("crew:far", archivedAt).members[0]!,
+            host: {
+              environmentId: EnvironmentId.make("environment:mac"),
+              projectId: ProjectId.make("project:mac-app"),
+            },
+          },
+        ],
+      });
+      const layer = cascadeLayer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            noWorktrees,
+            Layer.mock(AgentCrewInstanceService)({
+              listInvolving: () => Effect.succeed([far(null)]),
+              // It retired while its host slept, so its archive there is still owed.
+              listRetiredWithCaptain: () => {
+                const retired = far("2026-09-15T11:00:00.000Z");
+                return Effect.succeed([
+                  {
+                    ...retired,
+                    members: retired.members.map((member) => ({
+                      ...member,
+                      hostOwed: {
+                        archive: {
+                          requestKey: "archive:far",
+                          archivedAt: "2026-09-15T11:00:00.000Z",
+                          interruptCommandId: "interrupt:builder",
+                          archiveCommandId: "archive:builder",
+                        },
+                      },
+                    })),
+                  },
+                ]);
+              },
+              // A newer archive was owed while the restore waited for the lock: that one is dropped.
+              read: () => {
+                const current = far("2026-09-15T11:00:00.000Z");
+                return Effect.succeed({
+                  ...current,
+                  members: current.members.map((member) => ({
+                    ...member,
+                    hostOwed: {
+                      archive: {
+                        requestKey: "archive:newer",
+                        archivedAt: "2026-09-15T11:00:00.000Z",
+                        interruptCommandId: "interrupt:newer",
+                        archiveCommandId: "archive:newer",
+                      },
+                    },
+                  })),
+                });
+              },
+              clearHostOwed: (_id, seatName, act) =>
+                Ref.update(cleared, (items) => [
+                  ...items,
+                  `${seatName}:${"archive" in act ? act.archive.archiveCommandId : "stop"}`,
+                ]),
+              serialize: (_id, effect) => effect,
+              restoreWithCaptain: () => Effect.succeed(true),
+            }),
+            Layer.mock(ArchiveCrewService)({}),
+            // Nothing of the seat is here: every act on it goes to its host.
+            Layer.mock(ThreadManagementService)({ getThreadShell: () => Effect.succeed(null) }),
+            Layer.mock(PeerMcpClient.PeerMcpClient)({
+              call: (call) =>
+                Ref.update(sent, (items) => [...items, call.arguments as never]).pipe(
+                  Effect.andThen(Ref.get(answers)),
+                  Effect.flatMap((answering) =>
+                    answering
+                      ? Effect.succeed({ moved: true, restored: true })
+                      : Effect.fail(
+                          new OrchestratorMcpFailure({
+                            code: "peer_unreachable",
+                            message: "The linked environment stopped answering.",
+                          }),
+                        ),
+                  ),
+                ) as never,
+            }),
+            Layer.mock(ServerEnvironment.ServerEnvironment)({
+              getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
+            }),
+          ),
+        ),
+      );
+      yield* Effect.gen(function* () {
+        const cascade = yield* CrewCaptainArchiveCascade;
+        yield* cascade.handleStoredEvent(lifecycleEvent("event:settle", "thread.settled"));
+        const [settle] = yield* Ref.get(sent);
+        assert.equal(settle?.action, "settle");
+        assert.deepInclude(settle?.request as object, { thread_id: seatThread, to: "settle" });
+
+        // Its host asleep: the Crew still comes back here, and the restore is sent once.
+        yield* Ref.set(answers, false);
+        yield* Ref.set(sent, []);
+        assert.deepStrictEqual(
+          yield* cascade.handleStoredEvent(lifecycleEvent("event:unarchive", "thread.unarchived")),
+          ["crew:far"],
+        );
+        assert.deepStrictEqual(
+          (yield* Ref.get(sent)).map(({ action }) => action),
+          ["restore"],
+        );
+        assert.deepStrictEqual(yield* Ref.get(cleared), ["builder:archive:newer"]);
+      }).pipe(Effect.provide(layer));
+    }),
 );

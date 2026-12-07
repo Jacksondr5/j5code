@@ -26,6 +26,18 @@ export interface NeutralisedJ5State {
   readonly exchanges: number;
   /** Live Crews, which the seat-finish sweep and Captain cascade act on at start. Retired. */
   readonly crews: number;
+  /** Stops and archives still owed to seats on other machines (`CrewSeatFollower`). Dropped. */
+  readonly crewOwedActs: number;
+  /**
+   * The real worktrees J5 created for Crew seats, which archiving a Crew in the copy removes or
+   * files for approval. Deleted, so the copy's Crews own no worktrees.
+   */
+  readonly crewWorktrees: number;
+  /**
+   * Open worktree cleanup approvals, which name real worktrees that answering one removes.
+   * Withdrawn, as restoring the Crew withdraws them.
+   */
+  readonly crewWorktreeCleanups: number;
   /** Approved proposals whose launch report is still owed (`CrewLaunchReporter`). Marked reported. */
   readonly crewLaunchReports: number;
   /** Proposals awaiting the person, whose approval would launch seats. Declined. */
@@ -112,6 +124,21 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
           WHERE archived_at IS NULL
           RETURNING id`,
       );
+      const crewOwedActs = yield* count(
+        "j5_agent_crew_member",
+        sql`UPDATE j5_agent_crew_member
+          SET host_owed_stop_json = NULL, host_owed_archive_json = NULL
+          WHERE host_owed_stop_json IS NOT NULL OR host_owed_archive_json IS NOT NULL
+          RETURNING thread_id`,
+      );
+      const crewWorktrees = yield* count(
+        "j5_crew_worktree",
+        sql`DELETE FROM j5_crew_worktree RETURNING thread_id`,
+      );
+      const crewWorktreeCleanups = yield* count(
+        "j5_crew_worktree_cleanup",
+        sql`DELETE FROM j5_crew_worktree_cleanup WHERE decided_at IS NULL RETURNING id`,
+      );
       const crewLaunchReports = yield* count(
         "j5_agent_crew_proposal",
         sql`UPDATE j5_agent_crew_proposal SET reported_at = ${now}
@@ -146,6 +173,11 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
         "j5_identity_join_refusal",
         sql`DELETE FROM j5_identity_join_refusal RETURNING host`,
       );
+      // The copy's devices aren't the ones leaving signed out.
+      yield* count(
+        "j5_identity_left_session",
+        sql`DELETE FROM j5_identity_left_session RETURNING session_id`,
+      );
       const signInAccounts = yield* count(
         "j5_identity_account",
         sql`DELETE FROM j5_identity_account RETURNING account_id`,
@@ -159,6 +191,9 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
         deliveries,
         exchanges,
         crews,
+        crewOwedActs,
+        crewWorktrees,
+        crewWorktreeCleanups,
         crewLaunchReports,
         crewProposals,
         playbookRuns,
