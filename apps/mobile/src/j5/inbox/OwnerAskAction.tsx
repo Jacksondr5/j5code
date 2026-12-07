@@ -75,8 +75,16 @@ export function useOwnerAskAction(
       const failed = choice === "decline" && decline !== null ? decline.failed : action.failed;
       Dialog.alert(
         failed,
-        refusalWords(cause, serverLabel(environmentId), m) ??
-          (cause instanceof Error ? cause.message : undefined),
+        refusalWords(
+          cause,
+          // The server that failed: the one holding the block, when allowing it did.
+          serverLabel(
+            allowed?._tag === "Failure" && elsewhere !== undefined
+              ? elsewhere.environmentId
+              : environmentId,
+          ),
+          m,
+        ) ?? (cause instanceof Error ? cause.message : undefined),
       );
     }
     setPending(null);

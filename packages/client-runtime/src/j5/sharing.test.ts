@@ -44,6 +44,7 @@ import {
   projectLevelFor,
   permissionNoticeApplies,
   reachesServer,
+  failureText,
   refusalWords,
   serverToAskNameFor,
   sharingAllowsOperate,
@@ -709,5 +710,17 @@ describe("a refusal from people or J5 Connect, in the client's own words", () =>
     expect(refusalWords(refused("toString"), "Build box")).toBeNull();
     expect(refusalWords(refused("AccessRenewalError"), "Build box")).toBeNull();
     expect(refusalWords(refused("PersonNotFoundError"), null)).toBeNull();
+    // `failureText` then shows the error's own words, or the caller's when it has none.
+    expect(failureText(refused("OlderServerError"), "Build box", "Fallback")).toBe(
+      "Refused on this server by an Owner.",
+    );
+    expect(
+      failureText(
+        new J5ActionError({ code: "OlderServerError", message: " " }),
+        "Build box",
+        "Fallback",
+      ),
+    ).toBe("Fallback");
+    expect(failureText("boom", "Build box", "Fallback")).toBe("Fallback");
   });
 });

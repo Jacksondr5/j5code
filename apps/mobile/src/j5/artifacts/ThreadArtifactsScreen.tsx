@@ -246,6 +246,7 @@ export function ThreadArtifactScreen(props: ThreadArtifactParams) {
         projectId: project.projectId!,
         path: path!,
       }),
+    serverLabel(project.environmentId),
   );
   const columnMetrics = useNativeColumnLayoutMetrics();
   const insets = useSafeAreaInsets();

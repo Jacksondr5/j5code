@@ -305,7 +305,12 @@ export function ArtifactsPage({
         if (!current) return;
         setContent(null);
         setError(
-          cause instanceof Error ? cause.message : m(msg("The artifact could not be opened.")),
+          failureText(
+            cause,
+            serverLabel(selectedEnvironmentId),
+            m(msg("The artifact could not be opened.")),
+            m,
+          ),
         );
         setContentState("error");
       },
