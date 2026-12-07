@@ -1,27 +1,27 @@
-import type {
-  OrchestrationV2Command,
-  OrchestrationV2StoredEvent,
-  OrchestrationV2ThreadShell,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { OrchestrationV2StoredEvent, ThreadId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
-import { isAutoSettlementCandidate } from "../../orchestration-v2/ThreadSettlementService.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import {
   AgentCrewInstanceService,
   crewArchiveThreads,
   type AgentCrewInstance,
+  type AgentCrewMember,
+  type CrewSeatHost,
 } from "./AgentCrewInstanceService.ts";
 import { ArchiveCrewService } from "./ArchiveCrewService.ts";
+import { moveSeat, restoreSeat } from "./crewSeatActs.ts";
+import { actOnSeatHost, CrewSeatRestoreResult, CrewSeatSettleResult } from "./CrewSeatPeer.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
 import { crewSeatRequestKey, lifecycleCommandId } from "./spawnIds.ts";
-import { getThreadRecordsIfPresent } from "./threadProjectionReads.ts";
 
 const CASCADE_SESSION = "j5-captain-archive-cascade";
 
@@ -48,22 +48,6 @@ export class CrewCaptainArchiveCascade extends Context.Service<
 >()("t3/j5/a2a/CrewCaptainArchiveCascade") {}
 
 /**
- * Whether a Captain's settle carries this seat: only if upstream's `isAutoSettlementCandidate`
- * would let auto-settle take it. The auto-settle opt-out and an unsettle's "active" override are
- * exceptions: they hold off only automatic settling, not a person's explicit Captain settle
- * (register D14).
- */
-const seatFollowsCaptainSettle = (shell: OrchestrationV2ThreadShell, nowMs: number) =>
-  isAutoSettlementCandidate(
-    {
-      ...shell,
-      autoSettleDisabledAt: null,
-      settledOverride: shell.settledOverride === "active" ? null : shell.settledOverride,
-    },
-    nowMs,
-  );
-
-/**
  * A Crew never outlives its Captain (Crews AC17). Upstream's command has committed when J5 sees it,
  * from any door, so this reactor carries the Crews along: an archive retires them as units, stamped
  * so the unarchive restores them; settle and unsettle go to each seat. Command ids derive from
@@ -76,6 +60,45 @@ export const layer = Layer.effect(
     const archives = yield* ArchiveCrewService;
     const worktrees = yield* CrewWorktrees;
     const threads = yield* ThreadManagementService;
+    const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
+    const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
+    const provideThreads = Effect.provideService(ThreadManagementService, threads);
+
+    /**
+     * A settle or restore of a seat on another machine runs there by the same code. One its host
+     * doesn't answer is not retried (Crews AC17); one gone there has nothing to bring along.
+     */
+    const onHost = (
+      instance: AgentCrewInstance,
+      member: AgentCrewMember & { readonly host: CrewSeatHost },
+      action: "settle" | "restore",
+      request: object,
+    ) =>
+      member.hostFollow?.goneAt != null || Option.isNone(peerClient) || Option.isNone(environment)
+        ? Effect.void
+        : actOnSeatHost({
+            instance,
+            member,
+            action,
+            request,
+            success: action === "settle" ? CrewSeatSettleResult : CrewSeatRestoreResult,
+          }).pipe(
+            Effect.provideService(PeerMcpClient.PeerMcpClient, peerClient.value),
+            Effect.provideService(ServerEnvironment.ServerEnvironment, environment.value),
+            provideThreads,
+            Effect.asVoid,
+            Effect.catch((error) =>
+              Effect.logWarning(
+                "J5 could not carry a Captain's act to a Crew seat on another machine",
+                {
+                  crewInstanceId: instance.id,
+                  seatName: member.seatName,
+                  action,
+                  detail: error.detail,
+                },
+              ),
+            ),
+          );
 
     const retire = Effect.fn("j5.a2a.captainArchiveCascade.retire")(function* (
       captainThreadId: ThreadId,
@@ -156,12 +179,7 @@ export const layer = Layer.effect(
       occurrence: string,
     ) {
       let moved = false;
-      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
       for (const member of instance.members) {
-        const seat = yield* threads.getThreadShell(member.threadId);
-        if (seat === null || seat.archivedAt !== null) continue;
-        const settled = seat.settledOverride === "settled";
-        if (to === "settle" ? !seatFollowsCaptainSettle(seat, nowMs) : !settled) continue;
         const commandId = seatCommandId(
           captainThreadId,
           instance,
@@ -169,12 +187,14 @@ export const layer = Layer.effect(
           `captain-${to}`,
           occurrence,
         );
-        const command: OrchestrationV2Command =
-          to === "settle"
-            ? { type: "thread.settle", commandId, threadId: member.threadId }
-            : { type: "thread.unsettle", commandId, threadId: member.threadId, reason: "user" };
-        yield* threads.dispatch(command);
-        moved = true;
+        if (member.host !== undefined) {
+          yield* onHost(instance, { ...member, host: member.host }, "settle", {
+            to,
+            command_id: commandId,
+          });
+          continue;
+        }
+        if (yield* moveSeat(member, to, commandId).pipe(provideThreads)) moved = true;
       }
       if (moved)
         yield* Effect.logInfo(`J5 Captain ${to}d; its Crew's seats followed`, {
@@ -196,21 +216,32 @@ export const layer = Layer.effect(
       yield* crews.serialize(
         instance.id,
         Effect.gen(function* () {
+          // Read under the lock: its follower sends an owed archive under the same one.
+          const current = (yield* crews.read(instance.id)) ?? instance;
           // Replaced members' threads come back too; they stay replaced, off the roster.
-          for (const member of crewArchiveThreads(instance)) {
-            const seat = yield* getThreadRecordsIfPresent(threads, member.threadId, []);
-            if (seat === null || seat.thread.archivedAt === null) continue;
-            yield* threads.dispatch({
-              type: "thread.unarchive",
-              commandId: seatCommandId(
-                captainThreadId,
-                instance,
-                member.seatName,
-                "captain-unarchive",
-                occurrence,
-              ),
-              threadId: member.threadId,
-            });
+          for (const member of crewArchiveThreads(current)) {
+            const commandId = seatCommandId(
+              captainThreadId,
+              instance,
+              member.seatName,
+              "captain-unarchive",
+              occurrence,
+            );
+            const seat = current.members.find(
+              (candidate) => candidate.threadId === member.threadId,
+            );
+            if (seat?.host !== undefined) {
+              // The Crew is back, so an archive still owed to the seat is no longer its to land.
+              if (seat.hostOwed?.archive !== undefined)
+                yield* crews.clearHostOwed(instance.id, seat.seatName, {
+                  archive: seat.hostOwed.archive,
+                });
+              yield* onHost(instance, { ...seat, host: seat.host }, "restore", {
+                command_id: commandId,
+              });
+              continue;
+            }
+            yield* restoreSeat(member, commandId).pipe(provideThreads);
           }
           // Its worktrees are in use again: an open approval to remove them is moot.
           if (yield* crews.restoreWithCaptain(instance.id))

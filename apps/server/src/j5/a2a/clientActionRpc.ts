@@ -22,6 +22,7 @@ import {
   type ForgetEnvironmentLinkRequest,
   type IssuePeerCredentialRequest,
   type PeerProbeRequest,
+  type PersonaBlockRequest,
   type RemovePeerRequest,
 } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
@@ -29,7 +30,12 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { failAsJ5ActionError } from "../rpcActionError.ts";
 import { connectionPersonId } from "../sharing/connectionPerson.ts";
-import { requireOwner, requireReaches, requireWrites } from "../sharing/connectionWriter.ts";
+import {
+  projectReach,
+  requireOwner,
+  requireReaches,
+  requireWrites,
+} from "../sharing/connectionWriter.ts";
 import { PersonAccess, type SessionIdentity, reachPersonId } from "../sharing/PersonAccess.ts";
 import { SharedConversation } from "../sharing/SharedConversation.ts";
 import { SharedThreads } from "../sharing/SharedThreads.ts";
@@ -55,6 +61,7 @@ export const CLIENT_ACTION_RPC_SCOPES = {
   [METHODS.answerHumanExchange]: AuthOrchestrationOperateScope,
   [METHODS.allowPersonaOnce]: AuthOrchestrationOperateScope,
   [METHODS.declinePersona]: AuthOrchestrationOperateScope,
+  [METHODS.allowPersonaBlock]: AuthOrchestrationOperateScope,
   [METHODS.savePersonaDraft]: AuthSettingsWriteScope,
   [METHODS.answerCrewWorktreeCleanup]: AuthSettingsWriteScope,
   [METHODS.issuePeerCredential]: AuthAccessWriteScope,
@@ -252,6 +259,28 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
           }),
         ),
       ),
+    // The ask is on another machine, so it is the launch's own project here that is checked.
+    [METHODS.allowPersonaBlock]: Effect.fn("j5.a2a.clientActionRpc.allowPersonaBlock")(
+      function* (input: PersonaBlockRequest) {
+        const { projectId } = yield* actions.personaBlock(input.escalationId);
+        if ((yield* services(projectReach(session, projectId))) !== "write")
+          return yield* new J5ActionError({
+            code: "NotShared",
+            message: "You cannot write to this project, so this is not yours to allow.",
+          });
+        const escalation = yield* actions.allowPersonaBlock({
+          escalationId: input.escalationId,
+          grantedBy: yield* personOf,
+        });
+        return { escalation, mayAllow: true };
+      },
+      Effect.catch(
+        failAsJ5ActionError({
+          refusals: ESCALATION_ANSWER_REFUSALS,
+          failed: "Allowing the persona once failed.",
+        }),
+      ),
+    ),
     // The persona library is the Owner's to change; anyone may still reply in text.
     [METHODS.savePersonaDraft]: (input: SavePersonaDraftRequest) =>
       services(requireOwner(session, "saves a persona")).pipe(

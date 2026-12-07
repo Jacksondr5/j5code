@@ -3,6 +3,7 @@ import type {
   AllowPersonaOnceRequest,
   AnswerHumanExchangeRequest,
   DeclinePersonaRequest,
+  PersonaBlockRequest,
   SavePersonaDraftRequest,
 } from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";
@@ -34,6 +35,16 @@ export async function allowPersonaOnce(
   input: AllowPersonaOnceRequest,
 ) {
   const result = await runJ5Command(j5Environment.allowPersonaOnce, {
+    environmentId,
+    input,
+  });
+  if (result._tag === "Failure") throw Cause.squash(result.cause);
+  return result.value;
+}
+
+/** "Allow this once", sent to the machine that holds the block an ask elsewhere carries. */
+export async function allowPersonaBlock(environmentId: EnvironmentId, input: PersonaBlockRequest) {
+  const result = await runJ5Command(j5Environment.allowPersonaBlock, {
     environmentId,
     input,
   });

@@ -39,6 +39,7 @@ import {
   type PersistedServerRuntimeState,
 } from "../serverRuntimeState.ts";
 import { resolveHostCliCommand } from "./invocation.ts";
+import { ownerInHome } from "../j5/test-support/ownerInHome.ts";
 import {
   DevServerNotProxiableError,
   resolveTailscaleLocalTarget,
@@ -185,18 +186,10 @@ describe("j5 pair", () => {
               ownerId: "pair-test-owner",
             },
           });
+          yield* ownerInHome(baseDir, "Jackson");
           const output = yield* captureStdout(
-            // J5: a link names its person (register D36).
-            runCli([
-              "pair",
-              "--base-dir",
-              baseDir,
-              "--tailscale",
-              "--person",
-              "Jackson",
-              "--level",
-              "owner",
-            ]).pipe(
+            // J5: a link is an Owner's, here one seeded in the home (register D36).
+            runCli(["pair", "--base-dir", baseDir, "--tailscale", "--person", "Jackson"]).pipe(
               Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
               Effect.provideService(HostProcess.Platform, "linux"),
               Effect.provideService(FetchHttpClient.Fetch, async (input, init) => {
@@ -314,9 +307,11 @@ describe("j5 pair", () => {
           }),
         });
 
+        yield* ownerInHome(baseDir, "Jackson");
+
         const output = yield* captureStdout(
-          // J5: a link names its person (register D36).
-          runCli(["pair", "--base-dir", baseDir, "--person", "Jackson", "--level", "owner"]),
+          // J5: a link is an Owner's, here one seeded in the home (register D36).
+          runCli(["pair", "--base-dir", baseDir, "--person", "Jackson"]),
         );
 
         assert.include(output, `Pairing with pair-test (${origin})`);
@@ -372,9 +367,11 @@ describe("j5 pair", () => {
           }),
         });
 
+        yield* ownerInHome(baseDir, "Jackson", "dev");
+
         const output = yield* captureStdout(
-          // J5: a link names its person (register D36).
-          runCli(["pair", "--base-dir", baseDir, "--person", "Jackson", "--level", "owner"]),
+          // J5: a link is an Owner's, here one seeded in the home (register D36).
+          runCli(["pair", "--base-dir", baseDir, "--person", "Jackson"]),
         );
 
         assert.include(output, "Pairing URL: http://localhost:5733/pair#token=");

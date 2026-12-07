@@ -10,8 +10,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import { ListToggleRow } from "../../components/ui/ListToggleRow";
+import { ListRowLayout } from "../../components/ui/ListRowLayout";
 import { Sheet } from "../../components/ui/Sheet";
+import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
 import { cn } from "../../lib/cn";
 
@@ -44,16 +45,25 @@ export function AgentImportConflictSheet(props: {
               key={conflict.personaId}
               className={cn(index > 0 && "border-t border-border-subtle")}
             >
-              <ListToggleRow
+              {/* Upstream's ListToggleRow names its switch by its label; this one says what it does. */}
+              <ListRowLayout
                 label={conflict.displayName}
                 description={conflict.personaId}
-                value={selected.some(({ personaId }) => personaId === conflict.personaId)}
-                onValueChange={(enabled) =>
-                  setSelected(
-                    enabled
-                      ? [...selected, conflict]
-                      : selected.filter(({ personaId }) => personaId !== conflict.personaId),
-                  )
+                accessory={
+                  <ThemedSwitch
+                    accessibilityLabel={gt("Replace {name} ({personaId})", {
+                      name: conflict.displayName,
+                      personaId: conflict.personaId,
+                    })}
+                    value={selected.some(({ personaId }) => personaId === conflict.personaId)}
+                    onValueChange={(enabled) =>
+                      setSelected(
+                        enabled
+                          ? [...selected, conflict]
+                          : selected.filter(({ personaId }) => personaId !== conflict.personaId),
+                      )
+                    }
+                  />
                 }
               />
             </View>

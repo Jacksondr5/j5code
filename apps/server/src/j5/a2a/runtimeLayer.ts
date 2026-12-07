@@ -20,6 +20,7 @@ import { layer as agentPersonaEscalationsLayer } from "../agents/agentPersonaEsc
 import { layer as agentPersonaDraftsLayer } from "../agents/agentPersonaDrafts.ts";
 import { layer as crewProposalLayer } from "./CrewProposalService.ts";
 import { layer as crewSeatFinishNotifierLayer } from "./CrewSeatFinishNotifier.ts";
+import { layer as crewSeatFollowerLayer } from "./CrewSeatFollower.ts";
 import * as NativeQuestionNotifier from "./NativeQuestionNotifier.ts";
 import { layer as captainArchiveCascadeLayer } from "./CrewCaptainArchiveCascade.ts";
 import { layer as crewStopLayer } from "./CrewStopService.ts";
@@ -62,6 +63,7 @@ import * as RequestReplayService from "./RequestReplayService.ts";
 import { layer as sharedConversationLayer } from "../sharing/SharedConversation.ts";
 import { layer as sharedThreadsLayer } from "../sharing/SharedThreads.ts";
 import { layer as threadMovesLayer } from "../sharing/ThreadMoves.ts";
+import { layer as connectPeopleCountLayer } from "../analytics/ConnectPeopleCount.ts";
 import { layer as exchangeAnalyticsLayer } from "../analytics/ExchangeAnalytics.ts";
 import { layer as fleetSnapshotLayer } from "../analytics/FleetSnapshot.ts";
 import { layer as threadAnalyticsLayer } from "../analytics/ThreadAnalytics.ts";
@@ -249,10 +251,17 @@ const makeJ5A2AAuxiliaryLayer = (
     crewStopProvided,
     crewRuntimeRequestProvided,
     crewSeatFinishNotifierProvided,
+    // Follows each seat this server's Captains keep on another machine.
+    crewSeatFollowerLayer.pipe(
+      Layer.provide(crewSeatFinishNotifierProvided),
+      Layer.provide(readChangesLayer),
+      Layer.provide(agentCrewInstanceLayer),
+    ),
     NativeQuestionNotifier.layer.pipe(Layer.provide(agentCrewInstanceLayer)),
     threadAnalyticsLayer.pipe(Layer.provide(agentCrewInstanceLayer)),
     exchangeAnalyticsLayer,
     fleetSnapshotLayer,
+    connectPeopleCountLayer,
     // Exported to the routes so the J5 WebSocket handler streams the revisions the writers move.
     readChangesLayer,
     // The feeds follow the one peer registry, provided below, whose writes move `peers`.
