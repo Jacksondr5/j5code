@@ -810,7 +810,7 @@ const make = Effect.gen(function* () {
           storedPrefix: row.stored_prefix,
         };
         if (row.inherited === 0 || known) return author;
-        return { ...author, name: null, personId: null, editedBy: null, note: null };
+        return { ...author, name: null, personId: null, email: null, editedBy: null, note: null };
       }),
     );
     return {

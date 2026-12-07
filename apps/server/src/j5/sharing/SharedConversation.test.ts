@@ -570,6 +570,20 @@ it.effect("a fork tells its reader only what they could know of who wrote before
       ownerRead.authors.map((entry) => [entry.messageId, entry.name, entry.personId, entry.email]),
       [[words.messageId, "Priya", priya, "priya@example.test"]],
     );
+    // Once Priya reaches nothing, the inherited record names no one, even to the Owner, so no
+    // email is told without its name.
+    yield* (yield* Access).removeLevel({
+      personId: priya,
+      scope: { kind: "thread", threadId: source },
+    });
+    assert.deepStrictEqual(
+      (yield* authors(fork, owner)).authors.map((entry) => [
+        entry.name,
+        entry.personId,
+        entry.email,
+      ]),
+      [[null, null, null]],
+    );
   }).pipe(Effect.provide(conversationLayer)),
 );
 
