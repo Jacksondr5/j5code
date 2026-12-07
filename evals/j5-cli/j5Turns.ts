@@ -22,7 +22,7 @@ import {
 import { spawnFirstTurnText } from "../../apps/server/src/j5/a2a/spawnIds.ts";
 import { declinedReply } from "../../apps/server/src/j5/agents/agentPersonaEscalation.ts";
 import type { McpToolUseCase } from "../mcp-tool-use/run.ts";
-import { PROJECT } from "./j5Results.ts";
+import { PROJECT, participantRow } from "./j5Results.ts";
 
 const PeerMessage = Schema.Struct({
   from: Schema.String,
@@ -167,28 +167,41 @@ const resolved = (testCase: McpToolUseCase) => {
 };
 
 /** The case with each `{{j5:<name>}}` in its prompt and earlier turns replaced by that turn. */
-export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseCase => {
+export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown) => {
   const spec = (raw as { readonly j5Turns?: unknown }).j5Turns;
   if (spec === undefined) return resolved(testCase);
   const turns = decodeTurns(spec);
+  const crewParticipants = Object.values(turns)
+    .flatMap((turn) => ("crewLaunchReport" in turn ? turn.crewLaunchReport.crew.roster : []))
+    .map((member) =>
+      participantRow({
+        id: member.participantId,
+        kind: "agent",
+        name: member.seat,
+        threadId: member.threadId,
+      }),
+    );
   const fill = (text: string) =>
     text.replace(/\{\{j5:([\w-]+)\}\}/g, (_, name: string) => {
       const turn = turns[name];
       if (turn === undefined) throw new Error(`${testCase.id}: no j5Turns entry named ${name}.`);
       return render(turn);
     });
-  return resolved({
-    ...testCase,
-    prompt: fill(testCase.prompt),
-    setup: {
-      ...testCase.setup,
-      ...(testCase.setup.priorTurns === undefined
-        ? {}
-        : {
-            priorTurns: testCase.setup.priorTurns.map((turn) =>
-              turn.text === undefined ? turn : { ...turn, text: fill(turn.text) },
-            ),
-          }),
-    },
-  });
+  return {
+    ...resolved({
+      ...testCase,
+      prompt: fill(testCase.prompt),
+      setup: {
+        ...testCase.setup,
+        ...(testCase.setup.priorTurns === undefined
+          ? {}
+          : {
+              priorTurns: testCase.setup.priorTurns.map((turn) =>
+                turn.text === undefined ? turn : { ...turn, text: fill(turn.text) },
+              ),
+            }),
+      },
+    }),
+    crewParticipants,
+  };
 };

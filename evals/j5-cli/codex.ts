@@ -262,7 +262,10 @@ export const runCodex = async (
                   )
                   .join("\n");
           }
-        } else if (method === "item/completed" && item?.type === "agentMessage") {
+        } else if (
+          method === "item/completed" &&
+          (item?.type === "agentMessage" || item?.type === "plan")
+        ) {
           messages.push(String(item.text ?? ""));
         } else if (method === "thread/tokenUsage/updated" && isRecord(params.tokenUsage)) {
           const total = isRecord(params.tokenUsage.total) ? params.tokenUsage.total : {};

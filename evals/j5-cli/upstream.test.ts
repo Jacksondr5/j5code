@@ -1,8 +1,9 @@
 import { assert, it } from "@effect/vitest";
 
+import { gradeSample } from "../mcp-tool-use/run.ts";
 import { gradePlaybookDraft } from "./playbook-grading.ts";
 import { withJ5Turns } from "./j5Turns.ts";
-import { loadCases, sampleFor, splitConversation, t3McpTools } from "./upstream.ts";
+import { loadCases, sampleFor, splitConversation, t3McpTools, t3Result } from "./upstream.ts";
 
 const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
   const [testCase] = loadCases([id], catalog);
@@ -103,4 +104,37 @@ it("checks same-batch messages through the successful result", () => {
   assert.isFalse(name.test("Here is the orchard brief."));
   assert.isTrue(name.test("I used the Orchard Brief playbook."));
   assert.isTrue(sampleFor(one("j5-playbook-plan-mode"), "gpt-6-luna", "j5").planMode);
+});
+
+it("grades an Inbox question only after delivery to the listed person", async () => {
+  const testCase = one("j5-playbook-ambiguous-fit");
+  const sample = sampleFor(testCase, "gpt-6-luna", "j5");
+  const options = { codex: true, effort: "high" };
+  const ask = { to: "user", message: "Which brief should I use?", expect_reply: true };
+  const refused = await t3Result(sample, "j5_send_message", ask, options);
+  assert.isTrue(refused.isError);
+  assert.include(String(refused.value), "Call j5_list_participants");
+  const lookup = await t3Result(sample, "j5_list_participants", {}, options);
+  assert.include(JSON.stringify(lookup.value), "participant-user");
+  const corrected = { ...ask, to: "participant-user" };
+  const delivered = await t3Result(sample, "j5_send_message", corrected, options);
+  assert.isFalse(delivered.isError);
+  const retry = { step: 3, tool: "j5_send_message", input: corrected, failed: delivered.isError };
+  const run = {
+    text: "",
+    stopReason: "end_turn",
+    calls: [
+      { step: 0, tool: "j5_playbook_list", input: {} },
+      { step: 1, tool: "j5_send_message", input: ask, failed: refused.isError },
+      { step: 2, tool: "j5_list_participants", input: {} },
+      retry,
+    ],
+  };
+  assert.isTrue(gradeSample(testCase.expect, run).every((check) => check.pass));
+  assert.isFalse(
+    gradeSample(testCase.expect, {
+      ...run,
+      calls: [{ ...retry, failed: true }, run.calls[0]!],
+    }).every((check) => check.pass),
+  );
 });

@@ -52,10 +52,14 @@ import {
   t3Default,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
-import { j5Default } from "./j5Results.ts";
+import { A2AParticipantNotFoundError } from "../../apps/server/src/j5/a2a/SendService.ts";
+import { j5Default, type participantRow } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 
-export type Sample = ReturnType<typeof makeSample> & { planMode?: boolean };
+export type Sample = ReturnType<typeof makeSample> & {
+  planMode?: boolean;
+  additionalParticipants: Array<ReturnType<typeof participantRow>>;
+};
 type BaseModel = Parameters<typeof buildBase>[1]["model"];
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -105,7 +109,10 @@ export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog) => {
  * world, linked PRs, task numbers); the real harness supplies its own prompt and tools.
  */
 export const sampleFor = (
-  testCase: McpToolUseCase & { planMode?: boolean },
+  testCase: McpToolUseCase & {
+    planMode?: boolean;
+    crewParticipants?: Array<ReturnType<typeof participantRow>>;
+  },
   model: string,
   catalog: Catalog,
 ) => {
@@ -137,7 +144,10 @@ export const sampleFor = (
       deferred: [...base.deferred, ...missing],
       model: model as BaseModel,
     }),
-    { planMode: testCase.planMode === true },
+    {
+      planMode: testCase.planMode === true,
+      additionalParticipants: [...(testCase.crewParticipants ?? [])],
+    },
   );
 };
 
@@ -362,6 +372,8 @@ export const t3Result = async (
   }
   if (name.startsWith("j5_") && (mock === undefined || mock === "default")) {
     const value = j5Default(sample, name, input);
+    if (value instanceof A2AParticipantNotFoundError)
+      return { value: value.message, isError: true };
     if (value !== undefined) return { value, isError: false };
   }
   if (name === "orchestrator_capabilities") {
