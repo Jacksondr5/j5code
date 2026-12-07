@@ -19,34 +19,28 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
-import * as SqlError from "effect/sql/SqlError";
 
 import * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
 import { j5AnalyticsRecorder } from "../analytics/recorder.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { ReadChanges, layer as readChangesLayer } from "../a2a/ReadChanges.ts";
-import { Access, type AccessRenewalError } from "./Access.ts";
 import {
   J5_LINK_PAIRING_SUBJECT,
   PairingIntents,
   type PairingIntentError,
 } from "./PairingIntents.ts";
 import {
-  type FirstOwnerFixedError,
   OwnerOutsideServerError,
   PersonAccess,
   type PersonAccessStorageError,
-  PersonNotFoundError,
   type SessionIdentity,
   scopeColumns,
 } from "./PersonAccess.ts";
-import { type PersonNameError, checkedPersonName } from "./personNames.ts";
 
 /**
- * The one kind of link: J5's own token, kept so an Owner can copy it again. A device-pairing link
- * mints upstream's single-use credential on the spot, recorded with its person (`PairingIntents`).
- * A `device` link stores no level; an `invite` makes its person at its level and scope (Viewer for
- * many, AC40). A one-person link is spent in the join's transaction, so racing browsers can't both.
+ * An invitation: J5's own token, kept so an Owner can copy it again, and used only by signing in
+ * (`identity/Identity.ts`). Links made before links for people retired stay in the table, and
+ * none of them works (J5 Connect AC8, AC170).
  */
 
 export class LinkRefusedError extends Schema.TaggedError<LinkRefusedError>()(
@@ -86,15 +80,31 @@ export class InvitationEndedError extends Schema.TaggedError<InvitationEndedErro
   }
 }
 
-/** An invitation asked for on a server no longer joined to a J5 Connect. */
-export class InvitationNeedsJ5ConnectError extends Schema.TaggedError<InvitationNeedsJ5ConnectError>()(
-  "InvitationNeedsJ5ConnectError",
+/**
+ * An invitation, or more access for someone, asked for on a server joined to no J5 Connect (J5
+ * Connect AC75, AC76; People and access AC34).
+ */
+export class SharingNeedsJ5ConnectError extends Schema.TaggedError<SharingNeedsJ5ConnectError>()(
+  "SharingNeedsJ5ConnectError",
   {},
 ) {
   override get message(): string {
-    return "This server isn't joined to a J5 Connect anymore, so it can't make an invitation.";
+    return "This server hasn't joined a J5 Connect, so it can't invite people or give anyone more access. Join one with `j5 auth connect join`, or in Settings › People.";
   }
 }
+
+/** Refuses unless the server is joined to a J5 Connect. */
+export const requireJ5Connect = Effect.fn("j5.sharing.links.requireJ5Connect")(function* (
+  sql: SqlClient.SqlClient,
+) {
+  const joined = yield* sql`SELECT 1 AS found FROM j5_identity_connect`.pipe(
+    Effect.mapError(
+      (cause) =>
+        new LinkStorageError({ operation: "read the J5 Connect this server trusts", cause }),
+    ),
+  );
+  if (joined.length === 0) return yield* new SharingNeedsJ5ConnectError({});
+});
 
 export class LinkNotFoundError extends Schema.TaggedError<LinkNotFoundError>()(
   "LinkNotFoundError",
@@ -132,35 +142,6 @@ export class OwnerNameNeededError extends Schema.TaggedError<OwnerNameNeededErro
   }
 }
 
-/** A browser already paired as one person, opening a link for another (AC32). */
-export class LinkForSomeoneElseError extends Schema.TaggedError<LinkForSomeoneElseError>()(
-  "LinkForSomeoneElseError",
-  {},
-) {
-  override get message(): string {
-    return "This device is already paired as someone else on this server. Open the link on the device it is for.";
-  }
-}
-
-/** A browser already paired as the person a device link is for (AC43). */
-export class LinkAlreadyYoursError extends Schema.TaggedError<LinkAlreadyYoursError>()(
-  "LinkAlreadyYoursError",
-  {},
-) {
-  override get message(): string {
-    return "This device is already paired as the person this link is for. Open it on the device it was made for.";
-  }
-}
-
-export class LinkNameNeededError extends Schema.TaggedError<LinkNameNeededError>()(
-  "LinkNameNeededError",
-  {},
-) {
-  override get message(): string {
-    return "Type the name people and agents on this server should call you.";
-  }
-}
-
 export class LinkStorageError extends Schema.TaggedError<LinkStorageError>()("LinkStorageError", {
   operation: Schema.String,
   cause: Schema.optional(Schema.Defect()),
@@ -186,24 +167,19 @@ export interface DescribedLink {
   readonly faviconProject: ProjectId | null;
 }
 
-export type JoinOutcome =
-  | { readonly kind: "pair"; readonly credential: string }
-  | { readonly kind: "joined" };
-
 export interface LinksShape {
-  /** Makes a link; an invite waits for the first owner to have a name. */
+  /** Makes an invitation, on a joined server once the first owner has a name. */
   readonly create: (
     maker: SessionIdentity,
     request: CreateLinkRequest,
   ) => Effect.Effect<
     PeopleLink,
     | StorageError
-    | PersonNotFoundError
     | ScopeNotFoundError
     | OwnerOutsideServerError
     | LinkForManyIsViewerError
     | OwnerNameNeededError
-    | InvitationNeedsJ5ConnectError
+    | SharingNeedsJ5ConnectError
   >;
   /** The links in force, newest first (AC41). */
   readonly list: Effect.Effect<ReadonlyArray<PeopleLink>, StorageError>;
@@ -216,27 +192,6 @@ export interface LinksShape {
   ) => Effect.Effect<
     DescribedLink,
     StorageError | LinkRefusedError | InvitationUsedError | InvitationEndedError
-  >;
-  /**
-   * Joins with a link. Everything is checked before anything is written, and the writes commit
-   * together or not at all, so a refusal leaves the link as usable as it was (AC32, AC43).
-   */
-  readonly join: (input: {
-    readonly token: string;
-    readonly name: string | undefined;
-    readonly session: SessionIdentity | null;
-  }) => Effect.Effect<
-    JoinOutcome,
-    | StorageError
-    | LinkRefusedError
-    | LinkForSomeoneElseError
-    | LinkAlreadyYoursError
-    | LinkNameNeededError
-    | PersonNameError
-    | PersonNotFoundError
-    | FirstOwnerFixedError
-    | OwnerOutsideServerError
-    | AccessRenewalError
   >;
 }
 
@@ -277,12 +232,12 @@ const toLink = (row: LinkRow): PeopleLink => ({
   use: row.use,
   personId: row.person_id,
   // An invitation's offered name is the Owner's label, which never names anyone.
-  personName: row.kind === "device" ? row.person_name : row.sign_in === 1 ? null : row.offered_name,
+  personName: null,
   createdAt: DateTime.makeUnsafe(row.created_at),
   expiresAt: DateTime.makeUnsafe(row.expires_at),
   joined: row.joined,
   signIn: row.sign_in === 1,
-  label: row.kind === "invite" && row.sign_in === 1 ? row.offered_name : null,
+  label: row.offered_name,
 });
 
 const decodeChosenIcon = Schema.decodeUnknownOption(Schema.fromJsonString(StoredProjectIcon));
@@ -291,8 +246,8 @@ const chosenIcon = (stored: string | null) =>
 
 /**
  * Upstream's single-use pairing credential for a device joining, holding what the person's
- * highest level gives, recorded with the person it pairs: from a J5 link, or from a sign-in
- * through J5 Connect (`identity/Identity.ts`), which the device exchanges just as it would a link.
+ * highest level gives, recorded with the person it pairs: from a sign-in through J5 Connect
+ * (`identity/Identity.ts`), which the device exchanges just as it would a pairing link.
  */
 export const mintPairingCredential = Effect.fn("j5.sharing.links.mint")(function* (input: {
   readonly linkId: string | null;
@@ -441,22 +396,16 @@ const opensOf = Effect.fn("j5.sharing.links.opensOf")(function* (
   };
 });
 
-const isSqlError = Schema.is(SqlError.SqlError);
-
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const people = yield* PersonAccess;
-  const access = yield* Access;
-  const intents = yield* PairingIntents;
-  const grants = yield* PairingGrantStore.PairingGrantStore;
   const peopleChanged = (yield* ReadChanges).notify("sharing");
   const recordAnalytics = yield* j5AnalyticsRecorder;
   const storage = (operation: string) => (cause: unknown) =>
     new LinkStorageError({ operation, cause });
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
 
-  // A link with who it is for and how many joined with it. A device link's person is named as
-  // they are now.
+  // A link with how many joined with it.
   const selectLinks = sql`
     SELECT link.link_id, link.token, link.kind, link.scope_kind, link.scope_id, link.level,
       link.use, link.person_id, person.display_name AS person_name, link.offered_name,
@@ -468,16 +417,15 @@ const make = Effect.gen(function* () {
   `;
 
   /**
-   * In force: not revoked, not expired, not used if it is for one person, for a device link
-   * someone still on the server, and for an invite a project or thread still there (J5 Connect
-   * AC180).
+   * In force: an invitation, not revoked, not expired, not used if it is for one person, and
+   * opening a project or thread still there (J5 Connect AC180). A link made before links for
+   * people retired never is (J5 Connect AC8, AC170).
    */
   const inForce = (at: string) => sql`
-    link.revoked_at IS NULL AND link.expires_at > ${at}
+    link.sign_in = 1 AND link.revoked_at IS NULL AND link.expires_at > ${at}
     AND (link.use = 'many' OR link.used_at IS NULL)
-    AND (link.person_id IS NULL OR person.removed_at IS NULL)
     AND (
-      link.scope_kind IS NULL OR link.scope_kind = 'server'
+      link.scope_kind = 'server'
       OR (link.scope_kind = 'project' AND EXISTS (
         SELECT 1 FROM projection_projects
         WHERE project_id = link.scope_id AND deleted_at IS NULL
@@ -507,27 +455,12 @@ const make = Effect.gen(function* () {
       `;
       const row = rows[0];
       if (row === undefined) return null;
-      const scope =
-        row.kind === "invite"
-          ? toScope(row.scope_kind, row.scope_id)
-          : yield* deviceScope(ParticipantId.make(row.person_id ?? ""));
+      const scope = toScope(row.scope_kind, row.scope_id);
       const opened = scope === null ? null : yield* opensOf(sql, scope);
       return opened === null ? null : { row, ...opened };
     },
     Effect.mapError(storage("read a link")),
   );
-
-  /**
-   * What a device link is said to open: the one project or thread its person holds a level at,
-   * when that is all they hold; otherwise the server.
-   */
-  const deviceScope = (personId: ParticipantId) =>
-    people.listLevels(personId).pipe(
-      Effect.map((levels): PersonScope => {
-        const only = levels.length === 1 ? levels[0] : undefined;
-        return only === undefined ? { kind: "server" } : only.scope;
-      }),
-    );
 
   /** The person a browser's session is, when it is one. */
   const pairedAs = (session: SessionIdentity | null) =>
@@ -536,36 +469,6 @@ const make = Effect.gen(function* () {
       : people
           .sessionReach(session)
           .pipe(Effect.map((reach) => (reach.kind === "person" ? reach.person : null)));
-
-  /** One transaction for a join; a failure to commit is storage's, and the rest pass through. */
-  const committed =
-    (operation: string) =>
-    <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      sql
-        .withTransaction(effect)
-        .pipe(
-          Effect.mapError((cause) =>
-            isSqlError(cause)
-              ? new LinkStorageError({ operation, cause })
-              : (cause as Exclude<E, SqlError.SqlError>),
-          ),
-        );
-
-  const spend = (linkId: string) => spendLink(sql, linkId);
-  const recordJoin = (linkId: string, personId: ParticipantId) =>
-    recordLinkJoin(sql, linkId, personId);
-
-  const mint = (input: {
-    readonly linkId: string;
-    readonly personId: ParticipantId;
-    readonly name: string | null;
-  }) =>
-    mintPairingCredential({ ...input, signInAccountId: null }).pipe(
-      Effect.provideService(PersonAccess, people),
-      Effect.provideService(PairingIntents, intents),
-      Effect.provideService(PairingGrantStore.PairingGrantStore, grants),
-      Effect.map((credential) => ({ kind: "pair" as const, credential })),
-    );
 
   /** The J5 Connect this server joined, when it joined one. */
   const joinedConnect = sql<{ readonly issuer: string }>`
@@ -609,58 +512,41 @@ const make = Effect.gen(function* () {
         expiresAt: DateTime.formatIso(expiresAt),
         createdBy,
       };
-      if (request.kind === "device") {
-        const personId = ParticipantId.make(request.personId);
-        if ((yield* people.readPerson(personId)) === null) {
-          return yield* new PersonNotFoundError({ personId: request.personId });
-        }
-        yield* sql`
-          INSERT INTO j5_a2a_link (
-            link_id, token, kind, use, person_id, created_by, created_at, expires_at
-          ) VALUES (
-            ${base.linkId}, ${base.token}, 'device', 'one', ${personId}, ${base.createdBy},
-            ${base.createdAt}, ${base.expiresAt}
-          )
-        `.pipe(Effect.mapError(storage("make a link")));
-      } else {
-        // Bringing someone in waits for the first owner to have a name: whoever joins is told
-        // whose server it is.
-        if ((yield* people.firstOwner).displayName === null) {
-          return yield* new OwnerNameNeededError({});
-        }
-        if (request.level === "owner" && request.scope.kind !== "server") {
-          return yield* new OwnerOutsideServerError({});
-        }
-        if (request.use === "many" && request.level !== "viewer") {
-          return yield* new LinkForManyIsViewerError({});
-        }
-        yield* requireScope(sql, request.scope);
-        // On a joined server the name is an invitation's label, which names no one (AC53).
-        const offered = request.use === "one" ? (request.name ?? null) : null;
-        const scope = scopeColumns(request.scope);
-        // Whether the server is joined is read in the same statement, so a leave or a switch
-        // committing meanwhile ends it too. One asked for as an invitation is never a link.
-        const made = yield* sql<{ readonly sign_in: number }>`
-          INSERT INTO j5_a2a_link (
-            link_id, token, kind, scope_kind, scope_id, level, use, offered_name, created_by,
-            created_at, expires_at, sign_in
-          )
-          SELECT
-            ${base.linkId}, ${base.token}, 'invite', ${scope.kind}, ${scope.id}, ${request.level},
-            ${request.use}, ${offered}, ${base.createdBy}, ${base.createdAt}, ${base.expiresAt},
-            EXISTS (SELECT 1 FROM j5_identity_connect)
-          WHERE ${request.signIn === true ? 0 : 1} = 1 OR EXISTS (SELECT 1 FROM j5_identity_connect)
-          RETURNING sign_in
-        `.pipe(Effect.mapError(storage("make a link")));
-        if (made.length === 0) return yield* new InvitationNeedsJ5ConnectError({});
-        if (made[0]!.sign_in === 1) {
-          yield* recordAnalytics("j5.connect.invitation_made", {
-            use: request.use,
-            level: request.level,
-            scope: request.scope.kind,
-          });
-        }
+      yield* requireJ5Connect(sql);
+      // Bringing someone in waits for the first owner to have a name: whoever joins is told
+      // whose server it is.
+      if ((yield* people.firstOwner).displayName === null) {
+        return yield* new OwnerNameNeededError({});
       }
+      if (request.level === "owner" && request.scope.kind !== "server") {
+        return yield* new OwnerOutsideServerError({});
+      }
+      if (request.use === "many" && request.level !== "viewer") {
+        return yield* new LinkForManyIsViewerError({});
+      }
+      yield* requireScope(sql, request.scope);
+      // The label names no one (AC53).
+      const offered = request.use === "one" ? (request.name ?? null) : null;
+      const scope = scopeColumns(request.scope);
+      // Whether the server is joined is read again in the same statement, so a leave or a switch
+      // committing meanwhile ends it too.
+      const made = yield* sql`
+        INSERT INTO j5_a2a_link (
+          link_id, token, kind, scope_kind, scope_id, level, use, offered_name, created_by,
+          created_at, expires_at, sign_in
+        )
+        SELECT
+          ${base.linkId}, ${base.token}, 'invite', ${scope.kind}, ${scope.id}, ${request.level},
+          ${request.use}, ${offered}, ${base.createdBy}, ${base.createdAt}, ${base.expiresAt}, 1
+        WHERE EXISTS (SELECT 1 FROM j5_identity_connect)
+        RETURNING link_id
+      `.pipe(Effect.mapError(storage("make a link")));
+      if (made.length === 0) return yield* new SharingNeedsJ5ConnectError({});
+      yield* recordAnalytics("j5.connect.invitation_made", {
+        use: request.use,
+        level: request.level,
+        scope: request.scope.kind,
+      });
       yield* peopleChanged;
       const rows = yield* sql<LinkRow>`${selectLinks} WHERE link.link_id = ${linkId}`.pipe(
         Effect.mapError(storage("read a link")),
@@ -670,29 +556,16 @@ const make = Effect.gen(function* () {
 
     list,
 
+    // A credential a sign-in with the invitation minted is the sign-in's, so it stays (J5 Connect
+    // AC57).
     revoke: Effect.fn("j5.sharing.links.revoke")(function* (linkId) {
-      yield* committed("revoke a link")(
-        Effect.gen(function* () {
-          const at = yield* now;
-          const rows = yield* sql`
-            UPDATE j5_a2a_link SET revoked_at = COALESCE(revoked_at, ${at})
-            WHERE link_id = ${linkId}
-            RETURNING link_id
-          `.pipe(Effect.mapError(storage("revoke a link")));
-          if (rows.length === 0) return yield* new LinkNotFoundError({ linkId });
-          // A join already made has a credential waiting to be exchanged; it goes with the link.
-          // One upstream already took is refused when its session would be issued
-          // (`PairingIntents`), since its link is revoked.
-          const waiting = yield* sql<{ readonly pairing_link_id: string }>`
-            SELECT pairing_link_id FROM j5_a2a_pairing_intent WHERE link_id = ${linkId}
-          `.pipe(Effect.mapError(storage("read a link's credentials")));
-          for (const credential of waiting) {
-            yield* grants
-              .revoke(credential.pairing_link_id)
-              .pipe(Effect.mapError(storage("revoke a link's credential")));
-          }
-        }),
-      );
+      const at = yield* now;
+      const rows = yield* sql`
+        UPDATE j5_a2a_link SET revoked_at = COALESCE(revoked_at, ${at})
+        WHERE link_id = ${linkId}
+        RETURNING link_id
+      `.pipe(Effect.mapError(storage("revoke a link")));
+      if (rows.length === 0) return yield* new LinkNotFoundError({ linkId });
       yield* peopleChanged;
     }),
 
@@ -701,8 +574,8 @@ const make = Effect.gen(function* () {
       const found = yield* usable(token);
       if (found === null) return yield* deadInvitation(token, paired);
       const { row } = found;
-      const connect = row.sign_in === 1 ? yield* joinedConnect : null;
-      if (row.sign_in === 1 && connect === null) {
+      const connect = yield* joinedConnect;
+      if (connect === null) {
         return yield* new InvitationEndedError(
           paired === null ? {} : { paired: { name: paired.displayName } },
         );
@@ -714,84 +587,23 @@ const make = Effect.gen(function* () {
           opens: found.opens,
           level: row.level,
           // The invited person never sees an invitation's label (People and access AC68).
-          personName:
-            row.kind === "device" ? row.person_name : row.sign_in === 1 ? null : row.offered_name,
+          personName: null,
           device:
             paired === null
               ? { state: "unpaired" as const }
-              : {
-                  state: "paired" as const,
-                  name: paired.displayName,
-                  samePerson: row.kind === "device" && paired.personId === row.person_id,
-                },
+              : { state: "paired" as const, name: paired.displayName, samePerson: false },
           expiresAt: DateTime.makeUnsafe(row.expires_at),
-          signIn: connect === null ? null : { host: new URL(connect.issuer).host },
+          signIn: { host: new URL(connect.issuer).host },
         },
         faviconProject: found.faviconProject,
       };
-    }),
-
-    join: Effect.fn("j5.sharing.links.join")(function* (input) {
-      const outcome = yield* committed("join with a link")(
-        Effect.gen(function* () {
-          const found = yield* usable(input.token);
-          // An invitation is used only by signing in (J5 Connect AC21), never by holding it.
-          if (found === null || found.row.sign_in === 1) return yield* new LinkRefusedError({});
-          const { row } = found;
-          const paired = yield* pairedAs(input.session);
-
-          if (row.kind === "device") {
-            const personId = ParticipantId.make(row.person_id ?? "");
-            if (paired !== null) {
-              return yield* paired.personId === personId
-                ? new LinkAlreadyYoursError({})
-                : new LinkForSomeoneElseError({});
-            }
-            const name = input.name === undefined ? null : yield* checkedPersonName(input.name);
-            yield* spend(row.link_id);
-            // The person confirms or corrects their local name as they pair (AC42); a person
-            // with an account keeps its name, and still pairs (AC59).
-            const renamed =
-              name !== null && name !== row.person_name
-                ? yield* access
-                    .rename({ personId, displayName: name })
-                    .pipe(
-                      Effect.as(true),
-                      Effect.catchTags({ PersonNamedByAccountError: () => Effect.succeed(false) }),
-                    )
-                : false;
-            yield* recordJoin(row.link_id, personId);
-            return yield* mint({
-              linkId: row.link_id,
-              personId,
-              name: renamed ? name : row.person_name,
-            });
-          }
-
-          const scope = toScope(row.scope_kind, row.scope_id)!;
-          // Someone already here keeps exactly the access they have (People and access AC33).
-          if (row.use === "many" && paired !== null) return { kind: "joined" as const };
-          if (paired !== null) return yield* new LinkForSomeoneElseError({});
-          const offered = input.name ?? (row.use === "one" ? row.offered_name : null);
-          if (offered === null) return yield* new LinkNameNeededError({});
-          const name = yield* checkedPersonName(offered);
-          if (row.use === "one") yield* spend(row.link_id);
-          const person = yield* people.createPerson({ displayName: name });
-          yield* access.setLevel({ personId: person.personId, scope, level: row.level! });
-          yield* recordJoin(row.link_id, person.personId);
-          return yield* mint({ linkId: row.link_id, personId: person.personId, name });
-        }),
-      );
-      yield* peopleChanged;
-      return outcome;
     }),
   });
 });
 
 // `readChangesLayer` is the one the rest of the server provides, so it is the same instance
 // (see `a2a/runtimeLayer.ts`).
-export const layer: Layer.Layer<
+export const layer: Layer.Layer<Links, never, SqlClient.SqlClient | PersonAccess> = Layer.effect(
   Links,
-  never,
-  SqlClient.SqlClient | PersonAccess | Access | PairingIntents | PairingGrantStore.PairingGrantStore
-> = Layer.effect(Links, make).pipe(Layer.provide(readChangesLayer));
+  make,
+).pipe(Layer.provide(readChangesLayer));

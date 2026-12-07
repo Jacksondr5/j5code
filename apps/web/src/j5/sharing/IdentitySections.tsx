@@ -832,10 +832,7 @@ export function SignInSection({
       title={gt("Sign-in", { $context: "section about signing in with J5 Connect" })}
       {...(identity.data !== null && connect === null && policy?.kind !== "disabled"
         ? {
-            description: gt(
-              "Let people sign in to {server} with an account, instead of sending each one a link.",
-              { server },
-            ),
+            description: gt("Let people sign in to {server} with an account.", { server }),
           }
         : {})}
     >
@@ -1128,7 +1125,7 @@ function LeaveWarningBody({
       )}
       <p>
         {gt(
-          "Nobody is removed. Everyone keeps their levels on {server}, and a link from you gets them back in.",
+          "Nobody is removed. Everyone keeps their levels on {server}. Anyone signed out can't get back in until {server} joins a J5 Connect again.",
           {
             server,
           },
@@ -1140,7 +1137,7 @@ function LeaveWarningBody({
           <AlertDescription>
             <p>
               {gt(
-                "This device stays connected, so you can join again or send links from here. Your other signed-in devices are signed out.",
+                "This device stays connected, so you can join again from here. Your other signed-in devices are signed out.",
               )}
             </p>
           </AlertDescription>
