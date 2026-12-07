@@ -258,6 +258,12 @@ it.effect("a run whose scheduler can no longer write fails each time, until it i
     assert.strictEqual(enabled[0]?.enabled, 1);
     assert.strictEqual((yield* Effect.flip(run(threadId, "Check CI and report."))).message, reason);
     assert.deepStrictEqual(yield* Ref.get((yield* Handed).sent), []);
+    // Once someone else holds the name, the refusal names the scheduler with the id (AC78).
+    yield* personWith("Priya", []);
+    assert.include(
+      (yield* Effect.flip(run(threadId, "Check CI and report."))).message,
+      `Not sent: priya (${priya}) scheduled this task`,
+    );
 
     // Taken over by changing its prompt, it runs under the person who did.
     yield* save(owner, "Check CI and tell me.");
