@@ -43,4 +43,8 @@ it("an account named by an email address is told to agents by its local part (Pe
     authorLabel({ displayName: "alex@work.example/alias@alt.example", level: "collaborator" }),
     "alex/alias (collaborator)",
   );
+  assert.strictEqual(
+    authorLabel({ displayName: "sam@उदाहरण.भारत", level: "collaborator" }),
+    "sam (collaborator)",
+  );
 });

@@ -235,7 +235,7 @@ it.effect("a run whose scheduler can no longer write fails each time, until it i
   Effect.gen(function* () {
     const owner = yield* jackson;
     const threadId = yield* thread("thread:nightly");
-    const priya = yield* personWith("Priya", [
+    const priya = yield* personWith("priya@example.test", [
       { scope: { kind: "thread", threadId }, level: "collaborator" },
     ]);
     yield* task(threadId, "Check CI.");
@@ -247,7 +247,8 @@ it.effect("a run whose scheduler can no longer write fails each time, until it i
     });
 
     const reason =
-      "Not sent: Priya scheduled this task and can no longer write here. Someone who can write takes it over by changing its prompt.";
+      // An account named by its email is told by the local part (People and access AC79).
+      "Not sent: priya scheduled this task and can no longer write here. Someone who can write takes it over by changing its prompt.";
     assert.strictEqual((yield* Effect.flip(run(threadId, "Check CI and report."))).message, reason);
     // The task is left enabled, so the next run due fails the same way.
     const sql = yield* SqlClient.SqlClient;

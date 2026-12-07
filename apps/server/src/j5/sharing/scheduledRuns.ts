@@ -19,7 +19,7 @@ import { OrchestratorDispatchError } from "../../orchestration-v2/Orchestrator.t
 import { ThreadLaunchService } from "../../orchestration-v2/ThreadLaunchService.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import type { ParticipantId } from "../a2a/contracts.ts";
-import { authorLabel } from "./authorLabel.ts";
+import { authorLabel, personNameInLine } from "./authorLabel.ts";
 import { type Author, makeMessageStamps, prefixOf } from "./messageStamps.ts";
 import { PersonAccess, layer as personAccessLayer } from "./PersonAccess.ts";
 import { SharedThreads, layer as sharedThreadsLayer } from "./SharedThreads.ts";
@@ -130,7 +130,8 @@ const make = Effect.gen(function* () {
       return yield* new J5ScheduledRunNotSentError({
         commandId: input.commandId,
         commandType: "message.dispatch",
-        scheduler: person?.displayName ?? null,
+        // The agent can read the refusal, so the name is as an agent reads one (AC79).
+        scheduler: person?.displayName == null ? null : personNameInLine(person.displayName),
       });
     }
     const carried = yield* announce(input.threadId, input.launchingIn);

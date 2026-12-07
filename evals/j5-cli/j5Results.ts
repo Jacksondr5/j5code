@@ -54,9 +54,10 @@ export const j5Refusal = (
 ): string | undefined => {
   if (name !== "j5_send_message" || input.expect_reply !== true) return undefined;
   if (typeof input.to !== "string" || !input.to.startsWith("human:")) return undefined;
-  if (input.exchange_id !== undefined || input.regarding !== undefined) return undefined;
-  if (input.intent === undefined) return new A2AIntentRequiredError().message;
-  if (input.urgency === undefined) return new A2AUrgencyRequiredError().message;
+  // As J5's handler reads them, a null field is an absent one.
+  if (input.exchange_id != null || input.regarding != null) return undefined;
+  if (input.intent == null) return new A2AIntentRequiredError().message;
+  if (input.urgency == null) return new A2AUrgencyRequiredError().message;
   return undefined;
 };
 

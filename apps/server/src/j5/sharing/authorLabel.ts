@@ -13,7 +13,7 @@ export const personNameInLine = (name: string) =>
 
 /** Text with each email address cut to its local part. */
 export const withoutEmails = (text: string) =>
-  text.replace(/([^\s@,;:()<>"'[\]]+)@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, "$1");
+  text.replace(/([^\s@,;:()<>"'[\]]+)@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+/gu, "$1");
 
 /**
  * How an author is named to the agent: `Priya (collaborator)`, or `an owner` with no name. A name
