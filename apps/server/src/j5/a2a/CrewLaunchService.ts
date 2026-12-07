@@ -64,9 +64,7 @@ import {
 } from "../agents/agentPersonaProviderPolicy.ts";
 import {
   AgentCrewInstanceService,
-  CrewStepAlreadyOwnedError,
   replacementProblem,
-  stepOwnershipConflict,
   type AgentCrewInstance,
   type CrewRosterEntry,
   crewRosterOf,
@@ -129,8 +127,6 @@ export interface CrewLaunchSeat {
   readonly personaInstructions?: string | undefined;
   readonly modelSelection?: ModelSelection | undefined;
   readonly runtimeMode?: RuntimeMode | undefined;
-  /** Ids of the playbook steps the seat owns; recorded on its member row. */
-  readonly steps?: ReadonlyArray<string> | undefined;
   /** For an independent reviewer: the seats or members it reviews; default every non-reviewer. */
   readonly reviews?: ReadonlyArray<string> | undefined;
   /** Where the seat works, chosen for every seat. */
@@ -238,17 +234,6 @@ const homeOf = (captain: CrewCaptain): CrewSeatHome => ({
 });
 
 /**
- * The playbook a Crew follows as its seats are briefed: its identity for the record, and the live
- * step titles each seat's first turn lists.
- */
-export interface CrewLaunchPlaybook {
-  readonly name: string;
-  readonly definitionPath: string;
-  readonly title: string;
-  readonly steps: ReadonlyArray<{ readonly id: string; readonly title: string }>;
-}
-
-/**
  * Hard cap per Crew, initial roster and additions together. The proposal gate checks it when a
  * roster or request is filed (counting pending requests); additions are also enforced inside the
  * store's reservation transaction so two approvals landing together cannot both slip under it.
@@ -283,7 +268,6 @@ export interface CrewLaunchInput {
   /** Who chose the seats: the person, on a card they approved, or an agent. */
   readonly pick: CrewSeatPick;
   readonly brief: string;
-  readonly playbook?: CrewLaunchPlaybook | null | undefined;
   /**
    * Runs once the Crew is recorded and before any seat spawns, so the caller can bind its own
    * record (the proposal) to the instance and resolve it. A failure here aborts the launch with
@@ -305,8 +289,6 @@ export interface CrewAddSeatsInput {
   readonly pick: CrewSeatPick;
   /** The brief the new seats start on; defaults to the Crew's original brief. */
   readonly brief?: string | undefined;
-  /** The Crew's playbook with live titles, for the new seats' briefs. */
-  readonly playbook?: CrewLaunchPlaybook | null | undefined;
   /**
    * Runs once the seats are reserved and before any spawns, like `onRecorded` on a launch. A
    * failure releases the reservation, so the request can be approved again.
@@ -323,16 +305,6 @@ export interface CrewAddSeatsInput {
 
 export interface CrewSeatReplacement {
   readonly seatName: string;
-  /**
-   * The replaced seat's steps that move: the run's current step and every later one it owns.
-   * Read under the Crew's lock, where no step call can move the run; a failure refuses the seat.
-   */
-  readonly unfinishedSteps: (
-    crew: AgentCrewInstance,
-  ) => Effect.Effect<
-    ReadonlyArray<string>,
-    CrewLaunchSeatUnavailableError | CrewLaunchOperationError
-  >;
 }
 
 /** The line a replacement's first turn carries about the seat it takes over. */
@@ -438,17 +410,7 @@ export type CrewLaunchError =
   | CrewLaunchModelNotEligibleError
   | CrewLaunchCapError
   | CrewLaunchSeatConflictError
-  | CrewLaunchOperationError
-  // Passed through every wrapper so the gate can refuse the approval with its own words.
-  | CrewStepAlreadyOwnedError;
-
-/** Wraps a store failure for the launch, except a step-ownership refusal, which stays typed. */
-const isCrewStepAlreadyOwnedError = Schema.is(CrewStepAlreadyOwnedError);
-
-const unlessStepOwned =
-  (wrap: (cause: unknown) => CrewLaunchOperationError) =>
-  <E>(cause: E): CrewLaunchOperationError | CrewStepAlreadyOwnedError =>
-    isCrewStepAlreadyOwnedError(cause) ? cause : wrap(cause);
+  | CrewLaunchOperationError;
 
 /**
  * Who chose the roster: the person, on a card they approved (edited or not), or an agent, on an
@@ -1268,7 +1230,6 @@ export const layer = Layer.effect(
       },
       planned: ReadonlyArray<Planned>,
       brief: string,
-      playbook: CrewLaunchPlaybook | null,
     ) {
       const { roster } = crew;
       for (const member of planned) {
@@ -1287,14 +1248,6 @@ export const layer = Layer.effect(
             seatInstructions: member.seat.instructions,
             captainParticipantId: home.captainParticipantId,
             roster,
-            playbook:
-              playbook === null
-                ? undefined
-                : {
-                    name: playbook.name,
-                    title: playbook.title,
-                    steps: playbook.steps.filter((step) => member.seat.steps?.includes(step.id)),
-                  },
           },
         });
         const workspaceJson = yield* encodeWorkspace(member.workspace);
@@ -1315,7 +1268,6 @@ export const layer = Layer.effect(
       instance: AgentCrewInstance,
       planned: ReadonlyArray<Planned>,
       brief: string,
-      playbook: CrewLaunchPlaybook | null,
       addition: boolean,
       /** False when nothing was reserved, so there is no row to drop for a seat never created. */
       reserved = true,
@@ -1329,7 +1281,6 @@ export const layer = Layer.effect(
         },
         planned,
         brief,
-        playbook,
       ).pipe(
         Effect.mapError(
           (cause) =>
@@ -1367,7 +1318,7 @@ export const layer = Layer.effect(
         worktreeSeats: planned.filter((member) => member.workspace.type === "worktree").length,
         fullAccessSeats: planned.filter((member) => member.runtimeMode === "full-access").length,
         models: new Set(planned.map((member) => member.modelSelection.model)).size,
-        hasPlaybook: playbook !== null,
+        hasPlaybook: false,
         created: outcomes("created"),
         notCreated: outcomes("not_created"),
         notStarted: outcomes("not_started"),
@@ -1420,29 +1371,17 @@ export const layer = Layer.effect(
             displayName: input.displayName,
             brief: input.brief,
             createdAt: DateTime.formatIso(yield* DateTime.now),
-            playbook:
-              input.playbook == null
-                ? null
-                : { name: input.playbook.name, definitionPath: input.playbook.definitionPath },
             members: planned.map((member) => ({
               seatName: member.seat.name,
               agentId: member.seat.agentId,
               participantId: member.participantId,
               threadId: member.threadId,
               reason: member.seat.reason,
-              playbookStepIds: member.seat.steps,
             })),
           })
-          .pipe(Effect.mapError(unlessStepOwned(recordError("recording the crew"))));
+          .pipe(Effect.mapError(recordError("recording the crew")));
         if (input.onRecorded !== undefined) yield* input.onRecorded(instance);
-        return yield* spawnAndBrief(
-          input.captain,
-          instance,
-          planned,
-          input.brief,
-          input.playbook ?? null,
-          false,
-        );
+        return yield* spawnAndBrief(input.captain, instance, planned, input.brief, false);
       },
       (launch, input) =>
         // One unit step from the record through creation, so a unit archive waits for every
@@ -1486,25 +1425,14 @@ export const layer = Layer.effect(
       const problem = replacementProblem(current, replacement.seatName, requested.seat.name);
       if (problem !== null) return yield* refused(problem);
       const old = current.members.find(({ seatName }) => seatName === replacement.seatName)!;
-      const movedStepIds = yield* replacement.unfinishedSteps(current);
-      // Its brief and its row list the steps it takes over beside any it claimed itself.
-      const steps = [...new Set([...(requested.seat.steps ?? []), ...movedStepIds])];
-      const member = { ...requested, seat: { ...requested.seat, steps } };
+      const member = requested;
       const newMember = {
         seatName: member.seat.name,
         agentId: member.seat.agentId,
         participantId: member.participantId,
         threadId: member.threadId,
         reason: member.seat.reason,
-        playbookStepIds: steps,
       };
-      // A step another addition claimed since the request was checked refuses it before it spawns.
-      const owned = stepOwnershipConflict(
-        current.id,
-        current.members.filter(({ seatName }) => seatName !== old.seatName),
-        [newMember],
-      );
-      if (owned !== null) return yield* owned;
       const oldThread = yield* getThreadRecordsIfPresent(threadManagement, old.threadId, []).pipe(
         Effect.orElseSucceed(() => null),
       );
@@ -1527,7 +1455,6 @@ export const layer = Layer.effect(
           model: oldThread?.thread.modelSelection.model ?? null,
           threadId: old.threadId,
         })}`,
-        input.playbook ?? null,
         true,
         false,
       );
@@ -1563,10 +1490,9 @@ export const layer = Layer.effect(
           seatName: old.seatName,
           participantId: old.participantId,
           member: newMember,
-          movedStepIds,
           replacedAt: DateTime.formatIso(yield* DateTime.now),
         })
-        .pipe(Effect.mapError(unlessStepOwned(failed("swapping in the replacement"))));
+        .pipe(Effect.mapError(failed("swapping in the replacement")));
       if (swapped.status !== "replaced")
         return yield* failed("swapping in the replacement")(
           swapped.status === "missing" ? `crew ${current.id} no longer exists` : swapped.detail,
@@ -1597,7 +1523,6 @@ export const layer = Layer.effect(
             participantId: member.participantId,
             threadId: member.threadId,
             reason: member.seat.reason,
-            playbookStepIds: member.seat.steps,
           })),
         );
         const launched = yield* spawnAndBrief(
@@ -1605,7 +1530,6 @@ export const layer = Layer.effect(
           reserved,
           planned,
           input.brief ?? reserved.brief,
-          input.playbook ?? null,
           true,
         );
         yield* tellHostRosters(input.captain, launched.instance);
@@ -1627,15 +1551,13 @@ export const layer = Layer.effect(
         .addMembers(input.instance.id, members, { maxSeats: CREW_SEAT_CAP })
         .pipe(
           Effect.mapError(
-            unlessStepOwned(
-              (cause) =>
-                new CrewLaunchOperationError({
-                  phase: "reserving the added seats",
-                  seatName: null,
-                  createdSeats: [],
-                  cause,
-                }),
-            ),
+            (cause) =>
+              new CrewLaunchOperationError({
+                phase: "reserving the added seats",
+                seatName: null,
+                createdSeats: [],
+                cause,
+              }),
           ),
         );
       if (reservation.status === "missing" || reservation.instance === null)
@@ -1707,11 +1629,10 @@ export const layer = Layer.effect(
         return yield* refuse("A seat on another machine is added on its own.", {
           nextStep: "Request the others in separate calls.",
         });
-      if (input.replacement !== undefined || (seat.steps?.length ?? 0) > 0)
-        return yield* refuse(
-          "A seat on another machine can't take over a seat or own playbook steps yet.",
-          { nextStep: "Request it without replaces and steps." },
-        );
+      if (input.replacement !== undefined)
+        return yield* refuse("A seat on another machine can't take over a seat yet.", {
+          nextStep: "Request it without replaces.",
+        });
       const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
       const links = yield* Effect.serviceOption(PeerLinks.PeerLinks);
       const peers = yield* Effect.serviceOption(PeerRegistryService);
@@ -1801,7 +1722,6 @@ export const layer = Layer.effect(
           participantId,
           threadId,
           reason: seat.reason,
-          playbookStepIds: [],
           host,
           agentDisplayName: definition?.displayName ?? "custom",
         },
@@ -2069,7 +1989,6 @@ export const layer = Layer.effect(
         },
         [member],
         input.crew.brief,
-        null,
       ).pipe(Effect.mapError(failed("prepare seat context")));
       const { outcomes } = yield* spawnSeats(home, [member]);
       return { outcome: outcomes[0]!, agentDisplayName: member.agentDisplayName };

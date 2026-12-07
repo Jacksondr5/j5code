@@ -27,7 +27,7 @@ The J5 vocabulary, in one place, so that a name used anywhere in these docs reso
 | **Captain**            | Any agent with Crews placed under it                                                                       | [features/crews.md](features/crews.md)                 |
 | **Persona**            | A reusable, user-authored definition of a kind of agent                                                    | [features/roles.md](features/roles.md)                 |
 | **Manifest**           | The approved roster snapshot of a Crew — implementation vocabulary, not a separate concept                 | [features/crews.md](features/crews.md)                 |
-| **Playbook**           | User-authored ordered prompts that a persona or Crew follows, with progress declared by its agents         | [features/playbooks.md](features/playbooks.md)         |
+| **Playbook**           | User-authored ordered prompts that an agent follows, with progress and a holder recorded for each step     | [features/playbooks.md](features/playbooks.md)         |
 | placement              | Where an agent sits in the display tree                                                                    | [features/fleet-page.md](features/fleet-page.md)       |
 | provenance             | The recorded fact of how an agent came to exist — spawned by whom, forked from what, or unrecorded         | [features/fleet-page.md](features/fleet-page.md)       |
 | **Shared server**      | Several people sharing one server's projects and agents                                                    | [features/shared-server.md](features/shared-server.md) |

@@ -21,7 +21,7 @@ export interface AgentCrewMember {
   /** The instance version this seat joined at; 1 for the approved roster. */
   readonly addedVersion: number;
   readonly reason: string | null;
-  /** Ids of the playbook steps the seat owns; the store always sets it, [] when none. */
+  /** Legacy compatibility field; runtime playbook ownership lives on the run. */
   readonly playbookStepIds?: ReadonlyArray<string> | undefined;
   /** The linked J5 machine the seat lives on, and its project there; absent for a seat here. */
   readonly host?: CrewSeatHost | undefined;
@@ -84,32 +84,17 @@ export interface CrewSeatHost {
 
 export type NewAgentCrewMember = Omit<AgentCrewMember, "addedVersion">;
 
-/** A member the Captain replaced: off the live roster, a plain agent, its finished steps kept. */
+/** A member the Captain replaced: off the live roster and now a plain agent. */
 export interface AgentCrewReplacedMember {
   readonly seatName: string;
   readonly agentId: string | null;
   readonly participantId: ParticipantId;
   readonly threadId: ThreadId;
-  /** The steps it finished before it was replaced; the rest moved to its replacement. */
-  readonly playbookStepIds: ReadonlyArray<string>;
+  /** Legacy compatibility field; always empty. */
+  readonly playbookStepIds?: ReadonlyArray<string> | undefined;
   readonly replacedBySeat: string;
   readonly replacedByParticipantId: ParticipantId;
   readonly replacedAt: string;
-}
-
-/** Wrote nothing: a new seat claims a playbook step another seat of the Crew already owns. */
-export class CrewStepAlreadyOwnedError extends Schema.TaggedError<CrewStepAlreadyOwnedError>()(
-  "CrewStepAlreadyOwnedError",
-  {
-    crewInstanceId: Schema.String,
-    stepId: Schema.String,
-    ownerSeat: Schema.String,
-    seat: Schema.String,
-  },
-) {
-  override get message(): string {
-    return `Step ${this.stepId} is already owned by seat ${this.ownerSeat}, so seat ${this.seat} cannot own it.`;
-  }
 }
 
 export interface AgentCrewInstance {
@@ -260,10 +245,7 @@ export const crewArchiveThreads = (instance: Pick<AgentCrewInstance, "members" |
 export interface ReplaceMemberInput {
   readonly seatName: string;
   readonly participantId: ParticipantId;
-  /** The new member; its steps are the ones it claims itself, beside those it takes over. */
   readonly member: NewAgentCrewMember;
-  /** The replaced seat's steps that move; any it owns outside this list stay its finished record. */
-  readonly movedStepIds: ReadonlyArray<string>;
   readonly replacedAt: string;
 }
 
@@ -298,23 +280,20 @@ export const replacementProblem = (
 
 export interface AgentCrewInstanceServiceShape {
   /**
-   * Idempotent by instance id: a launch retry with the same request key records nothing new. A
-   * roster that gives one playbook step to two seats is refused and nothing is written.
+   * Idempotent by instance id: a launch retry with the same request key records nothing new.
    */
-  readonly record: (
-    input: RecordAgentCrewInput,
-  ) => Effect.Effect<AgentCrewInstance, SqlError | CrewStepAlreadyOwnedError>;
+  readonly record: (input: RecordAgentCrewInput) => Effect.Effect<AgentCrewInstance, SqlError>;
   /**
    * Append approved seats and bump the version; idempotent per seat identity, so a replay reports
    * `added` and writes nothing. The cap, name clashes, the retired stamp, the version and the
    * ordinal base are decided in one transaction with an optimistic version check, so two additions
-   * approved at once cannot both slip under the cap, take one name, or own one playbook step.
+   * approved at once cannot both slip under the cap or take one name.
    */
   readonly addMembers: (
     id: string,
     members: ReadonlyArray<NewAgentCrewMember>,
     options?: { readonly maxSeats?: number | undefined },
-  ) => Effect.Effect<AddMembersOutcome, SqlError | CrewStepAlreadyOwnedError>;
+  ) => Effect.Effect<AddMembersOutcome, SqlError>;
   readonly read: (id: string) => Effect.Effect<AgentCrewInstance | null, SqlError>;
   /**
    * Drop seats from the roster by name, whether or not a thread was ever created for them. The
@@ -328,13 +307,12 @@ export interface AgentCrewInstanceServiceShape {
   ) => Effect.Effect<ReadonlyArray<string>, SqlError>;
   /**
    * Swap a launched member in for a live seat in one write: the new member takes the seat's place
-   * and the moved steps, and the old one leaves the roster with its finished steps, so every step
-   * keeps one owner. Idempotent per pair; a replay reports `replaced` and writes nothing.
+   * and the old one leaves the roster. Idempotent per pair; a replay reports `replaced` and writes nothing.
    */
   readonly replaceMember: (
     id: string,
     input: ReplaceMemberInput,
-  ) => Effect.Effect<ReplaceMemberOutcome, SqlError | CrewStepAlreadyOwnedError>;
+  ) => Effect.Effect<ReplaceMemberOutcome, SqlError>;
   /**
    * Records a seat here whose Captain is on another machine. A retry of the same seat keeps the
    * first record; a seat record for another Crew or seat under this thread is refused.
@@ -458,7 +436,6 @@ interface ReplacedRow {
   readonly seat_name: string;
   readonly agent_id: string | null;
   readonly thread_id: string;
-  readonly playbook_step_ids: string | null;
   readonly replaced_by_seat: string;
   readonly replaced_by_participant_id: string;
   readonly replaced_at: string;
@@ -474,7 +451,6 @@ interface MemberRow {
   readonly ordinal: number;
   readonly added_version: number;
   readonly reason: string | null;
-  readonly playbook_step_ids: string | null;
   readonly agent_display_name: string | null;
   readonly host_environment_id: string | null;
   readonly host_project_id: string | null;
@@ -489,40 +465,6 @@ interface MemberRow {
   readonly host_owed_archive_json: string | null;
 }
 
-const StepIds = Schema.fromJsonString(Schema.Array(Schema.String));
-const decodeStepIds = Schema.decodeUnknownSync(StepIds);
-const encodeStepIds = Schema.encodeSync(StepIds);
-
-/**
- * The first step two seats would both own once the write lands. The roster after the write is the
- * rows no incoming seat replaces plus every incoming seat with its incoming steps, because the
- * write stores an incoming seat's steps even over its existing row: ownership is always the plan
- * the person approved last.
- */
-export const stepOwnershipConflict = (
-  crewInstanceId: string,
-  existing: ReadonlyArray<AgentCrewMember>,
-  incoming: ReadonlyArray<NewAgentCrewMember>,
-) => {
-  const kept = existing.filter(
-    (member) => !incoming.some((seat) => seat.seatName === member.seatName),
-  );
-  const owners = new Map<string, string>();
-  for (const seat of [...kept, ...incoming])
-    for (const stepId of seat.playbookStepIds ?? []) {
-      const ownerSeat = owners.get(stepId);
-      if (ownerSeat !== undefined && ownerSeat !== seat.seatName)
-        return new CrewStepAlreadyOwnedError({
-          crewInstanceId,
-          stepId,
-          ownerSeat,
-          seat: seat.seatName,
-        });
-      owners.set(stepId, seat.seatName);
-    }
-  return null;
-};
-
 const memberFromRow = (row: MemberRow): AgentCrewMember => ({
   ...(row.not_started == null ? {} : { notStarted: row.not_started === 1 }),
   seatName: row.seat_name,
@@ -531,7 +473,6 @@ const memberFromRow = (row: MemberRow): AgentCrewMember => ({
   threadId: ThreadId.make(row.thread_id),
   addedVersion: row.added_version,
   reason: row.reason,
-  playbookStepIds: row.playbook_step_ids === null ? [] : decodeStepIds(row.playbook_step_ids),
   ...(row.agent_display_name == null ? {} : { agentDisplayName: row.agent_display_name }),
   ...(row.host_environment_id === null || row.host_project_id === null
     ? {}
@@ -573,14 +514,10 @@ const replacedFromRow = (row: ReplacedRow): AgentCrewReplacedMember => ({
   agentId: row.agent_id,
   participantId: ParticipantId.make(row.participant_id),
   threadId: ThreadId.make(row.thread_id),
-  playbookStepIds: row.playbook_step_ids === null ? [] : decodeStepIds(row.playbook_step_ids),
   replacedBySeat: row.replaced_by_seat,
   replacedByParticipantId: ParticipantId.make(row.replaced_by_participant_id),
   replacedAt: row.replaced_at,
 });
-
-const encodeOptionalStepIds = (stepIds: ReadonlyArray<string> | undefined) =>
-  stepIds === undefined || stepIds.length === 0 ? null : encodeStepIds(stepIds);
 
 const instanceFromRows = (
   row: InstanceRow,
@@ -630,7 +567,9 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
           WHERE crew_instance_id IN ${sql.in(rows.map(({ id }) => id))}
         `;
         const replaced = yield* sql<ReplacedRow>`
-          SELECT * FROM j5_agent_crew_replaced_member
+          SELECT crew_instance_id, participant_id, seat_name, agent_id, thread_id,
+            replaced_by_seat, replaced_by_participant_id, replaced_at
+          FROM j5_agent_crew_replaced_member
           WHERE crew_instance_id IN ${sql.in(rows.map(({ id }) => id))}
         `;
         return rows.map((row) => instanceFromRows(row, members, replaced));
@@ -653,17 +592,14 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
           yield* sql`
             INSERT OR IGNORE INTO j5_agent_crew_member (
               crew_instance_id, seat_name, agent_id, participant_id, thread_id, ordinal,
-              added_version, reason, playbook_step_ids, host_environment_id, host_project_id,
+              added_version, reason, host_environment_id, host_project_id,
               host_agent_display_name
             ) VALUES (
               ${id}, ${member.seatName}, ${member.agentId}, ${member.participantId},
               ${member.threadId}, ${firstOrdinal + index}, ${version}, ${member.reason},
-              ${encodeOptionalStepIds(member.playbookStepIds)},
               ${member.host?.environmentId ?? null}, ${member.host?.projectId ?? null},
               ${member.host === undefined ? null : (member.agentDisplayName ?? null)}
             )
-            ON CONFLICT (crew_instance_id, seat_name)
-            DO UPDATE SET playbook_step_ids = excluded.playbook_step_ids
           `;
         }
       });
@@ -673,23 +609,14 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
       ) {
         yield* sql.withTransaction(
           Effect.gen(function* () {
-            // A re-approval keeps a same-named seat's row but takes its newly approved steps;
-            // checked over the roster as it will stand, before anything is written.
-            const conflict = stepOwnershipConflict(
-              input.id,
-              (yield* read(input.id))?.members ?? [],
-              input.members,
-            );
-            if (conflict !== null) return yield* conflict;
             yield* sql`
               INSERT OR IGNORE INTO j5_agent_crew_instance (
                 id, project_id, captain_participant_id, captain_thread_id, display_name, brief,
-                version, created_at, archived_at, playbook_name, playbook_definition_path
+                version, created_at, archived_at
               ) VALUES (
                 ${input.id}, ${input.projectId}, ${input.captainParticipantId},
                 ${input.captainThreadId}, ${input.displayName}, ${input.brief}, 1,
-                ${input.createdAt}, NULL, ${input.playbook?.name ?? null},
-                ${input.playbook?.definitionPath ?? null}
+                ${input.createdAt}, NULL
               )
             `;
             yield* insertMembers(input.id, input.members, 1, 0);
@@ -727,10 +654,6 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
                 !current.members.some((existing) => existing.seatName === member.seatName),
             );
             if (fresh.length === 0) return { status: "added", instance: current } as const;
-            // The live members' steps decide it here, under the Crew's serialized reservation,
-            // so two additions that both passed their preview cannot both own one step.
-            const owned = stepOwnershipConflict(id, current.members, fresh);
-            if (owned !== null) return yield* owned;
             if (
               options.maxSeats !== undefined &&
               current.members.length + fresh.length > options.maxSeats
@@ -782,19 +705,7 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
                 instance: current,
                 detail: problem ?? `Seat ${input.seatName} is now held by another member.`,
               } as const;
-            const oldSteps = old.playbookStepIds ?? [];
-            const moved = oldSteps.filter((stepId) => input.movedStepIds.includes(stepId));
-            const kept = oldSteps.filter((stepId) => !moved.includes(stepId));
-            const incoming = {
-              ...input.member,
-              playbookStepIds: [...new Set([...(input.member.playbookStepIds ?? []), ...moved])],
-            };
-            const owned = stepOwnershipConflict(
-              id,
-              current.members.filter((member) => member.seatName !== old.seatName),
-              [incoming],
-            );
-            if (owned !== null) return yield* owned;
+            const incoming = input.member;
             const version = current.version + 1;
             const bumped = yield* sql<{ readonly id: string }>`
               UPDATE j5_agent_crew_instance SET version = ${version}
@@ -810,10 +721,10 @@ export const layer: Layer.Layer<AgentCrewInstanceService, never, SqlClient.SqlCl
             yield* sql`
               INSERT INTO j5_agent_crew_replaced_member (
                 crew_instance_id, participant_id, seat_name, agent_id, thread_id, added_version,
-                reason, playbook_step_ids, replaced_by_seat, replaced_by_participant_id, replaced_at
+                reason, replaced_by_seat, replaced_by_participant_id, replaced_at
               ) VALUES (
                 ${id}, ${old.participantId}, ${old.seatName}, ${old.agentId}, ${old.threadId},
-                ${old.addedVersion}, ${old.reason}, ${encodeOptionalStepIds(kept)},
+                ${old.addedVersion}, ${old.reason},
                 ${incoming.seatName}, ${incoming.participantId}, ${input.replacedAt}
               )
             `;
