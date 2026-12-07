@@ -493,6 +493,31 @@ it.effect("a switch interrupted while it ends the old devices still stores its s
   }).pipe(Effect.provide(makeLayer())),
 );
 
+it.effect("a leave interrupted while it ends devices still ends every one (AC67)", () =>
+  Effect.gen(function* () {
+    const identity = yield* Identity.Identity;
+    const secrets = yield* ServerSecretStore.ServerSecretStore;
+    const revokeGate = yield* RevokeGate;
+    yield* joined;
+    yield* grantAda;
+    const first = (yield* pairedBrowser("ada")).sessionId;
+    const second = (yield* pairedBrowser("ada")).sessionId;
+
+    const gate = yield* FakeConnect.makeGate;
+    yield* Ref.set(revokeGate, gate);
+    const leaving = yield* Effect.forkChild(identity.leave(null));
+    yield* Deferred.await(gate.entered);
+    // As when the request that asked to leave goes away mid-leave.
+    const interrupting = yield* Effect.forkChild(Fiber.interrupt(leaving));
+    yield* Deferred.succeed(gate.release, undefined);
+    yield* Fiber.join(interrupting);
+
+    assert.isFalse(yield* isLive(first));
+    assert.isFalse(yield* isLive(second));
+    assert.isTrue(Option.isNone(yield* secrets.get("j5-connect-client-secret")));
+  }).pipe(Effect.provide(makeLayer())),
+);
+
 it.effect("a join approved by an account that is already someone else's says so", () =>
   Effect.gen(function* () {
     const identity = yield* Identity.Identity;
@@ -1389,10 +1414,15 @@ it.effect("rejoining with another client forgets the accounts; the same client k
     yield* rejoin(FakeConnect.CLIENT_ID);
     assert.strictEqual(yield* countSignIns, 1);
     assert.isTrue(yield* isLive(sessionId));
+    assert.isNull(yield* identity.leftOf(sessionId));
 
     yield* rejoin(FakeConnect.OTHER_CLIENT_ID);
     assert.strictEqual(yield* countSignIns, 0);
     assert.isFalse(yield* isLive(sessionId));
+    // AC66, AC72: a switch is a leave, so the device is told which J5 Connect it left.
+    assert.deepStrictEqual(yield* identity.leftOf(sessionId), {
+      host: new URL(FakeConnect.ISSUER).host,
+    });
   }).pipe(Effect.provide(makeLayer())),
 );
 
@@ -1406,13 +1436,44 @@ it.effect(
       const adaId = yield* grantAda;
       const { sessionId } = yield* pairedBrowser("ada");
       const asker = (yield* pairedBrowser("ada")).sessionId;
+      // Signed out before the leave, so the leave didn't end it and it isn't told.
+      const endedBefore = (yield* pairedBrowser("ada")).sessionId;
+      yield* (yield* SessionStore.SessionStore).revoke(endedBefore);
+      // Ended for renewal by a level change while offline, so it could still renew until the leave.
+      const awaitingRenewal = (yield* pairedBrowser("ada")).sessionId;
+      yield* (yield* SessionStore.SessionStore).revoke(awaitingRenewal);
+      yield* (yield* SqlClient.SqlClient)`
+        UPDATE j5_a2a_person_session SET renew_pending_since = '2026-01-01T00:00:00.000Z'
+        WHERE session_id = ${awaitingRenewal}
+      `;
       yield* addUser("grace", "Grace");
       yield* signIn("grace");
       // J5 Connect AC7, admin-ux item 9: the Leave dialog knows this device signed in.
       assert.isTrue((yield* identity.state(asker)).thisDeviceSignedIn);
       assert.isFalse((yield* identity.state(asker)).left);
+      // AC7: the CLI's warning names who is signed out, and what else ends.
+      assert.deepStrictEqual(yield* identity.leaveWarning, {
+        warning: {
+          host: new URL(FakeConnect.ISSUER).host,
+          issuer: FakeConnect.ISSUER,
+          clientId: FakeConnect.CLIENT_ID,
+          signedOut: [{ name: "Ada", email: "ada@example.test" }],
+          waiting: 1,
+          invitations: 0,
+        },
+      });
 
       yield* identity.leave(asker);
+      // AC72: the device that was signed out can be told why; the one that left was not.
+      assert.deepStrictEqual(yield* identity.leftOf(sessionId), {
+        host: new URL(FakeConnect.ISSUER).host,
+      });
+      assert.isNull(yield* identity.leftOf(asker));
+      assert.isNull(yield* identity.leftOf(endedBefore));
+      assert.deepStrictEqual(yield* identity.leftOf(awaitingRenewal), {
+        host: new URL(FakeConnect.ISSUER).host,
+      });
+      assert.deepStrictEqual(yield* identity.leaveWarning, { warning: null });
       assert.isFalse(yield* isLive(sessionId));
       // The device that left stays, as a plain device of its person's, tied to no sign-in.
       assert.isTrue(yield* isLive(asker));

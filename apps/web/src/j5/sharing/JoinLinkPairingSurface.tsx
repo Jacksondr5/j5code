@@ -1,3 +1,4 @@
+import { isSignInReturn } from "@t3tools/client-runtime/j5/sign-in";
 import { isMarkedShareLink, type LinkDescription } from "@t3tools/contracts/j5";
 import { T, useGT, Var } from "gt-react";
 import { type ComponentProps, useEffect, useState } from "react";
@@ -39,8 +40,13 @@ export function JoinLinkPairingSurface(props: ComponentProps<typeof PairingRoute
   const surface = (
     <LinkSurface key={link.token ?? ""} {...props} token={link.token} marked={link.marked} />
   );
-  // A browser already paired here and refused is a suspended person's, told why (J5 Connect AC31).
-  return link.token === null ? <SuspendedOrPairing>{surface}</SuspendedOrPairing> : surface;
+  // A browser already paired here and refused is told why: suspended (J5 Connect AC31), or signed
+  // out by a leave (AC72). A sign-in's return shows what came back instead.
+  return link.token === null && !isSignInReturn(window.location.href) ? (
+    <SuspendedOrPairing>{surface}</SuspendedOrPairing>
+  ) : (
+    surface
+  );
 }
 
 function LinkSurface({

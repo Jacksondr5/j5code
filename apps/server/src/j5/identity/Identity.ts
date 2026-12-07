@@ -12,6 +12,7 @@ import {
   type J5AppLinkScheme,
   j5ConnectPolicyOf,
   type JoinedConnect,
+  type LeaveWarning,
   type OwnSignIn,
   isJ5AppLinkScheme,
   type PersonLevel,
@@ -448,6 +449,8 @@ export class Identity extends Context.Service<
     readonly leave: (
       keep: AuthSessionId | null,
     ) => Effect.Effect<void, ChangeFailure | ServerSecretStore.SecretStoreError>;
+    /** Who and what a leave with no device kept would end, for the CLI's warning (AC7, AC66). */
+    readonly leaveWarning: Effect.Effect<LeaveWarning, IdentityStorageError>;
     /**
      * Leaves the J5 Connect this server is joined to when the managed policy no longer allows it,
      * keeping no session, and records which one so Settings can say why (AC49). On a server joined
@@ -596,6 +599,10 @@ export class Identity extends Context.Service<
       Omit<NonNullable<SuspensionAnswer["suspended"]>, "server"> | null,
       IdentityStorageError
     >;
+    /** The J5 Connect a session's device was signed out of when the server left it (AC72). */
+    readonly leftOf: (
+      sessionId: AuthSessionId,
+    ) => Effect.Effect<{ readonly host: string } | null, IdentityStorageError>;
   }
 >()("t3/j5/identity/Identity") {}
 
@@ -917,6 +924,22 @@ const make = Effect.gen(function* () {
         UPDATE j5_a2a_person_session SET sign_in_account_id = NULL WHERE session_id = ${keep}
       `;
     }
+    const connect = yield* readConnect;
+    if (connect !== null) {
+      const now = yield* nowIso;
+      // Only the devices this leave ends (AC72): a key-bound session's row runs to its renewal
+      // window's end, so a phone that could still renew counts, as does one J5 ended for renewal.
+      yield* sql`
+        INSERT INTO j5_identity_left_session (session_id, host, left_at)
+        SELECT bound.session_id, ${new URL(connect.issuer).host}, ${now}
+        FROM j5_a2a_person_session AS bound
+        JOIN auth_sessions AS session ON session.session_id = bound.session_id
+        WHERE bound.sign_in_account_id IS NOT NULL
+          AND (session.revoked_at IS NULL OR bound.renew_pending_since IS NOT NULL)
+          AND session.expires_at > ${now}
+        ON CONFLICT (session_id) DO UPDATE SET host = excluded.host, left_at = excluded.left_at
+      `;
+    }
     // Clearing a suspended person's account lifts the suspension (AC70); how many, for usage data.
     // A removed person's account keeps its mark, but they are gone, not lifted.
     const [suspended] = yield* sql<{ readonly people: number }>`
@@ -934,31 +957,36 @@ const make = Effect.gen(function* () {
     return suspended?.people ?? 0;
   });
 
-  const leave = Effect.fn("j5.identity.leave")(function* (keep: AuthSessionId | null) {
-    const { left, lifted } = yield* committed(
-      "leave J5 Connect",
-      Effect.gen(function* () {
-        const current = yield* readConnect;
-        const liftedNow = yield* forgetAccounts(keep);
-        yield* sql`
+  const leave = Effect.fn("j5.identity.leave")(
+    function* (keep: AuthSessionId | null) {
+      const { left, lifted } = yield* committed(
+        "leave J5 Connect",
+        Effect.gen(function* () {
+          const current = yield* readConnect;
+          const liftedNow = yield* forgetAccounts(keep);
+          yield* sql`
           INSERT INTO j5_identity_left (singleton)
           SELECT 1 FROM j5_identity_connect WHERE true
           ON CONFLICT (singleton) DO NOTHING
         `;
-        yield* sql`DELETE FROM j5_identity_connect`;
-        // A join still on its way back would otherwise join again after this leave.
-        yield* sql`DELETE FROM j5_identity_join`;
-        return { left: current, lifted: liftedNow };
-      }),
-    );
-    if (left !== null) {
-      yield* recordAnalytics("j5.connect.left", { connect: connectKind(left.issuer) });
-    }
-    yield* recordTimes("j5.connect.suspension_lifted", lifted, { by: "left" });
-    yield* endSignIn({ every: true });
-    yield* secrets.remove(CLIENT_SECRET_NAME);
-    yield* peopleChanged;
-  }, changingClient.withPermits(1));
+          yield* sql`DELETE FROM j5_identity_connect`;
+          // A join still on its way back would otherwise join again after this leave.
+          yield* sql`DELETE FROM j5_identity_join`;
+          return { left: current, lifted: liftedNow };
+        }),
+      );
+      if (left !== null) {
+        yield* recordAnalytics("j5.connect.left", { connect: connectKind(left.issuer) });
+      }
+      yield* recordTimes("j5.connect.suspension_lifted", lifted, { by: "left" });
+      yield* endSignIn({ every: true });
+      yield* secrets.remove(CLIENT_SECRET_NAME);
+      yield* peopleChanged;
+      // A request that goes away mid-leave must not leave devices signed in until the next start.
+    },
+    changingClient.withPermits(1),
+    Effect.uninterruptible,
+  );
 
   const leaveAtStartup: Identity["Service"]["leaveAtStartup"] = Effect.gen(function* () {
     const connect = yield* readConnect;
@@ -2295,6 +2323,44 @@ const make = Effect.gen(function* () {
         email: suspension.email,
         lastConfirmedAt: toDateTime(suspension.lastConfirmedAt),
       };
+    }),
+
+    leaveWarning: Effect.gen(function* () {
+      const connect = yield* readConnect;
+      if (connect === null) return { warning: null };
+      const now = yield* nowIso;
+      const signedOut = yield* sql<{ readonly name: string | null; readonly email: string | null }>`
+        SELECT person.display_name AS name, account.email
+        FROM j5_identity_account AS account
+        JOIN j5_a2a_human_person AS person ON person.person_id = account.person_id
+        WHERE person.removed_at IS NULL
+        ORDER BY person.display_name IS NULL, person.display_name, account.email
+      `.pipe(Effect.mapError(storage("read who signs in")));
+      const [invitations] = yield* sql<{ readonly count: number }>`
+        SELECT COUNT(*) AS count FROM j5_a2a_link
+        WHERE sign_in = 1 AND revoked_at IS NULL AND expires_at > ${now}
+          AND (use = 'many' OR used_at IS NULL)
+      `.pipe(Effect.mapError(storage("count the open invitations")));
+      const waiting = yield* waitingRequests().pipe(
+        Effect.mapError(storage("read the requests waiting")),
+      );
+      return {
+        warning: {
+          host: new URL(connect.issuer).host,
+          issuer: connect.issuer,
+          clientId: connect.client_id,
+          signedOut: signedOut.map((row) => ({ name: row.name, email: row.email })),
+          waiting: waiting.length,
+          invitations: invitations?.count ?? 0,
+        },
+      };
+    }).pipe(Effect.withSpan("j5.identity.leaveWarning")),
+
+    leftOf: Effect.fn("j5.identity.leftOf")(function* (sessionId) {
+      const [row] = yield* sql<{ readonly host: string }>`
+        SELECT host FROM j5_identity_left_session WHERE session_id = ${sessionId}
+      `.pipe(Effect.mapError(storage("read whether leaving signed a device out")));
+      return row === undefined ? null : { host: row.host };
     }),
   });
 
