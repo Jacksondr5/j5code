@@ -75,6 +75,7 @@ import Migration0071 from "./migrations/071_CrewSeatFollow.ts";
 import Migration0072 from "./migrations/072_CrewSeatOwed.ts";
 import Migration0073 from "./migrations/073_PersonaEscalationsElsewhere.ts";
 import Migration0075 from "./migrations/075_IdentityLeft.ts";
+import Migration0076 from "./migrations/076_PersonNamesFromAccounts.ts";
 import Migration0077 from "./migrations/077_IdentityLeftSessions.ts";
 
 export const J5_A2A_MIGRATIONS_TABLE = "j5_a2a_migrations";
@@ -160,6 +161,7 @@ export const migrationEntries = [
   [72, "CrewSeatOwed", Migration0072],
   [73, "PersonaEscalationsElsewhere", Migration0073],
   [75, "IdentityLeft", Migration0075],
+  [76, "PersonNamesFromAccounts", Migration0076],
   [77, "IdentityLeftSessions", Migration0077],
 ] as const;
 

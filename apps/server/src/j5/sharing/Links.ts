@@ -35,10 +35,8 @@ import {
   OwnerOutsideServerError,
   PersonAccess,
   type PersonAccessStorageError,
-  type PersonNameTakenError,
   PersonNotFoundError,
   type SessionIdentity,
-  personNameKey,
   scopeColumns,
 } from "./PersonAccess.ts";
 import { type PersonNameError, checkedPersonName } from "./personNames.ts";
@@ -112,15 +110,6 @@ export class LinkForManyIsViewerError extends Schema.TaggedError<LinkForManyIsVi
 ) {
   override get message(): string {
     return "A link for many people gives Viewer, and names no one. Make a link for one person to bring someone in at a higher level.";
-  }
-}
-
-export class PersonAlreadyHereError extends Schema.TaggedError<PersonAlreadyHereError>()(
-  "PersonAlreadyHereError",
-  { personName: Schema.String },
-) {
-  override get message(): string {
-    return `${this.personName} is already on this server. Give them more access from the People page rather than a link.`;
   }
 }
 
@@ -212,7 +201,6 @@ export interface LinksShape {
     | ScopeNotFoundError
     | OwnerOutsideServerError
     | LinkForManyIsViewerError
-    | PersonAlreadyHereError
     | OwnerNameNeededError
     | InvitationNeedsJ5ConnectError
   >;
@@ -244,7 +232,6 @@ export interface LinksShape {
     | LinkAlreadyYoursError
     | LinkNameNeededError
     | PersonNameError
-    | PersonNameTakenError
     | PersonNotFoundError
     | FirstOwnerFixedError
     | OwnerOutsideServerError
@@ -646,16 +633,8 @@ const make = Effect.gen(function* () {
           return yield* new LinkForManyIsViewerError({});
         }
         yield* requireScope(sql, request.scope);
-        // Someone already here is given more access in place, not a link (AC35). On a joined
-        // server the name is an invitation's label, which names no one (AC53).
+        // On a joined server the name is an invitation's label, which names no one (AC53).
         const offered = request.use === "one" ? (request.name ?? null) : null;
-        if (offered !== null && (yield* joinedConnect) === null) {
-          const taken = yield* sql`
-            SELECT 1 AS found FROM j5_a2a_human_person
-            WHERE name_key = ${personNameKey(offered)} AND removed_at IS NULL
-          `.pipe(Effect.mapError(storage("read who is on the server")));
-          if (taken.length > 0) return yield* new PersonAlreadyHereError({ personName: offered });
-        }
         const scope = scopeColumns(request.scope);
         // Whether the server is joined is read in the same statement, so a leave or a switch
         // committing meanwhile ends it too. One asked for as an invitation is never a link.
@@ -761,12 +740,23 @@ const make = Effect.gen(function* () {
             }
             const name = input.name === undefined ? null : yield* checkedPersonName(input.name);
             yield* spend(row.link_id);
-            // The person confirms or corrects their name as they pair (AC42).
-            if (name !== null && name !== row.person_name) {
-              yield* access.rename({ personId, displayName: name });
-            }
+            // The person confirms or corrects their local name as they pair (AC42); a person
+            // with an account keeps its name, and still pairs (AC59).
+            const renamed =
+              name !== null && name !== row.person_name
+                ? yield* access
+                    .rename({ personId, displayName: name })
+                    .pipe(
+                      Effect.as(true),
+                      Effect.catchTags({ PersonNamedByAccountError: () => Effect.succeed(false) }),
+                    )
+                : false;
             yield* recordJoin(row.link_id, personId);
-            return yield* mint({ linkId: row.link_id, personId, name: name ?? row.person_name });
+            return yield* mint({
+              linkId: row.link_id,
+              personId,
+              name: renamed ? name : row.person_name,
+            });
           }
 
           const scope = toScope(row.scope_kind, row.scope_id)!;
