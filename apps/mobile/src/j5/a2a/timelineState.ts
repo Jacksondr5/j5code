@@ -4,12 +4,14 @@ import {
   type J5UserMessageInput,
 } from "@t3tools/client-runtime/j5/user-message";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import { AsyncResult } from "effect/reactivity";
 import { useMessages } from "gt-react-native";
 
 import { environmentShell } from "../../state/shell";
 import { accessConfirmedAtom } from "../connection/memory";
 import { j5Sharing } from "../sharing/guestAccess";
-import { useThreadAuthorIndex, useThreadPeople } from "../sharing/sharedConversation";
+import { useThreadAuthorIndex } from "../sharing/sharedConversation";
 import { useParticipantIdentities } from "./participantIdentities";
 import type { J5Timeline } from "./timelinePresentation";
 
@@ -25,7 +27,17 @@ export function useJ5Timeline(
   const narrow = useAtomValue(j5Sharing.isNarrow(environmentId));
   const threadListLive = useAtomValue(environmentShell.statusAtom(environmentId)) === "live";
   const { authors } = useThreadAuthorIndex(environmentId, threadId);
-  const people = useThreadPeople(environmentId, threadId);
+  // Read only: the shared-conversation feed's read of who reaches the thread keeps it current.
+  const people = Option.getOrNull(
+    AsyncResult.value(
+      useAtomValue(
+        j5Sharing.scopePeople({
+          environmentId,
+          input: { scope: { kind: "thread", threadId } },
+        }),
+      ),
+    ),
+  )?.people;
   const identities = useParticipantIdentities(
     environmentId,
     messages.flatMap((message) => participantIdsForJ5UserMessage(message)),
