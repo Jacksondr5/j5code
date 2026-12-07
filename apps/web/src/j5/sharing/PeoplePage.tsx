@@ -267,8 +267,11 @@ function OwnedServerPeople({
   const everyone = (people.data?.people ?? []).toSorted(byStanding);
   const shown = filterPeople(everyone, query, messages);
   const inForce = (links.data?.links ?? []).filter((link) => linkInForce(link, nowMs));
-  // On a server joined to a J5 Connect, each person's row says who they sign in as.
-  const connect = useEnvironmentQuery(identityQuery(environmentId)).data?.connect ?? null;
+  // On a server joined to a J5 Connect, each person's row says who they sign in as; after it
+  // leaves, that nobody has a sign-in (J5 Connect AC73).
+  const identity = useEnvironmentQuery(identityQuery(environmentId)).data;
+  const connect = identity?.connect ?? null;
+  const signInShown = connect !== null || identity?.left === true;
 
   return (
     <SettingsPageContainer width="wide">
@@ -356,6 +359,7 @@ function OwnedServerPeople({
               canManage={canManage}
               nowMs={nowMs}
               connect={connect}
+              signInShown={signInShown}
             />
           ))
         )}
@@ -545,13 +549,16 @@ function PersonRow({
   canManage,
   nowMs,
   connect,
+  signInShown,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly canManage: boolean;
   readonly nowMs: number;
-  /** The J5 Connect the server joined; `null` for none, when rows say nothing about sign-in. */
+  /** The J5 Connect the server joined; `null` for none, when the row has no Sign-in block. */
   readonly connect: { readonly issuer: string } | null;
+  /** Whether the summary says who they sign in as: joined, or ever left (J5 Connect AC73). */
+  readonly signInShown: boolean;
 }) {
   const host = connect === null ? null : connectHost(connect.issuer);
   const gt = useGT();
@@ -646,7 +653,15 @@ function PersonRow({
             environmentId={environmentId}
             levels={person.levels}
             devices={person.devices.length}
-            signIn={host === null ? null : signInSummaryLabel(person.signIn, messages)}
+            signIn={
+              signInShown
+                ? signInSummaryLabel(
+                    connect === null ? null : person.signIn,
+                    messages,
+                    connect !== null,
+                  )
+                : null
+            }
           />
         </div>
         <Menu>
@@ -1035,11 +1050,9 @@ function OwnRow({
             levels={levels}
             devices={null}
             signIn={
-              host === null || own === null
+              own === null || (host === null && !own.left)
                 ? null
-                : own.account === null
-                  ? signInSummaryLabel(null, messages)
-                  : signInSummaryLabel(own.account, messages)
+                : signInSummaryLabel(own.account, messages, host !== null)
             }
           />
         </div>

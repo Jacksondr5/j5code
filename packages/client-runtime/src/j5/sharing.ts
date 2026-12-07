@@ -277,6 +277,11 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
     msg(
       "That request isn't waiting to be let in anymore. Another owner may have already decided it, or it ran out of time.",
     ),
+  AccountUnnamedError: (server) =>
+    msg(
+      "This account has no name, verified email or username, so {server} can't tell who is signing in. Ask the person to add a name or a verified email with their identity provider and then sign in again.",
+      { server },
+    ),
   PersonAlreadyBoundError: (server) =>
     msg(
       "You already sign in to {server} with an account. To use a different one, remove that sign-in first.",
@@ -300,8 +305,11 @@ const REFUSAL_WORDS: Record<J5PeopleRefusalCode, ((server: string) => string) | 
     ),
   PersonNotFoundError: (server) => msg("That person isn't on {server} anymore.", { server }),
   PersonNameError: () => NAME_NOT_USABLE,
-  PersonNameTakenError: (server) =>
-    msg("Someone on {server} already uses that name. Choose another.", { server }),
+  PersonNamedByAccountError: (server) =>
+    msg(
+      "This person's name comes from their J5 Connect account, so it can't be changed on {server}. To change it, they can update their name with their identity provider.",
+      { server },
+    ),
   FirstOwnerFixedError: (server) =>
     msg("{server} runs on the first owner's machine, so that person always stays an owner.", {
       server,

@@ -272,20 +272,23 @@ export const identityHttpRouteLayer = Layer.unwrap(
         }
         // A failure goes back to what the sign-in was for: adding a sign-in, or an app's retry.
         const started = state === null ? null : yield* identity.signInStarted(state);
-        const failed =
+        const back = (outcome: "failed" | "unnamed") =>
           started?.purpose === "attach"
-            ? toAddSignIn("failed")
+            ? toAddSignIn(outcome)
             : started?.purpose === "join"
-              ? toJoined("failed")
+              ? toJoined(outcome)
               : started?.invitation === true
-                ? toInvitation("failed")
-                : toPairing("failed", started?.appScheme ?? null);
+                ? toInvitation(outcome)
+                : toPairing(outcome, started?.appScheme ?? null);
+        const failed = back("failed");
         if (Option.isNone(url) || state === null || code === null) {
           // J5 Connect sends `error` back when the person cancelled or was refused there.
           return failed;
         }
         return yield* identity.completeSignIn({ state, code, origin: url.value.origin }).pipe(
           Effect.map(toOutcome),
+          // The account gave nothing to name its person by (People and access AC81).
+          Effect.catchTags({ AccountUnnamedError: () => Effect.succeed(back("unnamed")) }),
           Effect.catch((cause) =>
             Effect.logWarning("J5 sign-in could not finish", { cause }).pipe(Effect.as(failed)),
           ),

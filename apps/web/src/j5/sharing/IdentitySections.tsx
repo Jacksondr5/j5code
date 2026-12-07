@@ -479,8 +479,9 @@ function InboxAccessRequest({
 }
 
 /**
- * The label a joined server's People row adds to its summary (admin design, section 4): who the
- * person signs in as, that they have no sign-in yet, or that their account isn't confirmed.
+ * The label a People row adds to its summary on a server that is joined or has left (admin
+ * design, section 4; J5 Connect AC73): who the person signs in as, that they have no sign-in, or
+ * that their account isn't confirmed. Only a joined server's people can still add one ("yet").
  */
 export function signInSummaryLabel(
   signIn:
@@ -488,9 +489,16 @@ export function signInSummaryLabel(
         Partial<Pick<PersonSignIn, "suspendedAt" | "lastConfirmedAt">>)
     | null,
   resolve: ReturnType<typeof useMessages>,
+  joined = true,
 ): string {
   if (signIn === null)
-    return resolve(msg("no sign-in yet", { $context: "a person with no account" }));
+    return joined
+      ? resolve(msg("no sign-in yet", { $context: "a person with no account" }))
+      : resolve(
+          msg("no sign-in", {
+            $context: "a person with no account, on a server that left J5 Connect",
+          }),
+        );
   if (signIn.suspendedAt != null) {
     return resolve(
       msg("account not confirmed since {date}", {

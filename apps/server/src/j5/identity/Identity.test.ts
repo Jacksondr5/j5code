@@ -188,7 +188,6 @@ const grantAs = Effect.fn("test.grantAs")(function* (
   )!;
   return yield* identity.grant({
     accountId: request.accountId,
-    name,
     scope: { kind: "server" },
     level,
   });
@@ -384,6 +383,8 @@ it.effect("a join refused, unreachable or with nowhere to come back to changes n
       "SignInExpiredError",
     );
     assert.isNull((yield* identity.describe(SECOND_ADDRESS)).signIn);
+    // It never joined, so People still says nothing about sign-in (J5 Connect AC73).
+    assert.isFalse((yield* identity.state(null)).left);
 
     // So does a leave while the join is still checking its new client at J5 Connect.
     const checking = yield* registeredAs(yield* start(SECOND_ADDRESS), "grace");
@@ -598,7 +599,6 @@ it.effect("an account that is no one yet waits for an Owner, and sign-in makes n
     assert.strictEqual((yield* identity.state(null)).requests.length, 0);
     const letIn = identity.grant({
       accountId: graceRequest,
-      name: "Grace",
       scope: { kind: "server" },
       level: "viewer",
     });
@@ -660,6 +660,7 @@ it.effect("someone here adds a sign-in to themselves, and an account is one pers
     assert.deepStrictEqual(yield* identity.ownSignIn(linLaptop.identity), {
       connect: { host: "connect.example.test", issuer: FakeConnect.ISSUER },
       account: { email: "lin@example.test", name: "Lin" },
+      left: false,
     });
     assert.strictEqual((yield* signIn("lin")).kind, "pair");
 
@@ -714,7 +715,6 @@ it.effect("a waiting page opens the server once let in, and is told a decline ap
       .pipe(Effect.forkChild({ startImmediately: true }));
     yield* identity.grant({
       accountId: yield* requestOf("grace@example.test"),
-      name: "Grace",
       scope: { kind: "server" },
       level: "viewer",
     });
@@ -837,7 +837,6 @@ it.effect("an app's sign-in that waits keeps its app through the Owner's approva
     const [request] = (yield* identity.state(null)).requests;
     yield* identity.grant({
       accountId: request!.accountId,
-      name: "Grace",
       scope: { kind: "server" },
       level: "viewer",
     });
@@ -1331,30 +1330,46 @@ it.effect("a restart in the middle of an outage keeps counting the passes with n
   }).pipe(Effect.scoped, Effect.provide(makeLayer())),
 );
 
-it.effect("a sign-in without offline access is refused, and an unverified email is not kept", () =>
-  Effect.gen(function* () {
-    const identity = yield* Identity.Identity;
-    const connect = yield* FakeConnect.FakeConnect;
-    yield* joined;
-    yield* addUser("grace", "Grace");
-    connect.withoutOfflineAccess = true;
-    const refused = yield* Effect.flip(signIn("grace"));
-    assert.strictEqual(refused._tag, "OidcError");
-    assert.include(refused.message, "offline access");
-    assert.strictEqual((yield* identity.state(null)).requests.length, 0);
-    connect.withoutOfflineAccess = false;
+it.effect(
+  "a sign-in without offline access or any name is refused; an unverified email isn't kept",
+  () =>
+    Effect.gen(function* () {
+      const identity = yield* Identity.Identity;
+      const connect = yield* FakeConnect.FakeConnect;
+      yield* joined;
+      yield* addUser("grace", "Grace");
+      connect.withoutOfflineAccess = true;
+      const refused = yield* Effect.flip(signIn("grace"));
+      assert.strictEqual(refused._tag, "OidcError");
+      assert.include(refused.message, "offline access");
+      assert.strictEqual((yield* identity.state(null)).requests.length, 0);
+      connect.withoutOfflineAccess = false;
 
-    connect.users.set("hopper", {
-      email: "hopper@example.test",
-      name: "Hopper",
-      active: true,
-      emailVerified: false,
-    });
-    assert.strictEqual((yield* signIn("hopper")).kind, "waiting");
-    const [request] = (yield* identity.state(null)).requests;
-    assert.strictEqual(request!.name, "Hopper");
-    assert.isNull(request!.email);
-  }).pipe(Effect.provide(makeLayer())),
+      connect.users.set("hopper", {
+        email: "hopper@example.test",
+        name: "Hopper",
+        active: true,
+        emailVerified: false,
+      });
+      assert.strictEqual((yield* signIn("hopper")).kind, "waiting");
+      const [request] = (yield* identity.state(null)).requests;
+      assert.strictEqual(request!.name, "Hopper");
+      assert.isNull(request!.email);
+
+      // With no name and no username as well, the sign-in is refused and records no account
+      // (People and access AC81).
+      connect.users.set("nobody", {
+        email: "nobody@example.test",
+        active: true,
+        emailVerified: false,
+      });
+      assert.strictEqual((yield* Effect.flip(signIn("nobody")))._tag, "AccountUnnamedError");
+      const sql = yield* SqlClient.SqlClient;
+      assert.deepStrictEqual(
+        yield* sql`SELECT 1 AS found FROM j5_identity_account WHERE subject = 'nobody'`,
+        [],
+      );
+    }).pipe(Effect.provide(makeLayer())),
 );
 
 it.effect("rejoining with another client forgets the accounts; the same client keeps them", () =>
@@ -1395,6 +1410,7 @@ it.effect(
       yield* signIn("grace");
       // J5 Connect AC7, admin-ux item 9: the Leave dialog knows this device signed in.
       assert.isTrue((yield* identity.state(asker)).thisDeviceSignedIn);
+      assert.isFalse((yield* identity.state(asker)).left);
 
       yield* identity.leave(asker);
       assert.isFalse(yield* isLive(sessionId));
@@ -1411,6 +1427,14 @@ it.effect(
         thisDeviceSignedIn: false,
         policy: { kind: "owner-chooses" },
         leftByPolicy: null,
+        // AC73: People still says nobody has a sign-in, as it would not had the server never joined.
+        left: true,
+      });
+      // Their own row says so too.
+      assert.deepStrictEqual(yield* identity.ownSignIn({ sessionId: asker, subject: "j5:link" }), {
+        connect: null,
+        account: null,
+        left: true,
       });
       assert.strictEqual(yield* countSignIns, 0);
       assert.isNull((yield* identity.describe(SECOND_ADDRESS)).signIn);
@@ -1570,6 +1594,7 @@ it.effect("a server started under a policy that disallows its J5 Connect leaves 
         thisDeviceSignedIn: false,
         policy: { kind: "locked", issuer: COMPANY_ISSUER, host: "connect.company.test" },
         leftByPolicy: "connect.example.test",
+        left: true,
       },
     );
     assert.strictEqual(yield* countSignIns, 0);

@@ -6,7 +6,6 @@ import { TrimmedNonEmptyString } from "../baseSchemas.ts";
 import { J5ActionError } from "./actionError.ts";
 import { HttpUrl, J5ConnectPolicy } from "./j5ConnectPolicy.ts";
 import { PersonLevel, PersonScope } from "./levels.ts";
-import { SharingPersonName } from "./sharing.ts";
 
 /**
  * Sign-in through the one J5 Connect a server trusts (artifacts/j5-connect/design.md, Identity).
@@ -48,12 +47,18 @@ export const J5_IDENTITY_CLI_LEAVE_PATH = "/api/j5/identity/cli/leave";
 export const J5_IDENTITY_CLI_RETURN_URLS_PATH = "/api/j5/identity/cli/return-urls";
 
 /**
- * What the callback tells the pairing page in its query, as `j5-sign-in=<outcome>`: waiting for
- * an Owner, declined, a request that ran out undecided, or the sign-in itself failed. All but a
- * failure carry a request ticket in the fragment, which reads the rest. A sign-in that pairs goes
- * to `/pair#token=…` as a link does.
+ * What the callback tells the pairing page, as `j5-sign-in=<outcome>`. `waiting`, `declined` and
+ * `ran-out` carry a request ticket in the fragment; `unnamed`, here and in every sign-in's
+ * outcome, is an account with no name, verified email or username (People and access AC81). A
+ * sign-in that pairs goes to `/pair#token=…` as a link does.
  */
-export const SignInOutcome = Schema.Literals(["waiting", "declined", "ran-out", "failed"]);
+export const SignInOutcome = Schema.Literals([
+  "waiting",
+  "declined",
+  "ran-out",
+  "unnamed",
+  "failed",
+]);
 export type SignInOutcome = typeof SignInOutcome.Type;
 export const J5_SIGN_IN_OUTCOME_PARAM = "j5-sign-in";
 /** The fragment key, `#request=<ticket>`, kept out of the query so no log holds it. */
@@ -97,9 +102,10 @@ export const SignInRequestStatusJson = Schema.toCodecJson(SignInRequestStatus);
 
 /**
  * Where adding a sign-in to yourself comes back to, as `/pair?j5-add-sign-in=<outcome>`: added,
- * the account is already someone else's (named in `j5-add-sign-in-name`), or it failed.
+ * the account is already someone else's (named in `j5-add-sign-in-name`), gave no name, or it
+ * failed.
  */
-export const AddSignInOutcome = Schema.Literals(["added", "taken", "failed"]);
+export const AddSignInOutcome = Schema.Literals(["added", "taken", "unnamed", "failed"]);
 export type AddSignInOutcome = typeof AddSignInOutcome.Type;
 export const J5_ADD_SIGN_IN_PARAM = "j5-add-sign-in";
 export const J5_ADD_SIGN_IN_NAME_PARAM = "j5-add-sign-in-name";
@@ -124,17 +130,17 @@ export const J5_IDENTITY_INVITATION_SIGN_IN_PATH = "/api/j5/identity/invitation/
 /**
  * A sign-in through an invitation that didn't end where a new person's does, on `/pair` as
  * `j5-invitation=<outcome>`: it was already used, it ended, the account was someone already here
- * (`here`: the device pairs with `token` and is told who they are, by `person`), or the sign-in
- * failed. `account` in the fragment is a used invitation's email.
+ * (`here`: the device pairs with `token` and is told who they are, by `person`), the account gave
+ * no name, or the sign-in failed. `account` in the fragment is a used invitation's email.
  */
-export const InvitationOutcome = Schema.Literals(["used", "ended", "here", "failed"]);
+export const InvitationOutcome = Schema.Literals(["used", "ended", "here", "unnamed", "failed"]);
 export type InvitationOutcome = typeof InvitationOutcome.Type;
 export const J5_INVITATION_OUTCOME_PARAM = "j5-invitation";
 export const J5_INVITATION_ACCOUNT_FRAGMENT = "account";
 export const J5_INVITATION_PERSON_FRAGMENT = "person";
 
 /** Where a join by signing in ends, on `/pair` as `j5-join=<outcome>`. */
-export const JoinOutcome = Schema.Literals(["joined", "refused", "failed"]);
+export const JoinOutcome = Schema.Literals(["joined", "refused", "unnamed", "failed"]);
 export type JoinOutcome = typeof JoinOutcome.Type;
 export const J5_JOIN_OUTCOME_PARAM = "j5-join";
 /** `j5 auth connect join` without a client: starts joining by signing in, through a running server. */
@@ -233,6 +239,8 @@ export const IdentityState = Schema.Struct({
   policy: J5ConnectPolicy,
   /** The J5 Connect this server left at startup because the policy no longer allows it (AC49). */
   leftByPolicy: Schema.NullOr(Schema.Struct({ host: Schema.String, leftAt: Schema.DateTimeUtc })),
+  /** Whether this server has ever left a J5 Connect (AC73). Optional for older servers. */
+  left: Schema.optionalKey(Schema.Boolean),
 });
 export type IdentityState = typeof IdentityState.Type;
 
@@ -248,6 +256,8 @@ export const OwnSignIn = Schema.Struct({
   /** The J5 Connect the server joined, by host and issuer; `null` when it joined none. */
   connect: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
   account: Schema.NullOr(SignInAccount),
+  /** Whether this server has ever left a J5 Connect (AC73). Optional for older servers. */
+  left: Schema.optionalKey(Schema.Boolean),
 });
 export type OwnSignIn = typeof OwnSignIn.Type;
 
@@ -262,7 +272,8 @@ export type AccountIdRequest = typeof AccountIdRequest.Type;
 
 export const GrantAccountRequest = Schema.Struct({
   accountId: TrimmedNonEmptyString,
-  name: SharingPersonName,
+  /** Ignored: the account names the person (People and access AC54). Older clients send one. */
+  name: Schema.optionalKey(Schema.String),
   scope: PersonScope,
   level: PersonLevel,
 });

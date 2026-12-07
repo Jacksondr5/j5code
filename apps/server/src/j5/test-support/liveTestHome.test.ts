@@ -67,11 +67,9 @@ it.live("builds a home whose only project is the test repository", () =>
       // The owner is named before any server starts, so sharing never waits on the dialog.
       assert.deepEqual(
         database
-          .prepare(
-            "SELECT display_name, name_key FROM j5_a2a_human_person WHERE is_local_operator = 1",
-          )
+          .prepare("SELECT display_name FROM j5_a2a_human_person WHERE is_local_operator = 1")
           .all(),
-        [{ display_name: "Test owner", name_key: "test owner" }],
+        [{ display_name: "Test owner" }],
       );
       const threads = database
         .prepare(

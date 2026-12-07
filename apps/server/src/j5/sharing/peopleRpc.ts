@@ -55,7 +55,7 @@ const refused = failAsJ5ActionError({
     "DeviceNotAPersonsError",
     "NotAPersonError",
     "PersonNameError",
-    "PersonNameTakenError",
+    "PersonNamedByAccountError",
     "LinkForManyIsViewerError",
     "LinkNotFoundError",
     "OwnerNameNeededError",
