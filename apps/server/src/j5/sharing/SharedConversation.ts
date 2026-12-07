@@ -780,6 +780,12 @@ const make = Effect.gen(function* () {
       known.set(personId, visible);
       return visible;
     });
+    // An Owner sees everyone's email in People, so on an author's card too.
+    const viewerOwns =
+      viewer !== null &&
+      (yield* people.listLevels(viewer)).some(
+        (held) => held.scope.kind === "server" && held.level === "owner",
+      );
     // Only an email the J5 Connect verified is stored, for the author's card (People and access AC76).
     const emails = new Map(
       (yield* sql<{ readonly person_id: string; readonly email: string | null }>`
@@ -790,13 +796,13 @@ const make = Effect.gen(function* () {
     const told = yield* Effect.forEach(authors, (row) =>
       Effect.gen(function* () {
         // A message keeps its author's name (AC47), but their account's email, which is today's,
-        // goes only to a reader who may know them now (People and access AC26, AC76).
+        // goes only to a reader who may know them now, or an Owner (People and access AC26, AC76).
         const known = yield* mayKnow(row.person_id);
         const author: MessageAuthor = {
           messageId: row.message_id,
           name: row.display_name,
           personId: row.person_id,
-          email: known ? (emails.get(row.person_id) ?? null) : null,
+          email: known || viewerOwns ? (emails.get(row.person_id) ?? null) : null,
           level: row.level,
           editedBy: row.edited_by,
           you: row.person_id === viewer,

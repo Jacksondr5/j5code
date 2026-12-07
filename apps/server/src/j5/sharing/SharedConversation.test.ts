@@ -951,16 +951,24 @@ it.effect("the words a person answers a prompt with are theirs to every reader",
       2,
     );
     // Once Priya no longer reaches the thread, her messages keep her name, and her email is
-    // told only to a reader who may still know her.
+    // told only to a reader who may still know her, or to an Owner, who sees it in People.
     yield* (yield* Access).removeLevel({ personId: priya, scope: { kind: "thread", threadId } });
-    const afterLeaving = (yield* authors(threadId, sam)).authors;
-    assert.deepStrictEqual(
-      afterLeaving.map((entry) => [entry.name, entry.personId, entry.email]),
-      [
-        ["Priya", priya, null],
-        ["Priya", priya, null],
-      ],
-    );
+    for (const [reader, email] of [
+      [sam, null],
+      [owner, "priya@example.test"],
+    ] as const) {
+      assert.deepStrictEqual(
+        (yield* authors(threadId, reader)).authors.map((entry) => [
+          entry.name,
+          entry.personId,
+          entry.email,
+        ]),
+        [
+          ["Priya", priya, email],
+          ["Priya", priya, email],
+        ],
+      );
+    }
   }).pipe(Effect.provide(conversationLayer)),
 );
 
