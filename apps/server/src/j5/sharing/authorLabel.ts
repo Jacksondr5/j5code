@@ -20,10 +20,13 @@ const EMAIL = /("[^"\n]*"|[^\s@,;:()<>"'[\]]+)@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{
  * address cut to its local part, unquoted (People and access AC79). Every agent-facing name goes
  * through it.
  */
-export const withoutEmails = (text: string) =>
-  text
+export const withoutEmails = (text: string): string => {
+  const cut = text
     .normalize("NFKC")
     .replace(EMAIL, (_, local: string) => (local.startsWith('"') ? local.slice(1, -1) : local));
+  // An unquoted local part can itself be an address, as in `"a@b.example"@c.example`.
+  return cut === text ? cut : withoutEmails(cut);
+};
 
 /**
  * How an author is named to the agent: `Priya (collaborator)`, or `an owner` with no name. A name

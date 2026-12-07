@@ -42,14 +42,18 @@ export default Effect.gen(function* () {
         : [];
     }),
   );
-  const recorded = new Set<string>();
-  for (const row of [...held, ...listed]) {
-    const key = row.display_name
+  const withoutEmails = (text: string): string => {
+    const cut = text
       .normalize("NFKC")
       .replace(
         /("[^"\n]*"|[^\s@,;:()<>"'[\]]+)@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+/gu,
         (_, local: string) => (local.startsWith('"') ? local.slice(1, -1) : local),
-      )
+      );
+    return cut === text ? cut : withoutEmails(cut);
+  };
+  const recorded = new Set<string>();
+  for (const row of [...held, ...listed]) {
+    const key = withoutEmails(row.display_name)
       .replace(/[[\]<>\s]+/g, " ")
       .trim()
       .normalize("NFKC")

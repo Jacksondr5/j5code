@@ -56,4 +56,9 @@ it("an account named by an email address is told to agents by its local part (Pe
     authorLabel({ displayName: "priya＠old.example", level: "collaborator" }),
     "priya (collaborator)",
   );
+  // A quoted local part that is itself an address is cut again.
+  assert.strictEqual(
+    authorLabel({ displayName: '"alex@example.test"@new.example', level: "collaborator" }),
+    "alex (collaborator)",
+  );
 });

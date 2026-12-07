@@ -19,6 +19,7 @@ it.effect(
           ('human:alex', 0, ${at}, 'Alex Kim', NULL),
           ('human:gone', 0, ${at}, '[alex  KIM]', ${at}),
           ('human:mailed', 0, ${at}, '"Mo Ito"＠old.example', NULL),
+          ('human:nested', 0, ${at}, '"alex@example.test"@new.example', NULL),
           ('human:renamed', 0, ${at}, 'Sam', NULL),
           ('human:unnamed', 1, ${at}, NULL, NULL)
       `;
@@ -51,6 +52,7 @@ it.effect(
         { name_key: "alex kim", person_id: "human:gone" },
         { name_key: "rowan (qa)", person_id: "human:listed" },
         { name_key: "mo ito", person_id: "human:mailed" },
+        { name_key: "alex", person_id: "human:nested" },
         { name_key: "priya", person_id: "human:renamed" },
         { name_key: "sam", person_id: "human:renamed" },
       ]);
