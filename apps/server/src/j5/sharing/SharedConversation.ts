@@ -789,19 +789,22 @@ const make = Effect.gen(function* () {
     const unrecorded = yield* firstOwnersUnrecorded(viewer, threadId, forkSources, mayKnow, emails);
     const told = yield* Effect.forEach(authors, (row) =>
       Effect.gen(function* () {
+        // A message keeps its author's name (AC47), but their account's email, which is today's,
+        // goes only to a reader who may know them now (People and access AC26, AC76).
+        const known = yield* mayKnow(row.person_id);
         const author: MessageAuthor = {
           messageId: row.message_id,
           name: row.display_name,
           personId: row.person_id,
-          email: emails.get(row.person_id) ?? null,
+          email: known ? (emails.get(row.person_id) ?? null) : null,
           level: row.level,
           editedBy: row.edited_by,
           you: row.person_id === viewer,
           note: row.note,
           storedPrefix: row.stored_prefix,
         };
-        if (row.inherited === 0 || (yield* mayKnow(row.person_id))) return author;
-        return { ...author, name: null, personId: null, email: null, editedBy: null, note: null };
+        if (row.inherited === 0 || known) return author;
+        return { ...author, name: null, personId: null, editedBy: null, note: null };
       }),
     );
     return {
