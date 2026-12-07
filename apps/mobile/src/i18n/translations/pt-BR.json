@@ -851,6 +851,8 @@
   "72a8ea5d1c9cd96a": "Proprietário",
   "f14d9ae83ab88517": "Remover esta pessoa? Ela perde todo o acesso, todos os dispositivos pareados em nome dela são desconectados de uma vez e os links dela que ainda não foram usados param de funcionar. As mensagens que ela enviou continuam identificadas com o nome dela.",
   "45f0f7bae3d5081e": "Remover {name}? A pessoa perde todo o acesso, todos os dispositivos pareados em nome dela são desconectados de uma vez e os links dela que ainda não foram usados param de funcionar. As mensagens que ela enviou continuam identificadas com o nome dela.",
+  "ad67c2b922d8e815": "You are giving them the ability to talk to and control an AI agent on your device.",
+  "08cef7a344816a04": "You are giving {who} the ability to talk to and control an AI agent on your device.",
   "b7e81194919132f0": "Você está convidando essa pessoa a conversar com um agente de IA no seu dispositivo e a controlá-lo.",
   "7304bc75cfc98ac1": "Você está convidando {who} a conversar com um agente de IA no seu dispositivo e a controlá-lo.",
   "a392b0f99de4903c": "Certifique-se de confiar nessa pessoa. Ela pode pedir ao agente qualquer coisa que ele possa fazer.",

@@ -224,18 +224,38 @@ export function removePersonWarning(name: string | null, resolve: MFunctionType 
       );
 }
 
-/** The statement before someone is given writing (AC37). */
-export function writingWarning(name: string | null, resolve: MFunctionType = mFallback) {
+/**
+ * The statement before someone is given writing (AC37). Raising someone already on the server
+ * is no invitation (AC35), so it says so.
+ */
+export function writingWarning(
+  name: string | null,
+  change: "invite" | "raise",
+  resolve: MFunctionType = mFallback,
+) {
   const who = name === null || name.trim() === "" ? null : name.trim();
   return {
     lead:
-      who === null
-        ? resolve(msg("You are inviting them to talk to and control an AI agent on your device."))
-        : resolve(
-            msg("You are inviting {who} to talk to and control an AI agent on your device.", {
-              who,
-            }),
-          ),
+      change === "raise"
+        ? who === null
+          ? resolve(
+              msg(
+                "You are giving them the ability to talk to and control an AI agent on your device.",
+              ),
+            )
+          : resolve(
+              msg(
+                "You are giving {who} the ability to talk to and control an AI agent on your device.",
+                { who },
+              ),
+            )
+        : who === null
+          ? resolve(msg("You are inviting them to talk to and control an AI agent on your device."))
+          : resolve(
+              msg("You are inviting {who} to talk to and control an AI agent on your device.", {
+                who,
+              }),
+            ),
     rest:
       who === null
         ? resolve(

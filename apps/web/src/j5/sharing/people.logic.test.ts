@@ -18,6 +18,7 @@ import {
   summaryParts,
   widenTargets,
   widerLabel,
+  writingWarning,
 } from "./people.logic";
 
 const THREAD = ThreadId.make("thread:shared");
@@ -115,6 +116,18 @@ describe("raising someone to writing", () => {
   it("is not said for a Viewer or for lowering", () => {
     expect(raisesToWriting(null, "viewer")).toBe(false);
     expect(raisesToWriting("owner", "collaborator")).toBe(false);
+  });
+
+  it("says a raise gives writing and only a new person's invitation invites (AC35, AC37)", () => {
+    expect(writingWarning("Marco R.", "raise").lead).toBe(
+      "You are giving Marco R. the ability to talk to and control an AI agent on your device.",
+    );
+    expect(writingWarning(null, "raise").lead).toBe(
+      "You are giving them the ability to talk to and control an AI agent on your device.",
+    );
+    expect(writingWarning("Marco R.", "invite").lead).toBe(
+      "You are inviting Marco R. to talk to and control an AI agent on your device.",
+    );
   });
 });
 
