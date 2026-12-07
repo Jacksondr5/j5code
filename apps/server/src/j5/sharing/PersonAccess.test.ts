@@ -266,14 +266,14 @@ it.layer(accessLayer)("PersonAccess", (it) => {
         (yield* people.sessionReach(sessionOf("session:contractor"))).kind,
         "unknown",
       );
-      // Their messages keep the name they had (AC47); someone else may now take it (AC44).
+      // Their messages keep the name they had (AC47); names aren't unique (AC71).
       assert.deepStrictEqual(
         yield* sql`SELECT display_name FROM j5_a2a_human_person WHERE person_id = ${contractor.personId}`,
         [{ display_name: "Contractor" }],
       );
-      yield* person("contractor");
-      const taken = yield* person(" CONTRACTOR ").pipe(Effect.flip);
-      assert.strictEqual(taken._tag, "PersonNameTakenError");
+      const first = yield* person("Contractor");
+      const second = yield* person("Contractor");
+      assert.notStrictEqual(first.personId, second.personId);
     }),
   );
 });

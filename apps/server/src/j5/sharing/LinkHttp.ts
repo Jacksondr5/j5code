@@ -20,10 +20,6 @@ import { issueGuestProjectIconUrl } from "./GuestProjectIcons.ts";
 import { Links } from "./Links.ts";
 import { PAIRED_AS_SOMEONE_ELSE_REFUSAL } from "./PairingIntents.ts";
 
-/** What someone joining is told when the name they typed is someone else's (AC42, AC44). */
-const LINK_NAME_TAKEN =
-  "Someone on this server already has that name. If it is yours, open the link on the device you paired before, or ask for a link for this device.";
-
 const decodeDescribe = Schema.decodeUnknownEffect(LinkTokenRequest);
 const decodeJoin = Schema.decodeUnknownEffect(JoinLinkRequest);
 
@@ -166,10 +162,6 @@ export const linkHttpRouteLayer = Layer.unwrap(
                 Effect.succeed(refusal(400, "invalid_request", error.message)),
               PersonNameError: (error) =>
                 Effect.succeed(refusal(400, "invalid_request", error.message)),
-              // Told only to the holder of a link that works, who is about to be let in. A name
-              // is no proof of who someone is, so a person on another device is not let in by it.
-              PersonNameTakenError: () =>
-                Effect.succeed(refusal(409, "name_taken", LINK_NAME_TAKEN)),
             }),
             Effect.catch((cause) =>
               Effect.logError("J5 link join failed", { cause }).pipe(

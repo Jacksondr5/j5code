@@ -188,7 +188,6 @@ const grantAs = Effect.fn("test.grantAs")(function* (
   )!;
   return yield* identity.grant({
     accountId: request.accountId,
-    name,
     scope: { kind: "server" },
     level,
   });
@@ -596,7 +595,6 @@ it.effect("an account that is no one yet waits for an Owner, and sign-in makes n
     assert.strictEqual((yield* identity.state(null)).requests.length, 0);
     const letIn = identity.grant({
       accountId: graceRequest,
-      name: "Grace",
       scope: { kind: "server" },
       level: "viewer",
     });
@@ -713,7 +711,6 @@ it.effect("a waiting page opens the server once let in, and is told a decline ap
       .pipe(Effect.forkChild({ startImmediately: true }));
     yield* identity.grant({
       accountId: yield* requestOf("grace@example.test"),
-      name: "Grace",
       scope: { kind: "server" },
       level: "viewer",
     });
@@ -836,7 +833,6 @@ it.effect("an app's sign-in that waits keeps its app through the Owner's approva
     const [request] = (yield* identity.state(null)).requests;
     yield* identity.grant({
       accountId: request!.accountId,
-      name: "Grace",
       scope: { kind: "server" },
       level: "viewer",
     });
@@ -1357,30 +1353,46 @@ it.effect("a restart in the middle of an outage keeps counting the passes with n
   }).pipe(Effect.scoped, Effect.provide(makeLayer())),
 );
 
-it.effect("a sign-in without offline access is refused, and an unverified email is not kept", () =>
-  Effect.gen(function* () {
-    const identity = yield* Identity.Identity;
-    const connect = yield* FakeConnect.FakeConnect;
-    yield* joined;
-    yield* addUser("grace", "Grace");
-    connect.withoutOfflineAccess = true;
-    const refused = yield* Effect.flip(signIn("grace"));
-    assert.strictEqual(refused._tag, "OidcError");
-    assert.include(refused.message, "offline access");
-    assert.strictEqual((yield* identity.state(null)).requests.length, 0);
-    connect.withoutOfflineAccess = false;
+it.effect(
+  "a sign-in without offline access or any name is refused; an unverified email isn't kept",
+  () =>
+    Effect.gen(function* () {
+      const identity = yield* Identity.Identity;
+      const connect = yield* FakeConnect.FakeConnect;
+      yield* joined;
+      yield* addUser("grace", "Grace");
+      connect.withoutOfflineAccess = true;
+      const refused = yield* Effect.flip(signIn("grace"));
+      assert.strictEqual(refused._tag, "OidcError");
+      assert.include(refused.message, "offline access");
+      assert.strictEqual((yield* identity.state(null)).requests.length, 0);
+      connect.withoutOfflineAccess = false;
 
-    connect.users.set("hopper", {
-      email: "hopper@example.test",
-      name: "Hopper",
-      active: true,
-      emailVerified: false,
-    });
-    assert.strictEqual((yield* signIn("hopper")).kind, "waiting");
-    const [request] = (yield* identity.state(null)).requests;
-    assert.strictEqual(request!.name, "Hopper");
-    assert.isNull(request!.email);
-  }).pipe(Effect.provide(makeLayer())),
+      connect.users.set("hopper", {
+        email: "hopper@example.test",
+        name: "Hopper",
+        active: true,
+        emailVerified: false,
+      });
+      assert.strictEqual((yield* signIn("hopper")).kind, "waiting");
+      const [request] = (yield* identity.state(null)).requests;
+      assert.strictEqual(request!.name, "Hopper");
+      assert.isNull(request!.email);
+
+      // With no name and no username as well, the sign-in is refused and records no account
+      // (People and access AC81).
+      connect.users.set("nobody", {
+        email: "nobody@example.test",
+        active: true,
+        emailVerified: false,
+      });
+      assert.strictEqual((yield* Effect.flip(signIn("nobody")))._tag, "AccountUnnamedError");
+      const sql = yield* SqlClient.SqlClient;
+      assert.deepStrictEqual(
+        yield* sql`SELECT 1 AS found FROM j5_identity_account WHERE subject = 'nobody'`,
+        [],
+      );
+    }).pipe(Effect.provide(makeLayer())),
 );
 
 it.effect("rejoining with another client forgets the accounts; the same client keeps them", () =>
