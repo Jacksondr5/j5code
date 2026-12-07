@@ -1,10 +1,15 @@
-import type { ContextMenuItem, ScopedThreadRef } from "@t3tools/contracts";
+import type { ContextMenuItem, EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("../../state/session", () => ({ readEnvironmentScope: () => true }));
 
 import { closeSharingDialog, sharingDialogStore } from "./sharingDialogs";
-import { bulkSharingMenuItems, runSharingMenuAction, sharingMenuItems } from "./sharingMenu";
+import {
+  provideSharingServerOwner,
+  runSharingMenuAction,
+  sharingMenuItems,
+  showWithBulkSharingMenuItems,
+} from "./sharingMenu";
 
 type UpstreamId = "rename" | "mark-unread" | "copy" | "project-settings" | "archive" | "delete";
 
@@ -138,13 +143,21 @@ describe("the menu for several selected threads", () => {
     { id: "mark-unread", label: "Mark unread (2)" },
     { id: "delete", label: "Delete (2)" },
   ];
-  it("offers Delete only when the person owns every selected thread's server", () => {
-    expect(labels(bulkSharingMenuItems(bulk, true))).toEqual([
-      "Settle (2)",
-      "Mark unread (2)",
-      "Delete (2)",
-    ]);
-    expect(labels(bulkSharingMenuItems(bulk, false))).toEqual(["Settle (2)", "Mark unread (2)"]);
+  it("offers Delete only when the person owns every selected thread's server", async () => {
+    const owned = "env-owned" as EnvironmentId;
+    const shared = "env-shared" as EnvironmentId;
+    provideSharingServerOwner((environmentId) => environmentId === owned);
+    try {
+      const shown = async (environmentIds: ReadonlyArray<EnvironmentId>) => {
+        const show = vi.fn(async (_items: ReadonlyArray<ContextMenuItem>) => null);
+        await showWithBulkSharingMenuItems(show, environmentIds)(bulk);
+        return labels(show.mock.calls[0]![0]);
+      };
+      expect(await shown([owned, owned])).toEqual(["Settle (2)", "Mark unread (2)", "Delete (2)"]);
+      expect(await shown([owned, shared])).toEqual(["Settle (2)", "Mark unread (2)"]);
+    } finally {
+      provideSharingServerOwner(() => true);
+    }
   });
 });
 

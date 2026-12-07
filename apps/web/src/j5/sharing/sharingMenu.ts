@@ -133,7 +133,7 @@ type DropFirst<T extends ReadonlyArray<unknown>> = T extends readonly [unknown, 
   : never;
 
 /** `showWithBulkSharingMenuItems`'s list, given whether the person owns every selected server. */
-export function bulkSharingMenuItems<Id extends string>(
+function bulkSharingMenuItems<Id extends string>(
   items: ReadonlyArray<ContextMenuItem<Id>>,
   ownsEvery: boolean,
 ): ReadonlyArray<ContextMenuItem<Id>> {
