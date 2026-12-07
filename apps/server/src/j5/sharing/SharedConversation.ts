@@ -70,7 +70,7 @@ import { PROMPT_SETTLED_EVENT, markPromptSettled } from "../a2a/promptSettlement
  * first line of the person's own, and their text always follows it, so text a person types to
  * look like this line, or like a note, sits below their real one.
  */
-const authorLine = (author: Author, editedBy: Author | null = null) =>
+export const authorLine = (author: Author, editedBy: Author | null = null) =>
   editedBy === null
     ? `[Message from ${authorLabel(author)}]`
     : `[Message from ${authorLabel(author)}, edited by ${authorLabel(editedBy)}]`;
