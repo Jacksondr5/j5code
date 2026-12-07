@@ -14,6 +14,9 @@ export const HttpUrl = Schema.String.check(
   ),
 );
 
+/** The public J5 Connect's host; any other J5 Connect is a company's. */
+export const PUBLIC_J5_CONNECT_HOST = "connect.j5.codes";
+
 const LOOPBACK_HOSTS = new Set(["localhost", "[::1]"]);
 
 /** HTTPS, or plain HTTP to this machine only: tokens and codes travel on these addresses. */

@@ -22,6 +22,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 
 import * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
+import { j5AnalyticsRecorder } from "../analytics/recorder.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { ReadChanges, layer as readChangesLayer } from "../a2a/ReadChanges.ts";
 import { Access, type AccessRenewalError } from "./Access.ts";
@@ -449,6 +450,7 @@ const make = Effect.gen(function* () {
   const intents = yield* PairingIntents;
   const grants = yield* PairingGrantStore.PairingGrantStore;
   const peopleChanged = (yield* ReadChanges).notify("sharing");
+  const recordAnalytics = yield* j5AnalyticsRecorder;
   const storage = (operation: string) => (cause: unknown) =>
     new LinkStorageError({ operation, cause });
   const now = DateTime.now.pipe(Effect.map(DateTime.formatIso));
@@ -638,7 +640,7 @@ const make = Effect.gen(function* () {
         const scope = scopeColumns(request.scope);
         // Whether the server is joined is read in the same statement, so a leave or a switch
         // committing meanwhile ends it too. One asked for as an invitation is never a link.
-        const made = yield* sql`
+        const made = yield* sql<{ readonly sign_in: number }>`
           INSERT INTO j5_a2a_link (
             link_id, token, kind, scope_kind, scope_id, level, use, offered_name, created_by,
             created_at, expires_at, sign_in
@@ -648,9 +650,16 @@ const make = Effect.gen(function* () {
             ${request.use}, ${offered}, ${base.createdBy}, ${base.createdAt}, ${base.expiresAt},
             EXISTS (SELECT 1 FROM j5_identity_connect)
           WHERE ${request.signIn === true ? 0 : 1} = 1 OR EXISTS (SELECT 1 FROM j5_identity_connect)
-          RETURNING link_id
+          RETURNING sign_in
         `.pipe(Effect.mapError(storage("make a link")));
         if (made.length === 0) return yield* new InvitationNeedsJ5ConnectError({});
+        if (made[0]!.sign_in === 1) {
+          yield* recordAnalytics("j5.connect.invitation_made", {
+            use: request.use,
+            level: request.level,
+            scope: request.scope.kind,
+          });
+        }
       }
       yield* peopleChanged;
       const rows = yield* sql<LinkRow>`${selectLinks} WHERE link.link_id = ${linkId}`.pipe(
