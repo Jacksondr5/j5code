@@ -1,6 +1,7 @@
 import {
   AuthAccessWriteScope,
   type ContextMenuItem,
+  type LocalApi,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { PersonLevel } from "@t3tools/contracts/j5";
@@ -104,6 +105,33 @@ export function sharingMenuItems<Id extends string>(
       : withShare.findIndex((item) => items.indexOf(item as ContextMenuItem<Id>) >= archive);
   const before = after === -1 ? withShare.length : after;
   return [...withShare.slice(0, before), leave, ...withShare.slice(before)];
+}
+
+/**
+ * Upstream's `contextMenu.show` for several selected threads, leaving out Owners' items unless the
+ * person owns the server of every thread selected, since the server would refuse them the rest
+ * (AC14). Wrapping `show` leaves upstream's list where it is built.
+ */
+export const showWithBulkSharingMenuItems =
+  (show: LocalApi["contextMenu"]["show"], threads: ReadonlyArray<ScopedThreadRef>) =>
+  <Id extends string>(
+    items: ReadonlyArray<ContextMenuItem<Id>>,
+    ...rest: DropFirst<Parameters<LocalApi["contextMenu"]["show"]>>
+  ) =>
+    show(bulkSharingMenuItems(items, threads.map(accessOn)), ...rest);
+
+type DropFirst<T extends ReadonlyArray<unknown>> = T extends readonly [unknown, ...infer Rest]
+  ? Rest
+  : never;
+
+/** `withBulkSharingMenuItems` with what it reads given; see there. */
+export function bulkSharingMenuItems<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  accesses: ReadonlyArray<SharingMenuAccess | null>,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  return accesses.every((access) => access === null || access.owner)
+    ? items
+    : items.filter((item) => !OWNERS_ONLY.has(item.id));
 }
 
 /**
