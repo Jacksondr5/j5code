@@ -143,6 +143,8 @@ export interface CrewLaunchSeat {
  * repository and persona snapshots apply.
  */
 export interface CrewSeatOrigin {
+  /** Only a Captain on this server can own a local playbook run. */
+  readonly ownerThreadId?: ThreadId;
   /** The project the seats join here: its lists and its repository. */
   readonly projectId: ProjectId;
   readonly worktreePath: string | null;
@@ -163,6 +165,7 @@ export interface CrewSeatOrigin {
 }
 
 const originOf = (captain: CrewCaptain): CrewSeatOrigin => ({
+  ownerThreadId: captain.thread.id,
   projectId: captain.thread.projectId,
   worktreePath: captain.thread.worktreePath,
   modelSelection: captain.thread.modelSelection,
@@ -756,7 +759,7 @@ export const layer = Layer.effect(
               personaId: agentId,
               definition: origin.definitions?.get(agentId),
               source: pick,
-              ownerThreadId: captain.thread.id,
+              ownerThreadId: origin.ownerThreadId,
               caller,
               projectId: origin.projectId,
               runtimeMode: seat.runtimeMode,
