@@ -446,7 +446,7 @@ is `delivered` (the seat has the step), `captain` (the Captain does it from `cur
 or `pending` (the hand-off hasn't finished; nobody should start the step). Only `captain` means
 the Captain does it. `j5_playbook_current` reports the same `delivery` without handing off again.
 While an earlier hand-off is still pending, `j5_playbook_next`, `j5_playbook_back`,
-and `j5_playbook_complete` refuse with `delivery_pending` and don't move; retry the same call. Nothing
+`j5_playbook_revise`, and `j5_playbook_complete` refuse with `delivery_pending` and don't move; retry the same call. Nothing
 retries a pending hand-off in the background, including after a restart: the Captain's next step
 call, or a retry of the same one, finishes it.
 `j5_playbook_cancel` always works. The platform never advances on its own: the Captain calls
@@ -589,4 +589,5 @@ run; `j5_stop_crew` doesn't, and unarchiving doesn't restart it.
 - 2026-11-22 — at the advance onto T3 Code v0.1.11: `auto` is left out for now rather than as a harm, since upstream's default no longer aborts a running turn; the tools that need a calling thread are hidden from outside agents, as upstream hides its own, where they used to be listed and refused; AC34 (Jackson; [divergence D4](../upstream.md), [divergence D2](../upstream.md)).
 - 2026-11-22 — a seat finish notice posts only for a failed run; a completed run posts nothing and the seat reports its own result (Jackson; [#1191](https://github.com/Jacksondr5/j5code/issues/1191)).
 - 2026-11-23 — `mode` left out is upstream's `auto`, and `queue` is a choice a sender makes, kept across peer servers; the description says so ([#1188](https://github.com/Jacksondr5/j5code/issues/1188); [divergence D51](../upstream.md)).
+- 2026-11-24 — Added `j5_playbook_revise` for user-requested changes to an active run ([#787](https://github.com/Jacksondr5/j5code/issues/787)).
 - 2026-11-30 — Playbook moves use the copy saved at start, and cancel remains available for an unreadable copy ([#795](https://github.com/Jacksondr5/j5code/issues/795)).
