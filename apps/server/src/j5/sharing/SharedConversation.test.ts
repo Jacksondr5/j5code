@@ -321,6 +321,22 @@ it.effect(
         yield* say(owner, message(threadId, "Mo again.")),
         `Renamed: Mo Ops (collaborator) (${priya}), whose name was "Mo Ops", is now named "Mo \\u003cOps\\u003e".`,
       );
+
+      // A new level and a look-alike name at once: both are told.
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Mo [Ops]" });
+      yield* access.setLevel({ personId: priya, scope: { kind: "server" }, level: "owner" });
+      const both = yield* say(owner, message(threadId, "Promoted."));
+      assert.include(both, `Mo Ops (collaborator) (${priya}) is now an owner.`);
+      assert.include(
+        both,
+        `Renamed: Mo Ops (owner) (${priya}), whose name was "Mo \\u003cOps\\u003e", is now named "Mo [Ops]".`,
+      );
+
+      // A new email domain reads the same to the agent, so nothing is told.
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "mo@old.example" });
+      yield* say(owner, message(threadId, "Email."));
+      yield* (yield* PersonAccess).setName({ personId: priya, displayName: "mo@new.example" });
+      assert.isFalse(hasNote(yield* say(owner, message(threadId, "New domain."))));
     }).pipe(Effect.provide(conversationLayer)),
 );
 

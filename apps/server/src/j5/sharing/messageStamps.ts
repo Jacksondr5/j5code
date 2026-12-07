@@ -227,6 +227,15 @@ export const makeMessageStamps = Effect.fn("j5.sharing.sharedConversation.makeMe
     ) {
       const writers = yield* shared.writers(threadId, launchingIn);
       const last = yield* lastTold(threadId);
+      // The usual case: the same people, levels and names as last told, so no note is due.
+      if (last !== null && last.length === writers.length) {
+        const told = new Map(last.map((writer) => [writer.personId, writer]));
+        const same = writers.every((writer) => {
+          const was = told.get(writer.personId);
+          return was?.level === writer.level && was.name === writer.displayName;
+        });
+        if (same) return { note: null, told: null };
+      }
       // Who the agent was told of is named as now, so a name someone else has since come to hold
       // carries the id on both sides of a change. A note from before names were kept holds only
       // `<name> (<level>)`, so its name is read back from the label.

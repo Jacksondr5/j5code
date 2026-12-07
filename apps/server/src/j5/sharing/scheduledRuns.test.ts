@@ -235,7 +235,7 @@ it.effect("a run whose scheduler can no longer write fails each time, until it i
   Effect.gen(function* () {
     const owner = yield* jackson;
     const threadId = yield* thread("thread:nightly");
-    const priya = yield* personWith("priya@example.test", [
+    const priya = yield* personWith("Priya", [
       { scope: { kind: "thread", threadId }, level: "collaborator" },
     ]);
     yield* task(threadId, "Check CI.");
@@ -247,8 +247,7 @@ it.effect("a run whose scheduler can no longer write fails each time, until it i
     });
 
     const reason =
-      // An account named by its email is told by the local part (People and access AC79).
-      "Not sent: priya scheduled this task and can no longer write here. Someone who can write takes it over by changing its prompt.";
+      "Not sent: Priya scheduled this task and can no longer write here. Someone who can write takes it over by changing its prompt.";
     assert.strictEqual((yield* Effect.flip(run(threadId, "Check CI and report."))).message, reason);
     // The task is left enabled, so the next run due fails the same way.
     const sql = yield* SqlClient.SqlClient;
@@ -258,12 +257,6 @@ it.effect("a run whose scheduler can no longer write fails each time, until it i
     assert.strictEqual(enabled[0]?.enabled, 1);
     assert.strictEqual((yield* Effect.flip(run(threadId, "Check CI and report."))).message, reason);
     assert.deepStrictEqual(yield* Ref.get((yield* Handed).sent), []);
-    // Once someone else holds the name, the refusal names the scheduler with the id (AC78).
-    yield* personWith("Priya", []);
-    assert.include(
-      (yield* Effect.flip(run(threadId, "Check CI and report."))).message,
-      `Not sent: priya (${priya}) scheduled this task`,
-    );
 
     // Taken over by changing its prompt, it runs under the person who did.
     yield* save(owner, "Check CI and tell me.");

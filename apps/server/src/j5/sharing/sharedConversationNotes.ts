@@ -94,20 +94,25 @@ export const changeNote = (before: ReadonlyArray<Writer>, after: ReadonlyArray<W
           ? relabelled !== writer.label
           : previous.name !== writer.name;
       // A level alone is said in words; a new name with the labels, which carry any new level.
-      if (!renamed) {
-        return previous.level === writer.level
+      const newLevel =
+        previous.level === writer.level
           ? []
           : [`${previous.label} is now ${article(writer.level)}.`];
-      }
+      if (!renamed) return newLevel;
       // Two names can read alike in a label, as `Mo Ops` and `Mo [Ops]` do; the stored names
-      // then show the change.
-      return relabelled === writer.label &&
+      // then show the change, unless they read alike as quoted too, as after a new email domain.
+      if (
+        relabelled === writer.label &&
         typeof previous.name === "string" &&
         typeof writer.name === "string"
-        ? [
-            `Renamed: ${writer.label}, whose name was ${quoted(previous.name)}, is now named ${quoted(writer.name)}.`,
-          ]
-        : [`Renamed: ${previous.label} is now ${writer.label}.`];
+      ) {
+        const was = quoted(previous.name);
+        const now = quoted(writer.name);
+        return was === now
+          ? newLevel
+          : [...newLevel, `Renamed: ${writer.label}, whose name was ${was}, is now named ${now}.`];
+      }
+      return [`Renamed: ${previous.label} is now ${writer.label}.`];
     }),
   ];
   if (lines.length === 0) return null;

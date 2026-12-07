@@ -48,7 +48,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 1. In a shared conversation, every message a person sends reaches the agent beginning with the line `[Message from <name> (<level>)]`.
    - The level is owner or collaborator.
    - The name is the one the server holds for that person. Nothing the person or their client sends changes it.
-   - In the line, any square brackets, angle brackets and line breaks in the name become spaces, so the line stays one line.
+   - In the line, the name is compatibility-normalised, and each run of brackets, angle brackets or whitespace becomes one space.
    - In the line, an email address in the name is cut to its local part, since an agent is never told an email ([People and access](people-and-access.md) AC79).
    - When the name has ever belonged to more than one person on the server, the line also gives the person's id: `[Message from <name> (<level>) (<person id>)]` ([People and access](people-and-access.md) AC78). Two names that read the same in the line, ignoring case, count as one name.
 2. In a thread only one person has ever been able to write to, a message reaches the agent as it does without this feature.
@@ -143,4 +143,4 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-10-31 — AC16: an approval's feedback and a question's answer sent on as a message are the answering person's ([#822](https://github.com/Jacksondr5/j5code/issues/822)). The usage-limit "Continue where you left off." the server sends at a reset names no one, even when a person turned the resume on (Captain's call: it would tie J5 to upstream's internal message key).
 - 2026-11-28 — guests come back through [J5 Connect](j5-connect.md): a guest is not a person, and what they propose reaches the agent only when someone who can write sends it, as if they had typed it. AC24 added (Jackson, 2026-11-28; that a sent guest message is the sender's was approved by Jackson on the PR, 2026-11-29/30; [record](../../worklog/2026-11-26-j5-connect-design-sessions.md)).
 - 2026-11-30 — a sent guest message being the sender's is approved (Jackson, 2026-11-29/30).
-- 2026-12-06 — AC1 and AC20 rewritten for names from J5 Connect. An account's name is stored as sent, so the line writes brackets and line breaks as spaces. A name that has ever belonged to two people is told with the person id ([People and access](people-and-access.md) AC69, AC78; [#1395](https://github.com/Jacksondr5/j5code/issues/1395)).
+- 2026-12-06 — AC1 and AC20 rewritten for names from J5 Connect. An account's name is stored as sent, so the line writes brackets and line breaks as spaces, and cuts an email to its local part. A name that has ever belonged to two people is told with the person id ([People and access](people-and-access.md) AC69, AC78, AC79; [#1395](https://github.com/Jacksondr5/j5code/issues/1395)).

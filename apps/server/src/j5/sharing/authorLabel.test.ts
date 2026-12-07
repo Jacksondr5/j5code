@@ -47,4 +47,13 @@ it("an account named by an email address is told to agents by its local part (Pe
     authorLabel({ displayName: "sam@उदाहरण.भारत", level: "collaborator" }),
     "sam (collaborator)",
   );
+  // A quoted local part, and a fullwidth at sign folded before the address is found.
+  assert.strictEqual(
+    authorLabel({ displayName: '"alex smith"@example.test', level: "collaborator" }),
+    "alex smith (collaborator)",
+  );
+  assert.strictEqual(
+    authorLabel({ displayName: "priya＠old.example", level: "collaborator" }),
+    "priya (collaborator)",
+  );
 });

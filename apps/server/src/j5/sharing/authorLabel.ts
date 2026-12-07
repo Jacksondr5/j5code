@@ -5,15 +5,25 @@ import type { WriterLevel } from "@t3tools/contracts/j5";
  * platform's notes, and on a reply they send from the inbox.
  */
 
-// Account names are stored as sent: brackets, line breaks and angle brackets (which would close
-// the note) are stripped after compatibility folding, and an email keeps its local part (People
-// and access AC79). Names that read alike here are one name to `heldNames`.
+// Account names are stored as sent: after `withoutEmails`, brackets, line breaks and angle
+// brackets (which would close the note) become spaces. Names that read alike here are one name to
+// `heldNames`.
 export const personNameInLine = (name: string) =>
-  withoutEmails(name.normalize("NFKC").replace(/[[\]<>\s]+/g, " ")).trim();
+  withoutEmails(name)
+    .replace(/[[\]<>\s]+/g, " ")
+    .trim();
 
-/** Text with each email address cut to its local part. */
+const EMAIL = /("[^"\n]*"|[^\s@,;:()<>"'[\]]+)@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+/gu;
+
+/**
+ * Text compatibility-normalised, so look-alikes such as a fullwidth `＠` fold first, with each email
+ * address cut to its local part, unquoted (People and access AC79). Every agent-facing name goes
+ * through it.
+ */
 export const withoutEmails = (text: string) =>
-  text.replace(/([^\s@,;:()<>"'[\]]+)@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+/gu, "$1");
+  text
+    .normalize("NFKC")
+    .replace(EMAIL, (_, local: string) => (local.startsWith('"') ? local.slice(1, -1) : local));
 
 /**
  * How an author is named to the agent: `Priya (collaborator)`, or `an owner` with no name. A name

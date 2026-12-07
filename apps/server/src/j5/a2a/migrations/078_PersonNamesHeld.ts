@@ -26,7 +26,7 @@ export default Effect.gen(function* () {
   // A note to an agent named who could write by label alone, `<name> (<level>)`, so a name
   // someone had only while they were listed survives there.
   const notes = yield* sql<{ readonly told_json: string }>`
-    SELECT told_json FROM j5_a2a_message_author WHERE told_json IS NOT NULL
+    SELECT DISTINCT told_json FROM j5_a2a_message_author WHERE told_json IS NOT NULL
   `;
   const listed = notes.flatMap((note) =>
     (
@@ -42,18 +42,24 @@ export default Effect.gen(function* () {
         : [];
     }),
   );
+  const recorded = new Set<string>();
   for (const row of [...held, ...listed]) {
     const key = row.display_name
       .normalize("NFKC")
+      .replace(
+        /("[^"\n]*"|[^\s@,;:()<>"'[\]]+)@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+/gu,
+        (_, local: string) => (local.startsWith('"') ? local.slice(1, -1) : local),
+      )
       .replace(/[[\]<>\s]+/g, " ")
-      .replace(/([^\s@,;:()<>"'[\]]+)@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+/gu, "$1")
       .trim()
       .normalize("NFKC")
       .toLowerCase()
       .normalize("NFKC")
       .trim()
       .replace(/\s+/gu, " ");
-    if (key === "") continue;
+    const pair = JSON.stringify([key, row.person_id]);
+    if (key === "" || recorded.has(pair)) continue;
+    recorded.add(pair);
     yield* sql`
       INSERT INTO j5_a2a_person_name (name_key, person_id) VALUES (${key}, ${row.person_id})
       ON CONFLICT DO NOTHING
