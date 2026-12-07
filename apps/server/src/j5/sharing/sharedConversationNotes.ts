@@ -1,6 +1,8 @@
 import { WriterLevel } from "@t3tools/contracts/j5";
 import * as Schema from "effect/Schema";
 
+import { withoutEmails } from "./authorLabel.ts";
+
 /**
  * The platform's notes to a shared conversation's agent (AC3, AC4, AC7), reviewed as agent-facing
  * text. A note is never its own message: it heads the next person's message, before the author's
@@ -31,9 +33,12 @@ const note = (paragraphs: ReadonlyArray<string>) =>
 
 const names = (writers: ReadonlyArray<Writer>) => writers.map((writer) => writer.label).join(", ");
 
-/** A stored name as a JSON string, with no line break or tag that could end the note. */
+/**
+ * A stored name as a JSON string, with no line break or tag that could end the note, and no
+ * email (People and access AC79).
+ */
 const quoted = (name: string) =>
-  JSON.stringify(name).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
+  JSON.stringify(withoutEmails(name)).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
 
 const article = (level: WriterLevel) => (level === "owner" ? "an owner" : "a collaborator");
 
@@ -75,10 +80,11 @@ export const changeNote = (before: ReadonlyArray<Writer>, after: ReadonlyArray<W
       if (previous === undefined) return [];
       const relabelled = previous.label.replace(`(${previous.level})`, `(${writer.level})`);
       // A label also changes when someone else comes to hold the name, adding the id; only the
-      // stored name says whether this person was renamed.
+      // stored name says whether this person was renamed. What was told before names were kept
+      // has only the label, read without the id.
       const renamed =
         previous.name === undefined || writer.name === undefined
-          ? relabelled !== writer.label
+          ? relabelled !== writer.label.replace(` (${writer.personId})`, "")
           : previous.name !== writer.name;
       // A level alone is said in words; a new name with the labels, which carry any new level.
       if (!renamed) {

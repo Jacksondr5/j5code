@@ -314,10 +314,12 @@ it.effect(
       // Two account names the label shows alike are told by the names as stored.
       yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Mo Ops" });
       yield* say(owner, message(threadId, "Mo."));
+      // Someone elsewhere comes to hold the name too, so both sides carry the id.
+      yield* personWith("mo ops", []);
       yield* (yield* PersonAccess).setName({ personId: priya, displayName: "Mo <Ops>" });
       assert.include(
         yield* say(owner, message(threadId, "Mo again.")),
-        'Renamed: Mo Ops (collaborator), whose name was "Mo Ops", is now named "Mo \\u003cOps\\u003e".',
+        `Renamed: Mo Ops (collaborator) (${priya}), whose name was "Mo Ops", is now named "Mo \\u003cOps\\u003e".`,
       );
     }).pipe(Effect.provide(conversationLayer)),
 );
@@ -352,6 +354,17 @@ it.effect(
       assert.include(
         yield* say(alex, message(threadId, "A year later.")),
         `[Message from Alex Kim (collaborator) (${alex})]`,
+      );
+
+      // The agent was told of Sam by name alone; a second Sam arrives elsewhere before the first
+      // leaves, so the departure carries the id.
+      const sam = yield* personWith("Sam", onThread(threadId));
+      yield* say(owner, message(threadId, "Sam joins."));
+      yield* personWith("sam", []);
+      yield* access.removeLevel({ personId: sam, scope: { kind: "thread", threadId } });
+      assert.include(
+        yield* say(owner, message(threadId, "Sam left.")),
+        `Sam (collaborator) (${sam}) can no longer write to this thread.`,
       );
       // A name only one person has held stays bare.
       assert.isTrue(

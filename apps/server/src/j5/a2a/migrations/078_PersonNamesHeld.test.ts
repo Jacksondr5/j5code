@@ -27,6 +27,19 @@ it.effect(
         ) VALUES ('thread:a', 'message:a', 'human:renamed', 'Ｐｒｉｙａ', 'collaborator', '', ${at})
       `;
 
+      yield* sql`
+        INSERT INTO j5_a2a_message_author (
+          thread_id, message_id, person_id, display_name, level, told_json, stored_prefix,
+          created_at
+        ) VALUES (
+          'thread:a', 'message:b', 'human:unnamed', NULL, 'owner',
+          ${JSON.stringify([
+            { personId: "human:unnamed", level: "owner", label: "an owner" },
+            { personId: "human:listed", level: "collaborator", label: "Rowan (QA) (collaborator)" },
+          ])},
+          '', ${at}
+        )
+      `;
       yield* runJ5A2AMigrations();
 
       const rows = yield* sql<{ readonly name_key: string; readonly person_id: string }>`
@@ -35,6 +48,7 @@ it.effect(
       assert.deepStrictEqual(rows, [
         { name_key: "alex kim", person_id: "human:alex" },
         { name_key: "alex kim", person_id: "human:gone" },
+        { name_key: "rowan (qa)", person_id: "human:listed" },
         { name_key: "priya", person_id: "human:renamed" },
         { name_key: "sam", person_id: "human:renamed" },
       ]);

@@ -3,7 +3,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 // Every name each person has held, folded as an agent reads it, so a name two people ever shared
 // is told with the person id (People and access AC78). Filled from the names people hold now,
-// removed people included, and those recorded on past messages and answers. The fold is inlined
+// removed people included, and those recorded on past messages, answers and notes. The fold is inlined
 // so it never follows the server's own.
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -23,10 +23,30 @@ export default Effect.gen(function* () {
     UNION SELECT person_id, display_name FROM j5_a2a_everyone_answer
       WHERE display_name IS NOT NULL
   `;
-  for (const row of held) {
+  // A note to an agent named who could write by label alone, `<name> (<level>)`, so a name
+  // someone had only while they were listed survives there.
+  const notes = yield* sql<{ readonly told_json: string }>`
+    SELECT told_json FROM j5_a2a_message_author WHERE told_json IS NOT NULL
+  `;
+  const listed = notes.flatMap((note) =>
+    (
+      JSON.parse(note.told_json) as ReadonlyArray<{
+        readonly personId: string;
+        readonly level: string;
+        readonly label: string;
+      }>
+    ).flatMap((writer) => {
+      const suffix = ` (${writer.level})`;
+      return writer.label.endsWith(suffix)
+        ? [{ person_id: writer.personId, display_name: writer.label.slice(0, -suffix.length) }]
+        : [];
+    }),
+  );
+  for (const row of [...held, ...listed]) {
     const key = row.display_name
       .normalize("NFKC")
       .replace(/[[\]<>\s]+/g, " ")
+      .replace(/(\S+)@\S+\.\S+/gu, "$1")
       .trim()
       .normalize("NFKC")
       .toLowerCase()

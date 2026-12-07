@@ -5,15 +5,14 @@ import type { WriterLevel } from "@t3tools/contracts/j5";
  * platform's notes, and on a reply they send from the inbox.
  */
 
-// An account's name is stored as sent, brackets and line breaks included, so they are stripped
-// here, after compatibility folding catches look-alikes; angle brackets go as well, since a name
-// sits inside the platform's note, which a tag would close. Two names that read alike here are one
-// name to `heldNames`, so the person id tells them apart.
+// Account names are stored as sent: brackets, line breaks and angle brackets (which would close
+// the note) are stripped after compatibility folding, and an email keeps its local part (People
+// and access AC79). Names that read alike here are one name to `heldNames`.
 export const personNameInLine = (name: string) =>
-  name
-    .normalize("NFKC")
-    .replace(/[[\]<>\s]+/g, " ")
-    .trim();
+  withoutEmails(name.normalize("NFKC").replace(/[[\]<>\s]+/g, " ")).trim();
+
+/** Text with each email address cut to its local part. */
+export const withoutEmails = (text: string) => text.replace(/(\S+)@\S+\.\S+/gu, "$1");
 
 /**
  * How an author is named to the agent: `Priya (collaborator)`, or `an owner` with no name. A name

@@ -225,12 +225,33 @@ export const makeMessageStamps = Effect.fn("j5.sharing.sharedConversation.makeMe
       threadId: ThreadId,
       launchingIn: ProjectId | null,
     ) {
-      const now = yield* writerLabels(yield* shared.writers(threadId, launchingIn));
+      const writers = yield* shared.writers(threadId, launchingIn);
       const last = yield* lastTold(threadId);
+      // Who the agent was told of is named as now, so a name someone else has since come to hold
+      // carries the id on both sides of a change.
+      const told = (last ?? []).flatMap((writer) =>
+        writer.name === undefined
+          ? []
+          : [
+              {
+                personId: writer.personId as ParticipantId,
+                displayName: writer.name,
+                level: writer.level,
+              },
+            ],
+      );
+      const labelled = yield* writerLabels([...writers, ...told]);
+      const now = labelled.slice(0, writers.length);
+      const renamed = new Map(
+        labelled.slice(writers.length).map((writer) => [writer.personId, writer]),
+      );
       const note =
         last === null
           ? firstNote(now, launchingIn === null ? yield* earlierAuthor(threadId) : null)
-          : changeNote(last, now);
+          : changeNote(
+              last.map((writer) => renamed.get(writer.personId) ?? writer),
+              now,
+            );
       return { note, told: note === null ? null : yield* encodeTold(now) };
     });
 

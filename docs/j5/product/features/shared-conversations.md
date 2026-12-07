@@ -49,6 +49,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
    - The level is owner or collaborator.
    - The name is the one the server holds for that person. Nothing the person or their client sends changes it.
    - In the line, any square brackets, angle brackets and line breaks in the name become spaces, so the line stays one line.
+   - In the line, an email address in the name is cut to its local part, since an agent is never told an email ([People and access](people-and-access.md) AC79).
    - When the name has ever belonged to more than one person on the server, the line also gives the person's id: `[Message from <name> (<level>) (<person id>)]` ([People and access](people-and-access.md) AC78). Two names that read the same in the line, ignoring case, count as one name.
 2. In a thread only one person has ever been able to write to, a message reaches the agent as it does without this feature.
 3. When a thread becomes shared, the next message any person sends to it carries a note to the agent, at the top of that message and ahead of its author's line. The note names who can write and at what level, explains the author's line, the answer's line, a scheduled run's line and that a command carries no line, and names who wrote the messages before it.
@@ -94,7 +95,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 ### Scheduled runs
 
-20. In a shared conversation, a run of a scheduled task reaches the agent beginning with the line `[Scheduled by <name> (<level>)]`, carrying any note due as a person's message does. The name is written as AC1 writes it, with the person id where AC1 gives one. The line names the person who created the task or, when someone else has changed its prompt since, that person, by the name and level they have when it runs. A task whose prompt no person is recorded as writing, because an agent scheduled it or last changed its prompt, or it was made before this criterion, runs with no line. When the person a run would name can no longer write to the thread, the run is not sent: it fails, with the reason shown in the task list, and each later run fails the same way until someone who can write changes the task's prompt, which makes it theirs.
+20. In a shared conversation, a run of a scheduled task reaches the agent beginning with the line `[Scheduled by <name> (<level>)]`, carrying any note due as a person's message does. The name is written as AC1 writes it. Where AC1 gives the person id, the line is `[Scheduled by <name> (<level>) (<person id>)]`. The line names the person who created the task or, when someone else has changed its prompt since, that person, by the name and level they have when it runs. A task whose prompt no person is recorded as writing, because an agent scheduled it or last changed its prompt, or it was made before this criterion, runs with no line. When the person a run would name can no longer write to the thread, the run is not sent: it fails, with the reason shown in the task list, and each later run fails the same way until someone who can write changes the task's prompt, which makes it theirs.
 
 ### Search
 
