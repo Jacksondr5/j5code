@@ -1,9 +1,17 @@
 import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 
 import { gradeSample } from "../mcp-tool-use/run.ts";
 import { gradePlaybookDraft } from "./playbook-grading.ts";
 import { withJ5Turns } from "./j5Turns.ts";
-import { loadCases, sampleFor, splitConversation, t3McpTools, t3Result } from "./upstream.ts";
+import {
+  loadCases,
+  prepareSampleWorld,
+  sampleFor,
+  splitConversation,
+  t3McpTools,
+  t3Result,
+} from "./upstream.ts";
 
 const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
   const [testCase] = loadCases([id], catalog);
@@ -21,6 +29,24 @@ it("splits earlier turns from the live prompt and drops the template's own conte
   assert.notInclude(text(history), testCase.prompt);
   assert.notInclude(text(history), "# gitStatus");
 });
+
+it.effect("replays the tool result for a matched background wait", () =>
+  Effect.gen(function* () {
+    const sample = sampleFor(one("background-wait-matched-id"), "claude-haiku-5-5", "j5");
+    yield* prepareSampleWorld(sample);
+    const blocks = splitConversation(sample).history.flatMap((message) => message.content);
+    const wait = blocks.find(
+      (block) => block.type === "tool_use" && String(block.name).endsWith("t3_background_wait"),
+    );
+    assert.isDefined(wait);
+    const result = blocks.find(
+      (block) => block.type === "tool_result" && block.tool_use_id === wait?.id,
+    );
+    assert.isDefined(result);
+    assert.isNotTrue(result?.is_error);
+    assert.include(JSON.stringify(result?.content), "bq7m2x9k");
+  }),
+);
 
 it("keeps a case's own notes in the earlier turns", () => {
   const testCase = loadCases([], "upstream").find(

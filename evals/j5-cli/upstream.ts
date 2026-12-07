@@ -9,6 +9,9 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Layer from "effect/Layer";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -50,6 +53,8 @@ import {
   makeSample,
   McpToolUseCase,
   t3Default,
+  withBackgroundWait,
+  withDevices,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
 import { A2AParticipantNotFoundError } from "../../apps/server/src/j5/a2a/SendService.ts";
@@ -151,6 +156,14 @@ export const sampleFor = (
     },
   );
 };
+
+export const prepareSampleWorld = Effect.fn("j5Eval.prepareSampleWorld")(
+  function* (sample: Sample) {
+    yield* withDevices(sample);
+    yield* withBackgroundWait(sample);
+  },
+  Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+);
 
 /** Neither CLI can resume a turn without a new user message, which these cases need. */
 export const UNSUPPORTED_EMPTY_PROMPT = "Unsupported: the case resumes without a user message.";
