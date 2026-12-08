@@ -381,7 +381,7 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
             return yield* new PairingIntentError({ reason: "retired" });
           }
           // Upstream ends the session a pairing replaces as it issues the new one, so inside this
-          // transaction; the sessions it ended are read here to be told of after the commit.
+          // transaction; the sessions it ended are told of once it commits, even if interrupted.
           const liveSessions = sql<{ readonly session_id: AuthSessionId }>`
             SELECT session_id FROM auth_sessions WHERE revoked_at IS NULL
           `;
@@ -390,7 +390,10 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
             const session = yield* input.issue.pipe(Effect.mapError(issueFailed));
             const after = new Set((yield* liveSessions).map((row) => row.session_id));
             const ended = before.map((row) => row.session_id).filter((id) => !after.has(id));
-            return { session, ended };
+            if (ended.length > 0 && input.ended !== undefined) {
+              yield* sql.afterCommit(input.ended(ended));
+            }
+            return session;
           });
           // Read, checked, issued and bound in one transaction. A transaction holds the database's
           // write lock from its start, so a change of level (`Access`) either commits first, and
@@ -406,19 +409,17 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
                   if (input.grant.subject === J5_LINK_PAIRING_SUBJECT) {
                     return yield* new PairingIntentError({ reason: "no_person" });
                   }
-                  const { session, ended } = yield* issueEnding;
+                  const session = yield* issueEnding;
                   // The startup link's and the desktop app's devices are the first owner's (AC2),
                   // bound like anyone's so that every list of devices finds them.
-                  if (!FIRST_OWNER_SUBJECTS.has(input.grant.subject)) {
-                    return { session, ended, intent };
-                  }
+                  if (!FIRST_OWNER_SUBJECTS.has(input.grant.subject)) return { session, intent };
                   const owner = yield* people.firstOwner;
                   const boundAt = DateTime.formatIso(yield* DateTime.now);
                   yield* sql`
                     INSERT INTO j5_a2a_person_session (session_id, person_id, bound_at, ceiling_scopes)
                     VALUES (${session.sessionId}, ${owner.personId}, ${boundAt}, NULL)
                   `;
-                  return { session, ended, intent: null, boundTo: owner.personId };
+                  return { session, intent: null, boundTo: owner.personId };
                 }
                 // An intent outlives its person: one for someone removed refuses the credential,
                 // whatever pairing path it came by.
@@ -451,7 +452,7 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
                 if (!input.grant.scopes.every((scope) => allowed.includes(scope as never))) {
                   return yield* new PairingIntentError({ reason: "scopes" });
                 }
-                const { session, ended } = yield* issueEnding;
+                const session = yield* issueEnding;
                 // A device that asked for fewer permissions than its credential carries keeps to
                 // what it asked for; one that took them all follows its level from now on.
                 const ceiling = samePermissions(session.scopes, input.grant.scopes)
@@ -471,7 +472,7 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
                 yield* sql`
                   DELETE FROM j5_a2a_pairing_intent WHERE pairing_link_id = ${intent.pairingLinkId}
                 `;
-                return { session, ended, intent };
+                return { session, intent };
               }),
             )
             .pipe(
@@ -490,8 +491,6 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
               : "boundTo" in issued
                 ? issued.boundTo
                 : null;
-          if (issued.ended.length > 0 && input.ended !== undefined)
-            yield* input.ended(issued.ended);
           if (boundTo !== null) yield* people.announce(boundTo);
           return issued.session;
         }),
