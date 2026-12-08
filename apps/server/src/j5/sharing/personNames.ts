@@ -40,3 +40,12 @@ export const accountName = (account: {
   const localPart = account.email?.replace(/@[^@]*$/u, "") ?? null;
   return given(account.name) ?? given(localPart) ?? given(account.username);
 };
+
+/**
+ * A name folded for comparing, so that near-copies are one name: compatibility-normalised,
+ * lower-cased, trimmed, with runs of whitespace made one space. "jackson", " Jackson ", "JACKSON"
+ * and fullwidth letters fold alike; look-alike letters across scripts do not. The name itself is
+ * stored and shown as typed.
+ */
+export const personNameKey = (name: string) =>
+  name.normalize("NFKC").toLowerCase().normalize("NFKC").trim().replace(/\s+/gu, " ");

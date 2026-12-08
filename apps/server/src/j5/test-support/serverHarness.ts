@@ -8,8 +8,12 @@ import {
   AuthAccessWriteScope,
   AuthOrchestrationReadScope,
   AuthStandardClientScopes,
+  CommandId,
   EnvironmentHttpApi,
   type ManagedPolicyDocument,
+  MessageId,
+  type OrchestrationV2Command,
+  type ThreadId,
 } from "@t3tools/contracts";
 import {
   type CliPairingRequest,
@@ -59,7 +63,9 @@ import { linkHttpRouteLayer } from "../sharing/LinkHttp.ts";
 import { mintPairingCredential } from "../sharing/Links.ts";
 import { peopleLayer as peopleRecordsLayer } from "../sharing/PairingIntents.ts";
 import { PersonAccess } from "../sharing/PersonAccess.ts";
+import { SharedConversation } from "../sharing/SharedConversation.ts";
 import { thread } from "../sharing/test-support/accessHarness.ts";
+import { conversationOverServer } from "../sharing/test-support/conversationHarness.ts";
 import { layerUpstreamWsServices } from "./upstreamWsServices.ts";
 
 /**
@@ -145,6 +151,7 @@ export const startServer = Effect.gen(function* () {
   const origin = `http://127.0.0.1:${String("port" in address ? address.port : 0)}`;
   const identity = Context.get(services, Identity.Identity);
   const connect = Context.get(services, FakeConnect.FakeConnect);
+  let sent = 0;
   return {
     origin,
     /** The fake J5 Connect: its accounts, and the browser's steps there. */
@@ -285,6 +292,35 @@ export const startServer = Effect.gen(function* () {
       Effect.provide(ConnectPeopleCount.manualLayer),
       Effect.provideContext(services),
     ),
+    /**
+     * A person's message to a thread as its agent will read it: stamped as the server stamps one,
+     * then handed to an upstream that takes it as it is.
+     */
+    messageFrom: (personId: string, threadId: ThreadId, text: string) => {
+      sent += 1;
+      return SharedConversation.use((conversation) =>
+        conversation.dispatch(
+          ParticipantId.make(personId),
+          {
+            type: "message.dispatch",
+            commandId: CommandId.make(`command:harness:${sent}`),
+            threadId,
+            messageId: MessageId.make(`message:harness:${sent}`),
+            text,
+            attachments: [],
+            createdBy: "user",
+            creationSource: "web",
+            dispatchMode: { type: "start_immediately" },
+          } as unknown as OrchestrationV2Command,
+          Effect.succeed,
+        ),
+      ).pipe(
+        Effect.map((admitted) => (admitted.type === "message.dispatch" ? admitted.text : null)),
+        Effect.provide(conversationOverServer),
+        Effect.provideContext(services),
+        Effect.orDie,
+      );
+    },
     /** The server's hourly confirmation, run `hours` times an hour apart. */
     hourlyPasses: Effect.fn("test.hourlyPasses")(function* (hours: number) {
       for (let hour = 0; hour < hours; hour += 1) {

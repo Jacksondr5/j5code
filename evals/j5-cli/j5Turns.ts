@@ -21,6 +21,11 @@ import {
 } from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
 import { spawnFirstTurnText } from "../../apps/server/src/j5/a2a/spawnIds.ts";
 import { declinedReply } from "../../apps/server/src/j5/agents/agentPersonaEscalation.ts";
+import { authorLabel } from "../../apps/server/src/j5/sharing/authorLabel.ts";
+import { heldNameKey } from "../../apps/server/src/j5/sharing/heldNames.ts";
+import { prefixOf } from "../../apps/server/src/j5/sharing/messageStamps.ts";
+import { authorLine } from "../../apps/server/src/j5/sharing/SharedConversation.ts";
+import { firstNote } from "../../apps/server/src/j5/sharing/sharedConversationNotes.ts";
 import type { McpToolUseCase } from "../mcp-tool-use/run.ts";
 import { PROJECT } from "./j5Results.ts";
 
@@ -69,9 +74,29 @@ const PersonaDeclined = Schema.Struct({
   }),
 });
 
+/**
+ * A person's message in a shared conversation as the server stamps it: the note on a thread just
+ * shared when `firstNote` is set, then the author's line. A name two writers hold is told with
+ * the person id, as the server's record of names held would say.
+ */
+const SharedMessage = Schema.Struct({
+  sharedMessage: Schema.Struct({
+    writers: Schema.Array(
+      Schema.Struct({
+        personId: Schema.String,
+        name: Schema.String,
+        level: Schema.Literals(["owner", "collaborator"]),
+      }),
+    ),
+    from: Schema.String,
+    firstNote: Schema.optional(Schema.Boolean),
+    text: Schema.String,
+  }),
+});
+
 export const J5Turns = Schema.Record(
   Schema.String,
-  Schema.Union([CrewFirstTurn, PeerTurn, LaunchReport, PersonaDeclined]),
+  Schema.Union([CrewFirstTurn, PeerTurn, LaunchReport, PersonaDeclined, SharedMessage]),
 );
 type J5Turn = (typeof J5Turns.Type)[string];
 
@@ -86,8 +111,38 @@ const envelope = (message: typeof PeerMessage.Type) =>
     message: message.message,
   });
 
+const sharedMessage = ({
+  writers,
+  from,
+  firstNote: noted,
+  text,
+}: (typeof SharedMessage.Type)["sharedMessage"]) => {
+  const keys = writers.map((writer) => heldNameKey(writer.name));
+  const authors = writers.map((writer, index) => ({
+    personId: writer.personId as ParticipantId,
+    displayName: writer.name,
+    level: writer.level,
+    nameShared: keys.filter((key) => key === keys[index]).length > 1,
+  }));
+  const author = authors.find((writer) => writer.personId === from);
+  if (author === undefined) throw new Error(`${from} is not among the writers.`);
+  const note =
+    noted === true
+      ? firstNote(
+          authors.map((writer) => ({
+            personId: writer.personId,
+            level: writer.level,
+            label: authorLabel(writer),
+          })),
+          null,
+        )
+      : null;
+  return `${prefixOf(note, authorLine(author))}${text}`;
+};
+
 const render = (turn: J5Turn): string => {
   if ("peerMessage" in turn) return envelope(turn.peerMessage);
+  if ("sharedMessage" in turn) return sharedMessage(turn.sharedMessage);
   if ("personaDeclined" in turn) {
     const declined = turn.personaDeclined;
     return formatClosedHumanEnvelope({

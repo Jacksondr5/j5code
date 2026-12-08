@@ -22,6 +22,7 @@ import { mcpAppFromToolItem } from "@t3tools/shared/toolOutput";
 import { isHumanParticipantId, ParticipantId } from "../a2a/contracts.ts";
 import { getLocalOperatorHumanPersonId } from "../a2a/HumanPersonRegistry.ts";
 import { ReadChanges, layer as readChangesLayer } from "../a2a/ReadChanges.ts";
+import { recordHeldName } from "./heldNames.ts";
 
 /**
  * People, their levels at scopes, and their devices (upstream auth sessions). A server level
@@ -168,15 +169,6 @@ export class OwnerOutsideServerError extends Schema.TaggedError<OwnerOutsideServ
     return "Owner is held at server scope only.";
   }
 }
-
-/**
- * A name folded for comparing, so that near-copies are one name: compatibility-normalised,
- * lower-cased, trimmed, with runs of whitespace made one space. "jackson", " Jackson ", "JACKSON"
- * and fullwidth letters fold alike; look-alike letters across scripts do not. The name itself is
- * stored and shown as typed.
- */
-export const personNameKey = (name: string) =>
-  name.normalize("NFKC").toLowerCase().normalize("NFKC").trim().replace(/\s+/gu, " ");
 
 export const scopeColumns = (scope: PersonScope) =>
   scope.kind === "server"
@@ -952,11 +944,13 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
         function* (input) {
           const personId = ParticipantId.make(`human:${NodeCrypto.randomUUID()}`);
           const createdAt = DateTime.formatIso(yield* DateTime.now);
-          yield* sql`
-            INSERT INTO j5_a2a_human_person (
-              person_id, is_local_operator, created_at, display_name
-            ) VALUES (${personId}, 0, ${createdAt}, ${input.displayName})
-          `;
+          yield* sql.withTransaction(
+            sql`
+                INSERT INTO j5_a2a_human_person (
+                  person_id, is_local_operator, created_at, display_name
+                ) VALUES (${personId}, 0, ${createdAt}, ${input.displayName})
+              `.pipe(Effect.andThen(recordHeldName(sql, personId, input.displayName))),
+          );
           // A person with no level yet reaches nothing, so only the People page is told.
           yield* readChanges.notify("sharing");
           return { personId, displayName: input.displayName, firstOwner: false };
@@ -966,11 +960,19 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
 
       setName: Effect.fn("j5.sharing.personAccess.setName")(
         function* (input) {
-          const rows = yield* sql`
-            UPDATE j5_a2a_human_person SET display_name = ${input.displayName}
-            WHERE person_id = ${input.personId} AND removed_at IS NULL
-            RETURNING person_id
-          `;
+          const rows = yield* sql.withTransaction(
+            sql`
+              UPDATE j5_a2a_human_person SET display_name = ${input.displayName}
+              WHERE person_id = ${input.personId} AND removed_at IS NULL
+              RETURNING person_id
+            `.pipe(
+              Effect.tap((renamed) =>
+                renamed.length === 0
+                  ? Effect.void
+                  : recordHeldName(sql, input.personId, input.displayName),
+              ),
+            ),
+          );
           if (rows.length === 0)
             return yield* new PersonNotFoundError({ personId: input.personId });
           yield* announce(input.personId);
