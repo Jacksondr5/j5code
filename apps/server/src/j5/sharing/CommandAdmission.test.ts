@@ -139,6 +139,21 @@ it.layer(conversationLayer)("CommandAdmission", (it) => {
       ]) {
         assert.match(yield* admitted(onThread, sent), /^refused/, sent.type);
       }
+      // The shared thread's menu: renaming it and regenerating its title are a Collaborator's,
+      // archiving and deleting it an Owner's (AC14).
+      for (const sent of [
+        command({ type: "thread.metadata.update", threadId: mine, title: "Renamed" }),
+        command({ type: "thread.metadata.update", threadId: mine, regenerateTitle: true }),
+      ]) {
+        assert.strictEqual(yield* admitted(onThread, sent), "admitted");
+      }
+      for (const type of ["thread.archive", "thread.delete"]) {
+        assert.match(
+          yield* admitted(onThread, command({ type, threadId: mine })),
+          /^refused: Only an Owner/,
+          type,
+        );
+      }
 
       const onProject = yield* deviceOf("Project collaborator", [
         { scope: { kind: "project", projectId: PROJECT }, level: "collaborator" },

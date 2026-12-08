@@ -1,6 +1,8 @@
 import {
   AuthAccessWriteScope,
   type ContextMenuItem,
+  type EnvironmentId,
+  type LocalApi,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { PersonLevel } from "@t3tools/contracts/j5";
@@ -35,6 +37,13 @@ export function provideSharingMenuAccess(
   read: (thread: ScopedThreadRef) => SharingMenuAccess | null,
 ) {
   accessOn = read;
+}
+
+// Whether the person owns a server, read from its connection alone; handed over the same way.
+let ownsServer: (environmentId: EnvironmentId) => boolean = () => true;
+
+export function provideSharingServerOwner(read: (environmentId: EnvironmentId) => boolean) {
+  ownsServer = read;
 }
 
 // Not an Owner's: for now archiving and deleting are for Owners, and project settings are part of
@@ -104,6 +113,31 @@ export function sharingMenuItems<Id extends string>(
       : withShare.findIndex((item) => items.indexOf(item as ContextMenuItem<Id>) >= archive);
   const before = after === -1 ? withShare.length : after;
   return [...withShare.slice(0, before), leave, ...withShare.slice(before)];
+}
+
+/**
+ * Upstream's `contextMenu.show` for several selected threads, leaving out Owners' items unless the
+ * person owns the server of every thread selected, since the server would refuse them the rest
+ * (AC14). Wrapping `show` leaves upstream's list where it is built.
+ */
+export const showWithBulkSharingMenuItems =
+  (show: LocalApi["contextMenu"]["show"], environmentIds: ReadonlyArray<EnvironmentId>) =>
+  <Id extends string>(
+    items: ReadonlyArray<ContextMenuItem<Id>>,
+    ...rest: DropFirst<Parameters<LocalApi["contextMenu"]["show"]>>
+  ) =>
+    show(bulkSharingMenuItems(items, [...new Set(environmentIds)].every(ownsServer)), ...rest);
+
+type DropFirst<T extends ReadonlyArray<unknown>> = T extends readonly [unknown, ...infer Rest]
+  ? Rest
+  : never;
+
+/** `showWithBulkSharingMenuItems`'s list, given whether the person owns every selected server. */
+function bulkSharingMenuItems<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  ownsEvery: boolean,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  return ownsEvery ? items : items.filter((item) => !OWNERS_ONLY.has(item.id));
 }
 
 /**
