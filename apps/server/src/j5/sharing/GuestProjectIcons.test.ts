@@ -98,6 +98,22 @@ const testLayer = Layer.mergeAll(
 
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect/></svg>';
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+/** A 128px PNG's header: enough for upstream to pick it out of an `.icns`. */
+const ICNS_PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 128,
+  0, 0, 0, 128,
+]);
+/** An `.icns` holding that PNG as its one entry. */
+const ICNS = (() => {
+  const bytes = new Uint8Array(16 + ICNS_PNG.length);
+  const view = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode("icns"));
+  view.setUint32(4, bytes.length);
+  bytes.set(new TextEncoder().encode("ic07"), 8);
+  view.setUint32(12, 8 + ICNS_PNG.length);
+  bytes.set(ICNS_PNG, 16);
+  return bytes;
+})();
 
 /** A project in its own folder on the host, with the favicon file it is given, if any. */
 const project = Effect.fn("test.project")(function* (
@@ -217,6 +233,7 @@ const seeded = Effect.fn("test.seeded")(function* (tag: string) {
   const byThread = yield* project(`${tag}-by-thread`, { file: "favicon.svg", bytes: SVG });
   const byGrant = yield* project(`${tag}-by-grant`, { file: "public/favicon.png", bytes: PNG });
   const bare = yield* project(`${tag}-bare`);
+  const icns = yield* project(`${tag}-icns`, { file: "AppIcon.icns", bytes: ICNS });
   const hidden = yield* project(`${tag}-hidden`, {
     file: "favicon.svg",
     bytes: "<svg>hidden</svg>",
@@ -231,14 +248,14 @@ const seeded = Effect.fn("test.seeded")(function* (tag: string) {
     scope: { kind: "thread", threadId },
     level: "viewer",
   });
-  for (const projectId of [byGrant.id, bare.id]) {
+  for (const projectId of [byGrant.id, bare.id, icns.id]) {
     yield* access.setLevel({
       personId: guest.personId,
       scope: { kind: "project", projectId },
       level: "viewer",
     });
   }
-  return { byThread, byGrant, bare, hidden, guest, threadId, who };
+  return { byThread, byGrant, bare, icns, hidden, guest, threadId, who };
 });
 
 const encodeLink = Schema.encodeUnknownExit(AssetCreateUrlResult);
@@ -266,7 +283,7 @@ it.layer(testLayer)("a guest and a project's favicon", (it) => {
     "is given the favicon of a project in its sidebar, by a link that names no folder",
     () =>
       Effect.gen(function* () {
-        const { byThread, byGrant, bare, who } = yield* seeded("given");
+        const { byThread, byGrant, bare, icns, who } = yield* seeded("given");
         const fetch = yield* iconRoute();
 
         // A project the guest reaches through one thread: an SVG favicon.
@@ -292,8 +309,18 @@ it.layer(testLayer)("a guest and a project's favicon", (it) => {
         assert.match(pngServed.headers["content-type"] ?? "", /^image\/png/);
         assert.strictEqual(pngServed.headers["x-content-type-options"], "nosniff");
 
+        // A project whose favicon is an `.icns`: upstream serves the PNG inside it, as bytes.
+        const appIcon = linkOf(yield* ask(who, icon(icns.id)));
+        assert.match(appIcon.relativeUrl, /\.icns$/);
+        const appIconServed = yield* fetch(appIcon.relativeUrl);
+        assert.strictEqual(appIconServed.status, 200);
+        assert.deepStrictEqual([...appIconServed.bytes], [...ICNS_PNG]);
+        assert.match(appIconServed.headers["content-type"] ?? "", /^image\/png/);
+        assert.strictEqual(appIconServed.headers["cache-control"], "private, max-age=3600");
+        assert.strictEqual(appIconServed.headers["x-content-type-options"], "nosniff");
+
         // Nothing the guest was handed names a folder or a file on the host.
-        for (const link of [svg, png]) {
+        for (const link of [svg, png, appIcon]) {
           const { token } = partsOf(link.relativeUrl);
           const claims = JSON.parse(Buffer.from(token.split(".")[0]!, "base64url").toString());
           assert.deepStrictEqual(Object.keys(claims).toSorted(), [
@@ -302,7 +329,15 @@ it.layer(testLayer)("a guest and a project's favicon", (it) => {
             "version",
           ]);
           const everything = JSON.stringify([link, claims]);
-          for (const secret of ["host-secret", byThread.root, byGrant.root, "favicon", "public"]) {
+          for (const secret of [
+            "host-secret",
+            byThread.root,
+            byGrant.root,
+            icns.root,
+            "favicon",
+            "public",
+            "AppIcon",
+          ]) {
             assert.notInclude(everything, secret);
           }
         }
