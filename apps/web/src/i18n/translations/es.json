@@ -890,6 +890,7 @@
   "d41bf2314b62f332": "{server} ran into a problem and couldn't finish this. Try again in a moment.",
   "101b2aae0d0dc3c8": "Saved, but a device is still connected",
   "7b35ed4db5a2a4b2": "A device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
+  "7388a3b9a0c91f9f": "A device is still connected with its old access.",
   "368f872651daaddd": "Solo un Propietario puede cambiar esto",
   "137c4977e018c94d": "Pídeselo a un Propietario de este servidor o a un agente de un hilo en el que puedas escribir.",
   "58f8d3b145cdb2e1": "Pídeselo a un Propietario de este servidor.",

@@ -24,6 +24,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { mFallback } from "gt-i18n";
 
 import {
   AVAILABLE_CONNECTION_STATE,
@@ -44,6 +45,7 @@ import {
   projectLevelFor,
   permissionNoticeApplies,
   reachesServer,
+  changeSavedWords,
   failureText,
   refusalWords,
   serverToAskNameFor,
@@ -693,6 +695,15 @@ describe("a refusal from people or J5 Connect, in the client's own words", () =>
       expect(words).toContain("Build box");
       expect(words).not.toContain("this server");
     }
+  });
+
+  it("tells only an Owner where to sign out a device a saved change left connected", () => {
+    expect(mFallback(changeSavedWords("Build box", true))).toBe(
+      "A device or app is still connected to Build box with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
+    );
+    expect(mFallback(changeSavedWords("Build box", false))).toBe(
+      "A device is still connected with its old access.",
+    );
   });
 
   it("words apart the refusals one server error covers", () => {

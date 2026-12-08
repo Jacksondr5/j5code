@@ -436,12 +436,17 @@ export const changeSaved = (error: unknown): boolean =>
 
 export const CHANGE_SAVED_TITLE = msg("Saved, but a device is still connected");
 
-/** What follows `CHANGE_SAVED_TITLE`; `refusalWords` alone says the change is saved too. */
-export const changeSavedWords = (server: string) =>
-  msg(
-    "A device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
-    { server },
-  );
+/**
+ * What follows `CHANGE_SAVED_TITLE`; `refusalWords` alone says the change is saved too. Only an
+ * Owner can sign the device out, so only an Owner is told where.
+ */
+export const changeSavedWords = (server: string, owner: boolean) =>
+  owner
+    ? msg(
+        "A device or app is still connected to {server} with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
+        { server },
+      )
+    : msg("A device is still connected with its old access.");
 
 /**
  * Whether upstream's "Permissions have changed / pair again" notice is for a connection: not a
