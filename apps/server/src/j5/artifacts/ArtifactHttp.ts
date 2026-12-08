@@ -3,9 +3,10 @@ import {
   ArtifactReadRequest,
   AuthOrchestrationReadScope,
   type AuthEnvironmentScope,
+  type EnvironmentScopeRequiredError,
   ProjectId,
 } from "@t3tools/contracts";
-import { J5_ACTION_FAILED } from "@t3tools/contracts/j5";
+import { J5_ACTION_FAILED, J5_NOT_SHARED_MESSAGE } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -53,6 +54,16 @@ const authenticateRead = authenticate(AuthOrchestrationReadScope);
 
 const requestFailure = (message: string) =>
   HttpServerResponse.jsonUnsafe({ error: "invalid_request", message }, { status: 400 });
+
+// The access gate refuses a project out of a person's reach by clearing the session's scopes, so
+// a missing scope here reads as "not shared", in the words clients already know.
+const notShared = (error: EnvironmentScopeRequiredError) =>
+  Effect.succeed(
+    HttpServerResponse.jsonUnsafe(
+      { error: error.code, message: J5_NOT_SHARED_MESSAGE, traceId: error.traceId },
+      { status: 403 },
+    ),
+  );
 
 const operationFailure = (cause: unknown) => {
   const tag =
@@ -128,7 +139,7 @@ export const artifactHttpRouteLayer = Layer.unwrap(
         Effect.catchTags({
           EnvironmentAuthInvalidError: HttpServerRespondable.toResponse,
           EnvironmentInternalError: HttpServerRespondable.toResponse,
-          EnvironmentScopeRequiredError: HttpServerRespondable.toResponse,
+          EnvironmentScopeRequiredError: notShared,
         }),
       ),
     );
