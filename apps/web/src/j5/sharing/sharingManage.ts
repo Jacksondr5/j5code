@@ -9,6 +9,7 @@ import {
   CHANGE_SAVED_TITLE,
   changeSaved,
   changeSavedWords,
+  isOwnerAccess,
   refusalWords,
 } from "@t3tools/client-runtime/j5/sharing";
 import { msg } from "gt-react";
@@ -102,7 +103,12 @@ export function failureToast(
     ? {
         type: "warning" as const,
         title: m(CHANGE_SAVED_TITLE),
-        description: m(changeSavedWords(server)),
+        description: m(
+          changeSavedWords(
+            server,
+            isOwnerAccess(appAtomRegistry.get(j5Sharing.connectionAccess(environmentId))),
+          ),
+        ),
       }
     : { type: "error" as const, title, description: refusalMessage(result, environmentId) };
 }
