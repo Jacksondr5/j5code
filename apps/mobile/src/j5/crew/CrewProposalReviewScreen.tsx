@@ -38,6 +38,9 @@ import { resolveCrewProposal } from "./crewProposalsClient";
 import { seatAccessLabel } from "./seatAccess";
 import { useServerConnection } from "./serverConnection";
 import { useCrewProposalPreview } from "./useCrewProposalPreview";
+import { failureText, refusalWords } from "@t3tools/client-runtime/j5/sharing";
+import { m } from "../../i18n/messages";
+import { serverLabel } from "../serverLabel";
 
 type Params = StaticScreenProps<{
   readonly environmentId: string;
@@ -188,7 +191,9 @@ function Review(props: {
       await resolveCrewProposal(environmentId, request);
       props.onResolved();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : gt("Couldn't answer the Crew proposal."));
+      setError(
+        failureText(cause, serverLabel(environmentId), gt("Couldn't answer the Crew proposal."), m),
+      );
       // A token is spent by the attempt; the next approval asks for a fresh preview.
       preview.refresh();
       setBusy(false);
@@ -380,7 +385,12 @@ export function CrewProposalReviewScreen(props: Params) {
         >
           {query.error !== null ? (
             <View className="gap-3">
-              <EmptyState title={gt("Couldn't load the Crew proposal")} detail={query.error} />
+              <EmptyState
+                title={gt("Couldn't load the Crew proposal")}
+                detail={
+                  refusalWords(query.failure, serverLabel(environmentId), resolve) ?? query.error
+                }
+              />
               <Button label={gt("Retry")} onPress={query.refresh} />
             </View>
           ) : review.kind === "loading" ? (

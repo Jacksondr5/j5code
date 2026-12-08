@@ -1,6 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { XIcon } from "lucide-react";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type {
@@ -29,6 +30,7 @@ import {
 } from "./crewProposalDraft";
 import { CrewSeatEditor } from "./CrewSeatEditor";
 import { chooseCrewSeatPersona, type CrewSeatDraft } from "./crewSeatRuntime";
+import { serverLabel } from "../serverLabel";
 import { useCrewProposalPreview } from "./useCrewProposalPreview";
 
 export function CrewProposalMemberDialog(props: {
@@ -70,7 +72,12 @@ export function CrewProposalMemberDialog(props: {
         if (result._tag === "Failure") {
           const cause = squashAtomCommandFailure(result);
           setPersonaError(
-            cause instanceof Error ? cause.message : m(msg("Could not load persona.")),
+            failureText(
+              cause,
+              serverLabel(props.environmentId),
+              m(msg("Could not load persona.")),
+              m,
+            ),
           );
           return;
         }
@@ -85,7 +92,12 @@ export function CrewProposalMemberDialog(props: {
       (cause: unknown) => {
         if (current)
           setPersonaError(
-            cause instanceof Error ? cause.message : m(msg("Could not load persona.")),
+            failureText(
+              cause,
+              serverLabel(props.environmentId),
+              m(msg("Could not load persona.")),
+              m,
+            ),
           );
       },
     );

@@ -8,6 +8,7 @@ import type {
 } from "@t3tools/contracts/j5";
 
 import type { J5ReadSources } from "./readSources.ts";
+import { failureText } from "./sharing.ts";
 
 export type ScopedWorktreeCleanup = CrewWorktreeCleanupItem & {
   readonly environmentId: EnvironmentId;
@@ -224,9 +225,17 @@ export const ANSWERED_ALREADY = msg("This worktree cleanup was already answered.
  * What a failed answer means for the item. A refused second answer says so in the server's own
  * words and shows the decided item; anything else is the message to show, and the item stays open.
  */
-export const answerFailure = (cause: unknown, resolve: MFunctionType = mFallback) => {
-  const message =
-    cause instanceof Error ? cause.message : resolve(msg("Could not answer the worktree cleanup."));
+export const answerFailure = (
+  cause: unknown,
+  server: string | null,
+  resolve: MFunctionType = mFallback,
+) => {
+  const message = failureText(
+    cause,
+    server,
+    resolve(msg("Could not answer the worktree cleanup.")),
+    resolve,
+  );
   const alreadyAnswered =
     typeof cause === "object" &&
     cause !== null &&

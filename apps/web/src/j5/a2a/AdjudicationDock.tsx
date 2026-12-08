@@ -45,6 +45,9 @@ import { answerHumanExchange, type HumanInboxItem } from "./humanInboxClient";
 import { setInboxAnswerText, useInboxAnswerTexts } from "./inboxAnswerDrafts";
 import { scopedInboxItemKey } from "@t3tools/contracts/j5";
 import { notifyHumanInboxChanged } from "./humanInboxRefresh";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 const urgencyBadge = {
   blocking: {
@@ -188,7 +191,12 @@ export function AdjudicationDock(props: {
       } else {
         sends.setError(
           answerKey,
-          cause instanceof Error ? cause.message : gt("Could not deliver the answer."),
+          failureText(
+            cause,
+            serverLabel(environmentId ?? null),
+            gt("Could not deliver the answer."),
+            m,
+          ),
         );
       }
     }

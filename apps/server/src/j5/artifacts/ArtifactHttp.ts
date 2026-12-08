@@ -5,6 +5,7 @@ import {
   type AuthEnvironmentScope,
   ProjectId,
 } from "@t3tools/contracts";
+import { J5_ACTION_FAILED } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -72,7 +73,7 @@ const operationFailure = (cause: unknown) => {
     ? Effect.logError("J5 artifact operation failed", { cause }).pipe(
         Effect.as(
           HttpServerResponse.jsonUnsafe(
-            { error: tag, message: "Artifact operation failed." },
+            { error: J5_ACTION_FAILED, message: "Artifact operation failed." },
             { status },
           ),
         ),

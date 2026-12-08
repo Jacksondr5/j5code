@@ -30,6 +30,7 @@ import { listArtifacts, readArtifact } from "./artifactClient";
 import { useServerRead } from "./serverRead";
 import { ArtifactHtmlPreview } from "./ArtifactHtmlPreview";
 import { WorkspaceMarkdown } from "./WorkspaceMarkdown";
+import { serverLabel } from "../serverLabel";
 
 type ThreadArtifactsParams = StaticScreenProps<{
   readonly environmentId: string;
@@ -94,6 +95,7 @@ export function ThreadArtifactsScreen(props: ThreadArtifactsParams) {
   const { load, refreshing, refresh } = useServerRead<ReadonlyArray<ArtifactEntry>>(
     project.projectId === null ? null : `${environmentId}:${project.projectId}`,
     () => listArtifacts({ environmentId: project.environmentId, projectId: project.projectId! }),
+    serverLabel(project.environmentId),
   );
   return (
     <View className="flex-1 bg-sheet">
@@ -244,6 +246,7 @@ export function ThreadArtifactScreen(props: ThreadArtifactParams) {
         projectId: project.projectId!,
         path: path!,
       }),
+    serverLabel(project.environmentId),
   );
   const columnMetrics = useNativeColumnLayoutMetrics();
   const insets = useSafeAreaInsets();

@@ -55,7 +55,13 @@ import { machinePolicyRefusal } from "./machinePolicy";
 import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
 import { WritingWarning } from "./ShareDialog";
-import { linksQuery, readFailureMessage, refreshSharing, refusalMessage } from "./sharingManage";
+import {
+  failureToast,
+  linksQuery,
+  readFailureMessage,
+  refreshSharing,
+  refusalMessage,
+} from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -69,11 +75,9 @@ function changeRunner(environmentId: EnvironmentId) {
   ) => {
     const result = await run();
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
-      });
+      toastManager.add(
+        failureToast(result as Parameters<typeof refusalMessage>[0], environmentId, title),
+      );
     }
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
@@ -196,14 +200,15 @@ function RequestDecision({
       toastManager.add({ type: "success", title: letInToast(name, messages) });
       return;
     }
-    toastManager.add({
-      type: "error",
-      title:
+    toastManager.add(
+      failureToast(
+        result as Parameters<typeof refusalMessage>[0],
+        environmentId,
         name === null
           ? gt("Could not let this account in")
           : m(msg("Could not let {name} in", { name })),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
-    });
+      ),
+    );
   };
   const turnDown = async () => {
     setBusy(true);

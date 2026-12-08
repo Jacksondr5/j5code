@@ -15,6 +15,7 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
 import type { J5ReadSource, J5ReadSources } from "./readSources.ts";
+import { failureText } from "./sharing.ts";
 
 export type PresentedHumanInboxItem = ScopedHumanInboxItem & {
   readonly environmentLabel: string;
@@ -171,6 +172,13 @@ export function j5SourceNotice(
             msg("{environment}: this server does not provide this J5 feature.", { environment }),
           );
     case "error":
+      if (source.notShared === true) {
+        return saved
+          ? resolve(
+              msg("{environment}: not shared with you (showing saved results).", { environment }),
+            )
+          : resolve(msg("{environment}: not shared with you.", { environment }));
+      }
       return source.error === null
         ? saved
           ? resolve(
@@ -315,6 +323,8 @@ export async function submitHumanInboxAnswer(input: {
   readonly onAccepted: () => void;
   readonly setPendingExchangeId: (exchangeId: string | null) => void;
   readonly setError: (message: string | null) => void;
+  /** The item's server as this client names it, for words that name it. */
+  readonly server: string | null;
   readonly resolve?: MFunctionType;
 }) {
   const resolve = input.resolve ?? mFallback;
@@ -341,7 +351,7 @@ export async function submitHumanInboxAnswer(input: {
       });
     } catch (cause) {
       input.setError(
-        cause instanceof Error ? cause.message : resolve(msg("Could not deliver the answer.")),
+        failureText(cause, input.server, resolve(msg("Could not deliver the answer.")), resolve),
       );
       return;
     }
