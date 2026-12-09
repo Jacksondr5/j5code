@@ -41,7 +41,7 @@ export const PEOPLE = {
   marcus: {
     id: "human:a81d47c0-2f9e-4b35-8d6a-0c3e9f1b7208",
     name: "Marcus Bell",
-    email: "marcus",
+    email: "mbell",
   },
   ines: { id: "human:5e2b9d14-7c80-4f1a-b6e3-92d0a4c15f07", name: "Ines Duarte", email: "ines" },
   priya: {
