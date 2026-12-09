@@ -222,6 +222,11 @@ describe("sign-in from the desktop app", () => {
     });
     expect(appOpenOf(page("j5-open-app=j5code-evil", pairingUrl))).toBeNull();
     expect(appOpenOf(page("j5-open-app=j5code", "javascript:alert(1)"))).toBeNull();
+    const otherPort = "http://j5.example.test:3773/#token=fixture-token";
+    expect(appOpenOf(page("j5-open-app=j5code", otherPort))).toEqual({
+      appLink: `j5code://pair?${new URLSearchParams({ pairingUrl: otherPort })}`,
+      pairingUrl: otherPort,
+    });
     expect(
       appOpenOf(page("j5-open-app=j5code", "https://other.example.test/#token=fixture-token")),
     ).toBeNull();

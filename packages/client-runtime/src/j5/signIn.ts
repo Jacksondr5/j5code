@@ -194,7 +194,8 @@ export function appOpenOf(
     const { protocol } = new URL(pairingUrl);
     if (protocol !== "http:" && protocol !== "https:") return null;
     const { httpBaseUrl } = resolveRemotePairingTarget({ pairingUrl });
-    if (new URL(httpBaseUrl).origin !== url.origin) return null;
+    // Only the host must match: in dev, the server's `/pair` sends the page on to the web's port.
+    if (new URL(httpBaseUrl).hostname !== url.hostname) return null;
   } catch {
     return null;
   }
