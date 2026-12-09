@@ -387,6 +387,23 @@ const J5_MARK =
     display: inline-flex;
   }
 
+  /* Play again arrives with the last beat (5s), so it never sits over the sign-in page; hidden
+     until then, it is out of the tab order too. */
+  :global(.wn-motion) .cs:not([data-play]) .cs__replay {
+    visibility: hidden;
+  }
+
+  :global(.wn-motion) .cs[data-play] .cs__replay {
+    animation: cs-replay 0.3s ease 5s backwards;
+  }
+
+  @keyframes cs-replay {
+    from {
+      opacity: 0;
+      visibility: hidden;
+    }
+  }
+
   /* Room for Play again only where it shows: with the script running and motion allowed. */
   :global(.wn-motion) .cs .cs__center {
     padding-bottom: 48px;
