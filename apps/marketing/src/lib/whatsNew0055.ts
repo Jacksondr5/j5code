@@ -439,7 +439,11 @@ const wireInvite: Wire = (piece, signal) => {
   };
   const screens = select(piece, "[data-inv-screen]");
   const address = one(piece, "[data-inv-address]");
+  // Signing in moves on by itself; showing any other screen cancels that.
+  let signing = 0;
+  signal.addEventListener("abort", () => window.clearTimeout(signing));
   const showScreen = (name: string, url: string) => {
+    if (name !== "signing") window.clearTimeout(signing);
     for (const screen of screens) screen.hidden = screen.dataset.invScreen !== name;
     if (address) address.textContent = url;
   };
@@ -587,18 +591,31 @@ const wireInvite: Wire = (piece, signal) => {
   });
 
   // Who opens the invitation is picked in the try line, outside the piece: Priya is new, Sam is here.
+  // Picking the other name after the invitee has landed takes their window back to the Join page.
   let opener = "new";
   const openers = select(document, "[data-inv-who]");
-  const setOpener = (who: string) => {
-    opener = who;
+  const pressOpener = () => {
     for (const button of openers)
-      button.setAttribute("aria-pressed", String(button.dataset.invWho === who));
+      button.setAttribute("aria-pressed", String(button.dataset.invWho === opener));
   };
-  setOpener("new");
+  pressOpener();
   for (const button of openers)
-    button.addEventListener("click", () => setOpener(button.dataset.invWho ?? "new"), { signal });
-  let signing = 0;
-  signal.addEventListener("abort", () => window.clearTimeout(signing));
+    button.addEventListener(
+      "click",
+      () => {
+        const who = button.dataset.invWho ?? "new";
+        if (who === opener) return;
+        opener = who;
+        pressOpener();
+        const past = screens.find(
+          (screen) => !screen.hidden && screen.dataset.invScreen !== "landing",
+        );
+        if (!past || landing?.hasAttribute("data-preview")) return;
+        showScreen("landing", INVITE_URL);
+        one(piece, "[data-inv-signin]")?.setAttribute("data-hot", "");
+      },
+      { signal },
+    );
   one(piece, "[data-inv-signin]")?.addEventListener("click", () => {
     showScreen("signing", LOGIN_HOST);
     one(piece, "[data-inv-signing]")?.focus({ preventScroll: true });
@@ -617,6 +634,7 @@ const wireInvite: Wire = (piece, signal) => {
         ? "You can read this thread, but not send anything to it."
         : "Ask anything. @ files, $ skills, / commands";
     showScreen("server", SERVER_HOST);
+    one(piece, '[data-inv-screen="server"]')?.focus({ preventScroll: true });
   };
   const landed = () => {
     const what = piece.dataset.what ?? "server";
@@ -632,6 +650,7 @@ const wireInvite: Wire = (piece, signal) => {
         : ["Fix the export totals", "Add a CSV export"];
     threads.forEach((thread, index) => (thread.textContent = keep(titles[index] ?? "")));
     showScreen("shared", SERVER_HOST);
+    one(piece, '[data-inv-screen="shared"]')?.focus({ preventScroll: true });
   };
   // Sam is a Viewer of the whole server.
   one(piece, "[data-inv-open-server]")?.addEventListener("click", () => showServer(true));

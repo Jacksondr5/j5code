@@ -459,9 +459,8 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
   /* A sentence's own control, which needs no gap before it. */
   .try .try__inline { margin-left: 0; }
 
-  /* Who opens the invitation: the chosen name reads as set, the other as on offer. */
+  /* Who opens the invitation: both names are plain links, and the chosen one is bold. */
   .try .try__inline[aria-pressed="true"] { font-weight: 600; }
-  .try .try__inline[aria-pressed="false"] { color: var(--wn-muted); text-decoration-style: dotted; }
 
   /* Fleet's table scrolls sideways in its window, as the app's does, so a phone reader is told. */
   .try__narrow { display: none; }
@@ -493,8 +492,6 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
   .wn .items.items--after { margin-top: 64px; }
   .more__group + .more__group { margin-top: 40px; }
   .nowrap { white-space: nowrap; }
-
-  /* An entry with work from both places stacks its two pennants in the pennant column. */
 
   /* The page ends on open water, so the last band runs to the footer. */
   #more { padding-bottom: 96px; }

@@ -206,7 +206,7 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
       </div>
     </div>
 
-    <div class="inv__screen inv__screen--app" data-inv-screen="shared" hidden>
+    <div class="inv__screen inv__screen--app" data-inv-screen="shared" tabindex="-1" hidden>
       <div class="topbar-a inv__apphead">Shared with you</div>
       <div class="inv__shared">
         <p class="inv__group"><span class="inv__favicon" aria-hidden="true" data-inv-shared-favicon>IA</span><span data-inv-shared-project>invoice-app</span><span class="inv__group-kind">· project</span></p>
@@ -215,7 +215,7 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
       </div>
     </div>
 
-    <div class="inv__screen inv__screen--app" data-inv-screen="server" hidden>
+    <div class="inv__screen inv__screen--app" data-inv-screen="server" tabindex="-1" hidden>
       <div class="inv__composer">
         <p data-inv-composer>Ask anything. @ files, $ skills, / commands</p>
       </div>
@@ -594,7 +594,9 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     }
   }
 
-  .inv [data-inv-signing]:focus {
+  /* Focus lands on these so it isn't lost when the screen before goes; they aren't controls. */
+  .inv [data-inv-signing]:focus,
+  .inv [data-inv-screen]:focus {
     outline: none;
   }
 
