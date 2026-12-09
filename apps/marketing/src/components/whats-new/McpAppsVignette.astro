@@ -526,12 +526,12 @@ const tickets: ReadonlyArray<Ticket> = [
   /* An opened Collapsed card is narrower still: the stub gives up room so the status fits on one line. */
   @container (max-width: 240px) {
     .tk {
-      grid-template-columns: 80px minmax(0, 1fr);
+      grid-template-columns: 86px minmax(0, 1fr);
     }
 
     .tk::before,
     .tk::after {
-      left: 69px;
+      left: 75px;
     }
 
     .tk__stub {
