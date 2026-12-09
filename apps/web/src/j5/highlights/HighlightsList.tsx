@@ -17,12 +17,14 @@ import {
   highlightArtThemeClassName,
 } from "./HighlightArt";
 import { AcrossMachinesTile } from "./AcrossMachinesTile";
+import { J5ConnectTile } from "./J5ConnectTile";
 import { LanguagesTile } from "./LanguagesTile";
 import { McpAppsTile } from "./McpAppsTile";
 import { PeeringTile } from "./PeeringTile";
 
 const ART: Record<HighlightArtName, () => React.ReactNode> = {
   peering: PeeringTile,
+  "j5-connect": J5ConnectTile,
   "across-machines": AcrossMachinesTile,
   "mcp-apps": McpAppsTile,
   languages: LanguagesTile,

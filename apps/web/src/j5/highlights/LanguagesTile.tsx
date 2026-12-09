@@ -103,18 +103,21 @@ function Flag({
   );
 }
 
-/** J5 in every language: a loose spread of flags, the most used languages largest. */
+/**
+ * J5 in every language: a loose spread of flags, the most used languages largest. The top-right
+ * corner stays clear for the dismiss button.
+ */
 export function LanguagesTile() {
   return (
     <HighlightArtTile>
-      <Flag code="de" x={48} y={28} scale={1.55} tilt={-6} />
-      <Flag code="es" x={110} y={24} scale={1.5} tilt={5} />
-      <Flag code="fr" x={78} y={58} scale={1.55} tilt={-3} />
-      <Flag code="ru" x={122} y={63} scale={1.5} tilt={7} />
-      <Flag code="en" x={40} y={67} scale={1.2} tilt={4} />
-      <Flag code="ja" x={73} y={97} scale={1.2} tilt={-5} />
-      <Flag code="sv" x={124} y={99} scale={1.15} tilt={-4} />
-      <Flag code="pt" x={40} y={103} scale={1.15} tilt={3} />
+      <Flag code="de" x={46} y={34} scale={1.55} tilt={-6} />
+      <Flag code="es" x={100} y={38} scale={1.5} tilt={5} />
+      <Flag code="en" x={36} y={68} scale={1.2} tilt={4} />
+      <Flag code="fr" x={74} y={66} scale={1.55} tilt={-3} />
+      <Flag code="ru" x={122} y={62} scale={1.5} tilt={7} />
+      <Flag code="pt" x={42} y={102} scale={1.15} tilt={3} />
+      <Flag code="ja" x={80} y={100} scale={1.2} tilt={-5} />
+      <Flag code="sv" x={120} y={98} scale={1.15} tilt={-4} />
     </HighlightArtTile>
   );
 }

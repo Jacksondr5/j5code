@@ -10,7 +10,7 @@ import { msg } from "gt-i18n";
 export type HighlightClient = "web" | "desktop" | "mobile";
 
 /** Names an illustration each client draws for itself; an entry without one is a plain text row. */
-export type HighlightArt = "peering" | "across-machines" | "mcp-apps" | "languages";
+export type HighlightArt = "peering" | "j5-connect" | "across-machines" | "mcp-apps" | "languages";
 
 export interface Highlight {
   /** Stable for the life of the entry: the seen record stores it. */
@@ -30,18 +30,15 @@ export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
   {
     id: "2026-12-j5-connect",
     title: msg("A better login for your team"),
-    description: msg(
-      "J5 Connect is now how people sign in to a server you share. Join your server to your company's J5 Connect, which uses your company's SSO, or, if you're on its allow-list, to the public one at connect.j5.codes, then invite people from Settings › People.",
-    ),
+    description: msg("People you invite to a shared server now sign in through J5 Connect."),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#j5-connect",
+    art: "j5-connect",
     clients: ["web", "desktop"],
   },
   {
     id: "2026-12-crews-across-machines",
     title: msg("Crew members on your other machines"),
-    description: msg(
-      "A Captain can seat a Crew member on another J5 machine you've linked, such as a reviewer on your Mac. You follow it from the Captain's machine, and stopping or archiving the Crew reaches it there.",
-    ),
+    description: msg("A Captain can now seat a Crew member on any of your linked machines."),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#across-machines",
     art: "across-machines",
     clients: ["web", "desktop"],
@@ -49,9 +46,7 @@ export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
   {
     id: "2026-12-mcp-apps",
     title: msg("MCP apps stay out of the way"),
-    description: msg(
-      "Owners can show MCP apps, such as Jira's, in full, as one line you click to open, or not at all, in Settings › Chat › Activity.",
-    ),
+    description: msg("You can shrink MCP apps like Jira's to one line, or hide them."),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#mcp-apps",
     art: "mcp-apps",
     clients: ["web", "desktop"],
@@ -59,9 +54,7 @@ export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
   {
     id: "2026-12-j5-languages",
     title: msg("J5's screens, in your language"),
-    description: msg(
-      "Crews, the Inbox, linking and the rest of J5's own screens now come in every language the rest of the app does.",
-    ),
+    description: msg("The screens J5 added, like Crews and the Inbox, are now translated too."),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#languages",
     art: "languages",
     clients: ["web", "desktop"],
