@@ -43,11 +43,12 @@ export const startedAs = Effect.fn("test.startedAs")(function* (
   subject: string,
   origin?: string,
   appScheme: string | null = null,
+  desktop = false,
 ) {
   const identity = yield* Identity.Identity;
   const connect = yield* FakeConnect.FakeConnect;
   const at = origin ?? (yield* firstOrigin);
-  const url = yield* identity.startSignIn({ origin: at, appScheme });
+  const url = yield* identity.startSignIn({ origin: at, appScheme, desktop });
   return {
     origin: at,
     state: new URL(url).searchParams.get("state")!,
@@ -78,6 +79,7 @@ export const addSignInAs = Effect.fn("test.addSignInAs")(function* (
   assert.deepStrictEqual(yield* identity.signInStarted(state), {
     purpose: "attach",
     appScheme: null,
+    desktop: false,
     invitation: false,
   });
   return yield* identity.completeSignIn({ origin, state, code: connect.signIn(url, subject) });

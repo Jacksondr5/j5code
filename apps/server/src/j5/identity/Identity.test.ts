@@ -7,7 +7,11 @@ import {
   type AuthSessionId,
   type ManagedPolicyDocument,
 } from "@t3tools/contracts";
-import { LEVEL_PERMISSIONS } from "@t3tools/contracts/j5";
+import {
+  J5_OPEN_APP_PAIRING_URL_FRAGMENT,
+  J5_OPEN_APP_PARAM,
+  LEVEL_PERMISSIONS,
+} from "@t3tools/contracts/j5";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -817,7 +821,7 @@ it.effect("a sign-in's state is used once, at its own address, and a bad token i
     }
 
     const unregistered = yield* Effect.flip(
-      identity.startSignIn({ origin: "http://198.51.100.7:3773", appScheme: null }),
+      identity.startSignIn({ origin: "http://198.51.100.7:3773", appScheme: null, desktop: false }),
     );
     assert.strictEqual(unregistered._tag, "AddressNotRegisteredError");
   }).pipe(Effect.provide(makeLayer())),
@@ -837,13 +841,31 @@ it.effect("a sign-in an app started goes back to it as the pairing link it would
     const target = resolveRemotePairingTarget({ pairingUrl: pairingUrl! });
     assert.strictEqual(target.credential, outcome.credential);
     assert.strictEqual(new URL(target.httpBaseUrl).origin, origin);
-    // A browser's own sign-in has no app to go back to.
+    // A mobile app, or a desktop build that doesn't say it is one, goes straight back by the link.
+    assert.isNull(outcome.appPage);
+    // The desktop app's lands on the page that opens it and shows the same pairing link.
+    const desktop = yield* identity.completeSignIn(
+      yield* startedAs("ada", origin, "j5code-dev", true),
+    );
+    if (desktop.kind !== "pair" || desktop.appPage === null) return assert.fail(desktop.kind);
+    const page = new URL(desktop.appPage, origin);
+    assert.strictEqual(page.pathname, "/pair");
+    assert.strictEqual(page.searchParams.get(J5_OPEN_APP_PARAM), "j5code-dev");
+    assert.strictEqual(
+      new URLSearchParams(page.hash.slice(1)).get(J5_OPEN_APP_PAIRING_URL_FRAGMENT),
+      readPairingAppLink(desktop.appLink ?? ""),
+    );
+    // A browser's own sign-in has no app to go back to, whatever it says it is.
     const browser = yield* signIn("ada");
     assert.isTrue(browser.kind === "pair" && browser.appLink === null);
+    const named = yield* identity.completeSignIn(yield* startedAs("ada", origin, null, true));
+    assert.isTrue(named.kind === "pair" && named.appLink === null && named.appPage === null);
 
     // Only J5's own three schemes, not anything shaped like them.
     for (const appScheme of ["https", "j5code-evil"]) {
-      const elsewhere = yield* Effect.flip(identity.startSignIn({ origin, appScheme }));
+      const elsewhere = yield* Effect.flip(
+        identity.startSignIn({ origin, appScheme, desktop: false }),
+      );
       assert.strictEqual(elsewhere._tag, "AppSchemeRefusedError", appScheme);
     }
   }).pipe(Effect.provide(makeLayer())),
@@ -856,9 +878,12 @@ it.effect("an app's sign-in that waits keeps its app through the Owner's approva
     yield* addUser("grace", "Grace");
     const origin = yield* firstOrigin;
     // Launched from the desktop app: told to wait, and the outcome still names the app.
-    const waiting = yield* identity.completeSignIn(yield* startedAs("grace", origin, "j5code"));
+    const waiting = yield* identity.completeSignIn(
+      yield* startedAs("grace", origin, "j5code", true),
+    );
     if (waiting.kind !== "waiting") return assert.fail(waiting.kind);
     assert.strictEqual(waiting.appScheme, "j5code");
+    assert.isTrue(waiting.desktop);
     const [request] = (yield* identity.state(null)).requests;
     yield* identity.grant({
       accountId: request!.accountId,
@@ -1502,7 +1527,7 @@ it.effect(
       // The person stays, with what they reach; only sign-in is gone.
       assert.isNotNull(yield* people.readPerson(adaId));
       const notJoined = yield* Effect.flip(
-        identity.startSignIn({ origin: "http://localhost:3773", appScheme: null }),
+        identity.startSignIn({ origin: "http://localhost:3773", appScheme: null, desktop: false }),
       );
       assert.strictEqual(notJoined._tag, "IdentityNotJoinedError");
     }).pipe(Effect.provide(makeLayer())),

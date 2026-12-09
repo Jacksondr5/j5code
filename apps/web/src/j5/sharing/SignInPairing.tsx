@@ -5,7 +5,9 @@ import {
   type SignInRequestStatus,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
+import { readPairingAppLink } from "@t3tools/shared/remote";
 import { useGT } from "gt-react";
+import { CopyIcon } from "lucide-react";
 import { type ComponentProps, useEffect, useState } from "react";
 
 import {
@@ -14,11 +16,15 @@ import {
 } from "../../components/auth/PairingRouteSurface";
 import { Button } from "../../components/ui/button";
 import { StandalonePage, StandalonePageHeader } from "../../components/ui/standalone-page";
+import { Textarea } from "../../components/ui/textarea";
 import { toastManager } from "../../components/ui/toast";
 import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
+import { namedClipboardTarget, useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { getActiveLocale } from "../../i18n/messages";
 import {
   addSignInResultOf,
+  appOpenOf,
+  asksToOpenAppOf,
   joinResultOf,
   appSignInRetryOf,
   invitationResultOf,
@@ -26,6 +32,7 @@ import {
   requestStatusOf,
   requestTicketOf,
   signInAppOf,
+  signInDesktopOf,
   signInOutcomeOf,
 } from "@t3tools/client-runtime/j5/sign-in";
 import { InvitationResult } from "./InvitationPages";
@@ -96,6 +103,72 @@ function TokenLink({ onClick }: { readonly onClick: () => void }) {
 }
 
 /**
+ * Handed back to the app: opens it, and shows the pairing link to paste into Add environment, for
+ * a browser that won't open app links. `openOnLoad` tries the app once, as the server's own link
+ * did before.
+ */
+function BackToApp({
+  server,
+  appLink,
+  pairingUrl,
+  openOnLoad,
+}: {
+  readonly server: string;
+  readonly appLink: string;
+  readonly pairingUrl: string | null;
+  readonly openOnLoad: boolean;
+}) {
+  const gt = useGT();
+  const { copyToClipboard, isCopied } = useCopyToClipboard({
+    target: namedClipboardTarget("link"),
+    onCopy: () => toastManager.add({ type: "success", title: gt("Link copied") }),
+    onError: () => toastManager.add({ type: "error", title: gt("Could not copy") }),
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the sign-in to the app once on arrival, as a redirect to its link would.
+  useEffect(() => {
+    if (openOnLoad) window.location.assign(appLink);
+  }, [openOnLoad, appLink]);
+  return (
+    <StandalonePage>
+      <StandalonePageHeader
+        context={server}
+        title={gt("You're in")}
+        description={gt("J5 Code should open now. Once it does, you can close this tab.")}
+      />
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <Button size="sm" render={<a href={appLink} />}>
+          {gt("Open J5 Code", { $context: "button, opens the J5 Code app" })}
+        </Button>
+      </div>
+      {pairingUrl === null ? null : (
+        <div className="mt-6 flex flex-col gap-2">
+          <p className="text-sm text-muted-foreground">
+            {gt(
+              "If J5 Code didn't open, copy this link and paste it into the Host field in Add environment.",
+            )}
+          </p>
+          <Textarea
+            readOnly
+            aria-label={gt("Pairing link")}
+            value={pairingUrl}
+            rows={3}
+            onFocus={(event) => event.currentTarget.select()}
+          />
+          <div>
+            <Button size="sm" variant="outline" onClick={() => copyToClipboard(pairingUrl)}>
+              <CopyIcon />
+              {isCopied
+                ? gt("Copied", { $context: "button label after the link was copied" })
+                : gt("Copy", { $context: "verb, copies the link" })}
+            </Button>
+          </div>
+        </div>
+      )}
+    </StandalonePage>
+  );
+}
+
+/**
  * The pairing page's sign-in (admin design, section 8): before signing in, and after one that
  * didn't pair, whether the request waits, was declined or ran out, or the sign-in failed. A
  * sign-in an app started goes back to the app; the token form is only ever a quiet link.
@@ -114,13 +187,14 @@ function SignInCard({
       outcome: signInOutcomeOf(href),
       ticket: requestTicketOf(href),
       app: signInAppOf(href),
+      desktop: signInDesktopOf(href),
     };
   });
   // A sign-in that failed, or gave no name, made no request to wait on.
   const settled = page.outcome === "failed" || page.outcome === "unnamed";
   const { status, lost } = useRequestStatus(settled ? null : page.ticket);
   const { host, serverLabel: server } = description;
-  const { app } = page;
+  const { app, desktop } = page;
   const token = onToken === null ? null : <TokenLink onClick={onToken} />;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an Owner let this account in: the page opens the server, or goes back to the app (AC18).
@@ -146,17 +220,12 @@ function SignInCard({
   // Handed to the app: the tab left behind says so, with a way back if the browser didn't follow.
   if (status?.kind === "let-in" && status.appLink !== null) {
     return (
-      <Page
+      <BackToApp
         server={server}
-        title={gt("You're in")}
-        actions={
-          <Button size="sm" render={<a href={status.appLink} />}>
-            {gt("Open J5 Code", { $context: "button, opens the J5 Code app" })}
-          </Button>
-        }
-      >
-        {gt("Go back to the J5 Code app. You can close this tab.")}
-      </Page>
+        appLink={status.appLink}
+        pairingUrl={desktop ? readPairingAppLink(status.appLink) : null}
+        openOnLoad={false}
+      />
     );
   }
   if (shown === "waiting") {
@@ -172,7 +241,7 @@ function SignInCard({
           ? {
               actions: (
                 <>
-                  <SignInButton host={host} app={app} label="again" />
+                  <SignInButton host={host} app={app} desktop={desktop} label="again" />
                   {app === null ? token : null}
                 </>
               ),
@@ -245,7 +314,7 @@ function SignInCard({
         title={gt("Nobody answered your request to join {server}", { server })}
         actions={
           <>
-            <SignInButton host={host} app={app} label="ask-again" />
+            <SignInButton host={host} app={app} desktop={desktop} label="ask-again" />
             {token}
           </>
         }
@@ -268,7 +337,7 @@ function SignInCard({
         title={gt("Sign-in didn't finish")}
         actions={
           <>
-            <SignInButton host={host} app={app} label="again" />
+            <SignInButton host={host} app={app} desktop={desktop} label="again" />
             {token}
           </>
         }
@@ -284,7 +353,7 @@ function SignInCard({
         title={gt("Your account needs a name")}
         actions={
           <>
-            <SignInButton host={host} app={app} label="again" />
+            <SignInButton host={host} app={app} desktop={desktop} label="again" />
             {token}
           </>
         }
@@ -302,7 +371,7 @@ function SignInCard({
       title={gt("Sign in to {server}", { server })}
       actions={
         <>
-          <SignInButton host={host} app={app} label="first" />
+          <SignInButton host={host} app={app} desktop={desktop} label="first" />
           {token}
         </>
       }
@@ -391,6 +460,7 @@ export function SignInPairing(props: ComponentProps<typeof PairingRouteSurface>)
  * invitation.
  */
 export const isSignInResult = (href: string) =>
+  asksToOpenAppOf(href) ||
   appSignInRetryOf(href) !== null ||
   addSignInResultOf(href) !== null ||
   joinResultOf(href) !== null ||
@@ -411,8 +481,19 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
       added: addSignInResultOf(href),
       joined: joinResultOf(href),
       invitation: invitationResultOf(href) !== null,
+      openApp: appOpenOf(href),
     };
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the pairing link leaves the address bar and history once read.
+  useEffect(() => {
+    if (result.openApp !== null) {
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
+    }
+  }, [result.openApp]);
   // A browser that signed in with an invitation is told how it went, paired here or not.
   if (result.invitation) {
     return <InvitationResult />;
@@ -420,6 +501,16 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
   if (description === undefined) return <PairingPendingSurface />;
   const server = description?.serverLabel ?? "";
   const host = description?.host ?? null;
+  if (result.openApp !== null) {
+    return (
+      <BackToApp
+        server={server}
+        appLink={result.openApp.appLink}
+        pairingUrl={result.openApp.pairingUrl}
+        openOnLoad
+      />
+    );
+  }
   // Mid-sentence only: the description that names the server may not have loaded.
   const named = server === "" ? gt("this server") : server;
   const told =

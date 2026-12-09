@@ -18,6 +18,8 @@ import {
   J5_IDENTITY_DESCRIBE_PATH,
   J5_IDENTITY_SIGN_IN_PATH,
   J5_SIGN_IN_APP_PARAM,
+  J5_SIGN_IN_CLIENT_PARAM,
+  J5_SIGN_IN_DESKTOP_CLIENT,
   isJ5AppLinkScheme,
   J5_JOIN_OUTCOME_PARAM,
   J5_IDENTITY_SUSPENSION_PATH,
@@ -90,12 +92,16 @@ const toPairing = (
   outcome: SignInOutcome | { readonly credential: string },
   appScheme: string | null = null,
   ticket: string | null = null,
+  desktop = false,
 ) =>
   redirect(
     typeof outcome === "string"
       ? `/pair?${new URLSearchParams({
           [J5_SIGN_IN_OUTCOME_PARAM]: outcome,
           ...(isJ5AppLinkScheme(appScheme) ? { [J5_SIGN_IN_APP_PARAM]: appScheme } : {}),
+          ...(isJ5AppLinkScheme(appScheme) && desktop
+            ? { [J5_SIGN_IN_CLIENT_PARAM]: J5_SIGN_IN_DESKTOP_CLIENT }
+            : {}),
         })}${ticket === null ? "" : `#${new URLSearchParams({ [J5_SIGN_IN_TICKET_FRAGMENT]: ticket })}`}`
       : `/pair#token=${encodeURIComponent(outcome.credential)}`,
   );
@@ -133,12 +139,15 @@ const toInvitation = (
 
 const toOutcome = (outcome: Effect.Success<ReturnType<Identity["Service"]["completeSignIn"]>>) => {
   switch (outcome.kind) {
-    case "pair":
-      return outcome.appLink !== null ? redirect(outcome.appLink) : toPairing(outcome);
+    case "pair": {
+      // The desktop app's lands on a page; a mobile app's auth session catches its link.
+      const back = outcome.appPage ?? outcome.appLink;
+      return back !== null ? redirect(back) : toPairing(outcome);
+    }
     case "waiting":
     case "declined":
     case "ran-out":
-      return toPairing(outcome.kind, outcome.appScheme, outcome.ticket);
+      return toPairing(outcome.kind, outcome.appScheme, outcome.ticket, outcome.desktop);
     case "added":
       return toAddSignIn("added");
     case "taken":
@@ -233,11 +242,13 @@ export const identityHttpRouteLayer = Layer.unwrap(
         if (Option.isNone(url)) return toPairing("failed");
         // `app` is the desktop or mobile app's link scheme, when it opened this in a browser.
         const appScheme = url.value.searchParams.get(J5_SIGN_IN_APP_PARAM);
-        return yield* identity.startSignIn({ origin: url.value.origin, appScheme }).pipe(
+        const desktop =
+          url.value.searchParams.get(J5_SIGN_IN_CLIENT_PARAM) === J5_SIGN_IN_DESKTOP_CLIENT;
+        return yield* identity.startSignIn({ origin: url.value.origin, appScheme, desktop }).pipe(
           Effect.map((location) => HttpServerResponse.redirect(location, { headers: NO_STORE })),
           Effect.catch((cause) =>
             Effect.logWarning("J5 sign-in could not start", { cause }).pipe(
-              Effect.as(toPairing("failed", appScheme)),
+              Effect.as(toPairing("failed", appScheme, null, desktop)),
             ),
           ),
         );
@@ -298,7 +309,7 @@ export const identityHttpRouteLayer = Layer.unwrap(
               ? toJoined(outcome)
               : started?.invitation === true
                 ? toInvitation(outcome)
-                : toPairing(outcome, started?.appScheme ?? null);
+                : toPairing(outcome, started?.appScheme ?? null, null, started?.desktop === true);
         const failed = back("failed");
         if (Option.isNone(url) || state === null || code === null) {
           // J5 Connect sends `error` back when the person cancelled or was refused there.

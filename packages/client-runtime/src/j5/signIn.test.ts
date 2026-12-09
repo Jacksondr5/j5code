@@ -11,7 +11,10 @@ import {
   requestStatusOf,
   requestTicketOf,
   serverBaseFromHost,
+  appOpenOf,
+  asksToOpenAppOf,
   signInAppOf,
+  signInDesktopOf,
   signInDescription,
   signInOutcomeOf,
   signInUrl,
@@ -144,6 +147,13 @@ describe("sign-in on the pairing page", () => {
     expect(signInUrl("http://192.0.2.4:3773", "j5code-dev")).toBe(
       "http://192.0.2.4:3773/api/j5/identity/sign-in?app=j5code-dev",
     );
+    // Only the desktop app says what it is; a mobile app's link goes back to its auth session.
+    expect(signInUrl("http://192.0.2.4:3773", "j5code", true)).toBe(
+      "http://192.0.2.4:3773/api/j5/identity/sign-in?app=j5code&client=desktop",
+    );
+    expect(signInUrl("https://j5.example.test/", null, true)).toBe(
+      "https://j5.example.test/api/j5/identity/sign-in",
+    );
   });
 });
 
@@ -194,6 +204,47 @@ describe("sign-in from the desktop app", () => {
       null,
     );
     expect(signInAppOf("https://j5.example.test/pair?j5-sign-in=waiting")).toBeNull();
+    expect(
+      signInDesktopOf("https://j5.example.test/pair?j5-sign-in=waiting&app=j5code&client=desktop"),
+    ).toBe(true);
+    expect(signInDesktopOf("https://j5.example.test/pair?j5-sign-in=waiting&app=j5code")).toBe(
+      false,
+    );
+  });
+
+  it("opens the app from its page only with an allowed app and a pairing link", () => {
+    const pairingUrl = "https://j5.example.test/#token=fixture-token";
+    const page = (query: string, link: string) =>
+      `https://j5.example.test/pair?${query}#${new URLSearchParams({ "j5-pairing-url": link })}`;
+    expect(appOpenOf(page("j5-open-app=j5code", pairingUrl))).toEqual({
+      appLink: `j5code://pair?${new URLSearchParams({ pairingUrl })}`,
+      pairingUrl,
+    });
+    expect(appOpenOf(page("j5-open-app=j5code-evil", pairingUrl))).toBeNull();
+    expect(appOpenOf(page("j5-open-app=j5code", "javascript:alert(1)"))).toBeNull();
+    const otherPort = "http://j5.example.test:3773/#token=fixture-token";
+    expect(appOpenOf(page("j5-open-app=j5code", otherPort))).toEqual({
+      appLink: `j5code://pair?${new URLSearchParams({ pairingUrl: otherPort })}`,
+      pairingUrl: otherPort,
+    });
+    expect(
+      appOpenOf(page("j5-open-app=j5code", "https://other.example.test/#token=fixture-token")),
+    ).toBeNull();
+    expect(
+      appOpenOf(
+        page(
+          "j5-open-app=j5code",
+          "https://j5.example.test/pair?host=other.example.test#token=fixture-token",
+        ),
+      ),
+    ).toBeNull();
+    expect(
+      appOpenOf(page("j5-open-app=j5code", "wss://j5.example.test/#token=fixture-token")),
+    ).toBeNull();
+    expect(appOpenOf("https://j5.example.test/pair?j5-open-app=j5code")).toBeNull();
+    // The page stays a sign-in result once its fragment is gone from the address bar.
+    expect(asksToOpenAppOf("https://j5.example.test/pair?j5-open-app=j5code")).toBe(true);
+    expect(asksToOpenAppOf("https://j5.example.test/pair?j5-open-app=j5code-evil")).toBe(false);
   });
 
   it("shows an app's retry only for an outcome and an allowed app together", () => {

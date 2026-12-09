@@ -8,7 +8,10 @@ import {
   allowsJ5Connect,
   type IdentityDescription,
   type IdentityState,
+  appPairingLink,
   J5_IDENTITY_CALLBACK_PATH,
+  J5_OPEN_APP_PAIRING_URL_FRAGMENT,
+  J5_OPEN_APP_PARAM,
   type J5AppLinkScheme,
   j5ConnectPolicyOf,
   type JoinedConnect,
@@ -253,6 +256,8 @@ export type SignInOutcome =
       readonly credential: string;
       /** For a sign-in an app started: the `<scheme>://pair` link that takes it back there. */
       readonly appLink: string | null;
+      /** For one the desktop app started: the page that opens it, and shows the link to paste. */
+      readonly appPage: string | null;
     }
   /**
    * A request: the app that started it, when one did, so the device's next try goes back there
@@ -261,6 +266,7 @@ export type SignInOutcome =
   | {
       readonly kind: "waiting" | "declined" | "ran-out";
       readonly appScheme: J5AppLinkScheme | null;
+      readonly desktop: boolean;
       readonly ticket: string;
     }
   /**
@@ -467,6 +473,8 @@ export class Identity extends Context.Service<
     readonly startSignIn: (input: {
       readonly origin: string;
       readonly appScheme: string | null;
+      /** The desktop app started it, so it returns to a page rather than to the app's link. */
+      readonly desktop: boolean;
     }) => Effect.Effect<
       string,
       | IdentityNotJoinedError
@@ -482,6 +490,7 @@ export class Identity extends Context.Service<
     readonly signInStarted: (state: string) => Effect.Effect<{
       readonly purpose: string;
       readonly appScheme: J5AppLinkScheme | null;
+      readonly desktop: boolean;
       /** Started from an invitation, whose page a failure goes back to. */
       readonly invitation: boolean;
     } | null>;
@@ -660,11 +669,23 @@ const hashTicket = (ticket: string) =>
 
 /** For a sign-in an app started: the `<scheme>://pair` link, the one a person would scan. */
 const appLinkFor = (appScheme: J5AppLinkScheme | null, origin: string, credential: string) =>
-  appScheme === null
+  appScheme === null ? null : appPairingLink(appScheme, pairingUrlFor(origin, credential));
+
+const pairingUrlFor = (origin: string, credential: string) =>
+  `${origin}/#token=${encodeURIComponent(credential)}`;
+
+/** For a sign-in the desktop app started: the page that opens the app and shows the link. */
+const appPageFor = (
+  appScheme: J5AppLinkScheme | null,
+  desktop: boolean,
+  origin: string,
+  credential: string,
+) =>
+  appScheme === null || !desktop
     ? null
-    : `${appScheme}://pair?${new URLSearchParams([
-        ["pairingUrl", `${origin}/#token=${encodeURIComponent(credential)}`],
-      ])}`;
+    : `/pair?${new URLSearchParams({ [J5_OPEN_APP_PARAM]: appScheme })}#${new URLSearchParams({
+        [J5_OPEN_APP_PAIRING_URL_FRAGMENT]: pairingUrlFor(origin, credential),
+      })}`;
 
 const toDateTime = (iso: string | null) => (iso === null ? null : DateTime.makeUnsafe(iso));
 
@@ -1257,6 +1278,7 @@ const make = Effect.gen(function* () {
   const beginSignIn = Effect.fn("j5.identity.beginSignIn")(function* (input: {
     readonly origin: string;
     readonly appScheme: J5AppLinkScheme | null;
+    readonly desktop?: boolean;
     readonly purpose: "pair" | "attach" | "join";
     readonly personId: string | null;
     readonly joinSubject?: string;
@@ -1276,12 +1298,12 @@ const make = Effect.gen(function* () {
     );
     yield* sql`
       INSERT INTO j5_identity_sign_in (
-        state, nonce, code_verifier, return_url, app_scheme, purpose, person_id, join_subject,
-        link_id, expires_at
+        state, nonce, code_verifier, return_url, app_scheme, desktop, purpose, person_id,
+        join_subject, link_id, expires_at
       ) VALUES (
         ${signIn.state}, ${signIn.nonce}, ${signIn.codeVerifier}, ${returnUrl}, ${input.appScheme},
-        ${input.purpose}, ${input.personId}, ${input.joinSubject ?? null}, ${input.linkId ?? null},
-        ${expiresAt}
+        ${input.appScheme !== null && input.desktop === true ? 1 : 0}, ${input.purpose},
+        ${input.personId}, ${input.joinSubject ?? null}, ${input.linkId ?? null}, ${expiresAt}
       )
     `.pipe(Effect.mapError(storage("start a sign-in")));
     yield* recordAnalytics("j5.connect.sign_in_started", {
@@ -1477,7 +1499,12 @@ const make = Effect.gen(function* () {
       name: input.name,
       refreshToken: input.refreshToken,
     }).pipe(
-      Effect.map((credential) => ({ kind: "pair" as const, credential, appLink: null })),
+      Effect.map((credential) => ({
+        kind: "pair" as const,
+        credential,
+        appLink: null,
+        appPage: null,
+      })),
       Effect.catchTags({
         LinkRefusedError: () =>
           readInvitation(input.linkId).pipe(
@@ -1877,11 +1904,11 @@ const make = Effect.gen(function* () {
 
     leaveAtStartup,
 
-    startSignIn: Effect.fn("j5.identity.startSignIn")(function* ({ origin, appScheme }) {
+    startSignIn: Effect.fn("j5.identity.startSignIn")(function* ({ origin, appScheme, desktop }) {
       if (appScheme !== null && !isJ5AppLinkScheme(appScheme)) {
         return yield* new AppSchemeRefusedError({});
       }
-      return yield* beginSignIn({ origin, appScheme, purpose: "pair", personId: null });
+      return yield* beginSignIn({ origin, appScheme, desktop, purpose: "pair", personId: null });
     }),
 
     startInvitationSignIn: Effect.fn("j5.identity.startInvitationSignIn")(function* (input) {
@@ -1931,9 +1958,10 @@ const make = Effect.gen(function* () {
       const rows = yield* sql<{
         readonly purpose: string;
         readonly app_scheme: string | null;
+        readonly desktop: number;
         readonly link_id: string | null;
       }>`
-        SELECT purpose, app_scheme, link_id FROM j5_identity_sign_in WHERE state = ${state}
+        SELECT purpose, app_scheme, desktop, link_id FROM j5_identity_sign_in WHERE state = ${state}
       `.pipe(
         // Only for choosing where a failure goes; one that can't be read goes to the default.
         Effect.orElseSucceed(() => []),
@@ -1944,6 +1972,7 @@ const make = Effect.gen(function* () {
         : {
             purpose: row.purpose,
             appScheme: isJ5AppLinkScheme(row.app_scheme) ? row.app_scheme : null,
+            desktop: row.desktop === 1,
             invitation: row.link_id !== null,
           };
     }),
@@ -1989,6 +2018,7 @@ const make = Effect.gen(function* () {
         readonly nonce: string;
         readonly code_verifier: string;
         readonly app_scheme: string | null;
+        readonly desktop: number;
         readonly purpose: string;
         readonly person_id: string | null;
         readonly join_subject: string | null;
@@ -1996,11 +2026,13 @@ const make = Effect.gen(function* () {
       }>`
         DELETE FROM j5_identity_sign_in
         WHERE state = ${input.state} AND expires_at > ${now} AND return_url = ${arrivedAt}
-        RETURNING nonce, code_verifier, app_scheme, purpose, person_id, join_subject, link_id
+        RETURNING nonce, code_verifier, app_scheme, desktop, purpose, person_id, join_subject,
+          link_id
       `.pipe(Effect.mapError(storage("finish a sign-in")));
       const pending = taken[0];
       if (pending === undefined) return yield* new SignInExpiredError({});
       const appScheme = isJ5AppLinkScheme(pending.app_scheme) ? pending.app_scheme : null;
+      const desktop = pending.desktop === 1;
       const connect = yield* requireConnect;
       const secret = yield* clientSecret;
       const discovery = yield* withHttp(Oidc.discover(connect.issuer));
@@ -2088,6 +2120,7 @@ const make = Effect.gen(function* () {
               kind: "pair" as const,
               credential,
               appLink: appLinkFor(appScheme, input.origin, credential),
+              appPage: appPageFor(appScheme, desktop, input.origin, credential),
             };
           });
           if (pending.link_id !== null) {
@@ -2109,7 +2142,7 @@ const make = Effect.gen(function* () {
               WHERE account_id = ${account.account_id}
             `;
             const ticket = yield* ticketFor(account.requested_at!);
-            return { kind: "declined" as const, appScheme, ticket };
+            return { kind: "declined" as const, appScheme, desktop, ticket };
           }
           if (standing.kind === "ran-out") {
             ranOut = stillCounted(account);
@@ -2120,7 +2153,7 @@ const make = Effect.gen(function* () {
               WHERE account_id = ${account.account_id}
             `;
             const ticket = yield* ticketFor(standing.requestedAt);
-            return { kind: "ran-out" as const, appScheme, ticket };
+            return { kind: "ran-out" as const, appScheme, desktop, ticket };
           }
           // Waiting, or asking afresh: the confirmed token is kept on the request, so a binding
           // is confirmed from the start.
@@ -2133,7 +2166,7 @@ const make = Effect.gen(function* () {
             WHERE account_id = ${account.account_id}
           `;
           const ticket = yield* ticketFor(requestedAt);
-          return { kind: "waiting" as const, appScheme, ticket };
+          return { kind: "waiting" as const, appScheme, desktop, ticket };
         }),
       );
       // Each moves what People or the Inbox shows: a request, an account, when it was confirmed,
