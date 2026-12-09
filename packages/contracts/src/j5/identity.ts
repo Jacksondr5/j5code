@@ -117,11 +117,26 @@ export const J5_ADD_SIGN_IN_NAME_PARAM = "j5-add-sign-in-name";
  */
 export const J5_SIGN_IN_APP_PARAM = "app";
 
+/**
+ * Next to `app`, `desktop` when the desktop app opened the sign-in. A desktop sign-in that pairs
+ * lands on a page that opens the app and shows the pairing link to paste, since a browser may
+ * refuse app links. Mobile and older desktop builds name none, and go straight back.
+ */
+export const J5_SIGN_IN_CLIENT_PARAM = "client";
+export const J5_SIGN_IN_DESKTOP_CLIENT = "desktop";
+/** That page: `/pair?j5-open-app=<scheme>#j5-pairing-url=<pairing link>`. */
+export const J5_OPEN_APP_PARAM = "j5-open-app";
+export const J5_OPEN_APP_PAIRING_URL_FRAGMENT = "j5-pairing-url";
+
 /** The J5 Code apps' link schemes, one per channel (scripts/lib/j5-branding.ts); no other. */
 const J5_APP_LINK_SCHEMES = ["j5code", "j5code-dev", "j5code-preview"] as const;
 export type J5AppLinkScheme = (typeof J5_APP_LINK_SCHEMES)[number];
 export const isJ5AppLinkScheme = (value: string | null | undefined): value is J5AppLinkScheme =>
   (J5_APP_LINK_SCHEMES as ReadonlyArray<string | null | undefined>).includes(value);
+
+/** The `<scheme>://pair` link that hands a pairing link to the app, as a scanned one would. */
+export const appPairingLink = (scheme: J5AppLinkScheme, pairingUrl: string) =>
+  `${scheme}://pair?${new URLSearchParams([["pairingUrl", pairingUrl]])}`;
 
 /**
  * Where an invitation's page starts its sign-in (J5 Connect AC21, AC22): the token in the body,

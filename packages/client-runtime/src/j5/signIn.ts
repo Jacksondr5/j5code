@@ -9,7 +9,11 @@ import {
   J5_ADD_SIGN_IN_PARAM,
   J5_IDENTITY_SIGN_IN_PATH,
   J5_JOIN_OUTCOME_PARAM,
+  J5_OPEN_APP_PAIRING_URL_FRAGMENT,
+  J5_OPEN_APP_PARAM,
   J5_SIGN_IN_APP_PARAM,
+  J5_SIGN_IN_CLIENT_PARAM,
+  J5_SIGN_IN_DESKTOP_CLIENT,
   J5_SIGN_IN_OUTCOME_PARAM,
   J5_SIGN_IN_TICKET_FRAGMENT,
   type J5AppLinkScheme,
@@ -17,6 +21,7 @@ import {
   type SignInRequestStatus,
   SignInRequestStatusJson,
   isJ5AppLinkScheme,
+  appPairingLink,
   JoinOutcome,
 } from "@t3tools/contracts/j5";
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
@@ -147,14 +152,46 @@ export function signInAppOf(href: string): J5AppLinkScheme | null {
   return isJ5AppLinkScheme(value) ? value : null;
 }
 
+/** Whether the pairing page's sign-in was started by the desktop app, so a retry says so too. */
+export function signInDesktopOf(href: string): boolean {
+  return new URL(href).searchParams.get(J5_SIGN_IN_CLIENT_PARAM) === J5_SIGN_IN_DESKTOP_CLIENT;
+}
+
 /**
  * Where a browser or app starts signing in at a server. An app passes its own link scheme, so a
- * sign-in that pairs comes back to it.
+ * sign-in that pairs comes back to it; the desktop app also says it is one, so it comes back by
+ * way of a page that shows the pairing link too.
  */
-export function signInUrl(serverBase: string, appScheme: J5AppLinkScheme | null = null): string {
+export function signInUrl(
+  serverBase: string,
+  appScheme: J5AppLinkScheme | null = null,
+  desktop = false,
+): string {
   const url = new URL(J5_IDENTITY_SIGN_IN_PATH, serverBase);
   if (appScheme !== null) url.searchParams.set(J5_SIGN_IN_APP_PARAM, appScheme);
+  if (appScheme !== null && desktop) {
+    url.searchParams.set(J5_SIGN_IN_CLIENT_PARAM, J5_SIGN_IN_DESKTOP_CLIENT);
+  }
   return url.toString();
+}
+
+/**
+ * The page a desktop app's sign-in lands on: the app's link to open, and the pairing link it
+ * carries, to paste if the browser won't open the app. `null` unless both are well-formed.
+ */
+export function appOpenOf(
+  href: string,
+): { readonly appLink: string; readonly pairingUrl: string } | null {
+  const url = new URL(href);
+  const scheme = url.searchParams.get(J5_OPEN_APP_PARAM);
+  const pairingUrl = new URLSearchParams(url.hash.slice(1)).get(J5_OPEN_APP_PAIRING_URL_FRAGMENT);
+  if (!isJ5AppLinkScheme(scheme) || pairingUrl === null) return null;
+  try {
+    resolveRemotePairingTarget({ pairingUrl });
+  } catch {
+    return null;
+  }
+  return { appLink: appPairingLink(scheme, pairingUrl), pairingUrl };
 }
 
 /**

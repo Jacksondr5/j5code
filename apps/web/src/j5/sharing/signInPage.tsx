@@ -48,15 +48,21 @@ export function useDescription() {
 export function SignInButton({
   host,
   app,
+  desktop = false,
   label,
 }: {
   readonly host: string;
   readonly app: J5AppLinkScheme | null;
+  /** The desktop app started the sign-in this tries again. */
+  readonly desktop?: boolean;
   readonly label: "first" | "again" | "ask-again";
 }) {
   const gt = useGT();
   return (
-    <Button size="sm" render={<a href={signInUrl(resolvePrimaryEnvironmentHttpUrl("/"), app)} />}>
+    <Button
+      size="sm"
+      render={<a href={signInUrl(resolvePrimaryEnvironmentHttpUrl("/"), app, desktop)} />}
+    >
       <LogInIcon />
       {label === "first"
         ? gt("Sign in with {host}", { host })

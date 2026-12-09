@@ -5,7 +5,11 @@ import {
   J5_CLIENT_READ_WS_METHODS,
   J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_WS_METHODS,
+  J5_SIGN_IN_APP_PARAM,
+  J5_SIGN_IN_CLIENT_PARAM,
+  J5_SIGN_IN_DESKTOP_CLIENT,
   J5_PEOPLE_WS_METHODS,
+  appPairingLink,
   LEVEL_PERMISSIONS,
   type PersonScope,
 } from "@t3tools/contracts/j5";
@@ -314,6 +318,23 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
         assert.deepStrictEqual(yield* browser.load(signedIn), landing);
         yield* browser.pair(landing.credential);
 
+        // The desktop app's system browser: both loads land on the same page, with the same link.
+        const systemBrowser = makeDevice(server);
+        const fromDesktop = new URL(`${server.origin}${J5_IDENTITY_SIGN_IN_PATH}`);
+        fromDesktop.searchParams.set(J5_SIGN_IN_APP_PARAM, "j5code");
+        fromDesktop.searchParams.set(J5_SIGN_IN_CLIENT_PARAM, J5_SIGN_IN_DESKTOP_CLIENT);
+        const toConnectFromDesktop = yield* systemBrowser.load(fromDesktop.toString());
+        if (toConnectFromDesktop.kind !== "elsewhere") {
+          return assert.fail(JSON.stringify(toConnectFromDesktop));
+        }
+        const desktopSignedIn = yield* systemBrowser.callbackFrom(
+          toConnectFromDesktop.location,
+          "ada",
+        );
+        const openApp = yield* systemBrowser.load(desktopSignedIn);
+        if (openApp.kind !== "open-app") return assert.fail(JSON.stringify(openApp));
+        assert.deepStrictEqual(yield* systemBrowser.load(desktopSignedIn), openApp);
+
         // A minute on, each is spent.
         yield* TestClock.adjust(CALLBACK_REPEAT_WINDOW);
         assert.deepStrictEqual(yield* browser.load(signedIn), {
@@ -571,13 +592,24 @@ describe("J5 Connect S4 and S8: a device that signs in and waits is let in by it
         // The system browser that carried the sign-in isn't paired, by anything it was sent.
         assert.isFalse((yield* systemBrowser.session).authenticated);
 
-        // Had Ash closed the waiting page, signing in again from the app goes straight back to it.
+        // Had Ash closed the waiting page, signing in again from the app goes straight back to it:
+        // a mobile app's auth session, or a desktop build that doesn't say it is one, by the link.
         const retryBrowser = makeDevice(server);
         const again = yield* retryBrowser.signInAs("ash", "j5code");
         if (again.kind !== "elsewhere") return assert.fail(again.kind);
         const desktopAgain = yield* pairedFromAppLink(server, again.location);
         assert.strictEqual((yield* personOf(desktopAgain)).personId, ashId);
         assert.isFalse((yield* retryBrowser.session).authenticated);
+        // The desktop app's lands on a page that opens it, with the link to paste if it can't.
+        const pageBrowser = makeDevice(server);
+        const page = yield* pageBrowser.signInAs("ash", "j5code", true);
+        if (page.kind !== "open-app" || page.pairingUrl === null) {
+          return assert.fail(JSON.stringify(page));
+        }
+        assert.strictEqual(page.scheme, "j5code");
+        const pasted = yield* pairedFromAppLink(server, appPairingLink("j5code", page.pairingUrl));
+        assert.strictEqual((yield* personOf(pasted)).personId, ashId);
+        assert.isFalse((yield* pageBrowser.session).authenticated);
       }),
   );
 });

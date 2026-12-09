@@ -70,7 +70,7 @@ export function SignInToAddServer({
       return;
     }
     try {
-      await ensureLocalApi().shell.openExternal(signInUrl(base, scheme));
+      await ensureLocalApi().shell.openExternal(signInUrl(base, scheme, true));
     } catch {
       toastManager.add({ type: "error", title: gt("Could not open the browser to sign in") });
     }

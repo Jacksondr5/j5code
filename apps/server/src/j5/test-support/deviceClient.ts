@@ -28,7 +28,11 @@ import {
   J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_SUSPENSION_PATH,
   J5_JOIN_OUTCOME_PARAM,
+  J5_OPEN_APP_PAIRING_URL_FRAGMENT,
+  J5_OPEN_APP_PARAM,
   J5_SIGN_IN_APP_PARAM,
+  J5_SIGN_IN_CLIENT_PARAM,
+  J5_SIGN_IN_DESKTOP_CLIENT,
   LinkDescription,
   J5_SIGN_IN_OUTCOME_PARAM,
   J5_SIGN_IN_TICKET_FRAGMENT,
@@ -80,6 +84,8 @@ export type Landing =
       readonly person: string | null;
       readonly email: string | null;
     }
+  /** The page a desktop app's sign-in lands on: it opens the app, and shows the pairing link. */
+  | { readonly kind: "open-app"; readonly scheme: string; readonly pairingUrl: string | null }
   | { readonly kind: "elsewhere"; readonly location: string };
 
 /** Where `location` lands a browser that is at `origin`; only this server's pairing page counts. */
@@ -87,6 +93,14 @@ const readLanding = (origin: string, location: string): Landing => {
   const url = new URL(location, origin);
   if (url.origin !== origin || url.pathname !== "/pair") return { kind: "elsewhere", location };
   const fragment = new URLSearchParams(url.hash.slice(1));
+  const openApp = url.searchParams.get(J5_OPEN_APP_PARAM);
+  if (openApp !== null) {
+    return {
+      kind: "open-app",
+      scheme: openApp,
+      pairingUrl: fragment.get(J5_OPEN_APP_PAIRING_URL_FRAGMENT),
+    };
+  }
   const invitation = url.searchParams.get(J5_INVITATION_OUTCOME_PARAM);
   if (invitation !== null) {
     return {
@@ -263,11 +277,17 @@ export const makeDevice = (
   return {
     /**
      * Signs in with J5 Connect from the server's sign-in page as `subject`; with `app`, in the
-     * system browser for the app with that link scheme, as the desktop and mobile apps do.
+     * system browser for the app with that link scheme, as the desktop and mobile apps do. Only
+     * a desktop app that says so with `desktop` is sent back by way of a page.
      */
-    signInAs: Effect.fn("test.device.signInAs")(function* (subject: string, app?: string) {
+    signInAs: Effect.fn("test.device.signInAs")(function* (
+      subject: string,
+      app?: string,
+      desktop = false,
+    ) {
       const start = new URL(`${origin}${J5_IDENTITY_SIGN_IN_PATH}`);
       if (app !== undefined) start.searchParams.set(J5_SIGN_IN_APP_PARAM, app);
+      if (desktop) start.searchParams.set(J5_SIGN_IN_CLIENT_PARAM, J5_SIGN_IN_DESKTOP_CLIENT);
       return yield* returnFrom(yield* hop(start.toString()), subject);
     }),
 
