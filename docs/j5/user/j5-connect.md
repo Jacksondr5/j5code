@@ -248,6 +248,6 @@ Any Owner can also pair one more of their own devices without signing in:
   ([details](people-and-sharing.md#pairing-a-device-from-the-terminal));
 - a pairing link from **Settings → Sharing & access**, made on another of your own devices.
 
-Both pair the device as you. While you're suspended, a device paired either way is refused. A device paired with
-`j5 pair` has no sign-in, so leaving a J5 Connect doesn't end it. A device paired from a link in
-Settings takes the sign-in of the device that made the link, if that device has one.
+Both pair the device as you. While you're suspended, a device paired either way is refused. A
+device paired with `j5 pair` has no sign-in, so leaving a J5 Connect doesn't end it. A device
+paired from a link in Settings takes the sign-in of the device that made the link, if that device has one.
