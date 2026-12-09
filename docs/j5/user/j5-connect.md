@@ -30,8 +30,16 @@ or desktop app.
 3. Choose **Sign in to join**, and sign in at the J5 Connect.
 
 When the J5 Connect lets your account add servers, the server is joined. When it joins, the
-server registers every address people reach it at. An address added later isn't registered. From
-then on:
+server registers these addresses for sign-in:
+
+- the server's own loopback address;
+- the LAN and tailnet addresses the server advertises;
+- the address you joined from.
+
+Any other hostname, such as a reverse proxy's, isn't registered unless you joined from it. An
+address added later isn't registered.
+
+From then on:
 
 - your account is your sign-in on the server;
 - your name on the server is the name your account gives;
@@ -150,10 +158,10 @@ suspended in two cases:
 
 Only checks while the server runs count. Time the server spends asleep or stopped doesn't count.
 
-A suspended person has no access, apart from the first owner's devices described below. Each of
-their devices shows a page that says the account couldn't be confirmed, with a way to sign in
-again. The outside agents and other MCP clients they approved are refused too. Nothing they set up
-is lost.
+A suspended person has no access, apart from the first owner's devices described below. Each
+device the suspension blocks shows a page that says the account couldn't be confirmed, with a way
+to sign in again. The outside agents and other MCP clients they approved are refused too. Nothing
+they set up is lost.
 
 While anyone other than the first owner is suspended, every Owner has one Inbox item that lists
 them, with a way to remove each one. The first owner can't be removed. The People page marks each
@@ -250,4 +258,5 @@ Any Owner can also pair one more of their own devices without signing in:
 
 Both pair the device as you. While you're suspended, a device paired either way is refused. A
 device paired with `j5 pair` has no sign-in, so leaving a J5 Connect doesn't end it. A device
-paired from a link in Settings takes the sign-in of the device that made the link, if that device has one.
+paired from a link in Settings takes the sign-in of the device that made the link, if that device
+has one.
