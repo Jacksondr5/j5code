@@ -235,6 +235,22 @@ export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyAr
   return parts;
 }
 
+/**
+ * Whether a People row's Access adds to its summary: a level control or Leave, more than one
+ * place, or which thread, since the summary only counts threads. The first owner's one fixed
+ * level only repeats it.
+ */
+export function showsAccess(
+  person: Pick<PeopleEntry, "levels" | "firstOwner" | "you">,
+  canManage: boolean,
+): boolean {
+  return (
+    person.levels.length > 1 ||
+    person.levels.some((held) => held.scope.kind === "thread") ||
+    (person.levels.length > 0 && !person.firstOwner && (canManage || person.you))
+  );
+}
+
 export const threadsLabel = (threads: number, resolve: MessageResolver = m) =>
   resolve(msg("{threads, plural, one {{threads} thread} other {{threads} threads}}", { threads }));
 

@@ -616,7 +616,8 @@ export function PersonSignInBlock({
           </p>
         )
       ) : signIn.suspendedAt === null ? (
-        <p className="flex min-h-7 min-w-0 flex-wrap items-center gap-x-1.5 text-xs">
+        // Padded, not centred, so the label stays beside the first line when this wraps.
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-1.5 text-xs">
           <span className="min-w-0 truncate text-foreground">
             {signIn.email ?? signIn.name ?? gt("An account with no name")}
           </span>
@@ -631,8 +632,8 @@ export function PersonSignInBlock({
           </span>
         </p>
       ) : (
-        <div className="flex flex-col gap-2 pt-1.5 text-xs">
-          <p>
+        <div className="flex flex-col gap-2 text-xs @min-[30rem]/person:pt-1.5">
+          <p className="[overflow-wrap:anywhere]">
             <span className="text-foreground">
               {signIn.email ?? signIn.name ?? gt("An account with no name")}
             </span>

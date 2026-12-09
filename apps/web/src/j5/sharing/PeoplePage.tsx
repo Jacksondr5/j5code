@@ -56,6 +56,7 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { readPrimaryEnvironmentTarget } from "../../environments/primary/target";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { m } from "../../i18n/messages";
+import { cn } from "../../lib/utils";
 import { useProject, useProjects, useThreadShell } from "../../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -85,6 +86,7 @@ import {
   removePersonWarning,
   rosterProjectIds,
   sameScope,
+  showsAccess,
   type SummaryPart,
   summaryParts,
   threadsLabel,
@@ -589,10 +591,6 @@ function PersonRow({
   const removableSignIn = connect !== null && person.signIn !== null && !suspended;
   const removeSignIn = useRemoveSignIn(environmentId, person);
   const hasActions = renamable || widen.length > 0 || removableSignIn || !person.firstOwner;
-  // Access is shown only where it adds to the summary: a control, Leave, or more than one place.
-  const showAccess =
-    person.levels.length > 1 ||
-    (person.levels.length > 0 && !person.firstOwner && (canManage || person.you));
 
   /** `title` is the project's; `null` widens to the whole server. */
   const widenTo = async (level: PersonLevel, scope: PersonScope, title: string | null) => {
@@ -782,13 +780,15 @@ function PersonRow({
             }
             onClick={() => setExpanded((open) => !open)}
           >
-            <ChevronDownIcon className={expanded ? "rotate-180" : undefined} />
+            <ChevronDownIcon
+              className={cn("size-3.5 transition-transform", expanded && "rotate-180")}
+            />
           </Button>
         </span>
       </div>
       {expanded ? (
         <div className="mt-3 flex flex-col gap-2 @min-[30rem]/person:ml-9.5">
-          {showAccess ? (
+          {showsAccess(person, canManage) ? (
             <PersonDetail
               label={<T context="heading over the places a person can reach">Access</T>}
             >
@@ -900,7 +900,7 @@ function HeldLevelLine({
     <div className="flex flex-col gap-2 py-0.5">
       <div className="flex min-h-7 items-center gap-2 text-xs">
         {project === null ? null : <ProjectFavicon project={project} />}
-        <span className="min-w-0 flex-1 truncate text-foreground">{title}</span>
+        <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-foreground">{title}</span>
         {controls ? (
           <span className="flex shrink-0 items-center gap-1.5">
             <Select
@@ -1007,29 +1007,35 @@ function DeviceLine({
         }
         dotClassName={device.connected ? "bg-success" : "bg-muted-foreground/30"}
       />
-      <span className="min-w-0 truncate text-foreground">{deviceLabel(device, messages)}</span>
-      {device.signedIn ? (
-        <span className="shrink-0 text-muted-foreground">
-          · <T context="a device that got in by signing in through J5 Connect">signed in</T>
-        </span>
-      ) : null}
-      {ceiling === null ? null : (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span className="shrink-0 cursor-help text-muted-foreground underline decoration-border decoration-dotted underline-offset-2" />
-            }
-          >
-            · <T context="a device paired with fewer permissions">limited</T>
-          </TooltipTrigger>
-          <TooltipPopup side="top">
-            <T>
-              Paired with only: <Var>{ceiling.join(", ")}</Var>. It keeps only these, whatever its
-              person's level. Pair it again to change them.
-            </T>
-          </TooltipPopup>
-        </Tooltip>
-      )}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="text-foreground">{deviceLabel(device, messages)}</span>
+        {device.signedIn ? (
+          <span className="text-muted-foreground">
+            {" · "}
+            <T context="a device that got in by signing in through J5 Connect">signed in</T>
+          </span>
+        ) : null}
+        {ceiling === null ? null : (
+          <span className="text-muted-foreground">
+            {" · "}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="cursor-help underline decoration-border decoration-dotted underline-offset-2" />
+                }
+              >
+                <T context="a device paired with fewer permissions">limited</T>
+              </TooltipTrigger>
+              <TooltipPopup side="top">
+                <T>
+                  Paired with only: <Var>{ceiling.join(", ")}</Var>. It keeps only these, whatever
+                  its person's level. Pair it again to change them.
+                </T>
+              </TooltipPopup>
+            </Tooltip>
+          </span>
+        )}
+      </span>
       <span className="flex-1" />
       <IconAction
         label={gt("Revoke {device}", { device: deviceLabel(device, messages) })}
@@ -1117,24 +1123,28 @@ function OwnRow({
           </IconAction>
         )}
       </div>
-      {levels.length > 0 && !firstOwner ? (
-        <div className="mt-3 ml-9.5 flex flex-col">
-          {levels.map((held) => (
-            <OwnLevelLine
-              key={JSON.stringify(held.scope)}
+      {(levels.length > 0 && !firstOwner) || own?.connect != null ? (
+        <div className="mt-3 flex flex-col gap-2 @min-[30rem]/person:ml-9.5">
+          {levels.length > 0 && !firstOwner ? (
+            <PersonDetail
+              label={<T context="heading over the places a person can reach">Access</T>}
+            >
+              {levels.map((held) => (
+                <OwnLevelLine
+                  key={JSON.stringify(held.scope)}
+                  environmentId={environmentId}
+                  held={held}
+                />
+              ))}
+            </PersonDetail>
+          ) : null}
+          {own?.connect != null ? (
+            <OwnSignInBlock
               environmentId={environmentId}
-              held={held}
+              connect={own.connect}
+              account={own.account}
             />
-          ))}
-        </div>
-      ) : null}
-      {own?.connect != null ? (
-        <div className="mt-3 @min-[30rem]/person:ml-9.5">
-          <OwnSignInBlock
-            environmentId={environmentId}
-            connect={own.connect}
-            account={own.account}
-          />
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -1156,7 +1166,7 @@ function OwnLevelLine({
   return (
     <div className="flex min-h-7 items-center gap-2 text-xs">
       {project === null ? null : <ProjectFavicon project={project} />}
-      <span className="min-w-0 flex-1 truncate text-foreground">{title}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-foreground">{title}</span>
       <span className="text-muted-foreground">{levelLabel(held.level, messages)}</span>
       <Button
         size="xs"
