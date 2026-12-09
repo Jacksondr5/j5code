@@ -168,8 +168,7 @@ it.layer(accessLayer)("j5 pair chooses an Owner", (it) => {
     }),
   );
 
-  // quarantine: #1395 names are unique until it lands, so two Owners can't share a local name yet
-  it.effect.skip(
+  it.effect(
     "refuses a name more than one Owner with no account has, and lists those Owners (AC67)",
     () =>
       Effect.gen(function* () {

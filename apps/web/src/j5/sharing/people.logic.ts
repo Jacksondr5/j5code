@@ -41,6 +41,8 @@ const RANK: Record<PersonLevel, number> = { owner: 0, collaborator: 1, viewer: 2
 export interface AccessRow {
   readonly personId: string | null;
   readonly name: string | null;
+  /** The account's verified email, for the person's card (AC76). */
+  readonly email: string | null;
   readonly level: PersonLevel;
   readonly here: PersonLevel | null;
   readonly wider: ScopeReach | null;
@@ -73,6 +75,7 @@ export function accessRowsFromScope(
       return {
         personId: person.personId,
         name: person.name,
+        email: person.email ?? null,
         level: person.level,
         here: here?.level ?? null,
         wider,
@@ -94,6 +97,7 @@ export function accessRowsForServer(people: ReadonlyArray<PeopleEntry>): Readonl
             {
               personId: person.personId,
               name: person.name,
+              email: person.signIn?.email ?? null,
               level: held.level,
               here: held.level,
               wider: null,
@@ -187,39 +191,6 @@ export function linkMeta(link: PeopleLink, nowMs: number, resolve: MessageResolv
         }),
       );
 }
-
-/** The person someone typed, when the name is exactly one already on the server (AC44's rule). */
-export function personNamed(people: ReadonlyArray<PeopleEntry>, typed: string): PeopleEntry | null {
-  const key = nameKey(typed);
-  if (key === "") return null;
-  return people.find((person) => person.name !== null && nameKey(person.name) === key) ?? null;
-}
-
-/**
- * Who "Add a person" is for, and the people offered as the Owner types. On a joined server the
- * field is an invitation's label, which never picks a person (People and access AC53; J5 Connect AC170): an
- * Owner raises someone already here from their row in People (AC35).
- */
-export function addingFor(
-  people: ReadonlyArray<PeopleEntry>,
-  typed: string,
-  joined: boolean,
-): { readonly existing: PeopleEntry | null; readonly matches: ReadonlyArray<PeopleEntry> } {
-  if (joined) return { existing: null, matches: [] };
-  const existing = personNamed(people, typed);
-  return { existing, matches: existing === null ? peopleMatching(people, typed) : [] };
-}
-
-/** The people whose name holds what was typed, offered as the Owner types. */
-function peopleMatching(
-  people: ReadonlyArray<PeopleEntry>,
-  typed: string,
-): ReadonlyArray<PeopleEntry> {
-  const key = nameKey(typed);
-  if (key === "") return [];
-  return people.filter((person) => person.name !== null && nameKey(person.name).includes(key));
-}
-
 // Names are compared without case and surrounding or repeated whitespace (AC44).
 const nameKey = (name: string) => name.trim().replace(/\s+/gu, " ").toLowerCase();
 
@@ -245,8 +216,8 @@ export type SummaryPart =
   | { readonly kind: "threads"; readonly level: PersonLevel; readonly count: number };
 
 /**
- * What a person holds, highest first, for the line under their name: "Owner · whole server",
- * "Collaborator · [icon] Live test repo · Viewer · 1 thread". Threads at one level are counted.
+ * What a person holds, highest first, for the line under their name: "Owner on whole server",
+ * "Collaborator on Live test repo · Viewer on 1 thread". Threads at one level are counted.
  */
 export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyArray<SummaryPart> {
   const parts: SummaryPart[] = [];
@@ -264,12 +235,21 @@ export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyAr
   return parts;
 }
 
-export const devicesLabel = (devices: number, resolve: MessageResolver = m) =>
-  devices === 0
-    ? resolve(msg("no devices"))
-    : resolve(
-        msg("{devices, plural, one {{devices} device} other {{devices} devices}}", { devices }),
-      );
+/**
+ * Whether a People row's Access adds to its summary: a level control or Leave, more than one
+ * place, or which thread, since the summary only counts threads. The first owner's one fixed
+ * level only repeats it.
+ */
+export function showsAccess(
+  person: Pick<PeopleEntry, "levels" | "firstOwner" | "you">,
+  canManage: boolean,
+): boolean {
+  return (
+    person.levels.length > 1 ||
+    person.levels.some((held) => held.scope.kind === "thread") ||
+    (person.levels.length > 0 && !person.firstOwner && (canManage || person.you))
+  );
+}
 
 export const threadsLabel = (threads: number, resolve: MessageResolver = m) =>
   resolve(msg("{threads, plural, one {{threads} thread} other {{threads} threads}}", { threads }));

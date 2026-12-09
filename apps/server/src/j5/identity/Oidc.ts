@@ -115,6 +115,7 @@ const IdTokenClaims = Schema.Struct({
   email: Schema.optional(Schema.String),
   email_verified: Schema.optional(Schema.Boolean),
   name: Schema.optional(Schema.String),
+  preferred_username: Schema.optional(Schema.String),
 });
 
 /** Who the J5 Connect said signed in. */
@@ -123,6 +124,7 @@ export interface Identity {
   readonly subject: string;
   readonly email: string | null;
   readonly name: string | null;
+  readonly username: string | null;
 }
 
 const decodeDiscovery = Schema.decodeUnknownEffect(Discovery);
@@ -372,6 +374,7 @@ const verifyIdToken = Effect.fn("j5.identity.oidc.verifyIdToken")(function* (inp
     // An email J5 Connect has not verified is never shown as who someone is.
     email: claims.email_verified === true ? (claims.email ?? null) : null,
     name: claims.name ?? null,
+    username: claims.preferred_username ?? null,
   } satisfies Identity;
 });
 
@@ -421,7 +424,7 @@ export const exchangeCode = Effect.fn("j5.identity.oidc.exchangeCode")(function*
 /**
  * Refreshes an account's sign-in, which only succeeds while its upstream account is active. The
  * answer must carry an ID token for the same account, as Dex's does for an `openid` client; one
- * without confirms nothing. Returns the refresh token to keep.
+ * without confirms nothing. Returns the refresh token to keep, and who the ID token says it is.
  */
 export const refresh = Effect.fn("j5.identity.oidc.refresh")(function* (input: {
   readonly discovery: Discovery;
@@ -451,7 +454,7 @@ export const refresh = Effect.fn("j5.identity.oidc.refresh")(function* (input: {
     return yield* new OidcError({ stage: "id_token", status: "subject", httpStatus: 200 });
   }
   // An empty token is none: the one kept stays.
-  return tokens.refresh_token || input.refreshToken;
+  return { refreshToken: tokens.refresh_token || input.refreshToken, identity };
 });
 
 /**

@@ -11,6 +11,8 @@ import type {
   PersonLevel,
   PersonScope,
 } from "@t3tools/contracts/j5";
+import { levelReaches } from "@t3tools/contracts/j5";
+import { useSearch } from "@tanstack/react-router";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import {
   ChevronDownIcon,
@@ -54,17 +56,18 @@ import { requestConfirmDialog } from "../../confirmDialog";
 import { readPrimaryEnvironmentTarget } from "../../environments/primary/target";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { m } from "../../i18n/messages";
+import { cn } from "../../lib/utils";
 import { useProject, useProjects, useThreadShell } from "../../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useConnectionAccess } from "./access";
-import { PersonAvatar } from "./PersonAvatar";
+import { PersonCard } from "./PersonCard";
+import { PersonDetail } from "./PersonDetail";
 import {
   deviceCeiling,
   deviceLabel,
-  devicesLabel,
   filterPeople,
   historyNote,
   levelLabel,
@@ -83,6 +86,7 @@ import {
   removePersonWarning,
   rosterProjectIds,
   sameScope,
+  showsAccess,
   type SummaryPart,
   summaryParts,
   threadsLabel,
@@ -94,6 +98,7 @@ import {
   PersonSignInBlock,
   SignInSection,
   signInSummaryLabel,
+  useRemoveSignIn,
   WaitingSection,
 } from "./IdentitySections";
 import { identityQuery, ownSignInQuery } from "./identityManage";
@@ -101,6 +106,7 @@ import { AccessRowLine, LinkLine, WritingWarning } from "./ShareDialog";
 import { useAccessRows } from "./scopeAccess";
 import { openSharingDialog } from "./sharingDialogs";
 import {
+  failureToast,
   linksQuery,
   peopleQuery,
   readFailureMessage,
@@ -119,11 +125,9 @@ function changeRunner(environmentId: EnvironmentId) {
   ) => {
     const result = await run();
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
-      });
+      toastManager.add(
+        failureToast(result as Parameters<typeof refusalMessage>[0], environmentId, title),
+      );
     }
     refreshSharing(environmentId);
     return result._tag === "Success";
@@ -141,9 +145,11 @@ export function PeoplePage() {
   const { environments, isReady } = useEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const [hasOwnServer] = useState(() => readPrimaryEnvironmentTarget() !== null);
+  const asked = (useSearch({ strict: false }) as { readonly server?: string }).server;
   const [chosen, setChosen] = useState<EnvironmentId | null>(null);
   const environmentId =
     chosen ??
+    environments.find((environment) => environment.environmentId === asked)?.environmentId ??
     (environments.some((environment) => environment.environmentId === primaryEnvironmentId)
       ? primaryEnvironmentId
       : (environments[0]?.environmentId ?? null));
@@ -263,8 +269,11 @@ function OwnedServerPeople({
   const everyone = (people.data?.people ?? []).toSorted(byStanding);
   const shown = filterPeople(everyone, query, messages);
   const inForce = (links.data?.links ?? []).filter((link) => linkInForce(link, nowMs));
-  // On a server joined to a J5 Connect, each person's row says who they sign in as.
-  const connect = useEnvironmentQuery(identityQuery(environmentId)).data?.connect ?? null;
+  // On a server joined to a J5 Connect, each person's row says who they sign in as; after it
+  // leaves, that nobody has a sign-in (J5 Connect AC73).
+  const identity = useEnvironmentQuery(identityQuery(environmentId)).data;
+  const connect = identity?.connect ?? null;
+  const signInShown = connect !== null || identity?.left === true;
 
   return (
     <SettingsPageContainer width="wide">
@@ -352,17 +361,14 @@ function OwnedServerPeople({
               canManage={canManage}
               nowMs={nowMs}
               connect={connect}
+              signInShown={signInShown}
             />
           ))
         )}
       </SettingsSection>
 
       <SettingsSection
-        title={
-          connect === null
-            ? gt("Links", { $context: "section listing share links" })
-            : gt("Invitations", { $context: "section listing invitations to the server" })
-        }
+        title={gt("Invitations", { $context: "section listing invitations to the server" })}
         titleAction={
           links.data === null ? null : (
             <span className="text-xs text-muted-foreground">
@@ -381,7 +387,7 @@ function OwnedServerPeople({
         ) : inForce.length === 0 ? (
           <p className={ROW_NOTE_CLASSNAME}>
             {connect === null ? (
-              <T>No links in force. Share the server, a project or a thread to make one.</T>
+              <T>No invitations. To invite people, this server needs to join a J5 Connect.</T>
             ) : (
               <T>No invitations in force. Share the server, a project or a thread to make one.</T>
             )}
@@ -396,22 +402,7 @@ function OwnedServerPeople({
                 canManage={canManage}
                 nowMs={nowMs}
                 indent={false}
-                label={
-                  <>
-                    {/* A link made before the server joined still pairs whoever holds it. */}
-                    {connect !== null && !link.signIn ? (
-                      <>
-                        <Badge variant="outline" size="sm">
-                          {gt("link", {
-                            $context:
-                              "badge on a row, marks a pairing link made before the server joined a J5 Connect",
-                          })}
-                        </Badge>{" "}
-                      </>
-                    ) : null}
-                    <LinkOpens environmentId={environmentId} link={link} />
-                  </>
-                }
+                label={<LinkOpens environmentId={environmentId} link={link} />}
               />
             ))}
           </div>
@@ -486,35 +477,37 @@ function useHeldPlace(
   return { kind: "thread", title: thread?.title ?? null };
 }
 
-/** "Owner · whole server · 2 devices", "Collaborator · [icon] Live test repo · Viewer · 1 thread". */
+/**
+ * "Owner on whole server · no sign-in yet", "Collaborator on Live test repo · Viewer on 1 thread".
+ * Clamped to two lines, so a narrow row stays short.
+ */
 function Summary({
   environmentId,
   levels,
-  devices,
   signIn = null,
+  suspended = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly levels: ReadonlyArray<HeldPersonLevel>;
-  readonly devices: number | null;
-  /** On a server joined to a J5 Connect, who they sign in as (admin design, section 4). */
+  /** The sign-in part, when it needs attention (admin design, section 4). */
   readonly signIn?: string | null;
+  readonly suspended?: boolean;
 }) {
-  const messages = useMessages();
   const parts = summaryParts(levels);
   return (
-    <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-      {parts.length === 0 ? (
-        <span>
-          <T>Nothing shared yet</T>
-        </span>
-      ) : null}
+    <p className="line-clamp-2 text-xs leading-normal text-muted-foreground/80">
+      {parts.length === 0 ? <T>Nothing shared yet</T> : null}
       {parts.map((part, index) => (
         // The parts are rebuilt whole from the levels on every change.
         // oxlint-disable-next-line react/no-array-index-key -- see above
         <SummaryItem key={index} environmentId={environmentId} part={part} first={index === 0} />
       ))}
-      {devices === null ? null : <span>· {devicesLabel(devices, messages)}</span>}
-      {signIn === null ? null : <span className="min-w-0 truncate">· {signIn}</span>}
+      {signIn === null ? null : (
+        <span className={suspended ? "text-destructive-foreground" : undefined}>
+          {" · "}
+          {signIn}
+        </span>
+      )}
     </p>
   );
 }
@@ -540,11 +533,13 @@ function SummaryItem({
         ? threadsLabel(part.count, messages)
         : (project?.title ?? gt("a project that is no longer listed"));
   return (
-    <span className="flex items-center gap-1.5">
-      {first ? null : <span>·</span>}
-      {levelLabel(part.level, messages)} ·
-      {project === null ? null : <ProjectFavicon project={project} />}
-      <span>{where}</span>
+    <span>
+      {first ? null : " · "}
+      {gt("{level} on {where}", {
+        $context: "a level a person holds and where, like 'Collaborator on Acme build'",
+        level: levelLabel(part.level, messages),
+        where,
+      })}
     </span>
   );
 }
@@ -560,13 +555,16 @@ function PersonRow({
   canManage,
   nowMs,
   connect,
+  signInShown,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly canManage: boolean;
   readonly nowMs: number;
-  /** The J5 Connect the server joined; `null` for none, when rows say nothing about sign-in. */
+  /** The J5 Connect the server joined; `null` for none, when the row has no Sign-in block. */
   readonly connect: { readonly issuer: string } | null;
+  /** Whether the summary says who they sign in as: joined, or ever left (J5 Connect AC73). */
+  readonly signInShown: boolean;
 }) {
   const host = connect === null ? null : connectHost(connect.issuer);
   const gt = useGT();
@@ -587,6 +585,12 @@ function PersonRow({
     level: target.level,
     projects: projects.filter((project) => target.projectIds.includes(project.id)),
   }));
+  // A person with an account is named by it, and renamed only at its identity provider (AC59).
+  const renamable = person.signIn === null;
+  // A suspended person's Remove sign-in… is in their Sign-in, beside why they are suspended.
+  const removableSignIn = connect !== null && person.signIn !== null && !suspended;
+  const removeSignIn = useRemoveSignIn(environmentId, person);
+  const hasActions = renamable || widen.length > 0 || removableSignIn || !person.firstOwner;
 
   /** `title` is the project's; `null` widens to the whole server. */
   const widenTo = async (level: PersonLevel, scope: PersonScope, title: string | null) => {
@@ -596,7 +600,9 @@ function PersonRow({
       content: (
         <div className="flex flex-col gap-2">
           <p className="text-sm text-muted-foreground">{historyNote(scope, m)}</p>
-          {raisesToWriting(held, level) ? <WritingWarning name={person.name} /> : null}
+          {raisesToWriting(held, level) ? (
+            <WritingWarning name={person.name} change="raise" />
+          ) : null}
         </div>
       ),
       confirmLabel: makeLevelLabel(level, m),
@@ -620,27 +626,22 @@ function PersonRow({
   };
 
   return (
-    <div className={ITEM_ROW_CLASSNAME}>
-      <div className="flex items-center gap-2.5">
-        <Button
-          size="icon-xs"
-          variant="ghost-muted"
-          aria-expanded={expanded}
-          aria-label={
-            expanded
-              ? gt("Hide details for {name}", { name })
-              : gt("Show details for {name}", { name })
-          }
-          onClick={() => setExpanded((open) => !open)}
-        >
-          {expanded ? <ChevronDownIcon /> : <ChevronRightIcon />}
-        </Button>
+    <div className={`@container/person ${ITEM_ROW_CLASSNAME} transition-colors hover:bg-muted/20`}>
+      <div className="flex items-start gap-2.5">
         <span className={suspended ? "opacity-50" : undefined}>
-          <PersonAvatar name={person.name} size="md" />
+          <PersonCard
+            personId={person.personId}
+            name={person.name}
+            label={name}
+            email={person.signIn?.email}
+            size="md"
+          />
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-h-5 items-center gap-1.5">
-            <h3 className="truncate text-sm font-medium text-foreground">{name}</h3>
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <h3 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere] text-foreground">
+              {name}
+            </h3>
             {suspended ? (
               <Badge variant="destructive" size="sm">
                 <T context="badge, a person whose account couldn't be confirmed">suspended</T>
@@ -660,88 +661,137 @@ function PersonRow({
           <Summary
             environmentId={environmentId}
             levels={person.levels}
-            devices={person.devices.length}
-            signIn={host === null ? null : signInSummaryLabel(person.signIn, messages)}
+            signIn={
+              signInShown
+                ? signInSummaryLabel(
+                    connect === null ? null : person.signIn,
+                    messages,
+                    connect !== null,
+                  )
+                : null
+            }
+            suspended={suspended}
           />
         </div>
-        <Menu>
-          <MenuTrigger
-            render={
-              <Button
-                size="icon-xs"
-                variant="ghost-muted"
-                aria-label={gt("More actions for {name}", { name })}
-              />
-            }
-          >
-            <EllipsisIcon className="size-3.5" />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <MenuItem
-              disabled={!canManage && !person.you}
-              onClick={() =>
-                openSharingDialog({
-                  kind: "rename",
-                  environmentId,
-                  person: { personId: person.personId, name: person.name, you: person.you },
-                })
-              }
-            >
-              <T context="verb, renames the person">Rename…</T>
-            </MenuItem>
-            {widen.map((target) => (
-              <Fragment key={target.level}>
-                <MenuSeparator />
-                {target.level === "owner" ? null : (
-                  <MenuSub>
-                    <MenuSubTrigger disabled={!canManage || target.projects.length === 0}>
-                      {widenLabel(target.level, "project", messages)}
-                    </MenuSubTrigger>
-                    <MenuSubPopup>
-                      {target.projects.map((project) => (
-                        <MenuItem
-                          key={project.id}
-                          onClick={() =>
-                            void widenTo(
-                              target.level,
-                              { kind: "project", projectId: project.id },
-                              project.title,
-                            )
-                          }
-                        >
-                          <ProjectFavicon project={project} />
-                          {project.title}
-                        </MenuItem>
-                      ))}
-                    </MenuSubPopup>
-                  </MenuSub>
+        <span className="flex h-7 shrink-0 items-center gap-1">
+          {!hasActions ? null : (
+            <Menu>
+              <MenuTrigger
+                render={
+                  <Button
+                    size="icon-xs"
+                    variant="ghost-muted"
+                    aria-label={gt("More actions for {name}", { name })}
+                  />
+                }
+              >
+                <EllipsisIcon className="size-3.5" />
+              </MenuTrigger>
+              <MenuPopup align="end">
+                {!renamable ? null : (
+                  <MenuItem
+                    disabled={!canManage && !person.you}
+                    onClick={() =>
+                      openSharingDialog({
+                        kind: "rename",
+                        environmentId,
+                        person: { personId: person.personId, name: person.name, you: person.you },
+                      })
+                    }
+                  >
+                    <T context="verb, renames the person">Rename…</T>
+                  </MenuItem>
                 )}
-                <MenuItem
-                  disabled={!canManage}
-                  onClick={() => void widenTo(target.level, { kind: "server" }, null)}
-                >
-                  {widenLabel(target.level, "server", messages)}
-                </MenuItem>
-              </Fragment>
-            ))}
-            {person.firstOwner ? null : (
-              <>
-                <MenuSeparator />
-                <MenuItem variant="destructive" disabled={!canManage} onClick={() => void remove()}>
-                  <T context="verb, removes the person from the server">Remove…</T>
-                </MenuItem>
-              </>
-            )}
-          </MenuPopup>
-        </Menu>
+                {widen.length > 0 && connect === null ? (
+                  <>
+                    {renamable ? <MenuSeparator /> : null}
+                    {/* Only a server joined to a J5 Connect shares (People and access AC34). */}
+                    <MenuItem disabled>
+                      <T>Join a J5 Connect to give access</T>
+                    </MenuItem>
+                  </>
+                ) : null}
+                {(connect === null ? [] : widen).map((target, index) => (
+                  <Fragment key={target.level}>
+                    {renamable || index > 0 ? <MenuSeparator /> : null}
+                    {target.level === "owner" ? null : (
+                      <MenuSub>
+                        <MenuSubTrigger disabled={!canManage || target.projects.length === 0}>
+                          {widenLabel(target.level, "project", messages)}
+                        </MenuSubTrigger>
+                        <MenuSubPopup>
+                          {target.projects.map((project) => (
+                            <MenuItem
+                              key={project.id}
+                              onClick={() =>
+                                void widenTo(
+                                  target.level,
+                                  { kind: "project", projectId: project.id },
+                                  project.title,
+                                )
+                              }
+                            >
+                              <ProjectFavicon project={project} />
+                              {project.title}
+                            </MenuItem>
+                          ))}
+                        </MenuSubPopup>
+                      </MenuSub>
+                    )}
+                    <MenuItem
+                      disabled={!canManage}
+                      onClick={() => void widenTo(target.level, { kind: "server" }, null)}
+                    >
+                      {widenLabel(target.level, "server", messages)}
+                    </MenuItem>
+                  </Fragment>
+                ))}
+                {!removableSignIn ? null : (
+                  <>
+                    {renamable || widen.length > 0 ? <MenuSeparator /> : null}
+                    <MenuItem disabled={!canManage} onClick={() => void removeSignIn()}>
+                      <T context="verb, opens the dialog that removes a sign-in">Remove sign-in…</T>
+                    </MenuItem>
+                  </>
+                )}
+                {person.firstOwner ? null : (
+                  <>
+                    {renamable || widen.length > 0 || removableSignIn ? <MenuSeparator /> : null}
+                    <MenuItem
+                      variant="destructive"
+                      disabled={!canManage}
+                      onClick={() => void remove()}
+                    >
+                      <T context="verb, removes the person from the server">Remove…</T>
+                    </MenuItem>
+                  </>
+                )}
+              </MenuPopup>
+            </Menu>
+          )}
+          <Button
+            size="icon-xs"
+            variant="ghost-muted"
+            aria-expanded={expanded}
+            aria-label={
+              expanded
+                ? gt("Hide details for {name}", { name })
+                : gt("Show details for {name}", { name })
+            }
+            onClick={() => setExpanded((open) => !open)}
+          >
+            <ChevronDownIcon
+              className={cn("size-3.5 transition-transform", expanded && "rotate-180")}
+            />
+          </Button>
+        </span>
       </div>
       {expanded ? (
-        <div className="mt-3 ml-9.5 flex flex-col gap-3 sm:ml-16.5">
-          {person.levels.length > 0 ? (
-            <div>
-              <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
-                <T context="heading over the places a person can reach">Reaches</T>
-              </h4>
+        <div className="mt-3 flex flex-col gap-2 @min-[30rem]/person:ml-9.5">
+          {showsAccess(person, canManage) ? (
+            <PersonDetail
+              label={<T context="heading over the places a person can reach">Access</T>}
+            >
               {person.levels.map((held) => (
                 <HeldLevelLine
                   key={JSON.stringify(held.scope)}
@@ -749,9 +799,10 @@ function PersonRow({
                   person={person}
                   held={held}
                   canManage={canManage}
+                  raises={connect !== null}
                 />
               ))}
-            </div>
+            </PersonDetail>
           ) : null}
           {host === null || connect === null ? null : (
             <PersonSignInBlock
@@ -764,12 +815,9 @@ function PersonRow({
               onRemovePerson={person.firstOwner ? null : () => void remove()}
             />
           )}
-          <div>
-            <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
-              <T>Devices</T>
-            </h4>
+          <PersonDetail label={<T>Devices</T>}>
             {person.devices.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
+              <p className="flex min-h-7 items-center text-xs text-muted-foreground">
                 <T>No devices paired.</T>
               </p>
             ) : (
@@ -794,7 +842,7 @@ function PersonRow({
                   indent={false}
                 />
               ))}
-          </div>
+          </PersonDetail>
         </div>
       ) : null}
     </div>
@@ -807,11 +855,14 @@ function HeldLevelLine({
   person,
   held,
   canManage,
+  raises,
 }: {
   readonly environmentId: EnvironmentId;
   readonly person: PeopleEntry;
   readonly held: HeldPersonLevel;
   readonly canManage: boolean;
+  /** Whether the server gives more access: only one joined to a J5 Connect does (P&A AC34). */
+  readonly raises: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -847,73 +898,80 @@ function HeldLevelLine({
 
   return (
     <div className="flex flex-col gap-2 py-0.5">
-      <div className="flex min-h-7 items-center gap-2 text-xs">
-        {project === null ? null : <ProjectFavicon project={project} />}
-        <span className="min-w-0 flex-1 truncate text-foreground">{title}</span>
-        {controls ? (
-          <span className="flex shrink-0 items-center gap-1.5">
-            <Select
-              value={pending ?? held.level}
-              onValueChange={(next) => {
-                const level = next as PersonLevel;
-                if (level === held.level) return;
-                if (raisesToWriting(held.level, level)) setPending(level);
-                else void apply(level);
-              }}
-            >
-              <SelectTrigger
-                size="xs"
-                aria-label={gt(
-                  "{where, select, server {Level on whole server} missingProject {Level on a project that is no longer listed} missingThread {Level on a thread that is no longer listed} other {Level on {title}}}",
-                  placeValues,
-                )}
+      {/* The title keeps a minimum width so a narrow row moves the controls to a second line. */}
+      <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <span className="flex min-w-28 flex-1 items-center gap-2">
+          {project === null ? null : <ProjectFavicon project={project} />}
+          <span className="min-w-0 [overflow-wrap:anywhere] text-foreground">{title}</span>
+        </span>
+        <span className="ms-auto flex shrink-0 items-center gap-2">
+          {controls ? (
+            <span className="flex items-center gap-1.5">
+              <Select
+                value={pending ?? held.level}
+                onValueChange={(next) => {
+                  const level = next as PersonLevel;
+                  if (level === held.level) return;
+                  if (raisesToWriting(held.level, level)) setPending(level);
+                  else void apply(level);
+                }}
               >
-                <SelectValue>{levelLabel(pending ?? held.level, messages)}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                {levelsAt(held.scope).map((level) => (
-                  <SelectItem hideIndicator key={level} value={level}>
-                    {levelLabel(level, messages)}
-                  </SelectItem>
-                ))}
-              </SelectPopup>
-            </Select>
-            <IconAction
-              label={
-                person.name === null
-                  ? gt(
-                      "{where, select, server {Take whole server away from this person} missingProject {Take a project that is no longer listed away from this person} missingThread {Take a thread that is no longer listed away from this person} other {Take {title} away from this person}}",
-                      placeValues,
-                    )
-                  : gt(
-                      "{where, select, server {Take whole server away from {name}} missingProject {Take a project that is no longer listed away from {name}} missingThread {Take a thread that is no longer listed away from {name}} other {Take {title} away from {name}}}",
-                      { ...placeValues, name: person.name },
-                    )
-              }
-              onClick={() => void remove()}
+                <SelectTrigger
+                  size="xs"
+                  aria-label={gt(
+                    "{where, select, server {Level on whole server} missingProject {Level on a project that is no longer listed} missingThread {Level on a thread that is no longer listed} other {Level on {title}}}",
+                    placeValues,
+                  )}
+                >
+                  <SelectValue>{levelLabel(pending ?? held.level, messages)}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  {levelsAt(held.scope)
+                    .filter((level) => raises || levelReaches(held.level, level))
+                    .map((level) => (
+                      <SelectItem hideIndicator key={level} value={level}>
+                        {levelLabel(level, messages)}
+                      </SelectItem>
+                    ))}
+                </SelectPopup>
+              </Select>
+              <IconAction
+                label={
+                  person.name === null
+                    ? gt(
+                        "{where, select, server {Take whole server away from this person} missingProject {Take a project that is no longer listed away from this person} missingThread {Take a thread that is no longer listed away from this person} other {Take {title} away from this person}}",
+                        placeValues,
+                      )
+                    : gt(
+                        "{where, select, server {Take whole server away from {name}} missingProject {Take a project that is no longer listed away from {name}} missingThread {Take a thread that is no longer listed away from {name}} other {Take {title} away from {name}}}",
+                        { ...placeValues, name: person.name },
+                      )
+                }
+                onClick={() => void remove()}
+              >
+                <XIcon className="size-3.5" />
+              </IconAction>
+            </span>
+          ) : (
+            <span className="text-muted-foreground">{levelLabel(held.level, messages)}</span>
+          )}
+          {/* A person leaves what they hold, whatever their device may manage; the first owner
+              leaves nothing (AC48, AC51). */}
+          {person.you && !person.firstOwner ? (
+            <Button
+              size="xs"
+              variant="ghost-destructive"
+              onClick={() => openSharingDialog({ kind: "leave", environmentId, scope: held.scope })}
             >
-              <XIcon className="size-3.5" />
-            </IconAction>
-          </span>
-        ) : (
-          <span className="text-muted-foreground">{levelLabel(held.level, messages)}</span>
-        )}
-        {/* A person leaves what they hold, whatever their device may manage; the first owner
-            leaves nothing (AC48, AC51). */}
-        {person.you && !person.firstOwner ? (
-          <Button
-            size="xs"
-            variant="ghost-destructive"
-            onClick={() => openSharingDialog({ kind: "leave", environmentId, scope: held.scope })}
-          >
-            <LogOutIcon className="size-3" />
-            <T context="verb, gives up a level the person holds">Leave</T>
-          </Button>
-        ) : null}
+              <LogOutIcon className="size-3" />
+              <T context="verb, gives up a level the person holds">Leave</T>
+            </Button>
+          ) : null}
+        </span>
       </div>
       {pending !== null ? (
         <div className="flex flex-col gap-2">
-          <WritingWarning name={person.name} />
+          <WritingWarning name={person.name} change="raise" />
           <div className="flex justify-end gap-2">
             <Button size="xs" variant="outline" onClick={() => setPending(null)}>
               <T>Cancel</T>
@@ -954,33 +1012,47 @@ function DeviceLine({
         }
         dotClassName={device.connected ? "bg-success" : "bg-muted-foreground/30"}
       />
-      <span className="min-w-0 truncate text-foreground">{deviceLabel(device, messages)}</span>
-      {device.signedIn ? (
-        <Badge variant="outline" size="sm">
-          <T context="badge, a device that got in by signing in through J5 Connect">signed in</T>
-        </Badge>
-      ) : null}
-      {ceiling === null ? null : (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Badge variant="outline" size="sm">
-                <T context="badge, a device paired with fewer permissions">limited</T>
-              </Badge>
-            }
-          />
-          <TooltipPopup side="top">
-            <T>
-              Paired with only: <Var>{ceiling.join(", ")}</Var>. It keeps only these, whatever its
-              person's level. Pair it again to change them.
-            </T>
-          </TooltipPopup>
-        </Tooltip>
-      )}
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="text-foreground">{deviceLabel(device, messages)}</span>
+        {/* Each status keeps its "·", so a wrap never strands one at a line's end. */}
+        {device.signedIn ? (
+          <>
+            {" "}
+            <span className="whitespace-nowrap text-muted-foreground">
+              {"· "}
+              <T context="a device that got in by signing in through J5 Connect">signed in</T>
+            </span>
+          </>
+        ) : null}
+        {ceiling === null ? null : (
+          <>
+            {" "}
+            <span className="whitespace-nowrap text-muted-foreground">
+              {"· "}
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span className="cursor-help underline decoration-border decoration-dotted underline-offset-2" />
+                  }
+                >
+                  <T context="a device paired with fewer permissions">limited</T>
+                </TooltipTrigger>
+                <TooltipPopup side="top">
+                  <T>
+                    Paired with only: <Var>{ceiling.join(", ")}</Var>. It keeps only these, whatever
+                    its person's level. Pair it again to change them.
+                  </T>
+                </TooltipPopup>
+              </Tooltip>
+            </span>
+          </>
+        )}
+      </span>
       <span className="flex-1" />
-      <Button
-        size="xs"
-        variant="destructive-outline"
+      <IconAction
+        label={gt("Revoke {device}", { device: deviceLabel(device, messages) })}
+        tooltip={gt("Revoke", { $context: "verb, signs a paired device out" })}
+        variant="ghost-destructive"
         disabled={!canManage || busy}
         onClick={() => {
           setBusy(true);
@@ -989,8 +1061,8 @@ function DeviceLine({
           ).finally(() => setBusy(false));
         }}
       >
-        {busy ? gt("Revoking…") : gt("Revoke", { $context: "verb, signs a paired device out" })}
-      </Button>
+        <XIcon className="size-3.5" />
+      </IconAction>
     </div>
   );
 }
@@ -1018,12 +1090,18 @@ function OwnRow({
   const own = useEnvironmentQuery(ownSignInQuery(environmentId)).data ?? null;
   const host = own?.connect?.host ?? null;
   return (
-    <div className={ITEM_ROW_CLASSNAME}>
-      <div className="flex items-center gap-2.5">
-        <PersonAvatar name={name} size="md" />
-        <div className="min-w-0 flex-1">
-          <div className="flex min-h-5 items-center gap-1.5">
-            <h3 className="truncate text-sm font-medium text-foreground">
+    <div className={`@container/person ${ITEM_ROW_CLASSNAME}`}>
+      <div className="flex items-start gap-2.5">
+        <PersonCard
+          personId={personId}
+          name={name}
+          label={name ?? gt("You have not given your name yet")}
+          email={own?.account?.email}
+          size="md"
+        />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex min-h-5 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <h3 className="min-w-0 text-sm font-medium [overflow-wrap:anywhere] text-foreground">
               {name ?? gt("You have not given your name yet")}
             </h3>
             <Badge variant="outline" size="sm">
@@ -1033,48 +1111,52 @@ function OwnRow({
           <Summary
             environmentId={environmentId}
             levels={levels}
-            devices={null}
             signIn={
-              host === null || own === null
+              own === null || (host === null && !own.left)
                 ? null
-                : own.account === null
-                  ? signInSummaryLabel(null, messages)
-                  : signInSummaryLabel(own.account, messages)
+                : signInSummaryLabel(own.account, messages, host !== null)
             }
           />
         </div>
-        <IconAction
-          label={gt("Rename yourself")}
-          variant="ghost"
-          onClick={() =>
-            openSharingDialog({
-              kind: "rename",
-              environmentId,
-              person: { personId, name, you: true },
-            })
-          }
-        >
-          <PenLineIcon className="size-3.5" />
-        </IconAction>
+        {/* Someone with an account is named by it, and renamed only at its identity provider (AC59). */}
+        {own === null || own.account !== null ? null : (
+          <IconAction
+            label={gt("Rename yourself")}
+            variant="ghost"
+            onClick={() =>
+              openSharingDialog({
+                kind: "rename",
+                environmentId,
+                person: { personId, name, you: true },
+              })
+            }
+          >
+            <PenLineIcon className="size-3.5" />
+          </IconAction>
+        )}
       </div>
-      {levels.length > 0 && !firstOwner ? (
-        <div className="mt-3 ml-9.5 flex flex-col">
-          {levels.map((held) => (
-            <OwnLevelLine
-              key={JSON.stringify(held.scope)}
+      {(levels.length > 0 && !firstOwner) || own?.connect != null ? (
+        <div className="mt-3 flex flex-col gap-2 @min-[30rem]/person:ml-9.5">
+          {levels.length > 0 && !firstOwner ? (
+            <PersonDetail
+              label={<T context="heading over the places a person can reach">Access</T>}
+            >
+              {levels.map((held) => (
+                <OwnLevelLine
+                  key={JSON.stringify(held.scope)}
+                  environmentId={environmentId}
+                  held={held}
+                />
+              ))}
+            </PersonDetail>
+          ) : null}
+          {own?.connect != null ? (
+            <OwnSignInBlock
               environmentId={environmentId}
-              held={held}
+              connect={own.connect}
+              account={own.account}
             />
-          ))}
-        </div>
-      ) : null}
-      {own?.connect != null ? (
-        <div className="mt-3 ml-9.5">
-          <OwnSignInBlock
-            environmentId={environmentId}
-            connect={own.connect}
-            account={own.account}
-          />
+          ) : null}
         </div>
       ) : null}
     </div>
@@ -1096,7 +1178,7 @@ function OwnLevelLine({
   return (
     <div className="flex min-h-7 items-center gap-2 text-xs">
       {project === null ? null : <ProjectFavicon project={project} />}
-      <span className="min-w-0 flex-1 truncate text-foreground">{title}</span>
+      <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-foreground">{title}</span>
       <span className="text-muted-foreground">{levelLabel(held.level, messages)}</span>
       <Button
         size="xs"

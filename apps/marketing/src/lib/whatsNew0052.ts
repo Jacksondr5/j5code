@@ -5,7 +5,7 @@
  */
 import { select } from "./whatsNew";
 
-type Wire = (piece: HTMLElement, signal: AbortSignal) => void;
+export type Wire = (piece: HTMLElement, signal: AbortSignal) => void;
 
 const one = <T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string) =>
   root.querySelector<T>(selector);
@@ -23,7 +23,7 @@ const pickValue = (pick: HTMLElement | null) =>
   pick?.querySelector<HTMLElement>('[role="option"][aria-selected="true"]')?.dataset.value ?? "";
 
 /** Sets a Pick's value without reporting it as a choice. */
-function setPick(pick: HTMLElement | null, value: string) {
+export function setPick(pick: HTMLElement | null, value: string) {
   if (!pick) return;
   for (const option of select(pick, '[role="option"]')) {
     const chosen = option.dataset.value === value;
@@ -686,13 +686,13 @@ const WIRES: Record<string, Wire> = {
   answer: wireAnswer,
 };
 
-function mount(root: HTMLElement, piece: HTMLElement) {
+function mount(root: HTMLElement, piece: HTMLElement, wires: Record<string, Wire>) {
   const name = piece.dataset.piece ?? "";
   // "Start over" swaps this copy in, taken before anything is touched.
   const fresh = piece.cloneNode(true) as HTMLElement;
   const live = new AbortController();
   wirePicks(piece, live.signal);
-  WIRES[name]?.(piece, live.signal);
+  wires[name]?.(piece, live.signal);
   piece.addEventListener("click", (event) => {
     (event.target as Element).closest("[data-hot]")?.removeAttribute("data-hot");
   });
@@ -710,12 +710,17 @@ function mount(root: HTMLElement, piece: HTMLElement) {
       // The copy was taken before the piece first played, so it has to be told it has.
       fresh.setAttribute("data-play", "");
       piece.replaceWith(fresh);
-      mount(root, fresh);
+      mount(root, fresh, wires);
     },
     { once: true },
   );
 }
 
+/** Mounts a page's pieces with its own wiring, each with Start over and the ring it shows. */
+export function mountPieces(root: HTMLElement, wires: Record<string, Wire>) {
+  for (const piece of select(root, "[data-piece]")) mount(root, piece, wires);
+}
+
 export function startPieces(root: HTMLElement) {
-  for (const piece of select(root, "[data-piece]")) mount(root, piece);
+  mountPieces(root, WIRES);
 }

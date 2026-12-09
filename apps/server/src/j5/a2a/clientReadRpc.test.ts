@@ -7,7 +7,11 @@ import {
 } from "@t3tools/contracts";
 import { agentPersonaDraftsTestLayer } from "../test-support/agentPersonaDrafts.ts";
 import { agentPersonaEscalationsTestLayer } from "../test-support/agentPersonaEscalations.ts";
-import { J5_CLIENT_READ_WS_METHODS, type J5ActionError } from "@t3tools/contracts/j5";
+import {
+  J5_ACTION_FAILED,
+  J5_CLIENT_READ_WS_METHODS,
+  type J5ActionError,
+} from "@t3tools/contracts/j5";
 import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -443,7 +447,8 @@ it.effect("tells a failed pre-archive read as a failure, never as a clean archiv
       yield* refusalOf(
         handlers[METHODS.readPreArchiveFacts]({ threadId: ThreadId.make("thread:pre-archive") }),
       ),
-      { code: "A2AArchiveFactsError", message: "Pre-archive fact lookup failed." },
+      // A failure, not a refusal: one code clients word themselves, with the action's general words.
+      { code: J5_ACTION_FAILED, message: "Pre-archive fact lookup failed." },
     );
   }),
 );

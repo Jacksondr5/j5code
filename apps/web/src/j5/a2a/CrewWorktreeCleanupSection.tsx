@@ -45,6 +45,7 @@ import {
   worktreeCleanupKey,
   type ScopedWorktreeCleanup,
 } from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+import { serverLabel } from "../serverLabel";
 
 /**
  * The cleanup approvals as the Inbox page shows them. An item answered on this device stays in
@@ -80,7 +81,7 @@ export function useWorktreeCleanupInbox() {
       setPinned((current) => new Map(current).set(key, { ...item, ...decidedItem }));
       notifyHumanInboxChanged(item.environmentId);
     } catch (cause) {
-      const failure = answerFailure(cause, m);
+      const failure = answerFailure(cause, serverLabel(item.environmentId), m);
       setErrors((current) => ({ ...current, [key]: failure.message }));
       if (failure.alreadyAnswered) setPinned((current) => new Map(current).set(key, null));
     }

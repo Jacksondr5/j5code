@@ -14,12 +14,12 @@ import {
   rosterProjectIds,
   linkMeta,
   minuteMs,
-  addingFor,
-  personNamed,
   raisesToWriting,
+  showsAccess,
   summaryParts,
   widenTargets,
   widerLabel,
+  writingWarning,
 } from "./people.logic";
 
 const THREAD = ThreadId.make("thread:shared");
@@ -118,6 +118,18 @@ describe("raising someone to writing", () => {
     expect(raisesToWriting(null, "viewer")).toBe(false);
     expect(raisesToWriting("owner", "collaborator")).toBe(false);
   });
+
+  it("says a raise gives writing and only a new person's invitation invites (AC35, AC37)", () => {
+    expect(writingWarning("Marco R.", "raise").lead).toBe(
+      "You are giving Marco R. the ability to talk to and control an AI agent on your device.",
+    );
+    expect(writingWarning(null, "raise").lead).toBe(
+      "You are giving them the ability to talk to and control an AI agent on your device.",
+    );
+    expect(writingWarning("Marco R.", "invite").lead).toBe(
+      "You are inviting Marco R. to talk to and control an AI agent on your device.",
+    );
+  });
 });
 
 const link = (overrides: Partial<PeopleLink>): PeopleLink => ({
@@ -157,21 +169,6 @@ describe("the minute People and the Inbox age things against", () => {
     vi.stubEnv("TZ", "America/New_York");
     expect(minuteMs("2026-10-18T12:00")).toBe(NOW);
     vi.unstubAllEnvs();
-  });
-});
-
-describe("a typed name that is already someone's", () => {
-  const people = [{ personId: "p1", name: "Priya  K." }] as unknown as ReadonlyArray<PeopleEntry>;
-
-  it("matches without case and surrounding or repeated whitespace", () => {
-    expect(personNamed(people, "  priya k. ")?.personId).toBe("p1");
-    expect(personNamed(people, "Priya")).toBeNull();
-  });
-
-  it("is never looked up from an invitation's label (People and access AC53)", () => {
-    expect(addingFor(people, "priya k.", false).existing?.personId).toBe("p1");
-    expect(addingFor(people, "priya k.", true)).toEqual({ existing: null, matches: [] });
-    expect(addingFor(people, "Pri", true).matches).toEqual([]);
   });
 });
 
@@ -255,11 +252,41 @@ describe("what a person holds, in a line", () => {
   });
 });
 
+describe("whether a People row shows Access", () => {
+  const onThread = {
+    scope: { kind: "thread" as const, threadId: THREAD },
+    level: "viewer" as const,
+  };
+  const onServer = { scope: { kind: "server" as const }, level: "owner" as const };
+  const row = (overrides: Partial<Pick<PeopleEntry, "levels" | "firstOwner" | "you">>) => ({
+    levels: [onServer],
+    firstOwner: false,
+    you: false,
+    ...overrides,
+  });
+
+  it("is hidden where it would only repeat the summary", () => {
+    expect(showsAccess(row({ firstOwner: true, you: true }), true)).toBe(false);
+    expect(showsAccess(row({}), false)).toBe(false);
+  });
+
+  it("names the one thread a person holds, which the summary only counts", () => {
+    expect(showsAccess(row({ levels: [onThread] }), false)).toBe(true);
+  });
+
+  it("is shown for a control, Leave, or more than one place", () => {
+    expect(showsAccess(row({}), true)).toBe(true);
+    expect(showsAccess(row({ you: true }), false)).toBe(true);
+    expect(showsAccess(row({ levels: [onServer, onThread] }), false)).toBe(true);
+  });
+});
+
 describe("one row of who has a thing", () => {
   const row = (overrides: Partial<Parameters<typeof accessRowView>[0]>) =>
     accessRowView({
       personId: "p1",
       name: "Marco R.",
+      email: null,
       level: "viewer",
       here: null,
       wider: null,

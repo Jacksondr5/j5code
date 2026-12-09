@@ -26,7 +26,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readThreadShell, useThreadShell } from "../../state/entities";
 import { useEnvironmentScope } from "../../state/session";
 import { j5Sharing } from "../state";
-import { provideSharingMenuAccess } from "./sharingMenu";
+import { provideSharingMenuAccess, provideSharingServerOwner } from "./sharingMenu";
 import { provideSharingStart } from "./startAccess";
 import { provideSharingThreadOperability } from "./threadOperability";
 
@@ -242,6 +242,10 @@ provideSharingMenuAccess((thread) => {
       ),
   };
 });
+
+provideSharingServerOwner((environmentId) =>
+  isOwnerAccess(appAtomRegistry.get(j5Sharing.connectionAccess(environmentId))),
+);
 
 const ownership = createSharingOwnershipAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,

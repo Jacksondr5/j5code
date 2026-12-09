@@ -229,3 +229,18 @@ export function appSignInRetryOf(
   const app = signInAppOf(href);
   return outcome === null || app === null ? null : { outcome, app };
 }
+
+/**
+ * Whether the pairing page is a sign-in's return: its outcome, a waiting request's ticket, an
+ * invitation's, a join's or an added sign-in's. Such a page shows what came back, not why the
+ * browser's old session was refused (J5 Connect S36).
+ */
+export function isSignInReturn(href: string): boolean {
+  return (
+    signInOutcomeOf(href) !== null ||
+    requestTicketOf(href) !== null ||
+    invitationResultOf(href) !== null ||
+    joinResultOf(href) !== null ||
+    addSignInResultOf(href) !== null
+  );
+}

@@ -39,6 +39,9 @@ import {
   type SpawnedChildGroup,
 } from "@t3tools/client-runtime/j5/spawned-children";
 import { readExpandedSpawnParents, writeExpandedSpawnParents } from "./spawnedChildren.logic";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 // One process-wide expansion set, mirrored to localStorage, shared by every card.
 const expansionListeners = new Set<() => void>();
@@ -218,9 +221,11 @@ function SpawnedChildGroupRows(
                   toastManager.add({
                     type: "error",
                     title: gt("Could not stop crew {crewName}", { crewName: stoppable.crewName }),
-                    description: (error instanceof Error
-                      ? error.message
-                      : String(error)
+                    description: failureText(
+                      error,
+                      serverLabel(props.environmentId),
+                      String(error),
+                      m,
                     ).replaceAll(stoppable.crewInstanceId, stoppable.crewName),
                   });
                 })

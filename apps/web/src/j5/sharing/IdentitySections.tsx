@@ -5,7 +5,6 @@ import {
   allOfServerLabel,
   connectHost,
   declinedToast,
-  isPersonNameHere,
   letInToast,
   requestName,
 } from "@t3tools/client-runtime/j5/access-requests";
@@ -17,6 +16,7 @@ import {
   type PersonLevel,
   type PersonScope,
   type PersonSignIn,
+  PUBLIC_J5_CONNECT_HOST,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "../../components/ui/select";
 import { toastManager } from "../../components/ui/toast";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { getActiveLocale, m } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
@@ -54,9 +55,15 @@ import { joinConnect } from "./joinConnect.logic";
 import { machinePolicyRefusal } from "./machinePolicy";
 import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
-import { NAME_NOT_USABLE } from "./shareLink.logic";
+import { PersonDetail } from "./PersonDetail";
 import { WritingWarning } from "./ShareDialog";
-import { linksQuery, readFailureMessage, refreshSharing, refusalMessage } from "./sharingManage";
+import {
+  failureToast,
+  linksQuery,
+  readFailureMessage,
+  refreshSharing,
+  refusalMessage,
+} from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
@@ -70,11 +77,9 @@ function changeRunner(environmentId: EnvironmentId) {
   ) => {
     const result = await run();
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title,
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
-      });
+      toastManager.add(
+        failureToast(result as Parameters<typeof refusalMessage>[0], environmentId, title),
+      );
     }
     refreshIdentity(environmentId);
     refreshSharing(environmentId);
@@ -172,27 +177,23 @@ function RequestDecision({
   const projects = useProjects().filter(
     (project) => project.environmentId === environmentId && project.isScratch !== true,
   );
-  const known = requestName(request);
-  // The account's name, unless it can't be a name here or the server refuses it: then a field,
-  // with it filled in.
-  const [typedName, setTypedName] = useState<string | null>(() =>
-    known !== null && isPersonNameHere(known) ? null : (known ?? ""),
-  );
+  // The account names the person it becomes (People and access AC54), so no name is asked for.
+  const name = requestName(request);
   const [where, setWhere] = useState<string>("server");
   const [level, setLevel] = useState<PersonLevel>("viewer");
   const [busy, setBusy] = useState(false);
-  const name = (typedName ?? known ?? "").trim();
   const levels = where === "server" ? LEVELS : LEVELS.filter((entry) => entry !== "owner");
   const scope: PersonScope =
     where === "server" ? { kind: "server" } : { kind: "project", projectId: where as ProjectId };
-  const account = request.email ?? (name === "" ? null : name);
+  const account = request.email ?? name;
   const warns = raisesToWriting(null, level);
 
   const letIn = async () => {
     setBusy(true);
     const result = await grant({
       environmentId,
-      input: { accountId: request.accountId, name, scope, level },
+      // A server from before names came from accounts still takes the name it needs from here.
+      input: { accountId: request.accountId, scope, level, ...(name === null ? {} : { name }) },
     });
     setBusy(false);
     refreshIdentity(environmentId);
@@ -201,16 +202,15 @@ function RequestDecision({
       toastManager.add({ type: "success", title: letInToast(name, messages) });
       return;
     }
-    const code = (squashAtomCommandFailure(result) as { readonly code?: unknown } | null)?.code;
-    // A name already someone's here, or one the server won't take, is changed here and sent again.
-    if (code === "PersonNameTakenError" || code === "PersonNameError") {
-      setTypedName(name);
-    }
-    toastManager.add({
-      type: "error",
-      title: m(msg("Could not let {name} in", { name })),
-      description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
-    });
+    toastManager.add(
+      failureToast(
+        result as Parameters<typeof refusalMessage>[0],
+        environmentId,
+        name === null
+          ? gt("Could not let this account in")
+          : m(msg("Could not let {name} in", { name })),
+      ),
+    );
   };
   const turnDown = async () => {
     setBusy(true);
@@ -239,11 +239,7 @@ function RequestDecision({
       >
         <T context="verb, refuses a request to be let in">Decline</T>
       </Button>
-      <Button
-        size="xs"
-        disabled={!canDecide || busy || !isPersonNameHere(name)}
-        onClick={() => void letIn()}
-      >
+      <Button size="xs" disabled={!canDecide || busy} onClick={() => void letIn()}>
         <T context="verb, lets a waiting person in">Let in</T>
       </Button>
     </span>
@@ -252,17 +248,6 @@ function RequestDecision({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        {typedName !== null ? (
-          <div className="flex w-44">
-            <Input
-              size="sm"
-              aria-label={gt("Name", { $context: "the name a person is let in as" })}
-              placeholder={gt("Their name", { $context: "placeholder for a person's name" })}
-              value={typedName ?? ""}
-              onChange={(event) => setTypedName(event.currentTarget.value)}
-            />
-          </div>
-        ) : null}
         {/* Level and Where sit side by side, and on a narrow screen wrap at their own width. */}
         <span className="flex max-w-full shrink-0 items-center gap-2 max-sm:flex-wrap">
           <span className="flex max-w-full sm:contents">
@@ -315,13 +300,10 @@ function RequestDecision({
         <span className="flex-1" />
         {warns ? null : buttons}
       </div>
-      {typedName !== null && name !== "" && !isPersonNameHere(name) ? (
-        <p className="text-xs text-destructive">{m(NAME_NOT_USABLE)}</p>
-      ) : null}
       {/* The writing warning comes under the controls, before the button that lets them in. */}
       {warns ? (
         <>
-          <WritingWarning name={name === "" ? null : name} />
+          <WritingWarning name={name} change="invite" />
           <div className="flex justify-end">{buttons}</div>
         </>
       ) : null}
@@ -372,7 +354,7 @@ export function WaitingSection({
         const name = requestName(request);
         return (
           <div key={request.accountId} className={`${ITEM_ROW_CLASSNAME} flex items-start gap-2.5`}>
-            <PersonAvatar name={name} size="md" />
+            <PersonAvatar personId={request.accountId} name={name} size="md" />
             {/* The name shares a line with the decision where there's room, and wraps above it. */}
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-2">
               <div className="min-w-0 max-w-full sm:max-w-72">
@@ -479,8 +461,10 @@ function InboxAccessRequest({
 }
 
 /**
- * The label a joined server's People row adds to its summary (admin design, section 4): who the
- * person signs in as, that they have no sign-in yet, or that their account isn't confirmed.
+ * The sign-in part of a People row's summary, on a server that is joined or has left (admin
+ * design, section 4; J5 Connect AC73), only when it needs attention: no sign-in, or an account
+ * that isn't confirmed. A working sign-in shows in the person's card and details. Only a joined
+ * server's people can still add one ("yet").
  */
 export function signInSummaryLabel(
   signIn:
@@ -488,21 +472,29 @@ export function signInSummaryLabel(
         Partial<Pick<PersonSignIn, "suspendedAt" | "lastConfirmedAt">>)
     | null,
   resolve: ReturnType<typeof useMessages>,
-): string {
+  joined = true,
+): string | null {
   if (signIn === null)
-    return resolve(msg("no sign-in yet", { $context: "a person with no account" }));
-  if (signIn.suspendedAt != null) {
-    return resolve(
-      msg("account not confirmed since {date}", {
-        date: dayOf(signIn.lastConfirmedAt ?? signIn.suspendedAt),
-      }),
-    );
-  }
-  const account = signIn.email ?? signIn.name;
-  return account === null
-    ? resolve(msg("signs in with an account that has no name"))
-    : resolve(msg("signs in as {account}", { account }));
+    return joined
+      ? resolve(msg("no sign-in yet", { $context: "a person with no account" }))
+      : resolve(
+          msg("no sign-in", {
+            $context: "a person with no account, on a server that left J5 Connect",
+          }),
+        );
+  return signIn.suspendedAt == null ? null : notConfirmedLabel(signIn, resolve);
 }
+
+const notConfirmedLabel = (
+  signIn: Partial<Pick<PersonSignIn, "suspendedAt" | "lastConfirmedAt">>,
+  resolve: ReturnType<typeof useMessages>,
+) =>
+  resolve(
+    msg("not confirmed since {date}", {
+      $context: "an account J5 Connect has not confirmed lately",
+      date: dayOf((signIn.lastConfirmedAt ?? signIn.suspendedAt)!),
+    }),
+  );
 
 const dayOf = (at: DateTime.Utc) =>
   new Intl.DateTimeFormat(getActiveLocale(), { month: "long", day: "numeric" }).format(
@@ -510,29 +502,14 @@ const dayOf = (at: DateTime.Utc) =>
   );
 
 /**
- * A People row's Sign-in block, between Reaches and Devices (admin design, sections 4 to 6): the
- * account, through which J5 Connect and when it was confirmed, with Remove sign-in…; for the
- * asker with none, Add sign-in; for anyone else with none, only that.
+ * Remove sign-in… for a person: asks first, saying who it signs out, then removes it. The row's
+ * menu offers it, and a suspended person's Sign-in block.
  */
-export function PersonSignInBlock({
-  environmentId,
-  person,
-  host,
-  issuer,
-  nowMs,
-  canManage,
-  onRemovePerson,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly person: Pick<PeopleEntry, "personId" | "name" | "you" | "signIn">;
-  readonly host: string;
-  readonly issuer: string;
-  readonly nowMs: number;
-  readonly canManage: boolean;
-  readonly onRemovePerson: (() => void) | null;
-}) {
+export function useRemoveSignIn(
+  environmentId: EnvironmentId,
+  person: Pick<PeopleEntry, "personId" | "name" | "you" | "signIn">,
+) {
   const gt = useGT();
-  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const change = changeRunner(environmentId);
   const removeSignIn = useAtomCommand(identityManage.removeSignIn, { reportFailure: false });
@@ -541,9 +518,8 @@ export function PersonSignInBlock({
     useEnvironmentQuery(identityQuery(environmentId)).data?.thisDeviceSignedIn ?? false;
   const signIn = person.signIn;
   const name = person.name ?? gt("Someone without a name yet");
-  const suspended = signIn?.suspendedAt != null;
 
-  const remove = async () => {
+  return async () => {
     const account = signIn?.email ?? signIn?.name ?? null;
     const confirmed = await requestConfirmDialog(
       person.you ? gt("Remove your sign-in?") : gt("Remove {name}'s sign-in?", { name }),
@@ -597,91 +573,103 @@ export function PersonSignInBlock({
       () => removeSignIn({ environmentId, input: { personId: person.personId } }),
     );
   };
+}
 
-  const removeSignInButton = (
-    <Button size="xs" variant="outline" disabled={!canManage} onClick={() => void remove()}>
-      <T context="verb, opens the dialog that removes a sign-in">Remove sign-in…</T>
-    </Button>
-  );
+/**
+ * A People row's Sign-in, between Access and Devices (admin design, sections 4 to 6): the account,
+ * through which J5 Connect and when it was confirmed; for the asker with none, Add sign-in; for
+ * anyone else with none, only that. A suspended person's says why, with Remove sign-in… and
+ * Remove…; anyone else's Remove sign-in… is in the row's menu.
+ */
+export function PersonSignInBlock({
+  environmentId,
+  person,
+  host,
+  issuer,
+  nowMs,
+  canManage,
+  onRemovePerson,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly person: Pick<PeopleEntry, "personId" | "name" | "you" | "signIn">;
+  readonly host: string;
+  readonly issuer: string;
+  readonly nowMs: number;
+  readonly canManage: boolean;
+  readonly onRemovePerson: (() => void) | null;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const server = useServerLabel(environmentId);
+  const remove = useRemoveSignIn(environmentId, person);
+  const signIn = person.signIn;
+  const name = person.name ?? gt("Someone without a name yet");
 
   return (
-    <div>
-      <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
-        <T context="heading over a person's sign-in">Sign-in</T>
-      </h4>
+    <PersonDetail label={<T context="heading over a person's sign-in">Sign-in</T>}>
       {signIn === null ? (
         person.you ? (
           <AddSignIn environmentId={environmentId} host={host} issuer={issuer} />
         ) : (
-          <p className="text-xs text-muted-foreground">{signInSummaryLabel(null, messages)}</p>
+          <p className="flex min-h-7 items-center text-xs text-muted-foreground">
+            <T context="a person with no sign-in, under the Sign-in heading">None yet</T>
+          </p>
         )
+      ) : signIn.suspendedAt === null ? (
+        // Padded, not centred, so the label stays beside the first line when this wraps.
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-1.5 text-xs">
+          <span className="min-w-0 truncate text-foreground">
+            {signIn.email ?? signIn.name ?? gt("An account with no name")}
+          </span>
+          <span className="text-muted-foreground">
+            · {host} ·{" "}
+            {signIn.lastConfirmedAt === null
+              ? gt("not confirmed yet")
+              : gt("confirmed {age}", {
+                  age: formatRelativeTimeLabel(DateTime.formatIso(signIn.lastConfirmedAt), nowMs),
+                  $context: "when J5 Connect last confirmed an account; age is like '2h ago'",
+                })}
+          </span>
+        </p>
       ) : (
-        <div className="flex flex-col gap-2">
-          <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <span className="min-w-0 truncate text-foreground">
+        <div className="flex flex-col gap-2 text-xs @min-[30rem]/person:pt-1.5">
+          <p className="[overflow-wrap:anywhere]">
+            <span className="text-foreground">
               {signIn.email ?? signIn.name ?? gt("An account with no name")}
             </span>
-            <span className="text-muted-foreground">
-              ·{" "}
-              {gt("through {host}", {
-                host,
-                $context: "the J5 Connect an account signs in through",
-              })}
-            </span>
-            <span className="text-muted-foreground">
-              ·{" "}
-              {signIn.suspendedAt !== null
-                ? signInSummaryLabel(signIn, messages)
-                : signIn.lastConfirmedAt === null
-                  ? gt("not confirmed yet")
-                  : gt("confirmed {age}", {
-                      age: formatRelativeTimeLabel(
-                        DateTime.formatIso(signIn.lastConfirmedAt),
-                        nowMs,
-                      ),
-                      $context: "when J5 Connect last confirmed an account; age is like '2h ago'",
-                    })}
-            </span>
-            {suspended ? null : (
-              <>
-                <span className="flex-1" />
-                {removeSignInButton}
-              </>
+            <span className="text-muted-foreground"> · {notConfirmedLabel(signIn, messages)}</span>
+          </p>
+          <p className="text-muted-foreground">
+            {gt("{name} can't reach {server} until {host} confirms this account again.", {
+              name,
+              server,
+              host,
+            })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="xs" variant="outline" disabled={!canManage} onClick={() => void remove()}>
+              <T context="verb, opens the dialog that removes a sign-in">Remove sign-in…</T>
+            </Button>
+            {onRemovePerson === null ? null : (
+              <Button
+                size="xs"
+                variant="destructive-outline"
+                disabled={!canManage}
+                onClick={onRemovePerson}
+              >
+                {gt("Remove {name}…", { name })}
+              </Button>
             )}
           </div>
-          {suspended ? (
-            <>
-              <p className="text-xs text-muted-foreground">
-                {gt("{name} can't reach {server} until {host} confirms this account again.", {
-                  name,
-                  server,
-                  host,
-                })}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {removeSignInButton}
-                {onRemovePerson === null ? null : (
-                  <Button
-                    size="xs"
-                    variant="destructive-outline"
-                    disabled={!canManage}
-                    onClick={onRemovePerson}
-                  >
-                    {gt("Remove {name}…", { name })}
-                  </Button>
-                )}
-              </div>
-            </>
-          ) : null}
         </div>
       )}
-    </div>
+    </PersonDetail>
   );
 }
 
 /**
- * The Sign-in block on the asker's own row on a server they don't own: the account they sign in
- * as, which an owner removes, or Add sign-in.
+ * The Sign-in on the asker's own row on a server they don't own: the account they sign in as,
+ * which an owner removes, or Add sign-in.
  */
 export function OwnSignInBlock({
   environmentId,
@@ -694,27 +682,18 @@ export function OwnSignInBlock({
 }) {
   const gt = useGT();
   return (
-    <div>
-      <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
-        <T context="heading over a person's sign-in">Sign-in</T>
-      </h4>
+    <PersonDetail label={<T context="heading over a person's sign-in">Sign-in</T>}>
       {account === null ? (
         <AddSignIn environmentId={environmentId} host={connect.host} issuer={connect.issuer} />
       ) : (
-        <p className="flex min-h-7 items-center gap-2 text-xs">
+        <p className="flex min-h-7 items-center gap-1.5 text-xs">
           <span className="min-w-0 truncate text-foreground">
             {account.email ?? account.name ?? gt("An account with no name")}
           </span>
-          <span className="shrink-0 text-muted-foreground">
-            ·{" "}
-            {gt("through {host}", {
-              host: connect.host,
-              $context: "the J5 Connect an account signs in through",
-            })}
-          </span>
+          <span className="shrink-0 text-muted-foreground">· {connect.host}</span>
         </p>
       )}
-    </div>
+    </PersonDetail>
   );
 }
 
@@ -783,18 +762,28 @@ function AddSignIn({
             })
           : unregistered
             ? gt("To add a sign-in, open {server} at its own address.", { server })
-            : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
-                host,
+            : gt("None yet. Add one to skip pairing links.", {
+                $context: "the asker has no sign-in, beside the Add sign-in button",
               })}
       </span>
-      <Button
-        size="xs"
-        disabled={returnAddress === null || unregistered || busy}
-        onClick={() => void add()}
-      >
-        <LogInIcon className="size-3" />
-        <T context="verb, adds a sign-in to the person asking">Add sign-in</T>
-      </Button>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={returnAddress === null || unregistered || busy}
+              onClick={() => void add()}
+            />
+          }
+        >
+          <LogInIcon className="size-3" />
+          <T context="verb, adds a sign-in to the person asking">Add sign-in</T>
+        </TooltipTrigger>
+        <TooltipPopup side="top">
+          {gt("Sign in on your other devices with {host}, no pairing link needed.", { host })}
+        </TooltipPopup>
+      </Tooltip>
     </div>
   );
 }
@@ -823,10 +812,7 @@ export function SignInSection({
       title={gt("Sign-in", { $context: "section about signing in with J5 Connect" })}
       {...(identity.data !== null && connect === null && policy?.kind !== "disabled"
         ? {
-            description: gt(
-              "Let people sign in to {server} with an account, instead of sending each one a link.",
-              { server },
-            ),
+            description: gt("Let people sign in to {server} with an account.", { server }),
           }
         : {})}
     >
@@ -866,14 +852,28 @@ export function SignInSection({
           people={people}
           waiting={identity.data.requests.length}
           thisDeviceSignedIn={identity.data.thisDeviceSignedIn}
+          refused={identity.data.joinRefused}
+          locked={policy?.kind === "locked" ? policy : null}
         />
       )}
     </SettingsSection>
   );
 }
 
-/** The public J5 Connect, which the address starts on when no company policy names one. */
-const PUBLIC_CONNECT = "connect.j5.codes";
+/** Why the J5 Connect an Owner signed in at to join didn't let them add the server (AC63). */
+function joinRefusedText(
+  gt: ReturnType<typeof useGT>,
+  refused: { readonly host: string; readonly account: string | null },
+) {
+  return refused.account === null
+    ? gt("{host} doesn't let that account add servers. Ask whoever runs it.", {
+        host: refused.host,
+      })
+    : gt("{host} doesn't let {account} add servers. Ask whoever runs it.", {
+        host: refused.host,
+        account: refused.account,
+      });
+}
 
 /**
  * Joining a J5 Connect by signing in there (admin design, section 1): one field and one button.
@@ -883,11 +883,14 @@ function JoinRow({
   environmentId,
   refused,
   locked,
+  confirmLeaving,
 }: {
   readonly environmentId: EnvironmentId;
   readonly refused: { readonly host: string; readonly account: string | null } | null;
   /** The company J5 Connect a managed policy locks the server to, with no field (AC46). */
   readonly locked: { readonly issuer: string; readonly host: string } | null;
+  /** On a joined server: the leave warning a switch confirms first (AC66). */
+  readonly confirmLeaving?: (() => Promise<boolean>) | undefined;
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
@@ -895,13 +898,21 @@ function JoinRow({
   const returnAddress = useReturnAddress(environmentId);
   const startJoin = useAtomCommand(identityManage.startJoin, { reportFailure: false });
   const canJoin = useAtomValue(identityManage.startJoin.permissionAtom(environmentId));
-  const [address, setAddress] = useState(PUBLIC_CONNECT);
+  // The address starts on the public J5 Connect when no company policy names one.
+  const [address, setAddress] = useState(PUBLIC_J5_CONNECT_HOST);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
   const join = async () => {
     const typed = address.trim();
     if (returnAddress === null || busy || !canJoin || (locked === null && typed === "")) return;
+    // Asked before the tab is reserved, so cancelling leaves no blank tab behind.
+    if (confirmLeaving !== undefined) {
+      setBusy(true);
+      const confirmed = await confirmLeaving();
+      setBusy(false);
+      if (!confirmed) return;
+    }
     const connect = joinConnect(typed, locked);
     const { issuer } = connect;
     const named = locked?.host ?? typed;
@@ -960,14 +971,7 @@ function JoinRow({
         ? failure
         : refused === null
           ? null
-          : refused.account === null
-            ? gt("{host} doesn't let that account add servers. Ask whoever runs it.", {
-                host: refused.host,
-              })
-            : gt("{host} doesn't let {account} add servers. Ask whoever runs it.", {
-                host: refused.host,
-                account: refused.account,
-              });
+          : joinRefusedText(gt, refused);
 
   return (
     <>
@@ -1036,24 +1040,117 @@ function JoinRow({
   );
 }
 
+/**
+ * What leaving the J5 Connect ends, named before an Owner leaves it or switches from it (AC7,
+ * AC66): who is signed out, the waiting requests and open invitations that end.
+ */
+function LeaveWarningBody({
+  server,
+  signingIn,
+  waiting,
+  invitations,
+  thisDeviceSignedIn,
+}: {
+  readonly server: string;
+  readonly signingIn: ReadonlyArray<PeopleEntry>;
+  readonly waiting: number;
+  readonly invitations: number;
+  readonly thisDeviceSignedIn: boolean;
+}) {
+  const gt = useGT();
+  return (
+    <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+      {signingIn.length === 0 ? null : (
+        <>
+          <p>
+            {gt(
+              "These people sign in through it. Leaving signs out every device they signed in on.",
+            )}
+          </p>
+          <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
+            {signingIn.map((person) => (
+              <li
+                key={person.personId}
+                className="flex items-center gap-2 px-2.5 py-1.5 text-foreground"
+              >
+                <PersonAvatar personId={person.personId} name={person.name} size="xs" />
+                <span className="min-w-0 truncate">
+                  {person.name ?? gt("Someone without a name yet")}
+                </span>
+                {person.you ? (
+                  <Badge variant="outline" size="sm">
+                    <T context="badge, marks the signed-in person">you</T>
+                  </Badge>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {waiting === 0 ? null : (
+        <p>
+          {gt(
+            "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
+            { count: waiting },
+          )}
+        </p>
+      )}
+      {invitations === 0 ? null : (
+        <p>
+          {gt(
+            "{count, plural, one {{count} invitation is still open, and it ends.} other {{count} invitations are still open, and they end.}}",
+            { count: invitations },
+          )}
+        </p>
+      )}
+      <p>
+        {gt(
+          "Nobody is removed. Everyone keeps their levels on {server}. Anyone signed out can't get back in until {server} joins a J5 Connect again.",
+          {
+            server,
+          },
+        )}
+      </p>
+      {/* The device that leaves stays, as a plain owner device (AC7). */}
+      {thisDeviceSignedIn ? (
+        <Alert variant="info">
+          <AlertDescription>
+            <p>
+              {gt(
+                "This device stays connected, so you can join again from here. Your other signed-in devices are signed out.",
+              )}
+            </p>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+    </div>
+  );
+}
+
 function JoinedRow({
   environmentId,
   host,
   people,
   waiting,
   thisDeviceSignedIn,
+  refused,
+  locked,
 }: {
   readonly environmentId: EnvironmentId;
   readonly host: string;
   readonly people: ReadonlyArray<PeopleEntry> | null;
   readonly waiting: number;
   readonly thisDeviceSignedIn: boolean;
+  readonly refused: { readonly host: string; readonly account: string | null } | null;
+  readonly locked: { readonly issuer: string; readonly host: string } | null;
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
   const change = changeRunner(environmentId);
   const leave = useAtomCommand(identityManage.leave, { reportFailure: false });
   const canLeave = useAtomValue(identityManage.leave.permissionAtom(environmentId));
+  const canJoin = useAtomValue(identityManage.startJoin.permissionAtom(environmentId));
+  const [switching, setSwitching] = useState(false);
   const signingIn = (people ?? []).filter((person) => person.signIn !== null);
   // Leaving ends every invitation still open (AC7).
   const nowMs = minuteMs(useNowMinute());
@@ -1062,6 +1159,16 @@ function JoinedRow({
   const invitations = (links?.links ?? []).filter(
     (link) => link.signIn && linkInForce(link, nowMs),
   ).length;
+  const warning = (
+    <LeaveWarningBody
+      server={server}
+      signingIn={signingIn}
+      waiting={waiting}
+      invitations={invitations}
+      thisDeviceSignedIn={thisDeviceSignedIn}
+    />
+  );
+  const warningRead = people !== null && links !== null;
 
   const leaveConnect = async () => {
     const confirmed = await requestConfirmDialog(
@@ -1069,73 +1176,7 @@ function JoinedRow({
       { variant: "destructive" },
       {
         confirmLabel: gt("Leave", { $context: "verb, confirms leaving a J5 Connect" }),
-        content: (
-          <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-            {signingIn.length === 0 ? null : (
-              <>
-                <p>
-                  {gt(
-                    "These people sign in through it. Leaving signs out every device they signed in on.",
-                  )}
-                </p>
-                <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
-                  {signingIn.map((person) => (
-                    <li
-                      key={person.personId}
-                      className="flex items-center gap-2 px-2.5 py-1.5 text-foreground"
-                    >
-                      <PersonAvatar name={person.name} size="xs" />
-                      <span className="min-w-0 truncate">
-                        {person.name ?? gt("Someone without a name yet")}
-                      </span>
-                      {person.you ? (
-                        <Badge variant="outline" size="sm">
-                          <T context="badge, marks the signed-in person">you</T>
-                        </Badge>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {waiting === 0 ? null : (
-              <p>
-                {gt(
-                  "{count, plural, one {{count} person is waiting to be let in, and their request ends.} other {{count} people are waiting to be let in, and their requests end.}}",
-                  { count: waiting },
-                )}
-              </p>
-            )}
-            {invitations === 0 ? null : (
-              <p>
-                {gt(
-                  "{count, plural, one {{count} invitation is still open, and it ends.} other {{count} invitations are still open, and they end.}}",
-                  { count: invitations },
-                )}
-              </p>
-            )}
-            <p>
-              {gt(
-                "Nobody is removed. Everyone keeps their levels on {server}, and a link from you gets them back in.",
-                {
-                  server,
-                },
-              )}
-            </p>
-            {/* The device that leaves stays, as a plain owner device (AC7). */}
-            {thisDeviceSignedIn ? (
-              <Alert variant="info">
-                <AlertDescription>
-                  <p>
-                    {gt(
-                      "This device stays connected, so you can join again or send links from here. Your other signed-in devices are signed out.",
-                    )}
-                  </p>
-                </AlertDescription>
-              </Alert>
-            ) : null}
-          </div>
-        ),
+        content: warning,
       },
     );
     if (confirmed !== true) return;
@@ -1144,27 +1185,70 @@ function JoinedRow({
     );
   };
 
+  // Switching is leaving first, so it warns as Leave does (AC66).
+  const confirmSwitch = async () =>
+    (await requestConfirmDialog(
+      gt("Leave {host} to switch?", { host }),
+      { variant: "destructive" },
+      {
+        confirmLabel: gt("Switch", { $context: "verb, confirms switching to another J5 Connect" }),
+        content: warning,
+      },
+    )) === true;
+
   return (
-    <div className={`${ITEM_ROW_CLASSNAME} flex items-center gap-3`}>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{gt("People sign in with {host}", { host })}</p>
-        {people === null ? null : (
-          <p className="truncate text-xs text-muted-foreground">
-            {gt(
-              "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
-              { count: signingIn.length },
+    <>
+      {/* Breaks on the row's width, as JoinRow does: two buttons leave no room for the host. */}
+      <div className={`${ITEM_ROW_CLASSNAME} @container/joined flex flex-col gap-1.5`}>
+        <div className="flex flex-col gap-3 @min-[28rem]/joined:flex-row @min-[28rem]/joined:items-center">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium">
+              {gt("People sign in with {host}", { host })}
+            </p>
+            {people === null ? null : (
+              <p className="truncate text-xs text-muted-foreground">
+                {gt(
+                  "{count, plural, one {{count} person signs in this way} other {{count} people sign in this way}}",
+                  { count: signingIn.length },
+                )}
+              </p>
             )}
+          </div>
+          <div className="flex items-center justify-end gap-3">
+            <Button
+              size="xs"
+              variant="outline"
+              aria-expanded={switching}
+              disabled={!canJoin || !warningRead}
+              onClick={() => setSwitching((open) => !open)}
+            >
+              <T context="verb, opens the form that switches to another J5 Connect">Switch…</T>
+            </Button>
+            <Button
+              size="xs"
+              variant="destructive-outline"
+              disabled={!canLeave || !warningRead}
+              onClick={() => void leaveConnect()}
+            >
+              <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
+            </Button>
+          </div>
+        </div>
+        {/* A switch the new J5 Connect refused comes back here, still joined (AC63). */}
+        {switching || refused === null ? null : (
+          <p role="status" className="text-xs wrap-anywhere text-destructive">
+            {joinRefusedText(gt, refused)}
           </p>
         )}
       </div>
-      <Button
-        size="xs"
-        variant="destructive-outline"
-        disabled={!canLeave || people === null || links === null}
-        onClick={() => void leaveConnect()}
-      >
-        <T context="verb, opens the dialog that leaves a J5 Connect">Leave…</T>
-      </Button>
-    </div>
+      {switching ? (
+        <JoinRow
+          environmentId={environmentId}
+          refused={refused}
+          locked={locked}
+          confirmLeaving={confirmSwitch}
+        />
+      ) : null}
+    </>
   );
 }

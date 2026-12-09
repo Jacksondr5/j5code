@@ -29,7 +29,7 @@ import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
-import { personNameKey } from "../sharing/PersonAccess.ts";
+import { personNameKey } from "../sharing/personNames.ts";
 import {
   LIVE_TEST_CLIENT_ID,
   addLiveTestAccount,
@@ -176,7 +176,6 @@ const program = Effect.gen(function* () {
     level: (values.level ?? "viewer") as PersonLevel,
     use: "one",
     name,
-    signIn: true,
   });
   return { kind: "new" as const, url: urlFor(link.token), account };
 });

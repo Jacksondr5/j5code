@@ -16,6 +16,9 @@ import {
 } from "./humanInboxClient";
 import { notifyHumanInboxChanged } from "./humanInboxRefresh";
 import { usePersonaBlock } from "./personaBlock";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 type Item = Pick<
   HumanInboxItem,
@@ -55,11 +58,16 @@ export function OwnerAskAction(props: {
     request.current = { choice, id: clientRequestId };
     setPending(choice);
     setError(null);
+    // The server a failure names: the one holding the block while it is being allowed.
+    let failing = environmentId;
     try {
       const input = { exchangeId: item.exchangeId, clientRequestId };
       // The machine that holds the block allows it first; the ask here only tells the agent.
-      if (choice === "take" && elsewhere !== undefined)
+      if (choice === "take" && elsewhere !== undefined) {
+        failing = elsewhere.environmentId;
         await allowPersonaBlock(elsewhere.environmentId, { escalationId: elsewhere.escalationId });
+        failing = environmentId;
+      }
       await (action.kind === "save-persona"
         ? savePersonaDraft(environmentId, input)
         : choice === "decline"
@@ -70,7 +78,7 @@ export function OwnerAskAction(props: {
       props.onDone?.();
     } catch (cause) {
       const failed = choice === "decline" && decline !== null ? decline.failed : action.failed;
-      setError(cause instanceof Error ? cause.message : failed);
+      setError(failureText(cause, serverLabel(failing), failed, m));
     }
     setPending(null);
   };

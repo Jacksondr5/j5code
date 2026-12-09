@@ -1,4 +1,5 @@
 import type { EnvironmentId, ServerConfig } from "@t3tools/contracts";
+import { J5_ACTION_FAILED, J5_NOT_SHARED_MESSAGE } from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -24,7 +25,10 @@ export interface J5ReadSource<A> {
   readonly connected: boolean;
   readonly status: "loading" | "ready" | "offline" | "unsupported" | "error";
   readonly data: A | null;
+  /** The server's words for a failed read; `null` when the client words it, from `status` and `notShared`. */
   readonly error: string | null;
+  /** Set when the read failed because the server doesn't share it with the connection's person. */
+  readonly notShared?: true;
   readonly refreshing: boolean;
   /** Set when the source is unsupported because the connection is a guest's, not for the server's age. */
   readonly guest?: true;
@@ -50,6 +54,12 @@ export function resolveJ5ReadSource<A>(input: {
   const connected = input.phase === "connected";
   const data = Option.getOrNull(AsyncResult.value(input.result));
   const failure = input.result._tag === "Failure" ? Cause.squash(input.result.cause) : null;
+  const { code, message } = (failure ?? {}) as {
+    readonly code?: unknown;
+    readonly message?: unknown;
+  };
+  const serverFailed = code === J5_ACTION_FAILED;
+  const notShared = message === J5_NOT_SHARED_MESSAGE;
   const unsupported = input.supported === false;
   const status = unsupported
     ? "unsupported"
@@ -69,12 +79,13 @@ export function resolveJ5ReadSource<A>(input: {
     status,
     data: unsupported ? null : data,
     error:
-      failure === null
+      failure === null || serverFailed || notShared
         ? null
         : failure instanceof Error
           ? failure.message
           : // oxlint-disable-next-line t3code/no-untranslated-copy -- stands in for an error's own (English) message in read-model data
             "The environment request failed.",
+    ...(notShared ? { notShared: true as const } : {}),
     refreshing: connected && input.result.waiting,
     ...(input.guest === true ? { guest: true as const } : {}),
     ...(status === "offline" && input.reconnecting === true ? { reconnecting: true as const } : {}),

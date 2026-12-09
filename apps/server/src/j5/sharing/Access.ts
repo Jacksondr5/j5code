@@ -29,11 +29,11 @@ import {
   type OwnerOutsideServerError,
   PersonAccess,
   PersonAccessStorageError,
-  type PersonNameTakenError,
   type PersonNotFoundError,
   type SessionIdentity,
   sameScope,
 } from "./PersonAccess.ts";
+import { PersonNamedByAccountError } from "./personNames.ts";
 
 /**
  * Every change to what a person holds (People and access AC12, AC17). Permissions are fixed in a
@@ -136,11 +136,17 @@ export interface AccessShape {
    * that lapsed: a disabled account counts as a removed Owner for its MCP clients.
    */
   readonly endMcpApprovals: (personId: ParticipantId) => Effect.Effect<void, ChangeError>;
-  /** A person's new name, told to whatever follows it, such as a shared conversation's note. */
+  /**
+   * A person's new local name, told to whatever follows it, such as a shared conversation's note.
+   * A person with an account is named by it alone (People and access AC59).
+   */
   readonly rename: (input: {
     readonly personId: ParticipantId;
     readonly displayName: string;
-  }) => Effect.Effect<void, PersonAccessStorageError | PersonNotFoundError | PersonNameTakenError>;
+  }) => Effect.Effect<
+    void,
+    PersonAccessStorageError | PersonNotFoundError | PersonNamedByAccountError
+  >;
   /**
    * Revokes for renewal every live device holding a permission its person's level and its ceiling
    * no longer give. Run once at startup; a device only short of a newly added one keeps its session.
@@ -518,7 +524,23 @@ const make = Effect.gen(function* () {
     }),
 
     rename: Effect.fn("j5.sharing.access.rename")(function* (input) {
-      yield* committed(people.setName(input).pipe(Effect.andThen(afterChange(input.personId))));
+      // Checked in the rename's own transaction, so an account added meanwhile isn't renamed.
+      const namedByAccount = sql`
+        SELECT 1 AS found FROM j5_identity_account WHERE person_id = ${input.personId}
+      `.pipe(
+        Effect.mapError(
+          (cause) => new PersonAccessStorageError({ operation: "read a person's sign-in", cause }),
+        ),
+        Effect.flatMap((rows) =>
+          rows.length > 0 ? Effect.fail(new PersonNamedByAccountError({})) : Effect.void,
+        ),
+      );
+      yield* committed(
+        namedByAccount.pipe(
+          Effect.andThen(people.setName(input)),
+          Effect.andThen(afterChange(input.personId)),
+        ),
+      );
       yield* tell({ personId: input.personId, kind: "name" });
     }),
 

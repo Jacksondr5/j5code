@@ -147,6 +147,8 @@ const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
       'http://localhost:3773/api/j5/identity/callback', '[]', ${at})`;
   yield* sql`INSERT INTO j5_identity_join_refusal (singleton, host, account, refused_at)
     VALUES (1, 'connect.example.test', 'ada@example.test', ${at})`;
+  yield* sql`INSERT INTO j5_identity_left_session (session_id, host, left_at)
+    VALUES ('session-left', 'connect.example.test', ${at})`;
 });
 
 /** Every row a starting server would act on, by the queries its workers run. */
@@ -184,7 +186,8 @@ const actingRows = Effect.fn("test.j5.neutralise.actingRows")(function* () {
       (yield* count("j5_identity_account")) +
       (yield* count("j5_identity_connect")) +
       (yield* count("j5_identity_join")) +
-      (yield* count("j5_identity_join_refusal")),
+      (yield* count("j5_identity_join_refusal")) +
+      (yield* count("j5_identity_left_session")),
   };
 });
 
