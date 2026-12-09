@@ -139,11 +139,11 @@ const tickets: ReadonlyArray<Ticket> = [
                   <dl class="tk__facts">
                     <div>
                       <dt>Assignee</dt>
-                      <dd><span class="tk__avatar" style={`--tk-tone: ${ticket.tone}`}>{ticket.initials}</span>{ticket.owner}</dd>
+                      <dd><span class="tk__avatar" style={`--tk-tone: ${ticket.tone}`}>{ticket.initials}</span><span class="tk__value">{ticket.owner}</span></dd>
                     </div>
                     <div>
                       <dt>Project</dt>
-                      <dd>{ticket.project}</dd>
+                      <dd><span class="tk__value">{ticket.project}</span></dd>
                     </div>
                   </dl>
                 </div>
@@ -326,7 +326,7 @@ const tickets: ReadonlyArray<Ticket> = [
     position: relative;
     display: grid;
     grid-template-columns: 128px minmax(0, 1fr);
-    height: 176px;
+    min-height: 176px;
     overflow: hidden;
     border: 1px solid var(--tk-line);
     border-radius: 12px;
@@ -414,6 +414,7 @@ const tickets: ReadonlyArray<Ticket> = [
     font-size: 12px;
     font-weight: 500;
     line-height: 18px;
+    white-space: nowrap;
     color: var(--tk-pill-ink);
   }
 
@@ -449,6 +450,10 @@ const tickets: ReadonlyArray<Ticket> = [
     min-width: 0;
     align-items: center;
     gap: 7px;
+  }
+
+  .tk__value {
+    min-width: 0;
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;

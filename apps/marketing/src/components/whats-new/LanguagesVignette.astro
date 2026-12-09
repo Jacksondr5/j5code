@@ -63,7 +63,8 @@ const options = Object.entries(LANGUAGE_NAMES).map(([value, label]) => ({ value,
           <textarea
             class="lng__reply"
             rows="3"
-            aria-label="Answer Date format for the CSV export"
+            aria-label={en.answerLabel}
+            data-l10n-aria="answerLabel"
             placeholder={en.placeholder}
             data-l10n-placeholder="placeholder"
             data-lng-reply></textarea>

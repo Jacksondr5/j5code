@@ -59,6 +59,18 @@ function quotedLabel(label: string) {
  * PersonCard.tsx: an avatar opens its person's card after a short hover, or on a tap, and closes
  * when the pointer leaves it, on Escape, or on a tap elsewhere.
  */
+/** The card opens at its trigger's start, as the app's does, and moves left only as far as its window needs. */
+function fitPersonCard(popup: HTMLElement) {
+  popup.style.removeProperty("left");
+  popup.style.removeProperty("max-width");
+  const frame = popup.closest(".app")?.getBoundingClientRect();
+  if (!frame) return;
+  popup.style.maxWidth = `${Math.min(288, frame.width - 16)}px`;
+  const box = popup.getBoundingClientRect();
+  const over = box.right - (frame.right - 8);
+  if (over > 0) popup.style.left = `${-Math.min(over, box.left - (frame.left + 8))}px`;
+}
+
 function wirePersonCards(piece: HTMLElement, signal: AbortSignal) {
   const cards = select(piece, "[data-pcard]");
   const show = (card: HTMLElement, open: boolean) => {
@@ -66,6 +78,7 @@ function wirePersonCards(piece: HTMLElement, signal: AbortSignal) {
     if (!popup || popup.hidden === !open) return;
     if (open) for (const other of cards) if (other !== card) show(other, false);
     popup.hidden = !open;
+    if (open) fitPersonCard(popup);
     one(card, "[data-pcard-trigger]")?.setAttribute("aria-expanded", String(open));
     if (open) one(card, "[data-hot]")?.removeAttribute("data-hot");
   };

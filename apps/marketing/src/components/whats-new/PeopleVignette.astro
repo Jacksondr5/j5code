@@ -177,6 +177,7 @@ const levels = ["Viewer", "Collaborator"] as const;
   .ppl__field {
     display: flex;
     flex: 1;
+    min-width: 0;
     align-items: center;
     gap: 8px;
     height: 32px;
@@ -194,6 +195,7 @@ const levels = ["Viewer", "Collaborator"] as const;
 
   .ppl__field input {
     flex: 1;
+    width: 100%;
     min-width: 0;
     border: 0;
     background: none;
@@ -291,12 +293,18 @@ const levels = ["Viewer", "Collaborator"] as const;
     height: 28px;
   }
 
+  /* Menus are sized by the window, so they and their submenus stay inside it at any width. */
+  .ppl {
+    container-type: inline-size;
+  }
+
   .ppl__menu,
   .ppl__submenu {
     position: absolute;
     z-index: 6;
     width: max-content;
-    min-width: 220px;
+    min-width: min(220px, 100cqi - 48px);
+    max-width: calc(100cqi - 48px);
   }
 
   /* Leo's row is the last, so the menu opens upward and stays inside the window. */
@@ -335,6 +343,7 @@ const levels = ["Viewer", "Collaborator"] as const;
     inset: 0;
     z-index: 7;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     padding: 16px;
     background: color-mix(in srgb, var(--a-bg) 60%, transparent);
@@ -347,6 +356,8 @@ const levels = ["Viewer", "Collaborator"] as const;
 
   .ppl__dialog {
     width: min(100%, 512px);
+    min-width: 0;
+    justify-self: center;
     border: 1px solid color-mix(in srgb, var(--a-fg) 10%, transparent);
     border-radius: 16px;
     background: var(--a-bg);
@@ -428,6 +439,15 @@ const levels = ["Viewer", "Collaborator"] as const;
     .ppl__submenu {
       bottom: calc(100% + 4px);
       right: 0;
+    }
+
+    /* AlertDialogFooter below sm: stacked, full-width, the action on top. */
+    .ppl__dialog-foot {
+      flex-direction: column-reverse;
+    }
+
+    .ppl__dialog-foot > :global(.btn-a) {
+      width: 100%;
     }
   }
 </style>
