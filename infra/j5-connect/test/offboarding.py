@@ -90,7 +90,7 @@ def test_offboarding(compose, directory):
         if basic:
             args += ["--user", basic]
         status, _, redirect = run(*args, url).partition("\n")
-        return int(status), body.read_text(), redirect
+        return int(status), body.read_text(errors="replace"), redirect
 
     def clients(*args):
         return run(*compose, "exec", "-T", "connect", "j5-connect", "clients", *args)
@@ -117,7 +117,10 @@ def test_offboarding(compose, directory):
         _, html, _ = request(issuer + path)
         text = " ".join(VisibleText(html).text)
         assert "J5 Connect" in text and "dex" not in text.lower(), f"{path} doesn't read as J5 Connect"
-    print("Root redirects to j5.codes; the error and device pages say J5 Connect, not Dex")
+    for path in ("/theme/styles.css", "/theme/logo.svg", "/theme/favicon.png"):
+        status, _, _ = request(issuer + path)
+        assert status == 200, f"{path} returned HTTP {status}"
+    print("Root redirects to j5.codes; the error and device pages say J5 Connect, not Dex; the theme is served")
 
     def follow_sign_in(url, callback_uri):
         """Signs in as the fixture account, following redirects until one reaches `callback_uri`."""

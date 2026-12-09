@@ -38,7 +38,7 @@
     --j5-fg: #dde4f2;
     --j5-muted: #94a0b8;
     --j5-primary: #3b66d9;
-    --j5-primary-hover: #4d77e6;
+    --j5-primary-hover: #2f57c6;
     --j5-hover: #1a2540;
     --j5-focus: rgba(95, 156, 255, 0.25);
     --j5-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -163,6 +163,11 @@
     border-color 0.15s ease,
     box-shadow 0.15s ease;
   width: 260px;
+}
+
+.theme-form-input::placeholder {
+  color: var(--j5-muted);
+  opacity: 1;
 }
 
 .theme-form-input:focus,
