@@ -10,7 +10,7 @@ import { msg } from "gt-i18n";
 export type HighlightClient = "web" | "desktop" | "mobile";
 
 /** Names an illustration each client draws for itself; an entry without one is a plain text row. */
-export type HighlightArt = "peering";
+export type HighlightArt = "peering" | "across-machines" | "mcp-apps" | "languages";
 
 export interface Highlight {
   /** Stable for the life of the entry: the seen record stores it. */
@@ -43,6 +43,7 @@ export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
       "A Captain can seat a Crew member on another J5 machine you've linked, such as a reviewer on your Mac. You follow it from the Captain's machine, and stopping or archiving the Crew reaches it there.",
     ),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#across-machines",
+    art: "across-machines",
     clients: ["web", "desktop"],
   },
   {
@@ -52,6 +53,7 @@ export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
       "Owners can show MCP apps, such as Jira's, in full, as one line you click to open, or not at all, in Settings › Chat › Activity.",
     ),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#mcp-apps",
+    art: "mcp-apps",
     clients: ["web", "desktop"],
   },
   {
@@ -61,6 +63,7 @@ export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
       "Crews, the Inbox, linking and the rest of J5's own screens now come in every language the rest of the app does.",
     ),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#languages",
+    art: "languages",
     clients: ["web", "desktop"],
   },
   {

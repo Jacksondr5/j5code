@@ -16,10 +16,16 @@ import {
   HighlightArtSprite,
   highlightArtThemeClassName,
 } from "./HighlightArt";
+import { AcrossMachinesTile } from "./AcrossMachinesTile";
+import { LanguagesTile } from "./LanguagesTile";
+import { McpAppsTile } from "./McpAppsTile";
 import { PeeringTile } from "./PeeringTile";
 
 const ART: Record<HighlightArtName, () => React.ReactNode> = {
   peering: PeeringTile,
+  "across-machines": AcrossMachinesTile,
+  "mcp-apps": McpAppsTile,
+  languages: LanguagesTile,
 };
 
 function openLearnMore(url: string) {
