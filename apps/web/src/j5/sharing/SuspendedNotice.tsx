@@ -1,4 +1,8 @@
-import { confirmedDateLabel, suspendedNotice } from "@t3tools/client-runtime/j5/suspension";
+import {
+  confirmedDateLabel,
+  leftNotice,
+  suspendedNotice,
+} from "@t3tools/client-runtime/j5/suspension";
 import {
   J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_SUSPENSION_PATH,
@@ -16,14 +20,18 @@ import { resolvePrimaryEnvironmentHttpUrl } from "../../environments/primary";
 import { describeServer } from "./describeServer";
 
 type Suspended = NonNullable<SuspensionAnswer["suspended"]>;
+type Left = NonNullable<SuspensionAnswer["left"]>;
+type Refusal =
+  | { readonly kind: "suspended"; readonly suspended: Suspended }
+  | { readonly kind: "left"; readonly left: Left };
 
 const decodeAnswer = Schema.decodeUnknownOption(SuspensionAnswerJson);
 
 /**
- * Whether this browser's session is a suspended person's: `null` when the server says it isn't or
- * that it pairs nothing, `"unknown"` when it couldn't be asked.
+ * Why the server refuses this browser's session: its person is suspended, or leaving a J5 Connect
+ * signed it out. `null` when neither, or it pairs nothing; `"unknown"` when it couldn't be asked.
  */
-async function readSuspension(): Promise<Suspended | null | "unknown"> {
+async function readRefusal(): Promise<Refusal | null | "unknown"> {
   try {
     const response = await fetch(resolvePrimaryEnvironmentHttpUrl(J5_IDENTITY_SUSPENSION_PATH), {
       credentials: "include",
@@ -33,10 +41,35 @@ async function readSuspension(): Promise<Suspended | null | "unknown"> {
     if (response.status === 401) return null;
     if (!response.ok) return "unknown";
     const answer = decodeAnswer(await response.json());
-    return answer._tag === "Some" ? answer.value.suspended : "unknown";
+    if (answer._tag === "None") return "unknown";
+    const { suspended, left } = answer.value;
+    if (suspended !== null) return { kind: "suspended", suspended };
+    return left === undefined || left === null ? null : { kind: "left", left };
   } catch {
     return "unknown";
   }
+}
+
+/** What a device that leaving signed out shows, before the pairing page (J5 Connect AC72). */
+function LeftNoticeCard({
+  left,
+  onContinue,
+}: {
+  readonly left: Left;
+  readonly onContinue: () => void;
+}) {
+  const notice = leftNotice(left, useMessages());
+  return (
+    <>
+      <StandalonePageHeader title={notice.title} description={notice.why} />
+      <p className="mt-3 text-sm text-muted-foreground">{notice.next}</p>
+      <div className="mt-5 flex justify-end">
+        <Button onClick={onContinue} type="button" variant="outline">
+          {notice.continue}
+        </Button>
+      </div>
+    </>
+  );
 }
 
 /** What a suspended person's device shows in place of the server (J5 Connect AC31). */
@@ -84,40 +117,44 @@ function SuspendedNoticeCard({
 
 /**
  * The pairing page for a browser already paired here: a suspended person is told why the server
- * refuses them, and anyone else gets the page as it was. A page opened with a link isn't asked.
+ * refuses them, a device that leaving a J5 Connect signed out is told that first, and anyone else
+ * gets the page as it was. A page opened with a link isn't asked.
  */
 export function SuspendedOrPairing({ children }: { readonly children: ReactNode }) {
-  const [suspended, setSuspended] = useState<Suspended | null | undefined>(undefined);
+  const [refusal, setRefusal] = useState<Refusal | null | undefined>(undefined);
   const [registered, setRegistered] = useState(true);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server once whether this browser's session is suspended, and whether it can sign in here.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- asks the server once why it refuses this browser's session, and whether it can sign in here.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      const answer = await readSuspension();
+      const answer = await readRefusal();
       // Only a suspended person is offered a sign-in here, so only they wait to hear where.
       const described =
-        answer === null || answer === "unknown"
+        answer === null || answer === "unknown" || answer.kind !== "suspended"
           ? null
           : await describeServer(resolvePrimaryEnvironmentHttpUrl("/"));
       if (cancelled) return;
       // A server that can't be asked shows the page as it was.
-      setSuspended(answer === "unknown" ? null : answer);
+      setRefusal(answer === "unknown" ? null : answer);
       setRegistered(described?.registered ?? true);
     })();
     return () => {
       cancelled = true;
     };
   }, []);
-  const shown = suspended !== undefined && suspended !== null;
+  const suspendedShown = refusal?.kind === "suspended";
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the server lifts a suspension by itself (J5 Connect AC52); coming back to the tab asks again, and the app reopens once it has.
   useEffect(() => {
-    if (!shown) return;
+    if (!suspendedShown) return;
     let left = false;
     const onReturn = () => {
       if (document.visibilityState !== "visible") return;
-      void readSuspension().then((answer) => {
+      void readRefusal().then((answer) => {
         // Not once the page has moved on, as to a link pasted meanwhile.
-        if (answer === null && !left) window.location.reload();
+        if (left) return;
+        if (answer === null) window.location.reload();
+        // Leaving clears the suspension and signs the device out (AC70, AC72).
+        else if (answer !== "unknown" && answer.kind === "left") setRefusal(answer);
       });
     };
     document.addEventListener("visibilitychange", onReturn);
@@ -127,9 +164,16 @@ export function SuspendedOrPairing({ children }: { readonly children: ReactNode 
       document.removeEventListener("visibilitychange", onReturn);
       window.removeEventListener("focus", onReturn);
     };
-  }, [shown]);
-  if (suspended === undefined) return <PairingPendingSurface />;
-  if (suspended === null) return children;
+  }, [suspendedShown]);
+  if (refusal === undefined) return <PairingPendingSurface />;
+  if (refusal === null) return children;
+  if (refusal.kind === "left") {
+    return (
+      <StandalonePage>
+        <LeftNoticeCard left={refusal.left} onContinue={() => setRefusal(null)} />
+      </StandalonePage>
+    );
+  }
   return (
     <StandalonePage>
       <SuspendedNoticeCard
@@ -139,7 +183,7 @@ export function SuspendedOrPairing({ children }: { readonly children: ReactNode 
                 window.location.assign(resolvePrimaryEnvironmentHttpUrl(J5_IDENTITY_SIGN_IN_PATH))
             : null
         }
-        suspended={suspended}
+        suspended={refusal.suspended}
       />
     </StandalonePage>
   );

@@ -453,6 +453,12 @@ const SEAMS: ReadonlyArray<Seam> = [
     ],
   },
   {
+    file: "features/threads/thread-list-v2-items.tsx",
+    record: "case 71: a thread row's Archive and Delete are an Owner's",
+    from: "../../j5/sharing/threadMenuAccess",
+    reaches: ["useOwnersThreadMenuActions(thread.environmentId, upstreamMenuActions)"],
+  },
+  {
     file: "features/keyboard/CommandPalette.tsx",
     record: "case 90: the palette's New thread and Add project follow the person's level",
     from: "../../j5/sharing/startAccess",

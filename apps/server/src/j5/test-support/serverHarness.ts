@@ -8,9 +8,18 @@ import {
   AuthAccessWriteScope,
   AuthOrchestrationReadScope,
   AuthStandardClientScopes,
+  CommandId,
   EnvironmentHttpApi,
+  type ManagedPolicyDocument,
+  MessageId,
+  type OrchestrationV2Command,
+  type ThreadId,
 } from "@t3tools/contracts";
-import { type CliPairingRequest, J5_CLI_PAIRING_PATH } from "@t3tools/contracts/j5";
+import {
+  type CliPairingRequest,
+  J5_CLI_PAIRING_PATH,
+  type PersonLevel,
+} from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -36,10 +45,12 @@ import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../../processRunner.ts";
+import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import * as Ws from "../../ws.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { humanPersonRegistryLayer } from "../a2a/HumanPersonRegistry.ts";
 import { layer as readChangesLayer } from "../a2a/ReadChanges.ts";
+import * as ConnectPeopleCount from "../analytics/ConnectPeopleCount.ts";
 import * as Identity from "../identity/Identity.ts";
 import { identityHttpRouteLayer } from "../identity/IdentityHttp.ts";
 import * as FakeConnect from "../identity/test-support/fakeConnect.ts";
@@ -49,8 +60,12 @@ import { gateEnvironmentAuthUnconfirmed } from "../sharing/AccessGate.ts";
 import { CLI_SESSION_SUBJECT } from "../sharing/cliPairing.ts";
 import { cliPairingHttpRouteLayer } from "../sharing/CliPairingHttp.ts";
 import { linkHttpRouteLayer } from "../sharing/LinkHttp.ts";
+import { mintPairingCredential } from "../sharing/Links.ts";
 import { peopleLayer as peopleRecordsLayer } from "../sharing/PairingIntents.ts";
+import { PersonAccess } from "../sharing/PersonAccess.ts";
+import { SharedConversation } from "../sharing/SharedConversation.ts";
 import { thread } from "../sharing/test-support/accessHarness.ts";
+import { conversationOverServer } from "../sharing/test-support/conversationHarness.ts";
 import { layerUpstreamWsServices } from "./upstreamWsServices.ts";
 
 /**
@@ -86,9 +101,34 @@ const auth = gateEnvironmentAuthUnconfirmed(
   ),
 );
 
+export interface RecordedEvent {
+  readonly event: string;
+  readonly properties: Readonly<Record<string, unknown>>;
+}
+
+/** The usage events the server recorded, in order, for a test to read. */
+class RecordedEvents extends Context.Service<RecordedEvents, Array<RecordedEvent>>()(
+  "t3/j5/test-support/serverHarness/RecordedEvents",
+) {}
+
+const recordingAnalytics = Layer.effect(
+  AnalyticsService,
+  Effect.gen(function* () {
+    const events = yield* RecordedEvents;
+    return AnalyticsService.of({
+      record: Effect.fn("test.analytics.record")(function* (event, properties = {}) {
+        events.push({ event, properties });
+      }),
+      flush: Effect.void,
+      recordOwners: Effect.fn("test.analytics.recordOwners")(function* () {}),
+    });
+  }),
+).pipe(Layer.provideMerge(Layer.sync(RecordedEvents, () => [])));
+
 const serverLayer = HttpRouter.serve(routes, { disableListenLog: true, disableLogger: true }).pipe(
   Layer.provide(layerUpstreamWsServices),
   Layer.provideMerge(auth),
+  Layer.provideMerge(recordingAnalytics),
   Layer.provideMerge(readChangesLayer),
   Layer.provideMerge(ManagedPolicy.layerTest()),
   Layer.provideMerge(FakeConnect.layer),
@@ -111,6 +151,7 @@ export const startServer = Effect.gen(function* () {
   const origin = `http://127.0.0.1:${String("port" in address ? address.port : 0)}`;
   const identity = Context.get(services, Identity.Identity);
   const connect = Context.get(services, FakeConnect.FakeConnect);
+  let sent = 0;
   return {
     origin,
     /** The fake J5 Connect: its accounts, and the browser's steps there. */
@@ -159,6 +200,34 @@ export const startServer = Effect.gen(function* () {
         ? { kind: "link" as const, credential: body.credential! }
         : { kind: "refused" as const, status: response.status, message: body.message ?? "" };
     }, Effect.orDie),
+    /**
+     * A credential that pairs a device as a link made before links for people retired did: for
+     * someone already here, or for a new person at `level` on the server.
+     */
+    oldLinkCredential: Effect.fn("test.oldLinkCredential")(function* (
+      person:
+        | { readonly personId: string }
+        | { readonly name: string; readonly level: PersonLevel },
+    ) {
+      const people = Context.get(services, PersonAccess);
+      const personId =
+        "personId" in person
+          ? ParticipantId.make(person.personId)
+          : (yield* people.createPerson({ displayName: person.name })).personId;
+      if ("level" in person) {
+        yield* Context.get(services, Access).setLevel({
+          personId,
+          scope: { kind: "server" },
+          level: person.level,
+        });
+      }
+      return yield* mintPairingCredential({
+        linkId: null,
+        signInAccountId: null,
+        personId,
+        name: "name" in person ? person.name : null,
+      }).pipe(Effect.provideContext(services));
+    }, Effect.orDie),
     /** Joins J5 Connect as `j5 auth connect join` does, at this address too. */
     joinFromCli: joinedAt([origin]).pipe(Effect.provideContext(services)),
     /**
@@ -203,6 +272,55 @@ export const startServer = Effect.gen(function* () {
         ),
     /** A thread in the server's projection, for links and levels scoped to it. */
     seedThread: (id: string) => thread(id).pipe(Effect.provideContext(services), Effect.orDie),
+    /**
+     * The server starting again under `policy`, as far as sign-in goes: its startup leave runs
+     * over the same database and sessions, and the routes keep the policy they started with.
+     */
+    restartUnderPolicy: (policy: ManagedPolicyDocument) =>
+      Layer.build(
+        Identity.confirmationLayer.pipe(
+          Layer.provideMerge(Layer.fresh(Identity.layer)),
+          Layer.provide(ManagedPolicy.layerTest(policy)),
+        ),
+      ).pipe(Effect.asVoid, Effect.provideContext(services), Effect.orDie),
+    /** The J5 Connect usage events the server recorded so far (J5 Connect AC53, AC54). */
+    connectEvents: () =>
+      Context.get(services, RecordedEvents).filter(({ event }) => event.startsWith("j5.connect.")),
+    /** The server's daily count of people with and without an account, taken now (AC54). */
+    countPeople: ConnectPeopleCount.ConnectPeopleCount.pipe(
+      Effect.flatMap((count) => count.record),
+      Effect.provide(ConnectPeopleCount.manualLayer),
+      Effect.provideContext(services),
+    ),
+    /**
+     * A person's message to a thread as its agent will read it: stamped as the server stamps one,
+     * then handed to an upstream that takes it as it is.
+     */
+    messageFrom: (personId: string, threadId: ThreadId, text: string) => {
+      sent += 1;
+      return SharedConversation.use((conversation) =>
+        conversation.dispatch(
+          ParticipantId.make(personId),
+          {
+            type: "message.dispatch",
+            commandId: CommandId.make(`command:harness:${sent}`),
+            threadId,
+            messageId: MessageId.make(`message:harness:${sent}`),
+            text,
+            attachments: [],
+            createdBy: "user",
+            creationSource: "web",
+            dispatchMode: { type: "start_immediately" },
+          } as unknown as OrchestrationV2Command,
+          Effect.succeed,
+        ),
+      ).pipe(
+        Effect.map((admitted) => (admitted.type === "message.dispatch" ? admitted.text : null)),
+        Effect.provide(conversationOverServer),
+        Effect.provideContext(services),
+        Effect.orDie,
+      );
+    },
     /** The server's hourly confirmation, run `hours` times an hour apart. */
     hourlyPasses: Effect.fn("test.hourlyPasses")(function* (hours: number) {
       for (let hour = 0; hour < hours; hour += 1) {

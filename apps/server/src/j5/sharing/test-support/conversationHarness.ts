@@ -110,6 +110,15 @@ export const conversationLayerWith = (history: ReadonlyArray<OrchestrationV2Stor
 
 export const conversationLayer = conversationLayerWith([]);
 
+/** Shared conversations over a running server's own people and access, upstream's log empty. */
+export const conversationOverServer = SharedConversation.layer.pipe(
+  Layer.provide(SharedThreads.layer),
+  Layer.provide(quietLifecycleLayer),
+  Layer.provide(Layer.merge(threadsLayer, eventSinkLayer)),
+  Layer.provide(upstreamLayer([])),
+  Layer.provide(ProviderRegistryMock.layer()),
+);
+
 /** An access core no one changes, for a runtime built without people. */
 export const quietAccessLayer = Layer.mock(Access.Access)({
   subscribe: PubSub.unbounded<Access.AccessChange>().pipe(Effect.flatMap(PubSub.subscribe)),

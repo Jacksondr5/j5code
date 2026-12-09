@@ -78,6 +78,7 @@ import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadInt
 import { threadCanArchive } from "../home/threadArchive";
 import { useCanShareWithGuest } from "./useCanShareWithGuest";
 import { useCanStartTaskIn } from "../../j5/sharing/startAccess";
+import { useOwnersThreadMenuActions } from "../../j5/sharing/threadMenuAccess";
 import {
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
   resolveThreadListV2SnoozeGateExpiryMs,
@@ -1099,7 +1100,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       isRegeneratingTitle,
     ],
   );
-  const menuActions = useMemo<MenuAction[]>(() => {
+  const upstreamMenuActions = useMemo<MenuAction[]>(() => {
     const nested = Platform.OS === "ios";
     const localized = (action: MenuAction): MenuAction => ({ ...action, title: m(action.title) });
     const direct: MenuAction[] = [
@@ -1210,6 +1211,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     thread.branch,
     titleMenuItems,
   ]);
+  // J5: Archive and Delete are an Owner's, for now (FORK.md case 71).
+  const menuActions = useOwnersThreadMenuActions(thread.environmentId, upstreamMenuActions);
   const handleMenuAction = useCallback(
     ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) => {
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);

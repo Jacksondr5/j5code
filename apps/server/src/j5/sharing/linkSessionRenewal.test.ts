@@ -21,7 +21,7 @@ import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
 import { Access } from "./Access.ts";
 import { gateEnvironmentAuth } from "./AccessGate.ts";
-import { Links } from "./Links.ts";
+import { mintPairingCredential } from "./Links.ts";
 import * as PersonAccess from "./PersonAccess.ts";
 import { peopleLayer, person } from "./test-support/accessHarness.ts";
 
@@ -40,7 +40,10 @@ const layer = gateEnvironmentAuth(
 );
 
 const requestMetadata = { deviceType: "mobile" as const, os: "iOS", browser: "Safari" };
-const ownerDesktop = { sessionId: "session:owner-desktop" as never, subject: "desktop-bootstrap" };
+
+/** The credential a link for a person's device gave, before links for people retired. */
+const deviceCredential = (personId: Parameters<typeof mintPairingCredential>[0]["personId"]) =>
+  mintPairingCredential({ linkId: null, signInAccountId: null, personId, name: null });
 
 /** A person's device paired from a J5 link with a device key, as a phone or saved server does. */
 const pairKeyDevice = Effect.fn("test.pairKeyDevice")(function* (
@@ -50,13 +53,10 @@ const pairKeyDevice = Effect.fn("test.pairKeyDevice")(function* (
 ) {
   const auth = yield* EnvironmentAuth.EnvironmentAuth;
   const sessions = yield* SessionStore.SessionStore;
-  const links = yield* Links;
   const who = yield* person(name, [{ scope: { kind: "server" }, level }]);
-  const link = yield* links.create(ownerDesktop, { kind: "device", personId: who.personId });
-  const joined = yield* links.join({ token: link.token, name: undefined, session: null });
-  if (joined.kind !== "pair") return yield* Effect.die(joined.kind);
+  const credential = yield* deviceCredential(who.personId);
   const paired = yield* auth.exchangeBootstrapCredentialForAccessToken(
-    joined.credential,
+    credential,
     undefined,
     requestMetadata,
     { proofKeyThumbprint: thumbprint },
@@ -70,19 +70,15 @@ it.layer(layer)("a J5 link's device session", (it) => {
     Effect.gen(function* () {
       const auth = yield* EnvironmentAuth.EnvironmentAuth;
       const sessions = yield* SessionStore.SessionStore;
-      const links = yield* Links;
       const people = yield* PersonAccess.PersonAccess;
       const owner = yield* people.firstOwner;
       yield* people.setName({ personId: owner.personId, displayName: "Owner" });
       const priya = yield* person("Priya", [{ scope: { kind: "server" }, level: "viewer" }]);
-      const link = yield* links.create(ownerDesktop, { kind: "device", personId: priya.personId });
-      const joined = yield* links.join({ token: link.token, name: undefined, session: null });
-      assert.strictEqual(joined.kind, "pair");
-      if (joined.kind !== "pair") return;
+      const credential = yield* deviceCredential(priya.personId);
 
       const key = makeDpopKey();
       const paired = yield* auth.exchangeBootstrapCredentialForAccessToken(
-        joined.credential,
+        credential,
         undefined,
         requestMetadata,
         { proofKeyThumbprint: key.thumbprint },
@@ -105,18 +101,15 @@ it.layer(layer)("a J5 link's device session", (it) => {
     Effect.gen(function* () {
       const auth = yield* EnvironmentAuth.EnvironmentAuth;
       const sessions = yield* SessionStore.SessionStore;
-      const links = yield* Links;
       const people = yield* PersonAccess.PersonAccess;
       const sql = yield* SqlClient.SqlClient;
       const owner = yield* people.firstOwner;
       yield* people.setName({ personId: owner.personId, displayName: "Owner" });
       const dana = yield* person("Dana", [{ scope: { kind: "server" }, level: "viewer" }]);
-      const link = yield* links.create(ownerDesktop, { kind: "device", personId: dana.personId });
-      const joined = yield* links.join({ token: link.token, name: undefined, session: null });
-      if (joined.kind !== "pair") return assert.fail(joined.kind);
+      const credential = yield* deviceCredential(dana.personId);
       const key = makeDpopKey();
       const paired = yield* auth.exchangeBootstrapCredentialForAccessToken(
-        joined.credential,
+        credential,
         undefined,
         requestMetadata,
         { proofKeyThumbprint: key.thumbprint },
@@ -224,18 +217,15 @@ it.layer(layer)("a J5 link's device session", (it) => {
     Effect.gen(function* () {
       const auth = yield* EnvironmentAuth.EnvironmentAuth;
       const sessions = yield* SessionStore.SessionStore;
-      const links = yield* Links;
       const people = yield* PersonAccess.PersonAccess;
       const sql = yield* SqlClient.SqlClient;
       const owner = yield* people.firstOwner;
       yield* people.setName({ personId: owner.personId, displayName: "Owner" });
       const pair = Effect.fn("test.pair")(function* (name: string, thumbprint: string) {
         const who = yield* person(name, [{ scope: { kind: "server" }, level: "viewer" }]);
-        const link = yield* links.create(ownerDesktop, { kind: "device", personId: who.personId });
-        const joined = yield* links.join({ token: link.token, name: undefined, session: null });
-        if (joined.kind !== "pair") return yield* Effect.die(joined.kind);
+        const credential = yield* deviceCredential(who.personId);
         const paired = yield* auth.exchangeBootstrapCredentialForAccessToken(
-          joined.credential,
+          credential,
           undefined,
           requestMetadata,
           { proofKeyThumbprint: thumbprint },

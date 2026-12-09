@@ -119,15 +119,12 @@ are missing, install them and run it again.
 | `rebuild` | Stops, discards the test home, builds a new one, and starts it        |
 | `remove`  | Stops, then deletes the test home                                     |
 
-`guest` makes a link on the running test server and prints its URL:
+`guest` adds a person through the rig's own stand-in J5 Connect and prints what to open:
 
-- `guest "<name>"` makes a link for another device of someone already on the
-  server. For a name nobody has, it makes a link that adds that person as a
-  Viewer on the test project once someone opens it and presses **Join**. A
-  `--fresh` home has no test project, so give a scope there.
-- `guest "<name>" --server | --project <id> | --thread <id>` makes a link for a
-  new person at that scope, with `--level viewer|collaborator|owner`. Owner is
-  given only with `--server`.
+- `guest "<name>"`, for a name nobody has, makes an invitation that adds that person as a Viewer on the test project. For someone already on the server, it prints the server's sign-in page, where another device of theirs signs in. A `--fresh` home has no test project, so give a scope there.
+- `guest "<name>" --server | --project <id> | --thread <id>` makes an invitation at that scope, with `--level viewer|collaborator|owner`. Owner is given only with `--server`.
+
+The first `guest` joins the test server to the stand-in J5 Connect, and the server stays joined. So run any test of a server joined to no J5 Connect before the first `guest`. On the stand-in's sign-in page, pick the account the output names. Only a browser on this machine reaches that page.
 
 The output says which one it made. Open each URL in a new tab
 (`reuseExistingTab: false`). Each tab is its own person, so open one per person

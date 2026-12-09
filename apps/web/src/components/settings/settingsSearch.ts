@@ -525,6 +525,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "mcp-app-display",
+    title: msg("MCP apps"),
+    to: "/settings/chat",
+    searchTerms: [msg("mcp app apps widget card iframe inline collapse collapsed hide off tool")],
+  },
+  {
     id: "screen-reader-announcements",
     title: msg("Screen reader announcements"),
     to: "/settings/chat",

@@ -127,6 +127,7 @@ import { j5Sharing, useConnectionAccess } from "../sharing/access";
 import { armInboxThreadPanel, reachesAskingThreadPanel } from "./inboxThreadPanelState";
 import { InboxWithThreadPanel } from "./InboxThreadPanel";
 import { useSenderThread } from "./useSenderThread";
+import { serverLabel } from "../serverLabel";
 
 type HumanInboxAnswers = Readonly<Record<string, string>>;
 type SenderLabels = ReadonlyMap<EnvironmentId, ReadonlyMap<string, string>>;
@@ -853,6 +854,7 @@ export function HumanInboxPage() {
       send: answerHumanExchange,
       refresh,
       notifyChanged: notifyHumanInboxChanged,
+      server: serverLabel(item.environmentId),
       resolve: m,
       ...answerSendCallbacks(sends, itemKey, () => answerAttachments.delivered(itemKey)),
     });

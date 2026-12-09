@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { PAIRING_TOKEN_PATTERN } from "../../auth/PairingGrantStore.ts";
+import * as SessionStore from "../../auth/SessionStore.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
 import { ReadChanges, layer as readChangesLayer } from "../a2a/ReadChanges.ts";
 import { signInLive } from "../identity/signInLive.ts";
@@ -194,6 +195,8 @@ export interface PairingIntentsShape {
     readonly grant: PairingGrant;
     readonly credential: string;
     readonly issue: Effect.Effect<S, E, R>;
+    /** Given, once both commit, each session `issue` ended, as a browser pairing again does. */
+    readonly ended?: (sessionIds: ReadonlyArray<AuthSessionId>) => Effect.Effect<void>;
   }) => Effect.Effect<S, E | PairingIntentError, R>;
 }
 
@@ -377,6 +380,21 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
           if (input.grant.subject === RETIRED_GUEST_SUBJECT) {
             return yield* new PairingIntentError({ reason: "retired" });
           }
+          // Upstream ends the session a pairing replaces as it issues the new one, so inside this
+          // transaction; the sessions it ended are told of once it commits, even if interrupted.
+          const liveSessions = sql<{ readonly session_id: AuthSessionId }>`
+            SELECT session_id FROM auth_sessions WHERE revoked_at IS NULL
+          `;
+          const issueEnding = Effect.gen(function* () {
+            const before = yield* liveSessions;
+            const session = yield* input.issue.pipe(Effect.mapError(issueFailed));
+            const after = new Set((yield* liveSessions).map((row) => row.session_id));
+            const ended = before.map((row) => row.session_id).filter((id) => !after.has(id));
+            if (ended.length > 0 && input.ended !== undefined) {
+              yield* sql.afterCommit(input.ended(ended));
+            }
+            return session;
+          });
           // Read, checked, issued and bound in one transaction. A transaction holds the database's
           // write lock from its start, so a change of level (`Access`) either commits first, and
           // this reads the new level and refuses a credential that carries more, or waits for
@@ -391,7 +409,7 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
                   if (input.grant.subject === J5_LINK_PAIRING_SUBJECT) {
                     return yield* new PairingIntentError({ reason: "no_person" });
                   }
-                  const session = yield* input.issue.pipe(Effect.mapError(issueFailed));
+                  const session = yield* issueEnding;
                   // The startup link's and the desktop app's devices are the first owner's (AC2),
                   // bound like anyone's so that every list of devices finds them.
                   if (!FIRST_OWNER_SUBJECTS.has(input.grant.subject)) return { session, intent };
@@ -434,7 +452,7 @@ const make: Layer.Layer<PairingIntents, never, SqlClient.SqlClient | ReadChanges
                 if (!input.grant.scopes.every((scope) => allowed.includes(scope as never))) {
                   return yield* new PairingIntentError({ reason: "scopes" });
                 }
-                const session = yield* input.issue.pipe(Effect.mapError(issueFailed));
+                const session = yield* issueEnding;
                 // A device that asked for fewer permissions than its credential carries keeps to
                 // what it asked for; one that took them all follows its level from now on.
                 const ceiling = samePermissions(session.scopes, input.grant.scopes)
@@ -497,12 +515,15 @@ export const peopleLayer: Layer.Layer<PairingIntents | PersonAccess, never, SqlC
 /**
  * For upstream's pairing code, read once where `EnvironmentAuth` is built: wraps the step that
  * issues a session from a pairing credential, as a step in its pipe. A credential with no intent
- * costs one read by primary key. On a server where sharing is not wired in, the step passes
- * through, and no device is anyone's.
+ * costs one read by primary key and two of the live sessions. On a server where sharing is not
+ * wired in, the step passes through, and no device is anyone's.
  */
-export const makePairingSessionIssuer = Effect.serviceOption(PairingIntents).pipe(
+export const makePairingSessionIssuer = Effect.all([
+  Effect.serviceOption(PairingIntents),
+  SessionStore.SessionStore,
+]).pipe(
   Effect.map(
-    (intents) =>
+    ([intents, sessions]) =>
       (grant: PairingGrant, credential: string) =>
       <
         S extends { readonly sessionId: AuthSessionId; readonly scopes: ReadonlyArray<string> },
@@ -516,7 +537,16 @@ export const makePairingSessionIssuer = Effect.serviceOption(PairingIntents).pip
             grant.subject === RETIRED_GUEST_SUBJECT || grant.subject === J5_LINK_PAIRING_SUBJECT
               ? Effect.fail(new PairingIntentError({ reason: "not_wired" }))
               : issue,
-          onSome: (service) => service.issueSession({ grant, credential, issue }),
+          onSome: (service) =>
+            service.issueSession({
+              grant,
+              credential,
+              issue,
+              // A socket reads committed rows, so one on an ended session wakes only now: told a
+              // session with no live row is gone, upstream publishes its removal, closing it.
+              ended: (sessionIds) =>
+                Effect.forEach(sessionIds, sessions.markDisconnected, { discard: true }),
+            }),
         }),
   ),
 );

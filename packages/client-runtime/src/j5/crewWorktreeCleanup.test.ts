@@ -214,7 +214,10 @@ describe("a refused answer", () => {
     const refusal = Object.assign(new Error("This worktree cleanup was already answered."), {
       code: "CrewWorktreeCleanupAnsweredError",
     });
-    expect(answerFailure(refusal)).toEqual({ message: ANSWERED_ALREADY, alreadyAnswered: true });
+    expect(answerFailure(refusal, "Acme build")).toEqual({
+      message: ANSWERED_ALREADY,
+      alreadyAnswered: true,
+    });
     expect(ANSWERED_ALREADY).toBe("This worktree cleanup was already answered.");
   });
 
@@ -222,9 +225,10 @@ describe("a refused answer", () => {
     expect(
       answerFailure(
         Object.assign(new Error("Owners only."), { code: "EnvironmentAuthorizationError" }),
+        "Acme build",
       ),
     ).toEqual({ message: "Owners only.", alreadyAnswered: false });
-    expect(answerFailure("boom")).toEqual({
+    expect(answerFailure("boom", "Acme build")).toEqual({
       message: "Could not answer the worktree cleanup.",
       alreadyAnswered: false,
     });

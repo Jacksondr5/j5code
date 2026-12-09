@@ -249,6 +249,7 @@ it("clears pending state when answer attempt id generation fails", async () => {
 
   await submitHumanInboxAnswer({
     item,
+    server: null,
     message: "Answer",
     attempts: new Map(),
     randomUUID: () => {
@@ -298,6 +299,7 @@ it("reports a stale inbox without treating a delivered answer as failed", async 
 
   await submitHumanInboxAnswer({
     item,
+    server: null,
     message: "Delivered answer",
     attempts,
     randomUUID: () => "request:refresh-test",
@@ -351,6 +353,7 @@ it("retries an uncertain answer on its original server with the same request id 
   const submit = (current: ScopedHumanInboxItem) =>
     submitHumanInboxAnswer({
       item: current,
+      server: null,
       message: "Go",
       attempts,
       randomUUID,
@@ -396,6 +399,7 @@ it("sends a retry with other attachments as a new answer request", async () => {
   const submit = (attachments: ReadonlyArray<ReturnType<typeof screenshot>>) =>
     submitHumanInboxAnswer({
       item: { ...item, environmentId: EnvironmentId.make("alpha") },
+      server: null,
       message: "See attached.",
       attachments,
       attempts,

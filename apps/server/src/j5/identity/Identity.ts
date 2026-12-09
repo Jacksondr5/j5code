@@ -12,9 +12,9 @@ import {
   type J5AppLinkScheme,
   j5ConnectPolicyOf,
   type JoinedConnect,
+  type LeaveWarning,
   type OwnSignIn,
   isJ5AppLinkScheme,
-  isPersonName,
   type PersonLevel,
   type PersonScope,
   type SignInRequestStatus,
@@ -56,8 +56,16 @@ import {
   toScope,
 } from "../sharing/Links.ts";
 import { PairingIntents } from "../sharing/PairingIntents.ts";
-import { checkedPersonName } from "../sharing/personNames.ts";
 import { PersonAccess, type SessionIdentity } from "../sharing/PersonAccess.ts";
+import { accountName } from "../sharing/personNames.ts";
+import { j5AnalyticsRecorder } from "../analytics/recorder.ts";
+import {
+  callbackErrorReason,
+  connectKind,
+  failureReason,
+  REFUSED_OUTCOMES,
+  type SignInStage,
+} from "./connectAnalytics.ts";
 import * as Oidc from "./Oidc.ts";
 import * as Registration from "./Registration.ts";
 import { sessionSuspension } from "./suspension.ts";
@@ -156,13 +164,13 @@ export class AddressNotRegisteredError extends Schema.TaggedError<AddressNotRegi
   }
 }
 
-/** An account that gives no name a person may have, joining through an invitation. */
+/** A sign-in refused because the account gave no name, verified email or username (AC81). */
 export class AccountUnnamedError extends Schema.TaggedError<AccountUnnamedError>()(
   "AccountUnnamedError",
   {},
 ) {
   override get message(): string {
-    return "The account gives no name to join with.";
+    return "J5 Connect gave no name for this account.";
   }
 }
 
@@ -306,6 +314,14 @@ const UNCHANGED_BY: ReadonlySet<SignInOutcome["kind"]> = new Set([
   "invitation-ended",
 ]);
 
+/** The sign-ins that lift the suspension of the person whose account signed in (AC137). */
+const LIFTED_BY: ReadonlySet<SignInOutcome["kind"]> = new Set([
+  "pair",
+  "invitation-here",
+  "added",
+  "joined",
+]);
+
 const CLIENT_SECRET_NAME = "j5-connect-client-secret";
 const SIGN_IN_LIFETIME = Duration.minutes(10);
 /**
@@ -329,10 +345,10 @@ const decodeUrls = Schema.decodeUnknownOption(StoredUrls);
 const encodeUrls = Schema.encodeSync(StoredUrls);
 const isSqlError = Schema.is(SqlError.SqlError);
 
-/** What letting an account in through an invitation can fail with, past storage. */
-type InvitationFailure =
-  | Effect.Error<ReturnType<typeof checkedPersonName>>
+/** What recording a sign-in can fail with, past storage: naming its person, or an invitation. */
+type SignInFailure =
   | Effect.Error<ReturnType<PersonAccess["Service"]["createPerson"]>>
+  | Effect.Error<ReturnType<PersonAccess["Service"]["setName"]>>
   | Effect.Error<ReturnType<Access["Service"]["setLevel"]>>
   | Effect.Error<ReturnType<typeof spendLink>>
   | Effect.Error<ReturnType<typeof recordLinkJoin>>
@@ -433,6 +449,8 @@ export class Identity extends Context.Service<
     readonly leave: (
       keep: AuthSessionId | null,
     ) => Effect.Effect<void, ChangeFailure | ServerSecretStore.SecretStoreError>;
+    /** Who and what a leave with no device kept would end, for the CLI's warning (AC7, AC66). */
+    readonly leaveWarning: Effect.Effect<LeaveWarning, IdentityStorageError>;
     /**
      * Leaves the J5 Connect this server is joined to when the managed policy no longer allows it,
      * keeping no session, and records which one so Settings can say why (AC49). On a server joined
@@ -468,6 +486,15 @@ export class Identity extends Context.Service<
       readonly invitation: boolean;
     } | null>;
     /**
+     * Ends a sign-in J5 Connect sent back with an OAuth `error` in place of a code, and counts it
+     * once as failed there (AC53). A state this server doesn't hold, or a replay, counts nothing.
+     */
+    readonly signInReturnedError: (input: {
+      readonly state: string;
+      readonly origin: string;
+      readonly error: string;
+    }) => Effect.Effect<void>;
+    /**
      * Where a browser at `origin` goes to sign in with an invitation (J5 Connect AC21, AC22).
      * One that no longer works is told apart as used or ended (AC23).
      */
@@ -496,19 +523,21 @@ export class Identity extends Context.Service<
       | Oidc.OidcError
       | IdentityStorageError
       | ServerSecretStore.SecretStoreError
-      | InvitationFailure
+      | SignInFailure
     >;
-    /** Lets in an account that is waiting, as a new person at a scope and level. */
+    /**
+     * Lets in an account that is waiting, as a new person at a scope and level, named by the
+     * account (People and access AC55).
+     */
     readonly grant: (input: {
       readonly accountId: string;
-      readonly name: string;
       readonly scope: PersonScope;
       readonly level: PersonLevel;
     }) => Effect.Effect<
       ParticipantId,
       | AccountNotFoundError
+      | AccountUnnamedError
       | IdentityStorageError
-      | Effect.Error<ReturnType<typeof checkedPersonName>>
       | Effect.Error<ReturnType<PersonAccess["Service"]["createPerson"]>>
       | Effect.Error<ReturnType<Access["Service"]["setLevel"]>>
       | Effect.Error<ReturnType<typeof requireScope>>
@@ -570,6 +599,10 @@ export class Identity extends Context.Service<
       Omit<NonNullable<SuspensionAnswer["suspended"]>, "server"> | null,
       IdentityStorageError
     >;
+    /** The J5 Connect a session's device was signed out of when the server left it (AC72). */
+    readonly leftOf: (
+      sessionId: AuthSessionId,
+    ) => Effect.Effect<{ readonly host: string } | null, IdentityStorageError>;
   }
 >()("t3/j5/identity/Identity") {}
 
@@ -598,12 +631,14 @@ interface AccountRow {
   readonly subject: string;
   readonly email: string | null;
   readonly name: string | null;
+  readonly username: string | null;
   readonly person_id: string | null;
   readonly person_removed: number | null;
   readonly refresh_token: string | null;
   readonly last_confirmed_at: string | null;
   readonly requested_at: string | null;
   readonly declined_at: string | null;
+  readonly suspended_at: string | null;
 }
 
 const toConnect = (row: ConnectRow): JoinedConnect => ({
@@ -659,6 +694,13 @@ const requestStanding = (account: AccountRow, now: string): RequestStanding => {
     ? { kind: "waiting" }
     : { kind: "ran-out", requestedAt: account.requested_at };
 };
+
+/**
+ * Whether a request that ran out hasn't been counted yet. The hourly tidy counts it as it drops
+ * the request's token, so a request a sign-in or its page tells first is counted there.
+ */
+const stillCounted = (account: AccountRow) =>
+  account.refresh_token !== null || account.last_confirmed_at !== null;
 
 /**
  * The addresses this server is reached at, as origins: its loopback address, the LAN and tailnet
@@ -718,6 +760,18 @@ const make = Effect.gen(function* () {
   const readChanges = yield* ReadChanges.ReadChanges;
   // A request waits in its Owners' Inbox as well as on the People page.
   const peopleChanged = readChanges.notify("sharing", "inbox");
+  const recordAnalytics = yield* j5AnalyticsRecorder;
+  const signInFailed = (stage: SignInStage) => (error: unknown) =>
+    recordAnalytics("j5.connect.sign_in_failed", { stage, reason: failureReason(error) });
+  /** One event for each person, so a count of events is a count of people. */
+  const recordTimes = (
+    event: `j5.${string}`,
+    times: number,
+    properties: Readonly<Record<string, unknown>> = {},
+  ) =>
+    Effect.forEach(Array.from({ length: times }), () => recordAnalytics(event, properties), {
+      discard: true,
+    });
   const storage = (operation: string) => (cause: unknown) =>
     new IdentityStorageError({ operation, cause });
   const personOf = (session: SessionIdentity) =>
@@ -762,6 +816,11 @@ const make = Effect.gen(function* () {
     Effect.mapError(storage("read the J5 Connect this server trusts")),
   );
 
+  const readLeft = sql`SELECT 1 AS found FROM j5_identity_left`.pipe(
+    Effect.map((rows) => rows.length > 0),
+    Effect.mapError(storage("read whether this server left J5 Connect")),
+  );
+
   const requireConnect = readConnect.pipe(
     Effect.filterOrFail(
       (row): row is ConnectRow => row !== null,
@@ -780,8 +839,9 @@ const make = Effect.gen(function* () {
 
   const selectAccounts = sql`
     SELECT account.account_id, account.issuer, account.subject, account.email, account.name,
+      account.username,
       account.person_id, person.removed_at IS NOT NULL AS person_removed, account.refresh_token,
-      account.last_confirmed_at, account.requested_at, account.declined_at
+      account.last_confirmed_at, account.requested_at, account.declined_at, account.suspended_at
     FROM j5_identity_account AS account
     LEFT JOIN j5_a2a_human_person AS person ON person.person_id = account.person_id
   `;
@@ -864,28 +924,69 @@ const make = Effect.gen(function* () {
         UPDATE j5_a2a_person_session SET sign_in_account_id = NULL WHERE session_id = ${keep}
       `;
     }
+    const connect = yield* readConnect;
+    if (connect !== null) {
+      const now = yield* nowIso;
+      // Only the devices this leave ends (AC72): a key-bound session's row runs to its renewal
+      // window's end, so a phone that could still renew counts, as does one J5 ended for renewal.
+      yield* sql`
+        INSERT INTO j5_identity_left_session (session_id, host, left_at)
+        SELECT bound.session_id, ${new URL(connect.issuer).host}, ${now}
+        FROM j5_a2a_person_session AS bound
+        JOIN auth_sessions AS session ON session.session_id = bound.session_id
+        WHERE bound.sign_in_account_id IS NOT NULL
+          AND (session.revoked_at IS NULL OR bound.renew_pending_since IS NOT NULL)
+          AND session.expires_at > ${now}
+        ON CONFLICT (session_id) DO UPDATE SET host = excluded.host, left_at = excluded.left_at
+      `;
+    }
+    // Clearing a suspended person's account lifts the suspension (AC70); how many, for usage data.
+    // A removed person's account keeps its mark, but they are gone, not lifted.
+    const [suspended] = yield* sql<{ readonly people: number }>`
+      SELECT COUNT(*) AS people FROM j5_identity_account AS account
+      JOIN j5_a2a_human_person AS person
+        ON person.person_id = account.person_id AND person.removed_at IS NULL
+      WHERE account.suspended_at IS NOT NULL
+    `;
     yield* sql`DELETE FROM j5_identity_account`;
     yield* sql`DELETE FROM j5_identity_sign_in`;
     yield* sql`
       UPDATE j5_a2a_link SET revoked_at = ${yield* nowIso}
       WHERE sign_in = 1 AND revoked_at IS NULL
     `;
+    return suspended?.people ?? 0;
   });
 
-  const leave = Effect.fn("j5.identity.leave")(function* (keep: AuthSessionId | null) {
-    yield* committed(
-      "leave J5 Connect",
-      Effect.gen(function* () {
-        yield* forgetAccounts(keep);
-        yield* sql`DELETE FROM j5_identity_connect`;
-        // A join still on its way back would otherwise join again after this leave.
-        yield* sql`DELETE FROM j5_identity_join`;
-      }),
-    );
-    yield* endSignIn({ every: true });
-    yield* secrets.remove(CLIENT_SECRET_NAME);
-    yield* peopleChanged;
-  }, changingClient.withPermits(1));
+  const leave = Effect.fn("j5.identity.leave")(
+    function* (keep: AuthSessionId | null) {
+      const { left, lifted } = yield* committed(
+        "leave J5 Connect",
+        Effect.gen(function* () {
+          const current = yield* readConnect;
+          const liftedNow = yield* forgetAccounts(keep);
+          yield* sql`
+          INSERT INTO j5_identity_left (singleton)
+          SELECT 1 FROM j5_identity_connect WHERE true
+          ON CONFLICT (singleton) DO NOTHING
+        `;
+          yield* sql`DELETE FROM j5_identity_connect`;
+          // A join still on its way back would otherwise join again after this leave.
+          yield* sql`DELETE FROM j5_identity_join`;
+          return { left: current, lifted: liftedNow };
+        }),
+      );
+      if (left !== null) {
+        yield* recordAnalytics("j5.connect.left", { connect: connectKind(left.issuer) });
+      }
+      yield* recordTimes("j5.connect.suspension_lifted", lifted, { by: "left" });
+      yield* endSignIn({ every: true });
+      yield* secrets.remove(CLIENT_SECRET_NAME);
+      yield* peopleChanged;
+      // A request that goes away mid-leave must not leave devices signed in until the next start.
+    },
+    changingClient.withPermits(1),
+    Effect.uninterruptible,
+  );
 
   const leaveAtStartup: Identity["Service"]["leaveAtStartup"] = Effect.gen(function* () {
     const connect = yield* readConnect;
@@ -934,7 +1035,7 @@ const make = Effect.gen(function* () {
       requests.push({
         accountId: row.account_id,
         email: row.email,
-        name: row.name,
+        name: accountName(row),
         requestedAt: DateTime.makeUnsafe(row.requested_at!),
       });
     }
@@ -951,6 +1052,23 @@ const make = Effect.gen(function* () {
       discard: true,
     });
     yield* peopleChanged;
+  });
+
+  /**
+   * Names a person by their account (People and access AC56 to AC58), inside the caller's
+   * transaction. Written only when it changed, so a confirmation that changes nothing tells no
+   * one; a shared conversation's agent is told the change at its next message (AC64).
+   */
+  const nameFromAccount = Effect.fn("j5.identity.nameFromAccount")(function* (
+    personId: string,
+    name: string,
+  ) {
+    const [person] = yield* sql<{ readonly display_name: string | null }>`
+      SELECT display_name FROM j5_a2a_human_person
+      WHERE person_id = ${personId} AND removed_at IS NULL
+    `;
+    if (person === undefined || person.display_name === name) return;
+    yield* people.setName({ personId: ParticipantId.make(personId), displayName: name });
   });
 
   /**
@@ -987,16 +1105,28 @@ const make = Effect.gen(function* () {
       });
       return Oidc.answered(refreshed.failure);
     }
-    // Only over the token it refreshed: a sign-in meanwhile keeps the newer one it brought. A
-    // confirmation lifts a suspension (J5 Connect AC52).
-    const confirmed = yield* sql`
-      UPDATE j5_identity_account
-      SET refresh_token = ${refreshed.success}, last_confirmed_at = ${yield* nowIso},
-        suspended_at = NULL
-      WHERE account_id = ${account.account_id} AND refresh_token = ${account.refresh_token}
-      RETURNING account_id
-    `.pipe(Effect.mapError(storage("record a confirmation")));
-    if (confirmed.length > 0 && account.suspended_at !== null) lifted.push(account.person_id);
+    const { refreshToken, identity } = refreshed.success;
+    const name = accountName(identity);
+    const at = yield* nowIso;
+    // Only over the token it refreshed: a sign-in meanwhile keeps the newer one it brought, and
+    // the name it gave. A confirmation lifts a suspension (J5 Connect AC52), and renames the
+    // person unless the token gives no name, which keeps the one they have (People and access AC56).
+    const confirmed = yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          const rows = yield* sql`
+            UPDATE j5_identity_account
+            SET refresh_token = ${refreshToken}, last_confirmed_at = ${at}, suspended_at = NULL,
+              email = ${identity.email}, name = ${identity.name}, username = ${identity.username}
+            WHERE account_id = ${account.account_id} AND refresh_token = ${account.refresh_token}
+            RETURNING account_id
+          `;
+          if (rows.length > 0 && name !== null) yield* nameFromAccount(account.person_id, name);
+          return rows.length > 0;
+        }),
+      )
+      .pipe(Effect.mapError(storage("record a confirmation")));
+    if (confirmed && account.suspended_at !== null) lifted.push(account.person_id);
     return true;
   });
 
@@ -1063,12 +1193,14 @@ const make = Effect.gen(function* () {
         people: suspended.length,
       });
     }
-    return suspended.map((row) => row.person_id);
+    const personIds = suspended.map((row) => row.person_id);
+    yield* recordTimes("j5.connect.person_suspended", personIds.length);
+    return personIds;
   });
 
   const confirmAll: Identity["Service"]["confirmAll"] = Effect.gen(function* () {
     const now = yield* nowIso;
-    yield* committed(
+    const ranOut = yield* committed(
       "tidy expired sign-ins and requests",
       Effect.gen(function* () {
         yield* sql`DELETE FROM j5_identity_sign_in WHERE expires_at <= ${now}`;
@@ -1077,13 +1209,17 @@ const make = Effect.gen(function* () {
           DELETE FROM j5_identity_request_ticket
           WHERE requested_at <= ${yield* ago(Duration.sum(REQUEST_LIFETIME, REQUEST_LIFETIME))}
         `;
-        // A request past its week keeps no token to carry onto a binding.
-        yield* sql`
+        // A request past its week keeps no token to carry onto a binding. Only an undecided
+        // request still holds a confirmation, so each one that ran out is counted once.
+        return yield* sql<{ readonly account_id: string }>`
           UPDATE j5_identity_account SET refresh_token = NULL, last_confirmed_at = NULL
           WHERE person_id IS NULL AND requested_at <= ${yield* ago(REQUEST_LIFETIME)}
+            AND (refresh_token IS NOT NULL OR last_confirmed_at IS NOT NULL)
+          RETURNING account_id
         `;
       }),
     );
+    yield* recordTimes("j5.connect.request_ran_out", ranOut.length);
     // The J5 Connect and its secret are read together, so a pass never sends one J5 Connect's
     // secret to another's endpoints.
     const connect = yield* readConnect;
@@ -1091,7 +1227,13 @@ const make = Effect.gen(function* () {
     const secret = yield* clientSecret.pipe(Effect.option);
     const lifted: Array<string> = [];
     const answeredNow = yield* refreshAll(connect, secret, lifted).pipe(
-      Effect.ensuring(Effect.suspend(() => suspensionsChanged(lifted))),
+      Effect.ensuring(
+        Effect.suspend(() =>
+          recordTimes("j5.connect.suspension_lifted", lifted.length, { by: "confirmation" }).pipe(
+            Effect.andThen(suspensionsChanged(lifted)),
+          ),
+        ),
+      ),
     );
     // Passes with no answer at all, kept across restarts, so a server restarted daily during an
     // outage still suspends; counted in passes, not wall time, so a long sleep is not an outage.
@@ -1142,6 +1284,10 @@ const make = Effect.gen(function* () {
         ${expiresAt}
       )
     `.pipe(Effect.mapError(storage("start a sign-in")));
+    yield* recordAnalytics("j5.connect.sign_in_started", {
+      purpose: input.purpose,
+      invitation: input.linkId !== undefined,
+    });
     return Oidc.authorizationUrl({
       discovery,
       clientId: connect.client_id,
@@ -1190,13 +1336,14 @@ const make = Effect.gen(function* () {
 
   /**
    * Makes an account the sign-in of the person who started it (J5 Connect AC50), inside the
-   * sign-in's transaction. An account already someone else's, or a second one for a person who
-   * has one, is refused (AC20).
+   * sign-in's transaction, and the account's name theirs (People and access AC57, AC58). An
+   * account already someone else's, or a second one for a person who has one, is refused (AC20).
    */
   const attach = Effect.fn("j5.identity.attach")(function* (input: {
     readonly account: AccountRow;
     readonly standing: RequestStanding;
     readonly personId: string;
+    readonly name: string;
     readonly refreshToken: string | null;
   }) {
     const at = yield* nowIso;
@@ -1224,6 +1371,7 @@ const make = Effect.gen(function* () {
         requested_at = NULL, declined_at = NULL, suspended_at = NULL
       WHERE account_id = ${input.account.account_id}
     `;
+    yield* nameFromAccount(input.personId, input.name);
     return { kind: "added" as const };
   });
 
@@ -1255,8 +1403,9 @@ const make = Effect.gen(function* () {
 
   /**
    * Makes the account a new person through an invitation, inside the sign-in's transaction: under
-   * `name`, at the invitation's scope and level, with the account as their sign-in, confirmed
-   * now. Any request it had waiting goes with it. The credential pairs the device that signed in.
+   * the account's `name`, at the invitation's scope and level, with the account as their sign-in,
+   * confirmed now. Any request it had waiting goes with it. The credential pairs the device that
+   * signed in.
    */
   const letInThrough = Effect.fn("j5.identity.letInThrough")(function* (input: {
     readonly account: AccountRow;
@@ -1265,9 +1414,8 @@ const make = Effect.gen(function* () {
     readonly refreshToken: string | null;
   }) {
     const { invitation } = input;
-    const name = yield* checkedPersonName(input.name);
     if (invitation.use === "one") yield* spendLink(sql, invitation.link_id);
-    const person = yield* people.createPerson({ displayName: name });
+    const person = yield* people.createPerson({ displayName: input.name });
     yield* access.setLevel({
       personId: person.personId,
       scope: toScope(invitation.scope_kind, invitation.scope_id)!,
@@ -1296,6 +1444,7 @@ const make = Effect.gen(function* () {
     readonly account: AccountRow;
     readonly standing: RequestStanding;
     readonly linkId: string;
+    readonly name: string;
     readonly refreshToken: string | null;
     readonly pair: Effect.Effect<SignInOutcome, E>;
   }) {
@@ -1320,17 +1469,12 @@ const make = Effect.gen(function* () {
     const standing = yield* invitationStanding(invitation);
     if (standing === "used") return { kind: "invitation-used" as const, email: account.email };
     if (standing === "ended") return { kind: "invitation-ended" as const };
-    // The account names the new person: its name, else its verified email's part before the @.
-    // An invitation's label never does (People and access AC53).
-    const name = [account.name, account.email?.split("@")[0]]
-      .map((candidate) => candidate?.trim() ?? "")
-      .find(isPersonName);
-    if (name === undefined) return yield* new AccountUnnamedError({});
-    // Refused after reading it as open: another sign-in used it first, or it expired meanwhile.
+    // The account names the new person; an invitation's label never does (People and access
+    // AC53). Refused after reading it as open: another sign-in used it first, or it expired.
     return yield* letInThrough({
       account,
       invitation,
-      name,
+      name: input.name,
       refreshToken: input.refreshToken,
     }).pipe(
       Effect.map((credential) => ({ kind: "pair" as const, credential, appLink: null })),
@@ -1391,42 +1535,58 @@ const make = Effect.gen(function* () {
       Effect.mapError(storage("read a request")),
     );
 
-  /** Answers a ticket; one let in is answered once, with the device's way in. */
+  /**
+   * Answers a ticket; one let in is answered once, with the device's way in. `ranOut` says this
+   * answer cleared a request that ran out and wasn't counted yet, to record once it commits.
+   */
   const answerRequest = Effect.fn("j5.identity.answerRequest")(function* (ticketHash: string) {
     const found = yield* readTicket(ticketHash);
     const standing = ticketStanding(found, yield* nowIso);
-    if (found === null || standing.kind === "ended") return { kind: "ended" as const };
+    if (found === null || standing.kind === "ended") {
+      return { status: { kind: "ended" as const }, ranOut: false };
+    }
     const email = found.account.email;
     switch (standing.kind) {
       case "waiting":
-        return { kind: "waiting" as const, email };
+        return { status: { kind: "waiting" as const, email }, ranOut: false };
       case "declined":
         return {
-          kind: "declined" as const,
-          email,
-          askAgainAt: DateTime.makeUnsafe(standing.askAgainAt),
+          status: {
+            kind: "declined" as const,
+            email,
+            askAgainAt: DateTime.makeUnsafe(standing.askAgainAt),
+          },
+          ranOut: false,
         };
       case "ran-out":
         // Told here, so the next sign-in asks afresh, as one told at sign-in would.
-        yield* sql`
+        const cleared = yield* sql`
           UPDATE j5_identity_account
           SET requested_at = NULL, refresh_token = NULL, last_confirmed_at = NULL
           WHERE account_id = ${found.account.account_id} AND person_id IS NULL
             AND requested_at = ${found.requested_at}
+          RETURNING account_id
         `;
         return {
-          kind: "ran-out" as const,
-          email,
-          requestedAt: DateTime.makeUnsafe(standing.requestedAt),
+          status: {
+            kind: "ran-out" as const,
+            email,
+            requestedAt: DateTime.makeUnsafe(standing.requestedAt),
+          },
+          // Counted only when this ticket's own request is the one cleared.
+          ranOut: cleared.length > 0 && stillCounted(found.account),
         };
       case "let-in": {
         yield* sql`DELETE FROM j5_identity_request_ticket WHERE ticket_hash = ${ticketHash}`;
         const credential = yield* mintFor(found.account);
         const appScheme = isJ5AppLinkScheme(found.app_scheme) ? found.app_scheme : null;
         return {
-          kind: "let-in" as const,
-          credential,
-          appLink: appLinkFor(appScheme, found.origin, credential),
+          status: {
+            kind: "let-in" as const,
+            credential,
+            appLink: appLinkFor(appScheme, found.origin, credential),
+          },
+          ranOut: false,
         };
       }
     }
@@ -1495,7 +1655,7 @@ const make = Effect.gen(function* () {
                 current === null ||
                 current.issuer !== input.issuer ||
                 current.client_id !== input.clientId;
-              if (leaving) yield* forgetAccounts(input.keep);
+              const lifted = leaving ? yield* forgetAccounts(input.keep) : 0;
               yield* sql`
           INSERT INTO j5_identity_connect (singleton, issuer, client_id, return_urls_json, joined_at)
           VALUES (1, ${row.issuer}, ${row.client_id}, ${row.return_urls_json}, ${row.joined_at})
@@ -1508,12 +1668,22 @@ const make = Effect.gen(function* () {
         `;
               yield* sql`DELETE FROM j5_identity_join_refusal`;
               yield* sql`DELETE FROM j5_identity_policy_leave`;
-              return leaving;
+              return { leaving, previous: current, lifted };
             }),
           );
+          // Joining the same client again is no new join; another one leaves the one before.
+          if (switched.leaving) {
+            if (switched.previous !== null) {
+              yield* recordAnalytics("j5.connect.left", {
+                connect: connectKind(switched.previous.issuer),
+              });
+            }
+            yield* recordAnalytics("j5.connect.joined", { connect: connectKind(input.issuer) });
+          }
+          yield* recordTimes("j5.connect.suspension_lifted", switched.lifted, { by: "left" });
           // The old client's devices end first, so a secret that can't be stored strands none; the
           // secret is stored even when some don't end, so the row and the secret name one client.
-          const ended = switched ? yield* Effect.result(endSignIn({ every: true })) : null;
+          const ended = switched.leaving ? yield* Effect.result(endSignIn({ every: true })) : null;
           // Only once the join holds, so a join refused at the last step leaves the old secret.
           yield* secrets.set(CLIENT_SECRET_NAME, new TextEncoder().encode(input.clientSecret));
           yield* peopleChanged;
@@ -1527,7 +1697,7 @@ const make = Effect.gen(function* () {
     return toConnect(row);
   });
 
-  return Identity.of({
+  const service = Identity.of({
     describe: Effect.fn("j5.identity.describe")(function* (origin) {
       const row = yield* readConnect;
       return {
@@ -1566,6 +1736,7 @@ const make = Effect.gen(function* () {
         thisDeviceSignedIn: signedIn.length > 0,
         policy: j5ConnectPolicyOf(managedPolicy.document),
         leftByPolicy: yield* readLeftByPolicy,
+        left: yield* readLeft,
       };
     }),
 
@@ -1698,7 +1869,7 @@ const make = Effect.gen(function* () {
         purpose: "join",
         personId: pending.person_id,
         joinSubject: claimed.subject,
-      });
+      }).pipe(Effect.tapError(signInFailed("start")));
       return { kind: "sign-in" as const, url };
     }),
 
@@ -1777,7 +1948,33 @@ const make = Effect.gen(function* () {
           };
     }),
 
+    signInReturnedError: Effect.fn("j5.identity.signInReturnedError")(function* ({
+      state,
+      origin,
+      error,
+    }) {
+      // Only at the address it started from, as finishing one is (`completeSignIn`).
+      const ended = yield* sql`
+        DELETE FROM j5_identity_sign_in
+        WHERE state = ${state} AND expires_at > ${yield* nowIso}
+          AND return_url = ${callbackUrl(origin)}
+        RETURNING state
+      `.pipe(
+        // Only counted; one that can't be read is left to expire.
+        Effect.orElseSucceed(() => []),
+      );
+      if (ended.length === 0) return;
+      yield* recordAnalytics("j5.connect.sign_in_failed", {
+        stage: "j5-connect" satisfies SignInStage,
+        reason: callbackErrorReason(error),
+      });
+    }),
+
     completeSignIn: Effect.fn("j5.identity.completeSignIn")(function* (input) {
+      // Read in the sign-in's transaction, and recorded only once it commits.
+      let wasBound = false;
+      let wasSuspended = false;
+      let ranOut = false;
       const now = yield* nowIso;
       const arrivedAt = callbackUrl(input.origin);
       const started = yield* sql<{ readonly return_url: string }>`
@@ -1819,6 +2016,9 @@ const make = Effect.gen(function* () {
           nowMillis: yield* nowMillis,
         }),
       );
+      // Refused before anything is recorded: no person is made, and nothing pairs (AC81).
+      const name = accountName(identity);
+      if (name === null) return yield* new AccountUnnamedError({});
       const outcome = yield* committed(
         "record a sign-in",
         Effect.gen(function* () {
@@ -1834,13 +2034,13 @@ const make = Effect.gen(function* () {
           }
           const at = yield* nowIso;
           yield* sql`
-            INSERT INTO j5_identity_account (account_id, issuer, subject, email, name)
+            INSERT INTO j5_identity_account (account_id, issuer, subject, email, name, username)
             VALUES (
               ${`account:${NodeCrypto.randomUUID()}`}, ${identity.issuer}, ${identity.subject},
-              ${identity.email}, ${identity.name}
+              ${identity.email}, ${identity.name}, ${identity.username}
             )
             ON CONFLICT (issuer, subject) DO UPDATE SET
-              email = excluded.email, name = excluded.name
+              email = excluded.email, name = excluded.name, username = excluded.username
           `;
           const [account] = yield* sql<AccountRow>`
             ${selectAccounts}
@@ -1848,8 +2048,19 @@ const make = Effect.gen(function* () {
           `;
           if (account === undefined) return yield* Effect.die("account just written is missing");
           const standing = requestStanding(account, at);
+          wasBound = standing.kind === "bound";
+          wasSuspended = wasBound && account.suspended_at !== null;
+          // A verified token names its account's person, whatever this sign-in was for, even one
+          // that is then refused (People and access AC56).
+          if (standing.kind === "bound") yield* nameFromAccount(account.person_id!, name);
           if (pending.purpose === "attach" && pending.person_id !== null) {
-            return yield* attach({ account, standing, personId: pending.person_id, refreshToken });
+            return yield* attach({
+              account,
+              standing,
+              personId: pending.person_id,
+              name,
+              refreshToken,
+            });
           }
           if (pending.purpose === "join" && pending.person_id !== null) {
             // The joining owner signs in as the account J5 Connect approved from now on (AC3);
@@ -1860,6 +2071,7 @@ const make = Effect.gen(function* () {
               account,
               standing,
               personId: pending.person_id,
+              name,
               refreshToken,
             });
             return attached.kind === "added" ? { kind: "joined" as const } : attached;
@@ -1883,6 +2095,7 @@ const make = Effect.gen(function* () {
               account,
               standing,
               linkId: pending.link_id,
+              name,
               refreshToken,
               pair: pairBound,
             });
@@ -1899,6 +2112,7 @@ const make = Effect.gen(function* () {
             return { kind: "declined" as const, appScheme, ticket };
           }
           if (standing.kind === "ran-out") {
+            ranOut = stillCounted(account);
             // Told once that it ran out; the next sign-in asks afresh.
             yield* sql`
               UPDATE j5_identity_account
@@ -1925,6 +2139,29 @@ const make = Effect.gen(function* () {
       // Each moves what People or the Inbox shows: a request, an account, when it was confirmed,
       // or a suspension it lifts (J5 Connect AC52).
       if (!UNCHANGED_BY.has(outcome.kind)) yield* peopleChanged;
+      // One that ends on a page saying it failed counts as failed, in its own bucket.
+      const refused = REFUSED_OUTCOMES[outcome.kind];
+      yield* refused === undefined
+        ? recordAnalytics("j5.connect.sign_in_finished", {
+            purpose: pending.purpose,
+            invitation: pending.link_id !== null,
+            outcome: outcome.kind,
+          })
+        : recordAnalytics("j5.connect.sign_in_failed", {
+            stage: "finish" satisfies SignInStage,
+            reason: refused,
+          });
+      // One already theirs, from a second tab, adds nothing.
+      if (outcome.kind === "added" && !wasBound) {
+        yield* recordAnalytics("j5.connect.sign_in_added", {});
+      }
+      if (pending.link_id !== null && outcome.kind === "pair") {
+        yield* recordAnalytics("j5.connect.invitation_used", {});
+      }
+      if (ranOut) yield* recordAnalytics("j5.connect.request_ran_out", {});
+      if (wasSuspended && LIFTED_BY.has(outcome.kind)) {
+        yield* recordAnalytics("j5.connect.suspension_lifted", { by: "sign-in" });
+      }
       return outcome;
     }),
 
@@ -1942,29 +2179,39 @@ const make = Effect.gen(function* () {
           Effect.timeoutOption(REQUEST_HOLD),
         );
       }
-      return yield* committed("read a request", answerRequest(ticketHash));
+      const { status, ranOut } = yield* committed("read a request", answerRequest(ticketHash));
+      if (ranOut) yield* recordAnalytics("j5.connect.request_ran_out", {});
+      return status;
     }),
 
     ownSignIn: Effect.fn("j5.identity.ownSignIn")(function* (session) {
       const personId = yield* personOf(session);
       const connect = yield* readConnect;
-      const [account] = yield* sql<{ readonly email: string | null; readonly name: string | null }>`
-        SELECT email, name FROM j5_identity_account WHERE person_id = ${personId}
+      const [account] = yield* sql<{
+        readonly email: string | null;
+        readonly name: string | null;
+        readonly username: string | null;
+      }>`
+        SELECT email, name, username FROM j5_identity_account WHERE person_id = ${personId}
       `.pipe(Effect.mapError(storage("read a person's sign-in")));
       return {
         connect:
           connect === null ? null : { host: new URL(connect.issuer).host, issuer: connect.issuer },
-        account: account === undefined ? null : { email: account.email, name: account.name },
+        account:
+          account === undefined ? null : { email: account.email, name: accountName(account) },
+        left: yield* readLeft,
       };
     }),
 
     grant: Effect.fn("j5.identity.grant")(function* (input) {
-      const name = yield* checkedPersonName(input.name);
       yield* requireScope(sql, input.scope);
       const personId = yield* committed(
         "let an account in",
         Effect.gen(function* () {
-          yield* waitingRequest(input.accountId);
+          const account = yield* waitingRequest(input.accountId);
+          // A request from before such accounts were refused at sign-in can still name no one.
+          const name = accountName(account);
+          if (name === null) return yield* new AccountUnnamedError({});
           const person = yield* people.createPerson({ displayName: name });
           yield* access.setLevel({
             personId: person.personId,
@@ -1981,6 +2228,10 @@ const make = Effect.gen(function* () {
         }),
       );
       yield* peopleChanged;
+      yield* recordAnalytics("j5.connect.request_let_in", {
+        level: input.level,
+        scope: input.scope.kind,
+      });
       return personId;
     }),
 
@@ -1997,19 +2248,36 @@ const make = Effect.gen(function* () {
         }),
       );
       yield* peopleChanged;
+      yield* recordAnalytics("j5.connect.request_declined", {});
     }),
 
     removeSignIn: Effect.fn("j5.identity.removeSignIn")(function* (personId) {
-      // The account goes first, so nothing from it pairs or renews after it.
-      const removed = yield* sql<{ readonly account_id: string }>`
-        UPDATE j5_identity_account
-        SET person_id = NULL, bound_at = NULL, refresh_token = NULL, last_confirmed_at = NULL,
-          requested_at = NULL, declined_at = NULL, suspended_at = NULL
-        WHERE person_id = ${personId}
-        RETURNING account_id
-      `.pipe(Effect.mapError(storage("remove a sign-in")));
-      const account = removed[0];
+      // The account goes first, so nothing from it pairs or renews after it. Whether it was
+      // suspended is read with it: removing a suspended person's sign-in lifts it (AC138).
+      const { account, suspended } = yield* committed(
+        "remove a sign-in",
+        Effect.gen(function* () {
+          // Someone already removed is gone, not lifted.
+          const held = yield* sql`
+            SELECT 1 AS found FROM j5_identity_account AS account
+            JOIN j5_a2a_human_person AS person
+              ON person.person_id = account.person_id AND person.removed_at IS NULL
+            WHERE account.person_id = ${personId} AND account.suspended_at IS NOT NULL
+          `;
+          const removed = yield* sql<{ readonly account_id: string }>`
+            UPDATE j5_identity_account
+            SET person_id = NULL, bound_at = NULL, refresh_token = NULL, last_confirmed_at = NULL,
+              requested_at = NULL, declined_at = NULL, suspended_at = NULL
+            WHERE person_id = ${personId}
+            RETURNING account_id
+          `;
+          return { account: removed[0], suspended: held.length > 0 };
+        }),
+      );
       if (account === undefined) return yield* new PersonNotBoundError({});
+      if (suspended) {
+        yield* recordAnalytics("j5.connect.suspension_lifted", { by: "sign-in-removed" });
+      }
       yield* endSignIn({ accountId: account.account_id });
       yield* peopleChanged;
     }),
@@ -2056,6 +2324,74 @@ const make = Effect.gen(function* () {
         lastConfirmedAt: toDateTime(suspension.lastConfirmedAt),
       };
     }),
+
+    leaveWarning: Effect.gen(function* () {
+      const connect = yield* readConnect;
+      if (connect === null) return { warning: null };
+      const now = yield* nowIso;
+      const signedOut = yield* sql<{ readonly name: string | null; readonly email: string | null }>`
+        SELECT person.display_name AS name, account.email
+        FROM j5_identity_account AS account
+        JOIN j5_a2a_human_person AS person ON person.person_id = account.person_id
+        WHERE person.removed_at IS NULL
+        ORDER BY person.display_name IS NULL, person.display_name, account.email
+      `.pipe(Effect.mapError(storage("read who signs in")));
+      const [invitations] = yield* sql<{ readonly count: number }>`
+        SELECT COUNT(*) AS count FROM j5_a2a_link
+        WHERE sign_in = 1 AND revoked_at IS NULL AND expires_at > ${now}
+          AND (use = 'many' OR used_at IS NULL)
+      `.pipe(Effect.mapError(storage("count the open invitations")));
+      const waiting = yield* waitingRequests().pipe(
+        Effect.mapError(storage("read the requests waiting")),
+      );
+      return {
+        warning: {
+          host: new URL(connect.issuer).host,
+          issuer: connect.issuer,
+          clientId: connect.client_id,
+          signedOut: signedOut.map((row) => ({ name: row.name, email: row.email })),
+          waiting: waiting.length,
+          invitations: invitations?.count ?? 0,
+        },
+      };
+    }).pipe(Effect.withSpan("j5.identity.leaveWarning")),
+
+    leftOf: Effect.fn("j5.identity.leftOf")(function* (sessionId) {
+      const [row] = yield* sql<{ readonly host: string }>`
+        SELECT host FROM j5_identity_left_session WHERE session_id = ${sessionId}
+      `.pipe(Effect.mapError(storage("read whether leaving signed a device out")));
+      return row === undefined ? null : { host: row.host };
+    }),
+  });
+
+  // A sign-in that fails is counted where it starts and where it finishes (AC53). Untraced: each
+  // method it wraps has its own span.
+  return Identity.of({
+    ...service,
+    startSignIn: Effect.fnUntraced(
+      function* (input) {
+        return yield* service.startSignIn(input);
+      },
+      Effect.tapError(signInFailed("start")),
+    ),
+    startInvitationSignIn: Effect.fnUntraced(
+      function* (input) {
+        return yield* service.startInvitationSignIn(input);
+      },
+      Effect.tapError(signInFailed("start")),
+    ),
+    startAddSignIn: Effect.fnUntraced(
+      function* (input) {
+        return yield* service.startAddSignIn(input);
+      },
+      Effect.tapError(signInFailed("start")),
+    ),
+    completeSignIn: Effect.fnUntraced(
+      function* (input) {
+        return yield* service.completeSignIn(input);
+      },
+      Effect.tapError(signInFailed("finish")),
+    ),
   });
 });
 

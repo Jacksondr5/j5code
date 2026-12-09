@@ -52,7 +52,7 @@ import {
   t3Default,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
-import { j5Default } from "./j5Results.ts";
+import { j5Default, j5Refusal } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 
 export type Sample = ReturnType<typeof makeSample>;
@@ -355,6 +355,8 @@ export const t3Result = async (
     const result = await Effect.runPromise(sample.devices.call(name, input, failure));
     return { value: result.text, isError: result.isError };
   }
+  const refusal = j5Refusal(name, input);
+  if (refusal !== undefined) return { value: refusal, isError: true };
   if (name.startsWith("j5_") && (mock === undefined || mock === "default")) {
     const value = j5Default(sample, name, input);
     if (value !== undefined) return { value, isError: false };

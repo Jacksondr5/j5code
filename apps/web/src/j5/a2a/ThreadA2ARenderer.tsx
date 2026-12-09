@@ -37,7 +37,7 @@ import type { ChatMessage } from "~/types";
 import { renderCrewNotice } from "../crew/CrewNoticeRenderer";
 import { useConnectionAccess } from "../sharing/access";
 import { J5NoticeDetailText, J5NoticeLine } from "./J5NoticeLine";
-import { PersonAvatar } from "../sharing/PersonAvatar";
+import { InboxSenderCard } from "../sharing/PersonCard";
 import {
   renderSharedConversationNote,
   SharedMessageAuthorLine,
@@ -233,11 +233,12 @@ export function J5SenderLine({
         className="flex items-center gap-1.5 text-xs text-muted-foreground"
         data-j5-message-author="inbox"
       >
-        <PersonAvatar
+        <InboxSenderCard
+          threadRef={threadRef}
+          personId={j5.senderId}
           name={j5.senderName ?? participantLabels.get(j5.senderId) ?? null}
-          size="xs"
+          label={presentation.authorName ?? ""}
         />
-        <span className="font-medium text-foreground">{presentation.authorName}</span>
         <span>
           <T context="follows the name of the person who answered through the Inbox">· via Inbox</T>
         </span>

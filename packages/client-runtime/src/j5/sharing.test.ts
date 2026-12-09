@@ -1,10 +1,19 @@
 import { describe, expect, it } from "@effect/vitest";
-import { EnvironmentId, J5_ARTIFACT_WS_METHODS, ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationReadScope,
+  EnvironmentAuthorizationError,
+  EnvironmentId,
+  J5_ARTIFACT_WS_METHODS,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
 import {
   type ConnectionAccess,
   type HeldPersonLevel,
   J5ActionError,
   J5_ACCESS_WS_METHODS,
+  J5_ACTION_FAILED,
+  J5_NOT_SHARED_MESSAGE,
   J5_CLIENT_READ_WS_METHODS,
   type PersonLevel,
 } from "@t3tools/contracts/j5";
@@ -15,6 +24,7 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { mFallback } from "gt-i18n";
 
 import {
   AVAILABLE_CONNECTION_STATE,
@@ -35,6 +45,8 @@ import {
   projectLevelFor,
   permissionNoticeApplies,
   reachesServer,
+  changeSavedWords,
+  failureText,
   refusalWords,
   serverToAskNameFor,
   sharingAllowsOperate,
@@ -673,9 +685,25 @@ describe("a refusal from people or J5 Connect, in the client's own words", () =>
     new J5ActionError({ code, message: "Refused on this server by an Owner." });
 
   it("names the server by its label, never as this server", () => {
-    const words = refusalWords(refused("IdentityNotJoinedError"), "Build box");
-    expect(words).toContain("Build box");
-    expect(words).not.toContain("this server");
+    const notShared = new EnvironmentAuthorizationError({
+      message: J5_NOT_SHARED_MESSAGE,
+      requiredScope: AuthOrchestrationReadScope,
+    });
+    // A refusal, any J5 action the server failed, and the access gate's refusal of any request.
+    for (const error of [refused("IdentityNotJoinedError"), refused(J5_ACTION_FAILED), notShared]) {
+      const words = refusalWords(error, "Build box");
+      expect(words).toContain("Build box");
+      expect(words).not.toContain("this server");
+    }
+  });
+
+  it("tells only an Owner where to sign out a device a saved change left connected", () => {
+    expect(mFallback(changeSavedWords("Build box", true))).toBe(
+      "A device or app is still connected to Build box with its old access. An owner can sign it out under Authorized clients in Settings › Sharing & access, on web or desktop.",
+    );
+    expect(mFallback(changeSavedWords("Build box", false))).toBe(
+      "A device is still connected with its old access.",
+    );
   });
 
   it("words apart the refusals one server error covers", () => {
@@ -693,5 +721,17 @@ describe("a refusal from people or J5 Connect, in the client's own words", () =>
     expect(refusalWords(refused("toString"), "Build box")).toBeNull();
     expect(refusalWords(refused("AccessRenewalError"), "Build box")).toBeNull();
     expect(refusalWords(refused("PersonNotFoundError"), null)).toBeNull();
+    // `failureText` then shows the error's own words, or the caller's when it has none.
+    expect(failureText(refused("OlderServerError"), "Build box", "Fallback")).toBe(
+      "Refused on this server by an Owner.",
+    );
+    expect(
+      failureText(
+        new J5ActionError({ code: "OlderServerError", message: " " }),
+        "Build box",
+        "Fallback",
+      ),
+    ).toBe("Fallback");
+    expect(failureText("boom", "Build box", "Fallback")).toBe("Fallback");
   });
 });

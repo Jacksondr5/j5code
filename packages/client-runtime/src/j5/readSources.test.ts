@@ -1,7 +1,16 @@
 import { expect, it } from "@effect/vitest";
 import { j5SourceNotice } from "./inbox.ts";
-import { EnvironmentId } from "@t3tools/contracts";
-import { J5ActionError, J5_LEDGER_CAPABILITIES } from "@t3tools/contracts/j5";
+import {
+  AuthOrchestrationReadScope,
+  EnvironmentAuthorizationError,
+  EnvironmentId,
+} from "@t3tools/contracts";
+import {
+  J5ActionError,
+  J5_ACTION_FAILED,
+  J5_LEDGER_CAPABILITIES,
+  J5_NOT_SHARED_MESSAGE,
+} from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
@@ -35,6 +44,27 @@ it("retains data but reports an outage or refresh failure instead of an empty su
     ),
   });
   expect(failed).toMatchObject({ status: "error", data: ["cached-row"], error: "Unavailable" });
+
+  // The server's own failure, and the access gate's refusal, are told in the client's words.
+  const failedWith = (error: Error, previous = Option.none<AsyncResult.Success<string[]>>()) =>
+    j5SourceNotice(
+      resolveJ5ReadSource({
+        ...source,
+        result: AsyncResult.failure(Cause.fail(error), { previousSuccess: previous }),
+      }),
+    );
+  const notShared = new EnvironmentAuthorizationError({
+    message: J5_NOT_SHARED_MESSAGE,
+    requiredScope: AuthOrchestrationReadScope,
+  });
+  expect(
+    failedWith(new J5ActionError({ code: J5_ACTION_FAILED, message: "Reading the Inbox failed." })),
+  ).toBe("Remote: could not refresh");
+  expect(failedWith(notShared)).toBe("Remote: not shared with you.");
+  // Rows kept from an earlier read are still said to be saved ones.
+  expect(failedWith(notShared, Option.some(success))).toBe(
+    "Remote: not shared with you (showing saved results).",
+  );
 });
 
 it("keeps unsupported, authentication failure, and not-yet-connected states distinct", () => {

@@ -43,6 +43,7 @@ import { archiveCrew } from "../crew/crewArchiveClient";
 import {
   classifyCrewSeat,
   crewHasRunningSeat,
+  crewSeatThreadRef,
   hostSeatThread,
   seatQuietLabel,
   summarizeCrewState,
@@ -77,6 +78,9 @@ import {
   FleetSourceReadout,
   FleetCrewSummary,
 } from "./FleetFacts";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 /** Header and rows share one template so the Project, Status, asks, and activity columns line up. */
 const FLEET_GRID_CLASS =
@@ -390,7 +394,7 @@ function FleetNodeRows(
       toastManager.add({
         type: "error",
         title: gt("Could not stop crew {crewName}", { crewName: crew.crewName }),
-        description: error instanceof Error ? error.message : String(error),
+        description: failureText(error, serverLabel(environmentId), String(error), m),
       });
     }
     setBusy(null);
@@ -465,7 +469,7 @@ function FleetNodeRows(
       toastManager.add({
         type: "error",
         title: gt("Could not archive crew {crewName}", { crewName: crew.crewName }),
-        description: error instanceof Error ? error.message : String(error),
+        description: failureText(error, serverLabel(environmentId), String(error), m),
       });
     }
     setBusy(null);
@@ -828,6 +832,7 @@ export function FleetRowItem(
   const { agent } = props.row;
   const { environmentId } = props.project;
   const thread = threadFor(props.threadsByKey, environmentId, agent);
+  const opens = crewSeatThreadRef(environmentId, agent);
   const title = thread?.title ?? agent.displayName ?? agent.participantId;
   const gt = useGT();
   return (
@@ -839,9 +844,9 @@ export function FleetRowItem(
           "w-full px-3 py-2 text-left text-sm outline-hidden hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default",
         )}
         style={{ paddingInlineStart: `${0.75 + props.row.depth * 1.25}rem` }}
-        disabled={agent.threadId === null}
+        disabled={opens === null}
         onClick={() => {
-          if (agent.threadId !== null) props.onOpenThread(environmentId, agent.threadId);
+          if (opens !== null) props.onOpenThread(opens.environmentId, opens.threadId);
         }}
       >
         <span className="flex min-w-0 items-center gap-2">

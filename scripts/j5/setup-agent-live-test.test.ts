@@ -1495,11 +1495,16 @@ describe("guestRefusal", () => {
 });
 
 describe("formatGuest", () => {
-  const pairingUrl = "http://localhost:5000/pair#token=T";
+  const given = {
+    url: "http://localhost:5000/pair#token=T",
+    account: { name: "Priya", email: "priya-123abc@example.test" },
+    issuer: "http://127.0.0.1:5999",
+  };
 
-  it("says the link adds a new person, at what level where, and how to open it", () => {
+  it("says the invitation adds a new person, at what level where, and whom to sign in as", () => {
     assert.equal(
       formatGuest({
+        ...given,
         peer: false,
         outcome: {
           kind: "new",
@@ -1507,22 +1512,22 @@ describe("formatGuest", () => {
           level: "viewer",
           scope: { kind: "project", id: "p-1" },
         },
-        pairingUrl,
       }),
-      `Made a link that adds a new person to the live-test server once someone opens it and presses Join:
+      `Made an invitation that adds a new person to the live-test server once someone opens it and signs in:
 
-  Name          Priya
-  Level         viewer on project p-1
-  Pairing URL   http://localhost:5000/pair#token=T
+  Level           viewer on project p-1
+  Invitation URL  http://localhost:5000/pair#token=T
+  Sign in as      Priya (priya-123abc@example.test)
 
-Open it in a new tab.
+Open it in a new tab. The sign-in page is the live-test J5 Connect at http://127.0.0.1:5999, which only a
+browser on this machine reaches; pick the account above there.
 `,
     );
     assert.include(
       formatGuest({
+        ...given,
         peer: false,
         outcome: { kind: "new", name: "Backup", level: "owner", scope: { kind: "server" } },
-        pairingUrl,
       }),
       "owner on the server",
     );
@@ -1530,21 +1535,21 @@ Open it in a new tab.
 
   it("tells a further device of someone already here from a new person", () => {
     const output = formatGuest({
+      ...given,
       peer: false,
-      outcome: { kind: "device", name: "Priya" },
-      pairingUrl,
+      outcome: { kind: "signIn", name: "Priya" },
     });
-    assert.include(output, "Made a link for a new device of someone already on");
+    assert.include(output, "Priya is already on the live-test server. A new device of theirs");
     assert.notInclude(output, "adds a new person");
   });
 
   it("in a peer build says the person went to Local, and that Remote is not reached", () => {
     const output = formatGuest({
+      ...given,
       peer: true,
-      outcome: { kind: "device", name: "Priya" },
-      pairingUrl,
+      outcome: { kind: "signIn", name: "Priya" },
     });
-    assert.include(output, "the live-test server Local:");
+    assert.include(output, "the live-test server Local");
     assert.include(output, "People are added to Local only; this command does not reach Remote.");
   });
 });

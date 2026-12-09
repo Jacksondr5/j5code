@@ -83,6 +83,9 @@ const ESCALATION_ANSWER_REFUSALS = [
   "A2AAskNotYoursError",
 ];
 
+const ARCHIVE_PARTIAL =
+  "Archiving the crew stopped partway; the seats already retired stay retired. Try again.";
+
 const proposalFailure = failAsJ5ActionError({
   refusals: [
     "CrewProposalNotFoundError",
@@ -175,7 +178,7 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
         Effect.andThen(actions.stopCrew(input)),
         Effect.catch(
           failAsJ5ActionError({
-            refusals: ["CrewStopNotFoundError", "CrewStopRequestError"],
+            refusals: ["J5ActionError", "CrewStopNotFoundError", "CrewStopRequestError"],
             failed: "Stopping the crew failed.",
           }),
         ),
@@ -185,11 +188,12 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
         Effect.andThen(actions.archiveCrew(input)),
         Effect.catch((error) =>
           error._tag === "ArchiveCrewPartialFailureError"
-            ? failAsJ5ActionError({
-                refusals: [],
-                failed:
-                  "Archiving the crew stopped partway; the seats already retired stay retired. Try again.",
-              })(error)
+            ? // A failure, but one the client shows in the server's words: what stays retired.
+              Effect.logError(ARCHIVE_PARTIAL, { cause: error }).pipe(
+                Effect.andThen(
+                  Effect.fail(new J5ActionError({ code: error._tag, message: ARCHIVE_PARTIAL })),
+                ),
+              )
             : failAsJ5ActionError({ failed: "Archiving the crew failed." })(error),
         ),
       ),
@@ -207,7 +211,11 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
         }),
         Effect.catch(
           failAsJ5ActionError({
-            refusals: ["CrewRuntimeRequestNotFoundError", "CrewRuntimeRequestConflictError"],
+            refusals: [
+              "J5ActionError",
+              "CrewRuntimeRequestNotFoundError",
+              "CrewRuntimeRequestConflictError",
+            ],
             failed: "Answering the request failed.",
           }),
         ),
@@ -307,6 +315,7 @@ export const makeClientActionRpcHandlers = Effect.fn("j5.makeClientActionRpcHand
         Effect.catch(
           failAsJ5ActionError({
             refusals: [
+              "J5ActionError",
               "CrewWorktreeCleanupNotFoundError",
               "CrewWorktreeCleanupAnsweredError",
               "CrewWorktreeCleanupPathError",

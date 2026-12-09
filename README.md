@@ -68,6 +68,7 @@ For using J5 Code:
 - [Remote access from a phone or another machine](./docs/user/remote-access.md)
 - [Running as a background service](./docs/user/background-service.md)
 - [Updating](./docs/user/updating.md)
+- [People and sharing](./docs/j5/user/people-and-sharing.md) and [J5 Connect](./docs/j5/user/j5-connect.md): sharing a server, and signing people in
 - [Personas](./docs/j5/user/personas.md), [playbooks](./docs/j5/user/playbooks.md), and [messages between agents](./docs/j5/user/j5-peer-messages.md)
 - [Everything else](./docs/user), one page per feature, and [J5's own guides](./docs/j5/user)
 

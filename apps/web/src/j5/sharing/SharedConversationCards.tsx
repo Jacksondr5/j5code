@@ -2,7 +2,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import type { ReactNode } from "react";
 
-import { PersonAvatar } from "./PersonAvatar";
+import { PersonCard } from "./PersonCard";
 import { isSettledPrompt } from "@t3tools/client-runtime/j5/shared-conversation";
 import { isSharedNote, useAnySharedMessageAuthor, usePromptAnswer } from "./sharedTimeline";
 
@@ -61,8 +61,15 @@ export function SharedMessageAuthorLine({
       className="flex items-center gap-1.5 text-xs text-muted-foreground"
       data-j5-shared-conversation="author"
     >
-      <PersonAvatar name={author.name} size="xs" />
-      <span className="font-medium text-foreground">{name}</span>
+      <PersonCard
+        personId={author.personId ?? null}
+        name={author.name}
+        label={name}
+        email={author.email}
+        size="xs"
+      >
+        <span className="font-medium text-foreground">{name}</span>
+      </PersonCard>
       {author.editedBy === null ? null : (
         <span>
           <T>

@@ -12,6 +12,7 @@ import {
   LinkTokenRequest,
   J5_IDENTITY_CLI_JOIN_PATH,
   J5_IDENTITY_CLI_LEAVE_PATH,
+  J5_IDENTITY_CLI_LEAVE_WARNING_PATH,
   J5_IDENTITY_CLI_RETURN_URLS_PATH,
   J5_IDENTITY_CLI_START_JOIN_PATH,
   J5_IDENTITY_DESCRIBE_PATH,
@@ -272,20 +273,27 @@ export const identityHttpRouteLayer = Layer.unwrap(
         }
         // A failure goes back to what the sign-in was for: adding a sign-in, or an app's retry.
         const started = state === null ? null : yield* identity.signInStarted(state);
-        const failed =
+        const back = (outcome: "failed" | "unnamed") =>
           started?.purpose === "attach"
-            ? toAddSignIn("failed")
+            ? toAddSignIn(outcome)
             : started?.purpose === "join"
-              ? toJoined("failed")
+              ? toJoined(outcome)
               : started?.invitation === true
-                ? toInvitation("failed")
-                : toPairing("failed", started?.appScheme ?? null);
+                ? toInvitation(outcome)
+                : toPairing(outcome, started?.appScheme ?? null);
+        const failed = back("failed");
         if (Option.isNone(url) || state === null || code === null) {
           // J5 Connect sends `error` back when the person cancelled or was refused there.
+          const error = Option.isSome(url) ? url.value.searchParams.get("error") : null;
+          if (Option.isSome(url) && state !== null && error !== null) {
+            yield* identity.signInReturnedError({ state, origin: url.value.origin, error });
+          }
           return failed;
         }
         return yield* identity.completeSignIn({ state, code, origin: url.value.origin }).pipe(
           Effect.map(toOutcome),
+          // The account gave nothing to name its person by (People and access AC81).
+          Effect.catchTags({ AccountUnnamedError: () => Effect.succeed(back("unnamed")) }),
           Effect.catch((cause) =>
             Effect.logWarning("J5 sign-in could not finish", { cause }).pipe(Effect.as(failed)),
           ),
@@ -445,6 +453,25 @@ export const identityHttpRouteLayer = Layer.unwrap(
       ),
     );
 
+    const cliLeaveWarningRoute = HttpRouter.add(
+      "POST",
+      J5_IDENTITY_CLI_LEAVE_WARNING_PATH,
+      Effect.gen(function* () {
+        yield* annotateEnvironmentRequest("j5.identity.cliLeaveWarning");
+        if (!(yield* cliSession)) {
+          return jsonError(403, "cli_session_required", "Only the j5 CLI asks here.");
+        }
+        return HttpServerResponse.jsonUnsafe(yield* identity.leaveWarning);
+      }).pipe(
+        Effect.catchTags(respondableTags),
+        Effect.catch((cause) =>
+          Effect.logError("J5 could not read what leaving J5 Connect ends", { cause }).pipe(
+            Effect.as(jsonError(500, "internal_error", "Could not read who signs in.")),
+          ),
+        ),
+      ),
+    );
+
     const cliReturnUrlsRoute = HttpRouter.add(
       "POST",
       J5_IDENTITY_CLI_RETURN_URLS_PATH,
@@ -471,14 +498,27 @@ export const identityHttpRouteLayer = Layer.unwrap(
           return HttpServerResponse.jsonUnsafe({ suspended: null }, { headers: NO_STORE });
         }
         const request = yield* HttpServerRequest.HttpServerRequest;
-        const session = yield* suspendedDevices.value.authenticate(request);
-        const suspension = session === null ? null : yield* identity.suspensionOf(session);
         // The name upstream's public descriptor already gives anyone who can reach the server.
-        const server = Option.isNone(environment)
-          ? ""
-          : (yield* environment.value.getDescriptor).label;
-        const suspended = suspension === null ? null : { ...suspension, server };
-        return HttpServerResponse.jsonUnsafe(encodeSuspension({ suspended }), {
+        const serverLabel = Option.isNone(environment)
+          ? Effect.succeed("")
+          : environment.value.getDescriptor.pipe(Effect.map((descriptor) => descriptor.label));
+        const authenticated = yield* Effect.result(suspendedDevices.value.authenticate(request));
+        if (authenticated._tag === "Failure") {
+          const revoked = isServerAuthCredentialError(authenticated.failure)
+            ? yield* suspendedDevices.value.revokedSession(request)
+            : null;
+          const left = revoked === null ? null : yield* identity.leftOf(revoked);
+          if (left === null) return yield* authenticated.failure;
+          return HttpServerResponse.jsonUnsafe(
+            encodeSuspension({ suspended: null, left: { ...left, server: yield* serverLabel } }),
+            { headers: NO_STORE },
+          );
+        }
+        const session = authenticated.success;
+        const suspension = session === null ? null : yield* identity.suspensionOf(session);
+        const suspended =
+          suspension === null ? null : { ...suspension, server: yield* serverLabel };
+        return HttpServerResponse.jsonUnsafe(encodeSuspension({ suspended, left: null }), {
           headers: NO_STORE,
         });
       }).pipe(
@@ -503,6 +543,7 @@ export const identityHttpRouteLayer = Layer.unwrap(
       cliJoinRoute,
       cliStartJoinRoute,
       cliLeaveRoute,
+      cliLeaveWarningRoute,
       cliReturnUrlsRoute,
       suspensionRoute,
     );

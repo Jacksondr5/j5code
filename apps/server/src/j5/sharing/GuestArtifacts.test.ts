@@ -11,7 +11,7 @@ import {
   RpcScopeAuthorization,
   ThreadId,
 } from "@t3tools/contracts";
-import { J5_CLIENT_READ_WS_METHODS } from "@t3tools/contracts/j5";
+import { J5_CLIENT_READ_WS_METHODS, J5_NOT_SHARED_MESSAGE } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -189,8 +189,13 @@ it.layer(testLayer)("a project guest and the project's artifacts", (it) => {
 
       // Another project's artifacts.
       assert.strictEqual((yield* read("project-guest", OTHER, "plan.md")).status, 403);
-      // A guest of one thread in the same project, at the higher level.
-      assert.strictEqual((yield* read("thread-guest", GRANTED, "plan.md")).status, 403);
+      // A guest of one thread in the same project, at the higher level, told it isn't shared.
+      const threadOnly = yield* read("thread-guest", GRANTED, "plan.md");
+      assert.strictEqual(threadOnly.status, 403);
+      assert.strictEqual(
+        ((yield* body(threadOnly)) as { message?: string }).message,
+        J5_NOT_SHARED_MESSAGE,
+      );
       // A guest's session with no person recorded.
       assert.strictEqual((yield* read("stray", GRANTED, "plan.md")).status, 403);
       // A body that names no project, or is not JSON, is refused before the route decodes it.

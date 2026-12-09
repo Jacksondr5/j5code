@@ -7,6 +7,10 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 
+import {
+  A2AIntentRequiredError,
+  A2AUrgencyRequiredError,
+} from "../../apps/server/src/j5/a2a/SendService.ts";
 import type { Sample } from "./upstream.ts";
 
 const EVAL_ENVIRONMENT_ID = EnvironmentId.make("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
@@ -39,6 +43,23 @@ const participantRow = (row: {
   placement_parent_id: null,
   display_name: row.name,
 });
+
+/**
+ * J5's refusal of a call it would refuse whatever the case mocks, or undefined: a new ask to a
+ * person needs an intent and an urgency.
+ */
+export const j5Refusal = (
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): string | undefined => {
+  if (name !== "j5_send_message" || input.expect_reply !== true) return undefined;
+  if (typeof input.to !== "string" || !input.to.startsWith("human:")) return undefined;
+  // As J5's handler reads them, a null field is an absent one.
+  if (input.exchange_id != null || input.regarding != null) return undefined;
+  if (input.intent == null) return new A2AIntentRequiredError().message;
+  if (input.urgency == null) return new A2AUrgencyRequiredError().message;
+  return undefined;
+};
 
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (

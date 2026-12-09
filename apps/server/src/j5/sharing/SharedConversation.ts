@@ -70,7 +70,7 @@ import { PROMPT_SETTLED_EVENT, markPromptSettled } from "../a2a/promptSettlement
  * first line of the person's own, and their text always follows it, so text a person types to
  * look like this line, or like a note, sits below their real one.
  */
-const authorLine = (author: Author, editedBy: Author | null = null) =>
+export const authorLine = (author: Author, editedBy: Author | null = null) =>
   editedBy === null
     ? `[Message from ${authorLabel(author)}]`
     : `[Message from ${authorLabel(author)}, edited by ${authorLabel(editedBy)}]`;
@@ -234,7 +234,7 @@ const make = Effect.gen(function* () {
   const lifecycle = yield* A2ALifecycleService;
   const changed = yield* Effect.acquireRelease(PubSub.unbounded<ThreadId>(), PubSub.shutdown);
   const touch = (threadId: ThreadId) => PubSub.publish(changed, threadId);
-  const { authorOn, announce, recordAuthor } = yield* makeMessageStamps(touch);
+  const { named, authorOn, announce, recordAuthor } = yield* makeMessageStamps(touch);
 
   /**
    * Whether the answer's command settled its prompt, as a condition on
@@ -335,7 +335,11 @@ const make = Effect.gen(function* () {
     const row = rows[0];
     if (row === undefined || !typedByFirstOwner(row)) return null;
     const owner = yield* people.firstOwner;
-    return { personId: owner.personId, displayName: owner.displayName, level: "owner" } as Author;
+    return yield* named({
+      personId: owner.personId,
+      displayName: owner.displayName,
+      level: "owner",
+    });
   });
 
   /**
@@ -355,11 +359,11 @@ const make = Effect.gen(function* () {
     const original =
       recorded !== null
         ? {
-            author: {
+            author: yield* named({
               personId: recorded.person_id as ParticipantId,
               displayName: recorded.display_name,
               level: recorded.level,
-            } satisfies Author,
+            }),
             storedPrefix: recorded.stored_prefix,
             note: recorded.note,
             told: recorded.told_json,
@@ -658,6 +662,7 @@ const make = Effect.gen(function* () {
       threadId: ThreadId,
       forkSources: Statement.Fragment,
       mayKnow: (personId: string) => Effect.Effect<boolean, PersonAccessStorageError>,
+      emails: ReadonlyMap<string, string | null>,
     ) {
       const owner = yield* people.firstOwner;
       if (owner.personId === viewer) return [];
@@ -685,10 +690,12 @@ const make = Effect.gen(function* () {
       `;
       const written = rows.filter(typedByFirstOwner);
       if (written.length === 0) return [];
-      const name = (yield* mayKnow(owner.personId)) ? owner.displayName : null;
+      const known = yield* mayKnow(owner.personId);
       return written.map((row): MessageAuthor => ({
         messageId: row.message_id,
-        name,
+        name: known ? owner.displayName : null,
+        personId: known ? owner.personId : null,
+        email: known ? (emails.get(owner.personId) ?? null) : null,
         level: "owner",
         editedBy: null,
         you: false,
@@ -777,20 +784,42 @@ const make = Effect.gen(function* () {
       known.set(personId, visible);
       return visible;
     });
-    const unrecorded = yield* firstOwnersUnrecorded(viewer, threadId, forkSources, mayKnow);
+    // An Owner sees everyone's email in People, so on an author's card too.
+    const viewerOwns =
+      viewer !== null &&
+      (yield* people.listLevels(viewer)).some(
+        (held) => held.scope.kind === "server" && held.level === "owner",
+      );
+    // Only an email the J5 Connect verified is stored, for the author's card (People and access AC76).
+    const emails = new Map(
+      (yield* sql<{ readonly person_id: string; readonly email: string | null }>`
+        SELECT person_id, email FROM j5_identity_account WHERE person_id IS NOT NULL
+      `).map((row) => [row.person_id, row.email]),
+    );
+    const unrecorded = yield* firstOwnersUnrecorded(viewer, threadId, forkSources, mayKnow, emails);
     const told = yield* Effect.forEach(authors, (row) =>
       Effect.gen(function* () {
+        // A message keeps its author's name (AC47), but their account's email, which is today's,
+        // goes only to a reader who may know them now, or an Owner (People and access AC26, AC76).
+        // Asked only where the answer can change what is told.
+        const email = emails.get(row.person_id) ?? null;
+        const known =
+          row.inherited === 1 || (email !== null && !viewerOwns)
+            ? yield* mayKnow(row.person_id)
+            : true;
         const author: MessageAuthor = {
           messageId: row.message_id,
           name: row.display_name,
+          personId: row.person_id,
+          email: known || viewerOwns ? email : null,
           level: row.level,
           editedBy: row.edited_by,
           you: row.person_id === viewer,
           note: row.note,
           storedPrefix: row.stored_prefix,
         };
-        if (row.inherited === 0 || (yield* mayKnow(row.person_id))) return author;
-        return { ...author, name: null, editedBy: null, note: null };
+        if (row.inherited === 0 || known) return author;
+        return { ...author, name: null, personId: null, email: null, editedBy: null, note: null };
       }),
     );
     return {

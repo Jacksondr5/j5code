@@ -16,6 +16,7 @@ import {
   authScopeRequiredResponse,
 } from "@t3tools/contracts";
 import {
+  J5_NOT_SHARED_MESSAGE,
   type ParticipantIdentitiesResponse,
   J5_ACCESS_WS_METHODS,
   J5_IDENTITY_WS_METHODS,
@@ -863,7 +864,7 @@ export const cliEnvironmentAuth = <E, R>(
 
 const notSharedError = () =>
   new EnvironmentAuthorizationError({
-    message: "This is not shared with you on this server.",
+    message: J5_NOT_SHARED_MESSAGE,
     ...authScopeRequiredResponse(AuthOrchestrationReadScope),
   });
 

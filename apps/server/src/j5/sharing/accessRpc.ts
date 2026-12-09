@@ -37,10 +37,10 @@ const RETIRED_LINKS_NOTICE = Duration.days(30);
 const refused = failAsJ5ActionError({
   refusals: [
     "PersonNotFoundError",
-    "PersonNameTakenError",
     "FirstOwnerFixedError",
     "NotYoursToLeaveError",
     "NotTheFirstOwnerError",
+    "PersonNamedByAccountError",
     "AccessRenewalError",
   ] satisfies ReadonlyArray<J5PeopleRefusalCode>,
   failed: "Your access could not be read or changed.",

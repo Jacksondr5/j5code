@@ -28,8 +28,6 @@ import {
   J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_SUSPENSION_PATH,
   J5_JOIN_OUTCOME_PARAM,
-  J5_LINK_JOIN_PATH,
-  JoinLinkResult,
   J5_SIGN_IN_APP_PARAM,
   LinkDescription,
   J5_SIGN_IN_OUTCOME_PARAM,
@@ -260,6 +258,24 @@ export const makeDevice = (
       return yield* returnFrom(yield* hop(start.toString()), subject);
     }),
 
+    /**
+     * Starts a sign-in that J5 Connect sends back with OAuth `error`, `access_denied` being the
+     * person cancelling there; `returns` more than once is the browser reloading that page. The
+     * last landing.
+     */
+    cancelSignIn: Effect.fn("test.device.cancelSignIn")(function* (
+      returns = 1,
+      error = "access_denied",
+    ) {
+      const sent = new URL(yield* hop(`${origin}${J5_IDENTITY_SIGN_IN_PATH}`));
+      const callback = new URL(sent.searchParams.get("redirect_uri")!);
+      callback.searchParams.set("error", error);
+      callback.searchParams.set("state", sent.searchParams.get("state")!);
+      let landing = yield* hop(callback.toString());
+      for (let more = 1; more < returns; more += 1) landing = yield* hop(callback.toString());
+      return readLanding(callback.origin, landing);
+    }),
+
     /** Where the server's sign-in page sends the browser: J5 Connect, or back to a landing here. */
     startSignIn: Effect.suspend(() => hop(`${origin}${J5_IDENTITY_SIGN_IN_PATH}`)).pipe(
       Effect.map((location) =>
@@ -324,15 +340,6 @@ export const makeDevice = (
       return yield* returnFrom(authorizationUrl, subject);
     }),
 
-    /** Joins with a link's token, as the page a link opens does; pair with what it gives. */
-    joinLink: Effect.fn("test.device.joinLink")(function* (token: string) {
-      const request = yield* HttpClientRequest.bodyJson(
-        HttpClientRequest.post(`${origin}${J5_LINK_JOIN_PATH}`),
-        { token },
-      ).pipe(Effect.orDie);
-      return yield* fromDevice(request).pipe(Effect.flatMap(expectOk(JoinLinkResult)));
-    }),
-
     /** What a waiting page reads with its ticket; with `wait`, held while the request waits. */
     requestStatus: Effect.fn("test.device.requestStatus")(function* (ticket: string, wait = false) {
       const request = yield* HttpClientRequest.bodyJson(
@@ -365,7 +372,7 @@ export const makeDevice = (
         const paired = yield* fromDevice(request).pipe(
           Effect.flatMap(expectOk(AuthBrowserSessionJson)),
         );
-        return paired.scopes;
+        return paired.permissions ?? paired.scopes;
       }
       const request = HttpClientRequest.bodyUrlParams(
         HttpClientRequest.post(`${origin}/oauth/token`),
@@ -393,6 +400,21 @@ export const makeDevice = (
     suspension: Effect.gen(function* () {
       const response = yield* fromDevice(
         HttpClientRequest.get(`${origin}${J5_IDENTITY_SUSPENSION_PATH}`),
+      );
+      if (response.status === 401) return "not-paired" as const;
+      return yield* expectOk(SuspensionAnswerJson)(response);
+    }),
+
+    /**
+     * The same, with an app's token sent as a key-bound one with no proof, as a phone whose
+     * session can't renew asks (J5 Connect AC72).
+     */
+    suspensionAsDpop: Effect.gen(function* () {
+      if (token === null) return yield* Effect.die(new Error("only an app holds a token"));
+      const response = yield* send(
+        HttpClientRequest.get(`${origin}${J5_IDENTITY_SUSPENSION_PATH}`).pipe(
+          HttpClientRequest.setHeader("authorization", `DPoP ${token}`),
+        ),
       );
       if (response.status === 401) return "not-paired" as const;
       return yield* expectOk(SuspensionAnswerJson)(response);

@@ -29,7 +29,7 @@ import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import { Access } from "./Access.ts";
 import { gateEnvironmentAuth } from "./AccessGate.ts";
-import { Links } from "./Links.ts";
+import { mintPairingCredential } from "./Links.ts";
 import * as PersonAccess from "./PersonAccess.ts";
 import { peopleLayer, person } from "./test-support/accessHarness.ts";
 
@@ -61,8 +61,6 @@ const routes = HttpApiBuilder.layer(AuthTestApi).pipe(
   ),
 );
 
-const ownerDesktop = { sessionId: "session:owner-desktop" as never, subject: "desktop-bootstrap" };
-
 // The web handler runs on its own runtime, so proofs need wall-clock time.
 it.live("renews a device-key session J5 ended through upstream's own token endpoint", () =>
   Effect.scoped(
@@ -72,17 +70,19 @@ it.live("renews a device-key session J5 ended through upstream's own token endpo
       const key = makeDpopKey();
       const { token } = yield* Effect.gen(function* () {
         const auth = yield* EnvironmentAuth.EnvironmentAuth;
-        const links = yield* Links;
         const people = yield* PersonAccess.PersonAccess;
         const access = yield* Access;
         const owner = yield* people.firstOwner;
         yield* people.setName({ personId: owner.personId, displayName: "Owner" });
         const who = yield* person("Vera", [{ scope: { kind: "server" }, level: "viewer" }]);
-        const link = yield* links.create(ownerDesktop, { kind: "device", personId: who.personId });
-        const joined = yield* links.join({ token: link.token, name: undefined, session: null });
-        if (joined.kind !== "pair") return yield* Effect.die(joined.kind);
+        const credential = yield* mintPairingCredential({
+          linkId: null,
+          signInAccountId: null,
+          personId: who.personId,
+          name: null,
+        });
         const paired = yield* auth.exchangeBootstrapCredentialForAccessToken(
-          joined.credential,
+          credential,
           undefined,
           { deviceType: "mobile" },
           { proofKeyThumbprint: key.thumbprint },

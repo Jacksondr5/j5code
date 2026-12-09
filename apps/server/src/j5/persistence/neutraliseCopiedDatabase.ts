@@ -173,6 +173,11 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
         "j5_identity_join_refusal",
         sql`DELETE FROM j5_identity_join_refusal RETURNING host`,
       );
+      // The copy's devices aren't the ones leaving signed out.
+      yield* count(
+        "j5_identity_left_session",
+        sql`DELETE FROM j5_identity_left_session RETURNING session_id`,
+      );
       const signInAccounts = yield* count(
         "j5_identity_account",
         sql`DELETE FROM j5_identity_account RETURNING account_id`,

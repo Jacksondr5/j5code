@@ -177,7 +177,11 @@ import { cn } from "~/lib/utils";
 import { ProjectEnvironmentBadge } from "./ProjectEnvironmentBadge";
 import { ProjectRowActions } from "./ProjectComboboxRow";
 import { useCanStartInAny, useIsNarrowEverywhere } from "../j5/sharing/access";
-import { buildWithSharingMenuItems, runSharingMenuAction } from "../j5/sharing/sharingMenu";
+import {
+  buildWithSharingMenuItems,
+  runSharingMenuAction,
+  showWithBulkSharingMenuItems,
+} from "../j5/sharing/sharingMenu";
 import { readStartableProjectRef, startableMemberRef } from "../j5/sharing/startableProjects";
 import { readCanStartThreadIn } from "../j5/sharing/startAccess";
 import {
@@ -2388,8 +2392,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         timestampFormat,
         selectedThreads[0]!.environmentId,
       );
+      // J5 (case 71): Owners' items leave unless the person owns every selected thread's server.
+      const showMenu = showWithBulkSharingMenuItems(
+        api.contextMenu.show,
+        selectedThreads.map((thread) => thread.environmentId),
+      );
       const clicked = await settlePromise(() =>
-        api.contextMenu.show(
+        showMenu(
           [
             ...(unpinMenuItem
               ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]

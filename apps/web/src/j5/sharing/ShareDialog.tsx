@@ -1,20 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
-import type { PeopleEntry, PeopleLink, PersonLevel, PersonScope } from "@t3tools/contracts/j5";
+import type { PeopleLink, PersonLevel, PersonScope } from "@t3tools/contracts/j5";
 import { isPersonName, levelReaches } from "@t3tools/contracts/j5";
-import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { useNavigate } from "@tanstack/react-router";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, CopyIcon, Link2Icon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { Alert, AlertDescription } from "../../components/ui/alert";
-import {
-  Autocomplete,
-  AutocompleteInput,
-  AutocompleteItem,
-  AutocompleteList,
-  AutocompletePopup,
-} from "../../components/ui/autocomplete";
 import { Badge } from "../../components/ui/badge";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
@@ -43,7 +37,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { IconAction } from "./IconAction";
 import { LinkLifetimeRow } from "./LinkLifetimeRow";
-import { PersonAvatar } from "./PersonAvatar";
+import { PersonCard } from "./PersonCard";
 import {
   accessRowView,
   type AccessRow,
@@ -54,9 +48,7 @@ import {
   linkMeta,
   minuteMs,
   placeLinks,
-  addingFor,
   raisesToWriting,
-  sameScope,
   writingWarning,
 } from "./people.logic";
 import { type ScopeTitle, useAccessRows, useScopeTitle } from "./scopeAccess";
@@ -68,8 +60,9 @@ import {
 } from "./shareLink.logic";
 import { ShareLinkPanel, useLinkAddress } from "./ShareLinkPanel";
 import {
+  failureToast,
   linksQuery,
-  peopleQuery,
+  readFailureMessage,
   refreshSharing,
   refusalMessage,
   sharingManage,
@@ -102,14 +95,15 @@ export function ShareDialog({
   const titles = useScopeTitle(environmentId, scope);
   const canManage = useAtomValue(sharingManage.createLink.permissionAtom(environmentId));
   const access = useAccessRows(environmentId, scope);
-  const people = useEnvironmentQuery(canManage ? peopleQuery(environmentId) : null);
   const links = useEnvironmentQuery(canManage ? linksQuery(environmentId) : null);
-  // A server joined to a J5 Connect makes invitations, used by signing in there.
-  // Nothing is made until it is known which, so what was made is never described as the other.
+  // Only a server joined to a J5 Connect shares, by invitations used by signing in there.
+  // Nothing is offered until it is known whether it is joined.
   const identity = useEnvironmentQuery(canManage ? identityQuery(environmentId) : null);
   const connect = identity.data?.connect ?? null;
   const host = connect === null ? null : new URL(connect.issuer).host;
-  const doorKnown = identity.data !== null ? true : identity.error;
+  // Opened from People, a server joined to none says so before asking what to share.
+  const unjoinedFromPeople =
+    givenScope === null && canManage && identity.data !== null && host === null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- people join and links are used without this client, so each opening reads again.
   useEffect(() => refreshSharing(environmentId), [environmentId]);
   const nowMs = minuteMs(useNowMinute());
@@ -165,11 +159,15 @@ export function ShareDialog({
         </DialogHeader>
         <DialogPanel>
           {givenScope === null ? (
-            <WhatPicker
-              environmentId={environmentId}
-              value={pickedScope}
-              onChange={setPickedScope}
-            />
+            unjoinedFromPeople ? (
+              <JoinConnectNotice environmentId={environmentId} onClose={onClose} />
+            ) : (
+              <WhatPicker
+                environmentId={environmentId}
+                value={pickedScope}
+                onChange={setPickedScope}
+              />
+            )
           ) : null}
           {scope === null ? null : (
             <>
@@ -222,20 +220,24 @@ export function ShareDialog({
                   />
                 ))}
               </div>
-              {canManage ? (
+              {!canManage || identity.data === null ? (
+                identity.error === null ? null : (
+                  <p className="text-xs text-destructive">
+                    {readFailureMessage(identity, environmentId, messages)}
+                  </p>
+                )
+              ) : host === null ? (
+                unjoinedFromPeople ? null : (
+                  <JoinConnectNotice environmentId={environmentId} onClose={onClose} />
+                )
+              ) : (
                 <AddForm
                   environmentId={environmentId}
                   scope={scope}
-                  people={people.data?.people ?? []}
-                  reachOf={(personId) =>
-                    access.rows?.find((row) => row.personId === personId)?.level ?? null
-                  }
                   onMade={setMade}
-                  host={host}
-                  doorKnown={doorKnown}
                   onShared={() => refreshSharing(environmentId)}
                 />
-              ) : null}
+              )}
               <Alert>
                 <AlertDescription>{historyNote(scope, messages)}</AlertDescription>
               </Alert>
@@ -281,6 +283,9 @@ export function AccessRowLine({
   const name = row.name ?? gt("Someone without a name yet");
   const controls = canManage && row.personId !== null && row.here !== null && !row.firstOwner;
   const view = accessRowView(row, messages);
+  // Only a server joined to a J5 Connect gives more access (People and access AC34).
+  const raises =
+    useEnvironmentQuery(controls ? identityQuery(environmentId) : null).data?.connect != null;
 
   const apply = async (level: PersonLevel) => {
     if (row.personId === null) return;
@@ -292,11 +297,7 @@ export function AccessRowLine({
     setBusy(false);
     setPending(null);
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: m(msg("Could not change the level")),
-        description: refusalMessage(result, environmentId),
-      });
+      toastManager.add(failureToast(result, environmentId, m(msg("Could not change the level"))));
     }
     refreshSharing(environmentId);
   };
@@ -312,11 +313,9 @@ export function AccessRowLine({
     const result = await removeLevel({ environmentId, input: { personId: row.personId, scope } });
     setBusy(false);
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: m(msg("Could not remove {name}", { name })),
-        description: refusalMessage(result, environmentId),
-      });
+      toastManager.add(
+        failureToast(result, environmentId, m(msg("Could not remove {name}", { name }))),
+      );
     }
     refreshSharing(environmentId);
   };
@@ -327,8 +326,15 @@ export function AccessRowLine({
           rather than squeezing it. */}
       <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1 text-sm">
         <span className="flex min-w-0 max-w-full items-center gap-2">
-          <PersonAvatar name={row.name} size="sm" />
-          <span className="min-w-0 truncate">{name}</span>
+          <PersonCard
+            personId={row.personId}
+            name={row.name}
+            label={name}
+            email={row.email}
+            size="sm"
+          >
+            <span className="min-w-0 truncate">{name}</span>
+          </PersonCard>
           {row.you ? (
             <span className="shrink-0 text-xs text-muted-foreground">
               <T context="marks the signed-in person in a list of people">· you</T>
@@ -353,7 +359,7 @@ export function AccessRowLine({
                 </span>
               ) : null}
               <LevelSelect
-                levels={levelsAt(scope)}
+                levels={levelsAt(scope).filter((level) => raises || levelReaches(row.here, level))}
                 value={pending ?? row.here}
                 disabled={busy}
                 label={
@@ -378,7 +384,7 @@ export function AccessRowLine({
       </div>
       {pending !== null ? (
         <div className="flex flex-col gap-2 px-2.5 pb-2.5">
-          <WritingWarning name={row.name} />
+          <WritingWarning name={row.name} change="raise" />
           <div className="flex justify-end gap-2">
             <Button size="xs" variant="outline" disabled={busy} onClick={() => setPending(null)}>
               <T>Cancel</T>
@@ -438,9 +444,15 @@ function LevelSelect({
 }
 
 /** The statement of AC37, before anyone is given writing. */
-export function WritingWarning({ name }: { readonly name: string | null }) {
+export function WritingWarning({
+  name,
+  change,
+}: {
+  readonly name: string | null;
+  readonly change: "invite" | "raise";
+}) {
   const messages = useMessages();
-  const { lead, rest } = writingWarning(name, messages);
+  const { lead, rest } = writingWarning(name, change, messages);
   return (
     <Alert variant="warning">
       <AlertDescription>
@@ -496,13 +508,15 @@ export function LinkLine({
     const result = await revokeLink({ environmentId, input: { linkId: link.linkId } });
     setBusy(false);
     if (result._tag === "Failure") {
-      toastManager.add({
-        type: "error",
-        title: link.signIn
-          ? m(msg("Could not revoke the invitation"))
-          : m(msg("Could not revoke the link")),
-        description: refusalMessage(result, environmentId),
-      });
+      toastManager.add(
+        failureToast(
+          result,
+          environmentId,
+          link.signIn
+            ? m(msg("Could not revoke the invitation"))
+            : m(msg("Could not revoke the link")),
+        ),
+      );
     }
     refreshSharing(environmentId);
   };
@@ -544,116 +558,58 @@ export function LinkLine({
 }
 
 /**
- * Bringing someone in (AC31, AC35, AC40). "Add a person" makes a link for one, or on a joined
- * server an invitation. On a server that makes links, for someone already on it, it gives them the
- * level here with no link when that is more than they reach it with, and otherwise makes a link
- * that pairs one more device as them. "Anyone with the link" makes a link for many, at Viewer.
+ * Bringing someone in (AC31, AC40). "Add a person" makes an invitation for one, with an optional
+ * label; "Anyone with the link" makes one for many, at Viewer. Someone already on the server is
+ * given more access from their own row, never with an invitation (People and access AC33, AC35).
  */
 function AddForm({
   environmentId,
   scope,
-  people,
-  reachOf,
   onMade,
   onShared,
-  host,
-  doorKnown,
 }: {
   readonly environmentId: EnvironmentId;
   readonly scope: PersonScope;
-  readonly people: ReadonlyArray<PeopleEntry>;
-  /** The level someone already reaches the thing with, from anywhere; `null` for none. */
-  readonly reachOf: (personId: string) => PersonLevel | null;
   readonly onMade: (link: PeopleLink) => void;
   readonly onShared: () => void;
-  /** The J5 Connect a joined server's invitations are used at; `null` for a server that makes links. */
-  readonly host: string | null;
-  /**
-   * Whether it is known if the server is joined: `true`, `null` while reading, or why it couldn't
-   * be read.
-   */
-  readonly doorKnown: true | string | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const createLink = useAtomCommand(sharingManage.createLink, { reportFailure: false });
-  const setLevel = useAtomCommand(sharingManage.setLevel, { reportFailure: false });
   const [mode, setMode] = useState<AddMode>("person");
-  const [name, setName] = useState("");
+  const [label, setLabel] = useState("");
   const [level, setLevelChoice] = useState<PersonLevel>("viewer");
   const [lifetime, setLifetime] = useState<LinkLifetime>(DEFAULT_LINK_LIFETIME);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const { existing, matches } =
-    mode === "person" ? addingFor(people, name, host !== null) : { existing: null, matches: [] };
-  const typed = name.trim();
-  const heldHere = existing?.levels.find((held) => sameScope(held.scope, scope))?.level ?? null;
-  // Someone who already reaches the thing at this level gains nothing; the link adds a device.
-  const addsDevice = existing !== null && levelReaches(reachOf(existing.personId), level);
-  const raises = existing !== null && !addsDevice;
-  // On a joined server, "Add a person" always makes an invitation.
-  const inviting = host !== null;
-  const warn =
-    mode === "person" && !addsDevice && raisesToWriting(existing === null ? null : heldHere, level);
+  const typed = label.trim();
 
   const share = async () => {
-    if (existing !== null && raises) {
-      const result = await setLevel({
-        environmentId,
-        input: { personId: existing.personId, scope, level },
-      });
-      if (result._tag === "Failure") {
-        setError(refusalMessage(result, environmentId));
-        return;
-      }
-      setName("");
-      onShared();
-      return;
-    }
-    // An invitation's label is optional; a link's name isn't.
-    if (mode === "person" && (typed !== "" || !inviting) && !isPersonName(typed)) {
+    if (mode === "person" && typed !== "" && !isPersonName(typed)) {
       setError(m(NAME_NOT_USABLE));
       return;
     }
     const result = await createLink({
       environmentId,
       input:
-        existing !== null
-          ? { kind: "device", personId: existing.personId, lifetime }
-          : mode === "anyone"
-            ? {
-                kind: "invite",
-                scope,
-                level: "viewer",
-                use: "many",
-                name: null,
-                lifetime,
-                ...(inviting ? { signIn: true as const } : {}),
-              }
-            : {
-                kind: "invite",
-                scope,
-                level,
-                use: "one",
-                ...(typed === "" ? {} : { name: typed }),
-                lifetime,
-                ...(inviting ? { signIn: true as const } : {}),
-              },
+        mode === "anyone"
+          ? { kind: "invite", scope, level: "viewer", use: "many", name: null, lifetime }
+          : {
+              kind: "invite",
+              scope,
+              level,
+              use: "one",
+              ...(typed === "" ? {} : { name: typed }),
+              lifetime,
+            },
     });
     if (result._tag === "Failure") {
       setError(
-        inviting
-          ? m(
-              msg("The invitation could not be made. {reason}", {
-                reason: refusalMessage(result, environmentId),
-              }),
-            )
-          : m(
-              msg("The link could not be made. {reason}", {
-                reason: refusalMessage(result, environmentId),
-              }),
-            ),
+        m(
+          msg("The invitation could not be made. {reason}", {
+            reason: refusalMessage(result, environmentId),
+          }),
+        ),
       );
       return;
     }
@@ -690,67 +646,27 @@ function AddForm({
         <>
           <label className="block">
             <span className="mb-1.5 block text-xs font-medium text-foreground">
-              {host === null ? (
-                <T context="a person's name">Name</T>
-              ) : (
-                <T context="an invitation's optional label">Who it's for (optional)</T>
-              )}
+              <T context="an invitation's optional label">Who it's for (optional)</T>
             </span>
             {/* A label never picks a person, so it offers no one (People and access AC53). */}
-            {inviting ? (
-              <Input
-                disabled={busy}
-                maxLength={80}
-                nativeInput
-                placeholder={gt("A reminder of who it's for")}
-                value={name}
-                onChange={(event) => {
-                  setName(event.currentTarget.value);
-                  setError(null);
-                }}
-              />
-            ) : (
-              <Autocomplete
-                items={matches}
-                itemToStringValue={(person: PeopleEntry) => person.name ?? ""}
-                mode="none"
-                value={name}
-                onValueChange={(value) => {
-                  setName(value);
-                  setError(null);
-                }}
-              >
-                <AutocompleteInput
-                  placeholder={gt("Their name on this server")}
-                  disabled={busy}
-                  maxLength={80}
-                  required
-                />
-                {matches.length > 0 ? (
-                  <AutocompletePopup>
-                    <AutocompleteList>
-                      {matches.map((person) => (
-                        <AutocompleteItem key={person.personId} value={person}>
-                          <span className="min-w-0 truncate">{person.name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            <T>Already on this server</T>
-                          </span>
-                        </AutocompleteItem>
-                      ))}
-                    </AutocompleteList>
-                  </AutocompletePopup>
-                ) : null}
-              </Autocomplete>
-            )}
+            <Input
+              disabled={busy}
+              maxLength={80}
+              nativeInput
+              placeholder={gt("A reminder of who it's for")}
+              value={label}
+              onChange={(event) => {
+                setLabel(event.currentTarget.value);
+                setError(null);
+              }}
+            />
           </label>
-          {inviting ? (
-            <p className="text-xs text-muted-foreground">
-              <T>
-                A label is only a reminder for owners. The person you invite never sees it, and
-                their name comes from their account.
-              </T>
-            </p>
-          ) : null}
+          <p className="text-xs text-muted-foreground">
+            <T>
+              A label is only a reminder for owners. The person you invite never sees it, and their
+              name comes from their account.
+            </T>
+          </p>
           <div className="flex items-center justify-between gap-3">
             <p className="text-xs font-medium text-foreground">
               <T context="access level a person gets">Level</T>
@@ -765,35 +681,14 @@ function AddForm({
               />
             </div>
           </div>
-          {raises ? (
-            <p className="text-xs text-muted-foreground">
-              <T>
-                <Var>{existing.name}</Var> is already on this server, so no link is needed.
-              </T>
-            </p>
-          ) : (
-            <LinkLifetimeRow
-              value={lifetime}
-              onChange={setLifetime}
-              helper={
-                addsDevice
-                  ? gt("{name} already reaches this. The link pairs one more device as them.", {
-                      name: existing.name,
-                    })
-                  : host === null
-                    ? gt("One use, one device.")
-                    : gt("One person, on any of their devices.")
-              }
-              disabled={busy}
-              invitation={inviting}
-            />
-          )}
-          {warn ? (
-            <WritingWarning
-              // An invitation's label names no one (People and access AC53).
-              name={existing?.name ?? (inviting || typed === "" ? null : typed)}
-            />
-          ) : null}
+          <LinkLifetimeRow
+            value={lifetime}
+            onChange={setLifetime}
+            helper={gt("One person, on any of their devices.")}
+            disabled={busy}
+            invitation
+          />
+          {raisesToWriting(null, level) ? <WritingWarning name={null} change="invite" /> : null}
         </>
       ) : (
         <>
@@ -806,42 +701,57 @@ function AddForm({
           <LinkLifetimeRow
             value={lifetime}
             onChange={setLifetime}
-            helper={
-              host === null
-                ? gt("Anyone who opens it joins; nobody new after that.")
-                : gt("Anyone who opens it signs in to join. Nobody new can join after it ends.")
-            }
-            invitation={host !== null}
+            helper={gt("Anyone who opens it signs in to join. Nobody new can join after it ends.")}
+            invitation
             disabled={busy}
           />
         </>
       )}
       {error === null ? null : <p className="text-xs text-destructive">{error}</p>}
-      {typeof doorKnown === "string" ? (
-        <p className="text-xs text-destructive">{doorKnown}</p>
-      ) : null}
       <div className="flex justify-end">
-        <Button
-          size="sm"
-          // A link for one person names who it is for, so the links in force say so; an
-          // invitation's label is optional.
-          disabled={busy || doorKnown !== true || (mode === "person" && typed === "" && !inviting)}
-          onClick={() => void submit()}
-        >
-          {raises
-            ? busy
-              ? gt("Sharing…")
-              : gt("Share", { $context: "verb, gives someone the level with no link" })
-            : inviting
-              ? busy
-                ? gt("Making invitation…")
-                : gt("Make invitation")
-              : busy
-                ? gt("Making link…")
-                : gt("Make link")}
+        <Button size="sm" disabled={busy} onClick={() => void submit()}>
+          {busy ? gt("Making invitation…") : gt("Make invitation")}
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Where a server joined to no J5 Connect would share, it says to join one instead (J5 Connect
+ * AC75; People and access AC34). Joining is on the People page.
+ */
+function JoinConnectNotice({
+  environmentId,
+  onClose,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly onClose: () => void;
+}) {
+  const navigate = useNavigate();
+  return (
+    <Alert>
+      <AlertDescription>
+        <p>
+          <T>
+            To invite people, this server needs to join a J5 Connect. You can join one on the People
+            page.
+          </T>
+        </p>
+        <div className="mt-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              onClose();
+              void navigate({ to: "/settings/people", search: { server: environmentId } });
+            }}
+          >
+            <T context="button, opens the People settings page">Open People</T>
+          </Button>
+        </div>
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -946,7 +856,7 @@ function MadeLink({
         </DialogHeader>
         <DialogPanel>
           {link.use === "one" && link.level !== null && raisesToWriting(null, link.level) ? (
-            <WritingWarning name={person} />
+            <WritingWarning name={person} change="invite" />
           ) : null}
           <ShareLinkPanel
             environmentId={environmentId}
