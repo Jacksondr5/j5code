@@ -477,7 +477,14 @@ jobs:
 
       - name: Remove signing files
         if: ${{ always() && matrix.platform == 'mac' }}
-        run: bash scripts/j5/remove-macos-signing.sh
+        # A promoted commit from before remove-macos-signing.sh cleans up as it did then.
+        run: |
+          if [[ -f scripts/j5/remove-macos-signing.sh ]]; then
+            bash scripts/j5/remove-macos-signing.sh
+          elif [[ -n "${J5_SIGNING_DIR:-}" ]]; then
+            security delete-keychain "$J5_SIGNING_DIR/j5-cli-signing.keychain-db" 2>/dev/null || true
+            rm -rf -- "$J5_SIGNING_DIR"
+          fi
 
       # These gitlinks belong to vendored manifests, not this repository.
       # Remove them only from the disposable index before checkout's cleanup.

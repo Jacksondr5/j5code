@@ -22,14 +22,19 @@ while IFS= read -r keychain; do
 done <"$dir/search-list"
 
 current="$(security list-keychains -d user | unquote)"
+failed=0
 while IFS= read -r keychain; do
   added=true
   for kept in ${before[@]+"${before[@]}"}; do
     if [[ "$kept" == "$keychain" ]]; then added=false; fi
   done
-  if [[ -n "$keychain" && "$added" == true ]]; then
-    security delete-keychain "$keychain" 2>/dev/null || true
+  if [[ -z "$keychain" || "$added" == false ]]; then continue; fi
+  # A keychain that won't delete still holds the signing key; remove its file.
+  if ! security delete-keychain "$keychain" && [[ -e "$keychain" ]] && ! rm -f -- "$keychain"; then
+    echo "::error::Could not remove keychain $keychain; it may hold the signing identity." >&2
+    failed=1
   fi
 done <<<"$current"
 
 security list-keychains -d user -s ${before[@]+"${before[@]}"}
+exit "$failed"
