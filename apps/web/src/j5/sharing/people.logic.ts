@@ -216,8 +216,8 @@ export type SummaryPart =
   | { readonly kind: "threads"; readonly level: PersonLevel; readonly count: number };
 
 /**
- * What a person holds, highest first, for the line under their name: "Owner · whole server",
- * "Collaborator · [icon] Live test repo · Viewer · 1 thread". Threads at one level are counted.
+ * What a person holds, highest first, for the line under their name: "Owner on whole server",
+ * "Collaborator on Live test repo · Viewer on 1 thread". Threads at one level are counted.
  */
 export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyArray<SummaryPart> {
   const parts: SummaryPart[] = [];
@@ -234,13 +234,6 @@ export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyAr
   }
   return parts;
 }
-
-export const devicesLabel = (devices: number, resolve: MessageResolver = m) =>
-  devices === 0
-    ? resolve(msg("no devices"))
-    : resolve(
-        msg("{devices, plural, one {{devices} device} other {{devices} devices}}", { devices }),
-      );
 
 export const threadsLabel = (threads: number, resolve: MessageResolver = m) =>
   resolve(msg("{threads, plural, one {{threads} thread} other {{threads} threads}}", { threads }));
