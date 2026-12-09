@@ -308,6 +308,7 @@ const tickets: ReadonlyArray<Ticket> = [
 
   /* McpAppTimelineRow's px-1 around McpAppFrame, sized as the app asked. */
   .mcp__frame {
+    container-type: inline-size;
     padding: 0 4px;
   }
 
@@ -519,6 +520,30 @@ const tickets: ReadonlyArray<Ticket> = [
       height: 1px;
       overflow: hidden;
       clip-path: inset(50%);
+    }
+  }
+
+  /* An opened Collapsed card is narrower still: the stub gives up room so the status fits on one line. */
+  @container (max-width: 240px) {
+    .tk {
+      grid-template-columns: 80px minmax(0, 1fr);
+    }
+
+    .tk::before,
+    .tk::after {
+      left: 69px;
+    }
+
+    .tk__stub {
+      padding-inline: 10px 8px;
+    }
+
+    .tk__key {
+      font-size: 13px;
+    }
+
+    .tk__body {
+      padding-inline: 10px;
     }
   }
 
