@@ -169,7 +169,14 @@ def test_offboarding(compose, directory):
         })
         assert status == 201, f"Registration did not start (HTTP {status})"
         started = json.loads(payload)
-        back = follow_sign_in(started["authorizeUrl"], SERVER_CALLBACK)
+        registrar_callback = issuer + "/j5/registrations/callback"
+        arrived = follow_sign_in(started["authorizeUrl"], registrar_callback)
+        callback_url = registrar_callback + "?" + urlencode(arrived, doseq=True)
+        # Loaded twice, as a link-scanning or isolating proxy does before the person's browser (#1469).
+        answers = [request(callback_url) for _ in range(2)]
+        assert answers[0][0] == 302 and answers[0][2].startswith(SERVER_CALLBACK + "?"), "No return"
+        assert answers[1] == answers[0], f"A repeat of the callback answered HTTP {answers[1][0]}"
+        back = parse_qs(urlsplit(answers[0][2]).query)
         assert back == {"j5-registration": [started["id"]], "state": [server_state]}, "Wrong return"
         claim_url = f"{issuer}/j5/registrations/{started['id']}/claim"
         status, _, _ = request(claim_url, bearer="not-the-claim-token")

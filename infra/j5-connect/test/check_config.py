@@ -1,9 +1,11 @@
 import base64
+import concurrent.futures
 import contextlib
 import json
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -245,12 +247,41 @@ class RegistrationTest(unittest.TestCase):
         client, = self.created
         self.assertEqual(client["redirectURIs"], [LOOPBACK, SERVER])
         self.assertEqual(client["name"], "Test")
-        # A replayed callback settles nothing, and a wrong token claims nothing.
-        self.assertIsNone(registrations.finish({"state": query["state"], "code": ["fixture-code"]}))
+        # The same callback loaded again is sent back the same way and makes nothing more (#1469).
+        self.assertEqual(registrations.finish({"state": query["state"], "code": ["fixture-code"]}), back)
+        self.assertIsNone(registrations.finish({"state": query["state"], "code": ["another-code"]}))
+        self.assertEqual(len(self.created), 1)
         self.assertEqual(registrations.claim(started["id"], "not-the-token")[1], {"error": "not_found"})
         status, claimed = registrations.claim(started["id"], started["claimToken"])
         self.assertEqual((status, claimed), (200, {"clientId": client["id"], "clientSecret": client["secret"], "subject": "fixture-subject"}))
         self.assertEqual(registrations.claim(started["id"], started["claimToken"])[1], {"error": "not_found"})
+        self.assertEqual(registrations.finish({"state": query["state"], "code": ["fixture-code"]}), back)
+        self.now += register.REPEAT_WINDOW
+        self.assertIsNone(registrations.finish({"state": query["state"], "code": ["fixture-code"]}))
+        self.assertEqual(registrations.pending, {})
+
+    def test_a_repeat_while_the_first_is_at_dex_waits_for_it(self):
+        registrations = self.registrations(policy="everyone")
+        started, query = self.start(registrations)
+        at_dex, answer = threading.Event(), threading.Event()
+        exchange = registrations.exchange
+
+        def slow_exchange(code, verifier):
+            at_dex.set()
+            answer.wait()
+            return exchange(code, verifier)
+
+        registrations.exchange = slow_exchange
+        callback = {"state": query["state"], "code": ["fixture-code"]}
+        with concurrent.futures.ThreadPoolExecutor(2) as pool:
+            first = pool.submit(registrations.finish, callback)
+            at_dex.wait()
+            repeat = pool.submit(registrations.finish, callback)
+            answer.set()
+            self.assertIsNotNone(first.result())
+            self.assertEqual(repeat.result(), first.result())
+        self.assertEqual(len(self.created), 1)
+        self.assertIn("clientId", registrations.claim(started["id"], started["claimToken"])[1])
 
     def test_refused_account_gets_no_client(self):
         registrations = self.registrations(allow=["ada@example.test"])
