@@ -173,9 +173,9 @@ A suspension lifts by itself in each of these cases:
 Nobody can keep someone suspended. GitHub and Google don't tell the server when someone leaves a
 job. To offboard someone, remove them.
 
-A device the first owner paired from the server's own machine is never suspended. So the server's
-own machine is always a way back in, even when every Owner is suspended
-([Getting back in](#getting-back-in)).
+A device the first owner paired in one of the ways under [Getting back in](#getting-back-in) is
+never suspended. So the server's own machine is always a way back in, even when every Owner is
+suspended.
 
 ## Leaving or switching a J5 Connect
 
