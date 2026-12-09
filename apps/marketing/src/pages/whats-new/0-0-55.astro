@@ -1,0 +1,510 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Boat from "../../components/Boat.astro";
+import ConnectStory from "../../components/whats-new/ConnectStory.astro";
+import FleetVignette from "../../components/whats-new/FleetVignette.astro";
+import InviteVignette from "../../components/whats-new/InviteVignette.astro";
+import PeopleVignette from "../../components/whats-new/PeopleVignette.astro";
+import LanguagesVignette from "../../components/whats-new/LanguagesVignette.astro";
+import McpAppsVignette from "../../components/whats-new/McpAppsVignette.astro";
+import RemoteToolsVignette from "../../components/whats-new/RemoteToolsVignette.astro";
+import "../../components/whats-new/app.css";
+import "../../components/whats-new/roundup.css";
+import "../../components/whats-new/worklog.css";
+import "../../components/whats-new/motion.css";
+import "../../components/whats-new/page.css";
+import "../../components/whats-new/pieces.css";
+
+// The release this page describes. The file name and the highlights' learnMoreUrl carry it too.
+// It has no T3 Code roundup: this release doesn't move J5 Code to a newer T3 Code.
+const RELEASE = "0.0.55";
+
+interface Item {
+  title: string;
+  body: string;
+  origin?: "j5" | "t3";
+}
+
+const acrossMachines: ReadonlyArray<Item> = [
+  {
+    title: "Allow this once works across machines",
+    body: "Sometimes another machine blocks a persona because of one limit. Allow this once lifts that limit for that one launch. Your app asks the other machine directly. That machine checks your access first.",
+  },
+  {
+    title: "Stop, archive, restore and settle",
+    body: "Stop or archive a Crew, and its members on other machines stop or archive too. If a machine is asleep, it gets the stop or the archive when it wakes. Settling the Captain, or bringing it back, carries over to them as well.",
+  },
+  {
+    title: "Personas travel with the ask",
+    body: "A persona comes from the library of the agent that asks. The other machine doesn't need its own copy. The persona runs on that machine's models, within the access the link allows.",
+  },
+];
+
+const more: ReadonlyArray<Item> = [
+  {
+    title: "Links in an ask open in the app",
+    body: "On your phone, tap a pull request or thread link in an Inbox ask and it opens in J5 Code. Links in a thread already worked this way.",
+  },
+  {
+    title: "Agent Setup on the phone tells you what went wrong",
+    body: "If the persona list fails to load, it tries again. It also tells you when a save failed or a server is stopped.",
+  },
+  {
+    title: "Crew cleanup finds squash-merged work",
+    body: "Say a reviewer's work went out in a squash-merged pull request. When you archive the Crew, J5 Code now recognizes that worktree and offers to remove it.",
+  },
+  {
+    title: "Codex with Full access stops asking",
+    body: "With Full access, Codex no longer stops to ask before a command it flags as dangerous, such as a forced delete. It still asks about network access that's managed for it.",
+    origin: "t3",
+  },
+  {
+    title: "Codex keeps to J5's delegates",
+    body: "Under ChatGPT subscription sharing, Codex used to start its own sub-agents, and that failed the turn. Now it delegates through J5 Code instead.",
+    origin: "t3",
+  },
+];
+
+const contents: ReadonlyArray<{ href: string; title: string; line: string }> = [
+  { href: "#j5-connect", title: "J5 Connect", line: "Invite people. They sign in with their own account." },
+  { href: "#across-machines", title: "Crew members on other machines", line: "Seat a reviewer on your Mac. Follow it from here." },
+  { href: "#mcp-apps", title: "MCP app cards", line: "Show them inline, as one line, or not at all." },
+  { href: "#languages", title: "Languages", line: "J5's own screens now come in nine languages." },
+];
+
+const J5_PENNANT = "M0 0h14L9.5 5 14 10H0z";
+const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
+---
+
+<Layout
+  title={`What's new in ${RELEASE} — J5 Code`}
+  description="Invite people with J5 Connect, seat Crew members on your other machines, choose how MCP app cards show, and read J5's own screens in nine languages."
+>
+  <div class="wn" data-wn>
+    <section class="hero">
+      <div class="container hero__inner">
+        <div class="hero__copy">
+          <p class="hero__tag" data-rise>
+            <svg viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>
+            What's new in J5 Code {RELEASE}
+          </p>
+          <h1 class="display" data-rise style="--d: 80ms">Invite your team. Everyone signs in with their own account.</h1>
+          <p class="hero__lead" data-rise style="--d: 160ms">
+            Other people can now get into a server you run, through J5 Connect. Your Crew can have a member on another of
+            your machines. You also decide how MCP app cards show, and J5's own screens come in nine languages.
+          </p>
+        </div>
+        <div class="hero__story" data-rise style="--d: 260ms">
+          <ConnectStory />
+        </div>
+      </div>
+      <div class="hero__waterline" aria-hidden="true">
+        <span class="hero__boat hero__boat--1"><Boat tone="dark" size={40} /></span>
+        <span class="hero__boat hero__boat--2"><Boat captain tone="dark" size={54} /></span>
+        <span class="hero__boat hero__boat--3"><Boat tone="dark" status="waiting" size={36} /></span>
+        <svg viewBox="0 0 1440 48" preserveAspectRatio="none">
+          <path class="hero__wave" d="M0 22 Q 60 6 120 22 T 240 22 T 360 22 T 480 22 T 600 22 T 720 22 T 840 22 T 960 22 T 1080 22 T 1200 22 T 1320 22 T 1440 22 V48 H0 Z"></path>
+          <path class="hero__crest" d="M0 22 Q 60 6 120 22 T 240 22 T 360 22 T 480 22 T 600 22 T 720 22 T 840 22 T 960 22 T 1080 22 T 1200 22 T 1320 22 T 1440 22" vector-effect="non-scaling-stroke"></path>
+        </svg>
+      </div>
+    </section>
+
+    <nav class="manifest" aria-labelledby="wn-manifest">
+      <div class="container">
+        <div class="sheet manifest__sheet">
+          <div class="manifest__head">
+            <h2 class="display" id="wn-manifest">In this release</h2>
+            <p class="manifest__key">
+              <span><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</span>
+            </p>
+          </div>
+          <ol class="manifest__list">
+            {
+              contents.map((entry) => (
+                <li>
+                  <a href={entry.href}>
+                    <svg class="pennant pennant--j5" viewBox="0 0 14 10" role="img" aria-label="J5 Code's own">
+                      <path d={J5_PENNANT} />
+                    </svg>
+                    <span class="manifest__title">{entry.title}</span>
+                    <span class="manifest__line">{entry.line}</span>
+                  </a>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+      </div>
+    </nav>
+
+    <section id="j5-connect" class="feature">
+      <div class="container">
+        <div class="feature__head">
+          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
+          <h2 class="display">J5 Connect provides a better login for your team</h2>
+          <p class="feature__intro">
+            J5 Connect is how other people get into a server you run. A company runs its own J5 Connect, and its people
+            use the company's sign-in. For everyone else, such as friends sharing a server, there's a public one at{" "}
+            <span class="nowrap">connect.j5.codes</span>. For now, only accounts on its allow-list can add a server to it.
+          </p>
+        </div>
+        <div class="sheet">
+          <p class="try live-only">
+            Try it: choose what to share and a level, then make the invitation. Pick who opens it:{" "}
+            <button type="button" class="try__inline" aria-pressed="true" data-inv-who="new">Priya</button>, who's new, or{" "}
+            <button type="button" class="try__inline" aria-pressed="false" data-inv-who="existing">Sam</button>, who's
+            already here. Then sign in.
+            <button type="button" data-piece-reset="invite">Start over</button>
+          </p>
+          <InviteVignette />
+          <p class="piece-note">
+            The invitation opens on your server. The person signs in with their own account at your J5 Connect. Then they
+            land on what you shared.
+          </p>
+        </div>
+        <div class="sheet sheet--after">
+          <p class="try live-only">
+            Try it: hover over or tap an avatar to see that person's card. Then give Leo a level from the ⋯ menu, or
+            search for someone.
+            <button type="button" data-piece-reset="people">Start over</button>
+          </p>
+          <PeopleVignette />
+          <p class="piece-note">
+            Each card shows a verified email, so you can tell two people with the same name apart. Leo has signed in but
+            has no level yet, so an Owner picks one. Ines is suspended because J5 Connect hasn't confirmed her account
+            in over a day. She gets her access back when it confirms her again.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="across-machines" class="feature band--deep">
+      <div class="container">
+        <div class="feature__head">
+          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
+          <h2 class="display">Seat a Crew member on another machine</h2>
+          <p class="feature__intro">
+            A Crew can seat a member on another machine you've linked, such as a Mac with Xcode. Fleet shows where it
+            runs. Stop or archive the Crew, and the member on the other machine goes with it.
+          </p>
+        </div>
+        <p class="try live-only">
+          Try it: stop the Crew, or{" "}
+          <button type="button" class="try__inline" data-fl-unlink>remove the link</button>.{" "}
+          <span class="try__narrow">Swipe the table sideways to find Stop crew.</span>
+          <button type="button" data-piece-reset="fleet">Start over</button>
+        </p>
+        <FleetVignette />
+        <p class="piece-note">
+          This is Fleet on the Captain's machine. If you remove the link, this machine stops following the reviewer. The
+          reviewer stays as it was on studio-mac.
+        </p>
+
+        <div class="split split--tools">
+          <div class="feature__head">
+            <h3 class="display subhead">Agents can start work there too</h3>
+            <p class="feature__intro">
+              An agent can start a Peer Agent or run a delegate on a linked machine. It uses a persona from its own
+              library.
+            </p>
+          </div>
+          <div>
+            <p class="try live-only">
+              Try it: open the work, then open each call.
+              <button type="button" data-piece-reset="remote-tools">Start over</button>
+            </p>
+            <RemoteToolsVignette />
+          </div>
+        </div>
+
+        <ul class="items items--3 items--after">
+          {acrossMachines.map((item) => <li><h3>{item.title}</h3><p>{item.body}</p></li>)}
+        </ul>
+      </div>
+    </section>
+
+    <section id="mcp-apps" class="feature">
+      <div class="container">
+        <div class="feature__head">
+          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
+          <h2 class="display">Keep MCP app cards from taking over a thread</h2>
+          <p class="feature__intro">
+            Some MCP tools draw an app right in the thread. A server's Owners choose how those apps show in{" "}
+            <span class="nowrap">Settings › Chat › Activity</span>.
+          </p>
+        </div>
+        <div class="sheet">
+          <p class="try live-only">
+            Try it: pick Collapsed and open a line, or pick Off.
+            <button type="button" data-piece-reset="mcp-apps">Start over</button>
+          </p>
+          <McpAppsVignette />
+          <p class="piece-note">
+            Inline is the default. Collapsed gives each app one line, and you click the line to open it. Off shows only
+            the tool call. Your choice covers every MCP server and is saved on this device. It works on web and desktop
+            only.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section id="languages" class="feature band--deep">
+      <div class="container">
+        <div class="feature__head">
+          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
+          <h2 class="display">J5's own screens in nine languages</h2>
+          <p class="feature__intro">
+            J5's own screens on web, desktop and mobile now come in the same nine languages as the rest of the app. Those
+            are German, Spanish, French, Japanese, Korean, Brazilian Portuguese, Russian, Swedish and Simplified Chinese.
+          </p>
+        </div>
+        <p class="try live-only">
+          Try it: pick a language and watch the labels on the Inbox card change.
+          <button type="button" data-piece-reset="languages">Start over</button>
+        </p>
+        <LanguagesVignette />
+        <p class="piece-note">The agent's message stays in the language it was written in.</p>
+      </div>
+    </section>
+
+    <section id="more" class="feature">
+      <div class="container">
+        <div class="feature__head">
+          <h2 class="display">Smaller changes</h2>
+        </div>
+        {
+          (["j5", "t3"] as const).map((origin) => (
+            <div class="more__group">
+              <p class="origin">
+                <svg class:list={["pennant", `pennant--${origin}`]} viewBox="0 0 14 10" aria-hidden="true">
+                  <path d={origin === "j5" ? J5_PENNANT : T3_PENNANT} />
+                </svg>
+                {origin === "j5" ? "J5 Code's own" : "From T3 Code"}
+              </p>
+              <ul class:list={["items", "items--flush", origin === "j5" ? "items--3" : "items--2"]}>
+                {more
+                  .filter((item) => (item.origin ?? "j5") === origin)
+                  .map((item) => (
+                    <li>
+                      <h3>{item.title}</h3>
+                      <p>{item.body}</p>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))
+        }
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<script>
+  import { startWhatsNew } from "../../lib/whatsNew";
+  import { startPieces0055 } from "../../lib/whatsNew0055";
+
+  const root = document.querySelector<HTMLElement>("[data-wn]");
+  if (root) {
+    startWhatsNew(root);
+    startPieces0055(root);
+  }
+</script>
+
+<style>
+  /* The hero is the sea in both schemes, with the fleet on the waterline. */
+  .hero {
+    position: relative;
+    padding: 72px 0 132px;
+    background:
+      radial-gradient(ellipse 60% 70% at 78% 30%, rgba(59, 143, 174, 0.2), transparent 70%),
+      linear-gradient(180deg, var(--navy-900) 0%, var(--navy-950) 100%);
+    color: var(--foam);
+    --wn-window-edge: rgba(223, 233, 238, 0.2);
+    --wn-window-shadow: 0 40px 80px -36px rgba(0, 0, 0, 0.9);
+  }
+
+  .hero__inner {
+    display: grid;
+    grid-template-columns: minmax(0, 9fr) minmax(0, 14fr);
+    align-items: center;
+    gap: 56px;
+  }
+
+  .hero__tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 22px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--brass);
+  }
+
+  .hero__tag svg { width: 17px; height: 12px; fill: currentColor; }
+
+  .hero h1 {
+    font-size: clamp(32px, 3.5vw, 50px);
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+
+  .hero__lead {
+    max-width: 46ch;
+    margin-top: 22px;
+    font-size: clamp(16px, 1.25vw, 18px);
+    line-height: 1.6;
+    color: var(--foam-muted);
+  }
+
+  .hero__waterline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 48px;
+    pointer-events: none;
+  }
+
+  .hero__waterline > svg { width: 100%; height: 100%; }
+  .hero__wave { fill: var(--wn-bg); }
+
+  /* At night the paper below is water too, so the crest is what the boats sit on. */
+  .hero__crest { fill: none; stroke: none; }
+
+  @media (prefers-color-scheme: dark) {
+    .hero__crest { stroke: rgba(59, 143, 174, 0.7); stroke-width: 1.5; }
+  }
+
+  /* The wave crests every sixth of the width, from 1/24, and dips halfway between. Each boat is
+     placed by its centre on a crest or in a trough, at that water's height, so it rides the wave. */
+  .hero__boat {
+    position: absolute;
+    animation: wn-sail 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.5s backwards;
+  }
+
+  .hero__boat--1 { left: calc(12.5% - 20px); bottom: 13px; rotate: -1.5deg; }
+  .hero__boat--2 { left: calc(20.833% - 27px); bottom: 29px; rotate: 1deg; animation-delay: 0.62s; }
+  .hero__boat--3 { left: calc(29.167% - 18px); bottom: 13px; rotate: -1deg; animation-delay: 0.74s; }
+
+  /* On a narrow page the waves are short, so each boat takes a crest of its own, a little deeper. */
+  @media (max-width: 760px) {
+    .hero__boat--1 { left: calc(20.833% - 20px); bottom: 24px; }
+    .hero__boat--2 { left: calc(37.5% - 27px); bottom: 24px; }
+    .hero__boat--3 { left: calc(54.167% - 18px); bottom: 24px; }
+  }
+
+  @keyframes wn-sail {
+    from {
+      opacity: 0;
+      translate: -40px 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero__boat { animation: none; }
+  }
+
+  .manifest { padding: 56px 0 8px; }
+
+  .manifest__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px 32px;
+    margin-bottom: 20px;
+  }
+
+  .manifest__head h2 { font-size: 26px; }
+  .manifest__key { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; color: var(--wn-muted); }
+  .manifest__key span { display: inline-flex; align-items: center; gap: 8px; }
+
+  .manifest__list {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    overflow-x: clip;
+    border-top: 1px solid var(--wn-line);
+  }
+
+  .manifest__list li { border-bottom: 1px solid var(--wn-line); }
+  .manifest__list li:last-child { position: relative; }
+
+  /* Carries the rule from the last entry across however many cells its row leaves empty. */
+  .manifest__list li:last-child::after {
+    content: "";
+    position: absolute;
+    left: 100%;
+    bottom: -1px;
+    width: 100vw;
+    border-bottom: 1px solid var(--wn-line);
+  }
+
+  .manifest__list a {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    align-content: start;
+    gap: 3px 12px;
+    height: 100%;
+    padding: 14px 16px 16px 2px;
+    transition: background-color 0.15s ease;
+  }
+
+  .manifest__list a:hover { background: var(--wn-tint); }
+  .manifest__list .pennant { margin-top: 6px; transition: translate 0.2s ease; }
+  .manifest__list a:hover .pennant { translate: 3px 0; }
+  .manifest__title { font-size: 15px; font-weight: 600; line-height: 22px; }
+  .manifest__line { grid-column: 2; font-size: 13.5px; line-height: 1.45; color: var(--wn-muted); }
+
+  /* A sentence's own control, which needs no gap before it. */
+  .try .try__inline { margin-left: 0; }
+
+  /* Who opens the invitation: both names are plain links, and the chosen one is bold. */
+  .try .try__inline[aria-pressed="true"] { font-weight: 600; }
+
+  /* Fleet's table scrolls sideways in its window, as the app's does, so a phone reader is told. */
+  .try__narrow { display: none; }
+
+  @media (max-width: 640px) {
+    .try__narrow { display: inline; }
+  }
+
+  .sheet--after { margin-top: 40px; }
+
+  /* Words beside a piece of the app. */
+  .split {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: center;
+    gap: 56px;
+  }
+
+  .split .feature__head { margin-bottom: 0; }
+  .split--tools { margin-top: 88px; }
+
+  .subhead {
+    font-size: clamp(24px, 2.4vw, 30px);
+    line-height: 1.12;
+    text-wrap: balance;
+  }
+
+  .wn .items.items--flush { margin-top: 0; }
+  .wn .items.items--after { margin-top: 64px; }
+  .more__group + .more__group { margin-top: 40px; }
+  .nowrap { white-space: nowrap; }
+
+  /* The page ends on open water, so the last band runs to the footer. */
+  #more { padding-bottom: 96px; }
+
+  @media (max-width: 1000px) {
+    .hero { padding-top: 48px; }
+    .hero__inner { grid-template-columns: 1fr; gap: 36px; }
+    .split { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+    .split--tools { margin-top: 64px; }
+  }
+
+  @media (max-width: 640px) {
+    .hero { padding: 36px 0 104px; }
+    .manifest { padding-top: 40px; }
+  }
+</style>
