@@ -10,7 +10,7 @@ import { msg } from "gt-i18n";
 export type HighlightClient = "web" | "desktop" | "mobile";
 
 /** Names an illustration each client draws for itself; an entry without one is a plain text row. */
-export type HighlightArt = "peering";
+export type HighlightArt = "peering" | "j5-connect" | "across-machines" | "mcp-apps" | "languages";
 
 export interface Highlight {
   /** Stable for the life of the entry: the seen record stores it. */
@@ -27,6 +27,38 @@ export interface Highlight {
 
 /** Newest first. Add an entry at the top. */
 export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
+  {
+    id: "2026-12-j5-connect",
+    title: msg("A better login for your team"),
+    description: msg("People you invite to a shared server now sign in through J5 Connect."),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-55#j5-connect",
+    art: "j5-connect",
+    clients: ["web", "desktop"],
+  },
+  {
+    id: "2026-12-crews-across-machines",
+    title: msg("Crew members on your other machines"),
+    description: msg("A Captain can now seat a Crew member on any of your linked machines."),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-55#across-machines",
+    art: "across-machines",
+    clients: ["web", "desktop"],
+  },
+  {
+    id: "2026-12-mcp-apps",
+    title: msg("MCP apps stay out of the way"),
+    description: msg("You can shrink MCP apps like Jira's to one line, or hide them."),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-55#mcp-apps",
+    art: "mcp-apps",
+    clients: ["web", "desktop"],
+  },
+  {
+    id: "2026-12-j5-languages",
+    title: msg("J5's screens, in your language"),
+    description: msg("The screens J5 added, like Crews and the Inbox, are now translated too."),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-55#languages",
+    art: "languages",
+    clients: ["web", "desktop"],
+  },
   {
     id: "2026-11-issues",
     title: msg("Issues, beside your threads"),
