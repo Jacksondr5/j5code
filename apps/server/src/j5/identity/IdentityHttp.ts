@@ -58,6 +58,7 @@ import {
 } from "../a2a/httpSupport.ts";
 import { CLI_SESSION_SUBJECT } from "../sharing/cliPairing.ts";
 import { PersonAccess } from "../sharing/PersonAccess.ts";
+import { replayCallback } from "./callbackReplay.ts";
 import { Identity } from "./Identity.ts";
 import { SuspendedDevices } from "./SuspensionGate.ts";
 
@@ -243,6 +244,30 @@ export const identityHttpRouteLayer = Layer.unwrap(
       }),
     );
 
+    // A proxy may load the callback before the browser does: a repeat gets the same answer.
+    const completeJoin = replayCallback(
+      (input: {
+        readonly registrationId: string;
+        readonly state: string;
+        readonly origin: string;
+      }) => `${input.origin} ${input.registrationId}`,
+      (input) =>
+        identity
+          .completeJoin(input)
+          .pipe(
+            Effect.map((step) =>
+              step.kind === "sign-in"
+                ? HttpServerResponse.redirect(step.url, { headers: NO_STORE })
+                : toJoined(step.kind),
+            ),
+          ),
+    );
+    const completeSignIn = replayCallback(
+      (input: { readonly state: string; readonly code: string; readonly origin: string }) =>
+        `${input.origin} ${input.code}`,
+      (input) => identity.completeSignIn(input).pipe(Effect.map(toOutcome)),
+    );
+
     const callbackRoute = HttpRouter.add(
       "GET",
       J5_IDENTITY_CALLBACK_PATH,
@@ -256,20 +281,13 @@ export const identityHttpRouteLayer = Layer.unwrap(
           : null;
         if (Option.isSome(url) && state !== null && registrationId !== null) {
           // Back from registering at J5 Connect: on to sign the owner in with the new client.
-          return yield* identity
-            .completeJoin({ registrationId, state, origin: url.value.origin })
-            .pipe(
-              Effect.map((step) =>
-                step.kind === "sign-in"
-                  ? HttpServerResponse.redirect(step.url, { headers: NO_STORE })
-                  : toJoined(step.kind),
+          return yield* completeJoin({ registrationId, state, origin: url.value.origin }).pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("J5 Connect join could not finish", { cause }).pipe(
+                Effect.as(toJoined("failed")),
               ),
-              Effect.catch((cause) =>
-                Effect.logWarning("J5 Connect join could not finish", { cause }).pipe(
-                  Effect.as(toJoined("failed")),
-                ),
-              ),
-            );
+            ),
+          );
         }
         // A failure goes back to what the sign-in was for: adding a sign-in, or an app's retry.
         const started = state === null ? null : yield* identity.signInStarted(state);
@@ -290,8 +308,7 @@ export const identityHttpRouteLayer = Layer.unwrap(
           }
           return failed;
         }
-        return yield* identity.completeSignIn({ state, code, origin: url.value.origin }).pipe(
-          Effect.map(toOutcome),
+        return yield* completeSignIn({ state, code, origin: url.value.origin }).pipe(
           // The account gave nothing to name its person by (People and access AC81).
           Effect.catchTags({ AccountUnnamedError: () => Effect.succeed(back("unnamed")) }),
           Effect.catch((cause) =>

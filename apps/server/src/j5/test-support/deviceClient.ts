@@ -233,8 +233,13 @@ export const makeDevice = (
   const hop = (url: string) =>
     fromDevice(HttpClientRequest.get(url)).pipe(Effect.flatMap(locationOf));
 
-  /** Back from J5 Connect to the server's callback, at the address the sign-in started on. */
-  const returnFrom = Effect.fn("test.device.returnFrom")(function* (
+  /** Loads `url` and reads where it sends the browser, as a landing at the URL's own origin. */
+  const load = Effect.fn("test.device.load")(function* (url: string) {
+    return readLanding(new URL(url).origin, yield* hop(url));
+  });
+
+  /** Signs in at J5 Connect as `subject`: the server callback it sends the browser back to. */
+  const callbackFrom = Effect.fn("test.device.callbackFrom")(function* (
     authorizationUrl: string,
     subject: string,
   ) {
@@ -244,7 +249,15 @@ export const makeDevice = (
     const callback = new URL(sent.searchParams.get("redirect_uri")!);
     callback.searchParams.set("code", code);
     callback.searchParams.set("state", sent.searchParams.get("state")!);
-    return readLanding(callback.origin, yield* hop(callback.toString()));
+    return callback.toString();
+  });
+
+  /** Back from J5 Connect to the server's callback, at the address the sign-in started on. */
+  const returnFrom = Effect.fn("test.device.returnFrom")(function* (
+    authorizationUrl: string,
+    subject: string,
+  ) {
+    return yield* load(yield* callbackFrom(authorizationUrl, subject));
   });
 
   return {
@@ -290,6 +303,10 @@ export const makeDevice = (
 
     /** Finishes at J5 Connect a sign-in the server started elsewhere, such as a join. */
     returnFrom,
+
+    load,
+
+    callbackFrom,
 
     /**
      * Back from registering at J5 Connect while joining, as its registrar sends the browser:
