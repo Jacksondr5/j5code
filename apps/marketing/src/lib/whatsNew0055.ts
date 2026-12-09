@@ -6,11 +6,12 @@
 import { select } from "./whatsNew";
 import { mountPieces, setPick, type Wire } from "./whatsNew0052";
 import {
-  avatarFor,
   CONNECT_HOST,
+  initialsOf,
   LOGIN_HOST,
   SERVER as CONNECT_SERVER,
 } from "../components/whats-new/people";
+import { INBOX_STRINGS, type Locale } from "../components/whats-new/languages";
 
 const one = <T extends HTMLElement = HTMLElement>(root: ParentNode, selector: string) =>
   root.querySelector<T>(selector);
@@ -52,6 +53,52 @@ function quotedLabel(label: string) {
   name.title = label;
   name.textContent = keep(`“${label}”`);
   return name;
+}
+
+/**
+ * PersonCard.tsx: an avatar opens its person's card after a short hover, or on a tap, and closes
+ * when the pointer leaves it, on Escape, or on a tap elsewhere.
+ */
+function wirePersonCards(piece: HTMLElement, signal: AbortSignal) {
+  const cards = select(piece, "[data-pcard]");
+  const show = (card: HTMLElement, open: boolean) => {
+    const popup = one(card, "[data-pcard-popup]");
+    if (!popup || popup.hidden === !open) return;
+    if (open) for (const other of cards) if (other !== card) show(other, false);
+    popup.hidden = !open;
+    one(card, "[data-pcard-trigger]")?.setAttribute("aria-expanded", String(open));
+    if (open) one(card, "[data-hot]")?.removeAttribute("data-hot");
+  };
+  for (const card of cards) {
+    const trigger = one(card, "[data-pcard-trigger]");
+    let timer = 0;
+    const later = (open: boolean, ms: number) => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => show(card, open), ms);
+    };
+    card.addEventListener("pointerenter", (event) => {
+      if (event.pointerType === "mouse") later(true, 400);
+    });
+    card.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "mouse") later(false, 100);
+    });
+    trigger?.addEventListener("click", () => {
+      window.clearTimeout(timer);
+      show(card, one(card, "[data-pcard-popup]")?.hidden !== false);
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      show(card, false);
+      trigger?.focus();
+    });
+  }
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      for (const card of cards) if (!card.contains(event.target as Node)) show(card, false);
+    },
+    { signal },
+  );
 }
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -363,7 +410,8 @@ function invitedSentence(target: HTMLElement, what: string, level: string) {
   target.replaceChildren(...parts);
 }
 
-const wireInvite: Wire = (piece) => {
+const wireInvite: Wire = (piece, signal) => {
+  wirePersonCards(piece, signal);
   const owner = one(piece, ".inv__owner");
   const scrim = one(piece, "[data-inv-dialog]");
   const whatPick = one(piece, '[data-pick="invite-what"]');
@@ -565,6 +613,7 @@ const wireInvite: Wire = (piece) => {
 const LEVEL_RANK: Record<string, number> = { Owner: 1, Collaborator: 2, Viewer: 3 };
 
 const wirePeople: Wire = (piece, signal) => {
+  wirePersonCards(piece, signal);
   const list = one(piece, "[data-ppl-rows]");
   const count = one(piece, "[data-ppl-count]");
   const search = one<HTMLInputElement>(piece, "[data-ppl-search]");
@@ -659,7 +708,7 @@ const wirePeople: Wire = (piece, signal) => {
   };
   const ask = (options: {
     title: string;
-    desc: string;
+    desc: ReadonlyArray<string>;
     warn?: boolean;
     rename?: boolean;
     confirm: string;
@@ -669,14 +718,20 @@ const wirePeople: Wire = (piece, signal) => {
     showMenu(false);
     if (!dialog || !title || !desc || !confirm) return;
     title.textContent = keep(options.title);
-    desc.textContent = options.desc;
-    desc.hidden = options.desc === "";
+    desc.replaceChildren(
+      ...options.desc.map((line) => {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = keep(line);
+        return paragraph;
+      }),
+    );
+    desc.hidden = options.desc.length === 0;
     if (warn) {
       warn.hidden = options.warn !== true;
       const name = nameOf();
       const lead = one(warn, "[data-ppl-warn-lead]");
       if (lead)
-        lead.textContent = `You are inviting ${name} to talk to and control an AI agent on your device.`;
+        lead.textContent = `You are giving ${name} the ability to talk to and control an AI agent on your device.`;
       const rest = one(warn, "[data-ppl-warn-rest]");
       if (rest)
         rest.textContent = `Make sure you trust them. Anything the agent can do, ${name} can ask it to do.`;
@@ -719,28 +774,16 @@ const wirePeople: Wire = (piece, signal) => {
       const name = nameOf();
       ask({
         title: `Make ${name} ${level} on ${scope === "server" ? "the whole server" : scope}?`,
-        desc: historyNote(scope),
+        desc: [historyNote(scope)],
         warn: level !== "Viewer",
         confirm: `Make ${level}`,
         run: () => {
           if (!row) return;
           const summary = one(row, "[data-ppl-summary]");
-          if (summary) {
-            const where: Array<Node | string> = [];
-            if (scope === "server") where.push("whole server");
-            else {
-              // A copy keeps the scoped style attribute a new element wouldn't have.
-              const favicon = one(piece, ".ppl__favicon")?.cloneNode(true) as
-                | HTMLElement
-                | undefined;
-              if (favicon) {
-                favicon.textContent = FAVICON[scope] ?? "";
-                where.push(favicon);
-              }
-              where.push(keep(scope));
-            }
-            summary.replaceChildren(`${level} · `, ...where, " · 1 device");
-          }
+          if (summary)
+            summary.textContent = keep(
+              `${level} on ${scope === "server" ? "whole server" : scope}`,
+            );
           row.dataset.rank = String(LEVEL_RANK[level] ?? 4);
           sortRows();
           // Holding a level now, Leo's row is like the others: this page offers no menu there.
@@ -751,11 +794,13 @@ const wirePeople: Wire = (piece, signal) => {
     });
   }
 
-  one(piece, "[data-ppl-rename]")?.addEventListener("click", () => {
+  one(piece, "button[data-ppl-rename]")?.addEventListener("click", () => {
     const name = nameOf();
     ask({
       title: `Rename ${name}`,
-      desc: "What people and agents on this server call them. Their earlier messages keep the name they had.",
+      desc: [
+        "What people and agents on this server call them. Their earlier messages keep the name they had.",
+      ],
       rename: true,
       confirm: "Rename",
       run: () => {
@@ -764,13 +809,37 @@ const wirePeople: Wire = (piece, signal) => {
         row.dataset.name = next;
         const label = one(row, "[data-ppl-name]");
         if (label) label.textContent = keep(next);
-        const avatar = one(row, "[data-ppl-avatar] > span");
-        if (avatar) {
-          const { initials, color } = avatarFor(next);
-          avatar.textContent = initials;
-          avatar.style.setProperty("--av", color ?? "");
-        }
-        menuButton?.setAttribute("aria-label", `More for ${next}`);
+        // The colour comes from the person id, so only the initials change.
+        for (const avatar of select(row, "[data-pcard-avatar] > span"))
+          avatar.textContent = initialsOf(next);
+        const card = one(row, "[data-pcard-name]");
+        if (card) card.textContent = keep(next);
+        one(row, "[data-pcard-trigger]")?.setAttribute("aria-label", next);
+        one(row, "[data-pcard-popup]")?.setAttribute("aria-label", next);
+        menuButton?.setAttribute("aria-label", `More actions for ${next}`);
+      },
+    });
+  });
+
+  // Leo has an account, so he's named by it and can't be renamed until his sign-in is removed.
+  one(piece, "button[data-ppl-unsign]")?.addEventListener("click", () => {
+    const name = nameOf();
+    ask({
+      title: `Remove ${name}'s sign-in?`,
+      desc: [
+        "This signs out every device that signed in as leo@lumenworks.example.",
+        `${name} stays on ${CONNECT_SERVER} with the same levels, and devices paired by link keep working.`,
+        "If that account signs in again, it will be waiting to be let in, like any new account.",
+      ],
+      confirm: "Remove sign-in",
+      destructive: true,
+      run: () => {
+        if (!row) return;
+        for (const item of select(piece, "[data-ppl-unsign]")) item.remove();
+        for (const item of select(piece, "[data-ppl-rename]")) item.hidden = false;
+        const signIn = one(row, "[data-ppl-signin]");
+        if (signIn) signIn.hidden = false;
+        one(row, "[data-pcard-email]")?.remove();
       },
     });
   });
@@ -779,7 +848,7 @@ const wirePeople: Wire = (piece, signal) => {
     const name = nameOf();
     ask({
       title: `Remove ${name}? Everything they reach is taken away, every device paired as them is signed out at once and their unused links stop working. Their messages stay under their name.`,
-      desc: "",
+      desc: [],
       confirm: "Remove person",
       destructive: true,
       run: () => {
@@ -787,6 +856,58 @@ const wirePeople: Wire = (piece, signal) => {
         filter();
       },
     });
+  });
+};
+
+/**
+ * Settings › Language beside the Inbox: a language relabels both windows from the app's own
+ * strings, and the ask can be answered into the Answered shelf.
+ */
+const wireLanguages: Wire = (piece) => {
+  const pick = one(piece, '[data-pick="language"]');
+  const reset = one(piece, "[data-lng-reset]");
+  const count = one(piece, "[data-lng-count]");
+  const reply = one<HTMLTextAreaElement>(piece, "[data-lng-reply]");
+  const send = one<HTMLButtonElement>(piece, "[data-lng-send]");
+  const setLocale = (locale: Locale) => {
+    const strings = INBOX_STRINGS[locale];
+    for (const window of select(piece, "[data-lng-window]")) window.lang = locale;
+    for (const element of select(piece, "[data-l10n]"))
+      element.textContent = keep(strings[element.dataset.l10n ?? ""] ?? "");
+    for (const element of select(piece, "[data-l10n-placeholder]"))
+      element.setAttribute("placeholder", strings[element.dataset.l10nPlaceholder ?? ""] ?? "");
+    for (const element of select(piece, "[data-l10n-aria]"))
+      element.setAttribute("aria-label", strings[element.dataset.l10nAria ?? ""] ?? "");
+    if (pick) pick.dataset.pickLabel = strings.language;
+    setPick(pick, locale);
+    if (reset) reset.hidden = locale === "en";
+  };
+  pick?.addEventListener("pick", (event) => setLocale((event as CustomEvent<Locale>).detail));
+  reset?.addEventListener("click", () => {
+    setLocale("en");
+    one(pick ?? piece, "[data-pick-trigger]")?.focus();
+  });
+
+  // Refresh reads the Inbox again: the button waits while it does.
+  const refresh = one<HTMLButtonElement>(piece, "[data-lng-refresh]");
+  refresh?.addEventListener("click", () => {
+    refresh.disabled = true;
+    window.setTimeout(() => (refresh.disabled = false), 600);
+  });
+
+  reply?.addEventListener("input", () => {
+    if (send) send.disabled = reply.value.trim() === "";
+  });
+  send?.addEventListener("click", () => {
+    const ask = one(piece, "[data-lng-ask]");
+    if (ask) ask.hidden = true;
+    const empty = one(piece, "[data-lng-empty]");
+    if (empty) empty.hidden = false;
+    const shelf = one(piece, "[data-lng-shelf]");
+    if (shelf) shelf.hidden = false;
+    if (count) count.dataset.l10n = "questionsOpen0";
+    setLocale((one(piece, "[data-lng-window]")?.lang || "en") as Locale);
+    one(shelf ?? piece, "summary")?.focus({ preventScroll: true });
   });
 };
 
@@ -812,5 +933,6 @@ export function startPieces0055(root: HTMLElement) {
     "mcp-apps": wireMcpApps,
     invite: wireInvite,
     people: wirePeople,
+    languages: wireLanguages,
   });
 }

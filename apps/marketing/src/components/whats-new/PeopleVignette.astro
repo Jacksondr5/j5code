@@ -1,19 +1,17 @@
 ---
 import Icon from "./Icon.astro";
-import PersonAvatar from "./PersonAvatar.astro";
+import PersonCard from "./PersonCard.astro";
+import { PEOPLE, type PersonKey } from "./people";
 
 /**
  * Settings › People on a server joined to a J5 Connect (sharing/PeoplePage.tsx and
- * IdentitySections.tsx). A person who holds no level gets one from the ⋯ menu, which offers each
- * level, and a suspended person's account has lapsed. Only the rows the page tells a story with
- * carry the row controls, so nothing that looks clickable is dead.
+ * IdentitySections.tsx). Each avatar opens the person's card. A person who holds no level gets
+ * one from the ⋯ menu, and a suspended person's account has lapsed. Only Leo's row carries the
+ * menu, so nothing that looks clickable is dead.
  */
 interface Person {
-  id: string;
-  name: string;
-  email: string;
+  key: PersonKey;
   summary: string;
-  favicon?: string;
   rank: number;
   badges?: ReadonlyArray<"you" | "first owner">;
   suspended?: boolean;
@@ -21,12 +19,12 @@ interface Person {
 }
 
 const people: ReadonlyArray<Person> = [
-  { id: "dana", name: "Dana Whitfield", email: "dana.whitfield", summary: "Owner · whole server · 2 devices", rank: 0, badges: ["you", "first owner"] },
-  { id: "marcus", name: "Marcus Bell", email: "marcus.bell", summary: "Owner · whole server · 1 device", rank: 1 },
-  { id: "ines", name: "Ines Duarte", email: "ines.duarte", summary: "Collaborator · whole server · 1 device", rank: 2, suspended: true },
-  { id: "priya", name: "Priya Natarajan", email: "priya.natarajan", summary: "Collaborator · invoice-app · 1 device", favicon: "IA", rank: 2 },
-  { id: "sam", name: "Sam Okafor", email: "sam.okafor", summary: "Viewer · whole server · 1 device", rank: 3 },
-  { id: "leo", name: "Leo Park", email: "leo.park", summary: "Nothing shared yet · 1 device", rank: 4, menu: true },
+  { key: "dana", summary: "Owner on whole server", rank: 0, badges: ["you", "first owner"] },
+  { key: "marcus", summary: "Owner on whole server", rank: 1 },
+  { key: "ines", summary: "Collaborator on whole server", rank: 2, suspended: true },
+  { key: "priya", summary: "Collaborator on invoice-app", rank: 2 },
+  { key: "sam", summary: "Viewer on whole server", rank: 3 },
+  { key: "leo", summary: "Nothing shared yet", rank: 4, menu: true },
 ];
 
 const levels = ["Viewer", "Collaborator"] as const;
@@ -51,43 +49,31 @@ const levels = ["Viewer", "Collaborator"] as const;
       <ul class="ppl__rows" data-ppl-rows>
         {
           people.map((person) => (
-            <li class="ppl__row" data-ppl-person={person.id} data-rank={person.rank} data-name={person.name}>
-              <span class:list={["ppl__avatar", { "ppl__avatar--faded": person.suspended }]} data-ppl-avatar>
-                <PersonAvatar name={person.name} />
-              </span>
+            <li class="ppl__row" data-ppl-person={person.key} data-rank={person.rank} data-name={PEOPLE[person.key].name}>
+              <PersonCard person={person.key} size="md" faded={person.suspended} hot={person.key === "priya"} />
               <div class="ppl__who">
                 <p class="ppl__name">
-                  <span class="truncate" data-ppl-name>{person.name}</span>
+                  <span class="ppl__name-text" data-ppl-name>{PEOPLE[person.key].name}</span>
                   {person.suspended ? <span class="badge-a ppl__badge ppl__badge--suspended">suspended</span> : null}
                   {(person.badges ?? []).map((badge) => <span class="badge-a badge-a--outline ppl__badge">{badge}</span>)}
                 </p>
                 <p class="ppl__summary">
-                  <span data-ppl-summary>
-                    {person.favicon ? (
-                      <>
-                        {person.summary.split(" · ")[0]} · <span class="ppl__favicon" aria-hidden="true">{person.favicon}</span>{person.summary.split(" · ").slice(1).join(" · ")}
-                      </>
-                    ) : (
-                      person.summary
-                    )}
-                  </span>
-                  <span class="truncate ppl__signin">
-                    {person.suspended
-                      ? "· account not confirmed since November 27"
-                      : `· signs in as ${person.email}@lumenworks.example`}
-                  </span>
+                  <span data-ppl-summary>{person.summary}</span>
+                  {person.suspended ? <span class="ppl__lapsed"> · not confirmed since November 27</span> : null}
+                  <span data-ppl-signin hidden> · no sign-in yet</span>
                 </p>
               </div>
               {person.menu ? (
                 <div class="ppl__menuwrap">
-                  <button type="button" class="btn-a btn-a--ghost-muted btn-a--icon-xs" aria-haspopup="menu" aria-expanded="false" aria-label={`More for ${person.name}`} data-ppl-menu-button data-hot>
+                  <button type="button" class="btn-a btn-a--ghost-muted btn-a--icon-xs" aria-haspopup="menu" aria-expanded="false" aria-label={`More actions for ${PEOPLE[person.key].name}`} data-ppl-menu-button data-hot>
                     <Icon name="ellipsis" class="ico-35" />
                   </button>
                   <div class="popup-a ppl__menu" role="menu" hidden data-ppl-menu>
-                    <button type="button" role="menuitem" class="option-a" data-ppl-rename>Rename…</button>
-                    {levels.map((level) => (
+                    <button type="button" role="menuitem" class="option-a" data-ppl-rename hidden>Rename…</button>
+                    <hr data-ppl-rename hidden />
+                    {levels.map((level, index) => (
                       <>
-                        <hr />
+                        {index > 0 ? <hr /> : null}
                         <div class="ppl__sub">
                           <button type="button" role="menuitem" class="option-a" aria-haspopup="menu" aria-expanded="false" data-ppl-submenu={level}>
                             Make {level} on project<Icon name="chevron-right" class="ico-35 ppl__subchev" />
@@ -105,6 +91,8 @@ const levels = ["Viewer", "Collaborator"] as const;
                     ))}
                     <hr />
                     <button type="button" role="menuitem" class="option-a" data-ppl-make="Owner" data-ppl-scope="server">Make Owner on whole server…</button>
+                    <hr data-ppl-unsign />
+                    <button type="button" role="menuitem" class="option-a" data-ppl-unsign>Remove sign-in…</button>
                     <hr />
                     <button type="button" role="menuitem" class="option-a ppl__danger" data-ppl-remove>Remove…</button>
                   </div>
@@ -121,7 +109,7 @@ const levels = ["Viewer", "Collaborator"] as const;
     <div class="ppl__dialog" role="alertdialog" aria-modal="true" aria-labelledby="wn-ppl-dialog-title">
       <div class="ppl__dialog-head">
         <p class="ppl__dialog-title" id="wn-ppl-dialog-title" data-ppl-dialog-title></p>
-        <p class="ppl__dialog-desc" data-ppl-dialog-desc></p>
+        <div class="ppl__dialog-desc" data-ppl-dialog-desc></div>
         <div class="ppl__warn" data-ppl-dialog-warn hidden>
           <p><b data-ppl-warn-lead></b> <span data-ppl-warn-rest></span></p>
         </div>
@@ -227,18 +215,10 @@ const levels = ["Viewer", "Collaborator"] as const;
 
   .ppl__row {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 10px;
     padding: 12px 16px;
     border-top: 1px solid color-mix(in srgb, var(--a-border) 50%, transparent);
-  }
-
-  .ppl__avatar {
-    display: inline-flex;
-  }
-
-  .ppl__avatar--faded {
-    opacity: 0.5;
   }
 
   .ppl__who {
@@ -248,11 +228,17 @@ const levels = ["Viewer", "Collaborator"] as const;
 
   .ppl__name {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 2px 6px;
     min-width: 0;
+    min-height: 20px;
     font-size: 14px;
     font-weight: 500;
+  }
+
+  .ppl__name-text {
+    min-width: 0;
   }
 
   .app .ppl__badge {
@@ -267,19 +253,20 @@ const levels = ["Viewer", "Collaborator"] as const;
   }
 
   .ppl__summary {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 6px;
-    min-width: 0;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    margin-top: 2px;
     font-size: 12px;
-    color: var(--a-muted-fg);
+    line-height: 1.5;
+    color: color-mix(in srgb, var(--a-muted-fg) 80%, transparent);
   }
 
-  /* The sign-in part shortens with an ellipsis rather than wrapping, as the app's does. */
-  .ppl__signin {
-    max-width: 100%;
+  .ppl__lapsed {
+    color: var(--a-destructive-text);
   }
+
 
   .ppl__favicon {
     display: inline-flex;
@@ -289,15 +276,19 @@ const levels = ["Viewer", "Collaborator"] as const;
     height: 14px;
     margin-right: 4px;
     border-radius: 3px;
-    background: oklch(94% 0.04 300);
+    background: var(--a-favicon-bg);
     font-size: 7px;
     font-weight: 700;
     vertical-align: -2px;
-    color: oklch(48% 0.2 300);
+    color: var(--a-favicon-fg);
   }
 
   .ppl__menuwrap {
     position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    height: 28px;
   }
 
   .ppl__menu,
@@ -375,18 +366,20 @@ const levels = ["Viewer", "Collaborator"] as const;
   }
 
   .ppl__dialog-desc {
+    display: grid;
+    gap: 8px;
     font-size: 14px;
     color: var(--a-muted-fg);
   }
 
   .ppl__warn {
     padding: 10px 12px;
-    border: 1px solid oklch(87.9% 0.169 91.605 / 60%);
+    border: 1px solid color-mix(in srgb, var(--a-warning) 32%, transparent);
     border-radius: 10px;
-    background: oklch(98.7% 0.022 95.277);
+    background: var(--a-warning-surface);
     font-size: 13px;
     line-height: 1.5;
-    color: oklch(55.5% 0.163 48.998);
+    color: var(--a-warning-fg);
   }
 
   .ppl__warn b {

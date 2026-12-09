@@ -12,12 +12,15 @@ interface Ticket {
   id: string;
   title: string;
   owner: string;
+  initials: string;
+  tone: string;
   project: string;
 }
 
+// The app an invented MCP server draws: a ticket stub with its own look, inside J5's frame.
 const tickets: ReadonlyArray<Ticket> = [
-  { id: "ACME-214", title: "Fix the date picker on Safari", owner: "Rosa Lindqvist", project: "Acme Web" },
-  { id: "ACME-215", title: "Add a CSV export to reports", owner: "Tomás Reyes", project: "Acme Web" },
+  { id: "ACME-214", title: "Fix the date picker on Safari", owner: "Rosa Lindqvist", initials: "RL", tone: "#7c3aed", project: "Acme Web" },
+  { id: "ACME-215", title: "Add a CSV export to reports", owner: "Tomás Reyes", initials: "TR", tone: "#0369a1", project: "Acme Web" },
 ];
 ---
 
@@ -61,10 +64,10 @@ const tickets: ReadonlyArray<Ticket> = [
     <div class="mcp__topbar topbar-a">
       <span class="mcp__project"><span class="mcp__favicon" aria-hidden="true">AW</span>acme-web</span>
       <i>/</i>
-      <span class="truncate">Summarise two Acme tickets</span>
+      <span class="truncate">Summarize two Acme tickets</span>
     </div>
     <div class="mcp__thread" data-mcp-thread data-mode="inline">
-      <div class="bubble-a">Look up ACME-214 and ACME-215 in Acme Tickets, and summarise each in one sentence.</div>
+      <div class="bubble-a">Look up ACME-214 and ACME-215 in Acme Tickets, and summarize each in one sentence.</div>
 
       <div class="mcp__work">
         <button type="button" class="wl-turn" aria-expanded="false" data-wl-toggle="mcp-turn">
@@ -125,12 +128,25 @@ const tickets: ReadonlyArray<Ticket> = [
               </button>
             </div>
             <div class="mcp__frame">
-              <div class="mcp__card" role="img" aria-label={`Acme Tickets app: ${ticket.id}, ${ticket.title}, in progress`}>
-                <p class="mcp__brand">Acme Tickets</p>
-                <p class="mcp__id">{ticket.id}</p>
-                <p class="mcp__status">In progress</p>
-                <p class="mcp__summary">{ticket.title}</p>
-                <p class="mcp__meta">Owner: {ticket.owner}<br />Project: {ticket.project}</p>
+              <div class="tk" role="img" aria-label={`Acme Tickets app: ${ticket.id}, ${ticket.title}, in progress, assigned to ${ticket.owner}`}>
+                <div class="tk__stub">
+                  <p class="tk__brand">Acme Tickets</p>
+                  <p class="tk__key">{ticket.id}</p>
+                </div>
+                <div class="tk__body">
+                  <p class="tk__title">{ticket.title}</p>
+                  <p class="tk__status"><span class="tk__dot"></span>In progress</p>
+                  <dl class="tk__facts">
+                    <div>
+                      <dt>Assignee</dt>
+                      <dd><span class="tk__avatar" style={`--tk-tone: ${ticket.tone}`}>{ticket.initials}</span>{ticket.owner}</dd>
+                    </div>
+                    <div>
+                      <dt>Project</dt>
+                      <dd>{ticket.project}</dd>
+                    </div>
+                  </dl>
+                </div>
               </div>
             </div>
           </div>
@@ -268,6 +284,13 @@ const tickets: ReadonlyArray<Ticket> = [
     color: oklch(45% 0.12 160);
   }
 
+  @media (prefers-color-scheme: dark) {
+    .mcp__favicon {
+      background: oklch(32% 0.07 160);
+      color: oklch(85% 0.1 160);
+    }
+  }
+
   .mcp__thread {
     display: flex;
     flex: 1;
@@ -288,47 +311,210 @@ const tickets: ReadonlyArray<Ticket> = [
     padding: 0 4px;
   }
 
-  .mcp__card {
+  /* Acme Tickets, the invented app: a ticket stub torn along a perforation. Its own palette,
+     which follows the host's scheme as an MCP app is told it. */
+  .tk {
+    --tk-card: #fff;
+    --tk-line: #dde2ea;
+    --tk-ink: #121826;
+    --tk-soft: #5f6b7d;
+    --tk-stub: #134e4a;
+    --tk-stub-ink: #e7f7f3;
+    --tk-pill: #fff3d6;
+    --tk-pill-ink: #8a4a0b;
+    --tk-dot: #f0a020;
+    position: relative;
+    display: grid;
+    grid-template-columns: 128px minmax(0, 1fr);
     height: 200px;
     overflow: hidden;
-    padding: 20px 22px;
-    background: oklch(97.2% 0.008 250);
-    color: oklch(25% 0.03 260);
+    border: 1px solid var(--tk-line);
+    border-radius: 12px;
+    background: var(--tk-card);
+    box-shadow:
+      0 1px 2px rgb(16 24 40 / 6%),
+      0 6px 16px -8px rgb(16 24 40 / 14%);
+    font-family: var(--a-font);
+    color: var(--tk-ink);
   }
 
-  .mcp__brand {
+  /* The two notches where the stub tears off, cut in the thread's own colour. */
+  .tk::before,
+  .tk::after {
+    content: "";
+    position: absolute;
+    left: 117px;
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--tk-line);
+    border-radius: 50%;
+    background: var(--a-bg);
+  }
+
+  .tk::before {
+    top: -11px;
+  }
+
+  .tk::after {
+    bottom: -11px;
+  }
+
+  .tk__stub {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 18px 12px 18px 16px;
+    border-right: 2px dashed color-mix(in srgb, var(--tk-line) 80%, transparent);
+    background: var(--tk-stub);
+    color: var(--tk-stub-ink);
+  }
+
+  .tk__brand {
     font-size: 11px;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: oklch(50% 0.02 260);
+    font-weight: 600;
+    line-height: 1.3;
+    opacity: 0.8;
   }
 
-  .mcp__id {
-    margin-top: 6px;
-    font-size: 21px;
+  .tk__key {
+    font-size: 17px;
     font-weight: 700;
-    line-height: 1.2;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
   }
 
-  .mcp__status {
-    display: inline-block;
-    margin-top: 6px;
-    padding: 1px 8px;
+  .tk__body {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 20px;
+  }
+
+  .tk__title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+  }
+
+  .tk__status {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    padding: 2px 9px 2px 8px;
     border-radius: 999px;
-    background: oklch(93% 0.04 255);
+    background: var(--tk-pill);
     font-size: 12px;
-    color: oklch(48% 0.16 260);
+    font-weight: 500;
+    line-height: 18px;
+    color: var(--tk-pill-ink);
   }
 
-  .mcp__summary {
-    margin-top: 10px;
+  .tk__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--tk-dot);
+  }
+
+  .tk__facts {
+    display: grid;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 12px;
+    border-top: 1px solid var(--tk-line);
     font-size: 13px;
   }
 
-  .mcp__meta {
-    margin-top: 8px;
+  .tk__facts div {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .tk__facts dt {
     font-size: 12px;
-    line-height: 1.6;
+    color: var(--tk-soft);
+  }
+
+  .tk__facts dd {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .tk__avatar {
+    display: inline-grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--tk-tone);
+    font-size: 9px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .tk {
+      --tk-card: #161b22;
+      --tk-line: #2b323d;
+      --tk-ink: #e8edf3;
+      --tk-soft: #8d98a8;
+      --tk-stub: #115e59;
+      --tk-stub-ink: #e7f7f3;
+      --tk-pill: rgb(240 160 32 / 16%);
+      --tk-pill-ink: #f8c05a;
+      box-shadow: none;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .tk {
+      grid-template-columns: 104px minmax(0, 1fr);
+    }
+
+    .tk::before,
+    .tk::after {
+      left: 93px;
+    }
+
+    .tk__stub {
+      padding-inline: 12px 10px;
+    }
+
+    .tk__key {
+      font-size: 15px;
+    }
+
+    .tk__body {
+      padding: 16px 14px;
+    }
+
+    /* The avatar and the project's name say enough on a narrow card. */
+    .tk__facts div {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .tk__facts dt {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
   }
 
   /* J5McpAppRow: the grey line that stands for an app while it is collapsed. */

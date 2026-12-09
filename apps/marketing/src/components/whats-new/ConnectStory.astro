@@ -35,8 +35,8 @@ const J5_MARK =
         <p class="cs__idp-title">Choose an account</p>
         <p class="cs__idp-sub">to continue to {SERVER}</p>
         <span class="cs__account">
-          <PersonAvatar name="Priya Natarajan" size="md" />
-          <span><b>Priya Natarajan</b><span>priya.natarajan@lumenworks.example</span></span>
+          <PersonAvatar person="priya" size="md" />
+          <span><b>Priya Natarajan</b><span>priya@lumenworks.example</span></span>
           <span class="cs__pick seq" style="--at: 4.1s" aria-hidden="true"></span>
         </span>
       </div>
@@ -51,15 +51,15 @@ const J5_MARK =
     </div>
     <div class="cs__thread">
       <div class="cs__timeline">
-        <p class="cs__author"><PersonAvatar name="Dana Whitfield" size="xs" /><b>Dana Whitfield</b></p>
+        <p class="cs__author"><PersonAvatar person="dana" size="xs" /><b>Dana Whitfield</b></p>
         <div class="bubble-a">The CSV export drops the last row's tax. Priya, can you take it from here?</div>
         <p class="reply-a">The totals skip the final row when a page ends exactly on it. I have a fix ready to review.</p>
       </div>
       <div class="cs__people">
         <p class="detail-a__heading">People</p>
-        <p class="cs__person"><PersonAvatar name="Dana Whitfield" size="xs" /><span>Dana Whitfield</span><span class="badge-a badge-a--outline cs__badge">first owner</span></p>
+        <p class="cs__person"><PersonAvatar person="dana" size="xs" /><span>Dana Whitfield</span><span class="badge-a badge-a--outline cs__badge">first owner</span></p>
         <p class="cs__level">Owner · server</p>
-        <p class="cs__person seq" style="--at: 5.6s"><PersonAvatar name="Priya Natarajan" size="xs" /><span>Priya Natarajan</span><span class="t-muted">· you</span></p>
+        <p class="cs__person seq" style="--at: 5.6s"><PersonAvatar person="priya" size="xs" /><span>Priya Natarajan</span><span class="t-muted">· you</span></p>
         <p class="cs__level seq" style="--at: 5.6s">Collaborator</p>
       </div>
     </div>
@@ -112,6 +112,12 @@ const J5_MARK =
     :global(.wn-motion) [data-play] .cs__mid {
       animation: none;
     }
+  }
+
+  /* The company's sign-in is its own light page, in either scheme. */
+  .cs__mid .cs__center {
+    background: #eef2f8;
+    color-scheme: light;
   }
 
   .cs__bar {
@@ -312,10 +318,10 @@ const J5_MARK =
     width: 14px;
     height: 14px;
     border-radius: 3px;
-    background: oklch(94% 0.04 300);
+    background: var(--a-favicon-bg);
     font-size: 7px;
     font-weight: 700;
-    color: oklch(48% 0.2 300);
+    color: var(--a-favicon-fg);
   }
 
   .cs__thread {
@@ -374,6 +380,7 @@ const J5_MARK =
     right: 12px;
     bottom: 10px;
     display: none;
+    background: var(--a-bg);
   }
 
   :global(.wn-motion) .cs .cs__replay {

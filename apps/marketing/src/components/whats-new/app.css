@@ -37,6 +37,10 @@
   --a-open-text: oklch(50.8% 0.118 165.612);
   --a-done: oklch(54.1% 0.281 293.009);
   --a-pending: oklch(66.6% 0.179 58.318);
+  --a-warning: oklch(76.9% 0.188 70.08);
+  --a-warning-surface: color-mix(in srgb, var(--a-warning) 8%, transparent);
+  --a-favicon-bg: oklch(94% 0.04 300);
+  --a-favicon-fg: oklch(48% 0.2 300);
   --a-label-bg: 8%;
   --a-label-fg: 30%;
   --a-shadow: 0 1px 2px rgb(0 0 0 / 5%);
@@ -74,6 +78,9 @@
     --a-open-text: oklch(84.5% 0.143 164.978 / 90%);
     --a-done: oklch(81.1% 0.111 293.571 / 90%);
     --a-pending: oklch(82.8% 0.189 84.429 / 90%);
+    --a-warning-surface: color-mix(in srgb, var(--a-warning) 16%, transparent);
+    --a-favicon-bg: oklch(32% 0.09 300);
+    --a-favicon-fg: oklch(84% 0.1 300);
     --a-label-bg: 12%;
     --a-label-fg: 45%;
     --a-shadow: none;

@@ -1,8 +1,9 @@
 ---
 import Icon from "./Icon.astro";
 import PersonAvatar from "./PersonAvatar.astro";
+import PersonCard from "./PersonCard.astro";
 import Pick from "./Pick.astro";
-import { CONNECT_HOST, SERVER } from "./people";
+import { CONNECT_HOST, PEOPLE, SERVER, type PersonKey } from "./people";
 
 /**
  * The Share dialog from Settings › People beside what the invitee sees, from sharing/ShareDialog.tsx
@@ -11,6 +12,11 @@ import { CONNECT_HOST, SERVER } from "./people";
  */
 const J5_MARK =
   "M0 0H44V34C44 48.5 36 57 22 57C8.8 57 1 49.5 0 36H13C14 42.2 17.2 45.5 23 45.5C28.6 45.5 31 41.5 31 34V11H13V0H0ZM51 0H91V11H63L62 21C66.2 19 70.7 18 76 18C87.2 18 94 25.2 94 36.5C94 49.3 84.2 57 70 57C60.7 57 52.8 54.3 47 49L53 39C58.1 43.3 64 46 70 46C77 46 81 42.4 81 37C81 31.3 77.2 28 70 28C65 28 60.8 29 56 31L50 27L51 0Z";
+const holders: ReadonlyArray<{ key: PersonKey; level: string; you: boolean }> = [
+  { key: "dana", level: "Owner", you: true },
+  { key: "marcus", level: "Owner", you: false },
+  { key: "sam", level: "Viewer", you: false },
+];
 const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
 ---
 
@@ -53,15 +59,12 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
             <div class="inv__who">
               <p class="inv__who-head">Who has it</p>
               {
-                [
-                  { name: "Dana Whitfield", level: "Owner", you: true },
-                  { name: "Marcus Bell", level: "Owner", you: false },
-                  { name: "Sam Okafor", level: "Viewer", you: false },
-                ].map((person) => (
+                holders.map((person) => (
                   <div class="inv__who-row">
                     <span class="inv__who-name">
-                      <PersonAvatar name={person.name} size="sm" />
-                      <span class="truncate">{person.name}</span>
+                      <PersonCard person={person.key} size="sm">
+                        <span class="truncate">{PEOPLE[person.key].name}</span>
+                      </PersonCard>
                       {person.you ? (
                         <>
                           <span class="inv__you">· you</span>
@@ -192,12 +195,12 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
         <p class="inv__idp-title">Choose an account</p>
         <p class="inv__idp-sub">to continue to {SERVER}</p>
         <button type="button" class="inv__account" data-inv-account="new" data-hot>
-          <PersonAvatar name="Priya Natarajan" size="md" />
-          <span><b>Priya Natarajan</b><span>priya.natarajan@lumenworks.example</span></span>
+          <PersonAvatar person="priya" size="md" />
+          <span><b>Priya Natarajan</b><span>priya@lumenworks.example</span></span>
         </button>
         <button type="button" class="inv__account" data-inv-account="existing">
-          <PersonAvatar name="Sam Okafor" size="md" />
-          <span><b>Sam Okafor</b><span>sam.okafor@lumenworks.example</span></span>
+          <PersonAvatar person="sam" size="md" />
+          <span><b>Sam Okafor</b><span>sam@lumenworks.example</span></span>
         </button>
       </div>
     </div>
@@ -341,10 +344,10 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     height: 16px;
     flex-shrink: 0;
     border-radius: 4px;
-    background: oklch(94% 0.04 300);
+    background: var(--a-favicon-bg);
     font-size: 8px;
     font-weight: 700;
-    color: oklch(48% 0.2 300);
+    color: var(--a-favicon-fg);
   }
 
   .inv__panel {
@@ -373,8 +376,8 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     width: 100%;
   }
 
+  /* Not clipped, so a person's card can open over the field above. */
   .inv__who {
-    overflow: hidden;
     border: 1px solid var(--a-border);
     border-radius: 8px;
   }
@@ -385,6 +388,7 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
 
   .inv__who-head {
     padding: 6px 10px 2px;
+    border-radius: 7px 7px 0 0;
     background: color-mix(in srgb, var(--a-muted) 40%, transparent);
     font-size: 11px;
     font-weight: 500;
@@ -510,12 +514,12 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
   /* Alert variant="warning": the amber box the app raises for writing access. */
   .inv__warn {
     padding: 10px 12px;
-    border: 1px solid oklch(87.9% 0.169 91.605 / 60%);
+    border: 1px solid color-mix(in srgb, var(--a-warning) 32%, transparent);
     border-radius: 10px;
-    background: oklch(98.7% 0.022 95.277);
+    background: var(--a-warning-surface);
     font-size: 13px;
     line-height: 1.5;
-    color: oklch(55.5% 0.163 48.998);
+    color: var(--a-warning-fg);
   }
 
   .inv__warn b {
@@ -594,6 +598,13 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
 
   .inv__screen[hidden] {
     display: none;
+  }
+
+  /* The company's sign-in is its own light page, in either scheme; the ring's gap matches it. */
+  .inv__screen[data-inv-screen="idp"] {
+    --a-bg: #eef2f8;
+    background: var(--a-bg);
+    color-scheme: light;
   }
 
   .inv__preview-note {

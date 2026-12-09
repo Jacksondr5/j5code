@@ -1,0 +1,453 @@
+---
+import Icon from "./Icon.astro";
+import Pick from "./Pick.astro";
+import { INBOX_STRINGS, LANGUAGE_NAMES } from "./languages";
+
+/**
+ * Settings › General › Display › Language beside the Inbox with one ask (SettingsPanels.tsx and
+ * j5/a2a/HumanInboxPage.tsx). Choosing a language relabels both windows from the app's own
+ * translations; the agent's words stay as it wrote them. lib/whatsNew0055.ts switches them.
+ */
+const en = INBOX_STRINGS.en;
+const options = Object.entries(LANGUAGE_NAMES).map(([value, label]) => ({ value, label }));
+---
+
+<div class="lng" data-piece="languages">
+  <div class="app app--window piece lng__settings" lang="en" data-vignette data-lng-window>
+    <p class="lng__crumbs"><span class="t-muted" data-l10n="settings">{en.settings}</span><i>/</i><span data-l10n="general">{en.general}</span></p>
+    <div class="lng__page">
+      <p class="settings-a__heading" data-l10n="display">{en.display}</p>
+      <div class="settings-a">
+        <div class="settings-a__row">
+          <div>
+            <p class="lng__title">
+              <span class="settings-a__title" data-l10n="language">{en.language}</span>
+              <button type="button" class="lng__reset" aria-label={en.resetLanguage} data-l10n-aria="resetLanguage" data-lng-reset hidden>
+                <Icon name="undo-2" class="ico-3" />
+              </button>
+            </p>
+            <p class="settings-a__desc" data-l10n="languageDesc">{en.languageDesc}</p>
+          </div>
+          <Pick name="language" label={en.language} value="en" hot class="lng__pick" options={options} />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="app app--window piece lng__inbox" lang="en" data-vignette data-lng-window>
+    <p class="topbar-a" data-l10n="inbox">{en.inbox}</p>
+    <div class="lng__main">
+      <div class="lng__head">
+        <div>
+          <p class="lng__h1" data-l10n="inbox">{en.inbox}</p>
+          <p class="lng__count" data-l10n="questionsOpen1" data-lng-count>{en.questionsOpen1}</p>
+        </div>
+        <button type="button" class="btn-a btn-a--ghost btn-a--sm" aria-label={en.refreshInbox} data-l10n-aria="refreshInbox" data-lng-refresh>
+          <Icon name="refresh-cw" /><span data-l10n="refresh">{en.refresh}</span>
+        </button>
+      </div>
+
+      <details class="lng__item" open data-lng-ask>
+        <summary class="lng__summary">
+          <span class="badge-a badge-a--md badge-a--warning lng__badge" data-l10n="soon">{en.soon}</span>
+          <span class="lng__lines">
+            <span class="lng__from">
+              <b lang="en">Docs writer</b><span>lighthouse-app</span><span data-l10n="openAge">{en.openAge}</span>
+            </span>
+            <span class="lng__ask" lang="en">Date format for the CSV export</span>
+          </span>
+          <Icon name="chevron-right" class="lng__chevron" />
+        </summary>
+        <div class="lng__body">
+          <p class="lng__message" lang="en">The export writes dates as 12/09/2026. Should it switch to 2026-12-09, so spreadsheets sort them correctly?</p>
+          <textarea
+            class="lng__reply"
+            rows="3"
+            aria-label="Answer Date format for the CSV export"
+            placeholder={en.placeholder}
+            data-l10n-placeholder="placeholder"
+            data-lng-reply></textarea>
+          <div class="lng__actions">
+            <button type="button" class="btn-a btn-a--primary lng__send" disabled data-l10n="answer" data-lng-send>{en.answer}</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="lng__empty" data-lng-empty hidden>
+        <span class="lng__empty-mark"><Icon name="inbox" /></span>
+        <p class="lng__empty-title" data-l10n="nothing">{en.nothing}</p>
+        <p class="lng__empty-text" data-l10n="nothingText">{en.nothingText}</p>
+      </div>
+
+      <details class="lng__shelf" data-lng-shelf hidden>
+        <summary class="lng__shelf-summary">
+          <Icon name="chevron-right" class="lng__chevron" /><span data-l10n="answeredShelf">{en.answeredShelf}</span><span class="lng__shelf-count">1</span>
+        </summary>
+        <div class="lng__answered">
+          <Icon name="circle-check" class="lng__answered-mark" />
+          <span class="lng__lines">
+            <span class="lng__answered-ask" lang="en">Date format for the CSV export</span>
+            <span class="lng__answered-from truncate"><span lang="en">Docs writer</span> · lighthouse-app · <span data-l10n="answeredWhen">{en.answeredWhen}</span></span>
+          </span>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<style>
+  .lng {
+    --lng-emerald: oklch(69.6% 0.17 162.48);
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    align-items: stretch;
+    gap: 28px;
+  }
+
+  /* SettingsRow lays out by its own width: under 32rem it stacks the control under the text. */
+  .lng__settings {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 560px) {
+    .lng__settings :global(.settings-a__row) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .lng__settings :global(.pick) {
+      justify-self: start;
+    }
+  }
+
+  /* SelectTrigger "w-full sm:w-40": full width only on a narrow screen, 160px from 640px up. */
+  @media (max-width: 639px) {
+    .lng__settings :global(.pick),
+    .lng__settings :global(.select-a) {
+      justify-self: stretch;
+      width: 100%;
+    }
+  }
+
+  .lng__pick :global(.select-a) {
+    min-width: 160px;
+  }
+
+  .lng__crumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 52px;
+    padding: 0 20px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .lng__crumbs i {
+    font-style: normal;
+    color: var(--a-muted-fg);
+  }
+
+  .lng__page {
+    padding: 16px 20px 28px;
+  }
+
+  .lng__title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 20px;
+  }
+
+  /* SettingResetButton: an undo mark beside the title, only while the value isn't the default. */
+  .lng__reset {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--a-muted-fg);
+    cursor: pointer;
+  }
+
+  .lng__reset:hover {
+    background: var(--a-accent);
+    color: var(--a-fg);
+  }
+
+  .lng__inbox {
+    min-height: 470px;
+  }
+
+  .lng__main {
+    padding: 8px 28px 24px;
+  }
+
+  .lng__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--a-border);
+  }
+
+  .lng__h1 {
+    font-size: 24px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    line-height: 1.33;
+  }
+
+  .lng__count {
+    margin-top: 4px;
+    font-size: 14px;
+    color: var(--a-muted-fg);
+  }
+
+  .lng summary {
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .lng summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .lng summary:focus-visible {
+    outline: 2px solid var(--a-primary);
+    outline-offset: -2px;
+    border-radius: 8px;
+  }
+
+  .lng :global(.lng__chevron) {
+    color: var(--a-muted-fg);
+    transition: rotate 0.15s ease;
+  }
+
+  .lng details[open] > summary :global(.lng__chevron) {
+    rotate: 90deg;
+  }
+
+  .lng__summary {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 16px 4px;
+  }
+
+  .lng__summary :global(.lng__chevron) {
+    margin-top: 4px;
+  }
+
+  .lng__badge {
+    margin-top: 2px;
+    text-transform: uppercase;
+    letter-spacing: 0.025em;
+  }
+
+  .lng__lines {
+    display: block;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .lng__lines > span {
+    display: block;
+  }
+
+  /* Each part of the sender line wraps whole, its dot in the gap before it; the row clips the dot
+     of a part that starts a line. */
+  .lng .lng__from {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 19px;
+    overflow: hidden;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  .lng__from > * {
+    position: relative;
+    white-space: nowrap;
+  }
+
+  .lng__from > * + *::before {
+    content: "·";
+    position: absolute;
+    left: -11px;
+    opacity: 0.6;
+  }
+
+  .lng__from b {
+    font-weight: 500;
+    color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+  }
+
+  .lng__ask {
+    margin-top: 4px;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.375;
+  }
+
+  .lng__body {
+    padding: 16px 4px 20px;
+    border-top: 1px solid color-mix(in srgb, var(--a-border) 50%, transparent);
+  }
+
+  .lng__message {
+    font-size: 14px;
+    line-height: 20px;
+    color: color-mix(in srgb, var(--a-fg) 90%, transparent);
+  }
+
+  .lng__reply {
+    display: block;
+    width: 100%;
+    min-height: 96px;
+    margin-top: 16px;
+    padding: 5px 11px;
+    border: 1px solid var(--a-input);
+    border-radius: 8px;
+    background: var(--a-control);
+    box-shadow: var(--a-shadow);
+    font: 400 14px/20px var(--a-font);
+    color: var(--a-fg);
+    resize: none;
+  }
+
+  .lng__reply:focus-visible {
+    outline: none;
+    border-color: var(--a-primary);
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--a-primary) 24%, transparent);
+  }
+
+  .lng__reply::placeholder {
+    color: var(--a-muted-fg);
+  }
+
+  .lng__actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+
+  .lng .lng__send:disabled {
+    opacity: 0.64;
+    cursor: default;
+  }
+
+  .lng__empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 48px 16px;
+    text-align: center;
+  }
+
+  .lng__empty-mark {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--lng-emerald) 10%, transparent);
+    color: var(--a-success-fg);
+  }
+
+  .lng__empty-mark :global(.ico) {
+    width: 20px;
+    height: 20px;
+  }
+
+  .lng__empty-title {
+    margin-top: 16px;
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .lng__empty-text {
+    max-width: 384px;
+    margin-top: 4px;
+    font-size: 14px;
+    line-height: 1.625;
+    color: var(--a-muted-fg);
+  }
+
+  .lng__shelf {
+    padding-top: 16px;
+    border-top: 1px solid var(--a-border);
+  }
+
+  .lng__shelf-summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    padding: 8px 8px 8px 0;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--a-muted-fg);
+  }
+
+  .lng__shelf-summary:hover {
+    color: var(--a-fg);
+  }
+
+  .lng__shelf-count {
+    color: color-mix(in srgb, var(--a-muted-fg) 80%, var(--a-fg));
+  }
+
+  .lng__answered {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    margin-top: 4px;
+    padding: 12px 0 12px 24px;
+  }
+
+  .lng :global(.lng__answered-mark) {
+    margin-top: 2px;
+    color: var(--a-success-fg);
+  }
+
+  .lng__answered-ask {
+    font-size: 14px;
+    font-weight: 500;
+    color: color-mix(in srgb, var(--a-fg) 80%, transparent);
+  }
+
+  .lng__answered-from {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--a-muted-fg);
+  }
+
+  @media (max-width: 1000px) {
+    .lng {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .lng__main {
+      padding: 4px 14px 18px;
+    }
+
+    .lng__summary {
+      gap: 12px;
+    }
+
+    .lng__answered {
+      padding-left: 0;
+    }
+  }
+</style>

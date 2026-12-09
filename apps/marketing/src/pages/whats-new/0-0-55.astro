@@ -5,6 +5,7 @@ import ConnectStory from "../../components/whats-new/ConnectStory.astro";
 import FleetVignette from "../../components/whats-new/FleetVignette.astro";
 import InviteVignette from "../../components/whats-new/InviteVignette.astro";
 import PeopleVignette from "../../components/whats-new/PeopleVignette.astro";
+import LanguagesVignette from "../../components/whats-new/LanguagesVignette.astro";
 import McpAppsVignette from "../../components/whats-new/McpAppsVignette.astro";
 import RemoteToolsVignette from "../../components/whats-new/RemoteToolsVignette.astro";
 import "../../components/whats-new/app.css";
@@ -26,50 +27,51 @@ interface Item {
 
 const acrossMachines: ReadonlyArray<Item> = [
   {
-    title: "Allow this once, across machines",
-    body: "When another machine blocks a persona because of one limit, Allow this once lifts it for that launch. Your app asks that machine directly, and it checks your access there first.",
+    title: "Allow this once works across machines",
+    body: "Sometimes another machine blocks a persona because of one limit. Allow this once lifts that limit for that one launch. Your app asks the other machine directly. That machine checks your access first.",
   },
   {
     title: "Stop, archive, restore and settle",
-    body: "Stopping or archiving a Crew reaches its members on other machines. A machine that's asleep gets the stop or the archive when it wakes. Settling the Captain or bringing it back reaches them too.",
+    body: "Stop or archive a Crew, and its members on other machines stop or archive too. If a machine is asleep, it gets the stop or the archive when it wakes. Settling the Captain, or bringing it back, carries over to them as well.",
   },
   {
     title: "Personas travel with the ask",
-    body: "A persona comes from the library of the agent that asks, so the other machine doesn't need a copy. It runs on that machine's models, within the link's access.",
+    body: "A persona comes from the library of the agent that asks. The other machine doesn't need its own copy. The persona runs on that machine's models, within the access the link allows.",
   },
 ];
 
 const more: ReadonlyArray<Item> = [
   {
     title: "Links in an ask open in the app",
-    body: "On the phone, a pull request or thread link in an Inbox ask opens in J5 Code, as it does in a thread.",
+    body: "On your phone, tap a pull request or thread link in an Inbox ask and it opens in J5 Code. Links in a thread already worked this way.",
   },
   {
-    title: "Agent Setup on the phone explains itself",
-    body: "It retries a persona list that failed to load. It says when a save failed. It says when a server is stopped.",
+    title: "Agent Setup on the phone tells you what went wrong",
+    body: "If the persona list fails to load, it tries again. It also tells you when a save failed or a server is stopped.",
   },
   {
     title: "Crew cleanup finds squash-merged work",
-    body: "Archiving a Crew now recognises a reviewer's worktree whose work went out in a squash-merged pull request, and offers to remove it.",
+    body: "Say a reviewer's work went out in a squash-merged pull request. When you archive the Crew, J5 Code now recognizes that worktree and offers to remove it.",
   },
   {
-    title: "Full access Codex stops asking",
-    body: "Codex with Full access no longer stops to ask before a command it flags as dangerous, such as a forced delete. It still asks about network access that's managed for it.",
+    title: "Codex with Full access stops asking",
+    body: "With Full access, Codex no longer stops to ask before a command it flags as dangerous, such as a forced delete. It still asks about network access that's managed for it.",
     origin: "t3",
   },
   {
     title: "Codex keeps to J5's delegates",
-    body: "Codex under ChatGPT subscription sharing no longer starts its own sub-agents, which failed the turn. It delegates through J5 Code instead.",
+    body: "Under ChatGPT subscription sharing, Codex used to start its own sub-agents, and that failed the turn. Now it delegates through J5 Code instead.",
     origin: "t3",
   },
 ];
 
-const contents = [
-  { href: "#j5-connect", title: "J5 Connect", line: "Invite people, and they sign in with their own account.", origin: "j5" },
-  { href: "#across-machines", title: "Crew members on other machines", line: "Seat a reviewer on the Mac and follow it from here.", origin: "j5" },
-  { href: "#mcp-apps", title: "MCP app cards", line: "Show them inline, as one line, or not at all.", origin: "j5" },
-  { href: "#more", title: "Smaller changes", line: "Phone links, Agent Setup, Crew cleanup and Codex.", origin: "j5" },
-] as const;
+const contents: ReadonlyArray<{ href: string; title: string; line: string; origins: ReadonlyArray<"j5" | "t3"> }> = [
+  { href: "#j5-connect", title: "J5 Connect", line: "Invite people. They sign in with their own account.", origins: ["j5"] },
+  { href: "#across-machines", title: "Crew members on other machines", line: "Seat a reviewer on your Mac. Follow it from here.", origins: ["j5"] },
+  { href: "#mcp-apps", title: "MCP app cards", line: "Show them inline, as one line, or not at all.", origins: ["j5"] },
+  { href: "#languages", title: "Languages", line: "J5's own screens now come in nine languages.", origins: ["j5"] },
+  { href: "#more", title: "Smaller changes", line: "Phone links, Agent Setup, Crew cleanup and two Codex fixes.", origins: ["j5", "t3"] },
+];
 
 const J5_PENNANT = "M0 0h14L9.5 5 14 10H0z";
 const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
@@ -77,7 +79,7 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
 
 <Layout
   title={`What's new in ${RELEASE} — J5 Code`}
-  description="People who sign in with their own account, Crew members on your other machines, MCP app cards that stay out of the way, and smaller fixes."
+  description="Invite people with J5 Connect, seat Crew members on your other machines, choose how MCP app cards show, and read J5's own screens in nine languages."
 >
   <div class="wn" data-wn>
     <section class="hero">
@@ -87,11 +89,10 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
             <svg viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>
             What's new in J5 Code {RELEASE}
           </p>
-          {/* Placeholder copy until J5 Connect's track 1 lands. */}
-          <h1 class="display" data-rise style="--d: 80ms">Bring your team in. Each person signs in as themselves.</h1>
+          <h1 class="display" data-rise style="--d: 80ms">Invite your team. Everyone signs in with their own account.</h1>
           <p class="hero__lead" data-rise style="--d: 160ms">
-            Invite people to your server through your company's J5 Connect. Seat Crew members on your other machines.
-            Choose how MCP app cards show in a thread.
+            Other people can now get into a server you run, through J5 Connect. Your Crew can have a member on another of
+            your machines. You also decide how MCP app cards show, and J5's own screens come in nine languages.
           </p>
         </div>
         <div class="hero__story" data-rise style="--d: 260ms">
@@ -124,9 +125,13 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
               contents.map((entry) => (
                 <li>
                   <a href={entry.href}>
-                    <svg class:list={["pennant", `pennant--${entry.origin}`]} viewBox="0 0 14 10" role="img" aria-label="J5 Code's own">
-                      <path d={J5_PENNANT} />
-                    </svg>
+                    <span class="manifest__pennants">
+                      {entry.origins.map((origin) => (
+                        <svg class:list={["pennant", `pennant--${origin}`]} viewBox="0 0 14 10" role="img" aria-label={origin === "j5" ? "J5 Code's own" : "From T3 Code"}>
+                          <path d={origin === "j5" ? J5_PENNANT : T3_PENNANT} />
+                        </svg>
+                      ))}
+                    </span>
                     <span class="manifest__title">{entry.title}</span>
                     <span class="manifest__line">{entry.line}</span>
                   </a>
@@ -138,37 +143,40 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
       </div>
     </nav>
 
-    {/* J5 Connect's copy is a draft until its track 1 lands. */}
     <section id="j5-connect" class="feature">
       <div class="container">
         <div class="feature__head">
           <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
-          <h2 class="display">Invite people, and they sign in as themselves</h2>
+          <h2 class="display">J5 Connect provides a better login for your team</h2>
           <p class="feature__intro">
-            Join your server to your company's J5 Connect. Then invite people from Settings › People. Each person signs
-            in with their own account, and their name comes from it.
+            J5 Connect is how other people get into a server you run. A company runs its own J5 Connect, and its people
+            use the company's sign-in. For everyone else, such as friends sharing a server, there's a public one at
+            <span class="nowrap">connect.j5.codes</span>. For now, only accounts on its allow-list can add a server to it.
           </p>
         </div>
         <div class="sheet">
           <p class="try live-only">
-            Try it: choose what to share and a level, then make the invitation. Then sign in as Priya, who's new, or as
-            Sam, who's already here.
+            Try it: choose what to share and a level, then make the invitation. Next, sign in and pick Priya, who's new,
+            or Sam, who's already here.
             <button type="button" data-piece-reset="invite">Start over</button>
           </p>
           <InviteVignette />
           <p class="piece-note">
-            The invitation opens on your server. The person signs in at your J5 Connect, then lands on what you shared.
+            The invitation opens on your server. The person signs in with their own account at your J5 Connect. Then they
+            land on what you shared.
           </p>
         </div>
         <div class="sheet sheet--after">
           <p class="try live-only">
-            Try it: give Leo a level from the ⋯ menu, or search for someone.
+            Try it: hover over or tap an avatar to see that person's card. Then give Leo a level from the ⋯ menu, or
+            search for someone.
             <button type="button" data-piece-reset="people">Start over</button>
           </p>
           <PeopleVignette />
           <p class="piece-note">
-            Leo signed in but holds no level yet, so an Owner picks one. Ines is suspended because J5 Connect hasn't
-            confirmed her account. She gets her access back if it does.
+            Each card shows a verified email, so you can tell two people with the same name apart. Leo has signed in but
+            has no level yet, so an Owner picks one. Ines is suspended because J5 Connect hasn't confirmed her account
+            for a day. She gets her access back when it confirms her again.
           </p>
         </div>
       </div>
@@ -180,33 +188,33 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
           <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
           <h2 class="display">Seat a Crew member on another machine</h2>
           <p class="feature__intro">
-            Ask a Captain for a member on another of your machines, such as a Mac with Xcode. Fleet shows where it
-            runs. Stopping or archiving the Crew reaches it there.
+            A Crew can seat a member on another machine you've linked, such as a Mac with Xcode. Fleet shows where it
+            runs. Stop or archive the Crew, and the member on the other machine goes with it.
           </p>
         </div>
         <p class="try live-only">
           Try it: stop the Crew, or{" "}
           <button type="button" class="try__inline" data-fl-unlink>remove the link</button>.{" "}
-          <span class="try__narrow">Scroll the table sideways to reach Stop crew.</span>
+          <span class="try__narrow">Swipe the table sideways to find Stop crew.</span>
           <button type="button" data-piece-reset="fleet">Start over</button>
         </p>
         <FleetVignette />
         <p class="piece-note">
-          Fleet on the Captain's machine. Removing the link ends following here. The reviewer stays as it was on
-          studio-mac.
+          This is Fleet on the Captain's machine. If you remove the link, this machine stops following the reviewer. The
+          reviewer stays as it was on studio-mac.
         </p>
 
         <div class="split split--tools">
           <div class="feature__head">
-            <h3 class="display subhead">Agents start work there too</h3>
+            <h3 class="display subhead">Agents can start work there too</h3>
             <p class="feature__intro">
-              An agent can start a Peer Agent or run a delegate on a linked machine. It picks the persona from its own
+              An agent can start a Peer Agent or run a delegate on a linked machine. It uses a persona from its own
               library.
             </p>
           </div>
           <div>
             <p class="try live-only">
-              Try it: open the work, then each call.
+              Try it: open the work, then open each call.
               <button type="button" data-piece-reset="remote-tools">Start over</button>
             </p>
             <RemoteToolsVignette />
@@ -225,7 +233,8 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
           <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
           <h2 class="display">Keep MCP app cards from taking over a thread</h2>
           <p class="feature__intro">
-            Some MCP tools draw an app in the thread. Choose how those apps show in Settings › Chat › Activity.
+            Some MCP tools draw an app right in the thread. A server's Owners choose how those apps show in
+            <span class="nowrap">Settings › Chat › Activity</span>.
           </p>
         </div>
         <div class="sheet">
@@ -235,36 +244,60 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
           </p>
           <McpAppsVignette />
           <p class="piece-note">
-            Inline is the default. Collapsed shows one line for each app, and the line opens it. Off shows only the tool
-            call. The choice covers every MCP server, and it's saved on this device. On web and desktop.
+            Inline is the default. Collapsed gives each app one line, and you click the line to open it. Off shows only
+            the tool call. Your choice covers every MCP server and is saved on this device. It works on web and desktop
+            only.
           </p>
         </div>
       </div>
     </section>
 
-    <section id="more" class="feature band--deep">
+    <section id="languages" class="feature band--deep">
       <div class="container">
         <div class="feature__head">
-          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own, and two from T3 Code</p>
+          <p class="origin"><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</p>
+          <h2 class="display">J5's own screens in nine languages</h2>
+          <p class="feature__intro">
+            J5's own screens on web, desktop and mobile now come in the same nine languages as the rest of the app. Those
+            are German, Spanish, French, Japanese, Korean, Brazilian Portuguese, Russian, Swedish and Simplified Chinese.
+          </p>
+        </div>
+        <p class="try live-only">
+          Try it: pick a language and watch the labels on the Inbox card change.
+          <button type="button" data-piece-reset="languages">Start over</button>
+        </p>
+        <LanguagesVignette />
+        <p class="piece-note">The agent's message stays in the language it was written in.</p>
+      </div>
+    </section>
+
+    <section id="more" class="feature">
+      <div class="container">
+        <div class="feature__head">
           <h2 class="display">Smaller changes</h2>
         </div>
-        <ul class="items items--5 items--flush">
-          {
-            more.map((item) => (
-              <li>
-                <h3>
-                  {item.origin === "t3" ? (
-                    <svg class="pennant pennant--t3 items__pennant" viewBox="0 0 14 10" role="img" aria-label="From T3 Code">
-                      <path d={T3_PENNANT} />
-                    </svg>
-                  ) : null}
-                  {item.title}
-                </h3>
-                <p>{item.body}</p>
-              </li>
-            ))
-          }
-        </ul>
+        {
+          (["j5", "t3"] as const).map((origin) => (
+            <div class="more__group">
+              <p class="origin">
+                <svg class:list={["pennant", `pennant--${origin}`]} viewBox="0 0 14 10" aria-hidden="true">
+                  <path d={origin === "j5" ? J5_PENNANT : T3_PENNANT} />
+                </svg>
+                {origin === "j5" ? "J5 Code's own" : "From T3 Code"}
+              </p>
+              <ul class:list={["items", "items--flush", origin === "j5" ? "items--3" : "items--2"]}>
+                {more
+                  .filter((item) => (item.origin ?? "j5") === origin)
+                  .map((item) => (
+                    <li>
+                      <h3>{item.title}</h3>
+                      <p>{item.body}</p>
+                    </li>
+                  ))}
+              </ul>
+            </div>
+          ))
+        }
       </div>
     </section>
   </div>
@@ -456,14 +489,14 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
     text-wrap: balance;
   }
 
-  .items--flush { margin-top: 0; }
-  .items--after { margin-top: 64px; }
+  .wn .items.items--flush { margin-top: 0; }
+  .wn .items.items--after { margin-top: 64px; }
+  .more__group + .more__group { margin-top: 40px; }
+  .nowrap { white-space: nowrap; }
 
-  .items__pennant {
-    display: inline-block;
-    margin-right: 8px;
-    vertical-align: 0.1em;
-  }
+  /* An entry with work from both places stacks its two pennants in the pennant column. */
+  .manifest__pennants { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; }
+  .manifest__list .manifest__pennants .pennant { margin-top: 0; }
 
   /* The page ends on open water, so the last band runs to the footer. */
   #more { padding-bottom: 96px; }
