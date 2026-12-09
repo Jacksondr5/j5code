@@ -24,6 +24,7 @@ import { getActiveLocale } from "../../i18n/messages";
 import {
   addSignInResultOf,
   appOpenOf,
+  asksToOpenAppOf,
   joinResultOf,
   appSignInRetryOf,
   invitationResultOf,
@@ -222,7 +223,7 @@ function SignInCard({
       <BackToApp
         server={server}
         appLink={status.appLink}
-        pairingUrl={readPairingAppLink(status.appLink)}
+        pairingUrl={desktop ? readPairingAppLink(status.appLink) : null}
         openOnLoad={false}
       />
     );
@@ -459,7 +460,7 @@ export function SignInPairing(props: ComponentProps<typeof PairingRouteSurface>)
  * invitation.
  */
 export const isSignInResult = (href: string) =>
-  appOpenOf(href) !== null ||
+  asksToOpenAppOf(href) ||
   appSignInRetryOf(href) !== null ||
   addSignInResultOf(href) !== null ||
   joinResultOf(href) !== null ||
@@ -483,6 +484,12 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
       openApp: appOpenOf(href),
     };
   });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the pairing link leaves the address bar and history once read.
+  useEffect(() => {
+    if (result.openApp !== null) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+  }, [result.openApp]);
   // A browser that signed in with an invitation is told how it went, paired here or not.
   if (result.invitation) {
     return <InvitationResult />;

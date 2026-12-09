@@ -12,6 +12,7 @@ import {
   requestTicketOf,
   serverBaseFromHost,
   appOpenOf,
+  asksToOpenAppOf,
   signInAppOf,
   signInDesktopOf,
   signInDescription,
@@ -221,7 +222,24 @@ describe("sign-in from the desktop app", () => {
     });
     expect(appOpenOf(page("j5-open-app=j5code-evil", pairingUrl))).toBeNull();
     expect(appOpenOf(page("j5-open-app=j5code", "javascript:alert(1)"))).toBeNull();
+    expect(
+      appOpenOf(page("j5-open-app=j5code", "https://other.example.test/#token=fixture-token")),
+    ).toBeNull();
+    expect(
+      appOpenOf(
+        page(
+          "j5-open-app=j5code",
+          "https://j5.example.test/pair?host=other.example.test#token=fixture-token",
+        ),
+      ),
+    ).toBeNull();
+    expect(
+      appOpenOf(page("j5-open-app=j5code", "wss://j5.example.test/#token=fixture-token")),
+    ).toBeNull();
     expect(appOpenOf("https://j5.example.test/pair?j5-open-app=j5code")).toBeNull();
+    // The page stays a sign-in result once its fragment is gone from the address bar.
+    expect(asksToOpenAppOf("https://j5.example.test/pair?j5-open-app=j5code")).toBe(true);
+    expect(asksToOpenAppOf("https://j5.example.test/pair?j5-open-app=j5code-evil")).toBe(false);
   });
 
   it("shows an app's retry only for an outcome and an allowed app together", () => {

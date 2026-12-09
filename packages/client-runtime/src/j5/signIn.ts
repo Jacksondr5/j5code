@@ -179,6 +179,10 @@ export function signInUrl(
  * The page a desktop app's sign-in lands on: the app's link to open, and the pairing link it
  * carries, to paste if the browser won't open the app. `null` unless both are well-formed.
  */
+/** Whether `/pair` is a desktop sign-in's page back to the app, read from the query alone. */
+export const asksToOpenAppOf = (href: string) =>
+  isJ5AppLinkScheme(new URL(href).searchParams.get(J5_OPEN_APP_PARAM));
+
 export function appOpenOf(
   href: string,
 ): { readonly appLink: string; readonly pairingUrl: string } | null {
@@ -187,7 +191,10 @@ export function appOpenOf(
   const pairingUrl = new URLSearchParams(url.hash.slice(1)).get(J5_OPEN_APP_PAIRING_URL_FRAGMENT);
   if (!isJ5AppLinkScheme(scheme) || pairingUrl === null) return null;
   try {
-    resolveRemotePairingTarget({ pairingUrl });
+    const { protocol } = new URL(pairingUrl);
+    if (protocol !== "http:" && protocol !== "https:") return null;
+    const { httpBaseUrl } = resolveRemotePairingTarget({ pairingUrl });
+    if (new URL(httpBaseUrl).origin !== url.origin) return null;
   } catch {
     return null;
   }

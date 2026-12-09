@@ -332,7 +332,9 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
           "ada",
         );
         const openApp = yield* systemBrowser.load(desktopSignedIn);
-        if (openApp.kind !== "open-app") return assert.fail(JSON.stringify(openApp));
+        if (openApp.kind !== "open-app" || openApp.pairingUrl === null) {
+          return assert.fail(JSON.stringify(openApp));
+        }
         assert.deepStrictEqual(yield* systemBrowser.load(desktopSignedIn), openApp);
 
         // A minute on, each is spent.
@@ -348,6 +350,11 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
           ticket: null,
         });
         assert.deepStrictEqual(yield* owner.load(registered), { kind: "join", outcome: "failed" });
+        assert.deepStrictEqual(yield* systemBrowser.load(desktopSignedIn), {
+          kind: "sign-in",
+          outcome: "failed",
+          ticket: null,
+        });
       }),
   );
 });
