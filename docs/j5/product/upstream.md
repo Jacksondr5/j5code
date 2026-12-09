@@ -838,3 +838,4 @@ J5 kept a run from resuming after a usage-limit reset when the person had presse
 - 2026-11-29 — D25: J5's own screens are translated like upstream's, and upstream's rule against untranslated copy checks J5's folders too ([#1180](https://github.com/Jacksondr5/j5code/issues/1180)).
 - 2026-11-30 — the Eng Lead's calls in D33, D36, D40, D52 and D53 are approved, invitations used by signing in among them; a device paired from a link for a person before links retire keeps working and falls under its person's offboarding once they add a sign-in (Jackson, 2026-11-29/30).
 - 2026-12-06 — D55 added: MCP Apps can be collapsed or hidden on each device ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)).
+- 2026-12-09 — D55: mobile has the setting too, in Settings › Appearance (Jackson's approval of [#1424](https://github.com/Jacksondr5/j5code/pull/1424)).
