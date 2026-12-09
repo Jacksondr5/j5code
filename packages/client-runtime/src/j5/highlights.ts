@@ -28,6 +28,42 @@ export interface Highlight {
 /** Newest first. Add an entry at the top. */
 export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
   {
+    id: "2026-12-j5-connect",
+    title: msg("Invite people with J5 Connect"),
+    description: msg(
+      "People sign in to your server with their own account, through J5 Connect or your company's own. Owners invite them from Settings → People.",
+    ),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-55#j5-connect",
+    clients: ["web", "desktop"],
+  },
+  {
+    id: "2026-12-crews-across-machines",
+    title: msg("Crew members on your other machines"),
+    description: msg(
+      "A Captain can seat a Crew member on another J5 machine you've linked, such as a reviewer on your Mac. You follow it from the Captain's machine, and stopping or archiving the Crew reaches it there.",
+    ),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-55#across-machines",
+    clients: ["web", "desktop"],
+  },
+  {
+    id: "2026-12-mcp-apps",
+    title: msg("MCP apps stay out of the way"),
+    description: msg(
+      "Show MCP apps, such as Jira's, in full, as one line you click to open, or not at all. Choose in Settings → Chat → Activity.",
+    ),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-55#mcp-apps",
+    clients: ["web", "desktop"],
+  },
+  {
+    id: "2026-12-j5-languages",
+    title: msg("J5's screens, in your language"),
+    description: msg(
+      "Crews, the Inbox, peering and the rest of J5's own screens now come in every language the rest of the app does.",
+    ),
+    learnMoreUrl: "https://j5.codes/whats-new/0-0-55#languages",
+    clients: ["web", "desktop"],
+  },
+  {
     id: "2026-11-issues",
     title: msg("Issues, beside your threads"),
     description: msg(
