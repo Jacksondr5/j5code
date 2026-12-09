@@ -83,7 +83,8 @@ on while it is cut:
 
 The next nightly counts up from `x.y.z` (after `0.0.52`, `0.0.53-nightly.*`) whether or not that
 pull request has merged: `J5 Nightly` reads the latest stable release as well as the committed
-version.
+version. A committed version newer than the latest stable is taken as is, so committing `0.1.0`
+after `0.0.55` makes `0.1.0-nightly.*`.
 
 If only the bump job failed, use **Re-run failed jobs**. If the release was published but another
 job failed, dispatch J5 Stable again with `-f nightly=<tag>`, using the tag named in the failed
