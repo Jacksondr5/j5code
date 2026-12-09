@@ -83,7 +83,8 @@ on while it is cut:
 
 The next nightly counts up from `x.y.z` (after `0.0.52`, `0.0.53-nightly.*`) whether or not that
 pull request has merged: `J5 Nightly` reads the latest stable release as well as the committed
-version.
+version. A committed version newer than the latest stable is taken as is, so committing `0.1.0`
+after `0.0.55` makes `0.1.0-nightly.*`.
 
 If only the bump job failed, use **Re-run failed jobs**. If the release was published but another
 job failed, dispatch J5 Stable again with `-f nightly=<tag>`, using the tag named in the failed
@@ -140,9 +141,10 @@ committed for one: the version is stamped into the four manifests during the bui
 `J5 Nightly` runs every day at 11:17 UTC and builds only when `j5/main` has moved since the last
 nightly, published at least six hours earlier. To publish one now, run `J5 Nightly` on `j5/main`;
 a run started by hand always builds. It takes no inputs. It names the build
-`<x.y.z>-nightly.<yyyymmdd>.<run>`, where `x.y.z` is the next patch after the newer of the version
-`j5/main` commits and the latest stable release, then runs the signed macOS build and the release
-for that commit. The result is a GitHub pre-release, never marked latest, tagged `v<version>`.
+`<x.y.z>-nightly.<yyyymmdd>.<run>`, where `x.y.z` is the version `j5/main` commits when it is newer
+than the latest stable release, and otherwise the next patch after the newer of the two, then runs
+the signed macOS build and the release for that commit. The result is a GitHub pre-release, never
+marked latest, tagged `v<version>`.
 
 If the release job fails, re-run the failed job in that run: it reuses the draft release the first
 attempt created. Running `J5 Nightly` again instead gets a new version and leaves that draft, with
