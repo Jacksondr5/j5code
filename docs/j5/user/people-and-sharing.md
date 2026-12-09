@@ -96,15 +96,12 @@ To remove a person from the server, use the menu on their row. Removing a person
 their devices at once. Their messages stay in the threads they wrote in, under the name they had
 then. The first owner, who set up the server, can't be removed or lowered.
 
-Revoke a device that is paired as the wrong person. Then get it back in as the right person:
-
-- On a server that has joined a J5 Connect, sign in on it again as the right person.
-- An Owner can also pair their own device again.
+Revoke a device that is paired as the wrong person. Then get it back in as the right person, the way
+you add [a new device](#your-own-devices).
 
 On a server you don't own, People shows only your own row. From there you can:
 
-- add a sign-in ([details](j5-connect.md#adding-a-sign-in-to-yourself)), in the web or desktop
-  app;
+- add a sign-in ([details](j5-connect.md#adding-a-sign-in-to-yourself));
 - rename yourself, if you have no account;
 - leave a project or the server.
 
@@ -122,26 +119,31 @@ A person with no sign-in has a local name.
   command palette.
 - An Owner renames them from their row.
 - When they add a sign-in, the account's name replaces the local name.
-- When an Owner removes their sign-in, they keep the last name their account gave.
+- When their sign-in is removed, or the server leaves its J5 Connect, they keep the last name their
+  account gave.
 
 Two people can have the same name. Hover over or tap a person to see their account's verified
 email.
 
-## Leaving
+## Leaving a thread, project or server
 
 Leave a thread from its menu. Leave a project or the server from your own row on the People page.
 What you left goes from your view. To come back, you need an Owner to give you a level again.
 
 ## Your own devices
 
-On a server that has joined a J5 Connect, sign in on each new device once you have a sign-in. No
-Owner is involved, and no invitation is needed. If you came in before the server joined, first
+On a server that has joined a J5 Connect, [sign in](j5-connect.md#signing-in) on each new device
+once you have a sign-in. If you came in before the server joined, first
 [add a sign-in](j5-connect.md#adding-a-sign-in-to-yourself).
 
 An Owner can also pair one more of their own devices without signing in:
 
 - open a pairing link from **Settings → Sharing & access** on the new device;
 - run `j5 pair` on the server's own machine ([details](#pairing-a-device-from-the-terminal)).
+
+Both pair the device as you. While you're suspended, a device paired either way is refused. A
+device paired from a link in Settings takes the sign-in of the device that made the link, if that
+device has one.
 
 On a server with no J5 Connect, an Owner pairs further devices of their own from **Settings →
 Sharing & access**.
@@ -172,7 +174,7 @@ In each case, `j5 pair` lists the Owners and how to choose each one.
 `j5 pair` says what it did. Add `--tailscale` to pair through your tailnet, as for any pairing link.
 
 A device paired this way has no sign-in, so leaving a J5 Connect doesn't end it. If you're
-suspended, the device is refused. If you're removed, the device is ended.
+removed, the device is ended.
 
 `--scope` narrows what the device may do. Without it, the device holds everything an Owner holds.
 
@@ -194,10 +196,8 @@ A new thread, a fork or a new project is offered only where the person may start
 
 When a person's level changes, each of their devices reconnects once with the new level. That
 includes the mobile app, and web or desktop where that server was added as another environment. A
-device that was offline longer than its session lasts asks you to get in again:
-
-- on a server that has joined a J5 Connect, sign in on it again;
-- an Owner can also pair their own device with a new link.
+device that was offline longer than its session lasts asks you to get in again. Get in the way you
+add [a new device](#your-own-devices).
 
 Someone who has lost everything they were given sees "Nothing is shared with you" until an Owner
 gives them a level again.
