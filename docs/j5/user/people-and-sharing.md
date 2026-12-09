@@ -89,12 +89,12 @@ servers. The page shows:
 Open a person's row for the details. From there, an Owner can:
 
 - change or remove a level;
-- remove their sign-in ([details](j5-connect.md#removing-a-sign-in));
 - revoke a device.
 
-To remove a person from the server, use the menu on their row. Removing a person ends every one of
-their devices at once. Their messages stay in the threads they wrote in, under the name they had
-then. The first owner, who set up the server, can't be removed or lowered.
+To remove a person's sign-in ([details](j5-connect.md#removing-a-sign-in)), or the person, use the
+menu on their row. Removing a person ends every one of their devices at once. Their messages stay in
+the threads they wrote in, under the name they had then. The first owner, who set up the server,
+can't be removed or lowered.
 
 Revoke a device that is paired as the wrong person. Then get it back in as the right person, the way
 you add [a new device](#your-own-devices).
