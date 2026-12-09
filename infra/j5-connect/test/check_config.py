@@ -271,13 +271,26 @@ class RegistrationTest(unittest.TestCase):
             answer.wait()
             return exchange(code, verifier)
 
+        waiting = threading.Event()
+
+        class Done(threading.Event):
+            def wait(self, timeout=None):
+                waiting.set()
+                return super().wait(timeout)
+
         registrations.exchange = slow_exchange
+        registrations.pending[started["id"]]["done"] = Done()
         callback = {"state": query["state"], "code": ["fixture-code"]}
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
-            first = pool.submit(registrations.finish, callback)
-            at_dex.wait()
-            repeat = pool.submit(registrations.finish, callback)
-            answer.set()
+            try:
+                first = pool.submit(registrations.finish, callback)
+                at_dex.wait()
+                repeat = pool.submit(registrations.finish, callback)
+                # A repeat that returns without waiting releases the first too, and fails below.
+                repeat.add_done_callback(lambda _: waiting.set())
+                waiting.wait()
+            finally:
+                answer.set()
             self.assertIsNotNone(first.result())
             self.assertEqual(repeat.result(), first.result())
         self.assertEqual(len(self.created), 1)
