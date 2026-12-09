@@ -20,6 +20,11 @@ on:
     # scheduled jobs are busiest.
     - cron: "17 11 * * *"
   workflow_dispatch:
+    inputs:
+      self_hosted_macos:
+        description: Build the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of GitHub's hosted runners
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -124,6 +129,8 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.ref }}
       version: ${{ needs.resolve.outputs.version }}
+      # Unset on a scheduled run, which stays on hosted runners.
+      self_hosted_macos: ${{ inputs.self_hosted_macos == true }}
     secrets:
       CSC_LINK: ${{ secrets.CSC_LINK }}
       CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
