@@ -29,9 +29,9 @@ export interface Highlight {
 export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
   {
     id: "2026-12-j5-connect",
-    title: msg("Invite people with J5 Connect"),
+    title: msg("A better login for your team"),
     description: msg(
-      "People sign in to your server with their own account, through J5 Connect or your company's own. Owners invite them from Settings → People.",
+      "J5 Connect is now how people sign in to a server you share. Join your server to your company's J5 Connect, which uses your company's SSO, or to the public one at connect.j5.codes, then invite people from Settings → People.",
     ),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#j5-connect",
     clients: ["web", "desktop"],
