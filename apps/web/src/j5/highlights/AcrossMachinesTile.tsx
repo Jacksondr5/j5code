@@ -28,7 +28,7 @@ export function AcrossMachinesTile() {
       <Boat x={8} y={59} scale={0.8} pennant="brass" captain />
       <Boat x={56} y={74} scale={0.5} pennant="reply" />
       <Boat x={103} y={69} scale={0.6} pennant="receive" />
-      <Message x={86.8} y={39.9} kind="ask" />
+      <Message x={95.6} y={43.3} kind="ask" />
       <Message x={70.2} y={46.2} kind="reply" />
     </HighlightArtTile>
   );
