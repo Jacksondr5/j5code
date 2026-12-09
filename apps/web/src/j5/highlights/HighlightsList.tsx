@@ -59,7 +59,10 @@ function HighlightEntry({
       }
     >
       <div className={entry.art ? "py-3.5 ps-3.5 pe-1.5" : "px-3.5 py-3"}>
-        <h3 className="text-sm leading-5 font-semibold">{title}</h3>
+        {/* Clears the dismiss button, which sits over the title's end on an entry without art. */}
+        <h3 className={`text-sm leading-5 font-semibold${onDismiss && !entry.art ? " pe-6" : ""}`}>
+          {title}
+        </h3>
         <p className="mt-0.5 text-xs leading-4.25 text-pretty text-muted-foreground">
           {messages(entry.description)}
         </p>

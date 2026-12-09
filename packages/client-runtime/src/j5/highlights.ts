@@ -31,7 +31,7 @@ export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
     id: "2026-12-j5-connect",
     title: msg("A better login for your team"),
     description: msg(
-      "J5 Connect is now how people sign in to a server you share. Join your server to your company's J5 Connect, which uses your company's SSO, or to the public one at connect.j5.codes, then invite people from Settings → People.",
+      "J5 Connect is now how people sign in to a server you share. Join your server to your company's J5 Connect, which uses your company's SSO, or, if you're on its allow-list, to the public one at connect.j5.codes, then invite people from Settings → People.",
     ),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#j5-connect",
     clients: ["web", "desktop"],
@@ -49,7 +49,7 @@ export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
     id: "2026-12-mcp-apps",
     title: msg("MCP apps stay out of the way"),
     description: msg(
-      "Show MCP apps, such as Jira's, in full, as one line you click to open, or not at all. Choose in Settings → Chat → Activity.",
+      "Owners can show MCP apps, such as Jira's, in full, as one line you click to open, or not at all, in Settings → Chat → Activity.",
     ),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#mcp-apps",
     clients: ["web", "desktop"],
