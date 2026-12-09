@@ -8,24 +8,28 @@ dir="${J5_SIGNING_DIR:-}"
 if [[ -z "$dir" || ! -d "$dir" ]]; then
   exit 0
 fi
+trap 'rm -rf -- "$dir"' EXIT
+
+if [[ ! -f "$dir/search-list" ]]; then
+  exit 0
+fi
 
 unquote() { sed -e 's/^[[:space:]]*"//' -e 's/"$//'; }
 
-if [[ -f "$dir/search-list" ]]; then
-  before=()
-  while IFS= read -r keychain; do
-    if [[ -n "$keychain" ]]; then before+=("$keychain"); fi
-  done <"$dir/search-list"
-  while IFS= read -r keychain; do
-    added=true
-    for kept in ${before[@]+"${before[@]}"}; do
-      if [[ "$kept" == "$keychain" ]]; then added=false; fi
-    done
-    if [[ -n "$keychain" && "$added" == true ]]; then
-      security delete-keychain "$keychain" 2>/dev/null || true
-    fi
-  done < <(security list-keychains -d user | unquote)
-  security list-keychains -d user -s ${before[@]+"${before[@]}"}
-fi
+before=()
+while IFS= read -r keychain; do
+  if [[ -n "$keychain" ]]; then before+=("$keychain"); fi
+done <"$dir/search-list"
 
-rm -rf -- "$dir"
+current="$(security list-keychains -d user | unquote)"
+while IFS= read -r keychain; do
+  added=true
+  for kept in ${before[@]+"${before[@]}"}; do
+    if [[ "$kept" == "$keychain" ]]; then added=false; fi
+  done
+  if [[ -n "$keychain" && "$added" == true ]]; then
+    security delete-keychain "$keychain" 2>/dev/null || true
+  fi
+done <<<"$current"
+
+security list-keychains -d user -s ${before[@]+"${before[@]}"}

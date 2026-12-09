@@ -109,10 +109,9 @@ describe("decideCapacityRetry", () => {
       rerun: false,
     },
     {
-      run: "a job on the self-hosted Mac (j5-nightly.yml's self_hosted_macos) refused or never started",
+      run: "a job on the self-hosted Mac (j5-nightly.yml's self_hosted_macos) not picked up",
       jobs: nightly({
-        [DMG]: job(DMG, "failure", ["self-hosted", "macOS", "ARM64", "j5-mac"], [EXIT_1]),
-        [CLI_MAC]: job(CLI_MAC, "cancelled", ["self-hosted", "macOS", "ARM64", "j5-mac"]),
+        [DMG]: job(DMG, "cancelled", ["self-hosted", "macOS", "ARM64", "j5-mac"], [NOT_ACQUIRED]),
       }),
       rerun: false,
     },
