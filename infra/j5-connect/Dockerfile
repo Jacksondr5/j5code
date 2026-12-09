@@ -22,6 +22,9 @@ COPY Caddyfile dex.json connect.py register.py ./
 COPY --chmod=755 clients.py ./
 RUN mv /opt/dex-api.proto . && ln -s /opt/j5-connect/clients.py /usr/local/bin/j5-connect
 COPY connectors/ ./connectors/
+# Dex's own pages, with J5 Connect's theme added.
+RUN cp -R /srv/dex/web ./web
+COPY web/ ./web/
 
 ENV XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config \
     DEX_SESSIONS_ENABLED=false DEX_EXPAND_ENV=false \

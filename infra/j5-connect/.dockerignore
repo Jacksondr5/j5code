@@ -6,3 +6,5 @@
 !register.py
 !connectors/
 !connectors/*.json
+!web/
+!web/**
