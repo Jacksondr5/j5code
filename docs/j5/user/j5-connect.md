@@ -32,7 +32,7 @@ or desktop app.
 When the J5 Connect lets your account add servers, the server is joined. When it joins, the
 server registers these addresses for sign-in:
 
-- the server's own loopback address;
+- the server's address on `localhost`;
 - the LAN and tailnet addresses the server advertises;
 - the address you joined from.
 
@@ -150,10 +150,11 @@ suspended in two cases:
 
 - The J5 Connect answers a check, but hasn't confirmed the account for 24 hours. For example, the
   account was disabled.
-- The J5 Connect hasn't answered 24 hourly checks in a row, and the account hasn't been confirmed
-  for 24 hours.
+- The J5 Connect hasn't answered 24 checks in a row, and the account hasn't been confirmed for 24
+  hours.
 
-Only checks while the server runs count. Time the server spends asleep or stopped doesn't count.
+Only checks while the server runs count toward the 24 in a row, so time the server spends asleep
+or stopped adds none.
 
 A suspended person has no access, apart from the first owner's devices described below. Each
 device the suspension blocks shows a page that says the account couldn't be confirmed, with a way
