@@ -194,6 +194,7 @@ On a host the internet can't reach, give Caddy your own certificate. Copy the bu
 
 {$J5_CONNECT_HOST} {
 	tls /certs/cert.pem /certs/key.pem
+	redir / https://j5.codes 302
 	reverse_proxy /j5/registrations* 127.0.0.1:5559
 	reverse_proxy 127.0.0.1:5556
 }
