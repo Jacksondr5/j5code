@@ -38,6 +38,7 @@ import {
   SelectValue,
 } from "../../components/ui/select";
 import { toastManager } from "../../components/ui/toast";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { getActiveLocale, m } from "../../i18n/messages";
 import { ensureLocalApi } from "../../localApi";
@@ -54,6 +55,7 @@ import { joinConnect } from "./joinConnect.logic";
 import { machinePolicyRefusal } from "./machinePolicy";
 import { levelLabel, linkInForce, minuteMs, raisesToWriting } from "./people.logic";
 import { PersonAvatar } from "./PersonAvatar";
+import { PersonDetail } from "./PersonDetail";
 import { WritingWarning } from "./ShareDialog";
 import {
   failureToast,
@@ -459,9 +461,10 @@ function InboxAccessRequest({
 }
 
 /**
- * The label a People row adds to its summary on a server that is joined or has left (admin
- * design, section 4; J5 Connect AC73): who the person signs in as, that they have no sign-in, or
- * that their account isn't confirmed. Only a joined server's people can still add one ("yet").
+ * The sign-in part of a People row's summary, on a server that is joined or has left (admin
+ * design, section 4; J5 Connect AC73), only when it needs attention: no sign-in, or an account
+ * that isn't confirmed. A working sign-in shows in the person's card and details. Only a joined
+ * server's people can still add one ("yet").
  */
 export function signInSummaryLabel(
   signIn:
@@ -470,7 +473,7 @@ export function signInSummaryLabel(
     | null,
   resolve: ReturnType<typeof useMessages>,
   joined = true,
-): string {
+): string | null {
   if (signIn === null)
     return joined
       ? resolve(msg("no sign-in yet", { $context: "a person with no account" }))
@@ -479,18 +482,19 @@ export function signInSummaryLabel(
             $context: "a person with no account, on a server that left J5 Connect",
           }),
         );
-  if (signIn.suspendedAt != null) {
-    return resolve(
-      msg("account not confirmed since {date}", {
-        date: dayOf(signIn.lastConfirmedAt ?? signIn.suspendedAt),
-      }),
-    );
-  }
-  const account = signIn.email ?? signIn.name;
-  return account === null
-    ? resolve(msg("signs in with an account that has no name"))
-    : resolve(msg("signs in as {account}", { account }));
+  return signIn.suspendedAt == null ? null : notConfirmedLabel(signIn, resolve);
 }
+
+const notConfirmedLabel = (
+  signIn: Partial<Pick<PersonSignIn, "suspendedAt" | "lastConfirmedAt">>,
+  resolve: ReturnType<typeof useMessages>,
+) =>
+  resolve(
+    msg("not confirmed since {date}", {
+      $context: "an account J5 Connect has not confirmed lately",
+      date: dayOf((signIn.lastConfirmedAt ?? signIn.suspendedAt)!),
+    }),
+  );
 
 const dayOf = (at: DateTime.Utc) =>
   new Intl.DateTimeFormat(getActiveLocale(), { month: "long", day: "numeric" }).format(
@@ -498,29 +502,14 @@ const dayOf = (at: DateTime.Utc) =>
   );
 
 /**
- * A People row's Sign-in block, between Reaches and Devices (admin design, sections 4 to 6): the
- * account, through which J5 Connect and when it was confirmed, with Remove sign-in…; for the
- * asker with none, Add sign-in; for anyone else with none, only that.
+ * Remove sign-in… for a person: asks first, saying who it signs out, then removes it. The row's
+ * menu offers it, and a suspended person's Sign-in block.
  */
-export function PersonSignInBlock({
-  environmentId,
-  person,
-  host,
-  issuer,
-  nowMs,
-  canManage,
-  onRemovePerson,
-}: {
-  readonly environmentId: EnvironmentId;
-  readonly person: Pick<PeopleEntry, "personId" | "name" | "you" | "signIn">;
-  readonly host: string;
-  readonly issuer: string;
-  readonly nowMs: number;
-  readonly canManage: boolean;
-  readonly onRemovePerson: (() => void) | null;
-}) {
+export function useRemoveSignIn(
+  environmentId: EnvironmentId,
+  person: Pick<PeopleEntry, "personId" | "name" | "you" | "signIn">,
+) {
   const gt = useGT();
-  const messages = useMessages();
   const server = useServerLabel(environmentId);
   const change = changeRunner(environmentId);
   const removeSignIn = useAtomCommand(identityManage.removeSignIn, { reportFailure: false });
@@ -529,9 +518,8 @@ export function PersonSignInBlock({
     useEnvironmentQuery(identityQuery(environmentId)).data?.thisDeviceSignedIn ?? false;
   const signIn = person.signIn;
   const name = person.name ?? gt("Someone without a name yet");
-  const suspended = signIn?.suspendedAt != null;
 
-  const remove = async () => {
+  return async () => {
     const account = signIn?.email ?? signIn?.name ?? null;
     const confirmed = await requestConfirmDialog(
       person.you ? gt("Remove your sign-in?") : gt("Remove {name}'s sign-in?", { name }),
@@ -585,91 +573,103 @@ export function PersonSignInBlock({
       () => removeSignIn({ environmentId, input: { personId: person.personId } }),
     );
   };
+}
 
-  const removeSignInButton = (
-    <Button size="xs" variant="outline" disabled={!canManage} onClick={() => void remove()}>
-      <T context="verb, opens the dialog that removes a sign-in">Remove sign-in…</T>
-    </Button>
-  );
+/**
+ * A People row's Sign-in, between Access and Devices (admin design, sections 4 to 6): the account,
+ * through which J5 Connect and when it was confirmed; for the asker with none, Add sign-in; for
+ * anyone else with none, only that. A suspended person's says why, with Remove sign-in… and
+ * Remove…; anyone else's Remove sign-in… is in the row's menu.
+ */
+export function PersonSignInBlock({
+  environmentId,
+  person,
+  host,
+  issuer,
+  nowMs,
+  canManage,
+  onRemovePerson,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly person: Pick<PeopleEntry, "personId" | "name" | "you" | "signIn">;
+  readonly host: string;
+  readonly issuer: string;
+  readonly nowMs: number;
+  readonly canManage: boolean;
+  readonly onRemovePerson: (() => void) | null;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const server = useServerLabel(environmentId);
+  const remove = useRemoveSignIn(environmentId, person);
+  const signIn = person.signIn;
+  const name = person.name ?? gt("Someone without a name yet");
 
   return (
-    <div>
-      <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
-        <T context="heading over a person's sign-in">Sign-in</T>
-      </h4>
+    <PersonDetail label={<T context="heading over a person's sign-in">Sign-in</T>}>
       {signIn === null ? (
         person.you ? (
           <AddSignIn environmentId={environmentId} host={host} issuer={issuer} />
         ) : (
-          <p className="text-xs text-muted-foreground">{signInSummaryLabel(null, messages)}</p>
+          <p className="flex min-h-7 items-center text-xs text-muted-foreground">
+            <T context="a person with no sign-in, under the Sign-in heading">None yet</T>
+          </p>
         )
+      ) : signIn.suspendedAt === null ? (
+        // Padded, not centred, so the label stays beside the first line when this wraps.
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-1.5 text-xs">
+          <span className="min-w-0 truncate text-foreground">
+            {signIn.email ?? signIn.name ?? gt("An account with no name")}
+          </span>
+          <span className="text-muted-foreground">
+            · {host} ·{" "}
+            {signIn.lastConfirmedAt === null
+              ? gt("not confirmed yet")
+              : gt("confirmed {age}", {
+                  age: formatRelativeTimeLabel(DateTime.formatIso(signIn.lastConfirmedAt), nowMs),
+                  $context: "when J5 Connect last confirmed an account; age is like '2h ago'",
+                })}
+          </span>
+        </p>
       ) : (
-        <div className="flex flex-col gap-2">
-          <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-            <span className="min-w-0 truncate text-foreground">
+        <div className="flex flex-col gap-2 text-xs @min-[30rem]/person:pt-1.5">
+          <p className="[overflow-wrap:anywhere]">
+            <span className="text-foreground">
               {signIn.email ?? signIn.name ?? gt("An account with no name")}
             </span>
-            <span className="text-muted-foreground">
-              ·{" "}
-              {gt("through {host}", {
-                host,
-                $context: "the J5 Connect an account signs in through",
-              })}
-            </span>
-            <span className="text-muted-foreground">
-              ·{" "}
-              {signIn.suspendedAt !== null
-                ? signInSummaryLabel(signIn, messages)
-                : signIn.lastConfirmedAt === null
-                  ? gt("not confirmed yet")
-                  : gt("confirmed {age}", {
-                      age: formatRelativeTimeLabel(
-                        DateTime.formatIso(signIn.lastConfirmedAt),
-                        nowMs,
-                      ),
-                      $context: "when J5 Connect last confirmed an account; age is like '2h ago'",
-                    })}
-            </span>
-            {suspended ? null : (
-              <>
-                <span className="flex-1" />
-                {removeSignInButton}
-              </>
+            <span className="text-muted-foreground"> · {notConfirmedLabel(signIn, messages)}</span>
+          </p>
+          <p className="text-muted-foreground">
+            {gt("{name} can't reach {server} until {host} confirms this account again.", {
+              name,
+              server,
+              host,
+            })}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="xs" variant="outline" disabled={!canManage} onClick={() => void remove()}>
+              <T context="verb, opens the dialog that removes a sign-in">Remove sign-in…</T>
+            </Button>
+            {onRemovePerson === null ? null : (
+              <Button
+                size="xs"
+                variant="destructive-outline"
+                disabled={!canManage}
+                onClick={onRemovePerson}
+              >
+                {gt("Remove {name}…", { name })}
+              </Button>
             )}
           </div>
-          {suspended ? (
-            <>
-              <p className="text-xs text-muted-foreground">
-                {gt("{name} can't reach {server} until {host} confirms this account again.", {
-                  name,
-                  server,
-                  host,
-                })}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {removeSignInButton}
-                {onRemovePerson === null ? null : (
-                  <Button
-                    size="xs"
-                    variant="destructive-outline"
-                    disabled={!canManage}
-                    onClick={onRemovePerson}
-                  >
-                    {gt("Remove {name}…", { name })}
-                  </Button>
-                )}
-              </div>
-            </>
-          ) : null}
         </div>
       )}
-    </div>
+    </PersonDetail>
   );
 }
 
 /**
- * The Sign-in block on the asker's own row on a server they don't own: the account they sign in
- * as, which an owner removes, or Add sign-in.
+ * The Sign-in on the asker's own row on a server they don't own: the account they sign in as,
+ * which an owner removes, or Add sign-in.
  */
 export function OwnSignInBlock({
   environmentId,
@@ -682,27 +682,18 @@ export function OwnSignInBlock({
 }) {
   const gt = useGT();
   return (
-    <div>
-      <h4 className="mb-0.5 text-2xs font-medium text-muted-foreground">
-        <T context="heading over a person's sign-in">Sign-in</T>
-      </h4>
+    <PersonDetail label={<T context="heading over a person's sign-in">Sign-in</T>}>
       {account === null ? (
         <AddSignIn environmentId={environmentId} host={connect.host} issuer={connect.issuer} />
       ) : (
-        <p className="flex min-h-7 items-center gap-2 text-xs">
+        <p className="flex min-h-7 items-center gap-1.5 text-xs">
           <span className="min-w-0 truncate text-foreground">
             {account.email ?? account.name ?? gt("An account with no name")}
           </span>
-          <span className="shrink-0 text-muted-foreground">
-            ·{" "}
-            {gt("through {host}", {
-              host: connect.host,
-              $context: "the J5 Connect an account signs in through",
-            })}
-          </span>
+          <span className="shrink-0 text-muted-foreground">· {connect.host}</span>
         </p>
       )}
-    </div>
+    </PersonDetail>
   );
 }
 
@@ -771,18 +762,28 @@ function AddSignIn({
             })
           : unregistered
             ? gt("To add a sign-in, open {server} at its own address.", { server })
-            : gt("Add a sign-in and your other devices can sign in with {host}, no link needed.", {
-                host,
+            : gt("None yet. Add one to skip pairing links.", {
+                $context: "the asker has no sign-in, beside the Add sign-in button",
               })}
       </span>
-      <Button
-        size="xs"
-        disabled={returnAddress === null || unregistered || busy}
-        onClick={() => void add()}
-      >
-        <LogInIcon className="size-3" />
-        <T context="verb, adds a sign-in to the person asking">Add sign-in</T>
-      </Button>
+      <Tooltip>
+        <TooltipTrigger
+          render={
+            <Button
+              size="xs"
+              variant="outline"
+              disabled={returnAddress === null || unregistered || busy}
+              onClick={() => void add()}
+            />
+          }
+        >
+          <LogInIcon className="size-3" />
+          <T context="verb, adds a sign-in to the person asking">Add sign-in</T>
+        </TooltipTrigger>
+        <TooltipPopup side="top">
+          {gt("Sign in on your other devices with {host}, no pairing link needed.", { host })}
+        </TooltipPopup>
+      </Tooltip>
     </div>
   );
 }
