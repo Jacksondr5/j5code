@@ -561,6 +561,40 @@ const SEAMS: ReadonlyArray<Seam> = [
     from: "../../j5/branding/J5Wordmark",
     reaches: ["<J5Wordmark "],
   },
+  {
+    file: "features/threads/ThreadFeed.tsx",
+    record: "case 136: MCP apps display",
+    from: "../../j5/mcpApps/J5McpAppRow",
+    reaches: ["<J5McpAppRow"],
+  },
+  {
+    file: "lib/threadActivity.ts",
+    record: "case 136: MCP apps display",
+    from: "../j5/mcpApps/mcpAppDisplay.logic",
+    reaches: [
+      "if (options?.hideMcpApps) dropMcpAppEntries(entries, entryRows);",
+      "previous.hideMcpApps === options?.hideMcpApps",
+      "hideMcpApps: options?.hideMcpApps,",
+    ],
+  },
+  {
+    file: "state/use-thread-composer-state.ts",
+    record: "case 136: MCP apps display",
+    from: "../j5/mcpApps/mcpAppDisplay",
+    reaches: ['const hideMcpApps = useMcpAppDisplay() === "off";', "      hideMcpApps,\n"],
+  },
+  {
+    file: "features/settings/SettingsAppearanceRouteScreen.tsx",
+    record: "case 136: MCP apps display",
+    from: "../../j5/mcpApps/McpAppsAppearanceSection",
+    reaches: ["<McpAppsAppearanceSection />"],
+  },
+  {
+    file: "features/settings/settings-search.ts",
+    record: "case 136: MCP apps display",
+    from: "../../j5/mcpApps/searchTerms",
+    reaches: ["...J5_MCP_APP_SEARCH_TERMS,"],
+  },
 ];
 
 const readUpstream = (file: string) =>

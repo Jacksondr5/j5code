@@ -1,10 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-import {
-  readMcpAppDisplay,
-  visibleTimelineEntries,
-  type McpAppDisplay,
-} from "./mcpAppDisplay.logic";
+import { readMcpAppDisplay, type McpAppDisplay } from "@t3tools/client-runtime/j5/mcp-app-display";
+import { visibleTimelineEntries } from "./mcpAppDisplay.logic";
 
 const KEY = "j5:mcp-app-display";
 const listeners = new Set<() => void>();

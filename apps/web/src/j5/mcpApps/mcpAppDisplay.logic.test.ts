@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { deriveMessagesTimelineRows } from "../../components/chat/MessagesTimeline.logic";
 import type { TimelineEntry } from "../../session-logic";
-import { readMcpAppDisplay, visibleTimelineEntries } from "./mcpAppDisplay.logic";
+import { visibleTimelineEntries } from "./mcpAppDisplay.logic";
 
 const at = "2026-12-06T00:00:00Z";
 const runId = RunId.make("ticket-run");
@@ -68,8 +68,4 @@ describe("visibleTimelineEntries", () => {
     const entries = [tool("first")];
     expect(visibleTimelineEntries(entries, "off")).toBe(entries);
   });
-});
-
-it.each([null, "", "Collapsed", "hidden"])("reads stored %j as inline", (raw) => {
-  expect(readMcpAppDisplay(raw)).toBe("inline");
 });

@@ -643,6 +643,10 @@
       "types": "./src/j5/adjudicationDock.ts",
       "default": "./src/j5/adjudicationDock.ts"
     },
+    "./j5/mcp-app-display": {
+      "types": "./src/j5/mcpAppDisplay.ts",
+      "default": "./src/j5/mcpAppDisplay.ts"
+    },
     "./pull-request-project-filter": {
       "types": "./src/pullRequestProjectFilter.ts",
       "default": "./src/pullRequestProjectFilter.ts"

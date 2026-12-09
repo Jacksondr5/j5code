@@ -84,6 +84,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import { msg } from "gt-react-native";
 import { m, type MessageResolver } from "../i18n/messages";
+import { dropMcpAppEntries } from "../j5/mcpApps/mcpAppDisplay.logic";
 import {
   IDLE_COMPACTION_TITLES,
   IDLE_COMPACTING_LABELS,
@@ -2430,6 +2431,7 @@ function liveToolActivitySummary(
 interface ThreadFeedBuild {
   readonly rows: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly locale: string | undefined;
+  readonly hideMcpApps: boolean | undefined;
   readonly attempts: ReadonlyArray<OrchestrationV2RunAttempt> | undefined;
   readonly nodes: ReadonlyArray<OrchestrationV2ExecutionNode> | undefined;
   readonly checkpointSummaries: ReadonlyArray<ThreadCheckpointSummary> | undefined;
@@ -2522,6 +2524,8 @@ export function buildThreadFeed(
     readonly resolve?: MessageResolver;
     /** Keys the caches; text comes from `resolve`. */
     readonly locale?: string;
+    /** J5 (FORK.md case 136): the MCP apps setting is Off. */
+    readonly hideMcpApps?: boolean;
   },
 ): ThreadFeedEntry[] {
   const anchoredMessages = options?.anchoredMessages ?? [];
@@ -2569,6 +2573,7 @@ export function buildThreadFeed(
     previous !== null &&
     anchoredMessages.length === 0 &&
     previous.locale === locale &&
+    previous.hideMcpApps === options?.hideMcpApps &&
     previous.attempts === options?.attempts &&
     previous.nodes === options?.nodes &&
     checkpointSummariesEqual(previous.checkpointSummaries, options?.checkpointSummaries) &&
@@ -2729,6 +2734,7 @@ export function buildThreadFeed(
       entryRows.push(index);
     }
   }
+  if (options?.hideMcpApps) dropMcpAppEntries(entries, entryRows);
   const retainedMessageIds = new Set([
     ...foldedAnswerRunIdByMessageId.keys(),
     ...entries.flatMap((entry) => (entry.type === "message" ? [entry.id] : [])),
@@ -2797,6 +2803,7 @@ export function buildThreadFeed(
         : {
             rows: visibleTurnItems,
             locale,
+            hideMcpApps: options?.hideMcpApps,
             attempts: options?.attempts,
             nodes: options?.nodes,
             checkpointSummaries: options?.checkpointSummaries,
