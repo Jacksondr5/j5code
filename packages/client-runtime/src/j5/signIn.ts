@@ -175,14 +175,14 @@ export function signInUrl(
   return url.toString();
 }
 
-/**
- * The page a desktop app's sign-in lands on: the app's link to open, and the pairing link it
- * carries, to paste if the browser won't open the app. `null` unless both are well-formed.
- */
 /** Whether `/pair` is a desktop sign-in's page back to the app, read from the query alone. */
 export const asksToOpenAppOf = (href: string) =>
   isJ5AppLinkScheme(new URL(href).searchParams.get(J5_OPEN_APP_PARAM));
 
+/**
+ * The page a desktop app's sign-in lands on: the app's link to open, and the pairing link it
+ * carries, to paste if the browser won't open the app. `null` unless both are well-formed.
+ */
 export function appOpenOf(
   href: string,
 ): { readonly appLink: string; readonly pairingUrl: string } | null {

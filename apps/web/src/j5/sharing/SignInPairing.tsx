@@ -487,7 +487,11 @@ export function SignInResult({ paired }: { readonly paired: boolean }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the pairing link leaves the address bar and history once read.
   useEffect(() => {
     if (result.openApp !== null) {
-      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      window.history.replaceState(
+        window.history.state,
+        "",
+        window.location.pathname + window.location.search,
+      );
     }
   }, [result.openApp]);
   // A browser that signed in with an invitation is told how it went, paired here or not.
