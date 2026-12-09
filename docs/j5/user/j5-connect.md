@@ -150,13 +150,14 @@ suspended in two cases:
 
 Only checks while the server runs count. Time the server spends asleep or stopped doesn't count.
 
-A suspended person has no access. Each of their devices shows a page that says the account
-couldn't be confirmed, with a way to sign in again. The outside agents and other MCP clients they
-approved are refused too. Nothing they set up is lost.
+A suspended person has no access, apart from the first owner's devices described below. Each of
+their devices shows a page that says the account couldn't be confirmed, with a way to sign in
+again. The outside agents and other MCP clients they approved are refused too. Nothing they set up
+is lost.
 
-Every Owner gets one Inbox item that lists the suspended people, with a way to remove each one.
-The first owner can't be removed, so the item doesn't list them.
-The People page marks each of them as suspended, with when their account was last confirmed.
+While anyone other than the first owner is suspended, every Owner has one Inbox item that lists
+them, with a way to remove each one. The first owner can't be removed. The People page marks each
+suspended person as suspended, with when their account was last confirmed.
 
 A suspension lifts by itself in each of these cases:
 
@@ -247,6 +248,6 @@ Any Owner can also pair one more of their own devices without signing in:
   ([details](people-and-sharing.md#pairing-a-device-from-the-terminal));
 - a pairing link from **Settings → Sharing & access**, made on another of your own devices.
 
-Both pair the device as you. While you're suspended, both are refused. A device paired with
+Both pair the device as you. While you're suspended, a device paired either way is refused. A device paired with
 `j5 pair` has no sign-in, so leaving a J5 Connect doesn't end it. A device paired from a link in
 Settings takes the sign-in of the device that made the link, if that device has one.

@@ -16,8 +16,8 @@ joining one, signing in, the waiting room and suspension.
   - steers and stops them;
   - uses terminals, files and git there.
 
-  A Collaborator doesn't configure the server or share it. A Collaborator doesn't archive or delete
-  threads. A Collaborator may delete a side chat of a thread they can write to.
+  A Collaborator doesn't configure the server or share it. A Collaborator doesn't archive threads.
+  The only threads a Collaborator deletes are side chats of threads they can write to.
 
 - **Owner** also configures the server and shares it. Owner is given only for the whole server. A
   server can have several Owners.
@@ -96,8 +96,10 @@ To remove a person from the server, use the menu on their row. Removing a person
 their devices at once. Their messages stay in the threads they wrote in, under the name they had
 then. The first owner, who set up the server, can't be removed or lowered.
 
-Revoke a device that is paired as the wrong person. Then sign in on it again, or pair it again, as
-the right person.
+Revoke a device that is paired as the wrong person. Then get it back in as the right person:
+
+- On a server that has joined a J5 Connect, sign in on it again as the right person.
+- An Owner can also pair their own device again.
 
 On a server you don't own, People shows only your own row. From there you can:
 
@@ -161,9 +163,9 @@ anyone who isn't an Owner. To bring someone else in, invite them.
 
 `j5 pair` makes no link in each of these cases:
 
-- the email matches no Owner;
-- the name matches no Owner, or more than one;
-- you give neither flag.
+- the email matches no Owner's account, or more than one;
+- the name matches no Owner without an account, or more than one;
+- you give both flags, or neither.
 
 In each case, `j5 pair` lists the Owners and how to choose each one.
 
