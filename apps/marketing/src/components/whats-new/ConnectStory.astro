@@ -5,7 +5,7 @@ import { CONNECT_HOST, LOGIN_HOST, SERVER } from "./people";
 
 /**
  * J5 Connect in three beats: an invitation opens on the server (InvitationPages.tsx), sign-in
- * hands off to the company's own page, and the person lands in the shared thread under their
+ * runs, and the person lands in the shared thread under their
  * account's name (the thread's People list, ThreadPeople.tsx). Plays once when it comes into
  * view; the markup alone is the finished state.
  */
@@ -13,7 +13,7 @@ const J5_MARK =
   "M0 0H44V34C44 48.5 36 57 22 57C8.8 57 1 49.5 0 36H13C14 42.2 17.2 45.5 23 45.5C28.6 45.5 31 41.5 31 34V11H13V0H0ZM51 0H91V11H63L62 21C66.2 19 70.7 18 76 18C87.2 18 94 25.2 94 36.5C94 49.3 84.2 57 70 57C60.7 57 52.8 54.3 47 49L53 39C58.1 43.3 64 46 70 46C77 46 81 42.4 81 37C81 31.3 77.2 28 70 28C65 28 60.8 29 56 31L50 27L51 0Z";
 ---
 
-<div class="app app--window cs" data-vignette role="img" aria-label="An invitation opens, Priya signs in with her company account, and lands in the shared thread under her own name">
+<div class="app app--window cs" data-vignette role="img" aria-label="An invitation opens, Priya signs in, and lands in the shared thread under her own name">
   <div class="cs__beat seq-from" style="--at: 2.6s">
     <div class="cs__bar"><span>{SERVER}.lumenworks.example/pair#token=…</span></div>
     <div class="cs__center">
@@ -30,16 +30,7 @@ const J5_MARK =
   <div class="cs__beat cs__mid">
     <div class="cs__bar"><span>{LOGIN_HOST}</span></div>
     <div class="cs__center">
-      <div class="cs__idp">
-        <p class="cs__idp-brand">Lumenworks</p>
-        <p class="cs__idp-title">Choose an account</p>
-        <p class="cs__idp-sub">to continue to {SERVER}</p>
-        <span class="cs__account">
-          <PersonAvatar person="priya" size="md" />
-          <span><b>Priya Natarajan</b><span>priya@lumenworks.example</span></span>
-          <span class="cs__pick seq" style="--at: 4.1s" aria-hidden="true"></span>
-        </span>
-      </div>
+      <p class="signing-a"><Icon name="loader-circle" class="spinner-a" />Signing in…</p>
     </div>
   </div>
 
@@ -114,10 +105,11 @@ const J5_MARK =
     }
   }
 
-  /* The company's sign-in is its own light page, in either scheme. */
-  .cs__mid .cs__center {
-    background: #eef2f8;
-    color-scheme: light;
+  /* The spinner turns only while the sign-in beat shows: three turns from 2.6s end as it leaves at 5s. */
+  @media (prefers-reduced-motion: no-preference) {
+    :global(.wn-motion) [data-play] .cs__mid :global(.spinner-a) {
+      animation: spinner-a 0.8s linear 2.6s 3;
+    }
   }
 
   .cs__bar {
@@ -224,72 +216,6 @@ const J5_MARK =
   /* The label is one flex item, so it wraps at the hostname's dots rather than per word. */
   .app .cs__signin > span {
     min-width: 0;
-  }
-
-  .cs__idp {
-    display: grid;
-    gap: 8px;
-    width: min(100%, 320px);
-    padding: 26px 22px;
-    border-radius: 6px;
-    background: #fff;
-    box-shadow: 0 2px 16px rgb(20 30 60 / 12%);
-    font-family: Georgia, "Times New Roman", serif;
-    color: #1d2a44;
-  }
-
-  .cs__idp-brand {
-    font-size: 14px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    color: #2b4c9b;
-  }
-
-  .cs__idp-title {
-    margin-top: 4px;
-    font-size: 21px;
-  }
-
-  .cs__idp-sub {
-    margin-top: -6px;
-    font-size: 13px;
-    color: #56627a;
-  }
-
-  .cs__account {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
-    border: 1px solid #d5dbe6;
-    border-radius: 4px;
-  }
-
-  .cs__account > span:nth-child(2) {
-    display: grid;
-    min-width: 0;
-  }
-
-  .cs__account b {
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  .cs__account span span {
-    overflow: hidden;
-    font-size: 12px;
-    text-overflow: ellipsis;
-    color: #56627a;
-  }
-
-  /* The choice being made: the row lights as it is picked. */
-  .cs__pick {
-    position: absolute;
-    inset: -1px;
-    border: 2px solid #2b4c9b;
-    border-radius: 4px;
-    background: rgb(43 76 155 / 6%);
   }
 
   .cs__crumbs {

@@ -382,3 +382,25 @@
   background: var(--a-accent);
   color: var(--a-fg);
 }
+
+/* A plain sign-in in progress: the app's Spinner (ui/spinner.tsx, lg, muted) over a short label. The
+   piece that shows it decides when the spinner turns. */
+.app .signing-a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--a-muted-fg);
+}
+
+.app .spinner-a {
+  width: 20px;
+  height: 20px;
+}
+
+@keyframes spinner-a {
+  to {
+    rotate: 360deg;
+  }
+}

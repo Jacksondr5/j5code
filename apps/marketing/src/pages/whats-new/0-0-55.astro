@@ -65,12 +65,11 @@ const more: ReadonlyArray<Item> = [
   },
 ];
 
-const contents: ReadonlyArray<{ href: string; title: string; line: string; origins: ReadonlyArray<"j5" | "t3"> }> = [
-  { href: "#j5-connect", title: "J5 Connect", line: "Invite people. They sign in with their own account.", origins: ["j5"] },
-  { href: "#across-machines", title: "Crew members on other machines", line: "Seat a reviewer on your Mac. Follow it from here.", origins: ["j5"] },
-  { href: "#mcp-apps", title: "MCP app cards", line: "Show them inline, as one line, or not at all.", origins: ["j5"] },
-  { href: "#languages", title: "Languages", line: "J5's own screens now come in nine languages.", origins: ["j5"] },
-  { href: "#more", title: "Smaller changes", line: "Phone links, Agent Setup, Crew cleanup and two Codex fixes.", origins: ["j5", "t3"] },
+const contents: ReadonlyArray<{ href: string; title: string; line: string }> = [
+  { href: "#j5-connect", title: "J5 Connect", line: "Invite people. They sign in with their own account." },
+  { href: "#across-machines", title: "Crew members on other machines", line: "Seat a reviewer on your Mac. Follow it from here." },
+  { href: "#mcp-apps", title: "MCP app cards", line: "Show them inline, as one line, or not at all." },
+  { href: "#languages", title: "Languages", line: "J5's own screens now come in nine languages." },
 ];
 
 const J5_PENNANT = "M0 0h14L9.5 5 14 10H0z";
@@ -117,7 +116,6 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
             <h2 class="display" id="wn-manifest">In this release</h2>
             <p class="manifest__key">
               <span><svg class="pennant pennant--j5" viewBox="0 0 14 10" aria-hidden="true"><path d={J5_PENNANT}></path></svg>J5 Code's own</span>
-              <span><svg class="pennant pennant--t3" viewBox="0 0 14 10" aria-hidden="true"><path d={T3_PENNANT}></path></svg>From T3 Code</span>
             </p>
           </div>
           <ol class="manifest__list">
@@ -125,13 +123,9 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
               contents.map((entry) => (
                 <li>
                   <a href={entry.href}>
-                    <span class="manifest__pennants">
-                      {entry.origins.map((origin) => (
-                        <svg class:list={["pennant", `pennant--${origin}`]} viewBox="0 0 14 10" role="img" aria-label={origin === "j5" ? "J5 Code's own" : "From T3 Code"}>
-                          <path d={origin === "j5" ? J5_PENNANT : T3_PENNANT} />
-                        </svg>
-                      ))}
-                    </span>
+                    <svg class="pennant pennant--j5" viewBox="0 0 14 10" role="img" aria-label="J5 Code's own">
+                      <path d={J5_PENNANT} />
+                    </svg>
                     <span class="manifest__title">{entry.title}</span>
                     <span class="manifest__line">{entry.line}</span>
                   </a>
@@ -156,8 +150,10 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
         </div>
         <div class="sheet">
           <p class="try live-only">
-            Try it: choose what to share and a level, then make the invitation. Next, sign in and pick Priya, who's new,
-            or Sam, who's already here.
+            Try it: choose what to share and a level, then make the invitation. Pick who opens it:
+            <button type="button" class="try__inline" aria-pressed="true" data-inv-who="new">Priya</button>, who's new, or
+            <button type="button" class="try__inline" aria-pressed="false" data-inv-who="existing">Sam</button>, who's
+            already here. Then sign in.
             <button type="button" data-piece-reset="invite">Start over</button>
           </p>
           <InviteVignette />
@@ -463,6 +459,10 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
   /* A sentence's own control, which needs no gap before it. */
   .try .try__inline { margin-left: 0; }
 
+  /* Who opens the invitation: the chosen name reads as set, the other as on offer. */
+  .try .try__inline[aria-pressed="true"] { font-weight: 600; }
+  .try .try__inline[aria-pressed="false"] { color: var(--wn-muted); text-decoration-style: dotted; }
+
   /* Fleet's table scrolls sideways in its window, as the app's does, so a phone reader is told. */
   .try__narrow { display: none; }
 
@@ -495,8 +495,6 @@ const T3_PENNANT = "M0.6 0.6h12L8.7 5l3.9 4.4H0.6z";
   .nowrap { white-space: nowrap; }
 
   /* An entry with work from both places stacks its two pennants in the pennant column. */
-  .manifest__pennants { display: flex; flex-direction: column; gap: 5px; padding-top: 6px; }
-  .manifest__list .manifest__pennants .pennant { margin-top: 0; }
 
   /* The page ends on open water, so the last band runs to the footer. */
   #more { padding-bottom: 96px; }

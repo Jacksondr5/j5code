@@ -586,9 +586,28 @@ const wireInvite: Wire = (piece, signal) => {
     one(whatPick, "[data-pick-trigger]")?.focus({ preventScroll: true });
   });
 
+  // Who opens the invitation is picked in the try line, outside the piece: Priya is new, Sam is here.
+  let opener = "new";
+  const openers = select(document, "[data-inv-who]");
+  const setOpener = (who: string) => {
+    opener = who;
+    for (const button of openers)
+      button.setAttribute("aria-pressed", String(button.dataset.invWho === who));
+  };
+  setOpener("new");
+  for (const button of openers)
+    button.addEventListener("click", () => setOpener(button.dataset.invWho ?? "new"), { signal });
+  let signing = 0;
+  signal.addEventListener("abort", () => window.clearTimeout(signing));
   one(piece, "[data-inv-signin]")?.addEventListener("click", () => {
-    showScreen("idp", LOGIN_HOST);
-    one(piece, '[data-inv-account="new"]')?.focus({ preventScroll: true });
+    showScreen("signing", LOGIN_HOST);
+    one(piece, "[data-inv-signing]")?.focus({ preventScroll: true });
+    window.clearTimeout(signing);
+    signing = window.setTimeout(() => {
+      if (opener === "new") return landed();
+      showScreen("already", INVITE_URL);
+      one(piece, "[data-inv-open-server]")?.focus({ preventScroll: true });
+    }, 1500);
   });
   // A Viewer's composer says it can't send, as the app's does (sharing/viewOnlyComposer.logic.ts).
   const showServer = (viewer: boolean) => {
@@ -614,10 +633,6 @@ const wireInvite: Wire = (piece, signal) => {
     threads.forEach((thread, index) => (thread.textContent = keep(titles[index] ?? "")));
     showScreen("shared", SERVER_HOST);
   };
-  one(piece, '[data-inv-account="new"]')?.addEventListener("click", landed);
-  one(piece, '[data-inv-account="existing"]')?.addEventListener("click", () =>
-    showScreen("already", INVITE_URL),
-  );
   // Sam is a Viewer of the whole server.
   one(piece, "[data-inv-open-server]")?.addEventListener("click", () => showServer(true));
   paint();

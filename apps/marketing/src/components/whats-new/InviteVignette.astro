@@ -1,13 +1,12 @@
 ---
 import Icon from "./Icon.astro";
-import PersonAvatar from "./PersonAvatar.astro";
 import PersonCard from "./PersonCard.astro";
 import Pick from "./Pick.astro";
 import { CONNECT_HOST, PEOPLE, SERVER, type PersonKey } from "./people";
 
 /**
  * The Share dialog from Settings › People beside what the invitee sees, from sharing/ShareDialog.tsx
- * and InvitationPages.tsx. The account chooser stands for the company's own sign-in, not J5's.
+ * and InvitationPages.tsx. Signing in is a plain screen; who opens the invitation is picked on the page.
  * Names come from people.ts so they're easy to change when J5 Connect settles.
  */
 const J5_MARK =
@@ -189,20 +188,8 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
       <p class="inv__preview-note" data-inv-preview-note>This is the page your invitation opens. Make the invitation to try it.</p>
     </div>
 
-    <div class="inv__screen" data-inv-screen="idp" hidden>
-      <div class="inv__idp">
-        <p class="inv__idp-brand">Lumenworks</p>
-        <p class="inv__idp-title">Choose an account</p>
-        <p class="inv__idp-sub">to continue to {SERVER}</p>
-        <button type="button" class="inv__account" data-inv-account="new" data-hot>
-          <PersonAvatar person="priya" size="md" />
-          <span><b>Priya Natarajan</b><span>priya@lumenworks.example</span></span>
-        </button>
-        <button type="button" class="inv__account" data-inv-account="existing">
-          <PersonAvatar person="sam" size="md" />
-          <span><b>Sam Okafor</b><span>sam@lumenworks.example</span></span>
-        </button>
-      </div>
+    <div class="inv__screen" data-inv-screen="signing" hidden>
+      <p class="signing-a" role="status" tabindex="-1" data-inv-signing><Icon name="loader-circle" class="spinner-a" />Signing in…</p>
     </div>
 
     <div class="inv__screen" data-inv-screen="already" hidden>
@@ -600,11 +587,15 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     display: none;
   }
 
-  /* The company's sign-in is its own light page, in either scheme; the ring's gap matches it. */
-  .inv__screen[data-inv-screen="idp"] {
-    --a-bg: #eef2f8;
-    background: var(--a-bg);
-    color-scheme: light;
+  /* The spinner turns only while signing in shows, and stops on its own if it stays. */
+  @media (prefers-reduced-motion: no-preference) {
+    .inv__screen:not([hidden]) :global(.spinner-a) {
+      animation: spinner-a 0.8s linear 3;
+    }
+  }
+
+  .inv [data-inv-signing]:focus {
+    outline: none;
   }
 
   .inv__preview-note {
@@ -733,72 +724,6 @@ const LINK = `https://${SERVER}.lumenworks.example/pair#token=k7Rq2mPz9VwX4bTn`;
     flex-wrap: wrap;
     gap: 8px;
     margin-top: 24px;
-  }
-
-  /* The company's own sign-in: invented, and deliberately not J5's look. */
-  .inv__idp {
-    display: grid;
-    gap: 10px;
-    width: min(100%, 340px);
-    padding: 28px 24px;
-    border-radius: 6px;
-    background: #fff;
-    box-shadow: 0 2px 16px rgb(20 30 60 / 12%);
-    font-family: Georgia, "Times New Roman", serif;
-    color: #1d2a44;
-  }
-
-  .inv__idp-brand {
-    font-size: 15px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    color: #2b4c9b;
-  }
-
-  .inv__idp-title {
-    margin-top: 6px;
-    font-size: 22px;
-  }
-
-  .inv__idp-sub {
-    margin-top: -6px;
-    font-size: 14px;
-    color: #56627a;
-  }
-
-  .inv__account {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px;
-    border: 1px solid #d5dbe6;
-    border-radius: 4px;
-    background: #fff;
-    font: inherit;
-    color: inherit;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .inv__account:hover {
-    background: #f3f6fb;
-  }
-
-  .inv__account span:last-child {
-    display: grid;
-    min-width: 0;
-  }
-
-  .inv__account b {
-    font-size: 15px;
-    font-weight: 600;
-  }
-
-  .inv__account span span {
-    overflow: hidden;
-    font-size: 12px;
-    text-overflow: ellipsis;
-    color: #56627a;
   }
 
   .inv__apphead {
