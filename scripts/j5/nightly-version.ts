@@ -5,7 +5,7 @@
 //
 // A committed version newer than the latest stable is the next release as is,
 // so committing 0.1.0 after 0.0.55 makes 0.1.0 nightlies. Otherwise it is the
-// patch after the newer of the two, as upstream's resolve-nightly-release.ts does.
+// patch after the newer of the two.
 
 const CORE = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/;
 
