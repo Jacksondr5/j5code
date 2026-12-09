@@ -32,6 +32,25 @@ class LoginForm(HTMLParser):
             self.inputs[attrs["name"]] = attrs.get("value", "")
 
 
+class VisibleText(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.text = []
+        self.hidden = 0
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        self.hidden += tag in ("script", "style")
+        self.text += [value for name, value in attrs if name in ("alt", "placeholder") and value]
+
+    def handle_endtag(self, tag):
+        self.hidden -= tag in ("script", "style")
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.text.append(data)
+
+
 def run(*args):
     result = subprocess.run(args, capture_output=True, text=True)
     if result.returncode:
@@ -91,6 +110,14 @@ def test_offboarding(compose, directory):
     status, payload, _ = request(issuer + "/.well-known/openid-configuration")
     assert status == 200 and json.loads(payload)["issuer"] == issuer, "Issuer discovery failed"
     print("OIDC discovery over Caddy TLS: HTTP 200, issuer matches")
+
+    status, _, redirect = request(issuer + "/")
+    assert status == 302 and redirect.rstrip("/") == "https://j5.codes", f"Root returned HTTP {status}"
+    for path in ("/auth", "/device"):
+        _, html, _ = request(issuer + path)
+        text = " ".join(VisibleText(html).text)
+        assert "J5 Connect" in text and "dex" not in text.lower(), f"{path} doesn't read as J5 Connect"
+    print("Root redirects to j5.codes; the error and device pages say J5 Connect, not Dex")
 
     def follow_sign_in(url, callback_uri):
         """Signs in as the fixture account, following redirects until one reaches `callback_uri`."""
