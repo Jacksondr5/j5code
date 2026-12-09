@@ -1,4 +1,3 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { isOwnerAccess } from "@t3tools/client-runtime/j5/sharing";
 import {
@@ -23,7 +22,6 @@ import { Toggle } from "../../components/ui/toggle";
 import { ToggleGroup } from "../../components/ui/toggle-group";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { toastManager } from "../../components/ui/toast";
-import { useComposerDraftStore } from "../../composerDraftStore";
 import { m } from "../../i18n/messages";
 import { useConnectedEnvironmentIds, useEnvironments } from "../../state/environments";
 import { useEnvironmentQuery } from "../../state/query";
@@ -128,9 +126,6 @@ export function MemoryVaultHeaderControl(props: {
   const validateVault = useAtomCommand(j5Environment.validateMemoryVault, {
     reportFailure: false,
   });
-  const setSetupState = useAtomCommand(j5Environment.setMemoryVaultSetupState, {
-    reportFailure: false,
-  });
 
   // Viewers see no Brain control or vault surface (Memory Vaults AC14 / People and access AC24).
   if (!isOwner && !canOperate) return null;
@@ -150,9 +145,8 @@ export function MemoryVaultHeaderControl(props: {
     degradedServer ||
     entries.some(
       (entry) =>
-        (entry.effectiveAccess !== "off" &&
-          (entry.missingOnDisk || (entry.lastDoctor !== null && !entry.lastDoctor.ok))) ||
-        entry.setupInProgress,
+        entry.effectiveAccess !== "off" &&
+        (entry.missingOnDisk || (entry.lastDoctor !== null && !entry.lastDoctor.ok)),
     );
 
   const tooltipText =
@@ -264,42 +258,6 @@ export function MemoryVaultHeaderControl(props: {
         type: "error",
         title: gt("Vault validation failed"),
         description: thrownErrorMessage(err, m) ?? gt("An error occurred."),
-      });
-    }
-  };
-
-  const handleSetupAction = async (vaultId: string, action: "finish" | "dismiss") => {
-    setBusyVaultId(vaultId);
-    const result = await setSetupState({
-      environmentId: props.environmentId,
-      input: { vaultId, action },
-    });
-    setBusyVaultId(null);
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const err = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: gt("Could not update setup state"),
-        description: thrownErrorMessage(err, m) ?? gt("An error occurred."),
-      });
-    }
-  };
-
-  const handleResumeSetup = (setupThreadId: ThreadId) => {
-    setOpen(false);
-    const threadRef = scopeThreadRef(props.environmentId, setupThreadId);
-    const store = useComposerDraftStore.getState();
-    const draft = store.getDraftSessionByRef(threadRef);
-    const draftId = store.getDraftIdByRef(threadRef);
-    if (draft && draft.promotedTo == null && draftId !== null) {
-      void navigate({
-        to: "/draft/$draftId",
-        params: { draftId },
-      });
-    } else {
-      void navigate({
-        to: "/$environmentId/$threadId",
-        params: { environmentId: props.environmentId, threadId: setupThreadId },
       });
     }
   };
@@ -611,43 +569,6 @@ export function MemoryVaultHeaderControl(props: {
                           </Button>
                         ) : null}
                       </div>
-
-                      {isOwner && entry.setupInProgress ? (
-                        <div className="flex flex-wrap items-center gap-1.5 border-t pt-1.5 text-2xs">
-                          <span className="text-warning">
-                            <T>Setup interview in progress</T>
-                          </span>
-                          {entry.setupThreadId ? (
-                            <Button
-                              type="button"
-                              size="xs"
-                              variant="outline"
-                              disabled={isBusy}
-                              onClick={() => handleResumeSetup(entry.setupThreadId!)}
-                            >
-                              <T>Resume</T>
-                            </Button>
-                          ) : null}
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            disabled={isBusy}
-                            onClick={() => void handleSetupAction(entry.vaultId, "finish")}
-                          >
-                            <T>Finish</T>
-                          </Button>
-                          <Button
-                            type="button"
-                            size="xs"
-                            variant="ghost"
-                            disabled={isBusy}
-                            onClick={() => void handleSetupAction(entry.vaultId, "dismiss")}
-                          >
-                            <T>Dismiss</T>
-                          </Button>
-                        </div>
-                      ) : null}
                     </div>
                   );
                 })}

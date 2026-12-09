@@ -29,7 +29,6 @@ import {
   type MemoryVaultRecord,
   type MemoryVaultScopeKind,
   type MemoryVaultSetBindingRequest,
-  type MemoryVaultSetSetupStateRequest,
   type MemoryVaultUpdateRequest,
   type MemoryVaultChangesEvent,
   MemoryVaultMcpFailure,
@@ -102,7 +101,6 @@ interface VaultRow {
   readonly description: string;
   readonly root_path: string;
   readonly preset: MemoryVaultPreset;
-  readonly setup_thread_id: string | null;
   readonly created_by_person_id: string;
   readonly last_doctor_json: string | null;
   readonly last_doctor_at: string | null;
@@ -446,10 +444,6 @@ export class MemoryVaultService extends Context.Service<
     readonly validateVault: (
       vaultId: string,
     ) => Effect.Effect<MemoryVaultDoctorReport, MemoryVaultServiceError>;
-    readonly setSetupState: (
-      input: MemoryVaultSetSetupStateRequest,
-      actorPersonId: string,
-    ) => Effect.Effect<MemoryVaultRecord, MemoryVaultServiceError>;
 
     readonly mcpList: (
       threadId: ThreadId,
@@ -768,7 +762,6 @@ const make = Effect.gen(function* () {
       description: row.description,
       rootPath: row.root_path,
       preset: row.preset,
-      setupThreadId: row.setup_thread_id === null ? null : (row.setup_thread_id as ThreadId),
       createdByPersonId: row.created_by_person_id,
       lastDoctor: parseStoredDoctor(row.last_doctor_json),
       lastDoctorAt: row.last_doctor_at,
@@ -786,7 +779,7 @@ const make = Effect.gen(function* () {
     readonly description: string;
     readonly rootPath: string;
     readonly preset: MemoryVaultPreset;
-    readonly setupThreadId: ThreadId | null;
+    readonly initialThreadId: ThreadId | null;
     readonly actorPersonId: string;
     readonly now: string;
   }): Effect.fn.Return<MemoryVaultRecord, MemoryVaultServiceError> {
@@ -796,20 +789,20 @@ const make = Effect.gen(function* () {
           yield* sql`
             INSERT INTO j5_memory_vault (
               vault_id, slug, name, description, root_path, preset,
-              setup_thread_id, created_by_person_id, last_doctor_json, last_doctor_at,
+              created_by_person_id, last_doctor_json, last_doctor_at,
               created_at, updated_at
             ) VALUES (
               ${input.vaultId}, ${input.slug}, ${input.name}, ${input.description}, ${input.rootPath}, ${input.preset},
-              ${input.setupThreadId}, ${input.actorPersonId}, NULL, NULL,
+              ${input.actorPersonId}, NULL, NULL,
               ${input.now}, ${input.now}
             )
           `;
-          if (input.setupThreadId !== null) {
+          if (input.initialThreadId !== null) {
             yield* sql`
               INSERT INTO j5_memory_vault_binding (
                 vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
               ) VALUES (
-                ${input.vaultId}, 'thread', ${input.setupThreadId}, 'read_write', ${input.actorPersonId}, ${input.now}
+                ${input.vaultId}, 'thread', ${input.initialThreadId}, 'read_write', ${input.actorPersonId}, ${input.now}
               )
               ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
                 access_mode = excluded.access_mode,
@@ -934,9 +927,6 @@ const make = Effect.gen(function* () {
               explicitThreadMode: entry.explicitThreadMode,
               provenance: entry.provenance,
               missingOnDisk: !exists,
-              setupInProgress: entry.row.setup_thread_id !== null,
-              setupThreadId:
-                entry.row.setup_thread_id === null ? null : (entry.row.setup_thread_id as ThreadId),
               lastDoctor,
               lastDoctorAt: entry.row.last_doctor_at,
               gitStatus,
@@ -960,8 +950,6 @@ const make = Effect.gen(function* () {
             explicitThreadMode: null,
             provenance: safeProvenance,
             missingOnDisk: !exists,
-            setupInProgress: entry.row.setup_thread_id !== null,
-            setupThreadId: null,
             lastDoctor: null,
             lastDoctorAt: entry.row.last_doctor_at,
             gitStatus: {
@@ -1070,7 +1058,7 @@ const make = Effect.gen(function* () {
             description: input.description ?? "",
             rootPath: realRoot,
             preset: input.starter === "para" ? "para" : "generic",
-            setupThreadId: input.setupThreadId ?? null,
+            initialThreadId: input.initialThreadId ?? null,
             actorPersonId,
             now: yield* nowIso(),
           });
@@ -1137,7 +1125,7 @@ const make = Effect.gen(function* () {
             description: input.description ?? "",
             rootPath: canonicalRoot,
             preset,
-            setupThreadId: input.setupThreadId ?? null,
+            initialThreadId: input.initialThreadId ?? null,
             actorPersonId,
             now: yield* nowIso(),
           });
@@ -1464,77 +1452,6 @@ const make = Effect.gen(function* () {
     return report;
   });
 
-  const setSetupState: MemoryVaultService["Service"]["setSetupState"] = Effect.fn(
-    "j5.vaults.setSetupState",
-  )(function* (input, actorPersonId) {
-    const nextSetupThreadId = input.action === "assign" ? (input.setupThreadId ?? null) : null;
-    if (input.action === "assign" && nextSetupThreadId === null) {
-      return yield* serviceError(
-        "invalid_request",
-        "setupThreadId is required when action is 'assign'.",
-      );
-    }
-    const now = yield* nowIso();
-    const updatedRow = yield* registryWriteLock.withPermits(1)(
-      sql
-        .withTransaction(
-          Effect.gen(function* () {
-            // Read the current setup_thread_id inside the transaction so concurrent calls cannot orphan grants.
-            const rows = yield* sql<VaultRow>`
-              SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
-            `;
-            const existing = rows[0];
-            if (existing === undefined) {
-              return null;
-            }
-            yield* sql`
-              UPDATE j5_memory_vault
-              SET setup_thread_id = ${nextSetupThreadId}, updated_at = ${now}
-              WHERE vault_id = ${input.vaultId}
-            `;
-            if (
-              existing.setup_thread_id !== null &&
-              existing.setup_thread_id !== nextSetupThreadId
-            ) {
-              yield* sql`
-                DELETE FROM j5_memory_vault_binding
-                WHERE vault_id = ${input.vaultId}
-                  AND scope_kind = 'thread'
-                  AND scope_id = ${existing.setup_thread_id}
-              `;
-            }
-            if (nextSetupThreadId !== null) {
-              yield* sql`
-                INSERT INTO j5_memory_vault_binding (
-                  vault_id, scope_kind, scope_id, access_mode, updated_by_person_id, updated_at
-                ) VALUES (
-                  ${input.vaultId}, 'thread', ${nextSetupThreadId}, 'read_write', ${actorPersonId}, ${now}
-                )
-                ON CONFLICT(vault_id, scope_kind, scope_id) DO UPDATE SET
-                  access_mode = excluded.access_mode,
-                  updated_by_person_id = excluded.updated_by_person_id,
-                  updated_at = excluded.updated_at
-              `;
-            }
-            const reloaded = yield* sql<VaultRow>`
-              SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
-            `;
-            return reloaded[0] ?? null;
-          }),
-        )
-        .pipe(
-          Effect.mapError((cause) =>
-            serviceError("storage", "Could not update setup state.", cause),
-          ),
-        ),
-    );
-    if (updatedRow === null) {
-      return yield* serviceError("not_found", `Memory Vault '${input.vaultId}' was not found.`);
-    }
-    yield* bumpRevision;
-    return yield* hydrateVaultRecord(updatedRow);
-  });
-
   const resolveActiveForMcp = (threadId: ThreadId) =>
     resolveEffectiveVaultsPure(sql, { threadId }).pipe(
       Effect.mapError(() => mcpFail("operation_failed", "Could not resolve active Memory Vaults.")),
@@ -1591,7 +1508,6 @@ const make = Effect.gen(function* () {
                     : ("read" as const),
                 preset: entry.row.preset,
                 entryFile: "AGENTS.md",
-                setupInProgress: entry.row.setup_thread_id !== null,
                 missingOnDisk: !exists,
                 healthSummary:
                   doctor === null
@@ -1735,7 +1651,6 @@ const make = Effect.gen(function* () {
     setBinding,
     previewBindingReach,
     validateVault,
-    setSetupState,
     mcpList,
     mcpSearch,
     mcpRead,

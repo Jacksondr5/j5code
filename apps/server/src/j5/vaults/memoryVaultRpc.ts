@@ -7,7 +7,6 @@ import {
   type MemoryVaultPreviewReachRequest,
   type MemoryVaultReadThreadRequest,
   type MemoryVaultSetBindingRequest,
-  type MemoryVaultSetSetupStateRequest,
   type MemoryVaultUpdateRequest,
   type MemoryVaultValidateRequest,
 } from "@t3tools/contracts/j5";
@@ -36,7 +35,6 @@ export const MEMORY_VAULT_RPC_SCOPES = {
   [METHODS.setBinding]: AuthSettingsWriteScope,
   [METHODS.previewBindingReach]: AuthSettingsWriteScope,
   [METHODS.validateVault]: AuthSettingsWriteScope,
-  [METHODS.setSetupState]: AuthSettingsWriteScope,
   [METHODS.subscribeChanges]: AuthOrchestrationReadScope,
 } as const;
 
@@ -137,12 +135,6 @@ export const makeMemoryVaultRpcHandlers = Effect.fn("makeMemoryVaultRpcHandlers"
     [METHODS.validateVault]: (input: MemoryVaultValidateRequest) =>
       vaults.validateVault(input.vaultId).pipe(
         Effect.map((report) => ({ report })),
-        Effect.catch(mapVaultError),
-      ),
-    [METHODS.setSetupState]: (input: MemoryVaultSetSetupStateRequest) =>
-      actorPersonId.pipe(
-        Effect.flatMap((personId) => vaults.setSetupState(input, personId)),
-        Effect.map((vault) => ({ vault })),
         Effect.catch(mapVaultError),
       ),
     [METHODS.subscribeChanges]: () => vaults.changes,

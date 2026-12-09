@@ -18,7 +18,6 @@ export default Effect.gen(function* () {
       description TEXT NOT NULL DEFAULT '',
       root_path TEXT NOT NULL UNIQUE,
       preset TEXT NOT NULL CHECK (preset IN ('para', 'generic')),
-      setup_thread_id TEXT,
       created_by_person_id TEXT NOT NULL,
       last_doctor_json TEXT,
       last_doctor_at TEXT,

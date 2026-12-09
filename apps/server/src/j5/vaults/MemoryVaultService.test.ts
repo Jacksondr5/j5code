@@ -156,7 +156,7 @@ const withVaultSandbox = <A, E>(
 
 describe("MemoryVaultService", () => {
   it.effect(
-    "caps long slugs <= 64, blocks overlapping roots, and ends temporary setup grants on Finish/Dismiss",
+    "caps long slugs <= 64, blocks overlapping roots, and binds initialThreadId atomically at creation",
     () =>
       withVaultSandbox(({ tempRoot }) =>
         Effect.gen(function* () {
@@ -169,11 +169,15 @@ describe("MemoryVaultService", () => {
             .repeat(2)
             .slice(0, 118);
           const created = yield* vaults.create(
-            { name: longName, starter: "para", rootPath: vaultOneDir, setupThreadId: setupThread },
+            {
+              name: longName,
+              starter: "para",
+              rootPath: vaultOneDir,
+              initialThreadId: setupThread,
+            },
             "human:owner",
           );
           assert.isAtMost(created.slug.length, 64);
-          assert.equal(created.setupThreadId, setupThread);
           assert.isTrue(NodeFS.existsSync(NodePath.join(vaultOneDir, "AGENTS.md")));
 
           // Nested overlapping root is refused.
@@ -183,54 +187,15 @@ describe("MemoryVaultService", () => {
             .pipe(Effect.flip);
           assert.equal(overlap.code, "overlapping_root");
 
-          // Setup thread starts with read_write binding; Dismiss clears BOTH setupThreadId AND temp binding
-          // without deleting BOOTSTRAP.md on disk.
-          const beforeDismiss = yield* vaults.listAll();
+          // Initial setup thread starts with read_write binding atomically before Turn 1.
+          const allAfterCreate = yield* vaults.listAll();
           assert.isTrue(
-            beforeDismiss.bindings.some(
+            allAfterCreate.bindings.some(
               (b) =>
                 b.vaultId === created.vaultId &&
                 b.scopeKind === "thread" &&
-                b.scopeId === setupThread,
-            ),
-          );
-          // Reassigning setup thread replaces the old setup thread's temporary binding atomically.
-          const setupThread2 = ThreadId.make("thread:setup-2");
-          yield* vaults.setSetupState(
-            { vaultId: created.vaultId, action: "assign", setupThreadId: setupThread2 },
-            "human:owner",
-          );
-          const afterReassign = yield* vaults.listAll();
-          assert.isFalse(
-            afterReassign.bindings.some(
-              (b) =>
-                b.vaultId === created.vaultId &&
-                b.scopeKind === "thread" &&
-                b.scopeId === setupThread,
-            ),
-          );
-          assert.isTrue(
-            afterReassign.bindings.some(
-              (b) =>
-                b.vaultId === created.vaultId &&
-                b.scopeKind === "thread" &&
-                b.scopeId === setupThread2,
-            ),
-          );
-
-          const dismissed = yield* vaults.setSetupState(
-            { vaultId: created.vaultId, action: "dismiss" },
-            "human:owner",
-          );
-          assert.isNull(dismissed.setupThreadId);
-          assert.isTrue(NodeFS.existsSync(NodePath.join(vaultOneDir, "BOOTSTRAP.md")));
-          const afterDismiss = yield* vaults.listAll();
-          assert.isFalse(
-            afterDismiss.bindings.some(
-              (b) =>
-                b.vaultId === created.vaultId &&
-                b.scopeKind === "thread" &&
-                b.scopeId === setupThread2,
+                b.scopeId === setupThread &&
+                b.accessMode === "read_write",
             ),
           );
 

@@ -1,4 +1,3 @@
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   isAtomCommandInterrupted,
@@ -11,6 +10,7 @@ import {
   type MemoryVaultPreset,
 } from "@t3tools/contracts/j5";
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
 import { FolderOpenIcon } from "lucide-react";
 import { msg, T, useGT, Var } from "gt-react";
 import { useState } from "react";
@@ -36,21 +36,17 @@ import {
   SelectValue,
 } from "../../components/ui/select";
 import { toastManager } from "../../components/ui/toast";
-import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { useScratchProject } from "../../hooks/useScratchProject";
 import { m } from "../../i18n/messages";
+import { newThreadId } from "../../lib/utils";
 import { environmentProjects } from "../../state/projects";
+import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { AgentFolderPickerDialog } from "../agents/AgentFolderPickerDialog";
 import { j5Environment } from "../state";
+import { startVaultSetupThread } from "./startVaultSetupThread";
 
 type CreateDoor = "para" | "blank" | "import";
-
-interface PendingSetupRetry {
-  readonly vaultId: string;
-  readonly vaultName: string;
-  readonly isConvert: boolean;
-}
 
 export function MemoryVaultCreateDialog(props: {
   readonly open: boolean;
@@ -60,6 +56,7 @@ export function MemoryVaultCreateDialog(props: {
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const gt = useGT();
+  const navigate = useNavigate();
   const [door, setDoor] = useState<CreateDoor>("para");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -70,7 +67,6 @@ export function MemoryVaultCreateDialog(props: {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
-  const [pendingSetup, setPendingSetup] = useState<PendingSetupRetry | null>(null);
 
   const projects = useAtomValue(environmentProjects.projectsAtom).filter(
     (project) => project.environmentId === props.environmentId && project.archivedAt == null,
@@ -82,12 +78,9 @@ export function MemoryVaultCreateDialog(props: {
       : (props.fallbackProjectId ?? projects[0]?.id ?? null);
 
   const { scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
-  const handleNewThread = useNewThreadHandler();
   const createVault = useAtomCommand(j5Environment.createMemoryVault, { reportFailure: false });
   const attachVault = useAtomCommand(j5Environment.attachMemoryVault, { reportFailure: false });
-  const setSetupState = useAtomCommand(j5Environment.setMemoryVaultSetupState, {
-    reportFailure: false,
-  });
+  const startTurn = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
 
   const slugPreview = suggestMemoryVaultSlug(name.trim()) ?? "my-vault";
   const wantsInterview =
@@ -104,7 +97,6 @@ export function MemoryVaultCreateDialog(props: {
     setDescription("");
     setRootPath("");
     setErrorText(null);
-    setPendingSetup(null);
     setSubmitting(false);
   };
 
@@ -113,83 +105,18 @@ export function MemoryVaultCreateDialog(props: {
     props.onOpenChange(nextOpen);
   };
 
-  const launchSetupThread = async (target: PendingSetupRetry): Promise<boolean> => {
-    let projectRef = null;
+  const resolveSetupProjectId = async (): Promise<ProjectId | null> => {
     if (scratchWorkspaceRootFor(props.environmentId) !== null) {
       const scratch = await openScratchProject(
         props.environmentId,
         m(msg("Could not open setup workspace on this server")),
       );
-      if (scratch) projectRef = scopeProjectRef(scratch.environmentId, scratch.id);
+      if (scratch) return scratch.id;
     }
-    if (projectRef === null && effectiveProjectId !== null) {
-      projectRef = scopeProjectRef(props.environmentId, effectiveProjectId);
-    }
-    if (projectRef === null) {
-      setPendingSetup(target);
-      setErrorText(
-        gt(
-          "Vault was registered, but no project or scratch workspace is available on this server to open a setup thread.",
-        ),
-      );
-      return false;
-    }
-
-    const prompt = target.isConvert
-      ? `Read BOOTSTRAP.md in the imported Memory Vault "${target.vaultName}" using j5_vault_list and j5_vault_read, inventory the existing notes, and interview me one question per turn to reorganize it into PARA safely.`
-      : `Read BOOTSTRAP.md and AGENTS.md in the new Memory Vault "${target.vaultName}" using j5_vault_list and j5_vault_read, then interview me one question per turn to set it up for my needs.`;
-
-    const opened = await handleNewThread(projectRef, { prompt });
-    if (opened === null) {
-      setPendingSetup(target);
-      setErrorText(
-        gt("Vault was registered, but the setup thread could not be opened. Try again."),
-      );
-      return false;
-    }
-
-    const assigned = await setSetupState({
-      environmentId: props.environmentId,
-      input: {
-        vaultId: target.vaultId,
-        action: "assign",
-        setupThreadId: opened.threadId,
-      },
-    });
-    if (assigned._tag === "Failure") {
-      if (!isAtomCommandInterrupted(assigned)) {
-        const err = squashAtomCommandFailure(assigned);
-        const message =
-          thrownErrorMessage(err, m) ??
-          gt("Vault was registered, but binding the setup thread failed. Try again.");
-        setPendingSetup(target);
-        setErrorText(message);
-        // Also toast in case handleNewThread navigated away and unmounted the dialog.
-        toastManager.add({
-          type: "error",
-          title: gt("Setup thread binding failed"),
-          description: message,
-        });
-      }
-      return false;
-    }
-
-    return true;
+    return effectiveProjectId;
   };
 
   const handleSubmit = async () => {
-    if (pendingSetup !== null) {
-      setSubmitting(true);
-      setErrorText(null);
-      const ok = await launchSetupThread(pendingSetup);
-      setSubmitting(false);
-      if (ok) {
-        resetForm();
-        props.onOpenChange(false);
-      }
-      return;
-    }
-
     const trimmedName = name.trim();
     if (!trimmedName) {
       setErrorText(gt("Enter a vault name."));
@@ -203,7 +130,9 @@ export function MemoryVaultCreateDialog(props: {
     setSubmitting(true);
     setErrorText(null);
 
-    let createdVaultId: string;
+    const setupProjectId = wantsInterview ? await resolveSetupProjectId() : null;
+    const initialThreadId = wantsInterview && setupProjectId !== null ? newThreadId() : undefined;
+
     if (door === "import") {
       const result = await attachVault({
         environmentId: props.environmentId,
@@ -213,6 +142,7 @@ export function MemoryVaultCreateDialog(props: {
           rootPath: rootPath.trim(),
           preset: importMode === "convert_to_para" ? "para" : importPreset,
           mode: importMode,
+          ...(initialThreadId !== undefined ? { initialThreadId } : {}),
         },
       });
       if (result._tag === "Failure") {
@@ -223,7 +153,6 @@ export function MemoryVaultCreateDialog(props: {
         setSubmitting(false);
         return;
       }
-      createdVaultId = result.value.vault.vaultId;
       toastManager.add({
         type: "success",
         title:
@@ -239,6 +168,7 @@ export function MemoryVaultCreateDialog(props: {
           ...(description.trim() ? { description: description.trim() } : {}),
           starter: door,
           ...(rootPath.trim() ? { rootPath: rootPath.trim() } : {}),
+          ...(initialThreadId !== undefined ? { initialThreadId } : {}),
         },
       });
       if (result._tag === "Failure") {
@@ -249,7 +179,6 @@ export function MemoryVaultCreateDialog(props: {
         setSubmitting(false);
         return;
       }
-      createdVaultId = result.value.vault.vaultId;
       toastManager.add({
         type: "success",
         title: gt("Created Memory Vault {name}", { name: trimmedName }),
@@ -257,14 +186,31 @@ export function MemoryVaultCreateDialog(props: {
     }
 
     if (wantsInterview) {
-      const ok = await launchSetupThread({
-        vaultId: createdVaultId,
-        vaultName: trimmedName,
-        isConvert: door === "import" && importMode === "convert_to_para",
-      });
-      if (!ok) {
-        setSubmitting(false);
-        return;
+      if (setupProjectId === null || initialThreadId === undefined) {
+        toastManager.add({
+          type: "info",
+          title: gt("Setup interview not started"),
+          description: gt(
+            "No project or scratch workspace is available on this server. You can start a setup interview later from Settings.",
+          ),
+        });
+      } else {
+        const started = await startVaultSetupThread({
+          environmentId: props.environmentId,
+          projectId: setupProjectId,
+          threadId: initialThreadId,
+          vaultName: trimmedName,
+          isConvert: door === "import" && importMode === "convert_to_para",
+          startTurn: (args) => startTurn(args),
+          navigate: (opts) => navigate(opts),
+        });
+        if (!started.ok) {
+          toastManager.add({
+            type: "error",
+            title: gt("Could not start setup interview"),
+            description: started.errorMessage,
+          });
+        }
       }
     }
 
@@ -295,7 +241,6 @@ export function MemoryVaultCreateDialog(props: {
             <div className="flex flex-col gap-4">
               <RadioGroup
                 value={door}
-                disabled={pendingSetup !== null}
                 onValueChange={(value) => {
                   if (value === "para" || value === "blank" || value === "import") setDoor(value);
                 }}
@@ -352,7 +297,6 @@ export function MemoryVaultCreateDialog(props: {
                 </label>
                 <Input
                   id="j5-vault-name"
-                  disabled={pendingSetup !== null}
                   value={name}
                   onChange={(event) => setName(event.currentTarget.value)}
                   placeholder={gt("Engineering Memory")}
@@ -365,7 +309,6 @@ export function MemoryVaultCreateDialog(props: {
                 </label>
                 <Input
                   id="j5-vault-desc"
-                  disabled={pendingSetup !== null}
                   value={description}
                   onChange={(event) => setDescription(event.currentTarget.value)}
                   placeholder={gt("Project synthesis, decisions, and daily focus")}
@@ -380,7 +323,6 @@ export function MemoryVaultCreateDialog(props: {
                   <div className="min-w-0 flex-1">
                     <Input
                       id="j5-vault-path"
-                      disabled={pendingSetup !== null}
                       value={rootPath}
                       onChange={(event) => setRootPath(event.currentTarget.value)}
                       placeholder={
@@ -394,7 +336,6 @@ export function MemoryVaultCreateDialog(props: {
                     type="button"
                     size="sm"
                     variant="outline"
-                    disabled={pendingSetup !== null}
                     onClick={() => setPickerOpen(true)}
                   >
                     <FolderOpenIcon className="size-4" />
@@ -407,7 +348,6 @@ export function MemoryVaultCreateDialog(props: {
                 <div className="flex flex-col gap-3 rounded-md border p-3">
                   <RadioGroup
                     value={importMode}
-                    disabled={pendingSetup !== null}
                     onValueChange={(value) => {
                       if (value === "as_is" || value === "convert_to_para") setImportMode(value);
                     }}
@@ -432,7 +372,8 @@ export function MemoryVaultCreateDialog(props: {
                         <span className="text-muted-foreground">
                           <T>
                             Never overwrites existing files. Adds missing PARA folders and a
-                            migration BOOTSTRAP.md, then opens a setup thread to help reorganize.
+                            migration BOOTSTRAP.md, then starts a setup interview to help
+                            reorganize.
                           </T>
                         </span>
                       </span>
@@ -446,7 +387,6 @@ export function MemoryVaultCreateDialog(props: {
                       </span>
                       <Select
                         value={importPreset}
-                        disabled={pendingSetup !== null}
                         onValueChange={(value) => {
                           if (value === "para" || value === "generic") setImportPreset(value);
                         }}
@@ -469,12 +409,11 @@ export function MemoryVaultCreateDialog(props: {
               ) : (
                 <label className="flex items-center gap-2 text-xs">
                   <Checkbox
-                    disabled={pendingSetup !== null}
                     checked={startInterview}
                     onCheckedChange={(checked) => setStartInterview(checked === true)}
                   />
                   <span>
-                    <T>Open an agent setup interview thread right away</T>
+                    <T>Start an agent setup interview right away</T>
                   </span>
                 </label>
               )}
@@ -519,13 +458,11 @@ export function MemoryVaultCreateDialog(props: {
               disabled={submitting}
               onClick={() => handleOpenChange(false)}
             >
-              {pendingSetup !== null ? <T>Done</T> : <T>Cancel</T>}
+              <T>Cancel</T>
             </Button>
             <Button type="button" disabled={submitting} onClick={() => void handleSubmit()}>
               {submitting ? (
                 <T>Working...</T>
-              ) : pendingSetup !== null ? (
-                <T>Retry setup thread</T>
               ) : door === "import" ? (
                 importMode === "convert_to_para" ? (
                   <T>Import and start migration</T>

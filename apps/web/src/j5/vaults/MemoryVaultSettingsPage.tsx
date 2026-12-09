@@ -1,11 +1,10 @@
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { LIBRARY_FOR_OWNERS } from "@t3tools/client-runtime/j5/sharing";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type {
   MemoryVaultBindingMode,
   MemoryVaultGrantReachPreview,
@@ -15,8 +14,15 @@ import type {
 } from "@t3tools/contracts/j5";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigate } from "@tanstack/react-router";
-import { FolderOpenIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UnlinkIcon } from "lucide-react";
-import { T, useGT, useMessages, Var } from "gt-react";
+import {
+  FolderOpenIcon,
+  MessageSquarePlusIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  Trash2Icon,
+  UnlinkIcon,
+} from "lucide-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
 import {
@@ -46,14 +52,16 @@ import {
 import { Toggle } from "../../components/ui/toggle";
 import { ToggleGroup } from "../../components/ui/toggle-group";
 import { toastManager } from "../../components/ui/toast";
-import { useComposerDraftStore } from "../../composerDraftStore";
 import { useOpenInPreferredEditor } from "../../editorPreferences";
+import { useScratchProject } from "../../hooks/useScratchProject";
 import { m } from "../../i18n/messages";
+import { newThreadId } from "../../lib/utils";
 import { clientHostEnvironmentAtom } from "../../state/clientHostEnvironment";
 import { useServerConfigs } from "../../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { environmentProjects } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
+import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { useSettingsScopeEnvironments } from "../settingsScopeEnvironment";
@@ -64,6 +72,7 @@ import {
 } from "../sharing/access";
 import { j5Environment } from "../state";
 import { MemoryVaultCreateDialog } from "./MemoryVaultCreateDialog";
+import { startVaultSetupThread } from "./startVaultSetupThread";
 
 export function MemoryVaultSettingsPage() {
   const gt = useGT();
@@ -176,6 +185,7 @@ function EnvironmentMemoryVaultSettings(props: {
   const isLocalHost = useAtomValue(clientHostEnvironmentAtom(props.environmentId));
   const availableEditors = useServerConfigs().get(props.environmentId)?.availableEditors ?? [];
   const openInEditor = useOpenInPreferredEditor(props.environmentId, availableEditors);
+  const { scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
   const canManage = useAtomValue(
     j5Environment.createMemoryVault.permissionAtom(props.environmentId),
   );
@@ -207,12 +217,12 @@ function EnvironmentMemoryVaultSettings(props: {
     reportFailure: false,
   });
   const validateVault = useAtomCommand(j5Environment.validateMemoryVault, { reportFailure: false });
-  const setSetupState = useAtomCommand(j5Environment.setMemoryVaultSetupState, {
-    reportFailure: false,
-  });
+  const startTurn = useAtomCommand(threadEnvironment.startTurn, { reportFailure: false });
 
   const vaults = listQuery.data?.vaults ?? [];
   const bindings = listQuery.data?.bindings ?? [];
+  const canStartInterview =
+    scratchWorkspaceRootFor(props.environmentId) !== null || projects.length > 0;
 
   const handlePresetChange = async (vaultId: string, preset: MemoryVaultPreset) => {
     setBusyVaultId(vaultId);
@@ -326,19 +336,67 @@ function EnvironmentMemoryVaultSettings(props: {
     }
   };
 
-  const handleSetupState = async (vaultId: string, action: "finish" | "dismiss") => {
-    setBusyVaultId(vaultId);
-    const result = await setSetupState({
-      environmentId: props.environmentId,
-      input: { vaultId, action },
-    });
-    setBusyVaultId(null);
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+  const handleStartSetupInterview = async (vault: MemoryVaultRecord) => {
+    setBusyVaultId(vault.vaultId);
+    let projectId: ProjectId | null = null;
+    if (scratchWorkspaceRootFor(props.environmentId) !== null) {
+      const scratch = await openScratchProject(
+        props.environmentId,
+        m(msg("Could not open setup workspace on this server")),
+      );
+      if (scratch) projectId = scratch.id;
+    }
+    if (projectId === null) {
+      projectId = projects[0]?.id ?? null;
+    }
+    if (projectId === null) {
+      setBusyVaultId(null);
       toastManager.add({
         type: "error",
-        title: gt("Could not update setup state"),
-        description:
-          thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
+        title: gt("Could not start setup interview"),
+        description: gt("No project or scratch workspace is available on this server."),
+      });
+      return;
+    }
+
+    const threadId = newThreadId();
+    const bound = await setBinding({
+      environmentId: props.environmentId,
+      input: {
+        vaultId: vault.vaultId,
+        scopeKind: "thread",
+        scopeId: threadId,
+        mode: "read_write",
+      },
+    });
+    if (bound._tag === "Failure") {
+      setBusyVaultId(null);
+      if (!isAtomCommandInterrupted(bound)) {
+        toastManager.add({
+          type: "error",
+          title: gt("Could not start setup interview"),
+          description:
+            thrownErrorMessage(squashAtomCommandFailure(bound), m) ?? gt("An error occurred."),
+        });
+      }
+      return;
+    }
+
+    const started = await startVaultSetupThread({
+      environmentId: props.environmentId,
+      projectId,
+      threadId,
+      vaultName: vault.name,
+      isConvert: false,
+      startTurn: (args) => startTurn(args),
+      navigate: (opts) => navigate(opts),
+    });
+    setBusyVaultId(null);
+    if (!started.ok) {
+      toastManager.add({
+        type: "error",
+        title: gt("Could not start setup interview"),
+        description: started.errorMessage,
       });
     }
   };
@@ -374,24 +432,6 @@ function EnvironmentMemoryVaultSettings(props: {
         title: gt("Could not open vault folder"),
         description:
           thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt("An error occurred."),
-      });
-    }
-  };
-
-  const handleResumeSetup = (setupThreadId: ThreadId) => {
-    const threadRef = scopeThreadRef(props.environmentId, setupThreadId);
-    const store = useComposerDraftStore.getState();
-    const draft = store.getDraftSessionByRef(threadRef);
-    const draftId = store.getDraftIdByRef(threadRef);
-    if (draft && draft.promotedTo == null && draftId !== null) {
-      void navigate({
-        to: "/draft/$draftId",
-        params: { draftId },
-      });
-    } else {
-      void navigate({
-        to: "/$environmentId/$threadId",
-        params: { environmentId: props.environmentId, threadId: setupThreadId },
       });
     }
   };
@@ -464,11 +504,6 @@ function EnvironmentMemoryVaultSettings(props: {
                         <T>Missing on disk</T>
                       </Badge>
                     ) : null}
-                    {vault.setupThreadId ? (
-                      <Badge variant="secondary" size="sm">
-                        <T>Setup open</T>
-                      </Badge>
-                    ) : null}
                   </span>
                 }
                 description={
@@ -507,6 +542,18 @@ function EnvironmentMemoryVaultSettings(props: {
                 }
                 control={
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {canStartInterview && !vault.missingOnDisk ? (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        disabled={isBusy}
+                        onClick={() => void handleStartSetupInterview(vault)}
+                      >
+                        <MessageSquarePlusIcon className="size-3.5" />
+                        <T>Setup interview</T>
+                      </Button>
+                    ) : null}
                     {isLocalHost && !vault.missingOnDisk && availableEditors.length > 0 ? (
                       <Button
                         type="button"
@@ -542,38 +589,6 @@ function EnvironmentMemoryVaultSettings(props: {
                   </div>
                 }
               >
-                {vault.setupThreadId ? (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      disabled={isBusy}
-                      onClick={() => handleResumeSetup(vault.setupThreadId!)}
-                    >
-                      <T>Resume setup</T>
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      disabled={isBusy}
-                      onClick={() => void handleSetupState(vault.vaultId, "finish")}
-                    >
-                      <T>Finish setup</T>
-                    </Button>
-                    <Button
-                      type="button"
-                      size="xs"
-                      variant="ghost"
-                      disabled={isBusy}
-                      onClick={() => void handleSetupState(vault.vaultId, "dismiss")}
-                    >
-                      <T>Dismiss</T>
-                    </Button>
-                  </div>
-                ) : null}
-
                 {vault.lastDoctor && vault.lastDoctor.errors.length > 0 ? (
                   <div className="mt-2 rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-xs">
                     <div className="font-medium text-destructive">

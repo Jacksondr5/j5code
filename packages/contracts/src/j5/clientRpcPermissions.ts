@@ -105,5 +105,4 @@ export const J5_CLIENT_GUARDED_RPC_SCOPES = {
   [J5_MEMORY_VAULT_WS_METHODS.updateVault]: AuthSettingsWriteScope,
   [J5_MEMORY_VAULT_WS_METHODS.setBinding]: AuthSettingsWriteScope,
   [J5_MEMORY_VAULT_WS_METHODS.validateVault]: AuthSettingsWriteScope,
-  [J5_MEMORY_VAULT_WS_METHODS.setSetupState]: AuthSettingsWriteScope,
 } as const;

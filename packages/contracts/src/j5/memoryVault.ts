@@ -114,7 +114,6 @@ export const MemoryVaultRecord = Schema.Struct({
   description: Schema.String,
   rootPath: TrimmedNonEmptyString,
   preset: MemoryVaultPreset,
-  setupThreadId: Schema.NullOr(ThreadId),
   createdByPersonId: Schema.String,
   lastDoctor: Schema.NullOr(MemoryVaultDoctorReport),
   lastDoctorAt: Schema.NullOr(Schema.String),
@@ -151,8 +150,6 @@ export const MemoryVaultEffectiveEntry = Schema.Struct({
   explicitThreadMode: Schema.NullOr(MemoryVaultAccessMode),
   provenance: MemoryVaultProvenance,
   missingOnDisk: Schema.Boolean,
-  setupInProgress: Schema.Boolean,
-  setupThreadId: Schema.NullOr(ThreadId),
   lastDoctor: Schema.NullOr(MemoryVaultDoctorReport),
   lastDoctorAt: Schema.NullOr(Schema.String),
   gitStatus: MemoryVaultGitStatus,
@@ -185,7 +182,6 @@ export const J5_MEMORY_VAULT_WS_METHODS = {
   setBinding: "j5.vaults.setBinding",
   previewBindingReach: "j5.vaults.previewBindingReach",
   validateVault: "j5.vaults.validate",
-  setSetupState: "j5.vaults.setSetupState",
   subscribeChanges: "j5.vaults.subscribeChanges",
 } as const;
 
@@ -216,8 +212,8 @@ export const MemoryVaultCreateRequest = Schema.Struct({
   starter: MemoryVaultStarterKind,
   /** Target folder path on this server; defaults to `~/J5 Vaults/<slug>` when omitted. */
   rootPath: Schema.optionalKey(TrimmedNonEmptyString.check(Schema.isMaxLength(4096))),
-  /** Optional thread to bind as `read_write` setup thread immediately upon creation. */
-  setupThreadId: Schema.optionalKey(ThreadId),
+  /** Optional thread ID to bind `read_write` atomically before starting its setup turn. */
+  initialThreadId: Schema.optionalKey(ThreadId),
 });
 export type MemoryVaultCreateRequest = typeof MemoryVaultCreateRequest.Type;
 
@@ -228,8 +224,8 @@ export const MemoryVaultAttachRequest = Schema.Struct({
   preset: MemoryVaultPreset,
   /** `as_is` attaches without modifying files; `convert_to_para` scaffolds missing PARA folders/templates non-destructively for an agent-led migration interview. */
   mode: Schema.optionalKey(MemoryVaultAttachMode),
-  /** Optional setup/migration thread to bind `read_write` immediately on import. */
-  setupThreadId: Schema.optionalKey(ThreadId),
+  /** Optional thread ID to bind `read_write` atomically before starting its migration turn. */
+  initialThreadId: Schema.optionalKey(ThreadId),
 });
 export type MemoryVaultAttachRequest = typeof MemoryVaultAttachRequest.Type;
 
@@ -265,13 +261,6 @@ export const MemoryVaultValidateRequest = Schema.Struct({
   vaultId: MemoryVaultId,
 });
 export type MemoryVaultValidateRequest = typeof MemoryVaultValidateRequest.Type;
-
-export const MemoryVaultSetSetupStateRequest = Schema.Struct({
-  vaultId: MemoryVaultId,
-  action: Schema.Literals(["finish", "dismiss", "assign"]),
-  setupThreadId: Schema.optionalKey(ThreadId),
-});
-export type MemoryVaultSetSetupStateRequest = typeof MemoryVaultSetSetupStateRequest.Type;
 
 export const MemoryVaultChangesEvent = Schema.Struct({
   revision: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -326,11 +315,6 @@ export const J5MemoryVaultRpcGroup = RpcGroup.make(
   Rpc.make(J5_MEMORY_VAULT_WS_METHODS.validateVault, {
     payload: MemoryVaultValidateRequest,
     success: Schema.Struct({ report: MemoryVaultDoctorReport }),
-    error: memoryVaultRpcError,
-  }),
-  Rpc.make(J5_MEMORY_VAULT_WS_METHODS.setSetupState, {
-    payload: MemoryVaultSetSetupStateRequest,
-    success: Schema.Struct({ vault: MemoryVaultRecord }),
     error: memoryVaultRpcError,
   }),
   Rpc.make(J5_MEMORY_VAULT_WS_METHODS.subscribeChanges, {
@@ -396,7 +380,6 @@ export const MemoryVaultMcpActiveVault = Schema.Struct({
   access: Schema.Literals(["read", "read_write"]),
   preset: MemoryVaultPreset,
   entryFile: Schema.String,
-  setupInProgress: Schema.Boolean,
   missingOnDisk: Schema.Boolean,
   healthSummary: Schema.NullOr(
     Schema.Struct({

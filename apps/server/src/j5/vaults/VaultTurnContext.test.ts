@@ -54,11 +54,11 @@ describe("VaultTurnContext", () => {
         yield* sql`
         INSERT INTO j5_memory_vault (
           vault_id, slug, name, description, root_path, preset,
-          setup_thread_id, created_by_person_id, last_doctor_json, last_doctor_at,
+          created_by_person_id, last_doctor_json, last_doctor_at,
           created_at, updated_at
         ) VALUES (
           'vault:1', 'work', 'Work', '', '/tmp/vault-1', 'para',
-          NULL, 'human:owner', NULL, NULL, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
+          'human:owner', NULL, NULL, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
         )
       `;
         yield* sql`
@@ -91,11 +91,11 @@ describe("VaultTurnContext", () => {
           yield* sql`
           INSERT INTO j5_memory_vault (
             vault_id, slug, name, description, root_path, preset,
-            setup_thread_id, created_by_person_id, last_doctor_json, last_doctor_at,
+            created_by_person_id, last_doctor_json, last_doctor_at,
             created_at, updated_at
           ) VALUES (
             'vault:1', 'work', 'Work Memory', 'Team decisions', ${vaultDir}, 'para',
-            NULL, 'human:owner', NULL, NULL, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
+            'human:owner', NULL, NULL, '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
           )
         `;
           yield* sql`

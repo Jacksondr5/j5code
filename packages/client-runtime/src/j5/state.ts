@@ -214,11 +214,6 @@ export function createJ5EnvironmentAtoms<R, E>(
       "j5:validate-memory-vault",
       J5_MEMORY_VAULT_WS_METHODS.validateVault,
     ),
-    setMemoryVaultSetupState: createJ5ActionCommand(
-      runtime,
-      "j5:set-memory-vault-setup-state",
-      J5_MEMORY_VAULT_WS_METHODS.setSetupState,
-    ),
     playbookRuns: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "j5:playbook-runs",
       tag: J5_PLAYBOOK_WS_METHODS.listRuns,
