@@ -8,27 +8,27 @@ import { Device, HighlightArtTile } from "./HighlightArt";
 export function McpAppsTile() {
   return (
     <HighlightArtTile>
-      <Device x={6} y={26} width={140} height={92} />
+      <Device x={6} y={32} width={140} height={88} />
       {/* the thread */}
-      <path d="M20 32v80" stroke="var(--hl-line)" strokeWidth="1.2" />
-      <circle cx="20" cy="42" r="2.6" fill="var(--hl-dim)" />
-      <circle cx="20" cy="85" r="2.6" fill="var(--hl-dim)" />
+      <path d="M20 38v78" stroke="var(--hl-line)" strokeWidth="1.2" />
+      <circle cx="20" cy="48" r="2.6" fill="var(--hl-dim)" />
+      <circle cx="20" cy="87" r="2.6" fill="var(--hl-dim)" />
       <circle cx="20" cy="105" r="2.6" fill="var(--hl-dim)" fillOpacity="0.45" />
 
       {/* in full: the app's card, a small board */}
       <rect
         x="30"
-        y="34"
+        y="40"
         width="110"
-        height="40"
+        height="36"
         rx="6"
         fill="var(--hl-hull)"
         stroke="var(--hl-ink)"
         strokeWidth="1.4"
       />
-      <rect x="36" y="39" width="8" height="8" rx="2" fill="var(--hl-brass)" />
+      <rect x="36" y="44" width="8" height="8" rx="2" fill="var(--hl-brass)" />
       <path
-        d="M49 43h38"
+        d="M49 48h38"
         stroke="var(--hl-porthole)"
         strokeOpacity="0.5"
         strokeWidth="2"
@@ -41,24 +41,24 @@ export function McpAppsTile() {
       {/* as one line */}
       <rect
         x="30"
-        y="78"
+        y="81"
         width="110"
-        height="14"
+        height="12"
         rx="4"
         fill="var(--hl-hull)"
         stroke="var(--hl-ink)"
         strokeWidth="1.4"
       />
-      <rect x="35" y="82" width="6" height="6" rx="1.5" fill="var(--hl-brass)" />
+      <rect x="35" y="84" width="6" height="6" rx="1.5" fill="var(--hl-brass)" />
       <path
-        d="M46 85h46"
+        d="M46 87h46"
         stroke="var(--hl-porthole)"
         strokeOpacity="0.5"
         strokeWidth="2"
         strokeLinecap="round"
       />
       <path
-        d="M130 82l3 3-3 3"
+        d="M130 84l3 3-3 3"
         stroke="var(--hl-porthole)"
         strokeWidth="1.4"
         fill="none"
@@ -69,9 +69,9 @@ export function McpAppsTile() {
       {/* not at all */}
       <rect
         x="30"
-        y="98"
+        y="99"
         width="110"
-        height="14"
+        height="12"
         rx="4"
         fill="none"
         stroke="var(--hl-dim)"
@@ -97,9 +97,9 @@ function BoardColumn({
     <g>
       <rect
         x={x}
-        y="51"
+        y="56"
         width="30"
-        height="19"
+        height="16"
         rx="3"
         fill={colour}
         fillOpacity="0.16"
@@ -110,9 +110,9 @@ function BoardColumn({
         <rect
           key={i}
           x={x + 3}
-          y={53.5 + i * 7.5}
+          y={58 + i * 7}
           width="24"
-          height="6"
+          height="5"
           rx="1.5"
           fill="var(--hl-hull)"
           stroke={colour}
