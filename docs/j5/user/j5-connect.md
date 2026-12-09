@@ -29,8 +29,9 @@ or desktop app.
 2. Keep the public J5 Connect's address, or enter your company's.
 3. Choose **Sign in to join**, and sign in at the J5 Connect.
 
-When the J5 Connect lets your account add servers, the server is joined. The server registers
-every address people reach it at. From then on:
+When the J5 Connect lets your account add servers, the server is joined. When it joins, the
+server registers every address people reach it at. An address added later isn't registered. From
+then on:
 
 - your account is your sign-in on the server;
 - your name on the server is the name your account gives;
@@ -47,8 +48,8 @@ Every device gets in the same way: you sign in on it. A browser, the desktop app
 app all work alike. Sign in on as many devices as you like.
 
 - **In a browser,** open the server's address and sign in.
-- **In the desktop app,** add the server, enter its address, and choose to sign in instead of
-  pairing. Your browser opens for the sign-in, then hands you back to the app.
+- **In the desktop app,** add the server and enter its address. Choose to sign in instead of
+  pairing. Your browser opens for the sign-in. The browser then hands you back to the app.
 - **In the mobile app,** add the server and sign in through J5 Connect.
 
 Sign-in works only at the addresses the server registered. At any other address, such as over
@@ -83,8 +84,13 @@ invitation would make you a second person, and an Owner would have to remove the
 ## The waiting room
 
 When you sign in with no invitation, and your account isn't on the server yet, you wait for an
-Owner to let you in. Keep the waiting page open. When an Owner lets you in, the page opens the
-server, or hands you back to the app you started from. If you close the page, sign in again later.
+Owner to let you in. Keep the waiting page open. What happens when an Owner lets you in depends on
+where you started:
+
+- When you started in a browser, the page opens the server.
+- When you started from an app, the page hands you back to that app.
+
+If you close the page, sign in again later.
 
 Every Owner sees your request in their Inbox and under **Settings → People → Waiting to be let
 in**. An Owner can answer from the web, desktop or mobile app. The first Owner to answer settles
@@ -102,8 +108,12 @@ A request that nobody answers in seven days runs out. You can ask again right aw
 People who came in before the server joined a J5 Connect have no sign-in. For now, you add one
 yourself:
 
-1. On a device you already use with the server, open **Settings → People**.
-2. On your own row, choose **Add sign-in**, and sign in.
+1. On a device you already use with the server, open the server in the web or desktop app. The
+   mobile app has no People page.
+2. Open the server at its own address. Adding a sign-in doesn't work over SSH, over a relay, or at
+   an address the server didn't register.
+3. Open **Settings → People**.
+4. On your own row, choose **Add sign-in**, and sign in.
 
 Your account is then your sign-in on the server. No Owner is involved. Your name becomes the name
 your account gives. On your next devices, you sign in.
@@ -130,17 +140,22 @@ was removed can add it back from a device that still works.
 ## Suspension
 
 The server checks each account with its J5 Connect when the server starts, and every hour after.
-A person is suspended when their account goes 24 hours without being confirmed. That covers two
-cases:
+No one is suspended sooner than 24 hours after their account was last confirmed. A person is
+suspended in two cases:
 
-- The J5 Connect stops confirming the account, for example because the account was disabled.
-- The J5 Connect can't be reached for a day.
+- The J5 Connect answers a check, but hasn't confirmed the account for 24 hours. For example, the
+  account was disabled.
+- The J5 Connect hasn't answered 24 hourly checks in a row, and the account hasn't been confirmed
+  for 24 hours.
+
+Only checks while the server runs count. Time the server spends asleep or stopped doesn't count.
 
 A suspended person has no access. Each of their devices shows a page that says the account
 couldn't be confirmed, with a way to sign in again. The outside agents and other MCP clients they
 approved are refused too. Nothing they set up is lost.
 
 Every Owner gets one Inbox item that lists the suspended people, with a way to remove each one.
+The first owner can't be removed, so the item doesn't list them.
 The People page marks each of them as suspended, with when their account was last confirmed.
 
 A suspension lifts by itself in each of these cases:
@@ -152,14 +167,20 @@ A suspension lifts by itself in each of these cases:
 Nobody can keep someone suspended. GitHub and Google don't tell the server when someone leaves a
 job. To offboard someone, remove them.
 
-A device the first owner paired from the server's own machine is never suspended. That machine is
-always a way back in, even when every Owner is suspended.
+A device the first owner paired from the server's own machine is never suspended. The first owner
+pairs such a device in one of three ways:
+
+- with the desktop app on the server's own machine;
+- with the link the server prints when it starts;
+- with `j5 auth pairing create`, run on the server's own machine with no `--person`.
+
+So the server's own machine is always a way back in, even when every Owner is suspended.
 
 ## Leaving or switching
 
 An Owner leaves a J5 Connect, or switches to another, from **Settings → People → Sign-in**.
-Before you confirm, a warning lists who will be signed out, and the requests and invitations that
-end.
+Before you confirm, a warning lists who will be signed out. The warning also counts the waiting
+requests and open invitations that end.
 
 Leaving:
 
@@ -173,11 +194,15 @@ Each signed-out device is told why. Nobody is removed. Everyone keeps their leve
 keeps the last name their account gave. No one new gets in until the server joins a J5 Connect
 again.
 
-After the server joins again, each person adds a sign-in from a device that still works. A person
-with no device left signs in and waits. An Owner can only let them in as a new person.
+After the server joins again, each person [adds a sign-in](#adding-a-sign-in-to-yourself) from a
+device that still works. They add it in the web or desktop app, at the server's own address. A
+person with no device left signs in and waits. An Owner can only let them in as a new person.
 
-Switching to another J5 Connect leaves the first one, then joins the new one. Leaving this way
-gives the same warning and has the same effects.
+Switching starts by signing in at the new J5 Connect. The server leaves the old J5 Connect only
+once the new one accepts it. When the new one refuses, the server stays joined to the old one.
+
+Switching gives the same warning as leaving. Once the switch holds, it has the same effects as
+leaving.
 
 ## Managed policies
 
@@ -207,14 +232,21 @@ With no policy, you choose any J5 Connect. The public one is offered first.
 
 ## Getting back in
 
-When sign-in can't help, an Owner still gets in without it, in any of these ways:
+When sign-in can't help, the first owner gets in from the server's own machine, in any of these
+ways:
 
 - the desktop app on the server's own machine;
 - the link the server prints when it starts;
+- `j5 auth pairing create`, run on the server's own machine with no `--person`.
+
+These devices have no sign-in, and are never suspended.
+
+Any Owner can also pair one more of their own devices without signing in:
+
 - `j5 pair` on the server's own machine
   ([details](people-and-sharing.md#pairing-a-device-from-the-terminal));
-- a pairing link from **Settings → Connections**, made on another of your own devices.
+- a pairing link from **Settings → Sharing & access**, made on another of your own devices.
 
-A device paired in one of the first three ways has no sign-in, so leaving a J5 Connect doesn't end
-it. A device paired from a Connections link takes the sign-in of the device that made the link,
-if that device has one.
+Both pair the device as you. While you're suspended, both are refused. A device paired with
+`j5 pair` has no sign-in, so leaving a J5 Connect doesn't end it. A device paired from a link in
+Settings takes the sign-in of the device that made the link, if that device has one.

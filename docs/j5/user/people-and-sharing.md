@@ -10,9 +10,15 @@ joining one, signing in, the waiting room and suspension.
 ## Levels
 
 - **Viewer** reads what they were given, and changes nothing.
-- **Collaborator** writes to the agents they reach, answers their prompts, and steers and stops
-  them. A Collaborator also uses terminals, files and git there. A Collaborator doesn't configure
-  the server, share it, or archive or delete threads.
+- **Collaborator** works with the agents they reach. A Collaborator:
+  - writes to those agents;
+  - answers their prompts;
+  - steers and stops them;
+  - uses terminals, files and git there.
+
+  A Collaborator doesn't configure the server or share it. A Collaborator doesn't archive or delete
+  threads. A Collaborator may delete a side chat of a thread they can write to.
+
 - **Owner** also configures the server and shares it. Owner is given only for the whole server. A
   server can have several Owners.
 
@@ -21,7 +27,7 @@ writing only with people you trust.
 
 ## Sharing
 
-An Owner shares a thread from its menu, its header or its details panel. An Owner shares a project
+An Owner shares a thread from its menu or its details panel. An Owner shares a project
 or the whole server from **Settings → People → Share…**.
 
 The Share dialog lists who already reaches what you're sharing. Change or remove a level there. A
@@ -37,15 +43,18 @@ On a server that hasn't joined a J5 Connect:
 
 An invitation brings a new person in. Make one from the Share dialog.
 
-- **Add a person** makes an invitation for one person, at any level. It works once. You can give it
+- **Add a person** makes an invitation for one person, as a Viewer or Collaborator. When you share
+  the whole server, it can also make them an Owner. It works once. You can give it
   a label to remind you who it's for. Only Owners see the label.
 - **Anyone with the link** makes an invitation many people can use, as Viewers.
 
-An invitation lasts an hour, a day, seven days or thirty days. Seven days is the default. Copy an
-invitation again, or revoke it, from the Share dialog or from **Settings → People → Invitations**:
+An invitation lasts an hour, a day, seven days or thirty days. Seven days is the default.
 
-- an invitation for one person, until it expires or is used;
-- an invitation for many, until it expires or you revoke it.
+You copy an invitation again, or revoke it, in the Share dialog. You can do the same under
+**Settings → People → Invitations**. How long you can do so depends on the invitation:
+
+- You can copy or revoke an invitation for one person until it expires or is used.
+- You can copy or revoke an invitation for many until it expires or you revoke it.
 
 Revoking an invitation stops new people joining with it. It removes no one. Deleting the thread or
 project an invitation opens ends the invitation too.
@@ -58,7 +67,7 @@ row on the People page instead ([details](#giving-someone-more-access)).
 
 ## Giving someone more access
 
-To give someone more of the server, open the **…** menu on their row in **Settings → People**.
+To give someone more of the server, open the menu on their row in **Settings → People**.
 Choose a project or the whole server. They get it at the highest level they already hold. When they
 hold no level, you choose one there. What they held before stays. Remove it from their row if you no
 longer need it.
@@ -81,18 +90,19 @@ Open a person's row for the details. From there, an Owner can:
 
 - change or remove a level;
 - remove their sign-in ([details](j5-connect.md#removing-a-sign-in));
-- revoke a device;
-- remove the person from the server.
+- revoke a device.
 
-Removing a person ends every one of their devices at once. Their messages stay in the threads they
-wrote in, under the name they had then. The first owner, who set up the server, can't be removed or
-lowered.
+To remove a person from the server, use the menu on their row. Removing a person ends every one of
+their devices at once. Their messages stay in the threads they wrote in, under the name they had
+then. The first owner, who set up the server, can't be removed or lowered.
 
-Revoke a device that is paired as the wrong person. Then sign in on it again as the right person.
+Revoke a device that is paired as the wrong person. Then sign in on it again, or pair it again, as
+the right person.
 
 On a server you don't own, People shows only your own row. From there you can:
 
-- add a sign-in;
+- add a sign-in ([details](j5-connect.md#adding-a-sign-in-to-yourself)), in the web or desktop
+  app;
 - rename yourself, if you have no account;
 - leave a project or the server.
 
@@ -112,8 +122,8 @@ A person with no sign-in has a local name.
 - When they add a sign-in, the account's name replaces the local name.
 - When an Owner removes their sign-in, they keep the last name their account gave.
 
-Two people can have the same name. Each person shows an avatar beside their name. Hover over or tap
-a person to see their account's verified email.
+Two people can have the same name. Hover over or tap a person to see their account's verified
+email.
 
 ## Leaving
 
@@ -122,16 +132,17 @@ What you left goes from your view. To come back, you need an Owner to give you a
 
 ## Your own devices
 
-On a server that has joined a J5 Connect, sign in on each new device. No Owner is involved, and no
-invitation is needed.
+On a server that has joined a J5 Connect, sign in on each new device once you have a sign-in. No
+Owner is involved, and no invitation is needed. If you came in before the server joined, first
+[add a sign-in](j5-connect.md#adding-a-sign-in-to-yourself).
 
 An Owner can also pair one more of their own devices without signing in:
 
-- open a pairing link from **Settings → Connections** on the new device;
+- open a pairing link from **Settings → Sharing & access** on the new device;
 - run `j5 pair` on the server's own machine ([details](#pairing-a-device-from-the-terminal)).
 
-On a server with no J5 Connect, the first owner pairs further devices from **Settings →
-Connections**.
+On a server with no J5 Connect, an Owner pairs further devices of their own from **Settings →
+Sharing & access**.
 
 ## Pairing a device from the terminal
 
@@ -148,9 +159,15 @@ j5 pair --person "<name>"
 The link pairs a device as you, an Owner. `j5 pair` never adds a person. It never makes a link for
 anyone who isn't an Owner. To bring someone else in, invite them.
 
-When the email or the name doesn't match exactly one Owner, `j5 pair` makes no link. It lists the
-Owners and how to choose each one. It does the same when you give neither flag. The command says
-what it did. Add `--tailscale` to pair through your tailnet, as for any pairing link.
+`j5 pair` makes no link in each of these cases:
+
+- the email matches no Owner;
+- the name matches no Owner, or more than one;
+- you give neither flag.
+
+In each case, `j5 pair` lists the Owners and how to choose each one.
+
+`j5 pair` says what it did. Add `--tailscale` to pair through your tailnet, as for any pairing link.
 
 A device paired this way has no sign-in, so leaving a J5 Connect doesn't end it. If you're
 suspended, the device is refused. If you're removed, the device is ended.
@@ -162,12 +179,16 @@ owner. Whoever opens it uses the server as the first owner, so hand it to no one
 
 ## What changes for people who are not Owners
 
-For someone who owns no connected server, Settings shows only General, Appearance, SnapShots,
-Open-source licenses and People. On the mobile app, Settings shows the pages about the phone
-itself: its look, language and input, its servers, notifications and About. A Collaborator also
-sees **Voice**, to turn on voice input for their own device. Only an Owner can change the key or
-models for voice input. A new thread, a fork or a new project is offered only where the person may
-start one.
+Someone who owns no connected server sees fewer Settings pages:
+
+- On web and desktop, Settings shows only General, Appearance, SnapShots, Open-source licenses and
+  People.
+- On the mobile app, Settings shows the pages about the phone itself: its look, language and
+  input, its servers, notifications and About.
+- A Collaborator also sees **Voice**, to turn on voice input for their own device. Only an Owner
+  can change the key or models for voice input.
+
+A new thread, a fork or a new project is offered only where the person may start one.
 
 When a person's level changes, each of their devices reconnects once with the new level. That
 includes the mobile app, and web or desktop where that server was added as another environment. A
@@ -186,5 +207,5 @@ On the mobile app you can also choose **Remove this server** to forget it on tha
 
 A device paired before every link belonged to someone may be one the server can't place. It shows
 nothing there, and asks to be paired again. Open a new pairing link on it, made on the server's own
-machine or in an Owner's Connections settings. **Not now** puts this off until the page reloads or
-the app next starts.
+machine or in an Owner's **Settings → Sharing & access**. **Not now** puts this off until the
+page reloads or the app next starts.
