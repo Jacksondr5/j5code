@@ -898,71 +898,76 @@ function HeldLevelLine({
 
   return (
     <div className="flex flex-col gap-2 py-0.5">
-      <div className="flex min-h-7 items-center gap-2 text-xs">
-        {project === null ? null : <ProjectFavicon project={project} />}
-        <span className="min-w-0 flex-1 [overflow-wrap:anywhere] text-foreground">{title}</span>
-        {controls ? (
-          <span className="flex shrink-0 items-center gap-1.5">
-            <Select
-              value={pending ?? held.level}
-              onValueChange={(next) => {
-                const level = next as PersonLevel;
-                if (level === held.level) return;
-                if (raisesToWriting(held.level, level)) setPending(level);
-                else void apply(level);
-              }}
-            >
-              <SelectTrigger
-                size="xs"
-                aria-label={gt(
-                  "{where, select, server {Level on whole server} missingProject {Level on a project that is no longer listed} missingThread {Level on a thread that is no longer listed} other {Level on {title}}}",
-                  placeValues,
-                )}
+      {/* The title keeps a minimum width so a narrow row moves the controls to a second line. */}
+      <div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <span className="flex min-w-28 flex-1 items-center gap-2">
+          {project === null ? null : <ProjectFavicon project={project} />}
+          <span className="min-w-0 [overflow-wrap:anywhere] text-foreground">{title}</span>
+        </span>
+        <span className="ms-auto flex shrink-0 items-center gap-2">
+          {controls ? (
+            <span className="flex items-center gap-1.5">
+              <Select
+                value={pending ?? held.level}
+                onValueChange={(next) => {
+                  const level = next as PersonLevel;
+                  if (level === held.level) return;
+                  if (raisesToWriting(held.level, level)) setPending(level);
+                  else void apply(level);
+                }}
               >
-                <SelectValue>{levelLabel(pending ?? held.level, messages)}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                {levelsAt(held.scope)
-                  .filter((level) => raises || levelReaches(held.level, level))
-                  .map((level) => (
-                    <SelectItem hideIndicator key={level} value={level}>
-                      {levelLabel(level, messages)}
-                    </SelectItem>
-                  ))}
-              </SelectPopup>
-            </Select>
-            <IconAction
-              label={
-                person.name === null
-                  ? gt(
-                      "{where, select, server {Take whole server away from this person} missingProject {Take a project that is no longer listed away from this person} missingThread {Take a thread that is no longer listed away from this person} other {Take {title} away from this person}}",
-                      placeValues,
-                    )
-                  : gt(
-                      "{where, select, server {Take whole server away from {name}} missingProject {Take a project that is no longer listed away from {name}} missingThread {Take a thread that is no longer listed away from {name}} other {Take {title} away from {name}}}",
-                      { ...placeValues, name: person.name },
-                    )
-              }
-              onClick={() => void remove()}
+                <SelectTrigger
+                  size="xs"
+                  aria-label={gt(
+                    "{where, select, server {Level on whole server} missingProject {Level on a project that is no longer listed} missingThread {Level on a thread that is no longer listed} other {Level on {title}}}",
+                    placeValues,
+                  )}
+                >
+                  <SelectValue>{levelLabel(pending ?? held.level, messages)}</SelectValue>
+                </SelectTrigger>
+                <SelectPopup align="end" alignItemWithTrigger={false}>
+                  {levelsAt(held.scope)
+                    .filter((level) => raises || levelReaches(held.level, level))
+                    .map((level) => (
+                      <SelectItem hideIndicator key={level} value={level}>
+                        {levelLabel(level, messages)}
+                      </SelectItem>
+                    ))}
+                </SelectPopup>
+              </Select>
+              <IconAction
+                label={
+                  person.name === null
+                    ? gt(
+                        "{where, select, server {Take whole server away from this person} missingProject {Take a project that is no longer listed away from this person} missingThread {Take a thread that is no longer listed away from this person} other {Take {title} away from this person}}",
+                        placeValues,
+                      )
+                    : gt(
+                        "{where, select, server {Take whole server away from {name}} missingProject {Take a project that is no longer listed away from {name}} missingThread {Take a thread that is no longer listed away from {name}} other {Take {title} away from {name}}}",
+                        { ...placeValues, name: person.name },
+                      )
+                }
+                onClick={() => void remove()}
+              >
+                <XIcon className="size-3.5" />
+              </IconAction>
+            </span>
+          ) : (
+            <span className="text-muted-foreground">{levelLabel(held.level, messages)}</span>
+          )}
+          {/* A person leaves what they hold, whatever their device may manage; the first owner
+              leaves nothing (AC48, AC51). */}
+          {person.you && !person.firstOwner ? (
+            <Button
+              size="xs"
+              variant="ghost-destructive"
+              onClick={() => openSharingDialog({ kind: "leave", environmentId, scope: held.scope })}
             >
-              <XIcon className="size-3.5" />
-            </IconAction>
-          </span>
-        ) : (
-          <span className="text-muted-foreground">{levelLabel(held.level, messages)}</span>
-        )}
-        {/* A person leaves what they hold, whatever their device may manage; the first owner
-            leaves nothing (AC48, AC51). */}
-        {person.you && !person.firstOwner ? (
-          <Button
-            size="xs"
-            variant="ghost-destructive"
-            onClick={() => openSharingDialog({ kind: "leave", environmentId, scope: held.scope })}
-          >
-            <LogOutIcon className="size-3" />
-            <T context="verb, gives up a level the person holds">Leave</T>
-          </Button>
-        ) : null}
+              <LogOutIcon className="size-3" />
+              <T context="verb, gives up a level the person holds">Leave</T>
+            </Button>
+          ) : null}
+        </span>
       </div>
       {pending !== null ? (
         <div className="flex flex-col gap-2">
@@ -1009,31 +1014,38 @@ function DeviceLine({
       />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <span className="text-foreground">{deviceLabel(device, messages)}</span>
+        {/* Each status keeps its "·", so a wrap never strands one at a line's end. */}
         {device.signedIn ? (
-          <span className="text-muted-foreground">
-            {" · "}
-            <T context="a device that got in by signing in through J5 Connect">signed in</T>
-          </span>
+          <>
+            {" "}
+            <span className="whitespace-nowrap text-muted-foreground">
+              {"· "}
+              <T context="a device that got in by signing in through J5 Connect">signed in</T>
+            </span>
+          </>
         ) : null}
         {ceiling === null ? null : (
-          <span className="text-muted-foreground">
-            {" · "}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <span className="cursor-help underline decoration-border decoration-dotted underline-offset-2" />
-                }
-              >
-                <T context="a device paired with fewer permissions">limited</T>
-              </TooltipTrigger>
-              <TooltipPopup side="top">
-                <T>
-                  Paired with only: <Var>{ceiling.join(", ")}</Var>. It keeps only these, whatever
-                  its person's level. Pair it again to change them.
-                </T>
-              </TooltipPopup>
-            </Tooltip>
-          </span>
+          <>
+            {" "}
+            <span className="whitespace-nowrap text-muted-foreground">
+              {"· "}
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span className="cursor-help underline decoration-border decoration-dotted underline-offset-2" />
+                  }
+                >
+                  <T context="a device paired with fewer permissions">limited</T>
+                </TooltipTrigger>
+                <TooltipPopup side="top">
+                  <T>
+                    Paired with only: <Var>{ceiling.join(", ")}</Var>. It keeps only these, whatever
+                    its person's level. Pair it again to change them.
+                  </T>
+                </TooltipPopup>
+              </Tooltip>
+            </span>
+          </>
         )}
       </span>
       <span className="flex-1" />
