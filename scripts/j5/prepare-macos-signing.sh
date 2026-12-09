@@ -11,6 +11,10 @@ umask 077
 
 signing_dir="$(mktemp -d "$RUNNER_TEMP/j5-signing.XXXXXX")"
 printf 'J5_SIGNING_DIR=%s\n' "$signing_dir" >> "$GITHUB_ENV"
+# electron-builder and the CLI job add keychains to the user's search list;
+# remove-macos-signing.sh deletes them and restores this list, so a persistent
+# self-hosted Mac keeps no signing identity after the job.
+security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"$//' > "$signing_dir/search-list"
 trap 'rm -f "$signing_dir/source.p12" "$signing_dir/signing.pem"' EXIT
 
 printf '%s' "$CSC_LINK" | base64 -D > "$signing_dir/source.p12"

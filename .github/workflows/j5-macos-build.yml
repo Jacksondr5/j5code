@@ -15,6 +15,10 @@ on:
         description: Version to stamp into the package manifests before building
         type: string
         required: true
+      self_hosted_macos:
+        description: Run on the self-hosted Mac (labelled j5-mac) instead of macos-15
+        type: boolean
+        default: false
     secrets:
       CSC_LINK:
         required: true
@@ -37,7 +41,7 @@ concurrency:
 jobs:
   build:
     name: Signed and notarized Apple Silicon DMG
-    runs-on: macos-15
+    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-15' }}
     timeout-minutes: 60
     env:
       T3CODE_DESKTOP_UPDATE_REPOSITORY: Jacksondr5/j5code
@@ -147,10 +151,7 @@ jobs:
 
       - name: Remove signing files
         if: ${{ always() }}
-        run: |
-          if [[ -n "${J5_SIGNING_DIR:-}" ]]; then
-            rm -rf -- "$J5_SIGNING_DIR"
-          fi
+        run: bash scripts/j5/remove-macos-signing.sh
 
       # These gitlinks belong to vendored manifests, not this repository.
       # Remove them only from the disposable index before checkout's cleanup.

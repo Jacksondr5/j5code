@@ -17,12 +17,12 @@ const EXIT_1 = "Process completed with exit code 1.";
 const job = (
   name: string,
   conclusion: string,
-  labels: string,
+  labels: string | string[],
   failures: string[] = [],
 ): RunJob => ({
   name,
   conclusion,
-  labels: [labels],
+  labels: typeof labels === "string" ? [labels] : labels,
   failures,
 });
 
@@ -106,6 +106,14 @@ describe("decideCapacityRetry", () => {
     {
       run: "a self-hosted label that only contains macos",
       jobs: nightly({ [DMG]: job(DMG, "cancelled", "build-macos-assets", [NOT_ACQUIRED]) }),
+      rerun: false,
+    },
+    {
+      run: "a job on the self-hosted Mac (j5-nightly.yml's self_hosted_macos) refused or never started",
+      jobs: nightly({
+        [DMG]: job(DMG, "failure", ["self-hosted", "macOS", "ARM64", "j5-mac"], [EXIT_1]),
+        [CLI_MAC]: job(CLI_MAC, "cancelled", ["self-hosted", "macOS", "ARM64", "j5-mac"]),
+      }),
       rerun: false,
     },
   ])("$run: rerun $rerun", ({ jobs, rerun }) => {

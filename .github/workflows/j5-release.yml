@@ -65,6 +65,10 @@ on:
         description: Leave the release as a draft
         type: boolean
         default: false
+      self_hosted_macos:
+        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-15
+        type: boolean
+        default: false
     outputs:
       published:
         description: "'true' when the version is published, by this run or an earlier one; never for a draft"
@@ -220,6 +224,7 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.ref }}
       version: ${{ needs.resolve.outputs.version }}
+      self_hosted_macos: ${{ inputs.self_hosted_macos == true }}
     secrets:
       CSC_LINK: ${{ secrets.CSC_LINK }}
       CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -472,11 +477,7 @@ jobs:
 
       - name: Remove signing files
         if: ${{ always() && matrix.platform == 'mac' }}
-        run: |
-          if [[ -n "${J5_SIGNING_DIR:-}" ]]; then
-            security delete-keychain "$J5_SIGNING_DIR/j5-cli-signing.keychain-db" 2>/dev/null || true
-            rm -rf -- "$J5_SIGNING_DIR"
-          fi
+        run: bash scripts/j5/remove-macos-signing.sh
 
       # These gitlinks belong to vendored manifests, not this repository.
       # Remove them only from the disposable index before checkout's cleanup.
@@ -501,7 +502,7 @@ jobs:
             arch: arm64
             key: darwin-arm64
     name: CLI archive ${{ matrix.key }}
-    runs-on: macos-15
+    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-15' }}
     timeout-minutes: 45
     env:
       RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
