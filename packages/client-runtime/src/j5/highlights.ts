@@ -49,7 +49,7 @@ export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
     description: msg("You can shrink MCP apps like Jira's to one line, or hide them."),
     learnMoreUrl: "https://j5.codes/whats-new/0-0-55#mcp-apps",
     art: "mcp-apps",
-    clients: ["web", "desktop"],
+    clients: ["web", "desktop", "mobile"],
   },
   {
     id: "2026-12-j5-languages",
