@@ -200,15 +200,7 @@ import {
   GuestShareCreateInput,
   GuestShareCreateResult,
 } from "./guestShare.ts";
-import { J5AgentPersonaRpcGroup } from "./j5/agentPersona.ts";
-import { J5ArtifactRpcGroup } from "./j5/artifacts.ts";
-import { J5SkillLinkRpcGroup } from "./j5/skillLinks.ts";
-import { J5SkillCatalogRpcGroup } from "./j5/skillCatalog.ts";
-import { J5PlaybookRpcGroup } from "./j5/playbook.ts";
-import { J5ClientActionRpcGroup, J5ClientReadRpcGroup } from "./j5.ts";
-import { J5AccessRpcGroup } from "./j5/access.ts";
-import { J5PeopleRpcGroup } from "./j5/people.ts";
-import { J5SharedConversationRpcGroup } from "./j5/sharedConversation.ts";
+import { J5RpcGroup } from "./j5.ts";
 import { PullRequestReviewGuideResult } from "./pullRequestReviewGuide.ts";
 import {
   PullRequestActionInput,
@@ -2500,14 +2492,5 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
 )
-  .merge(J5AgentPersonaRpcGroup)
-  .merge(J5ArtifactRpcGroup)
-  .merge(J5SkillCatalogRpcGroup)
-  .merge(J5SkillLinkRpcGroup)
-  .merge(J5PlaybookRpcGroup)
-  .merge(J5ClientActionRpcGroup)
-  .merge(J5AccessRpcGroup)
-  .merge(J5PeopleRpcGroup)
-  .merge(J5SharedConversationRpcGroup)
-  .merge(J5ClientReadRpcGroup)
+  .merge(J5RpcGroup)
   .middleware(RpcScopeAuthorization);

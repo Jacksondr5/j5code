@@ -573,8 +573,8 @@ export const AgentPersonaLibraryFoldersInput = Schema.Struct({
 });
 export type AgentPersonaLibraryFoldersInput = typeof AgentPersonaLibraryFoldersInput.Type;
 
-// Library management RPCs. These ride the upstream WebSocket RPC transport via one
-// `WsRpcGroup.merge(...)` call so environment scoping, remote connections, and
+// Library management RPCs. These ride the upstream WebSocket RPC transport through
+// `J5RpcGroup` so environment scoping, remote connections, and
 // mobile keep working without a second wire path, while every definition stays here.
 
 export const J5_AGENT_PERSONA_WS_METHODS = {
@@ -802,7 +802,7 @@ const WsJ5SetAgentPersonaEnabledRpc = Rpc.make(J5_AGENT_PERSONA_WS_METHODS.setAg
   error: catalogErrors,
 });
 
-/** Merged into `WsRpcGroup` by one appended call; no other upstream registration exists. */
+/** Joins `J5RpcGroup`; no other upstream registration exists. */
 export const J5AgentPersonaRpcGroup = RpcGroup.make(
   WsJ5GetAgentPersonaCatalogRpc,
   WsJ5ImportAgentPersonasRpc,
