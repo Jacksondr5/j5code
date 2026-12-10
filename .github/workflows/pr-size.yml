@@ -233,13 +233,12 @@ jobs:
               execFileSync(
                 "git",
                 diffArgs,
-                { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 },
+                { encoding: "utf8" },
               ),
             );
             const nonTestChangedLines = sumNumstat(
               execFileSync("git", [...diffArgs, "--", ".", ...testExcludePathspecs], {
                 encoding: "utf8",
-                maxBuffer: 16 * 1024 * 1024,
               }),
             );
             const testChangedLines = Math.max(0, totalChangedLines - nonTestChangedLines);
