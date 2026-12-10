@@ -9,13 +9,13 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
 
 ## Shape
 
-- **One PR.** The advance and every fork adaptation it forces land together, however large. It carries no new behaviour of its own: J5 work it doesn't force lands in its own PR.
+- **One PR.** The advance and every fork adaptation it forces land together, however large. It carries no new behavior of its own: J5 work it doesn't force lands in its own PR.
 - **Advance onto a release tag,** not a branch tip. When J5 needs an upstream commit no release has yet, advance onto a nightly tag that upstream CI passed instead, and record why in the FORK.md pin log.
 - **Freeze.** Record the fork head, the previous pin and the upstream SHA, and don't move the target mid-merge.
 - **Start from earlier advances' leftovers.** Before any merge work, read the open issues in earlier advances' milestones and in "Missed upstream merge items". Take in the ones this advance makes due or possible, such as an issue that waits for "the next advance", and comment on the ones it fixes.
 - **Follow-ups go in the advance's milestone.** Create a milestone named for the upstream version, such as "Upstream advance: T3 Code v0.1.3". Everything agreed but not done in the advance PR becomes an issue in it, filed when it is agreed, so the advance can be tracked and closed from one place.
-- **Merge from the previous pin.** Use the merge-tree fallback in FORK.md ("Advancing"), with the previous pin as the merge base. Git's own merge base is older whenever the pin is not an ancestor of `j5/main`, as v0.1.11 is not, because its advance (#1205) was squash-merged.
-- **Land it as a merge commit** with upstream as a parent, never a squash. A squash drops the link to upstream's history, and the next advance's merge base with it. Only an advance PR merges this way; every other PR is squash-merged.
+- **Merge from the previous pin.** Use the merge-tree fallback in FORK.md ("Advancing"), with the previous pin as the merge base. Git's own merge base is older whenever the pin is not an ancestor of both `j5/main` and the candidate, as after the squashed v0.1.11 advance (#1205).
+- **Land it as a merge commit** with upstream as a parent, never a squash or rebase. Either drops the link to upstream's history, and the next advance's merge base with it. Only an advance PR merges this way; every other PR is squash-merged. `j5/main`'s ruleset allows only squash until a maintainer adds `merge` to its allowed methods, keeping the required check, when the advance starts. If it still doesn't when the PR is ready, ask the maintainer: never squash, and never bypass the ruleset.
 
 ## Review before building
 
