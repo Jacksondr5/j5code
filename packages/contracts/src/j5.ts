@@ -34,7 +34,6 @@ import { EnvironmentId, RuntimeRequestId, ThreadId } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { J5ActionError } from "./j5/actionError.ts";
 import { J5AccessRpcGroup } from "./j5/access.ts";
-import { J5AgentPersonaRpcGroup } from "./j5/agentPersona.ts";
 import { J5ArtifactRpcGroup } from "./j5/artifacts.ts";
 import { J5PeopleRpcGroup } from "./j5/people.ts";
 import { J5PlaybookRpcGroup } from "./j5/playbook.ts";
@@ -46,6 +45,7 @@ import {
   AgentPersonaEscalationElsewhere,
   AgentPersonaEscalationView,
   AgentPersonaId,
+  J5AgentPersonaRpcGroup,
 } from "./j5/agentPersona.ts";
 
 export const HumanInboxItem = Schema.Struct({
@@ -1299,7 +1299,7 @@ export const J5_PEER_API_PATHS = {
 /**
  * What a person does from a client, as WebSocket RPCs: the socket's scope check and the client's
  * permission guard (`j5/clientRpcPermissions.ts`) both apply. The reads beside them are
- * `J5ClientReadRpcGroup`. One group, merged into `WsRpcGroup` in `rpc.ts`.
+ * `J5ClientReadRpcGroup`. One group, in `J5RpcGroup`.
  */
 export const J5_CLIENT_ACTION_WS_METHODS = {
   previewCrewProposal: "j5.crews.previewProposal",
@@ -1506,7 +1506,7 @@ export type ThreadHomesRequest = typeof ThreadHomesRequest.Type;
 /**
  * What a client reads from J5's ledger, as WebSocket RPCs beside `J5ClientActionRpcGroup`. Every
  * one needs only read scope, except the peer list, which needs `access:read` like the rest of
- * Settings → Connections. One group, merged into `WsRpcGroup` in `rpc.ts`.
+ * Settings → Connections. One group, in `J5RpcGroup`.
  */
 export const J5_CLIENT_READ_WS_METHODS = {
   listHumanInbox: "j5.inbox.list",
