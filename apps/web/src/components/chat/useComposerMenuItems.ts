@@ -56,12 +56,7 @@ import {
   searchSlashCommandItems,
   slashCommandItemsForPromptPosition,
 } from "./composerSlashCommandSearch";
-import { useAgentMentionPicker } from "../../j5/agents/useAgentMentionPicker";
-import { j5Environment } from "../../j5/state";
-import {
-  isPlaybookSlashCommandVisible,
-  playbookMenuItems,
-} from "@t3tools/client-runtime/j5/playbooks";
+import { type J5ComposerMenuOptions, useJ5ComposerMenu } from "../../j5/composer/composerMenu";
 
 const COMPOSER_PULL_REQUEST_LIST_LIMIT = 99;
 const COMPOSER_PULL_REQUEST_RESULT_LIMIT = 12;
@@ -89,9 +84,7 @@ export function useComposerMenuItems({
   workspaceSkillsScanning,
   questionAttachmentTarget,
   modelMentions,
-  prompt,
-  playbookProjectId,
-  isServerThread,
+  j5,
 }: {
   readonly composerTrigger: ComposerTrigger | null;
   readonly environmentId: EnvironmentId;
@@ -115,10 +108,8 @@ export function useComposerMenuItems({
     readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
     readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
   };
-  // J5 (case 49, D18): the playbook picker and saved-agent mentions.
-  readonly prompt: string;
-  readonly playbookProjectId: ProjectId | null;
-  readonly isServerThread: boolean;
+  // J5 (cases 45 and 49, D18): the playbook picker and saved-agent mentions.
+  readonly j5: J5ComposerMenuOptions;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -216,18 +207,13 @@ export function useComposerMenuItems({
         }),
   );
 
-  const playbookQuery = useEnvironmentQuery(
-    composerTriggerKind === "slash-playbook" && playbookProjectId
-      ? j5Environment.playbookLibrary({
-          environmentId,
-          input: {
-            projectId: playbookProjectId,
-            ...(isServerThread && activeThreadId ? { threadId: activeThreadId } : {}),
-          },
-        })
-      : null,
-  );
-  const agentPicker = useAgentMentionPicker(environmentId, selectedProvider, composerTrigger);
+  const j5Menu = useJ5ComposerMenu({
+    ...j5,
+    composerTrigger,
+    environmentId,
+    selectedProvider,
+    activeThreadId,
+  });
 
   const linkedPullRequests =
     pullRequestProjectId === null
@@ -236,15 +222,10 @@ export function useComposerMenuItems({
 
   const items = ((): ComposerCommandItem[] => {
     if (!composerTrigger) return [];
-    if (composerTrigger.kind === "agent") return agentPicker.items;
-    if (composerTrigger.kind === "slash-playbook")
-      return playbookMenuItems(playbookQuery.data?.playbooks ?? [], composerTrigger, prompt);
+    if (j5Menu.items !== null) return j5Menu.items;
     if (composerTrigger.kind === "path") {
-      // Order (J5 decision): saved agents, then threads, then files. Personas whose id or name
-      // starts with the typed text lead; threads only surface for a typed query so `@` alone
-      // stays a file/agent picker, and a title match outranks a fuzzy path hit.
       return [
-        ...agentPicker.items,
+        ...j5Menu.pathLeadItems,
         ...matchComposerThreadItems(
           {
             shells: environmentThreadShells,
@@ -285,13 +266,7 @@ export function useComposerMenuItems({
     }
     if (composerTrigger.kind === "slash-command") {
       const builtInSlashCommandItems = [
-        {
-          id: "slash:playbook",
-          type: "slash-command",
-          command: "playbook",
-          label: "/playbook",
-          description: gt("Start a playbook in this thread"),
-        },
+        ...j5Menu.slashCommandItems,
         {
           id: "slash:model",
           type: "slash-command",
@@ -363,13 +338,7 @@ export function useComposerMenuItems({
           (item.command.name !== "clear" || !freshSessionAvailable),
       );
       const slashCommandItems = slashCommandItemsForPromptPosition(
-        [
-          ...builtInSlashCommandItems.filter((item) =>
-            isPlaybookSlashCommandVisible(item.command, composerTrigger.rangeStart === 0),
-          ),
-          ...visibleProviderSlashCommandItems,
-          ...skillItems,
-        ],
+        [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...skillItems],
         composerTrigger.rangeStart === 0,
       );
       return searchSlashCommandItems(slashCommandItems, query);
@@ -459,8 +428,7 @@ export function useComposerMenuItems({
     return [];
   })();
   const isLoading =
-    (composerTriggerKind === "agent" && agentPicker.isPending) ||
-    (composerTriggerKind === "slash-playbook" && playbookQuery.isPending) ||
+    j5Menu.isLoading ||
     (composerTriggerKind === "path" && workspaceEntries.isPending) ||
     ((composerTriggerKind === "skill" || composerTriggerKind === "slash-command") &&
       workspaceSkillsScanning) ||
@@ -472,13 +440,7 @@ export function useComposerMenuItems({
         pullRequestTriggerNumber !== debouncedPullRequestNumber ||
         exactPullRequestLookup.isPending));
   const emptyState = (() => {
-    if (composerTriggerKind === "slash-playbook")
-      return playbookProjectId
-        ? (playbookQuery.error ?? gt("No matching playbooks."))
-        : gt("Choose a project to see its playbooks.");
-    if (composerTriggerKind === "agent") {
-      return agentPicker.error ?? gt("No available personas found.");
-    }
+    if (j5Menu.emptyState !== null) return j5Menu.emptyState;
     if (composerTriggerKind === "skill") {
       return gt("No skills found. Try / to browse provider commands.");
     }
