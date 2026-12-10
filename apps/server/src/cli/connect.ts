@@ -357,7 +357,7 @@ function formatAlertBox(text: string): string {
 }
 
 /**
- * Waits for the server that `j5 connect` just started to prove other devices
+ * Waits for the server that `t3 connect` just started to prove other devices
  * can reach it, so a broken tunnel fails setup instead of looking green.
  */
 export const waitForReachability = Effect.fn("cloud.cli.wait_for_reachability")(function* () {
