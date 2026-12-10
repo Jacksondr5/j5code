@@ -29,8 +29,6 @@ import {
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import {
-  isBootServiceCgroup,
-  isBootServiceLauncherCommand,
   repointLauncher,
   resolveMirrorVersion,
   resolveNewestVersion,
@@ -50,39 +48,6 @@ const unrelatedLsof = ProcessRunner.ProcessRunner.of({
       stdoutInvalidUtf8: false,
       stderrInvalidUtf8: false,
     }),
-});
-
-// J5: `j5 update` must recognise the server its service supervises, under the
-// current unit name and the npm-era (0.0.43 and earlier) J5 one, and never a
-// hand-started server.
-it("recognises the J5 service's own server by cgroup or launcher", () => {
-  assert.isTrue(
-    isBootServiceCgroup(
-      "0::/user.slice/user-1000.slice/user@1000.service/app.slice/j5code.service\n",
-    ),
-  );
-  assert.isTrue(
-    isBootServiceCgroup(
-      "0::/user.slice/user-1000.slice/user@1000.service/app.slice/t3code.service\n",
-    ),
-  );
-  assert.isFalse(
-    isBootServiceCgroup(
-      "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-tmux-1.scope\n",
-    ),
-  );
-  assert.isFalse(isBootServiceCgroup("0::/user.slice/user-1000.slice/session-3.scope\n"));
-  assert.isTrue(
-    isBootServiceLauncherCommand(
-      "/Users/theo/.j5code/runtime/versions/0.0.43/t3 __service-launcher",
-    ),
-  );
-  assert.isTrue(
-    isBootServiceLauncherCommand(
-      "/usr/local/bin/node /Users/theo/.j5code/runtime/service-launcher.mjs",
-    ),
-  );
-  assert.isFalse(isBootServiceLauncherCommand("-zsh"));
 });
 
 afterEach(() => vi.restoreAllMocks());

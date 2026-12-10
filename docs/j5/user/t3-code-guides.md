@@ -84,23 +84,16 @@ the guides that describe them don't apply:
 [Running in the background](../../user/background-service.md) works as described, with these
 additions:
 
-- J5 releases up to 0.0.43 installed the service as `t3code.service` /
-  `com.t3tools.t3code.service`, the same names an installed T3 Code uses. `j5 service install`
-  replaces that old service automatically, but only when its unit names `J5CODE_HOME`; a T3 Code
-  service is never touched. Settings you added to the old unit, such as systemd drop-ins in
-  `t3code.service.d/`, do not move on their own; see
-  [Migrating to release archives](./migrating-to-release-archives.md).
 - `service.env` cannot override `J5CODE_HOME` either.
 - `j5 service install` and `j5 service restart` check that the service is running after they start
   it. If it is not, they report an error instead of success. Read the log they name.
 - Where the guide says "a version before 0.1.0", read "a J5 Code version that kept its database in
   `state.sqlite`".
 
-`j5 service status` can report three more problems:
+`j5 service status` can report two more problems:
 
 | Status problem              | Next step                                                                                                                                                                                 |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `legacy-service-present`    | The old J5 service from 0.0.43 or earlier (`t3code.service` / `com.t3tools.t3code.service`) is still installed. Run `j5 service install`.                                                 |
 | `foreign-service-present`   | A `j5code.service` / `codes.jackson.j5code.service` that J5 did not write already exists. Remove or rename it, then run `j5 service install`.                                             |
 | `service-dropin-conditions` | A drop-in in `~/.config/systemd/user/j5code.service.d/` has a `Condition…=` or `Assert…=` line that can make systemd skip the start. Review and remove it, then run `j5 service install`. |
 
