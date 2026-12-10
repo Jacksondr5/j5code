@@ -74,6 +74,7 @@ import {
 } from "../../orchestration-v2/EffectWorker.ts";
 import { EventSinkV2 } from "../../orchestration-v2/EventSink.ts";
 import { OrchestratorV2 } from "../../orchestration-v2/Orchestrator.ts";
+import * as LaunchHarness from "../test-support/threadLaunchHarness.ts";
 import {
   ProviderAdapterSteerRunError,
   type ProviderAdapterV2Event,
@@ -5309,3 +5310,51 @@ it.effect(
       }).pipe(Effect.provide(base));
     }),
 );
+
+// FORK.md case 3: J5's internal delivery relies on upstream's command receipts to send exactly once.
+it.effect("replays an internal thread send without injecting a second message", () => {
+  const harness = LaunchHarness.makeHarness();
+  return Effect.gen(function* () {
+    const threadManagement = yield* ThreadManagementService;
+    const threadId = ThreadId.make("runtime-layer-idempotent-thread-send");
+    const projectId = LaunchHarness.projectId;
+    const messageId = MessageId.make("runtime-layer-idempotent-thread-send-message");
+
+    yield* threadManagement.dispatch({
+      type: "thread.create",
+      createdBy: "user",
+      creationSource: "web",
+      commandId: CommandId.make("runtime-layer-idempotent-thread-send-create"),
+      threadId,
+      projectId,
+      title: "Idempotent internal send",
+      modelSelection: LaunchHarness.modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: "/tmp/runtime-layer-idempotent-thread-send",
+    });
+
+    const input = {
+      projectId,
+      commandId: CommandId.make("runtime-layer-idempotent-thread-send-command"),
+      threadId,
+      messageId,
+      text: "Deliver exactly once",
+      attachments: [],
+      mode: "auto" as const,
+      createdBy: "agent" as const,
+      creationSource: "mcp" as const,
+    };
+    const first = yield* threadManagement.sendToThread(input);
+    const replay = yield* threadManagement.sendToThread(input);
+    const projection = yield* threadManagement.getThreadProjection(threadId);
+
+    assert.equal(replay.dispatch.sequence, first.dispatch.sequence);
+    assert.deepEqual(replay.dispatch.storedEvents, first.dispatch.storedEvents);
+    assert.equal(replay.message.id, first.message.id);
+    assert.equal(replay.run.id, first.run.id);
+    assert.equal(projection.messages.filter((message) => message.id === messageId).length, 1);
+    assert.equal(projection.runs.filter((run) => run.userMessageId === messageId).length, 1);
+  }).pipe(Effect.provide(Layer.merge(harness.layer, harness.orchestrator)));
+});
