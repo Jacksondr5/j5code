@@ -35,6 +35,8 @@ it("runs J5's version of a case in place of the upstream one it replaces", () =>
   assert.notInclude(ids("j5"), "tt-thread-in-another-project");
   assert.include(ids("upstream"), "tt-thread-in-another-project");
   assert.notInclude(ids("upstream"), "j5-tt-thread-in-another-project");
+  assert.include(ids("j5"), "j5-settle-after-merge-on-wake");
+  assert.notInclude(ids("j5"), "settle-after-merge-on-wake");
 });
 
 it("lists each catalog's tools by their own visibility rules", () => {
