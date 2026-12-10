@@ -10,6 +10,10 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { makeClientActionRpcHandlers } from "./a2a/clientActionRpc.ts";
 import { ClientActionsService } from "./a2a/ClientActionsService.ts";
+import {
+  CrewSeatArchiveGuardService,
+  makeCrewSeatArchiveGuard,
+} from "./a2a/crewSeatArchiveGuard.ts";
 import { makeClientReadRpcHandlers } from "./a2a/clientReadRpc.ts";
 import { ClientReadsService } from "./a2a/ClientReadsService.ts";
 import { EnvironmentLinkService } from "./a2a/EnvironmentLinkService.ts";
@@ -41,7 +45,7 @@ export const J5_WS_RPC_METHODS = [...J5RpcGroup.requests.keys()] as ReadonlyArra
   RpcGroup.Rpcs<typeof J5RpcGroup>["_tag"]
 >;
 
-type J5WsRpcServices =
+type J5ServerServices =
   | ClientActionsService
   | ClientReadsService
   | PeerAdminService
@@ -55,12 +59,13 @@ type J5WsRpcServices =
   | Identity
   | SharedConversation
   | SharedThreads;
+type J5WsRpcServices = J5ServerServices | CrewSeatArchiveGuardService;
 
 /**
- * The server-lifetime J5 services the handlers call. `ws.ts` reads them once, where its route is
- * built, and hands them to every socket's handler layer.
+ * The server-lifetime J5 services the handlers and command admission call. `ws.ts` reads them once,
+ * where its route is built, and hands them to every socket's handler layer.
  */
-export const j5WsRpcServices = Effect.context<J5WsRpcServices>().pipe(
+export const j5WsRpcServices = Effect.context<J5ServerServices>().pipe(
   // Only these: the whole server context laid over a socket's would shadow that socket's own.
   Effect.map(
     Context.pick(
@@ -77,6 +82,11 @@ export const j5WsRpcServices = Effect.context<J5WsRpcServices>().pipe(
       Identity,
       SharedConversation,
       SharedThreads,
+    ),
+  ),
+  Effect.flatMap((services) =>
+    makeCrewSeatArchiveGuard.pipe(
+      Effect.map((guard) => Context.add(services, CrewSeatArchiveGuardService, guard)),
     ),
   ),
 );

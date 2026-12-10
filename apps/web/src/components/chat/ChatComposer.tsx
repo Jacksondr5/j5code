@@ -1,14 +1,6 @@
 import { useViewOnlyComposerProps } from "../../j5/sharing/viewOnlyComposer";
-import { applyAgentMentionSelection } from "@t3tools/client-runtime/j5/agentMentions";
-import { playbookSelectionText } from "@t3tools/client-runtime/j5/playbooks";
-import { AgentPersonaAssignmentControl } from "../../j5/agents/AgentPersonaAssignmentControl";
-import { AgentDraftPicker } from "../../j5/agents/AgentDraftPicker";
-import { composerModelSelectionForThread } from "@t3tools/client-runtime/j5/agentPersonas";
-import {
-  composerProviderCandidates,
-  usePersonaRouteToFollow,
-} from "../../j5/agents/personaComposerSelection";
-import { useDraftAgentAssignment } from "../../j5/agents/useDraftAgentAssignment";
+import { useJ5ComposerAgent } from "../../j5/composer/composerAgent";
+import { applyJ5MenuItem } from "../../j5/composer/composerMenu.logic";
 import { copySnapshot } from "./copySnapshot";
 import { VoiceInputSetup } from "./VoiceInputSetup";
 import { useComposerTypingGuard } from "./useComposerTypingGuard";
@@ -906,16 +898,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     supportsAttachmentUploads,
   ]);
 
-  const draftAgent = useDraftAgentAssignment(
-    props.routeThreadRef,
+  const j5Agent = useJ5ComposerAgent({
+    routeThreadRef: props.routeThreadRef,
     environmentId,
-    routeKind === "draft",
-  );
-  const followedAgentAssignment = usePersonaRouteToFollow(
-    agentPersonaAssignment,
-    composerDraftTarget,
-  );
-  const routeAssignment = followedAgentAssignment ?? draftAgent.assignment ?? undefined;
+    isDraft: routeKind === "draft",
+    assignment: agentPersonaAssignment,
+    draftTarget: composerDraftTarget,
+  });
 
   const {
     providerInstanceEntries,
@@ -938,7 +927,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     promptInjectionState: getComposerPromptInjectionState(prompt),
     threadStarted: threadHasStarted(activeThread),
     // J5: a saved agent's route picks the provider (see personaComposerSelection).
-    candidateInstanceIds: composerProviderCandidates(routeAssignment, [
+    candidateInstanceIds: j5Agent.providerCandidates([
       activeThread?.runtime?.providerInstanceId,
       activeThreadModelSelection?.instanceId,
       activeProjectDefaultModelSelection?.instanceId,
@@ -1009,8 +998,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const selectedPromptEffort = composerProviderState.promptEffort;
   const selectedModelOptionsForDispatch = composerProviderState.modelOptionsForDispatch;
   // J5: a persona thread sends its current model until a person picks another (personaComposerSelection).
-  const selectedModelSelection: ModelSelection = composerModelSelectionForThread(
-    followedAgentAssignment,
+  const selectedModelSelection: ModelSelection = j5Agent.modelSelection(
     createModelSelection(selectedInstanceId, selectedModel, selectedModelOptionsForDispatch),
   );
   const selectedModelForPicker = selectedModel;
@@ -1196,9 +1184,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     workspaceSkillsScanning,
     questionAttachmentTarget,
     modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
-    prompt,
-    playbookProjectId: activeProjectId,
-    isServerThread,
+    j5: { prompt, playbookProjectId: activeProjectId, isServerThread },
   });
 
   const composerMenuOpen = Boolean(composerTrigger);
@@ -1996,19 +1982,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     });
     const { snapshot, trigger } = resolveActiveComposerTrigger();
     if (!trigger) return;
-    if (item.type === "playbook") {
-      applyPromptReplacement(
-        trigger.rangeStart,
-        trigger.rangeEnd,
-        playbookSelectionText(snapshot.value, trigger, item.name),
-        { expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd) },
-      );
-      setComposerHighlightedItemId(null);
-      return;
-    }
-    if (item.type === "agent") {
-      if (applyAgentMentionSelection(item, trigger, snapshot.value, applyPromptReplacement))
-        setComposerHighlightedItemId(null);
+    // J5 (cases 45 and 49): a playbook, a saved agent, or `/playbook`.
+    const j5Applied = applyJ5MenuItem(item, trigger, snapshot, applyPromptReplacement);
+    if (j5Applied !== null) {
+      if (j5Applied) setComposerHighlightedItemId(null);
       return;
     }
     if (item.type === "path") {
@@ -2028,13 +2005,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       return;
     }
     if (item.type === "slash-command") {
-      if (item.command === "playbook") {
-        applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "/playbook ", {
-          expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
-        });
-        setComposerHighlightedItemId(null);
-        return;
-      }
       if (item.command === "model") {
         const applied = applyPromptReplacement(trigger.rangeStart, trigger.rangeEnd, "", {
           expectedText: snapshot.value.slice(trigger.rangeStart, trigger.rangeEnd),
@@ -2560,31 +2530,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     : composerControlsCollapsed
       ? 0
       : expandedControlsIconOnlyBlockCount;
-  const draftPersona = agentPersonaAssignment ? null : draftAgent.assignment;
-  const composerControls = draftPersona ? (
-    <AgentPersonaAssignmentControl
-      assignment={draftPersona}
-      environmentId={environmentId}
-      onClear={draftAgent.clear}
-    />
-  ) : (
+  const composerControls = j5Agent.draftPersonaControl ?? (
     <ComposerControlsBar
-      draftAgentPicker={
-        agentPersonaAssignment ? (
-          <AgentPersonaAssignmentControl
-            assignment={agentPersonaAssignment}
-            environmentId={environmentId}
-            threadId={props.routeThreadRef.threadId}
-          />
-        ) : draftAgent.enabled ? (
-          <AgentDraftPicker
-            environmentId={environmentId}
-            draftKey={draftAgent.draftKey}
-            size={composerControlsCollapsed ? "xs" : "sm"}
-          />
-        ) : null
-      }
-      modelOnly={agentPersonaAssignment !== undefined}
+      {...j5Agent.controlsBarProps(composerControlsCollapsed)}
       environmentId={environmentId}
       workspaceCwd={gitCwd}
       routeKind={routeKind}
