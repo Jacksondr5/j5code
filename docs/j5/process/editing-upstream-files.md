@@ -9,7 +9,7 @@ Read this before you edit a file upstream owns: one that upstream ships at the p
 
 ## Why
 
-In a trial merge of `upstream/main` on 2026-12-09, files where J5's edit was an import plus one call conflicted 32% of the time, with about 13 lines to resolve; files where J5 rewrote upstream's lines conflicted 80% of the time, with about 74.
+J5 is a tracking fork of T3. T3 ships extremely frequently and their releases are very large. To keep up with this, we need to make sure that our code is ready to accept these large, complex merges. Writing code in a way that minimizes how we touch those files and documenting it is crucial.
 
 ## Shape of a seam
 
