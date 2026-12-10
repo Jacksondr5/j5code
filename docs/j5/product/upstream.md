@@ -679,7 +679,7 @@ The person ruled against these. They still diverge on `j5/main` until their fix 
 
 #### D29. A client refuses a J5 server whose ledger has not been re-keyed
 
-A client refused a J5 server from before the ledger was re-keyed to projects, which it recognized by the old `j5Squadrons` capability, with upstream's own "This client requires a newer server" message, and a newer server reported the two old capability keys as `false` so that an older client read none of the changed routes ([#412](https://github.com/Jacksondr5/j5code/issues/412), 2026-10-07). Retired 2026-12-10 (Jackson, 2026-12-09; [#1496](https://github.com/Jacksondr5/j5code/issues/1496)): nobody runs a J5 server or client older than 0.0.49, so a client connects as upstream's does and a server reports only `j5ProjectLedger`.
+A client refused a J5 server from before the ledger was re-keyed to projects, which it recognized by the old `j5Squadrons` capability, with upstream's own "This client requires a newer server" message, and a newer server reported the two old capability keys as `false` so that an older client read none of the changed routes ([#412](https://github.com/Jacksondr5/j5code/issues/412), 2026-10-07). Retired 2026-12-10 (Jackson, 2026-12-09; [#1496](https://github.com/Jacksondr5/j5code/issues/1496)): nobody runs a J5 server or client older than 0.0.49, so a client connects as upstream's does and a server reports only `j5ProjectLedger` of the ledger keys.
 
 #### D4. Agent deliveries queue behind a running turn unless the sender asks otherwise
 
