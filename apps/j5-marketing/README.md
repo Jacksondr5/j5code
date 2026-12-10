@@ -1,14 +1,13 @@
 # J5 Code marketing site
 
-The public site for J5 Code at https://j5.codes. This directory replaces upstream's T3 Code
-marketing site wholesale (see FORK.md, "Replaced wholesale"); only the fonts and harness marks
-are upstream's.
+The public site for J5 Code at https://j5.codes. Upstream's T3 Code marketing site stays in
+`apps/marketing`, outside the workspace; only the fonts and harness marks here are upstream's.
 
 - `vp run dev:marketing` serves it on port 4173.
 - `vp run build:marketing` writes `dist/`.
 - Deployed by Vercel from this directory; `vercel.ts` carries the install and build commands,
   the headers for `/install.sh`, and the rewrites that show thread prompt links on `/new` and
-  copied thread links on `/threads`. The Vercel project needs Root Directory `apps/marketing` with
+  copied thread links on `/threads`. The Vercel project needs Root Directory `apps/j5-marketing` with
   files outside the root included, because the build reads `FORK.md` and stages
   `scripts/install.sh` from the repository root.
 

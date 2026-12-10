@@ -5,6 +5,8 @@ packages:
   - oxlint-plugin-t3code
   - packages/*
   - scripts
+  # J5: upstream's T3 Code marketing site; J5's is apps/j5-marketing (FORK.md case 137).
+  - "!apps/marketing"
 
 # Successor to onlyBuiltDependencies/ignoredBuiltDependencies (pnpm 11+).
 # true = allowed to run build scripts; false mirrors the pnpm 10 behavior
