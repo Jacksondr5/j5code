@@ -15,7 +15,7 @@ export interface ForkFacts {
 /**
  * Locates FORK.md by walking up from the build's working directory. Astro
  * bundles this module before running it, so import.meta.url no longer points
- * into the source tree; the working directory (apps/marketing locally and on
+ * into the source tree; the working directory (apps/j5-marketing locally and on
  * Vercel) is the stable anchor.
  */
 function findForkFile(): string | undefined {

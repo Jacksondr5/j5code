@@ -1,5 +1,7 @@
 packages:
   - apps/*
+  # J5: upstream's T3 Code marketing site; J5's is apps/j5-marketing (FORK.md, "J5's own site").
+  - "!apps/marketing"
   - evals
   - infra/*
   - oxlint-plugin-t3code

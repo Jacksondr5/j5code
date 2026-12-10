@@ -1,11 +1,11 @@
 import type { VercelConfig } from "@vercel/config/v1";
 
-// The Vercel project's root directory is apps/marketing and deploys come from
+// The Vercel project's root directory is apps/j5-marketing and deploys come from
 // the Git integration on j5/main. Install runs from the workspace root so vp
 // resolves the pnpm workspace and its catalog.
 export const config: VercelConfig = {
-  installCommand: "npm install -g vite-plus && vp install --filter '@t3tools/marketing...'",
-  buildCommand: "vp run --filter @t3tools/marketing build",
+  installCommand: "npm install -g vite-plus && vp install --filter '@j5code/marketing...'",
+  buildCommand: "vp run --filter @j5code/marketing build",
   outputDirectory: "dist",
   // A thread prompt link, j5.codes/<environment>/<thread>?prompt=…, shows the /new page, and a
   // copied thread link, j5.codes/threads/<environment>/<thread>, the /threads page, which also
