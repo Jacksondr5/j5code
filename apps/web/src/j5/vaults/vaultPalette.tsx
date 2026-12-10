@@ -6,14 +6,21 @@ import {
   ITEM_ICON_CLASS,
   type CommandPaletteActionItem,
 } from "../../components/CommandPalette.logic";
-import { useIsOwnerSomewhere } from "../sharing/access";
+import { useEnvironments } from "../../state/environments";
+import { useOwnedEnvironmentIds } from "../sharing/access";
 
-/** Command palette entry to jump directly to Owner Memory Vaults settings. */
+/** Command palette entry to jump directly to Owner Memory Vaults settings once enabled in Labs. */
 export function useMemoryVaultPaletteItems(): ReadonlyArray<CommandPaletteActionItem> {
   const gt = useGT();
   const navigate = useNavigate();
-  const isOwner = useIsOwnerSomewhere();
-  if (!isOwner) return [];
+  const { environments } = useEnvironments();
+  const owned = useOwnedEnvironmentIds();
+  const enabledSomewhere = environments.some(
+    (environment) =>
+      owned.has(environment.environmentId) &&
+      environment.serverConfig?.settings.memoryVaultsEnabled === true,
+  );
+  if (!enabledSomewhere) return [];
 
   return [
     {

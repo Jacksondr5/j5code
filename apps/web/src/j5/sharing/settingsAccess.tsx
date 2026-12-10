@@ -10,10 +10,11 @@ import {
 } from "../../components/settings/settingsSearch";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "../../components/ui/empty";
 import { WorkspacePageContainer } from "../../components/WorkspacePageContainer";
-import { useEnvironment, usePrimaryEnvironmentId } from "../../state/environments";
+import { useEnvironment, useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { useOwnedEnvironmentIds, useOwnerSomewhere, useWritesSomewhere } from "./access";
 import {
   LICENSES_PATH,
+  MEMORY_VAULTS_PATH,
   settingsNavGroups,
   settingsPageShown,
   type SettingsNavGroup,
@@ -32,7 +33,18 @@ export function useSettingsNavGroups(groups: ReadonlyArray<SettingsNavGroup<Sett
 }
 
 function useSettingsAccess() {
-  return { ownerSomewhere: useOwnerSomewhere() === true, writesSomewhere: useWritesSomewhere() };
+  const { environments } = useEnvironments();
+  const owned = useOwnedEnvironmentIds();
+  const memoryVaultsEnabled = environments.some(
+    (environment) =>
+      owned.has(environment.environmentId) &&
+      environment.serverConfig?.settings.memoryVaultsEnabled === true,
+  );
+  return {
+    ownerSomewhere: useOwnerSomewhere() === true,
+    writesSomewhere: useWritesSomewhere(),
+    memoryVaultsEnabled,
+  };
 }
 
 /** Settings search finds only the pages a person is shown (AC28). */
@@ -40,7 +52,12 @@ export function useShownSettingsSearchItems<Item extends { readonly to: string }
   items: ReadonlyArray<Item>,
 ): ReadonlyArray<Item> {
   const access = useSettingsAccess();
-  return access.ownerSomewhere ? items : items.filter((item) => settingsPageShown(item.to, access));
+  const filtered = access.memoryVaultsEnabled
+    ? items
+    : items.filter((item) => item.to !== MEMORY_VAULTS_PATH);
+  return access.ownerSomewhere
+    ? filtered
+    : filtered.filter((item) => settingsPageShown(item.to, access));
 }
 
 /**

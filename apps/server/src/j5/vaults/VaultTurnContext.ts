@@ -96,6 +96,7 @@ export interface PreparedVaultTurnContext {
 export const hasVaultTurnContextWork = Effect.fn("j5.vaults.turnContext.hasWork")(function* (
   sql: SqlClient.SqlClient,
   threadId: ThreadId,
+  enabled = true,
 ) {
   const cheap = yield* sql<{ readonly any_binding: number; readonly has_delivery: number }>`
     SELECT
@@ -110,7 +111,7 @@ export const hasVaultTurnContextWork = Effect.fn("j5.vaults.turnContext.hasWork"
   const row = cheap[0];
   if (row === undefined) return false;
   if (row.has_delivery === 1) return true;
-  if (row.any_binding === 0) return false;
+  if (!enabled || row.any_binding === 0) return false;
 
   const resolved = yield* resolveEffectiveVaultsPure(sql, { threadId }).pipe(
     Effect.orElseSucceed(() => null),
@@ -209,11 +210,14 @@ export const prepareVaultTurnContext = Effect.fn("j5.vaults.turnContext.prepare"
     readonly threadId: ThreadId;
     readonly runId: RunId;
     readonly conversation: string;
+    readonly enabled?: boolean;
   }): Effect.fn.Return<PreparedVaultTurnContext> {
-    const { sql, fileSystem, threadId, runId, conversation } = input;
+    const { sql, fileSystem, threadId, runId, conversation, enabled = true } = input;
     return yield* Effect.gen(function* () {
       const [resolved, priorRows, boundaryKey] = yield* Effect.all([
-        resolveEffectiveVaultsPure(sql, { threadId }),
+        enabled
+          ? resolveEffectiveVaultsPure(sql, { threadId })
+          : Effect.succeed({ entries: [] as const }),
         sql<{
           readonly delivered_digest: string;
           readonly delivered_boundary_key: string;

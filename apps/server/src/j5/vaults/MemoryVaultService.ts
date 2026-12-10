@@ -52,6 +52,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../../config.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import type { ParticipantId } from "../a2a/contracts.ts";
 import { isPathWithin } from "../persistence/pathJail.ts";
@@ -80,6 +81,7 @@ export class MemoryVaultServiceError extends Schema.TaggedError<MemoryVaultServi
   "MemoryVaultServiceError",
   {
     code: Schema.Literals([
+      "feature_disabled",
       "not_found",
       "invalid_path",
       "protected_path",
@@ -473,8 +475,33 @@ const make = Effect.gen(function* () {
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const config = yield* ServerConfig.ServerConfig;
+  const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   const personAccess = yield* Effect.serviceOption(PersonAccess);
   const gitDriver = yield* Effect.serviceOption(GitVcsDriver.GitVcsDriver);
+
+  const MEMORY_VAULTS_DISABLED_MESSAGE =
+    "Memory Vaults is off on this machine. Turn it on in Settings → Labs.";
+
+  const isMemoryVaultsEnabled = Option.isNone(serverSettings)
+    ? Effect.succeed(false)
+    : serverSettings.value.getSettings.pipe(
+        Effect.map((settings) => settings.memoryVaultsEnabled),
+        Effect.orElseSucceed(() => false),
+      );
+
+  const requireMemoryVaultsEnabled = isMemoryVaultsEnabled.pipe(
+    Effect.flatMap((enabled) =>
+      enabled
+        ? Effect.void
+        : Effect.fail(serviceError("feature_disabled", MEMORY_VAULTS_DISABLED_MESSAGE)),
+    ),
+  );
+
+  const requireMemoryVaultsEnabledForMcp = isMemoryVaultsEnabled.pipe(
+    Effect.flatMap((enabled) =>
+      enabled ? Effect.void : Effect.fail(mcpFail("access_denied", MEMORY_VAULTS_DISABLED_MESSAGE)),
+    ),
+  );
 
   const searchCache = createVaultSearchCache();
   const vaultWriteLocks = new Map<string, Semaphore.Semaphore>();
@@ -827,6 +854,7 @@ const make = Effect.gen(function* () {
 
   const listAll: MemoryVaultService["Service"]["listAll"] = Effect.fn("j5.vaults.listAll")(
     function* () {
+      yield* requireMemoryVaultsEnabled;
       const [vaultRows, bindingRows] = yield* Effect.all([
         sql<VaultRow>`SELECT * FROM j5_memory_vault ORDER BY name COLLATE NOCASE ASC`,
         sql<BindingRow>`SELECT * FROM j5_memory_vault_binding`,
@@ -876,6 +904,13 @@ const make = Effect.gen(function* () {
   const readForThread: MemoryVaultService["Service"]["readForThread"] = Effect.fn(
     "j5.vaults.readForThread",
   )(function* (input) {
+    if (!(yield* isMemoryVaultsEnabled)) {
+      return {
+        threadId: input.threadId,
+        followsParentSession: false,
+        vaults: [],
+      };
+    }
     const resolved = yield* resolveEffectiveVaultsPure(sql, {
       threadId: input.threadId,
       draftProjectId: input.draftProjectId,
@@ -971,6 +1006,7 @@ const make = Effect.gen(function* () {
 
   const create: MemoryVaultService["Service"]["create"] = Effect.fn("j5.vaults.create")(
     function* (input, actorPersonId) {
+      yield* requireMemoryVaultsEnabled;
       return yield* registryWriteLock.withPermits(1)(
         Effect.gen(function* () {
           const slug = yield* allocateUniqueSlug(input.name);
@@ -1069,6 +1105,7 @@ const make = Effect.gen(function* () {
 
   const attach: MemoryVaultService["Service"]["attach"] = Effect.fn("j5.vaults.attach")(
     function* (input, actorPersonId) {
+      yield* requireMemoryVaultsEnabled;
       return yield* registryWriteLock.withPermits(1)(
         Effect.gen(function* () {
           const canonicalRoot = yield* validateCandidateRoot(input.rootPath, true);
@@ -1136,6 +1173,7 @@ const make = Effect.gen(function* () {
 
   const detach: MemoryVaultService["Service"]["detach"] = Effect.fn("j5.vaults.detach")(
     function* (vaultId) {
+      yield* requireMemoryVaultsEnabled;
       const rows = yield* sql<{ readonly vault_id: string }>`
         SELECT vault_id FROM j5_memory_vault WHERE vault_id = ${vaultId}
       `.pipe(
@@ -1162,6 +1200,7 @@ const make = Effect.gen(function* () {
 
   const update: MemoryVaultService["Service"]["update"] = Effect.fn("j5.vaults.update")(
     function* (input) {
+      yield* requireMemoryVaultsEnabled;
       const rows = yield* sql<VaultRow>`
         SELECT * FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
       `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not load vault.", cause)));
@@ -1188,6 +1227,7 @@ const make = Effect.gen(function* () {
 
   const setBinding: MemoryVaultService["Service"]["setBinding"] = Effect.fn("j5.vaults.setBinding")(
     function* (input, actorPersonId) {
+      yield* requireMemoryVaultsEnabled;
       const vaultRows = yield* sql<{ readonly vault_id: string }>`
         SELECT vault_id FROM j5_memory_vault WHERE vault_id = ${input.vaultId}
       `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not check vault.", cause)));
@@ -1242,6 +1282,7 @@ const make = Effect.gen(function* () {
   const previewBindingReach: MemoryVaultService["Service"]["previewBindingReach"] = Effect.fn(
     "j5.vaults.previewBindingReach",
   )(function* (input) {
+    yield* requireMemoryVaultsEnabled;
     if (Option.isNone(personAccess)) {
       return {
         affectedPeople: [],
@@ -1432,6 +1473,7 @@ const make = Effect.gen(function* () {
   const validateVault: MemoryVaultService["Service"]["validateVault"] = Effect.fn(
     "j5.vaults.validateVault",
   )(function* (vaultId) {
+    yield* requireMemoryVaultsEnabled;
     const rows = yield* sql<VaultRow>`
       SELECT * FROM j5_memory_vault WHERE vault_id = ${vaultId}
     `.pipe(Effect.mapError((cause) => serviceError("storage", "Could not load vault.", cause)));
@@ -1453,8 +1495,14 @@ const make = Effect.gen(function* () {
   });
 
   const resolveActiveForMcp = (threadId: ThreadId) =>
-    resolveEffectiveVaultsPure(sql, { threadId }).pipe(
-      Effect.mapError(() => mcpFail("operation_failed", "Could not resolve active Memory Vaults.")),
+    requireMemoryVaultsEnabledForMcp.pipe(
+      Effect.andThen(
+        resolveEffectiveVaultsPure(sql, { threadId }).pipe(
+          Effect.mapError(() =>
+            mcpFail("operation_failed", "Could not resolve active Memory Vaults."),
+          ),
+        ),
+      ),
       Effect.map((resolved) => ({
         allowLocalRootPath: resolved.allowLocalRootPath,
         active: resolved.entries.filter((entry) => entry.effectiveAccess !== "off"),

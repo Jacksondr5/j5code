@@ -586,6 +586,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("beta fast worktree checkout clone apfs copy-on-write cache macos speed")],
   },
   {
+    id: "memory-vaults-beta",
+    title: msg("Memory Vaults"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [
+      msg("beta labs memory vault vaults para obsidian markdown durable agent knowledge context"),
+    ],
+  },
+  {
     id: "voice-transcription-destination",
     title: msg("Transcribe with"),
     to: "/settings/voice",

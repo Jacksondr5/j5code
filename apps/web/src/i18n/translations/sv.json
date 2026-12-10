@@ -11892,6 +11892,7 @@
   "fea2dc36585c4a20": "Simlock-enhetsvärdar (alfa)",
   "9d834d178130180e": "beta alpha simlock callstack simulator emulator ios android pool lån gateway",
   "bcb520297a9ae143": "beta snabb worktree utcheckning klon apfs copy-on-write cache macos hastighet",
+  "1edc9a2c59ed4339": "beta labs memory vault minnesvalv para obsidian markdown agent kunskap kontext",
   "4c83ac419da342bd": "skicka mikrofonljud diktering mål tal röst stt transkribering miljö dator samtycke integritet moln OpenAI Grok OpenRouter",
   "f9c000e92379d027": "mikrofon indata ljud enhet ordning prioritet föredragen",
   "22811f405e0b4b28": "tal röst tangentbord snabbtangent håll växla auto",
@@ -14963,8 +14964,12 @@
     " fel)"
   ],
   "9e0c2e04eff1582d": "Kör kontroll",
+  "17a2730f7967acd5": "Memory Vaults är avstängt",
+  "0d133f35bb199360": "Memory Vaults är en Labs-funktion. Aktivera den i Inställningar → Labs för att skapa, importera och ansluta beständiga Markdown-valv.",
   "1d4452d0136d4f4b": "Varje Memory Vault lagras som ren Markdown och Git på en enda server.",
   "c9bf95a00a373a67": "Välj en miljö för att hantera dess Memory Vaults.",
+  "2030ca76a8fc2400": "Memory Vaults är avstängt på den här servern",
+  "89d135e080f5bcfe": "Memory Vaults är en Labs-funktion. Aktivera den i Inställningar → Labs för att skapa, importera och ansluta beständiga Markdown-valv på {server}.",
   "4f68670f5b4f029b": "Ingen ägd miljö ansluten",
   "c2471ba941442dd1": "Anslut som serverägare för att skapa, importera eller konfigurera Memory Vaults.",
   "3ebceaf91e8d5a7e": "Det gick inte att uppdatera förvalet",
@@ -14986,6 +14991,7 @@
   "bee06c9f3ceab944": "Åsidosätt åtkomst för specifika projekt. Projekt som inte listas ärver serverstandarden.",
   "16fa63e11df6d632": "Lägg till projektåsidosättning",
   "4771a1a440de2633": "Ta bort åsidosättning för {project}",
+  "96a93da2b0cbb58c": "Öppna Labs",
   "ce174a8d2c0f2c17": "Skapa eller importera vault",
   "6aab1e2c5646faf2": [
     "Git (",
@@ -15070,6 +15076,16 @@
       "v": "v"
     },
     ". Framtida trådar och undertrådar ärver åtkomst, och att stänga av ett vault senare stoppar framtida verktygsanrop utan att återkalla redan delad chatttext."
+  ],
+  "0e41b8583a0596ee": [
+    "Ge agenter beständiga, serverlokala Markdown-minnesvalv med åtkomst per tråd. Hantera dem i",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Memory Vaults"
+    },
+    ". Avstängning döljer verktyg och lämnar filerna kvar på disken."
   ],
   "8d2f4c5bd3446546": "Ingen redo agentleverantör finns på denna server för att starta konfigurationsintervjun.",
   "3ae9eb620add10bd": "Starten av installationstråden avbröts.",

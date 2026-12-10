@@ -11879,6 +11879,7 @@
   "fea2dc36585c4a20": "Hosts de dispositivos Simlock (alfa)",
   "9d834d178130180e": "beta alfa simlock callstack simulador emulador ios android grupo préstamo gateway",
   "bcb520297a9ae143": "beta worktree rápido checkout clonar apfs copy-on-write caché macos velocidad",
+  "1edc9a2c59ed4339": "beta labs memory vault bóveda bóvedas memoria para obsidian markdown agente conocimiento contexto",
   "4c83ac419da342bd": "enviar audio del micrófono dictado destino voz habla stt transcripción entorno máquina consentimiento privacidad nube OpenAI Grok OpenRouter",
   "f9c000e92379d027": "micrófono entrada audio dispositivo orden prioridad preferido",
   "22811f405e0b4b28": "voz habla teclado atajo mantener alternar automático",
@@ -14947,8 +14948,12 @@
     " errores)"
   ],
   "9e0c2e04eff1582d": "Ejecutar diagnóstico",
+  "17a2730f7967acd5": "Memory Vaults está desactivado",
+  "0d133f35bb199360": "Memory Vaults es una función de Labs. Actívala en Configuración → Labs para crear, importar y conectar bóvedas Markdown persistentes.",
   "1d4452d0136d4f4b": "Cada Memory Vault vive como Markdown plano y Git en un único servidor.",
   "c9bf95a00a373a67": "Elige un entorno para gestionar sus Memory Vaults.",
+  "2030ca76a8fc2400": "Memory Vaults está desactivado en este servidor",
+  "89d135e080f5bcfe": "Memory Vaults es una función de Labs. Actívala en Configuración → Labs para crear, importar y conectar bóvedas Markdown persistentes en {server}.",
   "4f68670f5b4f029b": "No hay ningún entorno propio conectado",
   "c2471ba941442dd1": "Conéctate como propietario del servidor para crear, importar o configurar Memory Vaults.",
   "3ebceaf91e8d5a7e": "No se pudo actualizar el perfil",
@@ -14970,6 +14975,7 @@
   "bee06c9f3ceab944": "Sobrescribe el acceso para proyectos concretos. Los demás proyectos heredan el valor del servidor.",
   "16fa63e11df6d632": "Añadir excepción de proyecto",
   "4771a1a440de2633": "Eliminar excepción para {project}",
+  "96a93da2b0cbb58c": "Abrir Labs",
   "ce174a8d2c0f2c17": "Crear o importar vault",
   "6aab1e2c5646faf2": [
     "Git (",
@@ -15054,6 +15060,16 @@
       "v": "v"
     },
     ". Los futuros hilos e hijos heredarán el acceso, y desactivar un vault más adelante detendrá futuras llamadas sin retirar el texto ya compartido."
+  ],
+  "0e41b8583a0596ee": [
+    "Ofrece a los agentes bóvedas de memoria Markdown locales en el servidor con acceso por hilo. Adminístralas en",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Memory Vaults"
+    },
+    ". Al desactivarlo se ocultan las herramientas y los archivos permanecen en el disco."
   ],
   "8d2f4c5bd3446546": "No hay ningún proveedor de agentes listo en este servidor para iniciar la entrevista de configuración.",
   "3ae9eb620add10bd": "Se interrumpió el inicio del hilo de configuración.",

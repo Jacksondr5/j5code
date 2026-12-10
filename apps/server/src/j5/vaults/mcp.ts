@@ -41,7 +41,7 @@ const VaultListTool = Tool.make("j5_vault_list", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileMemoryVaultsOff);
 
 const VaultSearchTool = Tool.make("j5_vault_search", {
   description:
@@ -56,7 +56,7 @@ const VaultSearchTool = Tool.make("j5_vault_search", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileMemoryVaultsOff);
 
 const VaultReadTool = Tool.make("j5_vault_read", {
   description:
@@ -71,7 +71,7 @@ const VaultReadTool = Tool.make("j5_vault_read", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileMemoryVaultsOff);
 
 const VaultWriteTool = Tool.make("j5_vault_write", {
   description:
@@ -86,7 +86,7 @@ const VaultWriteTool = Tool.make("j5_vault_write", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileMemoryVaultsOff);
 
 const VaultValidateTool = Tool.make("j5_vault_validate", {
   description:
@@ -101,7 +101,7 @@ const VaultValidateTool = Tool.make("j5_vault_validate", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenWhileMemoryVaultsOff);
 
 export const J5MemoryVaultToolkit = Toolkit.make(
   VaultListTool,

@@ -17,6 +17,7 @@ import {
   idleCompactionPatch,
   PROJECT_SCOPED_SERVER_SETTING_KEYS,
   requiredScopesForProjectMutation,
+  requiredScopesForServerSettingsPatch,
   resolveIdleCompaction,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
@@ -455,6 +456,17 @@ it("validates remote device hosts and rejects ambiguous host ids", () => {
     decodeDeviceHostSettings({ deviceHosts: [{ ...host, target: "-oProxyCommand=bad" }] }),
   ).toThrow();
   expect(() => decodeDeviceHostSettings({ deviceHosts: [{ ...host, port: 0 }] })).toThrow();
+});
+
+describe("ServerSettings Memory Vaults lab flag", () => {
+  it("defaults to false and round-trips through settings and patches", () => {
+    expect(decodeServerSettings({}).memoryVaultsEnabled).toBe(false);
+    expect(decodeServerSettings({ memoryVaultsEnabled: true }).memoryVaultsEnabled).toBe(true);
+    expect(decodeServerSettingsPatch({ memoryVaultsEnabled: true }).memoryVaultsEnabled).toBe(true);
+    expect(requiredScopesForServerSettingsPatch({ memoryVaultsEnabled: true })).toEqual([
+      "settings:write",
+    ]);
+  });
 });
 
 describe("ServerSettings skill catalog source", () => {

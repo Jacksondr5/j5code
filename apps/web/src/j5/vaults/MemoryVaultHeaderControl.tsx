@@ -88,6 +88,8 @@ export function MemoryVaultHeaderControl(props: {
   const messages = useMessages();
   const navigate = useNavigate();
   const { environments } = useEnvironments();
+  const environment = environments.find((entry) => entry.environmentId === props.environmentId);
+  const memoryVaultsEnabled = environment?.serverConfig?.settings.memoryVaultsEnabled === true;
   const connectedIds = useConnectedEnvironmentIds();
   const isConnected = connectedIds.includes(props.environmentId);
   const access = useConnectionAccess(props.environmentId);
@@ -105,7 +107,7 @@ export function MemoryVaultHeaderControl(props: {
   } | null>(null);
 
   const queryTarget =
-    isOwner || canOperate
+    memoryVaultsEnabled && (isOwner || canOperate)
       ? j5Environment.threadMemoryVaults({
           environmentId: props.environmentId,
           input: {
@@ -127,13 +129,10 @@ export function MemoryVaultHeaderControl(props: {
     reportFailure: false,
   });
 
-  // Viewers see no Brain control or vault surface (Memory Vaults AC14 / People and access AC24).
-  if (!isOwner && !canOperate) return null;
+  // Hidden while the Labs feature is off on this server, and hidden from Viewers (AC14).
+  if (!memoryVaultsEnabled || (!isOwner && !canOperate)) return null;
 
-  const envLabel =
-    environments.length > 1
-      ? environments.find((entry) => entry.environmentId === props.environmentId)?.label
-      : undefined;
+  const envLabel = environments.length > 1 ? environment?.label : undefined;
 
   const entries = threadQuery.data?.vaults ?? [];
   const followsParentSession = threadQuery.data?.followsParentSession ?? false;

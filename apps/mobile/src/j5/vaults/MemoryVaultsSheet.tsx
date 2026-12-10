@@ -16,6 +16,7 @@ import * as Dialog from "../../components/ui/Dialog";
 import { Sheet } from "../../components/ui/Sheet";
 import { m } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
+import { useEnvironmentServerConfig } from "../../state/entities";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { j5Sharing, useCanOperateThread, useOwnedEnvironmentIds } from "../sharing/guestAccess";
@@ -80,12 +81,14 @@ export function useThreadMemoryVaultControl(input: {
   readonly isDraft: boolean;
 }) {
   const gt = useGT();
+  const serverConfig = useEnvironmentServerConfig(input.environmentId);
+  const memoryVaultsEnabled = serverConfig?.settings.memoryVaultsEnabled === true;
   const owned = useOwnedEnvironmentIds();
   const isOwner = owned.has(input.environmentId);
   const canOperate = useCanOperateThread(input.environmentId, input.threadId);
   const [open, setOpen] = useState(false);
 
-  const visible = isOwner || canOperate;
+  const visible = memoryVaultsEnabled && (isOwner || canOperate);
   const query = useEnvironmentQuery(
     visible
       ? j5Environment.threadMemoryVaults({

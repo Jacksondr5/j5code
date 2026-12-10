@@ -11886,6 +11886,7 @@
   "fea2dc36585c4a20": "Simlock-Geräte-Hosts (Alpha)",
   "9d834d178130180e": "beta alpha simlock callstack simulator emulator ios android pool lease gateway",
   "bcb520297a9ae143": "beta schneller worktree checkout klonen apfs copy-on-write cache macos geschwindigkeit",
+  "1edc9a2c59ed4339": "beta labs memory vault vaults para obsidian markdown dauerhaft agent wissen kontext",
   "4c83ac419da342bd": "mikrofon audio senden diktat ziel sprache spracheingabe stt transkription umgebung rechner einwilligung datenschutz cloud OpenAI Grok OpenRouter",
   "f9c000e92379d027": "mikrofon eingabe audio gerät reihenfolge priorität bevorzugt",
   "22811f405e0b4b28": "sprache spracheingabe tastatur hotkey halten umschalten auto",
@@ -14951,8 +14952,12 @@
     " Fehler)"
   ],
   "9e0c2e04eff1582d": "Prüfung starten",
+  "17a2730f7967acd5": "Memory Vaults ist deaktiviert",
+  "0d133f35bb199360": "Memory Vaults ist eine Labs-Funktion. Aktiviere sie unter Einstellungen → Labs, um dauerhafte Markdown-Vaults zu erstellen, zu importieren und zu verbinden.",
   "1d4452d0136d4f4b": "Jeder Memory Vault liegt als reines Markdown und Git auf genau einem Server.",
   "c9bf95a00a373a67": "Wähle eine Umgebung aus, um ihre Memory Vaults zu verwalten.",
+  "2030ca76a8fc2400": "Memory Vaults ist auf diesem Server deaktiviert",
+  "89d135e080f5bcfe": "Memory Vaults ist eine Labs-Funktion. Aktiviere sie unter Einstellungen → Labs, um dauerhafte Markdown-Vaults auf {server} zu erstellen, zu importieren und zu verbinden.",
   "4f68670f5b4f029b": "Keine eigene Umgebung verbunden",
   "c2471ba941442dd1": "Verbinde dich als Server-Inhaber, um Memory Vaults zu erstellen, zu importieren oder zu konfigurieren.",
   "3ebceaf91e8d5a7e": "Preset konnte nicht aktualisiert werden",
@@ -14974,6 +14979,7 @@
   "bee06c9f3ceab944": "Zugriff für bestimmte Projekte überschreiben. Nicht aufgeführte Projekte erben den Server-Standard.",
   "16fa63e11df6d632": "Projekt-Überschreibung hinzufügen",
   "4771a1a440de2633": "Überschreibung für {project} entfernen",
+  "96a93da2b0cbb58c": "Labs öffnen",
   "ce174a8d2c0f2c17": "Vault erstellen oder importieren",
   "6aab1e2c5646faf2": [
     "Git (",
@@ -15056,6 +15062,16 @@
       "v": "v"
     },
     ". Künftige Threads und untergeordnete Threads erben den Zugriff, und ein späteres Deaktivieren stoppt nur künftige Tool-Aufrufe, ohne bereits geteilten Chat-Text zurückzurufen."
+  ],
+  "0e41b8583a0596ee": [
+    "Gib Agenten dauerhafte, serverlokale Markdown-Memory-Vaults mit Zugriff pro Thread. Verwalte sie unter",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Memory Vaults"
+    },
+    ". Durch Deaktivieren werden Werkzeuge ausgeblendet; Dateien bleiben auf dem Datenträger."
   ],
   "8d2f4c5bd3446546": "Auf diesem Server ist kein bereiter Agenten-Anbieter verfügbar, um das Einrichtungsinterview zu starten.",
   "3ae9eb620add10bd": "Starten des Einrichtungs-Threads wurde unterbrochen.",

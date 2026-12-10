@@ -217,11 +217,13 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         Layer.provide(PreviewAutomationBroker.layer),
         Layer.provide(PreviewBrowser.layer),
         Layer.provide(SqlitePersistence.layerMemory),
+        Layer.provideMerge(ServerSettings.layerTest({})),
         Layer.provide(layerStubServices),
         Layer.build,
       );
 
       const sessions = Context.get(served, McpSessionRegistry.McpSessionRegistry);
+      const serverSettings = Context.get(served, ServerSettings.ServerSettingsService);
       const credential = yield* sessions.issue({
         threadId: ThreadId.make("thread-scratch"),
         providerInstanceId: ProviderInstanceId.make("claudeAgent"),
@@ -358,11 +360,6 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "j5_send_message",
         "j5_spawn_agent",
         "j5_stop_crew",
-        "j5_vault_list",
-        "j5_vault_read",
-        "j5_vault_search",
-        "j5_vault_validate",
-        "j5_vault_write",
         "j5_write_artifact",
         "link_issue",
         "link_pull_request",
@@ -436,6 +433,35 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "watch_pull_request",
         "write_pull_request_guides",
       ]);
+
+      // Enabling the Memory Vaults Labs flag exposes all 5 j5_vault_* tools dynamically.
+      yield* serverSettings.updateSettings({ memoryVaultsEnabled: true });
+      const vaultsOnResponse = yield* httpClient.post("/mcp", {
+        headers: {
+          accept: "application/json, text/event-stream",
+          authorization: auth,
+          "mcp-protocol-version": "2025-06-18",
+          ...(sessionId ? { "mcp-session-id": sessionId } : {}),
+        },
+        body: HttpBody.text(
+          `{"jsonrpc":"2.0","id":21,"method":"tools/list","params":{}}`,
+          "application/json",
+        ),
+      });
+      const vaultsOnPayload = yield* decodeToolsListPayload(
+        lastRpcMessage(yield* vaultsOnResponse.text),
+      );
+      const vaultsOnNames = vaultsOnPayload.result.tools.map((tool) => tool.name);
+      for (const vaultTool of [
+        "j5_vault_list",
+        "j5_vault_search",
+        "j5_vault_read",
+        "j5_vault_write",
+        "j5_vault_validate",
+      ]) {
+        expect(vaultsOnNames).toContain(vaultTool);
+      }
+      yield* serverSettings.updateSettings({ memoryVaultsEnabled: false });
 
       // tool_search ranks only what this caller is offered: never the link-only launch, and
       // never the raw send or bulk create J5 leaves out (register D2).
@@ -548,7 +574,7 @@ it.effect("production mcp layer lists worktree tools over http", () =>
       // J5's tools were renamed with a `j5_` prefix and kept no aliases. An agent resumed from
       // before the rename may still call an old name; it gets the unknown-tool error by name.
       const j5ToolNames = toolNames.filter((name) => name.startsWith("j5_"));
-      expect(j5ToolNames).toHaveLength(29);
+      expect(j5ToolNames).toHaveLength(24);
       for (const [index, name] of j5ToolNames.map((name) => name.slice("j5_".length)).entries()) {
         expect(toolNames).not.toContain(name);
         const response = yield* httpClient.post("/mcp", {
@@ -666,8 +692,11 @@ it.effect("offers t3_thread_launch to another environment's link and lets it cal
         Layer.provide(PreviewAutomationBroker.layer),
         Layer.provide(PreviewBrowser.layer),
         Layer.provide(SqlitePersistence.layerMemory),
-        // A link reaches this server only while linked environments are on.
-        Layer.provide(ServerSettings.layerTest({ linkedEnvironmentsEnabled: true })),
+        // A link reaches this server only while linked environments are on. Even with Memory Vaults
+        // enabled, thread-only vault tools stay hidden from outside clients.
+        Layer.provide(
+          ServerSettings.layerTest({ linkedEnvironmentsEnabled: true, memoryVaultsEnabled: true }),
+        ),
         Layer.provide(layerStubServices),
         Layer.build,
       );

@@ -4,10 +4,12 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as Crews from "./AgentCrewInstanceService.ts";
 import * as ReadChanges from "./ReadChanges.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
@@ -90,9 +92,16 @@ const line = (value: string) => value.replace(/\s+/g, " ").replace(/<\//g, "<\\/
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const fileSystem = yield* Effect.serviceOption(FileSystem.FileSystem);
+  const serverSettings = yield* Effect.serviceOption(ServerSettings.ServerSettingsService);
   const crews = yield* Crews.AgentCrewInstanceService;
   const changes = yield* ReadChanges.ReadChanges;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
+  const isMemoryVaultsEnabled = Option.isNone(serverSettings)
+    ? Effect.succeed(false)
+    : serverSettings.value.getSettings.pipe(
+        Effect.map((settings) => settings.memoryVaultsEnabled),
+        Effect.orElseSucceed(() => false),
+      );
   const prepare = Effect.fn("j5.crewTurnContext.prepare")(function* (delivery: CrewDelivery) {
     const { threadId } = delivery;
     const conversation = conversationOf(delivery.providerThread);
@@ -211,15 +220,17 @@ const make = Effect.gen(function* () {
         Effect.mapError((cause) => new CrewTurnContextError({ threadId, cause })),
       );
     if (seatRows.length > 0) return true;
-    return yield* hasVaultTurnContextWork(sql, threadId);
+    const vaultsEnabled = yield* isMemoryVaultsEnabled;
+    return yield* hasVaultTurnContextWork(sql, threadId, vaultsEnabled);
   });
   const deliver = Effect.fn("CrewTurnContext.deliver")(function* <E, R>(
     delivery: CrewDelivery,
     send: (text: string) => Effect.Effect<boolean, E, R>,
   ) {
+    const vaultsEnabled = yield* isMemoryVaultsEnabled;
     const [crewContext, hasVaultWork] = yield* Effect.all([
       prepare(delivery),
-      hasVaultTurnContextWork(sql, delivery.threadId),
+      hasVaultTurnContextWork(sql, delivery.threadId, vaultsEnabled),
     ]);
     const vaultContext = hasVaultWork
       ? yield* prepareVaultTurnContext({
@@ -228,6 +239,7 @@ const make = Effect.gen(function* () {
           threadId: delivery.threadId,
           runId: delivery.runId,
           conversation: conversationOf(delivery.providerThread),
+          enabled: vaultsEnabled,
         })
       : { prefix: "", record: null, commit: Effect.void };
     const combinedPrefix = `${crewContext?.prefix ?? ""}${vaultContext.prefix}`;

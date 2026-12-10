@@ -13,6 +13,7 @@ import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ServerConfig from "../../config.ts";
+import * as ServerSettings from "../../serverSettings.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
@@ -21,10 +22,11 @@ import { PersonAccess, layer as personAccessLayer } from "../sharing/PersonAcces
 import { MemoryVaultService, layer as memoryVaultLayer } from "./MemoryVaultService.ts";
 import { prepareVaultTurnContext } from "./VaultTurnContext.ts";
 
-const makeTestLayer = (tempRoot: string) => {
+const makeTestLayer = (tempRoot: string, memoryVaultsEnabled = true) => {
   const base = Layer.mergeAll(
     NodeServices.layer,
     SqlitePersistence.layerMemory,
+    ServerSettings.layerTest({ memoryVaultsEnabled }),
     ServerConfig.layerTest(tempRoot, { prefix: "j5-vault-service-" }).pipe(
       Layer.provide(NodeServices.layer),
     ),
@@ -568,6 +570,7 @@ describe("MemoryVaultService", () => {
           const base = Layer.mergeAll(
             NodeServices.layer,
             SqlitePersistence.layerMemory,
+            ServerSettings.layerTest({ memoryVaultsEnabled: true }),
             ServerConfig.layerTest(tempRoot, { prefix: "j5-vault-git-" }).pipe(
               Layer.provide(NodeServices.layer),
             ),
@@ -665,6 +668,46 @@ describe("MemoryVaultService", () => {
 
             assert.deepEqual(executedCwds, [safeDir]);
           }).pipe(Effect.provide(layer));
+        } finally {
+          NodeFS.rmSync(tempRoot, { recursive: true, force: true });
+        }
+      }),
+  );
+
+  it.effect(
+    "fails closed for management and MCP and returns empty thread reads while memoryVaultsEnabled is false",
+    () =>
+      Effect.gen(function* () {
+        const tempRoot = NodeFS.realpathSync(
+          NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "j5-vault-disabled-")),
+        );
+        try {
+          yield* Effect.gen(function* () {
+            yield* runJ5A2AMigrations();
+            const vaults = yield* MemoryVaultService;
+            const threadId = ThreadId.make("thread:disabled");
+
+            const listErr = yield* Effect.flip(vaults.listAll());
+            assert.equal(listErr.code, "feature_disabled");
+
+            const createErr = yield* Effect.flip(
+              vaults.create(
+                { name: "Blocked", starter: "para", rootPath: NodePath.join(tempRoot, "blocked") },
+                "human:owner",
+              ),
+            );
+            assert.equal(createErr.code, "feature_disabled");
+
+            const readRes = yield* vaults.readForThread({
+              threadId,
+              includeOffAndOwnerFields: true,
+            });
+            assert.deepEqual(readRes.vaults, []);
+
+            const mcpErr = yield* Effect.flip(vaults.mcpList(threadId, {}));
+            assert.equal(mcpErr.code, "access_denied");
+            assert.include(mcpErr.message, "Settings → Labs");
+          }).pipe(Effect.provide(makeTestLayer(tempRoot, false)));
         } finally {
           NodeFS.rmSync(tempRoot, { recursive: true, force: true });
         }

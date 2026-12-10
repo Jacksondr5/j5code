@@ -20,10 +20,14 @@ const PAGES_FOR_WRITERS: ReadonlySet<string> = new Set(["/settings/voice"]);
 
 export const LICENSES_PATH = "/settings/open-source-licenses";
 
+export const MEMORY_VAULTS_PATH = "/settings/memory-vaults";
+
 export interface SettingsAccess {
   readonly ownerSomewhere: boolean;
   /** Writes to something on a connected server: a Collaborator or an Owner somewhere. */
   readonly writesSomewhere: boolean;
+  /** True when at least one connected owned server has the Memory Vaults Labs feature enabled. */
+  readonly memoryVaultsEnabled?: boolean;
 }
 
 /** Whether Settings shows a page, by its path. */
@@ -39,16 +43,28 @@ export interface SettingsNavGroup<Path extends string> {
 }
 
 /**
- * Settings' navigation as a person sees it. An Owner sees upstream's groups. Anyone else sees the
- * pages they are shown, in upstream's groups, and Open-source licenses, which upstream reaches
- * only from About, as a group of its own.
+ * Settings' navigation as a person sees it. An Owner sees upstream's groups (with opt-in J5 Labs
+ * pages shown only when enabled on at least one owned server). Anyone else sees the pages they are
+ * shown, in upstream's groups, and Open-source licenses, which upstream reaches only from About,
+ * as a group of its own.
  */
 export function settingsNavGroups<Path extends string>(
   groups: ReadonlyArray<SettingsNavGroup<Path>>,
   access: SettingsAccess,
   licenses: SettingsNavGroup<Path>,
 ): ReadonlyArray<SettingsNavGroup<Path>> {
-  if (access.ownerSomewhere) return groups;
+  if (access.ownerSomewhere) {
+    if (access.memoryVaultsEnabled !== false) return groups;
+    if (!groups.some((group) => group.paths.some((path) => path === MEMORY_VAULTS_PATH))) {
+      return groups;
+    }
+    return groups
+      .map((group) => ({
+        ...group,
+        paths: group.paths.filter((path) => path !== MEMORY_VAULTS_PATH),
+      }))
+      .filter((group) => group.paths.length > 0);
+  }
   return [
     ...groups
       .map((group) => ({

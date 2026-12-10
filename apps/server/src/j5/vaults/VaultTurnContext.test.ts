@@ -205,6 +205,21 @@ describe("VaultTurnContext", () => {
           });
           assert.include(afterCompact.prefix, "status: active");
           assert.notEqual(afterCompact.record!.commandId, beforeCompact.record!.commandId);
+          yield* afterCompact.commit;
+
+          // Turning the Labs feature off mid-conversation emits one revoked notice and then stays silent.
+          assert.isTrue(yield* hasVaultTurnContextWork(sql, threadId, false));
+          const labDisabled = yield* prepareVaultTurnContext({
+            sql,
+            fileSystem: Option.some(fileSystem),
+            threadId,
+            runId: RunId.make("run:8"),
+            conversation: "conv:main",
+            enabled: false,
+          });
+          assert.include(labDisabled.prefix, "status: revoked");
+          yield* labDisabled.commit;
+          assert.isFalse(yield* hasVaultTurnContextWork(sql, threadId, false));
         } finally {
           NodeFS.rmSync(vaultDir, { recursive: true, force: true });
         }

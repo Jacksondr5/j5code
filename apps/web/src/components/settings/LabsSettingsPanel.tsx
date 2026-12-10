@@ -5,6 +5,7 @@ import { T, useGT, useMessages } from "gt-react";
 
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { GUEST_LINKS_OFFERED } from "~/j5/sharing/guestLinks";
+import { MemoryVaultsLabsRow } from "~/j5/vaults/MemoryVaultsLabsRow";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
 import { Button } from "../ui/button";
 import { Switch } from "../ui/switch";
@@ -30,6 +31,7 @@ export function LabsSettingsPanel() {
         <PromptSuggestionsRow />
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
+        <MemoryVaultsLabsRow />
       </SettingsSection>
     </SettingsPageContainer>
   );

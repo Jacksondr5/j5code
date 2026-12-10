@@ -93,6 +93,7 @@ export function MemoryVaultSettingsPage() {
 
 function OwnerMemoryVaultSettings() {
   const gt = useGT();
+  const navigate = useNavigate();
   const { environments: connected } = useEnvironments();
   const owned = useOwnedEnvironmentIds();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
@@ -117,6 +118,33 @@ function OwnerMemoryVaultSettings() {
   const activeEnv =
     ownedEnvironments.find((env) => env.environmentId === effectiveEnvironmentId) ?? null;
 
+  const openLabs = () => {
+    void navigate({ to: "/settings/labs" });
+  };
+
+  if (
+    candidates.length > 1 &&
+    candidates.every((env) => env.serverConfig?.settings.memoryVaultsEnabled !== true)
+  ) {
+    return (
+      <SettingsPageContainer>
+        <SettingsSection title={gt("Memory Vaults")} id="memory-vaults">
+          <SettingsRow
+            title={gt("Memory Vaults is off")}
+            description={gt(
+              "Memory Vaults is a Labs feature. Turn it on in Settings → Labs to create, import, and connect durable Markdown vaults.",
+            )}
+            control={
+              <Button size="sm" variant="outline" onClick={openLabs}>
+                <T>Open Labs</T>
+              </Button>
+            }
+          />
+        </SettingsSection>
+      </SettingsPageContainer>
+    );
+  }
+
   if (candidates.length > 1) {
     return (
       <SettingsPageContainer>
@@ -134,6 +162,27 @@ function OwnerMemoryVaultSettings() {
             {gt("Choose an environment to manage its Memory Vaults.")}
           </SettingsScopeNotice>
         </div>
+      </SettingsPageContainer>
+    );
+  }
+
+  if (activeEnv !== null && activeEnv.serverConfig?.settings.memoryVaultsEnabled !== true) {
+    return (
+      <SettingsPageContainer>
+        <SettingsSection title={gt("Memory Vaults")} id="memory-vaults">
+          <SettingsRow
+            title={gt("Memory Vaults is off on this server")}
+            description={gt(
+              "Memory Vaults is a Labs feature. Turn it on in Settings → Labs to create, import, and connect durable Markdown vaults on {server}.",
+              { server: activeEnv.label },
+            )}
+            control={
+              <Button size="sm" variant="outline" onClick={openLabs}>
+                <T>Open Labs</T>
+              </Button>
+            }
+          />
+        </SettingsSection>
       </SettingsPageContainer>
     );
   }

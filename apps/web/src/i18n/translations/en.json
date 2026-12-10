@@ -11894,6 +11894,7 @@
   "fea2dc36585c4a20": "Simlock device hosts (alpha)",
   "9d834d178130180e": "beta alpha simlock callstack simulator emulator ios android pool lease gateway",
   "bcb520297a9ae143": "beta fast worktree checkout clone apfs copy-on-write cache macos speed",
+  "1edc9a2c59ed4339": "beta labs memory vault vaults para obsidian markdown durable agent knowledge context",
   "4c83ac419da342bd": "send microphone audio dictation destination speech voice stt transcription environment machine consent privacy cloud OpenAI Grok OpenRouter",
   "f9c000e92379d027": "mic input audio device order priority preferred",
   "22811f405e0b4b28": "speech voice keyboard hotkey hold toggle auto",
@@ -14966,8 +14967,12 @@
     " errors)"
   ],
   "9e0c2e04eff1582d": "Run doctor",
+  "17a2730f7967acd5": "Memory Vaults is off",
+  "0d133f35bb199360": "Memory Vaults is a Labs feature. Turn it on in Settings → Labs to create, import, and connect durable Markdown vaults.",
   "1d4452d0136d4f4b": "Each Memory Vault lives as plain Markdown and Git on one server.",
   "c9bf95a00a373a67": "Choose an environment to manage its Memory Vaults.",
+  "2030ca76a8fc2400": "Memory Vaults is off on this server",
+  "89d135e080f5bcfe": "Memory Vaults is a Labs feature. Turn it on in Settings → Labs to create, import, and connect durable Markdown vaults on {server}.",
   "4f68670f5b4f029b": "No owned environment connected",
   "c2471ba941442dd1": "Connect as a server Owner to create, import, or configure Memory Vaults.",
   "3ebceaf91e8d5a7e": "Could not update preset",
@@ -14989,6 +14994,7 @@
   "bee06c9f3ceab944": "Override access for specific projects. Projects not listed inherit the server default.",
   "16fa63e11df6d632": "Add project override",
   "4771a1a440de2633": "Remove override for {project}",
+  "96a93da2b0cbb58c": "Open Labs",
   "ce174a8d2c0f2c17": "New or import vault",
   "6aab1e2c5646faf2": [
     "Git (",
@@ -15073,6 +15079,16 @@
       "v": "v"
     },
     ". Future threads and children inherit access, and turning a vault off later stops future tool calls without recalling already-shared chat text."
+  ],
+  "0e41b8583a0596ee": [
+    "Give agents durable, server-local Markdown memory vaults with per-thread access. Manage them in",
+    " ",
+    {
+      "t": "Link",
+      "i": 1,
+      "c": "Memory Vaults"
+    },
+    ". Turning it off hides tools and leaves files on disk."
   ],
   "8d2f4c5bd3446546": "No ready agent provider is available on this server to start the setup interview.",
   "3ae9eb620add10bd": "Starting the setup thread was interrupted.",
