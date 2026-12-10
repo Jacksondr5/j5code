@@ -145,7 +145,7 @@ export function V2LifecycleRow(props: {
     return (
       <WorkLogRow
         data-v2-item-type={item.type}
-        icon={<J5Wordmark className="size-4 text-icon-muted" />}
+        icon={<J5Wordmark className="size-4 text-icon-muted" aria-hidden />}
         label={
           item.title ? (
             <T>
@@ -576,7 +576,7 @@ function SubagentTimelineLink(props: {
       </ThreadHoverCardPopup>
     </Tooltip>
   );
-  // J5: the saved-agent chip and handoff link are interactive, so they sit beside the card.
+  // J5: the saved-agent chip is interactive, so it sits beside the card.
   return (
     <div className="flex min-w-0 items-center gap-1">
       {card}

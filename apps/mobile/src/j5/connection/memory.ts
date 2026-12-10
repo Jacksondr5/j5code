@@ -7,7 +7,6 @@ import {
   credentialConnectionId,
   EnvironmentRegistry,
 } from "@t3tools/client-runtime/connection";
-import { credentialReplacements } from "@t3tools/client-runtime/j5/replaced-credential";
 import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { File, Paths } from "expo-file-system";
@@ -113,7 +112,7 @@ const credentialKeysAtom = Atom.make((get) => {
   const keys = new Map<EnvironmentId, string>();
   for (const id of get(environmentCatalog.catalogValueAtom).entries.keys()) {
     const prepared = Option.getOrNull(get(environmentSession.preparedConnectionValueAtom(id)));
-    if (prepared !== null) keys.set(id, credentialKey(prepared, credentialReplacements(id)));
+    if (prepared !== null) keys.set(id, credentialKey(prepared));
   }
   return keys;
 }).pipe(Atom.withLabel("mobile-j5:credential-keys"));
@@ -179,19 +178,16 @@ const storedCredentialKey = createRuntimeCommand(connectionAtomRuntime, {
     return Option.match(stored, {
       onNone: () => null,
       onSome: (credential) =>
-        credentialKey(
-          {
-            httpAuthorization:
-              credential._tag === "BearerConnectionCredential"
-                ? { _tag: "Bearer", token: credential.token }
-                : {
-                    _tag: "Dpop",
-                    directConnection: { connectionId: credentialConnectionId(target.connectionId) },
-                  },
-            target,
-          },
-          credentialReplacements(environmentId),
-        ),
+        credentialKey({
+          httpAuthorization:
+            credential._tag === "BearerConnectionCredential"
+              ? { _tag: "Bearer", token: credential.token }
+              : {
+                  _tag: "Dpop",
+                  directConnection: { connectionId: credentialConnectionId(target.connectionId) },
+                },
+          target,
+        }),
     });
   }),
 });

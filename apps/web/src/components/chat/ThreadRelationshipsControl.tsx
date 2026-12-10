@@ -1010,7 +1010,7 @@ export function ThreadRelationshipsPanel(props: {
         ) : (
           relationshipLink
         )}
-        {/* J5: saved-agent chip and handoff link sit beside the row button, not inside it. */}
+        {/* J5: saved-agent chip sits beside the row button, not inside it. */}
         {isParent ? null : (
           <AgentRowIdentity environmentId={props.environmentId} childThreadId={threadId} />
         )}

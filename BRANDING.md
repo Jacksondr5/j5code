@@ -173,8 +173,11 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   `components/chat/TimelineAssistantRows.tsx`, which reads `APP_BASE_NAME` from `branding.ts`
   instead of upstream's literal "T3 Code", as does the "Sent by" label on a message the app wrote
   itself (`TimelineUserMessageRow.tsx`). `TimelineToolActivityIcon.tsx` draws `J5Wordmark` on
-  t3-code MCP tool rows. `branding.ts`'s `DESKTOP_DOWNLOAD_URL` is `https://j5.codes/download`;
-  `HostedEmptyState.tsx` builds its `j5 connect` and `j5 pair` commands on `CLI_COMMAND`;
+  t3-code MCP tool rows. It, `V2LifecycleRow.tsx`'s created-thread row and
+  `ui/standalone-page.tsx` pass `aria-hidden` where upstream hid its mark, so only the sidebar's
+  mark is announced as "J5". `branding.ts`'s `DESKTOP_DOWNLOAD_URL` is `https://j5.codes/download`;
+  `HostedEmptyState.tsx` builds its `j5 connect` and `j5 pair --person "<your name>"` (register
+  D36) commands on `CLI_COMMAND`;
   the boot error page in `apps/web/src/lib/bootError.ts` (with `bootError.test.ts`) names J5 Code
   in its six strings, falls back to `j5 triage`, links `https://j5.codes/download` and files bug
   reports on `Jacksondr5/j5code`; the preview shortcut's "Open J5 Code in the desktop app" toast
