@@ -154,8 +154,8 @@ describe("agent persona provider policy", () => {
   it("compiles the canonical policies into Claude permission modes", () => {
     assert.deepEqual(claudeRuntimeQueryPolicyForRuntimePolicy(runtimePolicy("critic-review")), {
       permissionMode: "dontAsk",
-      tools: CLAUDE_READ_ONLY_ALLOWED_TOOLS,
-      allowedTools: CLAUDE_READ_ONLY_ALLOWED_TOOLS,
+      tools: ["Read", "Glob", "Grep", "ToolSearch"],
+      allowedTools: ["Read", "Glob", "Grep", "ToolSearch"],
       installPermissionCallback: false,
     });
     assert.deepEqual(
