@@ -1704,7 +1704,7 @@ export const make = Effect.gen(function* () {
       Effect.flatMap((grant) =>
         // J5: only a code an Owner's level backs approves an MCP client (FORK.md case 70).
         j5ApprovesMcpClient(grant, code.trim()).pipe(
-          Effect.orElseSucceed(() => false),
+          Effect.mapError((cause) => new ServerAuthBootstrapCredentialValidationError({ cause })),
           Effect.flatMap((j5Approves) =>
             grant.method !== "one-time-token" && grant.method !== "reusable-dev-token"
               ? Effect.fail(new ServerAuthMcpApprovalCodeError({ reason: "not_a_pairing_code" }))
