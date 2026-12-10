@@ -1,0 +1,9 @@
+what: The timeline's user row shows J5 notices as one line, J5 prompts as Automation rows, and names and places every sender who is not the person.
+seam: TimelineUserMessageRow.tsx calls renderThreadA2ADelivery, j5PromptRow, useJ5UserMessagePresentation and J5MessageAuthorLine from ThreadA2ARenderer.
+home: apps/web/src/j5/a2a/ThreadA2ARenderer.tsx
+decision: D38
+issue: none
+drop_when: never
+paths:
+  - apps/web/src/components/chat/TimelineUserMessageRow.tsx
+  - apps/web/src/components/chat/MessagesTimeline.browser.test.tsx

@@ -1,0 +1,9 @@
+what: Agent deliveries go through upstream's auto send mode, wait on upstream's outbox, and steer only the run upstream would steer.
+seam: The runtime merges EffectOutbox.layer so delivery shares its outbox; ThreadManagementService exports latestSteerableRun for the transport.
+home: apps/server/src/j5/a2a/DeliveryTransport.ts
+decision: D51
+issue: 1188
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/ThreadManagementService.ts
+  - apps/server/src/orchestration-v2/runtimeLayer.ts

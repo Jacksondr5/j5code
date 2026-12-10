@@ -1,0 +1,13 @@
+what: The desktop app's CLI launcher, Settings install and Add to PATH are upstream's, named j5, with J5's marker so J5's installer and uninstall recognize them.
+seam: j5 names, J5CODE_HOME and J5's markers in DesktopCliShim.ts and DesktopCliCommand.ts, and j5 copy in CliCommandSettingsRow.
+home: apps/desktop/src/app/DesktopCliShim.ts
+decision: D28
+issue: none
+drop_when: never
+paths:
+  - apps/desktop/src/app/DesktopCliShim.ts
+  - apps/desktop/src/app/DesktopCliCommand.ts
+  - apps/web/src/components/settings/CliCommandSettingsRow.tsx
+  - apps/desktop/src/app/DesktopCliCommand.test.ts
+  - apps/web/src/state/desktopCliCommand.ts
+  - apps/desktop/src/app/DesktopCliShim.test.ts

@@ -1,0 +1,11 @@
+what: A link session's t3_thread_launch holds a plain delegated task to the project's Models for custom members, and carries a persona a linked J5 machine delegates.
+seam: ThreadLaunchService resolves the persona launch and calls memberModels.assertEligible; the launch tool takes agentPersona and its handler maps J5's refusal to invalid_request.
+home: apps/server/src/j5/agents/crewMemberModels.ts
+decision: D42
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/ThreadLaunchService.ts
+  - apps/server/src/mcp/toolkits/project/handlers.ts
+  - apps/server/src/mcp/toolkits/project/handlers.test.ts
+  - apps/server/src/mcp/toolkits/project/tools.ts

@@ -1,0 +1,21 @@
+what: Project artifacts get an MCP capability, a sidebar entry, a right-panel surface, chat file-link chips and plan export at run finalization.
+seam: Upstream files import J5 artifact hooks, components and layers in one call each, plus an artifacts panel kind and an MCP capability name.
+home: apps/server/src/j5/artifacts/
+decision: D17
+issue: 109
+drop_when: never
+paths:
+  - apps/server/src/mcp/McpInvocationContext.ts
+  - apps/server/src/mcp/McpSessionRegistry.ts
+  - apps/server/src/server.ts
+  - apps/web/src/components/ChatMarkdown.tsx
+  - apps/web/src/components/ChatView.tsx
+  - apps/web/src/components/RightPanelTabs.tsx
+  - apps/web/src/components/chat/MarkdownFileLink.tsx
+  - apps/web/src/components/chat/RightPanelSurfaceContent.tsx
+  - apps/web/src/components/sidebar/SidebarChrome.tsx
+  - apps/web/src/rightPanelStore.ts
+  - apps/web/src/routeTree.gen.ts
+  - packages/contracts/src/index.ts
+  - apps/server/src/mcp/McpSessionRegistry.test.ts
+  - apps/server/src/orchestration-v2/ProviderSessionManager.test.ts

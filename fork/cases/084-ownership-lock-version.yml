@@ -1,0 +1,9 @@
+what: The one-owner guard compares an installed service's version with J5's first build that takes the ownership lock, not upstream's 0.1.0.
+seam: serverOwnership.ts adds J5_FIRST_OWNERSHIP_LOCK_VERSION and olderBootServiceHome compares with it where upstream compares with "0.1.0".
+home: apps/server/src/serverOwnership.ts
+decision: D19
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/serverOwnership.ts
+  - apps/server/src/serverRuntimeState.test.ts

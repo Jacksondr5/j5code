@@ -1,0 +1,19 @@
+what: A thread shows who reaches it, and the client fits a person's level, from view-only composers to join links, a narrow landing and an Owner-only Welcome.
+seam: One mount, hook or condition in each upstream file, calling J5's sharing components and hooks.
+home: apps/web/src/j5/sharing/
+decision: D33
+issue: 535
+drop_when: never
+paths:
+  - apps/web/src/components/chat/ChatHeader.tsx
+  - apps/web/src/components/chat/ThreadDetailsPanel.tsx
+  - apps/web/src/components/chat/threadDetailsItems.ts
+  - apps/web/src/components/chat/ChatComposer.tsx
+  - apps/web/src/routes/pair.tsx
+  - apps/web/src/routes/_chat.index.tsx
+  - apps/web/src/routes/__root.tsx
+  - apps/web/src/routes/welcome.tsx
+  - apps/web/src/components/settings/SettingsPanels.tsx
+  - apps/web/src/components/Sidebar.tsx
+  - apps/web/src/components/PermissionUpdateNotice.ts
+  - apps/mobile/src/features/connection/permissionUpdateNotice.ts

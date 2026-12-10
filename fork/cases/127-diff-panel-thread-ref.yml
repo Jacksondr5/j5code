@@ -1,0 +1,8 @@
+what: A commit link in an Inbox ask opens its Diff tab in the asking thread's panel, on a route that names no thread.
+seam: DiffPanel takes an optional threadRef and uses it in place of the route's thread.
+home: apps/web/src/j5/a2a/InboxThreadPanel.tsx
+decision: zone-2
+issue: 1173
+drop_when: never
+paths:
+  - apps/web/src/components/DiffPanel.tsx

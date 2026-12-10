@@ -1,0 +1,11 @@
+what: Lineage rows, subagent cards and mobile thread rows show the persona a child or thread runs as.
+seam: ThreadRelationshipsControl and V2LifecycleRow mount AgentRowIdentity beside upstream's row button, and mobile's thread-list-v2-items mounts AgentIdentityChip.
+home: apps/web/src/j5/agents/AgentIdentityChip.tsx
+decision: zone-2
+issue: 84
+drop_when: never
+paths:
+  - apps/web/src/components/chat/ThreadRelationshipsControl.tsx
+  - apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx
+  - apps/web/src/components/chat/V2LifecycleRow.tsx
+  - apps/mobile/src/features/threads/thread-list-v2-items.tsx

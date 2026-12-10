@@ -1,0 +1,18 @@
+what: A thread can launch as a saved persona, and its immutable assignment travels through commands, guards, projections and thread shells.
+seam: ThreadLaunchService calls resolveAgentPersonaLaunch, the Orchestrator calls makeAgentPersonaGuards, and contracts carry optional agentPersona and agentPersonaAssignment fields.
+home: apps/server/src/j5/agents/agentPersonaOrchestration.ts
+decision: zone-2
+issue: 75
+drop_when: never
+paths:
+  - packages/contracts/src/orchestrationV2.ts
+  - packages/contracts/src/index.ts
+  - apps/server/src/ws.ts
+  - apps/server/src/orchestration-v2/ThreadLaunchService.ts
+  - apps/server/src/orchestration-v2/ThreadMessageIntake.ts
+  - apps/server/src/orchestration-v2/Orchestrator.ts
+  - apps/server/src/orchestration-v2/ProjectionStore.ts
+  - packages/provider-core/src/server/subagentProjection.ts
+  - packages/client-runtime/src/operations/commands.ts
+  - packages/client-runtime/src/operations/commands.test.ts
+  - packages/client-runtime/src/state/models.ts

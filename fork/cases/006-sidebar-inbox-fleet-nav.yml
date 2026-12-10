@@ -1,0 +1,10 @@
+what: The sidebar header shows J5's Inbox bell and Fleet entry, and Inbox and Fleet are utility pages that never become the Back target.
+seam: SidebarChromeHeader mounts HumanInboxBell and FleetRailEntry; isSidebarUtilityPage names /inbox and /fleet; the generated route tree registers them.
+home: apps/web/src/j5/a2a/HumanInboxBell.tsx
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - apps/web/src/components/sidebar/SidebarChrome.tsx
+  - apps/web/src/components/sidebar/mainAppLocation.ts
+  - apps/web/src/routeTree.gen.ts

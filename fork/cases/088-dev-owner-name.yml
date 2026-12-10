@@ -1,0 +1,9 @@
+what: A development home's first owner starts with a name, so agents testing other features are not asked who they are.
+seam: dev-runner.ts createDevRunnerEnv sets J5CODE_DEV_OWNER_NAME from j5-dev-owner.ts, one import and one line.
+home: scripts/lib/j5-dev-owner.ts
+decision: zone-2
+issue: 642
+drop_when: never
+paths:
+  - scripts/dev-runner.ts
+  - scripts/dev-runner.test.ts

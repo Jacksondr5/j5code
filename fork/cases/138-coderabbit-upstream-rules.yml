@@ -1,0 +1,8 @@
+what: CodeRabbit reviews edits to upstream files by J5's rules for editing them.
+seam: One path_instructions entry and one code_guidelines entry, appended last in .coderabbit.config.ts, point at J5's page.
+home: docs/j5/process/editing-upstream-files.md
+decision: zone-2
+issue: 1493
+drop_when: never
+paths:
+  - .coderabbit.config.ts

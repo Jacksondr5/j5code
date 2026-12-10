@@ -1,0 +1,10 @@
+what: A plain delegated task runs only on a model and reasoning level the project allows for custom members.
+seam: delegateTask calls an optional authorizeTarget hook after the target resolves; settings.ts registers crewMemberModels and crewMemberReasoning.
+home: apps/server/src/j5/agents/crewMemberModels.ts
+decision: D42
+issue: 744
+drop_when: never
+paths:
+  - apps/server/src/mcp/OrchestratorMcpService.ts
+  - packages/contracts/src/settings.ts
+  - packages/shared/src/projectSettings.test.ts

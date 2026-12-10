@@ -1,0 +1,14 @@
+what: An Owner shares a thread, project or server from the thread menus and the command palette, and Owner-only menu items leave for everyone else.
+seam: Thread menus pass their items through withSharingMenuItems and runSharingMenuAction; the palette appends J5's items; the root mounts SharingDialogHost.
+home: apps/web/src/j5/sharing/
+decision: D33
+issue: 535
+drop_when: never
+paths:
+  - apps/web/src/hooks/useThreadActionMenu.ts
+  - apps/web/src/hooks/useThreadActionMenu.test.ts
+  - apps/web/src/components/Sidebar.tsx
+  - apps/web/src/components/CommandPalette.tsx
+  - apps/web/src/contextMenuFallback.ts
+  - apps/web/src/routes/__root.tsx
+  - apps/mobile/src/features/threads/thread-list-v2-items.tsx

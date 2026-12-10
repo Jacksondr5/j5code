@@ -5,12 +5,12 @@ kind: process
 
 # Merging upstream
 
-How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends on: the integration-case inventory, temporary patches, the pin log and the advance steps. This page is the checklist that stops an advance from missing something. The agents doing it are capable; use judgment, not ceremony.
+How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends on and the advance steps, `fork/cases/` the integration cases and temporary patches, and the [pin log](../worklog/upstream-pin-log.md) every pin J5 has taken. This page is the checklist that stops an advance from missing something. The agents doing it are capable; use judgment, not ceremony.
 
 ## Shape
 
 - **One PR.** The advance and every fork adaptation it forces land together, however large. It carries no new behavior of its own: J5 work it doesn't force lands in its own PR.
-- **Advance onto a release tag,** not a branch tip. When J5 needs an upstream commit no release has yet, advance onto a nightly tag that upstream CI passed instead, and record why in the FORK.md pin log.
+- **Advance onto a release tag,** not a branch tip. When J5 needs an upstream commit no release has yet, advance onto a nightly tag that upstream CI passed instead, and record why in the pin log.
 - **Freeze.** Record the fork head, the previous pin and the upstream SHA, and don't move the target mid-merge.
 - **Start from earlier advances' leftovers.** Before any merge work, read the open issues in earlier advances' milestones and in "Missed upstream merge items". Take in the ones this advance makes due or possible, such as an issue that waits for "the next advance", and comment on the ones it fixes.
 - **Follow-ups go in the advance's milestone.** Create a milestone named for the upstream version, such as "Upstream advance: T3 Code v0.1.3". Everything agreed but not done in the advance PR becomes an issue in it, filed when it is agreed, so the advance can be tracked and closed from one place.
@@ -37,7 +37,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
   - **Upstream's workflows.** List the workflow files upstream added or changed since the old pin (`git diff --name-status <pin> <candidate> -- .github/workflows`), and keep each as upstream wrote it. GitHub can disable a workflow only once an event has run it or its file is on `j5/main`, so a new file with a `push` or `pull_request` trigger runs once, with J5's secrets in reach, when the advance branch is pushed or its PR opens. Read each of those before pushing the branch, so you know what that run will do; then disable it with `gh workflow disable -R Jacksondr5/j5code <file>` and cancel the run. Disable a new file that nothing runs before the merge right after it. J5 CI fails while any of them is active and does not rerun on its own, so rerun its failed jobs afterwards, on the advance PR or on the merge commit's push run. Read each change and decide whether J5's own `j5-*` workflows should take it, and record the decisions in the advance PR.
   - **Upstream code J5 doesn't use.** When J5 drops, replaces or rebrands away the only caller of upstream code, leave that code as upstream wrote it and list it in the J5 ignores in `knip.jsonc` (FORK.md case 95). Deleting it, or adding `export` to it, makes another conflict in every advance.
 - **Adopt new upstream features as shipped.** Recommend a divergence only when the feature breaks a J5 feature or a standing ruling, never as a precaution. When an upstream feature contradicts a J5 rule, relax the rule instead of adding a fork case.
-- **Walk every FORK.md integration case and temporary patch.** For each patch, decide keep, retire (upstream fixed it) or narrow.
+- **Walk every case in `fork/cases/`.** For each temporary patch (a case with `upstream:`), decide keep, retire (upstream fixed it) or narrow, and delete each case whose `drop_when` has passed. `vp run fork:check` passes on the advance.
 - **Walk the [register of divergences](../product/upstream.md).** For each entry, check whether upstream's change makes it unnecessary, harder to carry, or wrong. Bring any change to the maintainer; retiring a divergence is the default when upstream now does the job.
 - **Port upstream's edits to the files J5 owns outright** (`AGENTS.md`, `README.md`, the PR template; see FORK.md) and to J5's standing agent instructions, `packages/provider-core/src/j5/orchestrationInstructions.ts` (FORK.md case 8). Keep J5's version and apply what fits. Upstream's changes to its own instruction text show up as a merge conflict in `packages/provider-core/src/server/orchestrationInstructions.ts`, where J5 deleted that text.
 - **Rewrite** the [upstream convergence watchlist](../product/upstream-convergence.md) and check the give-back backlog (#276).
@@ -54,7 +54,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
 - Rerecord the server shard weights (FORK.md case 65): `node apps/server/scripts/update-test-shard-weights.ts` runs the server suite once, serially, and rewrites `shardWeights.json`. Start it with the live server's variables unset, as for a dev server.
 - **Live-test the advance** with the [j5-live-test](../../../.agents/skills/j5-live-test/SKILL.md) skill. The brief covers the upstream change the advance was taken for, and each upstream behavior change that crosses a J5 policy (see "Review before building"), or says why one is left out.
 - **Never touch the live install.** Run service tests with `HOME` and `XDG_CONFIG_HOME` pointed at a temp directory, and check that the live units' hashes are unchanged afterwards. `~/.j5code/userdata` is read-only.
-- Update FORK.md (cases, patches, pin log), BRANDING.md, the register, the watchlist, and the user migration guide if install or data changes.
+- Update FORK.md's pin lines, `fork/cases/`, the pin log, BRANDING.md, the register, the watchlist, and the user migration guide if install or data changes.
 
 ## After merge
 

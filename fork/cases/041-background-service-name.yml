@@ -1,0 +1,12 @@
+what: The background service is named j5code and reads J5CODE_HOME, verifies it is running after activation, and refuses gating drop-ins and foreign units.
+seam: J5 names and J5-marked additions in bootService.ts and serviceProtocol.ts, with the renderer marker check from cloud/j5/renderedBootServiceUnit.ts.
+home: apps/server/src/cloud/j5/renderedBootServiceUnit.ts
+decision: D19
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/cloud/bootService.ts
+  - apps/server/src/cloud/bootService.test.ts
+  - apps/server/src/cloud/serviceProtocol.ts
+  - apps/server/src/cli/service.ts
+  - apps/server/src/cli/update.ts

@@ -1,0 +1,8 @@
+what: The server builds J5's runtime services once and shares them between the HTTP, WebSocket and MCP routes.
+seam: server.ts provides J5ThreadRegistrationLayer to the V2 runtime, J5A2AAuxiliaryLayer around layerMakeRoutes, and appends j5AuthenticatedRoutesLayer.
+home: apps/server/src/j5/a2a/runtimeLayer.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/server.ts

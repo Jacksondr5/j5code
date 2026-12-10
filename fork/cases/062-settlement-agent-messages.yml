@@ -1,0 +1,8 @@
+what: A message another participant sends into a thread holds it open past a merged or closed pull request, as the person's own message does.
+seam: getSettlementCandidates' latest_user_authored_message_at subquery uses J5's SETTLEMENT_ACTIVITY_MESSAGE_SQL for upstream's createdBy condition.
+home: apps/server/src/j5/settlementActivity.ts
+decision: D30
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/ProjectionStore.ts

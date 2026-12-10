@@ -1,0 +1,12 @@
+what: Every provider's standing agent instructions, and the ACP fallback, carry J5's text instead of upstream's.
+seam: orchestrationInstructions.ts aliases t3CodeOrchestrationSections and the ACP fallback to J5's constants, with upstream's literal deleted.
+home: packages/provider-core/src/j5/
+decision: D1
+issue: 746
+drop_when: never
+paths:
+  - packages/provider-core/src/server/orchestrationInstructions.ts
+  - apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts
+  - apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts
+  - apps/server/src/provider/CodexDeveloperInstructions.test.ts
+  - packages/provider-pi/src/server/mcpExtensionSource.test.ts

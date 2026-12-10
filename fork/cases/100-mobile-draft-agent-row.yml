@@ -1,0 +1,9 @@
+what: The mobile new-task composer shows a saved agent in its own row, and the slash menu draws over the draft rows instead of above them.
+seam: NewTaskDraftScreen renders DraftAgentRow under the checkout row; ThreadComposer skips the persona control on a draft and wraps the menu anchor in a zero-height view.
+home: apps/mobile/src/j5/agents/DraftAgentRow.tsx
+decision: D41
+issue: 866
+drop_when: never
+paths:
+  - apps/mobile/src/features/threads/NewTaskDraftScreen.tsx
+  - apps/mobile/src/features/threads/ThreadComposer.tsx

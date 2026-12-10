@@ -1,0 +1,10 @@
+what: Upstream's confirmation dialog can show J5's archive warning content and its own button label.
+seam: requestConfirmDialog takes an optional presentation (content, confirmLabel) that ConfirmDialogHost renders in place of the description and Confirm.
+home: apps/web/src/j5/a2a/ArchiveWarningContent.tsx
+decision: D13
+issue: none
+drop_when: never
+paths:
+  - apps/web/src/confirmDialog.ts
+  - apps/web/src/confirmDialog.test.ts
+  - apps/web/src/components/ConfirmDialogHost.tsx

@@ -1,0 +1,8 @@
+what: A server's name can be set with J5CODE_SERVER_NAME, so two servers on one host report different names.
+seam: One import and one early return at the top of resolveServerEnvironmentLabel that reads configuredServerName.
+home: apps/server/src/j5/serverName.ts
+decision: D32
+issue: 545
+drop_when: never
+paths:
+  - apps/server/src/environment/ServerEnvironmentLabel.ts

@@ -1,0 +1,8 @@
+what: A settings section can show a line saying what it is for, which J5's links section uses.
+seam: SettingsSection takes an optional description prop, rendered as a muted line under the title.
+home: apps/web/src/j5/links/LinkedEnvironmentsSection.tsx
+decision: zone-2
+issue: none
+drop_when: upstream's SettingsSection takes a description of its own
+paths:
+  - apps/web/src/components/settings/settingsLayout.tsx

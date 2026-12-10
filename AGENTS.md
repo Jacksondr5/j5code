@@ -225,7 +225,7 @@ Upstream's architecture and its constraints: `docs/internals/overview.md`. Upstr
 - `packages/shared` - shared runtime utils, subpath exports, no barrel.
 - `packages/client-runtime` - client code shared by web and mobile.
 - `.repos/` - vendored read-only references. Prefer their patterns over invented ones. Never edit or import from them. Sync with `vpr sync:repos` when bumping the matching dependency. If it is missing (sparse checkout), read a file with `git show origin/j5/main:.repos/<path>`.
-- `FORK.md` - every place J5 edits an upstream-owned file, and the runbook for advancing to a new upstream version.
+- `FORK.md` - the rules for J5's edits to upstream-owned files, the current pin, and the runbook for advancing to a new upstream version. `fork/cases/` holds one file per place J5 edits an upstream-owned file; `vp run fork:why <path>` looks one up.
 
 ## Taste
 

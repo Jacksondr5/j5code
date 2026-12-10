@@ -1,0 +1,11 @@
+what: Closing an Android emulator with shutdown succeeds when the emulator is slow to exit or has already gone.
+seam: The hub's shutdown waits 45 seconds, and shutdownDevice treats a failed Android shutdown as done once adb and the console port show it exited.
+home: apps/server/src/device/DeviceService.ts
+decision: zone-2
+issue: none
+drop_when: upstream's Android shutdown tolerates an emulator that has already exited, or waits as long as the hub
+upstream: upstream's Android shutdown fails when the emulator outlasts the 15-second wait or has already exited
+paths:
+  - apps/server/src/device/DeviceHubOperations.ts
+  - apps/server/src/device/DeviceService.ts
+  - apps/server/src/device/DeviceService.test.ts

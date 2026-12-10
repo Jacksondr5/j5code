@@ -1,0 +1,14 @@
+what: A Crew seat's deferred assignment and roster changes reach its provider at delivery and steering, and its thread records what it was told.
+seam: runtimeLayer supplies CrewTurnContext to the turn services, which hand a seat's delivery and steer to it; the orchestrator decides J5's platform-message.record command.
+home: apps/server/src/j5/a2a/CrewTurnContext.ts
+decision: D43
+issue: 745
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/runtimeLayer.ts
+  - apps/server/src/orchestration-v2/ProviderTurnStartService.ts
+  - apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts
+  - apps/server/src/orchestration-v2/ProviderTurnControlService.ts
+  - apps/server/src/orchestration-v2/ProviderTurnControlService.test.ts
+  - apps/server/src/orchestration-v2/Orchestrator.ts
+  - packages/contracts/src/orchestrationV2.ts

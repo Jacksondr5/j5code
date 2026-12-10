@@ -1,0 +1,11 @@
+what: In Full access, Codex's dangerous-command approvals are answered without asking, from upstream's fix cherry-picked whole.
+seam: CodexAdapterV2 accepts a command approval under Full access unless it is a managed-network ask; the user guide says so.
+home: apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts
+decision: zone-2
+issue: 1341
+drop_when: the pin includes pingdotgg/t3code#40773
+upstream: https://github.com/pingdotgg/t3code/pull/40773
+paths:
+  - apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts
+  - apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts
+  - docs/user/permission-modes.md

@@ -307,13 +307,72 @@ jobs:
               subprocess.run(["git", "update-index", "--force-remove", "-z", "--stdin"], input=b"\0".join(paths) + b"\0", check=True)
           PYTHON
 
+  # Fork cases against the pin (fork/cases, scripts/j5/check-fork-surface.ts), and the growth
+  # gate: a PR that grows the fork surface needs the `fork-surface-increase` label. The label is
+  # read live, so adding it and re-running this job passes.
+  fork_surface:
+    name: Fork surface
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - name: Install Node from .nvmrc
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Fetch the upstream pin
+        run: |
+          pin=$(sed -n 's/^Current pin: `\([0-9a-f]\{40\}\)`.*/\1/p' FORK.md)
+          git cat-file -e "$pin^{commit}" 2>/dev/null ||
+            git fetch --no-tags --depth=1 https://github.com/pingdotgg/t3code.git "$pin"
+
+      - name: Check fork cases and growth
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD' }}
+        run: |
+          if [ -n "$PR" ] && gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.labels[].name' | grep -qx fork-surface-increase; then
+            export FORK_SURFACE_INCREASE=1
+          fi
+          node scripts/j5/check-fork-surface.ts --base "$BASE"
+
+      - name: Exclude vendored gitlinks from checkout cleanup
+        if: always()
+        run: |
+          python3 - <<'PYTHON'
+          import subprocess
+          entries = subprocess.check_output(["git", "ls-files", "--stage", "-z", ".repos"])
+          paths = [entry.split(b"\t", 1)[1] for entry in entries.split(b"\0") if entry.startswith(b"160000 ")]
+          if paths:
+              subprocess.run(["git", "update-index", "--force-remove", "-z", "--stdin"], input=b"\0".join(paths) + b"\0", check=True)
+          PYTHON
+
   # The default-branch ruleset requires a check with this exact name. It passes
   # only when every job above passed, so renaming or adding jobs never silently
   # weakens the merge gate.
   quality:
     name: Format, lint, typecheck, and unit tests
     if: always()
-    needs: [checks, test, test_web, test_server, workflow_state]
+    needs: [checks, test, test_web, test_server, workflow_state, fork_surface]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

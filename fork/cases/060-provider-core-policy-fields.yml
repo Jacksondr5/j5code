@@ -1,0 +1,9 @@
+what: The provider runtime policy carries a persona's instructions and the Crew seat flag, and a provider-native child has no persona assignment.
+seam: Optional agentPersonaInstructions and crewSeat on ProviderAdapterV2RuntimePolicy, and agentPersonaAssignment set undefined in subagentProjection.ts.
+home: packages/provider-core/src/j5/
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - packages/provider-core/src/server/ProviderAdapter.ts
+  - packages/provider-core/src/server/subagentProjection.ts

@@ -1,0 +1,19 @@
+what: A shared conversation shows each person's message as they typed it, on the left under their name, and says who answered a prompt.
+seam: The timeline, queue and rewind pass their messages through sharedTimeline hooks; the user row reads its side and author from case 7's presentation hook; the work row draws PromptAnsweredBy.
+home: apps/web/src/j5/sharing/sharedTimeline.ts
+decision: D33
+issue: 636
+drop_when: never
+paths:
+  - apps/web/src/components/chat/MessagesTimeline.tsx
+  - apps/web/src/components/chat/MessagesTimeline.browser.test.tsx
+  - apps/web/src/components/chat/TimelineUserMessageRow.tsx
+  - apps/web/src/components/chat/TimelineWorkEntryRow.tsx
+  - apps/web/src/components/chat/chatViewSend.ts
+  - apps/web/src/components/chat/QueuedRunsControl.tsx
+  - apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx
+  - apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx
+  - apps/web/test/appScenarios.renders.tsx
+  - apps/web/test/renderScenarios.renders.tsx
+  - apps/web/src/components/ChatView.browser.test.tsx
+  - apps/web/src/components/chat/useDraftEnvironmentRouting.browser.test.tsx

@@ -1,0 +1,10 @@
+what: An agent's browser tab is incognito unless the agent names a profile, so agents share no cookies or logins with each other or the person.
+seam: resolveOpenProfile returns INCOGNITO_BROWSER_PROFILE_ID for an omitted profile, and preview_open's profileId description says so.
+home: apps/server/src/preview/ServerBrowser.ts
+decision: D34
+issue: none
+drop_when: upstream makes agent tabs private by default
+paths:
+  - apps/server/src/preview/ServerBrowser.ts
+  - apps/server/src/preview/ServerBrowser.test.ts
+  - packages/contracts/src/previewAutomation.ts

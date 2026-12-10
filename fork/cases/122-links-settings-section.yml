@@ -1,0 +1,8 @@
+what: Settings lists links in one J5 section, one row per pair of servers, in place of upstream's Linked environments.
+seam: ConnectionsSettings renders LinkedEnvironmentsSection where it rendered upstream's LinkedEnvironmentsSettings for each link host.
+home: apps/web/src/j5/links/
+decision: D47
+issue: 1004
+drop_when: never
+paths:
+  - apps/web/src/components/settings/ConnectionsSettings.tsx

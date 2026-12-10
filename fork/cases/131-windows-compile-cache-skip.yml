@@ -1,0 +1,9 @@
+what: J5's native Windows build ships no server compile cache, keeping the payload under upstream's file cap.
+seam: prepare-server-compile-cache.cjs skips when J5_SKIP_SERVER_COMPILE_CACHE is true, beside upstream's own skips, with a row in its skip table.
+home: .github/workflows/j5-windows-build.yml
+decision: zone-2
+issue: 1244
+drop_when: never
+paths:
+  - scripts/prepare-server-compile-cache.cjs
+  - scripts/lib/server-compile-cache.test.ts

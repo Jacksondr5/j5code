@@ -1,0 +1,9 @@
+what: Web browser tests never proxy to a live server through an inherited T3CODE_PORT, from upstream's fix cherry-picked whole.
+seam: vite.config.ts adds no dev proxy in Vite's test mode.
+home: apps/web/vite.config.ts
+decision: zone-2
+issue: 1545
+drop_when: the pin includes pingdotgg/t3code#46738
+upstream: https://github.com/pingdotgg/t3code/pull/46738
+paths:
+  - apps/web/vite.config.ts

@@ -1,0 +1,9 @@
+what: A persona delegated to a peered J5 machine travels with the launch, as its definition and the pick's facts.
+seam: RemoteDelegation's delegate takes an optional agentPersona and spreads it into the t3_thread_launch arguments it forwards.
+home: apps/server/src/j5/agents/agentDelegation.ts
+decision: D42
+issue: 957
+drop_when: never
+paths:
+  - apps/server/src/peer/RemoteDelegation.ts
+  - apps/server/src/peer/RemoteDelegation.test.ts

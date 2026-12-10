@@ -1,0 +1,16 @@
+what: A track switch checks each J5 migration ledger's head beside upstream's, when planned and on each host before it crosses.
+seam: Contracts carry j5DatabaseMigrations; channelSwitchBlock returns j5ChannelSwitchBlock, and selfUpdate's crossesTrackUnsafely adds j5TrackSwitchBlockReason.
+home: packages/shared/src/j5/databaseMigrations.ts
+decision: zone-2
+issue: 927
+drop_when: never
+paths:
+  - packages/contracts/src/environment.ts
+  - packages/contracts/src/server.ts
+  - apps/server/src/environment/ServerEnvironment.ts
+  - apps/server/src/cloud/selfUpdate.ts
+  - apps/web/src/components/sidebar/updateEverything.logic.ts
+  - apps/web/src/components/sidebar/updateEverything.logic.test.ts
+  - apps/web/src/components/settings/UpdateTrackSwitchDialog.tsx
+  - apps/web/src/components/ServerUpdateAction.tsx
+  - apps/web/src/state/npmRelease.ts

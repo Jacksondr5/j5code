@@ -1,0 +1,9 @@
+what: Opening the database snapshots it when a migration is pending, then runs upstream's migrations and J5's own ledger migration lane.
+seam: Sqlite.ts defines J5's runMigrations (snapshot, upstream through J5's wrapper, then J5's lane), used by layerSetup and the CLI's owner check.
+home: apps/server/src/j5/persistence/MigrationSnapshot.ts
+decision: zone-2
+issue: 507
+drop_when: never
+paths:
+  - apps/server/src/persistence/Sqlite.ts
+  - apps/server/src/persistence/Sqlite.test.ts

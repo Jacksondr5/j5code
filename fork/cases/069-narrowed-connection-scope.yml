@@ -1,0 +1,15 @@
+what: A connection whose person's scope is narrower than the server is refused all but an allow-list, checked against that scope, and given reduced answers.
+seam: server.ts wraps upstream's EnvironmentAuth in gateEnvironmentAuth; ws.ts wraps RpcAuthorization and passes nine handlers' answers through connectionView.
+home: apps/server/src/j5/sharing/
+decision: D33
+issue: 532
+drop_when: never
+paths:
+  - apps/server/src/server.ts
+  - apps/server/src/ws.ts
+  - apps/server/src/ws.test.ts
+  - apps/server/src/orchestration-v2/ThreadSearch.ts
+  - apps/server/src/orchestration-v2/ThreadSearch.test.ts
+  - apps/web/src/components/ChatView.tsx
+  - apps/web/src/hooks/useThreadActionMenu.ts
+  - apps/mobile/src/features/threads/ThreadRouteScreen.tsx

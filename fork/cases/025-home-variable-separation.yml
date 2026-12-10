@@ -1,0 +1,61 @@
+what: J5 reads and writes J5CODE_HOME and .j5code, with its own profiles, caches, services and agent slices, so it never shares state with T3 Code.
+seam: Each upstream read or write of T3CODE_HOME, .t3, t3code profile, cache, task or slice name is changed in place to J5's.
+home: scripts/lib/j5-branding.ts
+decision: D19
+issue: 68
+drop_when: never
+paths:
+  - .gitignore
+  - vite.config.ts
+  - packages/shared/src/devHome.ts
+  - packages/shared/src/devHome.test.ts
+  - scripts/dev-runner.ts
+  - scripts/dev-runner.test.ts
+  - apps/server/src/cli/config.ts
+  - apps/server/src/cli/config.test.ts
+  - apps/server/src/cli/pair.ts
+  - apps/server/src/cli/pair.test.ts
+  - apps/server/src/cli/app.ts
+  - apps/server/src/cli/app.test.ts
+  - apps/server/src/cli/theme.ts
+  - apps/server/src/cli/theme.test.ts
+  - apps/server/src/cli/triage.ts
+  - apps/server/src/cli/browser.ts
+  - apps/server/src/cli/trace.ts
+  - apps/server/src/cliCompileCache.ts
+  - apps/server/src/serviceLauncher.ts
+  - apps/server/src/serverOwnership.ts
+  - apps/server/src/cloud/bootService.ts
+  - apps/server/src/cloud/bootService.test.ts
+  - apps/server/src/cloud/serviceProtocol.ts
+  - apps/server/src/process/agentScope.ts
+  - apps/server/src/storageCleanup.test.ts
+  - apps/server/scripts/migrate-dev-db.ts
+  - apps/server/scripts/migrate-dev-db.test.ts
+  - apps/server/scripts/t3-sqlite-state.ts
+  - apps/desktop/scripts/electron-launcher.mjs
+  - apps/desktop/src/app/DesktopCliShim.ts
+  - apps/desktop/src/app/DesktopConfig.ts
+  - apps/desktop/src/app/DesktopEarlyElectronStartup.ts
+  - apps/desktop/src/app/DesktopEarlyElectronStartup.test.ts
+  - apps/desktop/src/app/DesktopObservability.test.ts
+  - apps/desktop/src/app/DesktopUserData.ts
+  - apps/desktop/src/app/DesktopUserData.test.ts
+  - apps/desktop/src/backend/DesktopBackendConfiguration.ts
+  - apps/desktop/src/backend/DesktopBackendConfiguration.test.ts
+  - apps/desktop/src/backend/DesktopHomeOwner.ts
+  - apps/desktop/src/compileCache.ts
+  - apps/desktop/src/settings/DesktopAppSettings.test.ts
+  - apps/desktop/src/settings/DesktopClientSettings.test.ts
+  - apps/desktop/src/settings/DesktopSavedEnvironments.test.ts
+  - apps/desktop/src/updates/updatesTestHarness.ts
+  - apps/desktop/src/wsl/DesktopWslEnvironment.ts
+  - apps/desktop/src/wsl/DesktopWslBackend.ts
+  - apps/desktop/src/app/DesktopCliShim.test.ts
+  - apps/desktop/src/backend/DesktopBackendPool.test.ts
+  - apps/desktop/src/backend/DesktopHomeOwner.test.ts
+  - apps/desktop/src/wsl/DesktopWslEnvironment.test.ts
+  - apps/server/src/cliCompileCache.test.ts
+  - apps/server/src/process/agentScope.test.ts
+  - apps/server/src/testUtils/managedServiceEnv.setup.ts
+  - scripts/install.test.ts

@@ -1,0 +1,9 @@
+what: "`check:changed` compares against J5's trunk, j5/main, and runs J5's guest access tests when a file that decides a guest's access changes."
+seam: check-changed.ts offers each remote's j5/main beside its main, and adds j5GuestReadTests' tests in one line beside docReaderTests.
+home: scripts/j5/guest-access-tests.ts
+decision: zone-2
+issue: 701
+drop_when: never
+paths:
+  - scripts/check-changed.ts
+  - scripts/check-changed.test.ts

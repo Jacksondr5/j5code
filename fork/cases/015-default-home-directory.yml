@@ -1,0 +1,22 @@
+what: J5's default home is ~/.j5code, for the server, desktop, dev runner, SSH launches and dev-database tools, which also refuse to write either home.
+seam: Upstream's ~/.t3 defaults (resolveBaseDir, desktop state paths, dev-runner, browser CLI, SSH scripts) read ~/.j5code; the db scripts guard both homes.
+home: scripts/lib/j5-branding.ts
+decision: D19
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/os-jank.ts
+  - apps/server/src/cli/browser.ts
+  - apps/server/src/cli/config.test.ts
+  - apps/server/src/cli/theme.test.ts
+  - apps/desktop/src/app/DesktopStatePaths.ts
+  - apps/desktop/src/app/DesktopEnvironment.test.ts
+  - scripts/dev-runner.ts
+  - scripts/dev-runner.test.ts
+  - packages/ssh/src/tunnel.ts
+  - apps/server/scripts/migrate-dev-db.ts
+  - apps/server/scripts/migrate-dev-db.test.ts
+  - apps/server/scripts/t3-sqlite-state.ts
+  - apps/server/scripts/t3-sqlite-state.test.ts
+  - packages/ssh/src/tunnel.test.ts
+  - packages/ssh/src/launcherTestHarness.ts

@@ -1,0 +1,12 @@
+what: Mobile's thread list has an Inbox bell with the open count that opens the Inbox screen.
+seam: The workspace headers and toolbar mount InboxBell; Android's workspace app bar takes it through a trailing prop that AppBar passes on.
+home: apps/mobile/src/j5/inbox/InboxBell.tsx
+decision: zone-2
+issue: 830
+drop_when: never
+paths:
+  - apps/mobile/src/features/layout/workspace/WorkspaceListHeader.android.tsx
+  - apps/mobile/src/features/layout/workspace/WorkspaceListHeader.tsx
+  - apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx
+  - apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
+  - apps/mobile/src/components/ui/AppBar.android.tsx

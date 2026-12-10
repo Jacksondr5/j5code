@@ -1,0 +1,11 @@
+what: A read-only Claude persona can load deferred MCP tools with ToolSearch.
+seam: '"ToolSearch" appended to CLAUDE_READ_ONLY_ALLOWED_TOOLS, and to the tool lists in three read-only Claude replay transcripts.'
+home: apps/server/src/j5/agents/agentPersonaProviderPolicy.ts
+decision: D3
+issue: 1512
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
+  - apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only/claude_transcript.ndjson
+  - apps/server/src/orchestration-v2/testkit/fixtures/tool_call_read_only_on_request/claude_transcript.ndjson
+  - apps/server/src/orchestration-v2/testkit/fixtures/tool_call_restricted_granular/claude_transcript.ndjson
