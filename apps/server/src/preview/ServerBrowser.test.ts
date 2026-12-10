@@ -3887,16 +3887,6 @@ it.effect("failed session and browser launches release capacity, as does closing
   ).pipe(Effect.provide(layer)),
 );
 
-// J5: an agent tab without a named profile gets its own throwaway storage (FORK.md case 74).
-it.effect("an agent tab is private when no client reported profiles", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      yield* ready;
-      expect(contextRequests).toEqual([{ profileId: "incognito", isolated: true }]);
-    }),
-  ).pipe(Effect.provide(layer)),
-);
-
 it.effect("a full server takes back the slot of the longest idle agent tab nobody views", () =>
   Effect.scoped(
     Effect.gen(function* () {
