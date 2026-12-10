@@ -3,7 +3,7 @@ seam: Upstream's gates read J5's GUEST_LINKS_OFFERED or T3_CONNECT_OFFERED, and 
 home: apps/web/src/j5/sharing/guestLinks.ts
 decision: D40
 issue: none
-drop_when: guest links and T3 Connect's doors work through J5 Connect (#725)
+drop_when: Jackson turns these doors on; he kept them off on 2026-12-10, though D40 says guest links return through J5 Connect
 paths:
   - apps/web/src/components/chat/guestShareAvailability.ts
   - apps/web/src/components/settings/LabsSettingsPanel.tsx
