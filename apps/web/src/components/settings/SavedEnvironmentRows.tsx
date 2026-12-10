@@ -60,7 +60,6 @@ import { environmentCatalog } from "~/connection/catalog";
 import { readEnvironmentScope } from "~/state/session";
 import { type EnvironmentPresentation, useRelayEnvironmentDiscovery } from "~/state/environments";
 import { APP_VERSION } from "~/branding";
-import { T3_CONNECT_OFFERED } from "~/j5/sharing/t3Connect";
 import { useManagedPolicy } from "~/state/managedPolicy";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useUpdateEnvironmentSettings } from "~/hooks/useSettings";
@@ -387,7 +386,7 @@ export function SavedBackendListRow({
           environmentId={environmentId}
           serverLabel={gt("{label} server", {
             label: environment.label,
-            $context: "names a J5 server inside sentences such as {serverLabel} updated",
+            $context: "names a T3 server inside sentences such as {serverLabel} updated",
           })}
           fromVersion={lastDescriptor?.serverVersion}
           targetVersion={APP_VERSION}
@@ -399,7 +398,7 @@ export function SavedBackendListRow({
           environmentId={environmentId}
           serverLabel={gt("{label} server", {
             label: environment.label,
-            $context: "names a J5 server inside sentences such as {serverLabel} updated",
+            $context: "names a T3 server inside sentences such as {serverLabel} updated",
           })}
           selfUpdate={resolveServerSelfUpdateCapability(environment.serverConfig)}
           installation={environment.serverConfig?.environment.capabilities.serverInstallation}
@@ -771,13 +770,13 @@ function ConfiguredCloudLinkRow({
         <SettingsRow
           title={setting("t3-connect").title}
           description={gt(
-            "This environment was removed from T3 Connect. Run `j5 connect link` on the host to link it again.",
+            "This environment was removed from T3 Connect. Run `t3 connect link` on the host to link it again.",
           )}
         />
       ) : (
         <SettingsRow
           title={setting("t3-connect").title}
-          description={gt("Run `j5 connect link` on the host, then restart J5 Code there.")}
+          description={gt("Run `t3 connect link` on the host, then restart T3 Code there.")}
         />
       )}
       {signedOut && showSwitch ? null : (
@@ -822,8 +821,7 @@ function ConfiguredCloudLinkRow({
           }
         />
       ) : null}
-      {/* J5: Connect device approval needs T3 Connect, which J5 doesn't ship (A4). */}
-      {T3_CONNECT_OFFERED && managedTunnelActive && connectDeviceApproval ? (
+      {managedTunnelActive && connectDeviceApproval ? (
         <SettingsRow
           title={setting("connect-device-approval").title}
           description={gt(
