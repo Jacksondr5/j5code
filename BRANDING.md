@@ -95,10 +95,11 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
 - Desktop runtime identity and state: `DesktopEnvironment.ts`, `DesktopStatePaths.ts`,
   `DesktopEarlyElectronStartup.ts`, `DesktopAppIdentity.ts`, `DesktopUserData.ts` (profile names;
   never a T3 profile), `wsl/DesktopWslEnvironment.ts` (`~/.j5code/wsl-runtime`), the user-visible
-  app name in `permissions/MacPermissionHelper.ts`, and `apps/desktop/src/compileCache.ts` (a
-  `j5code` compile-cache directory). `DesktopAppIdentity.ts` sets Electron's app name to the
-  display name without its parentheses ("J5 Code", "J5 Code Nightly"), where upstream joins base
-  name and stage, which would give "J5 Code Beta".
+  app name in `permissions/MacPermissionHelper.ts`, `snapShot/DesktopSnapShot.ts`'s macOS
+  permission copy and `snapShot/SnapShotTransition.ts`'s window title, and
+  `apps/desktop/src/compileCache.ts` (a `j5code` compile-cache directory). `DesktopAppIdentity.ts`
+  sets Electron's app name to the display name without its parentheses ("J5 Code", "J5 Code
+  Nightly"), where upstream joins base name and stage, which would give "J5 Code Beta".
 - Desktop CLI launcher and its Settings install (FORK.md case 57): `DesktopCliShim.ts` (the file name
   `j5` / `j5.cmd`, the `MARKER` line, the exported `J5CODE_HOME`), `DesktopCliCommand.ts` (link
   names and messages, the `j5` / `j5.cmd` / `j5.exe` its first-launch install backs off from, and
@@ -117,7 +118,6 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
 - Desktop OS integration: `electron-launcher.mjs`, `ElectronProtocol.ts`,
   `DesktopLinuxUrlHandler.ts`, and the server renderer-origin allowlist, `DESKTOP_RENDERER_ORIGINS`
   in `apps/server/src/httpCors.ts`.
-- Linux capture: `apps/desktop/src/snapShot/{KdeSnapShot,HyprlandSnapShot,GnomeCaptureSetup,linuxCaptureSession}.ts` and `apps/desktop/gnome-extension/`. The GNOME extension accepts capture requests only from J5's own bus names (`j5code.SnapShot`, `j5code-dev.SnapShot`, from the Linux app id). The rest still use upstream helper directories, desktop/extension identities and bus names, so they can collide with an installed T3 Code. J5 ships no Linux desktop build, so they are not isolated.
 - Desktop packaging: `apps/desktop/package.json`, `scripts/build-desktop-artifact.ts` (including
   the generated package's `homepage`, `https://j5.codes`, and the macOS usage strings such as
   `NSLocalNetworkUsageDescription`), and both DMG background SVGs.
@@ -200,10 +200,9 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   `scripts/generate-release-notes.ts`, which J5's release job runs to write the notes people read.
 - User-visible copy and marks (2026-10-04): every string a person or an agent reads names the
   product "J5 Code" (bare "T3" becomes "J5"), across web, desktop, mobile, the server's CLI and
-  error messages, agent instructions and MCP tool titles, native capture helpers, and the
+  error messages, agent instructions and MCP tool titles, and the
   provider packages (`packages/provider-core`, `provider-pi`, `provider-muse`, `provider-cursor`
-  and `provider-opencode`, including the Cursor Keychain message in `accountUsage.ts` and
-  OpenCode's server-URL hint in `settings.ts`) and the source-control packages (GitCafe's
+  and `provider-opencode`, including OpenCode's server-URL hint in `settings.ts`) and the source-control packages (GitCafe's
   "from J5 Code", and the Forgejo sign-in hint in
   `packages/source-control-forgejo/src/server/ForgejoPullRequestProvider.ts`). Server copy upstream added since the last pin includes `j5 doctor`
   (`cli/doctor.ts`, `persistence/DatabaseMaintenance.ts`), the restart work-log rows
@@ -401,8 +400,12 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
 - Upstream's `AGENTS.md` line that points auditors at `SECURITY.md` is not ported, and the file is
   deleted (see the audit sites).
 - `t3.json`, its schema URL, the `refs/t3code/*` hidden refs, upstream's `README.md`,
-  `packaging/aur`, the Linux capture helper identities, the iOS widget's `T3Mark` image
-  asset, and developer scripts under `scripts/` and `apps/server/scripts/`.
+  `packaging/aur`, the Linux capture and keyring helpers (the Linux files in
+  `apps/desktop/src/snapShot/`, `apps/desktop/gnome-extension/`, and `native/kde-snap-shot`,
+  `native/hyprland-snap-shot` and `native/browser-secret`; J5 ships no Linux desktop build,
+  register D19),
+  the iOS widget's `T3Mark` image asset, and developer scripts under `scripts/` and
+  `apps/server/scripts/`.
 
 ## Cloud and update posture
 
