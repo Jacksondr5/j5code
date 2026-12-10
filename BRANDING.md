@@ -34,7 +34,7 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   state outranks an ambient home. Pairing must target the same resolved state. The dev runner's
   first-start seed reads `~/.j5code/userdata/statev2.sqlite` and runs only when asked (FORK.md case 83).
 - SSH runner homes: `packages/ssh/src/tunnel.ts` uses `~/.j5code` for both release-archive runtimes (under
-  `~/.j5code/runtime/versions`) and node-script runners; `~/.t3/ssh-launch` remains transport bookkeeping.
+  `~/.j5code/runtime/versions`) and node-script runners.
   A host that cannot download the archive is told to install `j5` with J5's release `install.sh`
   (v0.1.11), where upstream's names `t3.codes/install.sh`.
   The device tools' state on a remote simulator host also keeps upstream's path, `~/.t3/device`
@@ -63,8 +63,8 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   launcher reads `J5CODE_HOME`, where upstream's names `t3code-<domain>-<user>`, `%LOCALAPPDATA%\t3code`
   and "T3 Code server". `schtasks /Create /F` overwrites a task of the same name, so a shared name
   would replace an installed T3 Code's task. Not verified on Windows.
-- Background service and CLI copy (FORK.md case 41): `apps/server/src/cloud/bootService.ts` and
-  `cloud/j5/legacyBootService.ts` (service names), and `apps/server/src/cli/update.ts`, `uninstall.ts`,
+- Background service and CLI copy (FORK.md case 41): `apps/server/src/cloud/bootService.ts`
+  (service names), and `apps/server/src/cli/update.ts`, `uninstall.ts`,
   `updateProgress.ts`, and `service.ts` (`j5` strings, cgroup `/j5code.service`, `j5.cmd`). The
   recovery steps in `cloud/servicePreflight.ts` name `j5`, the release's `install.sh` on
   `Jacksondr5/j5code` and `~/.local/bin/j5`; `cloud/ConnectReachability.ts` and
@@ -381,13 +381,9 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   `http://127.0.0.1/t3code-peer-link` (`apps/server/src/peer/PeerLinks.ts`) and the MCP client
   name `t3code-peer` (`PeerMcpClient.ts`). They are protocol identity shared with the server at the
   other end of a link, which may be an upstream T3 Code server, and no person reads them.
-- The SSH tunnel's `~/.t3/ssh-launch` bookkeeping in `packages/ssh/src/tunnel.ts` (#339; FORK.md
-  case 15): since v0.1.11 the launch lock and the sibling-record scans read it there rather than
-  under the J5 home, and the port-takeover scan skips records whose runner is not under
-  `/.j5code/runtime/`. Upstream's `REMOTE_ENSURE_T3_HOME_SCRIPT`, which repairs a dangling `~/.t3`
-  link, stays for the same reason. The messages of that path keep "T3": "Remote T3 server is still
-  running…", the "T3 server launch" lock messages and "A T3 server or boot service holds…"; the
-  others say "Remote J5 server".
+- Some of the SSH tunnel's messages in `packages/ssh/src/tunnel.ts` (FORK.md case 15) keep "T3":
+  "Remote T3 server is still running…", the "T3 server launch" lock messages and "A T3 server or
+  boot service holds…"; the others say "Remote J5 server".
 - The ACP client info every ACP agent receives, `{ name: "t3-code" }`
   (`packages/provider-acp/src/server/adapter.ts`), Antigravity's included: protocol identity, like
   the MCP server key.
