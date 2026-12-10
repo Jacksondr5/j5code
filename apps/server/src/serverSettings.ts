@@ -15,6 +15,7 @@ import {
   ResponseStreamingMode,
   ServerSettings,
   ServerSettingsError,
+  SkillCatalogSource,
   type ServerSettingsPatch,
   type ManagedPolicySummary,
   globalIdleCompaction,
@@ -79,6 +80,7 @@ export {
 const encodeServerSettings = Schema.encodeEffect(ServerSettings);
 const encodeServerSettingsJson = Schema.encodeUnknownEffect(fromJsonStringPretty(ServerSettings));
 const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
+const isSafeSkillCatalogSource = Schema.is(SkillCatalogSource);
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -155,7 +157,13 @@ export function redactServerSettingsForClient(
     : mapSettingsSecretValues(redacted, (value) =>
         isSecretReference(value) ? SECRET_REDACTED : value,
       );
-  return { ...shaped, secretProviders: withoutUnknownSecretProviderConfigs(shaped) };
+  return {
+    ...shaped,
+    secretProviders: withoutUnknownSecretProviderConfigs(shaped),
+    skillCatalogSource: isSafeSkillCatalogSource(shaped.skillCatalogSource)
+      ? shaped.skillCatalogSource
+      : "",
+  };
 }
 
 /** A client shown a reference as a saved secret sends that marker back; it keeps the reference. */
