@@ -109,7 +109,7 @@ export function useComposerMenuItems({
     readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
   };
   // J5 (cases 45 and 49, D18): the playbook picker and saved-agent mentions.
-  readonly j5: J5ComposerMenuOptions;
+  readonly j5?: J5ComposerMenuOptions;
 }) {
   const gt = useGT();
   const messages = useMessages();

@@ -13,7 +13,7 @@ import { j5Environment } from "../state";
 
 type SlashCommandItem = Extract<ComposerCommandItem, { type: "slash-command" }>;
 
-/** What the composer passes for J5's menu entries. */
+/** What the composer passes for J5's menu entries; a caller that passes none gets no playbooks. */
 export interface J5ComposerMenuOptions {
   readonly prompt: string;
   readonly playbookProjectId: ProjectId | null;
@@ -25,7 +25,7 @@ export interface J5ComposerMenuOptions {
  * mentions. `items` answers a trigger J5 owns outright; the rest are spliced into upstream's lists.
  */
 export function useJ5ComposerMenu(
-  input: J5ComposerMenuOptions & {
+  input: Partial<J5ComposerMenuOptions> & {
     readonly composerTrigger: ComposerTrigger | null;
     readonly environmentId: EnvironmentId;
     readonly selectedProvider: ProviderDriverKind;
@@ -33,7 +33,8 @@ export function useJ5ComposerMenu(
   },
 ) {
   const gt = useGT();
-  const { composerTrigger, environmentId, playbookProjectId, activeThreadId } = input;
+  const { composerTrigger, environmentId, activeThreadId } = input;
+  const { prompt = "", playbookProjectId = null, isServerThread = false } = input;
   const kind = composerTrigger?.kind ?? null;
   const playbookQuery = useEnvironmentQuery(
     kind === "slash-playbook" && playbookProjectId
@@ -41,7 +42,7 @@ export function useJ5ComposerMenu(
           environmentId,
           input: {
             projectId: playbookProjectId,
-            ...(input.isServerThread && activeThreadId ? { threadId: activeThreadId } : {}),
+            ...(isServerThread && activeThreadId ? { threadId: activeThreadId } : {}),
           },
         })
       : null,
@@ -52,7 +53,7 @@ export function useJ5ComposerMenu(
     composerTrigger?.kind === "agent"
       ? agentPicker.items
       : composerTrigger?.kind === "slash-playbook"
-        ? playbookMenuItems(playbookQuery.data?.playbooks ?? [], composerTrigger, input.prompt)
+        ? playbookMenuItems(playbookQuery.data?.playbooks ?? [], composerTrigger, prompt)
         : null;
   // Order (J5 decision): saved agents, then threads, then files. Personas whose id or name
   // starts with the typed text lead; threads only surface for a typed query so `@` alone

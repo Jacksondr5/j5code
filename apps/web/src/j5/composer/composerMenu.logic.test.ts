@@ -18,7 +18,7 @@ const select = (item: ComposerCommandItem, text: string, applied = true) => {
 };
 
 describe("applyJ5MenuItem", () => {
-  it("inserts a picked playbook and /playbook, and leaves upstream's items alone", () => {
+  it("inserts a picked playbook, agent and /playbook, and leaves upstream's items alone", () => {
     const playbook: ComposerCommandItem = {
       id: "playbook:release",
       type: "playbook",
@@ -45,5 +45,19 @@ describe("applyJ5MenuItem", () => {
       calls: [[0, 3, "/playbook ", "/pl"]],
     });
     expect(select(slash("model"), "/mo")).toEqual({ result: null, calls: [] });
+
+    const agent: ComposerCommandItem = {
+      id: "agent:helper",
+      type: "agent",
+      personaId: "helper",
+      label: "Helper",
+      description: "",
+    };
+    expect(select(agent, "@persona:he")).toEqual({
+      result: true,
+      calls: [[0, 11, "@persona:helper ", "@persona:he"]],
+    });
+    // A refused mention keeps the highlight.
+    expect(select(agent, "@persona:he", false).result).toBe(false);
   });
 });
