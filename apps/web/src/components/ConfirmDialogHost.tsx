@@ -1,6 +1,5 @@
 import { msg, T, useMessages } from "gt-react";
 import { useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
 
 import {
   completeConfirmDialogClose,
@@ -35,10 +34,7 @@ export const resolveConfirmDialogActionLabel = (
   resolve: MessageResolver = resolveMessage,
 ) => confirmLabel ?? resolve(msg("Confirm"));
 
-export function resolveConfirmDialogCopy(
-  message: string,
-  resolve: MessageResolver = resolveMessage,
-): ConfirmationCopy {
+function resolveConfirmDialogCopy(message: string, resolve: MessageResolver): ConfirmationCopy {
   const normalizedMessage = message.trim();
   const lines = normalizedMessage.split("\n");
   const questionLineIndex = lines.findIndex((line) => QUESTION_MARK.test(line.trim().slice(-1)));
@@ -66,19 +62,6 @@ export function resolveConfirmDialogCopy(
   };
 }
 
-export function ConfirmationDescription({
-  message,
-  content,
-}: {
-  readonly message: string;
-  readonly content?: ReactNode;
-}) {
-  if (content !== undefined) {
-    return content;
-  }
-  return resolveConfirmDialogCopy(message).description;
-}
-
 export function ConfirmDialogHost() {
   const m = useMessages();
   const state = useSyncExternalStore(
@@ -87,10 +70,8 @@ export function ConfirmDialogHost() {
     readConfirmDialogState,
   );
 
-  const message = state.status === "idle" ? "" : state.message;
-  const copy = resolveConfirmDialogCopy(message, m);
+  const copy = resolveConfirmDialogCopy(state.status === "idle" ? "" : state.message, m);
   const content = state.status === "idle" ? undefined : state.content;
-  const description = <ConfirmationDescription content={content} message={message} />;
   const confirmVariant = state.status === "idle" ? "default" : state.variant;
   const focusConfirm = state.status !== "idle" && state.initialFocus === "confirm";
   const confirmLabel = resolveConfirmDialogActionLabel(
@@ -115,11 +96,11 @@ export function ConfirmDialogHost() {
           <AlertDialogTitle>{copy.title}</AlertDialogTitle>
           {content !== undefined ? (
             <AlertDialogDescription render={<div className="text-muted-foreground text-sm" />}>
-              {description}
+              {content}
             </AlertDialogDescription>
           ) : copy.description ? (
             <AlertDialogDescription className="whitespace-pre-line">
-              {description}
+              {copy.description}
             </AlertDialogDescription>
           ) : null}
         </AlertDialogHeader>
