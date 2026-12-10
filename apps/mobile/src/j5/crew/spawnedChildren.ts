@@ -29,7 +29,6 @@ import { j5Environment } from "../state";
 
 const store = createScopedThreadReadStore<SpawnedChildrenRow, SpawnedChildrenRowEntry>({
   load: async (environmentId, threadIds) => {
-    const ticket = connectionMemory.ticketOf(environmentId);
     const result = await runJ5Command(j5Environment.listSpawnedChildren, {
       environmentId,
       input: { threadIds },
@@ -38,13 +37,7 @@ const store = createScopedThreadReadStore<SpawnedChildrenRow, SpawnedChildrenRow
       connectionMemory.spawnedReadFailed(environmentId);
       throw Cause.squash(result.cause);
     }
-    if (ticket !== null)
-      connectionMemory.rememberSpawned(
-        environmentId,
-        ticket,
-        threadIds,
-        result.value.spawnedByAgent,
-      );
+    connectionMemory.rememberSpawned(environmentId, threadIds, result.value.spawnedByAgent);
     return spawnedChildrenRows(result.value);
   },
   replace: replaceSpawnedChildren,

@@ -30,8 +30,6 @@ import { m, type MessageResolver } from "../../i18n/messages";
 export interface J5Timeline extends ParticipantIdentities {
   /** Senders whose name is still on its way. */
   readonly pending: ReadonlySet<string>;
-  /** False after a re-pair until the server says who the new person is: no sender threads yet. */
-  readonly accessConfirmed: boolean;
   /** The person reaches less than the whole server. */
   readonly narrow: boolean;
   /** The server's thread list was read over this connection, not kept from an earlier one. */
@@ -163,14 +161,14 @@ export function presentJ5TimelineNotice(
 /**
  * The thread a letter's sender works in, as far as this person may know it. A narrower person
  * gets only what the server's identity read names for them, and only once the thread list is
- * live: until then it can still hold the last person's threads after a re-pair.
+ * live: until then it can still hold threads their earlier, wider access reached.
  */
 export function j5TimelineSenderRef(
   message: J5UserMessageInput & { readonly senderThreadId?: string | undefined },
   presentation: J5UserMessagePresentation | null,
   timeline: J5Timeline,
 ) {
-  if (presentation?.group !== "participant" || !timeline.accessConfirmed) return null;
+  if (presentation?.group !== "participant") return null;
   if (timeline.narrow)
     return presentation.senderId === null || !timeline.threadListLive
       ? null
