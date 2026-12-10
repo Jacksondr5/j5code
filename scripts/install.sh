@@ -351,62 +351,71 @@ launchers="${t3_home}/runtime/launchers"
 grep -qxF "$launcher" "$launchers" 2>/dev/null || printf '%s\n' "$launcher" >> "$launchers"
 if "$interactive"; then printf '\r\033[2K' >&2; fi
 printf '  %sInstalled J5 Code %s%s\n\n' "$green" "$version" "$reset" >&2
-case ":${PATH}:" in
-  *":${bin_dir}:"* | *":${bin_dir}/:"*) printf '  Run %sj5%s to use J5 Code here, or %sj5 up%s to use it from your other devices.\n\n' "$bold" "$reset" "$bold" "$reset"; exit 0 ;;
-esac
-
-# J5: put bin_dir on PATH for new terminals with one marked line in the shell's
-# startup file. `j5 uninstall` removes lines ending with this marker; keep it
-# in step with packages/shared/src/j5/shellProfile.ts.
-marker='# Added by J5 Code; `j5 uninstall` removes this line.'
-profile=
-# The directory goes last: `j5` replaces nothing, so it has no reason to take
-# precedence over what is already on PATH.
-line="export PATH=\"\$PATH:${bin_dir}\" ${marker}"
-case "$(basename "${SHELL:-}")" in
-  zsh) profile="${ZDOTDIR:-$HOME}/.zshrc" ;;
-  bash)
-    if [ "$platform" = darwin ]; then
-      # macOS terminals start login shells, which read only the first of these
-      # that exists; creating .bash_profile would hide an existing .profile.
-      profile="$HOME/.bash_profile"
-      for candidate in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
-        if [ -e "$candidate" ]; then profile="$candidate"; break; fi
-      done
-    else
-      profile="$HOME/.bashrc"
-    fi
-    ;;
-  fish)
-    profile="${XDG_CONFIG_HOME:-$HOME/.config}/fish/config.fish"
-    # --path changes only this shell's PATH, so deleting the line undoes it.
-    line="fish_add_path --path --append \"${bin_dir}\" ${marker}"
-    ;;
-esac
-path_hint() {
-  printf '  Add %s to your PATH, then run %sj5%s.\n\n' "$bin_dir" "$bold" "$reset"
-  exit 0
+# The folder a shell reads its startup file from: $1 when set and safe to paste, else $2 when
+# unset. A set but unsafe folder prints nothing, since the default would never be read.
+read_from() {
+  case "$1" in
+    "") printf '%s' "$2" ;;
+    /*) case "$1" in *[!A-Za-z0-9_./-]*) ;; *) printf '%s' "$1" ;; esac ;;
+  esac
 }
-[ -n "$profile" ] || path_hint
-[ -z "${J5CODE_NO_MODIFY_PATH:-}" ] || path_hint
-# The line quotes bin_dir in double quotes; a directory the shell would expand
-# or split there gets the hint instead of a line that points somewhere else.
-case "$bin_dir" in
-  *[\"\$\`\\]*) path_hint ;;
-esac
-if grep -qF "$marker" "$profile" 2>/dev/null; then
-  printf '  %s already has the PATH line from an earlier J5 Code install.\n  Open a new terminal, then run %sj5%s.\n\n' "$profile" "$bold" "$reset"
-  exit 0
+# A command to paste for zsh, Linux bash, or fish, like `t3 install` prints. macOS bash reads only
+# one of several startup files, so no single file is safe to change there.
+path_command=
+path_rest="$bin_dir"
+path_prefix=
+case "$bin_dir" in "$HOME"/*) path_rest="${bin_dir#"$HOME"}" path_prefix='$HOME' ;; esac
+case "$path_rest" in *[!A-Za-z0-9_./-]*) path_rest= ;; esac
+if [ -n "$path_rest" ]; then
+  # Last on PATH, so it never shadows another t3.
+  path_line="export PATH=\"\$PATH:${path_prefix}${path_rest}\""
+  shell_name="${SHELL:-}"
+  case "${shell_name##*/}" in
+    zsh)
+      # zsh reads .zshrc from ZDOTDIR when it is set; ~/.zshrc would never be read then.
+      zsh_dir="$(read_from "${ZDOTDIR:-}" '~')"
+      [ -z "$zsh_dir" ] || path_command="printf '\\n%s\\n' '${path_line}' >> ${zsh_dir}/.zshrc" ;;
+    bash) [ "$platform" = darwin ] || path_command="printf '\\n%s\\n' '${path_line}' >> ~/.bashrc" ;;
+    fish)
+      # --path changes $PATH itself; fish_user_paths would go ahead of the system folders.
+      config_dir="$(read_from "${XDG_CONFIG_HOME:-}" '~/.config')"
+      fish_dir="${config_dir}/fish"
+      [ -z "$config_dir" ] || path_command="mkdir -p ${fish_dir} && printf '\\n%s\\n' 'fish_add_path --append --path ${path_prefix}${path_rest}' >> ${fish_dir}/config.fish" ;;
+  esac
 fi
-# A read-only profile (a home-manager link, say) gets the hint, not a failure.
-if ! {
-  mkdir -p "$(dirname "$profile")" &&
-    {
-      # Start on a fresh line when the file doesn't end with one.
-      if [ -s "$profile" ] && [ -n "$(tail -c 1 "$profile")" ]; then printf '\n'; fi
-      printf '%s\n' "$line"
-    } >> "$profile"
-} 2>/dev/null; then
-  path_hint
+# A t3 earlier on PATH runs instead; the PATH command adds this folder last.
+# A PATH entry with a trailing slash gives `dir//t3`.
+first_t3="$(command -v j5 2>/dev/null | tr -s / || true)"
+case "$first_t3" in "" | "${bin_dir}/j5") first_t3= ;; esac
+# J5 (FORK.md case 52): append the PATH command's line to the file it names, marked so
+# `j5 uninstall` removes it. J5CODE_NO_MODIFY_PATH, or a file it can't write, prints it instead.
+j5_add_path_line() {
+  case ":${PATH}:" in *":${bin_dir}:"* | *":${bin_dir}/:"*) return 1 ;; esac
+  [ -z "$first_t3" ] && [ -n "$path_command" ] && [ -z "${J5CODE_NO_MODIFY_PATH:-}" ] || return 1
+  j5_marker='# Added by J5 Code; `j5 uninstall` removes this line.'
+  j5_line="${path_command#*"' '"}"
+  j5_line="${j5_line%"' >> "*}"
+  j5_profile="${path_command##*"' >> "}"
+  case "$j5_profile" in "~/"*) j5_profile="${HOME}/${j5_profile#"~/"}" ;; esac
+  if grep -qF "$j5_marker" "$j5_profile" 2>/dev/null; then
+    printf '  %s already has the PATH line from J5 Code.\n  Open a new terminal, then run %sj5%s.\n\n' "$j5_profile" "$bold" "$reset"
+    return 0
+  fi
+  { mkdir -p "$(dirname "$j5_profile")" && printf '\n%s %s\n' "$j5_line" "$j5_marker" >> "$j5_profile"; } 2>/dev/null || return 1
+  printf '  Added %s to your PATH in %s.\n  Open a new terminal, then run %sj5%s.\n\n' "$bin_dir" "$j5_profile" "$bold" "$reset"
+}
+! j5_add_path_line || exit 0
+if [ -n "$first_t3" ]; then
+  printf '  Another j5 at %s runs first, so run %s%s/j5%s to use this one.\n\n' "$first_t3" "$bold" "$bin_dir" "$reset"
+else
+  case ":${PATH}:" in
+    *":${bin_dir}:"* | *":${bin_dir}/:"*) printf '  Run %sj5%s to use J5 Code here, or %sj5 up%s to use it from your other devices.\n\n' "$bold" "$reset" "$bold" "$reset" ;;
+    *)
+      if [ -n "$path_command" ]; then
+        printf '  %s is not on your PATH yet. Add it with:\n\n    %s\n\n  Then open a new terminal and run %sj5%s.\n\n' "$bin_dir" "$path_command" "$bold" "$reset"
+      else
+        printf '  Add %s to your PATH, then run %sj5%s.\n\n' "$bin_dir" "$bold" "$reset"
+      fi
+      ;;
+  esac
 fi
-printf '  Added %s to your PATH in %s.\n  Open a new terminal, then run %sj5%s.\n\n' "$bin_dir" "$profile" "$bold" "$reset"

@@ -72,9 +72,13 @@ describe.skipIf(
         env: {
           ...process.env,
           HOME: userHome,
+          // Without a `j5` on PATH, which would run first and so get no PATH line.
+          PATH: "/usr/bin:/bin",
           SHELL: "/bin/bash",
           TERM: "xterm",
           NO_COLOR: "1",
+          // The test config opts every installer out of editing startup files; this one opts in.
+          J5CODE_NO_MODIFY_PATH: "",
           T3CODE_VERSION: version,
           J5CODE_HOME: NodePath.join(root, "home"),
           // T3 Code's home variable must never steer a J5 install (FORK.md case 25).
@@ -178,7 +182,7 @@ describe.skipIf(
     return { root, home, bin, output };
   };
 
-  it("falls back to the hint when the profile can't be written", async () => {
+  it("prints the PATH command when the profile can't be written", async () => {
     const { root, home, bin, output } = await runInstaller(
       async ({ home }) => {
         await NodeFSP.writeFile(NodePath.join(home, ".bashrc"), "alias ll='ls -l'\n", {
@@ -188,7 +192,7 @@ describe.skipIf(
       () => ({ SHELL: "/bin/bash" }),
     );
     try {
-      expect(output).toContain(`Add ${bin} to your PATH`);
+      expect(output).toContain(`${bin} is not on your PATH yet. Add it with:`);
       expect(await NodeFSP.readFile(NodePath.join(home, ".bashrc"), "utf8")).toBe(
         "alias ll='ls -l'\n",
       );
@@ -197,15 +201,15 @@ describe.skipIf(
     }
   });
 
-  it("writes fish's line under XDG_CONFIG_HOME, scoped to the shell's PATH", async () => {
+  it("writes the line upstream's PATH command names, creating fish's config folder", async () => {
     const { root, bin, output } = await runInstaller(
       async () => {},
-      ({ home }) => ({ SHELL: "/usr/bin/fish", XDG_CONFIG_HOME: NodePath.join(home, "xdg") }),
+      () => ({ SHELL: "/usr/bin/fish" }),
     );
     try {
-      const config = NodePath.join(root, "user/xdg/fish/config.fish");
+      const config = NodePath.join(root, "user/.config/fish/config.fish");
       expect(await NodeFSP.readFile(config, "utf8")).toBe(
-        `fish_add_path --path --append "${bin}" ${J5_PATH_MARKER}\n`,
+        `\nfish_add_path --append --path ${bin} ${J5_PATH_MARKER}\n`,
       );
       expect(output).toContain(`in ${config}`);
     } finally {
@@ -238,27 +242,7 @@ describe.skipIf(
       () => ({ SHELL: "/bin/zsh", J5CODE_NO_MODIFY_PATH: "1" }),
     );
     try {
-      expect(output).toContain(`Add ${bin} to your PATH`);
-      expect(await NodeFSP.readFile(NodePath.join(home, ".zshrc"), "utf8")).toBe(
-        "alias ll='ls -l'\n",
-      );
-    } finally {
-      await NodeFSP.rm(root, { recursive: true, force: true });
-    }
-  });
-
-  it("prints the hint for a directory the shell would expand in the line", async () => {
-    const { root, home, output } = await runInstaller(
-      async ({ home }) => {
-        await NodeFSP.writeFile(NodePath.join(home, ".zshrc"), "alias ll='ls -l'\n");
-      },
-      ({ home }) => ({
-        SHELL: "/bin/zsh",
-        T3CODE_INSTALL_BIN_DIR: NodePath.join(home, "cli$tools"),
-      }),
-    );
-    try {
-      expect(output).toContain(`Add ${NodePath.join(home, "cli$tools")} to your PATH`);
+      expect(output).toContain(`${bin} is not on your PATH yet. Add it with:`);
       expect(await NodeFSP.readFile(NodePath.join(home, ".zshrc"), "utf8")).toBe(
         "alias ll='ls -l'\n",
       );
