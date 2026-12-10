@@ -35,7 +35,7 @@ export const PHRASES: ReadonlyArray<{
   readonly locales: Readonly<Record<string, Phrase>>;
 }> = phrases;
 
-const withJ5Phrases = (english: string) =>
+export const withJ5Phrases = (english: string) =>
   PHRASES.reduce(
     (text, { english: phrase }) => text.replaceAll(phrase.upstream, phrase.j5),
     english,
