@@ -72,7 +72,7 @@ These files exist upstream, but J5 owns its copy outright and they are not integ
 
 ### Sanctioned appended integration cases
 
-Against upstream pin `59651c1761f6c63e9b6056839067066968e6a406`, 114 cases are live. Case numbers already used, never to be used again: 1–137 and 15b. Retired cases are removed from the list: 4, 10–14, 15b, 16–18, 20, 27–29, 32, 36, 39, 51, 54, 55, 61, 66, 89 and 124, and 19 keeps only its remainder. Existing numbers never change; a new case takes the next number. Line coordinates and landing SHAs below describe historical integrations; use named symbols and tests after upstream movement. Branding has its own inventory in `BRANDING.md`; temporary defect patches are listed separately below.
+Against upstream pin `59651c1761f6c63e9b6056839067066968e6a406`, 113 cases are live. Case numbers already used, never to be used again: 1–137 and 15b. Retired cases are removed from the list: 4, 10–14, 15b, 16–18, 20, 27–29, 32, 36, 39, 51, 54, 55, 61, 66, 89, 124 and 125, and 19 keeps only its remainder. Existing numbers never change; a new case takes the next number. Line coordinates and landing SHAs below describe historical integrations; use named symbols and tests after upstream movement. Branding has its own inventory in `BRANDING.md`; temporary defect patches are listed separately below.
 
 1. A1's independent communication-ledger migration lane: in `apps/server/src/persistence/Sqlite.ts`, J5's `runMigrations` runs `runJ5CompatibleUpstreamMigrations`, then `runJ5A2AMigrations`, then the run-observability lane's migrations (`apps/server/src/j5/run-observability/Migrations.ts`), where upstream calls its own `runMigrations()`. Since v0.1.11 upstream builds the setup from `makeLayerSetup(migrate)`, and both the server's `layerSetup` and the CLI's `runMigrationsAsOwner` (`layerCliConfig`) run J5's `runMigrations`; the CLI's pending check also asks `hasPendingJ5A2AMigrations` and `hasPendingRunObservabilityMigrations`. Upstream's `layerConfig` has already run `initializeV2Database`, which copies `state.sqlite` to `statev2.sqlite`, so both run only against `statev2.sqlite`. J5 adopts that copy-on-first-start unchanged (the call of the agent running the 2026-09-24 advance, which Jackson left to it): an existing `statev2.sqlite` wins and `state.sqlite` is never recopied or written again, so the cutover is one-way: writes after the first V2 boot are invisible to an older binary. Snapshot before the upgrade, and roll back across it by stopping writers and moving `statev2.sqlite` aside; never run old and new binaries against the two files. `makeLayerFromPath` calls one J5 step, `snapshotBeforeMigrations` (`apps/server/src/j5/persistence/MigrationSnapshot.ts`), before it builds the SQL layer, so every file-backed open is covered, the CLI's included. When the database has migration history and any lane has a migration pending (upstream's `effect_sql_migrations` against upstream's manifest, `j5_a2a_migrations` against J5's ledger list, or `j5_run_observability_migrations` against its ids, `RecordedMigrations.runObservability`), it is first copied with `VACUUM INTO`, through a read-only connection, to `statev2.pre-migration-u<upstream id>-j<J5 id>.sqlite` beside it, named for the newest migration the upstream and A2A lanes had recorded (the run-observability lane is not in the name). The copy is synchronous and does not use `node:sqlite`'s `backup()`: on the Node 26 that release executables embed, `backup()` rejects the one-step rate Node 24 accepts and its promise settles only when another event wakes the loop, which stopped the first nightly from starting. The snapshot is a compacted copy in rollback-journal mode; the server sets WAL again when it opens a restored one. A database with no history, or with nothing pending, is not copied, and a file that is not a SQLite database is skipped, so opening it names the problem in upstream's words. The newest three snapshots are kept (`MIGRATION_SNAPSHOTS_KEPT`) and older ones deleted. This is the roll-forward policy's emergency exit (issue #507): J5 adds no refusal to start on a database newer than the build, as upstream adds none for that case. Upstream refuses only a history that would skip one of V2's own migrations (`assertV2MigrationsCanRun` in `Migrations.ts`), and a second server on the same home (`apps/server/src/serverOwnership.ts`, exit 78), whose lock `layerMakeServer` takes before anything opens the database, so before the snapshot. A failed copy dies there, so the server does not start and nothing migrates. It dies rather than fails so the layer's error type, which upstream's tests name, stays upstream's. `MigrationSnapshot.test.ts` covers it. The `j5_run_observability_migrations` lane (one index) has run in the same startup step since the advance onto stable v0.1.11, so a CLI process also waits for the ownership lock when only it has a migration pending; `QueuedRunCandidates` still calls its migrator, which then finds nothing to do. J5 tooling (`fleet-load.ts`, `devDeliverySeed.ts`, `dogfood-snapshot.sh`, `dogfood-local.sh`) targets `statev2.sqlite`; `apps/server/src/j5/persistence/StateV2Cutover.test.ts` covers the copy, no-recopy and failed-first-boot retry. Case 31 defines the compatibility wrapper; J5's own migration IDs remain in separate tracking tables and run after upstream migration completion.
 2. The authenticated J5 MCP registration seam: `layerTools` in `apps/server/src/mcp/McpHttpServer.ts`, the registrations upstream's `layer` serves and upstream's `AgentContextBudget.test.ts` measures (case 110), calls `layerJ5Toolkits(toolkitRegistration)` (`apps/server/src/j5/a2a/mcp/registration.ts`) in place of upstream's orchestrator, thread, attachment, project and environment registrations. Upstream's own per-toolkit layers (`layerOrchestratorToolkit`, `layerThreadToolkit`, `layerAttachmentToolkit`, `layerProjectRegistration`) stay defined and unedited, outside `layerTools`; upstream's peer tests build `layerProjectRegistration`. Upstream's preview, preview-controls, worktree, pull-request, issues, device, html, message and theme toolkits are registered whole, as upstream registers them. Upstream's `tool_search` (`layerToolSearch`) sits outside `layerTools`, as upstream has it, and is listed only to a provider session that defers its tools (ACP and Pi send `t3-tool-exposure: deferred`). J5's one edit there filters what it searches through J5-owned `visibleToCaller` (`apps/server/src/j5/a2a/mcp/toolSearchVisibility.ts`), which applies each registration's `McpSchema.EnabledWhen` to the request it serves, so a search never names a tool the caller is not offered: not the link-only `t3_thread_launch`, and not the raw send or bulk create J5 leaves unregistered (`apps/server/src/j5/a2a/mcp/registration.test.ts`). Upstream's lint rule `no-raw-mcp-registration` allows MCP registration only in `McpHttpServer.ts`, so J5 registers through the `toolkitRegistration` function that file passes in. `layerJ5Toolkits` registers J5's own tools and the admitted part of those five upstream toolkits. `upstreamCatalog.ts` selects the admitted tools one by one and runs them on upstream's own handlers through `handlersFor`, which is one documented cast. Upstream's `McpServer.toolkit` asks for every tool's declared dependencies at registration, so J5's environment toolkit registration (`registration.ts`) provides `ThreadCommandExecutor.layer`, as upstream's own does. `apps/server/src/mcp/McpInvocationContext.ts` adds the `artifacts` capability that case 33's tools check.
@@ -523,9 +523,7 @@ migrations after upstream migrations.
 
 123.  A new server is offered a link, and an agent's link request is answered in J5's dialog (register D47; [#1004](https://github.com/Jacksondr5/j5code/issues/1004), Jackson's design of 2026-11-19; [Cross-device](docs/j5/product/cross-device.md), AC36–AC40, AC45). Two edits. `apps/web/src/components/settings/AddEnvironmentDialog.tsx` calls J5-owned `noteEnvironmentAdded` (`apps/web/src/j5/links/addedEnvironment.ts`) with the new environment's id at the two places it finishes adding one, the pairing link and SSH, and not when it added a route to a known environment; the edit is one import and two lines. The same dialog's remote fields also render J5-owned `SignInToAddServer` (`apps/web/src/j5/sharing/SignInToAddServer.tsx`; one import and one element, J5 Connect sign-in, left out when the dialog adds a route to a known environment): in the desktop app it opens the typed server's sign-in in the system browser, and the server sends a sign-in that pairs back as the app's own `j5code://pair` link, which upstream's `DesktopWebLinkCoordinator` already handles. Before the desktop app opens any J5 Connect sign-in in the system browser (this one, joining, and adding a sign-in on Settings › People), it asks its main process whether the machine's managed policy allows that J5 Connect's issuer (J5 Connect AC161, AC163): one bridge method, `j5ConnectAllowed`, answered by J5-owned `apps/desktop/src/j5/j5ConnectPolicy.ts` from upstream's `DesktopManagedPolicy` and J5's `j5ConnectVerdict`, with `"allowed"`, `"locked"` or `"disabled"` so the refusal can say which. Its upstream edits follow case 126's pattern: `packages/contracts/src/ipc.ts` adds `DesktopBridge.j5ConnectAllowed` and its doc line (two lines), `apps/desktop/src/preload.ts` its one line, `apps/desktop/src/ipc/channels.ts` the `J5_CONNECT_ALLOWED_CHANNEL` line, and `apps/desktop/src/ipc/DesktopIpcHandlers.ts` one import and one `ipc.handle(j5ConnectAllowed)`. J5's `AddedEnvironmentLinkOffer`, mounted by the links section on the same page, opens `LinkServersDialog` for that server once it has connected and can be linked. `apps/web/src/components/chat/LinkRequestCard.tsx` renders J5-owned `J5LinkRequestDialog` (`apps/web/src/j5/links/LinkRequestDialog.tsx`) where it rendered its own `LinkRequestDialog`: the edit is one import, the element, and `export` on upstream's dialog, which stays as upstream wrote it, unmounted, and is listed in `knip.jsonc` (case 95). The card, its answered rows, Decline and upstream's `peerLinks.answerRequest` are unchanged; J5's dialog sets up messaging first, takes a server this client manages in place of an address or a pasted code, and answers with upstream's `link` or `use-existing`. The mobile card is upstream's. At each advance, check that Add environment still finishes in those two places with the environment's id in `result.value`, read upstream's `LinkRequestDialog` for behaviour J5's should take in, and check that `linkRequestAnswerInput`, `rankMachinesByHint` and `linkRequestInitialMachine` still take what J5's dialog passes. Proof: `apps/web/src/j5/links/linkSetup.test.ts`, `LinkServersDialog.browser.test.tsx` and `apps/desktop/src/j5/j5ConnectPolicy.test.ts`.
 
-<!-- retired: 124 -->
-
-125.  Re-pairing with another credential drops what the last one cached ([#1129](https://github.com/Jacksondr5/j5code/issues/1129)). Upstream's credentials all read the whole server, so its environment cache (shell and thread snapshots) is never another person's. J5's thread-limited Viewer reads less, so after an Owner phone re-paired as a Viewer, Chats briefly listed the Owner's cached threads. `packages/client-runtime/src/connection/registry.ts`: `register` asks J5-owned `replacesCredential` (`packages/client-runtime/src/j5/replacedCredential.ts`) whether a registration for a saved environment brings a credential other than the stored one, and if so runs `forgetReplacedCredential` before `registrations.register` stores it. That marks the environment's credential replaced, closes the old scope, waits for the cache saves already writing, then runs `cache.clear`; `installEntryLocked` then creates the new scope, whose shell loads nothing. A clear that fails fails the registration with its typed error before the new credential is stored, so no new scope reads the old rows and trying again clears again (Captain's ruling: fail visibly, no retry machinery). After that clear, `register` runs upstream's `EnvironmentOwnedDataCleanup.clear` too, as removing the environment does, so the last person's unsent drafts (citations included) and, on mobile, their unsent outbox and composer errors go as well ([#1201](https://github.com/Jacksondr5/j5code/issues/1201)). The client can't tell whether the new credential is the same person, so a re-pair as the same person loses them too (Captain's call, 2026-11-28); renewals store their token in place and never pass through `register`. A shell lives in its follower's stream scope, not the supervisor's, so it outlasts that teardown and flushes when its follower switches to the new entry. `packages/client-runtime/src/state/shell.ts` therefore takes `savesUnderCurrentCredential(environmentId)` when a shell is made and runs `saveShell` through it (one import and two lines): a save under a replaced credential does nothing, and one let through is recorded in the same step, so the clear waits for it. `packages/client-runtime/src/state/threads.ts` does the same for a thread's detail (`saveThread`), whose finalizer also saves. A thread's state is also retained in memory (`ThreadResumeCache`) so a reopen paints at once, and that object outlives the re-pair: `threads.ts` calls `dropReplacedRetainedState` where `makeEnvironmentThreadState` and the thread atom read it, which drops a state retained before the credential was replaced ([#1147](https://github.com/Jacksondr5/j5code/issues/1147)). Editing a connection, which registers its stored credential again, keeps the cache, and so do relay registrations. A key-bound (DPoP) credential keeps its connection slot through a re-pair, so J5-owned `credentialReplacements(environmentId)` in `replacedCredential.ts` counts the re-pairs that replaced it this launch, and mobile's J5-owned connection memory (`apps/mobile/src/j5/connection/memory.ts`, `credentialKey`) keys on the slot and that count, so a re-pair, possibly as someone else, drops what it remembered while a renewal keeps it; this advance appends the `./j5/replaced-credential` export to `packages/client-runtime/package.json` for it. Web's saved remote servers go through the same `register`. Clearing, rather than keying the cache on the credential, also holds once upstream resumes the shell from its cache (pingdotgg/t3code#32287): a new credential has nothing to resume from. Upstream's `packages/client-runtime/src/connection/onboarding.test.ts` re-pairs with no stored credential, so its cache mock gains `clear`. Proofs: `packages/client-runtime/src/connection/registry.test.ts`, "moves prepared credential observers when re-pairing an unchanged environment", `packages/client-runtime/src/state/shell-sync.test.ts`, "saves nothing more once a re-pair has replaced the environment's credential" and "clears a replaced credential's cache only after a save already writing ends", and `packages/client-runtime/src/state/threads-sync.test.ts`, "does not recreate a cache a re-pair cleared from its finalizer" (which also covers the retained state). On a pin advance: keep the clear between closing the old scope and creating the new one, and the shell's and thread's saves through `savesUnderCurrentCredential`; if upstream adds another cache outside `EnvironmentCacheStore.clear`, or another writer of the shell cache, hold it to the same check.
+<!-- retired: 124–125 -->
 
 126.  Cmd/Ctrl+F finds in an artifact, not the thread, when the Artifacts surface has focus ([#1152](https://github.com/Jacksondr5/j5code/issues/1152), Jackson's decisions of 2026-11-22: option a1, and a desktop find bar in its own view). Upstream binds `mod+f` to `chat.find` when neither a terminal nor the preview panel has focus, and the right panel counts as the preview panel, so on web Cmd+F with focus in an artifact already opened the browser's find, and with focus in the chat it searched the chat; the desktop app had no find at all. Thread find needs no change: on web and desktop alike, the default binding's `!previewFocus` condition keeps it from running with focus in the surface (upstream's window listener runs in capture, before the surface's own handler). `ArtifactsPage` (the right-panel tab and the `/artifacts` route) spreads `artifactsSurfaceProps` (`apps/web/src/j5/artifacts/artifactFind.ts`) on its root and marks its preview with `artifactFindAreaProps`; Base UI makes the preview's scroll viewport focusable, so a click on the artifact's text puts focus in the surface. On web the browser then opens its own find. On desktop the surface's `onKeyDown` calls `desktopBridge.setFindBar` with the preview's rect, and J5's find bar (`apps/desktop/src/j5/`) opens at its top right: a small page in its own `WebContentsView` over the main window, which searches with `webContents.findInPage`. A view of its own is what makes it work: a bar inside the page loses its focus to `findInPage` and cannot step into an HTML artifact's sandboxed iframe. Keys typed inside that iframe never reach the page, so `installFindBar` also takes Cmd/Ctrl+F in a `before-input-event` hook on the main window, only when the focused frame is the HTML artifact's iframe (named `j5-artifact-preview`) or a frame inside it; in every other frame, upstream's HTML renders and MCP app frames included, the key reaches the frame untouched. The hook matches frame names only; the artifact iframe is `sandbox=""` and runs no script, and any other frame named `j5-artifact-preview` loses only its own Cmd/Ctrl+F. The bar closes, and forgets its query, when the surface unmounts (`setFindBar(null)`; leaving the tab unmounts it) and on a main-frame navigation, in-page route changes included; Ctrl+wheel zoom closes it too. Menu zoom (View → Zoom, Cmd/Ctrl+=) fires no Electron event, so the bar keeps its old position until the next window resize closes it; that is accepted, because noticing it would mean editing upstream's `zoomWindow`. When the bar held focus at close (Esc, ×, or an automatic close while typing in it), focus goes back to the artifact preview; otherwise it stays where it is. Returning to the window also leaves focus in the surface: `apps/web/src/components/ChatView.logic.ts`'s `shouldRefocusComposerOnWindowFocus` adds J5-owned `ARTIFACTS_SURFACE_SELECTOR` to the places it leaves alone (one import and one line). Without it, the window `focus` event that Esc's refocus fires made upstream's ChatView move focus from the markdown preview's scroll viewport, a plain `div`, to the composer, so the next Cmd/Ctrl+F opened thread find. The search covers the whole window, chat included, as browser find does on web. Upstream edits, each generic enough for another panel to reuse: `packages/contracts/src/ipc.ts` adds `DesktopBridge.setFindBar` and its doc line (four lines, as formatted); `apps/desktop/src/preload.ts` its one line; `apps/desktop/src/ipc/channels.ts` the `SET_FIND_BAR_CHANNEL` line; `apps/desktop/src/ipc/DesktopIpcHandlers.ts` one import and one `ipc.handle(setFindBar)`; `apps/desktop/src/window/DesktopWindow.ts` one import and one `installFindBar(window, environment)` after the main window is registered; `apps/desktop/vite.config.ts` one pack block building the bar's sandboxed preload as `j5-find-bar-preload.cjs`; `knip.jsonc` that preload as an entry; and `apps/desktop/src/i18n/messages.ts` exports `activeUiLocale` (two lines) so the bar's page, built in the UI language and rebuilt on each switch through upstream's `onLocaleChange`, carries the language as its `lang`. Thread find, and the command palette's "Find in current thread", are unchanged everywhere else. Proof: `apps/web/src/j5/artifacts/artifactFind.browser.test.tsx` and `apps/desktop/src/j5/findController.test.ts`. On a pin advance, keep the surface selector in `shouldRefocusComposerOnWindowFocus`'s exclusions, the `installFindBar` call beside the main window's setup, and the preload's pack block self-contained; if upstream's `chat.find` binding loses its `!previewFocus` condition, thread find would take Cmd/Ctrl+F in the surface on web and desktop.
 127.  Links in an Inbox ask open in the asking thread's own right panel, shown beside the Inbox ([#1173](https://github.com/Jacksondr5/j5code/issues/1173), the Inbox design Jackson agreed on 2026-11-22). The Inbox passes the sender thread to `ChatMarkdown.tsx` like a thread does, and J5-owned `apps/web/src/j5/a2a/InboxThreadPanel.tsx` mounts that thread's panel from upstream's exported `ChatRightPanel`, `RightPanelSurfaceContent`, `PanelLayoutControls` and right panel store, so nothing in `ChatView.tsx` changes. One upstream edit: `apps/web/src/components/DiffPanel.tsx` takes an optional `threadRef` and uses it in place of the route's thread (one prop, one line), so a commit link's Diff tab renders on the Inbox route, which names no thread. Without the prop the panel reads the route as before. On a pin advance, if `DiffPanel` stops reading `useThreadRouteRef`, carry the override to whatever it reads instead. Proof: `apps/web/src/j5/a2a/InboxMessage.browser.test.tsx` and `inboxThreadPanelState.test.ts`.
@@ -645,439 +643,435 @@ supplies one of them. `R` means retained edit, `A` adapted prior edit, and `N` n
 upstream path. These history letters do not indicate approval. The deleted hook remains
 explicitly marked.
 
-| Upstream-owned path                                                         | History | Contract                                              |
-| --------------------------------------------------------------------------- | ------- | ----------------------------------------------------- |
-| `.agents/skills/test-t3-app/SKILL.md`                                       | N       | 68                                                    |
-| `.github/SECURITY.md` (deleted)                                             | N       | B                                                     |
-| `SECURITY.md` (deleted)                                                     | N       | B                                                     |
-| `.gitignore`                                                                | R       | H                                                     |
-| `apps/desktop/package.json`                                                 | R       | B                                                     |
-| `apps/desktop/resources/dmg/dmg-background-latest.svg`                      | R       | B                                                     |
-| `apps/desktop/resources/dmg/dmg-background-nightly.svg`                     | R       | B                                                     |
-| `apps/desktop/scripts/electron-launcher.mjs`                                | R       | B, H                                                  |
-| `apps/desktop/src/app/DesktopApp.ts`                                        | N       | B                                                     |
-| `apps/desktop/src/app/DesktopAppIdentity.test.ts`                           | R       | B                                                     |
-| `apps/desktop/src/app/DesktopClerk.test.ts`                                 | R       | B, 76                                                 |
-| `apps/desktop/src/app/DesktopConfig.ts`                                     | R       | B, H                                                  |
-| `apps/desktop/src/app/DesktopConnectionCatalogStore.test.ts`                | R       | B                                                     |
-| `apps/desktop/src/app/DesktopPreReadyPlatform.test.ts`                      | N       | B                                                     |
-| `apps/desktop/src/app/DesktopEarlyElectronStartup.test.ts`                  | R       | B, H                                                  |
-| `apps/desktop/src/app/DesktopEarlyElectronStartup.ts`                       | R       | B, H                                                  |
-| `apps/desktop/src/app/DesktopEnvironment.test.ts`                           | R       | B, H                                                  |
-| `apps/desktop/src/app/DesktopEnvironment.ts`                                | R       | B, H                                                  |
-| `apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts`                       | R       | B                                                     |
-| `apps/desktop/src/app/DesktopObservability.test.ts`                         | R       | B, H                                                  |
-| `apps/desktop/src/app/DesktopStatePaths.ts`                                 | R       | B, H                                                  |
-| `apps/desktop/src/backend/DesktopBackendConfiguration.test.ts`              | R       | B, H, 50                                              |
-| `apps/desktop/src/backend/DesktopBackendConfiguration.ts`                   | R       | B, H, 50                                              |
-| `apps/desktop/src/backend/DesktopHomeOwner.ts`                              | N       | B, 25, 84                                             |
-| `apps/desktop/src/backend/DesktopServerExposure.test.ts`                    | R       | B                                                     |
-| `apps/desktop/src/electron/ElectronProtocol.ts`                             | R       | B                                                     |
-| `apps/desktop/src/settings/DesktopAppSettings.test.ts`                      | R       | B, H                                                  |
-| `apps/desktop/src/settings/DesktopClientSettings.test.ts`                   | R       | B, H                                                  |
-| `apps/desktop/src/settings/DesktopSavedEnvironments.test.ts`                | R       | B, H                                                  |
-| `apps/desktop/src/updates/updatesTestHarness.ts`                            | N       | B, H                                                  |
-| `apps/desktop/src/window/DesktopWindow.test.ts`                             | R       | B, H                                                  |
-| `apps/desktop/src/i18n/messages.ts`                                         | N       | 126                                                   |
-| `apps/desktop/src/ipc/DesktopIpcHandlers.ts`                                | N       | 123, 126                                              |
-| `apps/desktop/src/ipc/channels.ts`                                          | N       | 123, 126                                              |
-| `apps/desktop/src/preload.ts`                                               | N       | 123, 126                                              |
-| `apps/desktop/src/window/DesktopWindow.ts`                                  | N       | 126                                                   |
-| `apps/desktop/vite.config.ts`                                               | N       | 126                                                   |
-| `apps/desktop/src/wsl/DesktopWslEnvironment.test.ts`                        | N       | 50                                                    |
-| `apps/desktop/src/wsl/DesktopWslEnvironment.ts`                             | N       | 50                                                    |
-| `apps/desktop/src/wsl/DesktopWslServerTree.test.ts`                         | R       | B                                                     |
-| `apps/mobile/app.config.ts`                                                 | A       | B                                                     |
-| `apps/mobile/metro.config.js`                                               | A       | 113                                                   |
-| `apps/mobile/package.json`                                                  | A       | B, 45                                                 |
-| `apps/mobile/src/features/threads/NewTaskDraftScreen.tsx`                   | A       | 45, 90, 100, Saved-agent mentions                     |
-| `apps/mobile/src/features/threads/ThreadDetailScreen.tsx`                   | A       | 114, 115                                              |
-| `apps/mobile/src/features/threads/ThreadRouteScreen.tsx`                    | A       | 69, 90, 99                                            |
-| `apps/mobile/src/features/settings/SettingsRouteScreen.tsx`                 | A       | 72, Role library, 105                                 |
-| `apps/mobile/src/features/settings/components/SettingsScreen.tsx`           | N       | 72                                                    |
-| `apps/mobile/src/features/settings/settings-environment-filter.tsx`         | N       | 72                                                    |
-| `apps/mobile/src/Stack.tsx`                                                 | A       | 72, 98, 101, 103, Role library, 105, 114              |
-| `apps/mobile/src/features/layout/workspace/WorkspaceListHeader.android.tsx` | N       | 102                                                   |
-| `apps/mobile/src/components/ui/AppBar.android.tsx`                          | N       | 102                                                   |
-| `apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx`                 | N       | 102                                                   |
-| `apps/mobile/src/features/layout/workspace/WorkspaceListHeader.tsx`         | N       | 102                                                   |
-| `apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx`            | N       | 102                                                   |
-| `apps/mobile/src/features/home/AndroidHomeFab.android.tsx`                  | N       | 90                                                    |
-| `apps/mobile/src/features/layout/workspace/useWorkspaceCompose.ts`          | N       | 90                                                    |
-| `apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx`                  | N       | 90                                                    |
-| `apps/mobile/src/features/layout/workspace/WorkspaceListEmptyDetail.tsx`    | N       | 90                                                    |
-| `apps/mobile/src/features/keyboard/CommandPalette.tsx`                      | N       | 90                                                    |
-| `apps/mobile/src/features/keyboard/HardwareKeyboardCommandProvider.tsx`     | N       | 90                                                    |
-| `apps/mobile/src/features/threads/thread-list-v2-items.tsx`                 | N       | 71, 90                                                |
-| `apps/mobile/src/features/threads/useCanShareWithGuest.ts`                  | N       | 92                                                    |
-| `apps/mobile/src/features/archive/ArchivedThreadsRouteScreen.tsx`           | N       | 72                                                    |
-| `apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx`               | N       | 90                                                    |
-| `apps/mobile/src/features/threads/NewTaskRouteScreen.tsx`                   | N       | 90                                                    |
-| `apps/mobile/src/features/projects/AddProjectScreen.tsx`                    | N       | 90                                                    |
-| `apps/mobile/src/features/projects/AddProjectScreen.test.ts`                | N       | 90                                                    |
-| `apps/mobile/src/features/threads/new-task-flow-provider.tsx`               | A       | 45, 90                                                |
-| `apps/mobile/src/features/threads/use-composer-command-menu.ts`             | A       | 45, 49                                                |
-| `apps/mobile/src/features/threads/use-composer-command-menu.test.ts`        | A       | 45, 49                                                |
-| `apps/mobile/src/state/use-thread-composer-state.ts`                        | A       | 45, 136                                               |
-| `apps/mobile/src/App.tsx`                                                   | R       | B, 21, 70, 135                                        |
-| `apps/mobile/src/connection/runtime.ts`                                     | N       | 70                                                    |
-| `apps/mobile/src/features/connection/permissionUpdateNotice.ts`             | N       | 73                                                    |
-| `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx`         | N       | 135                                                   |
-| `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx`    | N       | 135                                                   |
-| `apps/mobile/src/features/connection/pairing.test.ts`                       | R       | B                                                     |
-| `apps/mobile/src/features/connection/pairing.ts`                            | R       | B                                                     |
-| `apps/mobile/src/widgets/AgentActivity.tsx`                                 | R       | B                                                     |
-| `apps/server/package.json`                                                  | N       | B                                                     |
-| `apps/server/scripts/migrate-dev-db.test.ts`                                | R       | H                                                     |
-| `apps/server/scripts/migrate-dev-db.ts`                                     | A       | H                                                     |
-| `apps/server/scripts/t3-sqlite-state.test.ts`                               | R       | H                                                     |
-| `apps/server/scripts/t3-sqlite-state.ts`                                    | A       | H                                                     |
-| `apps/server/src/auth/EnvironmentAuth.ts`                                   | N       | 70                                                    |
-| `apps/server/src/auth/http.ts`                                              | N       | 70                                                    |
-| `apps/server/src/auth/PairingGrantStore.ts`                                 | N       | 134                                                   |
-| `apps/server/src/binCli.ts`                                                 | N       | 35, 82, B                                             |
-| `apps/server/src/cli/app.test.ts`                                           | N       | H                                                     |
-| `apps/server/src/cli/app.ts`                                                | N       | H                                                     |
-| `apps/server/src/cli/config.test.ts`                                        | A       | H                                                     |
-| `apps/server/src/cli/config.ts`                                             | R       | H                                                     |
-| `apps/server/src/cli/environment.ts`                                        | N       | 118                                                   |
-| `apps/server/src/cli/pair.test.ts`                                          | R       | H, 79                                                 |
-| `apps/server/src/cli/auth.ts`                                               | N       | 79                                                    |
-| `apps/server/src/cli/pair.ts`                                               | R       | H, 79                                                 |
-| `apps/server/src/cli/server.ts`                                             | N       | B                                                     |
-| `apps/server/src/cli/theme.test.ts`                                         | N       | H                                                     |
-| `apps/server/src/cli/thread.ts`                                             | N       | 82, B                                                 |
-| `apps/server/src/cli/theme.ts`                                              | N       | H, B                                                  |
-| `apps/server/src/cli/triage.ts`                                             | N       | H                                                     |
-| `apps/server/src/cli/uninstall.ts`                                          | N       | 40, 52                                                |
-| `apps/server/src/cli/update.ts`                                             | N       | 40, 53, 117                                           |
-| `apps/server/src/cli/install.ts`                                            | N       | 50, B                                                 |
-| `apps/server/src/cloud/serviceLauncherClient.ts`                            | N       | 50, 53                                                |
-| `apps/server/src/device/EasDeviceHost.ts`                                   | N       | B                                                     |
-| `apps/server/src/device/DeviceHubOperations.ts`                             | N       | Android shutdown patch                                |
-| `apps/server/src/device/DeviceService.test.ts`                              | N       | Android shutdown patch                                |
-| `apps/server/src/device/DeviceService.ts`                                   | N       | Android shutdown patch                                |
-| `apps/server/src/cloud/pinnedRuntime.test.ts`                               | N       | 50                                                    |
-| `apps/server/src/cloud/pinnedRuntime.ts`                                    | N       | 50                                                    |
-| `apps/server/src/cloud/selfUpdate.ts`                                       | N       | 40, 120, B                                            |
-| `apps/server/src/cloud/selfUpdate.test.ts`                                  | N       | 50                                                    |
-| `apps/server/src/cloud/servicePreflight.ts`                                 | N       | B, 50, 117                                            |
-| `apps/server/src/cloud/serviceProtocol.ts`                                  | N       | H, 25, 41, 50                                         |
-| `apps/server/src/provider/Drivers/ClaudeSkills.test.ts`                     | N       | 43                                                    |
-| `apps/server/src/provider/Drivers/ClaudeSkills.ts`                          | N       | 42–44                                                 |
-| `apps/server/src/provider/ClaudeProvider.ts`                                | N       | 43                                                    |
-| `apps/server/src/provider/CodexProvider.ts`                                 | N       | 43                                                    |
-| `apps/server/src/provider/CodexDeveloperInstructions.ts`                    | N       | #1392                                                 |
-| `apps/server/src/provider/CodexManagedRuntime.ts`                           | N       | #1392                                                 |
-| `apps/server/src/provider/CodexManagedRuntime.test.ts`                      | N       | #1392                                                 |
-| `docs/user/permission-modes.md`                                             | N       | #1341                                                 |
-| `apps/server/src/provider/ProviderRegistry.test.ts`                         | N       | 42, 43                                                |
-| `apps/server/src/provider/ProviderRegistry.ts`                              | N       | 42, 43                                                |
-| `apps/server/src/provider/providerMaintenanceRunner.test.ts`                | N       | 42                                                    |
-| `apps/server/src/provider/testUtils/providerRegistryMock.ts`                | N       | 42                                                    |
-| `apps/server/src/serverRuntimeStartup.ts`                                   | N       | B                                                     |
-| `apps/server/src/serverSettings.test.ts`                                    | N       | 42                                                    |
-| `apps/server/src/serverSettings.ts`                                         | N       | 42                                                    |
-| `apps/server/src/serviceLauncher.test.ts`                                   | N       | 50, 85                                                |
-| `apps/web/src/components/settings/settingsSearch.test.ts`                   | N       | 43                                                    |
-| `apps/web/src/threadNotifications.ts`                                       | N       | 87, 108                                               |
-| `apps/web/src/threadNotifications.test.ts`                                  | N       | 108                                                   |
-| `apps/web/src/components/settings/SettingsPanels.tsx`                       | N       | 73, 87, 108, 136                                      |
-| `apps/web/src/components/settings/settingsSearch.ts`                        | N       | 42–44, 72, 77, 87, 92, 105, 108, 136                  |
-| `apps/web/src/hooks/useIncrementalTimelineEntries.ts`                       | N       | 136                                                   |
-| `apps/web/src/components/settings/SettingsSidebarNav.tsx`                   | N       | 42, 72, 73                                            |
-| `evals/mcp-tool-use/cases/orchestration.ndjson`                             | N       | Settle eval cases patch                               |
-| `knip.jsonc`                                                                | N       | 95, 126                                               |
-| `packages/client-runtime/src/state/threadWorkflows.ts`                      | N       | 109                                                   |
-| `packages/client-runtime/src/state/threadWorkflows.test.ts`                 | N       | 109                                                   |
-| `packages/contracts/src/auth.ts`                                            | N       | 35                                                    |
-| `packages/contracts/src/managedPolicy.ts`                                   | N       | 133                                                   |
-| `packages/contracts/src/environmentHttp.ts`                                 | N       | 70                                                    |
-| `apps/server/src/cloud/bootService.test.ts`                                 | A       | H, 50                                                 |
-| `apps/server/src/cloud/bootService.ts`                                      | A       | H, 41                                                 |
-| `apps/server/src/environment/ServerEnvironment.test.ts`                     | N       | 34, 48                                                |
-| `apps/server/src/environment/ServerEnvironment.ts`                          | N       | 34, 48, 120                                           |
-| `apps/server/src/environment/ServerEnvironmentLabel.ts`                     | N       | 67                                                    |
-| `apps/server/src/httpCors.ts`                                               | N       | B                                                     |
-| `apps/server/src/mcp/McpHttpServer.ts`                                      | R       | 2                                                     |
-| `apps/server/src/mcp/OrchestratorMcpService.ts`                             | A       | Saved-agent mentions, 107                             |
-| `packages/contracts/src/previewAutomation.ts`                               | N       | 74                                                    |
-| `packages/contracts/src/ipc.ts`                                             | N       | 123, 126                                              |
-| `apps/server/src/preview/ServerBrowser.test.ts`                             | N       | 74                                                    |
-| `apps/server/src/preview/ServerBrowser.ts`                                  | N       | 74, B                                                 |
-| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts`         | A       | 8, 47, Saved-agent mentions                           |
-| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts`              | N       | 47, Saved-agent mentions, Role library                |
-| `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts`          | A       | 8, Saved-agent mentions, #1392, #1341                 |
-| `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`               | A       | 8, 47, Saved-agent mentions, Role library, #1392      |
-| `packages/provider-core/src/server/ProviderAdapter.ts`                      | R       | 47, 60, Role library                                  |
-| `packages/provider-core/src/server/orchestrationInstructions.ts`            | N       | 8, B, #1392                                           |
-| `packages/provider-pi/src/server/mcpExtensionSource.test.ts`                | N       | 8                                                     |
-| `apps/server/src/orchestration-v2/ProviderTurnControlService.test.ts`       | N       | 106                                                   |
-| `apps/server/src/orchestration-v2/ProviderTurnControlService.ts`            | R       | 26, 106                                               |
-| `apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts`         | A       | 106, Role library                                     |
-| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts`              | A       | 30, 106                                               |
-| `packages/contracts/src/orchestrationV2.ts`                                 | N       | 106, 130                                              |
-| `apps/server/src/orchestration-v2/RunFinalizationService.ts`                | R       | 30                                                    |
-| `apps/server/src/orchestration-v2/ThreadLaunchService.ts`                   | R       | Saved-agent launch, 111                               |
-| `apps/server/src/orchestration-v2/runtimeLayer.test.ts`                     | R       | 3                                                     |
-| `apps/server/src/orchestration-v2/ThreadSearch.ts`                          | N       | 69, 91                                                |
-| `apps/server/src/orchestration-v2/ThreadSearch.test.ts`                     | N       | 69                                                    |
-| `apps/server/src/orchestration-v2/runtimeLayer.ts`                          | R       | 5, 21, 26, 30, 38, 91, 106                            |
-| `apps/server/src/os-jank.ts`                                                | R       | H                                                     |
-| `apps/server/src/persistence/Sqlite.ts`                                     | A       | 1, 31                                                 |
-| `apps/server/src/server.ts`                                                 | A       | 5, 9, MCP idle patch, 53, 69, 70, 118, 121            |
-| `apps/server/src/serviceLauncher.ts`                                        | R       | H, 50, 85                                             |
-| `apps/server/src/telemetry/AnalyticsService.ts`                             | N       | B, 63, 86                                             |
-| `apps/server/src/telemetry/FeatureUsage.ts`                                 | N       | 96                                                    |
-| `apps/server/src/testUtils/shardWeights.json`                               | N       | 65                                                    |
-| `apps/server/src/ws.ts`                                                     | A       | 37, 42, 58, 78, Role library, Saved-agent mentions    |
-| `apps/server/src/ws.ts` (the access gate and view)                          | N       | 69                                                    |
-| `apps/server/src/ws.ts` (the release lookup)                                | N       | 40                                                    |
-| `apps/web/index.html`                                                       | R       | B                                                     |
-| `apps/web/src/branding.ts`                                                  | R       | B                                                     |
-| `apps/web/src/commandPaletteBus.ts`                                         | R       | 42                                                    |
-| `packages/contracts/src/index.ts`                                           | N       | 42, 44                                                |
-| `packages/contracts/src/rpc.ts`                                             | A       | 42, 44, 45, 64, 69                                    |
-| `packages/contracts/src/clientRpcPermissions.ts`                            | N       | 64                                                    |
-| `packages/client-runtime/src/rpc/client.ts`                                 | A       | 45, 64, 69, 73                                        |
-| `apps/web/src/composer-logic.ts`                                            | A       | 45, 49                                                |
-| `apps/server/src/auth/RpcAuthorization.ts`                                  | A       | 42, 45, 64                                            |
-| `apps/web/src/components/AppSidebarLayout.tsx`                              | N       | 75                                                    |
-| `apps/web/src/components/ChatView.tsx`                                      | A       | 33, 45, 69, Role library, Saved-agent mentions        |
-| `apps/web/src/components/ChatView.logic.ts`                                 | N       | 126                                                   |
-| `apps/web/src/connection/runtime.ts`                                        | N       | 70                                                    |
-| `apps/web/src/environments/primary/auth.ts`                                 | N       | 70                                                    |
-| `apps/web/src/components/CommandPalette.tsx`                                | A       | 42, 71, 75, 90, 34, 92                                |
-| `apps/web/src/components/ConfirmDialogHost.tsx`                             | R       | 22                                                    |
-| `apps/web/src/components/Sidebar.logic.test.ts`                             | R       | 23                                                    |
-| `apps/web/src/components/Sidebar.tsx`                                       | A       | 21–23, 71, 73, 90                                     |
-| `apps/web/src/components/chat/ChatComposer.tsx`                             | A       | Saved-agent mentions, Role library, 45, 49, 73, 91    |
-| `apps/web/src/components/chat/timelineMinimapItems.ts`                      | A       | 24                                                    |
-| `apps/web/src/components/chat/MessagesTimeline.tsx`                         | A       | 24, 80, 104, 136                                      |
-| `apps/web/src/components/chat/QueuedRunsControl.tsx`                        | A       | 24, 80                                                |
-| `apps/web/src/components/sidebar/SidebarChrome.tsx`                         | A       | 6, 33, 75, B                                          |
-| `apps/web/src/onboarding/firstRun.ts`                                       | N       | 75                                                    |
-| `apps/web/src/confirmDialog.test.ts`                                        | R       | 22                                                    |
-| `apps/web/src/confirmDialog.ts`                                             | R       | 22                                                    |
-| `apps/web/src/contextMenuFallback.ts`                                       | N       | 71                                                    |
-| `apps/web/src/hooks/useThreadActionMenu.ts`                                 | A       | 21, 69, 71                                            |
-| `apps/web/src/hooks/useThreadActionMenu.test.ts`                            | A       | 71                                                    |
-| `apps/web/src/components/chat/ChatHeader.tsx`                               | N       | 73, 90                                                |
-| `apps/web/src/components/chat/ThreadDetailsPanel.tsx`                       | N       | 73                                                    |
-| `apps/web/src/components/settings/SettingsScopeSentence.tsx`                | N       | 72                                                    |
-| `apps/web/src/components/settings/SettingsScopeContext.tsx`                 | N       | 72                                                    |
-| `apps/web/src/components/settings/useAvailableSettingsSearchItems.ts`       | N       | 72                                                    |
-| `apps/web/src/components/settings/useSettingsProjectGroups.ts`              | N       | 72                                                    |
-| `apps/web/src/routes/_chat.settings.tsx`                                    | N       | 72                                                    |
-| `apps/web/src/components/GitActionsControl.tsx`                             | N       | 90                                                    |
-| `apps/web/src/components/BranchToolbarBranchSelector.tsx`                   | N       | 90                                                    |
-| `apps/web/src/lib/chatThreadActions.ts`                                     | N       | 90                                                    |
-| `apps/web/src/hooks/useScratchProject.ts`                                   | N       | 90                                                    |
-| `apps/web/src/components/chat/TimelineAssistantRows.tsx`                    | N       | 90                                                    |
-| `apps/web/src/components/chat/ThreadRelationshipsControl.tsx`               | N       | 90, 116                                               |
-| `apps/web/src/components/chat/composerCommandKey.ts`                        | N       | 91                                                    |
-| `apps/web/src/routes/welcome.tsx`                                           | N       | 73                                                    |
-| `apps/web/src/components/PermissionUpdateNotice.ts`                         | N       | 73                                                    |
-| `apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx`            | N       | 80                                                    |
-| `apps/web/src/routes/pair.tsx`                                              | N       | 73                                                    |
-| `apps/web/src/routes/__root.tsx`                                            | N       | 71, 73                                                |
-| `apps/web/src/routes/_chat.index.tsx`                                       | R       | B, 73                                                 |
-| `apps/web/src/shortcuts/chatRouteCommands.ts`                               | N       | B                                                     |
-| `apps/web/src/routeTree.gen.ts`                                             | R       | generated route registrations for 6/9                 |
-| `apps/web/src/components/onboarding/WelcomePage.tsx`                        | N       | B                                                     |
-| `apps/web/tsconfig.json`                                                    | R       | B                                                     |
-| `packages/client-runtime/package.json`                                      | R       | 7,23,34,45,69,70,75,101,114,115,125,136, Role library |
-| `packages/client-runtime/src/connection/compatibility.ts`                   | A       | 56                                                    |
-| `packages/client-runtime/src/connection/onboarding.test.ts`                 | N       | 125                                                   |
-| `packages/client-runtime/src/connection/registry.ts`                        | N       | 125                                                   |
-| `packages/client-runtime/src/state/shell.ts`                                | N       | 125                                                   |
-| `packages/client-runtime/src/state/threads.ts`                              | N       | 125                                                   |
-| `packages/client-runtime/src/operations/commands.ts`                        | R       | Saved-agent mentions                                  |
-| `packages/contracts/package.json`                                           | N       | 34                                                    |
-| `packages/contracts/src/environment.ts`                                     | N       | 34, 48, 120                                           |
-| `packages/contracts/src/server.test.ts`                                     | N       | 43                                                    |
-| `packages/contracts/src/server.ts`                                          | N       | 40, 42, 43, 120                                       |
-| `packages/contracts/src/settings.test.ts`                                   | N       | 42                                                    |
-| `packages/contracts/src/settings.ts`                                        | N       | 42, B, 105, 107                                       |
-| `packages/shared/package.json`                                              | N       | 43, 46, 49, 52, 120, 129                              |
-| `packages/shared/src/devHome.test.ts`                                       | R       | H                                                     |
-| `packages/shared/src/paletteSearch.test.ts`                                 | N       | B                                                     |
-| `apps/mobile/src/features/settings/environment-maintenance.test.ts`         | N       | 40                                                    |
-| `apps/server/src/provider/testing/ProviderInstanceRegistryLive.fixture.mjs` | N       | 43                                                    |
-| `packages/provider-cursor/src/server/status.test.ts`                        | N       | B                                                     |
-| `apps/server/src/provider/CodexDeveloperInstructions.test.ts`               | N       | 8                                                     |
-| `apps/web/test/appScenarios.renders.tsx`                                    | N       | 80                                                    |
-| `apps/mobile/src/features/home/useThreadListActions.ts`                     | N       | 21                                                    |
-| `apps/web/test/renderScenarios.renders.tsx`                                 | N       | 80                                                    |
-| `packages/shared/src/devHome.ts`                                            | R       | H                                                     |
-| `packages/ssh/src/tunnel.ts`                                                | R       | H, 50                                                 |
-| `pnpm-lock.yaml`                                                            | N       | 45                                                    |
-| `scripts/build-cli-archive.ts`                                              | N       | 50                                                    |
-| `scripts/build-desktop-artifact.test.ts`                                    | A       | B, S, 50                                              |
-| `scripts/build-desktop-artifact.ts`                                         | R       | B, S, 50                                              |
-| `scripts/prepare-server-compile-cache.cjs`                                  | N       | 131                                                   |
-| `scripts/lib/server-compile-cache.test.ts`                                  | N       | 131                                                   |
-| `scripts/check-changed.test.ts`                                             | N       | 93                                                    |
-| `scripts/check-changed.ts`                                                  | N       | 93                                                    |
-| `scripts/dev-runner.test.ts`                                                | R       | H, 63, 83, 88                                         |
-| `scripts/dev-runner.ts`                                                     | R       | H, 63, 83, 88                                         |
-| `scripts/export-android-icons.ts`                                           | N       | B                                                     |
-| `scripts/install.ps1`                                                       | N       | 40, 50                                                |
-| `scripts/install.sh`                                                        | N       | 40, 50, 52                                            |
-| `scripts/smoke-cli-archive.ts`                                              | N       | 50                                                    |
-| `vite.config.ts`                                                            | R       | H                                                     |
-| `package.json`                                                              | N       | 137                                                   |
-| `pnpm-workspace.yaml`                                                       | N       | 137                                                   |
-| `oxlint-plugin-t3code/rules/no-untranslated-copy.ts`                        | N       | 129                                                   |
-| `apps/web/src/composer-logic.test.ts`                                       | N       | 49                                                    |
-| `apps/web/src/components/chat/ComposerCommandMenu.tsx`                      | A       | 49, Saved-agent mentions                              |
-| `packages/shared/src/composerTrigger.ts`                                    | A       | 49, Saved-agent mentions                              |
-| `packages/shared/src/composerInlineTokens.ts`                               | A       | 49, Saved-agent mentions                              |
-| `apps/mobile/src/features/threads/ComposerCommandPopover.tsx`               | A       | 49, Saved-agent mentions                              |
-| `apps/mobile/src/features/threads/ThreadFeed.tsx`                           | N       | 90, 97, 98, 104, 136                                  |
-| `apps/mobile/src/lib/threadActivity.ts`                                     | N       | 136                                                   |
-| `apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx`       | N       | 136                                                   |
-| `apps/mobile/src/features/settings/settings-search.ts`                      | N       | 136                                                   |
-| `apps/mobile/src/features/threads/ThreadQueueControl.tsx`                   | N       | 97, 99                                                |
-| `apps/mobile/src/lib/filePreview.test.ts`                                   | N       | 90, 97, 99                                            |
-| `apps/mobile/src/features/threads/thread-search-match.tsx`                  | N       | 99                                                    |
-| `apps/mobile/src/features/threads/thread-work-log.tsx`                      | N       | 99                                                    |
-| `apps/mobile/src/features/threads/work-log-layout.tsx`                      | N       | 99                                                    |
-| `apps/mobile/src/features/threads/ThreadAgentsSheet.tsx`                    | N       | 115                                                   |
-| `apps/mobile/src/features/threads/useThreadListV2.ts`                       | N       | 115                                                   |
-| `apps/mobile/src/features/home/HomeScreen.tsx`                              | N       | 115                                                   |
-| `apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx`              | N       | 115                                                   |
-| `apps/mobile/src/features/threads/useThreadListV2.test.tsx`                 | N       | 115                                                   |
-| `apps/mobile/src/features/threads/ThreadComposer.tsx`                       | A       | 49, 100, Role library, Saved-agent mentions           |
-| `apps/mobile/src/state/threadOutboxDelivery.ts`                             | A       | Saved-agent mentions                                  |
-| `assets/dev/app-icon.icon/Assets/annotations.svg`                           | N       | B                                                     |
-| `assets/dev/app-icon.icon/Assets/text.svg`                                  | N       | B                                                     |
-| `assets/dev/app-icon.icon/icon.json`                                        | N       | B                                                     |
-| `assets/nightly/app-icon.icon/Assets/text.svg`                              | N       | B                                                     |
-| `assets/nightly/app-icon.icon/icon.json`                                    | N       | B                                                     |
-| `assets/prod/app-icon.icon/Assets/text.svg`                                 | N       | B                                                     |
-| `assets/prod/app-icon.icon/icon.json`                                       | N       | B                                                     |
-| `.github/ISSUE_TEMPLATE/bug_report.yml`                                     | N       | J5 CI and packaging                                   |
-| `.github/ISSUE_TEMPLATE/config.yml`                                         | N       | J5 CI and packaging                                   |
-| `apps/server/src/mcp/McpInvocationContext.ts`                               | N       | 2, 33, B                                              |
-| `apps/desktop/src/app/DesktopAppIdentity.ts`                                | N       | B                                                     |
-| `apps/desktop/src/app/DesktopCliCommand.ts`                                 | N       | 52, 57                                                |
-| `apps/desktop/src/app/DesktopCliShim.ts`                                    | N       | 57, H                                                 |
-| `apps/desktop/src/app/DesktopUserData.ts`                                   | N       | H                                                     |
-| `apps/desktop/src/compileCache.ts`                                          | N       | H                                                     |
-| `apps/server/src/cli/browser.ts`                                            | N       | H, B                                                  |
-| `apps/server/src/cli/invocation.ts`                                         | N       | 40                                                    |
-| `apps/server/src/cli/trace.ts`                                              | N       | H                                                     |
-| `apps/server/src/mcp/McpSessionRegistry.ts`                                 | N       | 33                                                    |
-| `apps/server/src/peer/PeerMcpClient.ts`                                     | N       | 119                                                   |
-| `apps/server/src/peer/PeerLinks.ts`                                         | N       | 118, 121                                              |
-| `apps/server/src/observability/RpcInstrumentation.ts`                       | N       | 58                                                    |
-| `packages/provider-acp/src/server/adapter.ts`                               | N       | B                                                     |
-| `packages/provider-cursor/src/server/adapter.ts`                            | N       | B                                                     |
-| `packages/provider-opencode/src/server/v2/adapter.ts`                       | N       | B                                                     |
-| `apps/server/src/orchestration-v2/Orchestrator.ts`                          | N       | Role library, Saved-agent mentions, 106               |
-| `apps/server/src/orchestration-v2/ProjectionStore.ts`                       | N       | Role library                                          |
-| `apps/server/src/orchestration-v2/RuntimePolicy.ts`                         | N       | 47, Role library                                      |
-| `apps/server/src/orchestration-v2/ThreadManagementService.ts`               | N       | 26                                                    |
-| `apps/server/src/provider/providerCompatibility.ts`                         | N       | 59, B                                                 |
-| `apps/web/src/components/ServerUpdateAction.tsx`                            | N       | 40, 120, B                                            |
-| `apps/web/src/components/settings/UpdateTrackSwitchDialog.tsx`              | N       | 40, 120                                               |
-| `apps/web/src/components/sidebar/updateEverything.logic.test.ts`            | N       | 40, 120                                               |
-| `apps/web/src/components/sidebar/updateEverything.logic.ts`                 | N       | 40, 120                                               |
-| `apps/web/src/state/npmRelease.ts`                                          | N       | 40, 120                                               |
-| `apps/web/src/state/npmRelease.test.ts`                                     | N       | 40                                                    |
-| `apps/web/src/components/settings/CliCommandSettingsRow.tsx`                | N       | 57                                                    |
-| `apps/web/src/components/settings/AuthorizedClientsSettings.tsx`            | N       | 92                                                    |
-| `apps/web/src/components/InstallT3Commands.tsx`                             | N       | B                                                     |
-| `apps/web/src/components/settings/ConnectionsSettings.tsx`                  | N       | 48, B, 122                                            |
-| `apps/web/src/components/sidebar/mainAppLocation.ts`                        | N       | 6, 33                                                 |
-| `apps/web/src/legalLinks.ts`                                                | N       | B                                                     |
-| `apps/web/src/versionSkew.ts`                                               | N       | 40                                                    |
-| `packages/client-runtime/src/state/environmentHttpAuth.ts`                  | N       | 34                                                    |
-| `packages/shared/src/codexAuthHandoff.ts`                                   | N       | B                                                     |
-| `packages/shared/src/git.ts`                                                | N       | B                                                     |
-| `packages/shared/src/providerAuthReturnUrl.ts`                              | N       | B                                                     |
-| `apps/server/src/orchestration-v2/RestartContinuation.ts`                   | N       | B                                                     |
-| `apps/server/src/process/agentScope.ts`                                     | N       | 25                                                    |
-| `apps/server/src/serverOwnership.ts`                                        | N       | B, 25, 84                                             |
-| `apps/web/src/components/chat/RightPanelSurfaceContent.tsx`                 | N       | 33                                                    |
-| `apps/web/src/components/promptLinks/copyPromptLink.ts`                     | N       | 76                                                    |
-| `apps/web/src/components/settings/MobileAppSettingsRow.tsx`                 | N       | 77                                                    |
-| `packages/provider-core/src/server/subagentProjection.ts`                   | N       | Role library                                          |
-| `packages/provider-opencode/src/settings.ts`                                | N       | B                                                     |
-| `packages/shared/src/cliRelease.ts`                                         | N       | 40                                                    |
-| `packages/shared/src/promptLinks.test.ts`                                   | N       | 76                                                    |
-| `packages/shared/src/promptLinks.ts`                                        | N       | B, 76                                                 |
-| `packages/shared/src/projectSettings.test.ts`                               | N       | 107                                                   |
-| `apps/web/src/components/chat/TimelineUserMessageRow.tsx`                   | N       | 7, 80, B                                              |
-| `apps/web/src/components/chat/timelineRowContext.ts`                        | N       | 24                                                    |
-| `apps/web/src/components/chat/TimelineWorkEntryRow.tsx`                     | N       | 80                                                    |
-| `apps/web/src/components/chat/chatViewSend.ts`                              | N       | 80                                                    |
-| `apps/web/src/components/chat/MarkdownFileLink.tsx`                         | N       | 33                                                    |
-| `apps/web/src/components/ChatMarkdown.tsx`                                  | N       | 33                                                    |
-| `apps/web/src/components/DiffPanel.tsx`                                     | N       | 127                                                   |
-| `apps/web/src/components/RightPanelTabs.tsx`                                | N       | 33, B                                                 |
-| `apps/web/src/components/pullRequest/PullRequestsPage.tsx`                  | N       | 33, B                                                 |
-| `apps/web/src/components/sidebar/SidebarThreadRow.tsx`                      | N       | 23, 94                                                |
-| `apps/web/src/components/chat/useComposerSend.ts`                           | N       | 19, 45, Saved-agent mentions                          |
-| `apps/web/src/components/chat/useComposerMenuItems.ts`                      | N       | 49, Saved-agent mentions                              |
-| `apps/web/src/components/chat/ComposerControlsBar.tsx`                      | N       | Saved-agent mentions                                  |
-| `apps/web/src/components/desktopUpdate.logic.ts`                            | N       | 40, B                                                 |
-| `apps/server/src/serverRuntimeState.test.ts`                                | N       | 84                                                    |
-| `apps/server/src/storageCleanup.test.ts`                                    | N       | H                                                     |
-| `apps/server/src/ws.test.ts`                                                | N       | 69, 78                                                |
-| `apps/web/src/components/chat/MessagesTimeline.browser.test.tsx`            | N       | 7, 80                                                 |
-| `apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx`           | N       | 80                                                    |
-| `apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx`    | N       | 72                                                    |
-| `apps/web/src/components/settings/IntegrationsSettings.browser.test.tsx`    | N       | 72                                                    |
-| `apps/web/src/components/chat/guestShareAvailability.ts`                    | N       | 92                                                    |
-| `apps/web/src/components/settings/LabsSettingsPanel.tsx`                    | N       | 92                                                    |
-| `apps/web/src/lib/bootError.ts`                                             | N       | B                                                     |
-| `apps/web/src/lib/bootError.test.ts`                                        | N       | B                                                     |
-| `packages/contracts/src/orchestratorMcp.ts`                                 | N       | B, 119                                                |
-| `scripts/mobile-native-client.ts`                                           | N       | B                                                     |
-| `packages/contracts/src/threadSearch.ts`                                    | N       | 94                                                    |
-| `apps/web/src/components/ThreadSearchMatch.tsx`                             | N       | 94                                                    |
-| `apps/web/src/components/CommandPalette.logic.ts`                           | N       | 94                                                    |
-| `apps/web/src/components/CommandPaletteThreadItems.tsx`                     | N       | 94                                                    |
-| `apps/server/src/provider/AgentContextBudget.test.ts`                       | N       | 110                                                   |
-| `apps/server/src/provider/agentContextBudget.json`                          | N       | 110                                                   |
-| `apps/server/src/mcp/McpToolAccess.ts`                                      | N       | 2, 119                                                |
-| `packages/shared/src/threadLinks.ts`                                        | N       | 76                                                    |
-| `apps/web/src/components/settings/settingsLayout.tsx`                       | N       | 112                                                   |
-| `apps/web/src/components/settings/AddEnvironmentDialog.tsx`                 | N       | 123                                                   |
-| `apps/web/src/components/chat/LinkRequestCard.tsx`                          | N       | 123                                                   |
-| `apps/server/src/mcp/toolkits/project/handlers.test.ts`                     | N       | 76, 111                                               |
-| `apps/server/src/mcp/toolkits/project/tools.ts`                             | N       | 111                                                   |
-| `apps/server/src/peer/RemoteDelegation.ts`                                  | N       | 132                                                   |
-| `apps/server/src/mcp/toolkits/project/handlers.ts`                          | N       | 111                                                   |
-| `packages/shared/src/threadLinks.test.ts`                                   | N       | 76                                                    |
-| `apps/mobile/app.config.test.ts`                                            | N       | B, 76                                                 |
-| `apps/web/public/.well-known/apple-app-site-association.json`               | N       | B, 76                                                 |
-| `apps/web/public/.well-known/assetlinks.json`                               | N       | B, 76                                                 |
-| `apps/web/src/components/chat/threadDetailsItems.ts`                        | N       | 73                                                    |
-| `apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx`            | N       | 90                                                    |
-| `apps/mobile/src/features/threads/new-task-flow-provider.test.tsx`          | N       | 90                                                    |
-| `apps/web/src/components/CommandPalette.composition.browser.test.tsx`       | N       | 90                                                    |
-| `apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx`  | N       | 90, 116                                               |
-| `packages/provider-core/src/server/orchestrationInstructions.test.ts`       | N       | B, 8                                                  |
-| `apps/server/src/cli/up.ts`                                                 | N       | B, 79                                                 |
-| `apps/server/src/cli/up.test.ts`                                            | N       | B, 79                                                 |
-| `apps/server/src/cliCompileCache.ts`                                        | N       | B, H                                                  |
-| `packages/shared/src/managedPolicyFile.ts`                                  | N       | B, 133                                                |
-| `packages/shared/src/managedPolicyFile.test.ts`                             | N       | 133                                                   |
-| `apps/server/src/policy/policyTemplates.ts`                                 | N       | B, 133                                                |
-| `apps/server/src/policy/ManagedPolicy.test.ts`                              | N       | 133                                                   |
-| `apps/server/src/cli/policy.ts`                                             | N       | B                                                     |
-| `apps/server/src/cloud/serviceProtection.ts`                                | N       | B                                                     |
-| `apps/desktop/src/app/DesktopStartupRecovery.ts`                            | N       | B                                                     |
-| `apps/server/src/triage/TriageService.ts`                                   | N       | B                                                     |
-| `apps/server/src/triage/triagePrompt.ts`                                    | N       | B                                                     |
-| `apps/web/src/components/GitHubStarPrompt.tsx`                              | N       | B                                                     |
-| `apps/web/src/components/GitHubStarPrompt.test.ts`                          | N       | B                                                     |
-| `apps/web/src/components/ui/standalone-page.tsx`                            | N       | B                                                     |
-| `apps/web/src/components/chat/workspaceFileDrop.ts`                         | N       | 128                                                   |
-| `.coderabbit.config.ts`                                                     | N       | 138                                                   |
+| Upstream-owned path                                                         | History | Contract                                           |
+| --------------------------------------------------------------------------- | ------- | -------------------------------------------------- |
+| `.agents/skills/test-t3-app/SKILL.md`                                       | N       | 68                                                 |
+| `.github/SECURITY.md` (deleted)                                             | N       | B                                                  |
+| `SECURITY.md` (deleted)                                                     | N       | B                                                  |
+| `.gitignore`                                                                | R       | H                                                  |
+| `apps/desktop/package.json`                                                 | R       | B                                                  |
+| `apps/desktop/resources/dmg/dmg-background-latest.svg`                      | R       | B                                                  |
+| `apps/desktop/resources/dmg/dmg-background-nightly.svg`                     | R       | B                                                  |
+| `apps/desktop/scripts/electron-launcher.mjs`                                | R       | B, H                                               |
+| `apps/desktop/src/app/DesktopApp.ts`                                        | N       | B                                                  |
+| `apps/desktop/src/app/DesktopAppIdentity.test.ts`                           | R       | B                                                  |
+| `apps/desktop/src/app/DesktopClerk.test.ts`                                 | R       | B, 76                                              |
+| `apps/desktop/src/app/DesktopConfig.ts`                                     | R       | B, H                                               |
+| `apps/desktop/src/app/DesktopConnectionCatalogStore.test.ts`                | R       | B                                                  |
+| `apps/desktop/src/app/DesktopPreReadyPlatform.test.ts`                      | N       | B                                                  |
+| `apps/desktop/src/app/DesktopEarlyElectronStartup.test.ts`                  | R       | B, H                                               |
+| `apps/desktop/src/app/DesktopEarlyElectronStartup.ts`                       | R       | B, H                                               |
+| `apps/desktop/src/app/DesktopEnvironment.test.ts`                           | R       | B, H                                               |
+| `apps/desktop/src/app/DesktopEnvironment.ts`                                | R       | B, H                                               |
+| `apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts`                       | R       | B                                                  |
+| `apps/desktop/src/app/DesktopObservability.test.ts`                         | R       | B, H                                               |
+| `apps/desktop/src/app/DesktopStatePaths.ts`                                 | R       | B, H                                               |
+| `apps/desktop/src/backend/DesktopBackendConfiguration.test.ts`              | R       | B, H, 50                                           |
+| `apps/desktop/src/backend/DesktopBackendConfiguration.ts`                   | R       | B, H, 50                                           |
+| `apps/desktop/src/backend/DesktopHomeOwner.ts`                              | N       | B, 25, 84                                          |
+| `apps/desktop/src/backend/DesktopServerExposure.test.ts`                    | R       | B                                                  |
+| `apps/desktop/src/electron/ElectronProtocol.ts`                             | R       | B                                                  |
+| `apps/desktop/src/settings/DesktopAppSettings.test.ts`                      | R       | B, H                                               |
+| `apps/desktop/src/settings/DesktopClientSettings.test.ts`                   | R       | B, H                                               |
+| `apps/desktop/src/settings/DesktopSavedEnvironments.test.ts`                | R       | B, H                                               |
+| `apps/desktop/src/updates/updatesTestHarness.ts`                            | N       | B, H                                               |
+| `apps/desktop/src/window/DesktopWindow.test.ts`                             | R       | B, H                                               |
+| `apps/desktop/src/i18n/messages.ts`                                         | N       | 126                                                |
+| `apps/desktop/src/ipc/DesktopIpcHandlers.ts`                                | N       | 123, 126                                           |
+| `apps/desktop/src/ipc/channels.ts`                                          | N       | 123, 126                                           |
+| `apps/desktop/src/preload.ts`                                               | N       | 123, 126                                           |
+| `apps/desktop/src/window/DesktopWindow.ts`                                  | N       | 126                                                |
+| `apps/desktop/vite.config.ts`                                               | N       | 126                                                |
+| `apps/desktop/src/wsl/DesktopWslEnvironment.test.ts`                        | N       | 50                                                 |
+| `apps/desktop/src/wsl/DesktopWslEnvironment.ts`                             | N       | 50                                                 |
+| `apps/desktop/src/wsl/DesktopWslServerTree.test.ts`                         | R       | B                                                  |
+| `apps/mobile/app.config.ts`                                                 | A       | B                                                  |
+| `apps/mobile/metro.config.js`                                               | A       | 113                                                |
+| `apps/mobile/package.json`                                                  | A       | B, 45                                              |
+| `apps/mobile/src/features/threads/NewTaskDraftScreen.tsx`                   | A       | 45, 90, 100, Saved-agent mentions                  |
+| `apps/mobile/src/features/threads/ThreadDetailScreen.tsx`                   | A       | 114, 115                                           |
+| `apps/mobile/src/features/threads/ThreadRouteScreen.tsx`                    | A       | 69, 90, 99                                         |
+| `apps/mobile/src/features/settings/SettingsRouteScreen.tsx`                 | A       | 72, Role library, 105                              |
+| `apps/mobile/src/features/settings/components/SettingsScreen.tsx`           | N       | 72                                                 |
+| `apps/mobile/src/features/settings/settings-environment-filter.tsx`         | N       | 72                                                 |
+| `apps/mobile/src/Stack.tsx`                                                 | A       | 72, 98, 101, 103, Role library, 105, 114           |
+| `apps/mobile/src/features/layout/workspace/WorkspaceListHeader.android.tsx` | N       | 102                                                |
+| `apps/mobile/src/components/ui/AppBar.android.tsx`                          | N       | 102                                                |
+| `apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx`                 | N       | 102                                                |
+| `apps/mobile/src/features/layout/workspace/WorkspaceListHeader.tsx`         | N       | 102                                                |
+| `apps/mobile/src/features/layout/workspace/WorkspaceToolbar.tsx`            | N       | 102                                                |
+| `apps/mobile/src/features/home/AndroidHomeFab.android.tsx`                  | N       | 90                                                 |
+| `apps/mobile/src/features/layout/workspace/useWorkspaceCompose.ts`          | N       | 90                                                 |
+| `apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx`                  | N       | 90                                                 |
+| `apps/mobile/src/features/layout/workspace/WorkspaceListEmptyDetail.tsx`    | N       | 90                                                 |
+| `apps/mobile/src/features/keyboard/CommandPalette.tsx`                      | N       | 90                                                 |
+| `apps/mobile/src/features/keyboard/HardwareKeyboardCommandProvider.tsx`     | N       | 90                                                 |
+| `apps/mobile/src/features/threads/thread-list-v2-items.tsx`                 | N       | 71, 90                                             |
+| `apps/mobile/src/features/threads/useCanShareWithGuest.ts`                  | N       | 92                                                 |
+| `apps/mobile/src/features/archive/ArchivedThreadsRouteScreen.tsx`           | N       | 72                                                 |
+| `apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx`               | N       | 90                                                 |
+| `apps/mobile/src/features/threads/NewTaskRouteScreen.tsx`                   | N       | 90                                                 |
+| `apps/mobile/src/features/projects/AddProjectScreen.tsx`                    | N       | 90                                                 |
+| `apps/mobile/src/features/projects/AddProjectScreen.test.ts`                | N       | 90                                                 |
+| `apps/mobile/src/features/threads/new-task-flow-provider.tsx`               | A       | 45, 90                                             |
+| `apps/mobile/src/features/threads/use-composer-command-menu.ts`             | A       | 45, 49                                             |
+| `apps/mobile/src/features/threads/use-composer-command-menu.test.ts`        | A       | 45, 49                                             |
+| `apps/mobile/src/state/use-thread-composer-state.ts`                        | A       | 45, 136                                            |
+| `apps/mobile/src/App.tsx`                                                   | R       | B, 21, 70, 135                                     |
+| `apps/mobile/src/connection/runtime.ts`                                     | N       | 70                                                 |
+| `apps/mobile/src/features/connection/permissionUpdateNotice.ts`             | N       | 73                                                 |
+| `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx`         | N       | 135                                                |
+| `apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx`    | N       | 135                                                |
+| `apps/mobile/src/features/connection/pairing.test.ts`                       | R       | B                                                  |
+| `apps/mobile/src/features/connection/pairing.ts`                            | R       | B                                                  |
+| `apps/mobile/src/widgets/AgentActivity.tsx`                                 | R       | B                                                  |
+| `apps/server/package.json`                                                  | N       | B                                                  |
+| `apps/server/scripts/migrate-dev-db.test.ts`                                | R       | H                                                  |
+| `apps/server/scripts/migrate-dev-db.ts`                                     | A       | H                                                  |
+| `apps/server/scripts/t3-sqlite-state.test.ts`                               | R       | H                                                  |
+| `apps/server/scripts/t3-sqlite-state.ts`                                    | A       | H                                                  |
+| `apps/server/src/auth/EnvironmentAuth.ts`                                   | N       | 70                                                 |
+| `apps/server/src/auth/http.ts`                                              | N       | 70                                                 |
+| `apps/server/src/auth/PairingGrantStore.ts`                                 | N       | 134                                                |
+| `apps/server/src/binCli.ts`                                                 | N       | 35, 82, B                                          |
+| `apps/server/src/cli/app.test.ts`                                           | N       | H                                                  |
+| `apps/server/src/cli/app.ts`                                                | N       | H                                                  |
+| `apps/server/src/cli/config.test.ts`                                        | A       | H                                                  |
+| `apps/server/src/cli/config.ts`                                             | R       | H                                                  |
+| `apps/server/src/cli/environment.ts`                                        | N       | 118                                                |
+| `apps/server/src/cli/pair.test.ts`                                          | R       | H, 79                                              |
+| `apps/server/src/cli/auth.ts`                                               | N       | 79                                                 |
+| `apps/server/src/cli/pair.ts`                                               | R       | H, 79                                              |
+| `apps/server/src/cli/server.ts`                                             | N       | B                                                  |
+| `apps/server/src/cli/theme.test.ts`                                         | N       | H                                                  |
+| `apps/server/src/cli/thread.ts`                                             | N       | 82, B                                              |
+| `apps/server/src/cli/theme.ts`                                              | N       | H, B                                               |
+| `apps/server/src/cli/triage.ts`                                             | N       | H                                                  |
+| `apps/server/src/cli/uninstall.ts`                                          | N       | 40, 52                                             |
+| `apps/server/src/cli/update.ts`                                             | N       | 40, 53, 117                                        |
+| `apps/server/src/cli/install.ts`                                            | N       | 50, B                                              |
+| `apps/server/src/cloud/serviceLauncherClient.ts`                            | N       | 50, 53                                             |
+| `apps/server/src/device/EasDeviceHost.ts`                                   | N       | B                                                  |
+| `apps/server/src/device/DeviceHubOperations.ts`                             | N       | Android shutdown patch                             |
+| `apps/server/src/device/DeviceService.test.ts`                              | N       | Android shutdown patch                             |
+| `apps/server/src/device/DeviceService.ts`                                   | N       | Android shutdown patch                             |
+| `apps/server/src/cloud/pinnedRuntime.test.ts`                               | N       | 50                                                 |
+| `apps/server/src/cloud/pinnedRuntime.ts`                                    | N       | 50                                                 |
+| `apps/server/src/cloud/selfUpdate.ts`                                       | N       | 40, 120, B                                         |
+| `apps/server/src/cloud/selfUpdate.test.ts`                                  | N       | 50                                                 |
+| `apps/server/src/cloud/servicePreflight.ts`                                 | N       | B, 50, 117                                         |
+| `apps/server/src/cloud/serviceProtocol.ts`                                  | N       | H, 25, 41, 50                                      |
+| `apps/server/src/provider/Drivers/ClaudeSkills.test.ts`                     | N       | 43                                                 |
+| `apps/server/src/provider/Drivers/ClaudeSkills.ts`                          | N       | 42–44                                              |
+| `apps/server/src/provider/ClaudeProvider.ts`                                | N       | 43                                                 |
+| `apps/server/src/provider/CodexProvider.ts`                                 | N       | 43                                                 |
+| `apps/server/src/provider/CodexDeveloperInstructions.ts`                    | N       | #1392                                              |
+| `apps/server/src/provider/CodexManagedRuntime.ts`                           | N       | #1392                                              |
+| `apps/server/src/provider/CodexManagedRuntime.test.ts`                      | N       | #1392                                              |
+| `docs/user/permission-modes.md`                                             | N       | #1341                                              |
+| `apps/server/src/provider/ProviderRegistry.test.ts`                         | N       | 42, 43                                             |
+| `apps/server/src/provider/ProviderRegistry.ts`                              | N       | 42, 43                                             |
+| `apps/server/src/provider/providerMaintenanceRunner.test.ts`                | N       | 42                                                 |
+| `apps/server/src/provider/testUtils/providerRegistryMock.ts`                | N       | 42                                                 |
+| `apps/server/src/serverRuntimeStartup.ts`                                   | N       | B                                                  |
+| `apps/server/src/serverSettings.test.ts`                                    | N       | 42                                                 |
+| `apps/server/src/serverSettings.ts`                                         | N       | 42                                                 |
+| `apps/server/src/serviceLauncher.test.ts`                                   | N       | 50, 85                                             |
+| `apps/web/src/components/settings/settingsSearch.test.ts`                   | N       | 43                                                 |
+| `apps/web/src/threadNotifications.ts`                                       | N       | 87, 108                                            |
+| `apps/web/src/threadNotifications.test.ts`                                  | N       | 108                                                |
+| `apps/web/src/components/settings/SettingsPanels.tsx`                       | N       | 73, 87, 108, 136                                   |
+| `apps/web/src/components/settings/settingsSearch.ts`                        | N       | 42–44, 72, 77, 87, 92, 105, 108, 136               |
+| `apps/web/src/hooks/useIncrementalTimelineEntries.ts`                       | N       | 136                                                |
+| `apps/web/src/components/settings/SettingsSidebarNav.tsx`                   | N       | 42, 72, 73                                         |
+| `evals/mcp-tool-use/cases/orchestration.ndjson`                             | N       | Settle eval cases patch                            |
+| `knip.jsonc`                                                                | N       | 95, 126                                            |
+| `packages/client-runtime/src/state/threadWorkflows.ts`                      | N       | 109                                                |
+| `packages/client-runtime/src/state/threadWorkflows.test.ts`                 | N       | 109                                                |
+| `packages/contracts/src/auth.ts`                                            | N       | 35                                                 |
+| `packages/contracts/src/managedPolicy.ts`                                   | N       | 133                                                |
+| `packages/contracts/src/environmentHttp.ts`                                 | N       | 70                                                 |
+| `apps/server/src/cloud/bootService.test.ts`                                 | A       | H, 50                                              |
+| `apps/server/src/cloud/bootService.ts`                                      | A       | H, 41                                              |
+| `apps/server/src/environment/ServerEnvironment.test.ts`                     | N       | 34, 48                                             |
+| `apps/server/src/environment/ServerEnvironment.ts`                          | N       | 34, 48, 120                                        |
+| `apps/server/src/environment/ServerEnvironmentLabel.ts`                     | N       | 67                                                 |
+| `apps/server/src/httpCors.ts`                                               | N       | B                                                  |
+| `apps/server/src/mcp/McpHttpServer.ts`                                      | R       | 2                                                  |
+| `apps/server/src/mcp/OrchestratorMcpService.ts`                             | A       | Saved-agent mentions, 107                          |
+| `packages/contracts/src/previewAutomation.ts`                               | N       | 74                                                 |
+| `packages/contracts/src/ipc.ts`                                             | N       | 123, 126                                           |
+| `apps/server/src/preview/ServerBrowser.test.ts`                             | N       | 74                                                 |
+| `apps/server/src/preview/ServerBrowser.ts`                                  | N       | 74, B                                              |
+| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts`         | A       | 8, 47, Saved-agent mentions                        |
+| `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts`              | N       | 47, Saved-agent mentions, Role library             |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.test.ts`          | A       | 8, Saved-agent mentions, #1392, #1341              |
+| `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`               | A       | 8, 47, Saved-agent mentions, Role library, #1392   |
+| `packages/provider-core/src/server/ProviderAdapter.ts`                      | R       | 47, 60, Role library                               |
+| `packages/provider-core/src/server/orchestrationInstructions.ts`            | N       | 8, B, #1392                                        |
+| `packages/provider-pi/src/server/mcpExtensionSource.test.ts`                | N       | 8                                                  |
+| `apps/server/src/orchestration-v2/ProviderTurnControlService.test.ts`       | N       | 106                                                |
+| `apps/server/src/orchestration-v2/ProviderTurnControlService.ts`            | R       | 26, 106                                            |
+| `apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts`         | A       | 106, Role library                                  |
+| `apps/server/src/orchestration-v2/ProviderTurnStartService.ts`              | A       | 30, 106                                            |
+| `packages/contracts/src/orchestrationV2.ts`                                 | N       | 106, 130                                           |
+| `apps/server/src/orchestration-v2/RunFinalizationService.ts`                | R       | 30                                                 |
+| `apps/server/src/orchestration-v2/ThreadLaunchService.ts`                   | R       | Saved-agent launch, 111                            |
+| `apps/server/src/orchestration-v2/runtimeLayer.test.ts`                     | R       | 3                                                  |
+| `apps/server/src/orchestration-v2/ThreadSearch.ts`                          | N       | 69, 91                                             |
+| `apps/server/src/orchestration-v2/ThreadSearch.test.ts`                     | N       | 69                                                 |
+| `apps/server/src/orchestration-v2/runtimeLayer.ts`                          | R       | 5, 21, 26, 30, 38, 91, 106                         |
+| `apps/server/src/os-jank.ts`                                                | R       | H                                                  |
+| `apps/server/src/persistence/Sqlite.ts`                                     | A       | 1, 31                                              |
+| `apps/server/src/server.ts`                                                 | A       | 5, 9, MCP idle patch, 53, 69, 70, 118, 121         |
+| `apps/server/src/serviceLauncher.ts`                                        | R       | H, 50, 85                                          |
+| `apps/server/src/telemetry/AnalyticsService.ts`                             | N       | B, 63, 86                                          |
+| `apps/server/src/telemetry/FeatureUsage.ts`                                 | N       | 96                                                 |
+| `apps/server/src/testUtils/shardWeights.json`                               | N       | 65                                                 |
+| `apps/server/src/ws.ts`                                                     | A       | 37, 42, 58, 78, Role library, Saved-agent mentions |
+| `apps/server/src/ws.ts` (the access gate and view)                          | N       | 69                                                 |
+| `apps/server/src/ws.ts` (the release lookup)                                | N       | 40                                                 |
+| `apps/web/index.html`                                                       | R       | B                                                  |
+| `apps/web/src/branding.ts`                                                  | R       | B                                                  |
+| `apps/web/src/commandPaletteBus.ts`                                         | R       | 42                                                 |
+| `packages/contracts/src/index.ts`                                           | N       | 42, 44                                             |
+| `packages/contracts/src/rpc.ts`                                             | A       | 42, 44, 45, 64, 69                                 |
+| `packages/contracts/src/clientRpcPermissions.ts`                            | N       | 64                                                 |
+| `packages/client-runtime/src/rpc/client.ts`                                 | A       | 45, 64, 69, 73                                     |
+| `apps/web/src/composer-logic.ts`                                            | A       | 45, 49                                             |
+| `apps/server/src/auth/RpcAuthorization.ts`                                  | A       | 42, 45, 64                                         |
+| `apps/web/src/components/AppSidebarLayout.tsx`                              | N       | 75                                                 |
+| `apps/web/src/components/ChatView.tsx`                                      | A       | 33, 45, 69, Role library, Saved-agent mentions     |
+| `apps/web/src/components/ChatView.logic.ts`                                 | N       | 126                                                |
+| `apps/web/src/connection/runtime.ts`                                        | N       | 70                                                 |
+| `apps/web/src/environments/primary/auth.ts`                                 | N       | 70                                                 |
+| `apps/web/src/components/CommandPalette.tsx`                                | A       | 42, 71, 75, 90, 34, 92                             |
+| `apps/web/src/components/ConfirmDialogHost.tsx`                             | R       | 22                                                 |
+| `apps/web/src/components/Sidebar.logic.test.ts`                             | R       | 23                                                 |
+| `apps/web/src/components/Sidebar.tsx`                                       | A       | 21–23, 71, 73, 90                                  |
+| `apps/web/src/components/chat/ChatComposer.tsx`                             | A       | Saved-agent mentions, Role library, 45, 49, 73, 91 |
+| `apps/web/src/components/chat/timelineMinimapItems.ts`                      | A       | 24                                                 |
+| `apps/web/src/components/chat/MessagesTimeline.tsx`                         | A       | 24, 80, 104, 136                                   |
+| `apps/web/src/components/chat/QueuedRunsControl.tsx`                        | A       | 24, 80                                             |
+| `apps/web/src/components/sidebar/SidebarChrome.tsx`                         | A       | 6, 33, 75, B                                       |
+| `apps/web/src/onboarding/firstRun.ts`                                       | N       | 75                                                 |
+| `apps/web/src/confirmDialog.test.ts`                                        | R       | 22                                                 |
+| `apps/web/src/confirmDialog.ts`                                             | R       | 22                                                 |
+| `apps/web/src/contextMenuFallback.ts`                                       | N       | 71                                                 |
+| `apps/web/src/hooks/useThreadActionMenu.ts`                                 | A       | 21, 69, 71                                         |
+| `apps/web/src/hooks/useThreadActionMenu.test.ts`                            | A       | 71                                                 |
+| `apps/web/src/components/chat/ChatHeader.tsx`                               | N       | 73, 90                                             |
+| `apps/web/src/components/chat/ThreadDetailsPanel.tsx`                       | N       | 73                                                 |
+| `apps/web/src/components/settings/SettingsScopeSentence.tsx`                | N       | 72                                                 |
+| `apps/web/src/components/settings/SettingsScopeContext.tsx`                 | N       | 72                                                 |
+| `apps/web/src/components/settings/useAvailableSettingsSearchItems.ts`       | N       | 72                                                 |
+| `apps/web/src/components/settings/useSettingsProjectGroups.ts`              | N       | 72                                                 |
+| `apps/web/src/routes/_chat.settings.tsx`                                    | N       | 72                                                 |
+| `apps/web/src/components/GitActionsControl.tsx`                             | N       | 90                                                 |
+| `apps/web/src/components/BranchToolbarBranchSelector.tsx`                   | N       | 90                                                 |
+| `apps/web/src/lib/chatThreadActions.ts`                                     | N       | 90                                                 |
+| `apps/web/src/hooks/useScratchProject.ts`                                   | N       | 90                                                 |
+| `apps/web/src/components/chat/TimelineAssistantRows.tsx`                    | N       | 90                                                 |
+| `apps/web/src/components/chat/ThreadRelationshipsControl.tsx`               | N       | 90, 116                                            |
+| `apps/web/src/components/chat/composerCommandKey.ts`                        | N       | 91                                                 |
+| `apps/web/src/routes/welcome.tsx`                                           | N       | 73                                                 |
+| `apps/web/src/components/PermissionUpdateNotice.ts`                         | N       | 73                                                 |
+| `apps/web/src/components/chat/ComposerPendingUserInputPanel.tsx`            | N       | 80                                                 |
+| `apps/web/src/routes/pair.tsx`                                              | N       | 73                                                 |
+| `apps/web/src/routes/__root.tsx`                                            | N       | 71, 73                                             |
+| `apps/web/src/routes/_chat.index.tsx`                                       | R       | B, 73                                              |
+| `apps/web/src/shortcuts/chatRouteCommands.ts`                               | N       | B                                                  |
+| `apps/web/src/routeTree.gen.ts`                                             | R       | generated route registrations for 6/9              |
+| `apps/web/src/components/onboarding/WelcomePage.tsx`                        | N       | B                                                  |
+| `apps/web/tsconfig.json`                                                    | R       | B                                                  |
+| `packages/client-runtime/package.json`                                      | R       | 7,23,34,45,69,70,75,101,114,115,136, Role library  |
+| `packages/client-runtime/src/connection/compatibility.ts`                   | A       | 56                                                 |
+| `packages/client-runtime/src/operations/commands.ts`                        | R       | Saved-agent mentions                               |
+| `packages/contracts/package.json`                                           | N       | 34                                                 |
+| `packages/contracts/src/environment.ts`                                     | N       | 34, 48, 120                                        |
+| `packages/contracts/src/server.test.ts`                                     | N       | 43                                                 |
+| `packages/contracts/src/server.ts`                                          | N       | 40, 42, 43, 120                                    |
+| `packages/contracts/src/settings.test.ts`                                   | N       | 42                                                 |
+| `packages/contracts/src/settings.ts`                                        | N       | 42, B, 105, 107                                    |
+| `packages/shared/package.json`                                              | N       | 43, 46, 49, 52, 120, 129                           |
+| `packages/shared/src/devHome.test.ts`                                       | R       | H                                                  |
+| `packages/shared/src/paletteSearch.test.ts`                                 | N       | B                                                  |
+| `apps/mobile/src/features/settings/environment-maintenance.test.ts`         | N       | 40                                                 |
+| `apps/server/src/provider/testing/ProviderInstanceRegistryLive.fixture.mjs` | N       | 43                                                 |
+| `packages/provider-cursor/src/server/status.test.ts`                        | N       | B                                                  |
+| `apps/server/src/provider/CodexDeveloperInstructions.test.ts`               | N       | 8                                                  |
+| `apps/web/test/appScenarios.renders.tsx`                                    | N       | 80                                                 |
+| `apps/mobile/src/features/home/useThreadListActions.ts`                     | N       | 21                                                 |
+| `apps/web/test/renderScenarios.renders.tsx`                                 | N       | 80                                                 |
+| `packages/shared/src/devHome.ts`                                            | R       | H                                                  |
+| `packages/ssh/src/tunnel.ts`                                                | R       | H, 50                                              |
+| `pnpm-lock.yaml`                                                            | N       | 45                                                 |
+| `scripts/build-cli-archive.ts`                                              | N       | 50                                                 |
+| `scripts/build-desktop-artifact.test.ts`                                    | A       | B, S, 50                                           |
+| `scripts/build-desktop-artifact.ts`                                         | R       | B, S, 50                                           |
+| `scripts/prepare-server-compile-cache.cjs`                                  | N       | 131                                                |
+| `scripts/lib/server-compile-cache.test.ts`                                  | N       | 131                                                |
+| `scripts/check-changed.test.ts`                                             | N       | 93                                                 |
+| `scripts/check-changed.ts`                                                  | N       | 93                                                 |
+| `scripts/dev-runner.test.ts`                                                | R       | H, 63, 83, 88                                      |
+| `scripts/dev-runner.ts`                                                     | R       | H, 63, 83, 88                                      |
+| `scripts/export-android-icons.ts`                                           | N       | B                                                  |
+| `scripts/install.ps1`                                                       | N       | 40, 50                                             |
+| `scripts/install.sh`                                                        | N       | 40, 50, 52                                         |
+| `scripts/smoke-cli-archive.ts`                                              | N       | 50                                                 |
+| `vite.config.ts`                                                            | R       | H                                                  |
+| `package.json`                                                              | N       | 137                                                |
+| `pnpm-workspace.yaml`                                                       | N       | 137                                                |
+| `oxlint-plugin-t3code/rules/no-untranslated-copy.ts`                        | N       | 129                                                |
+| `apps/web/src/composer-logic.test.ts`                                       | N       | 49                                                 |
+| `apps/web/src/components/chat/ComposerCommandMenu.tsx`                      | A       | 49, Saved-agent mentions                           |
+| `packages/shared/src/composerTrigger.ts`                                    | A       | 49, Saved-agent mentions                           |
+| `packages/shared/src/composerInlineTokens.ts`                               | A       | 49, Saved-agent mentions                           |
+| `apps/mobile/src/features/threads/ComposerCommandPopover.tsx`               | A       | 49, Saved-agent mentions                           |
+| `apps/mobile/src/features/threads/ThreadFeed.tsx`                           | N       | 90, 97, 98, 104, 136                               |
+| `apps/mobile/src/lib/threadActivity.ts`                                     | N       | 136                                                |
+| `apps/mobile/src/features/settings/SettingsAppearanceRouteScreen.tsx`       | N       | 136                                                |
+| `apps/mobile/src/features/settings/settings-search.ts`                      | N       | 136                                                |
+| `apps/mobile/src/features/threads/ThreadQueueControl.tsx`                   | N       | 97, 99                                             |
+| `apps/mobile/src/lib/filePreview.test.ts`                                   | N       | 90, 97, 99                                         |
+| `apps/mobile/src/features/threads/thread-search-match.tsx`                  | N       | 99                                                 |
+| `apps/mobile/src/features/threads/thread-work-log.tsx`                      | N       | 99                                                 |
+| `apps/mobile/src/features/threads/work-log-layout.tsx`                      | N       | 99                                                 |
+| `apps/mobile/src/features/threads/ThreadAgentsSheet.tsx`                    | N       | 115                                                |
+| `apps/mobile/src/features/threads/useThreadListV2.ts`                       | N       | 115                                                |
+| `apps/mobile/src/features/home/HomeScreen.tsx`                              | N       | 115                                                |
+| `apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx`              | N       | 115                                                |
+| `apps/mobile/src/features/threads/useThreadListV2.test.tsx`                 | N       | 115                                                |
+| `apps/mobile/src/features/threads/ThreadComposer.tsx`                       | A       | 49, 100, Role library, Saved-agent mentions        |
+| `apps/mobile/src/state/threadOutboxDelivery.ts`                             | A       | Saved-agent mentions                               |
+| `assets/dev/app-icon.icon/Assets/annotations.svg`                           | N       | B                                                  |
+| `assets/dev/app-icon.icon/Assets/text.svg`                                  | N       | B                                                  |
+| `assets/dev/app-icon.icon/icon.json`                                        | N       | B                                                  |
+| `assets/nightly/app-icon.icon/Assets/text.svg`                              | N       | B                                                  |
+| `assets/nightly/app-icon.icon/icon.json`                                    | N       | B                                                  |
+| `assets/prod/app-icon.icon/Assets/text.svg`                                 | N       | B                                                  |
+| `assets/prod/app-icon.icon/icon.json`                                       | N       | B                                                  |
+| `.github/ISSUE_TEMPLATE/bug_report.yml`                                     | N       | J5 CI and packaging                                |
+| `.github/ISSUE_TEMPLATE/config.yml`                                         | N       | J5 CI and packaging                                |
+| `apps/server/src/mcp/McpInvocationContext.ts`                               | N       | 2, 33, B                                           |
+| `apps/desktop/src/app/DesktopAppIdentity.ts`                                | N       | B                                                  |
+| `apps/desktop/src/app/DesktopCliCommand.ts`                                 | N       | 52, 57                                             |
+| `apps/desktop/src/app/DesktopCliShim.ts`                                    | N       | 57, H                                              |
+| `apps/desktop/src/app/DesktopUserData.ts`                                   | N       | H                                                  |
+| `apps/desktop/src/compileCache.ts`                                          | N       | H                                                  |
+| `apps/server/src/cli/browser.ts`                                            | N       | H, B                                               |
+| `apps/server/src/cli/invocation.ts`                                         | N       | 40                                                 |
+| `apps/server/src/cli/trace.ts`                                              | N       | H                                                  |
+| `apps/server/src/mcp/McpSessionRegistry.ts`                                 | N       | 33                                                 |
+| `apps/server/src/peer/PeerMcpClient.ts`                                     | N       | 119                                                |
+| `apps/server/src/peer/PeerLinks.ts`                                         | N       | 118, 121                                           |
+| `apps/server/src/observability/RpcInstrumentation.ts`                       | N       | 58                                                 |
+| `packages/provider-acp/src/server/adapter.ts`                               | N       | B                                                  |
+| `packages/provider-cursor/src/server/adapter.ts`                            | N       | B                                                  |
+| `packages/provider-opencode/src/server/v2/adapter.ts`                       | N       | B                                                  |
+| `apps/server/src/orchestration-v2/Orchestrator.ts`                          | N       | Role library, Saved-agent mentions, 106            |
+| `apps/server/src/orchestration-v2/ProjectionStore.ts`                       | N       | Role library                                       |
+| `apps/server/src/orchestration-v2/RuntimePolicy.ts`                         | N       | 47, Role library                                   |
+| `apps/server/src/orchestration-v2/ThreadManagementService.ts`               | N       | 26                                                 |
+| `apps/server/src/provider/providerCompatibility.ts`                         | N       | 59, B                                              |
+| `apps/web/src/components/ServerUpdateAction.tsx`                            | N       | 40, 120, B                                         |
+| `apps/web/src/components/settings/UpdateTrackSwitchDialog.tsx`              | N       | 40, 120                                            |
+| `apps/web/src/components/sidebar/updateEverything.logic.test.ts`            | N       | 40, 120                                            |
+| `apps/web/src/components/sidebar/updateEverything.logic.ts`                 | N       | 40, 120                                            |
+| `apps/web/src/state/npmRelease.ts`                                          | N       | 40, 120                                            |
+| `apps/web/src/state/npmRelease.test.ts`                                     | N       | 40                                                 |
+| `apps/web/src/components/settings/CliCommandSettingsRow.tsx`                | N       | 57                                                 |
+| `apps/web/src/components/settings/AuthorizedClientsSettings.tsx`            | N       | 92                                                 |
+| `apps/web/src/components/InstallT3Commands.tsx`                             | N       | B                                                  |
+| `apps/web/src/components/settings/ConnectionsSettings.tsx`                  | N       | 48, B, 122                                         |
+| `apps/web/src/components/sidebar/mainAppLocation.ts`                        | N       | 6, 33                                              |
+| `apps/web/src/legalLinks.ts`                                                | N       | B                                                  |
+| `apps/web/src/versionSkew.ts`                                               | N       | 40                                                 |
+| `packages/client-runtime/src/state/environmentHttpAuth.ts`                  | N       | 34                                                 |
+| `packages/shared/src/codexAuthHandoff.ts`                                   | N       | B                                                  |
+| `packages/shared/src/git.ts`                                                | N       | B                                                  |
+| `packages/shared/src/providerAuthReturnUrl.ts`                              | N       | B                                                  |
+| `apps/server/src/orchestration-v2/RestartContinuation.ts`                   | N       | B                                                  |
+| `apps/server/src/process/agentScope.ts`                                     | N       | 25                                                 |
+| `apps/server/src/serverOwnership.ts`                                        | N       | B, 25, 84                                          |
+| `apps/web/src/components/chat/RightPanelSurfaceContent.tsx`                 | N       | 33                                                 |
+| `apps/web/src/components/promptLinks/copyPromptLink.ts`                     | N       | 76                                                 |
+| `apps/web/src/components/settings/MobileAppSettingsRow.tsx`                 | N       | 77                                                 |
+| `packages/provider-core/src/server/subagentProjection.ts`                   | N       | Role library                                       |
+| `packages/provider-opencode/src/settings.ts`                                | N       | B                                                  |
+| `packages/shared/src/cliRelease.ts`                                         | N       | 40                                                 |
+| `packages/shared/src/promptLinks.test.ts`                                   | N       | 76                                                 |
+| `packages/shared/src/promptLinks.ts`                                        | N       | B, 76                                              |
+| `packages/shared/src/projectSettings.test.ts`                               | N       | 107                                                |
+| `apps/web/src/components/chat/TimelineUserMessageRow.tsx`                   | N       | 7, 80, B                                           |
+| `apps/web/src/components/chat/timelineRowContext.ts`                        | N       | 24                                                 |
+| `apps/web/src/components/chat/TimelineWorkEntryRow.tsx`                     | N       | 80                                                 |
+| `apps/web/src/components/chat/chatViewSend.ts`                              | N       | 80                                                 |
+| `apps/web/src/components/chat/MarkdownFileLink.tsx`                         | N       | 33                                                 |
+| `apps/web/src/components/ChatMarkdown.tsx`                                  | N       | 33                                                 |
+| `apps/web/src/components/DiffPanel.tsx`                                     | N       | 127                                                |
+| `apps/web/src/components/RightPanelTabs.tsx`                                | N       | 33, B                                              |
+| `apps/web/src/components/pullRequest/PullRequestsPage.tsx`                  | N       | 33, B                                              |
+| `apps/web/src/components/sidebar/SidebarThreadRow.tsx`                      | N       | 23, 94                                             |
+| `apps/web/src/components/chat/useComposerSend.ts`                           | N       | 19, 45, Saved-agent mentions                       |
+| `apps/web/src/components/chat/useComposerMenuItems.ts`                      | N       | 49, Saved-agent mentions                           |
+| `apps/web/src/components/chat/ComposerControlsBar.tsx`                      | N       | Saved-agent mentions                               |
+| `apps/web/src/components/desktopUpdate.logic.ts`                            | N       | 40, B                                              |
+| `apps/server/src/serverRuntimeState.test.ts`                                | N       | 84                                                 |
+| `apps/server/src/storageCleanup.test.ts`                                    | N       | H                                                  |
+| `apps/server/src/ws.test.ts`                                                | N       | 69, 78                                             |
+| `apps/web/src/components/chat/MessagesTimeline.browser.test.tsx`            | N       | 7, 80                                              |
+| `apps/web/src/components/chat/QueuedRunsControl.browser.test.tsx`           | N       | 80                                                 |
+| `apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx`    | N       | 72                                                 |
+| `apps/web/src/components/settings/IntegrationsSettings.browser.test.tsx`    | N       | 72                                                 |
+| `apps/web/src/components/chat/guestShareAvailability.ts`                    | N       | 92                                                 |
+| `apps/web/src/components/settings/LabsSettingsPanel.tsx`                    | N       | 92                                                 |
+| `apps/web/src/lib/bootError.ts`                                             | N       | B                                                  |
+| `apps/web/src/lib/bootError.test.ts`                                        | N       | B                                                  |
+| `packages/contracts/src/orchestratorMcp.ts`                                 | N       | B, 119                                             |
+| `scripts/mobile-native-client.ts`                                           | N       | B                                                  |
+| `packages/contracts/src/threadSearch.ts`                                    | N       | 94                                                 |
+| `apps/web/src/components/ThreadSearchMatch.tsx`                             | N       | 94                                                 |
+| `apps/web/src/components/CommandPalette.logic.ts`                           | N       | 94                                                 |
+| `apps/web/src/components/CommandPaletteThreadItems.tsx`                     | N       | 94                                                 |
+| `apps/server/src/provider/AgentContextBudget.test.ts`                       | N       | 110                                                |
+| `apps/server/src/provider/agentContextBudget.json`                          | N       | 110                                                |
+| `apps/server/src/mcp/McpToolAccess.ts`                                      | N       | 2, 119                                             |
+| `packages/shared/src/threadLinks.ts`                                        | N       | 76                                                 |
+| `apps/web/src/components/settings/settingsLayout.tsx`                       | N       | 112                                                |
+| `apps/web/src/components/settings/AddEnvironmentDialog.tsx`                 | N       | 123                                                |
+| `apps/web/src/components/chat/LinkRequestCard.tsx`                          | N       | 123                                                |
+| `apps/server/src/mcp/toolkits/project/handlers.test.ts`                     | N       | 76, 111                                            |
+| `apps/server/src/mcp/toolkits/project/tools.ts`                             | N       | 111                                                |
+| `apps/server/src/peer/RemoteDelegation.ts`                                  | N       | 132                                                |
+| `apps/server/src/mcp/toolkits/project/handlers.ts`                          | N       | 111                                                |
+| `packages/shared/src/threadLinks.test.ts`                                   | N       | 76                                                 |
+| `apps/mobile/app.config.test.ts`                                            | N       | B, 76                                              |
+| `apps/web/public/.well-known/apple-app-site-association.json`               | N       | B, 76                                              |
+| `apps/web/public/.well-known/assetlinks.json`                               | N       | B, 76                                              |
+| `apps/web/src/components/chat/threadDetailsItems.ts`                        | N       | 73                                                 |
+| `apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx`            | N       | 90                                                 |
+| `apps/mobile/src/features/threads/new-task-flow-provider.test.tsx`          | N       | 90                                                 |
+| `apps/web/src/components/CommandPalette.composition.browser.test.tsx`       | N       | 90                                                 |
+| `apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx`  | N       | 90, 116                                            |
+| `packages/provider-core/src/server/orchestrationInstructions.test.ts`       | N       | B, 8                                               |
+| `apps/server/src/cli/up.ts`                                                 | N       | B, 79                                              |
+| `apps/server/src/cli/up.test.ts`                                            | N       | B, 79                                              |
+| `apps/server/src/cliCompileCache.ts`                                        | N       | B, H                                               |
+| `packages/shared/src/managedPolicyFile.ts`                                  | N       | B, 133                                             |
+| `packages/shared/src/managedPolicyFile.test.ts`                             | N       | 133                                                |
+| `apps/server/src/policy/policyTemplates.ts`                                 | N       | B, 133                                             |
+| `apps/server/src/policy/ManagedPolicy.test.ts`                              | N       | 133                                                |
+| `apps/server/src/cli/policy.ts`                                             | N       | B                                                  |
+| `apps/server/src/cloud/serviceProtection.ts`                                | N       | B                                                  |
+| `apps/desktop/src/app/DesktopStartupRecovery.ts`                            | N       | B                                                  |
+| `apps/server/src/triage/TriageService.ts`                                   | N       | B                                                  |
+| `apps/server/src/triage/triagePrompt.ts`                                    | N       | B                                                  |
+| `apps/web/src/components/GitHubStarPrompt.tsx`                              | N       | B                                                  |
+| `apps/web/src/components/GitHubStarPrompt.test.ts`                          | N       | B                                                  |
+| `apps/web/src/components/ui/standalone-page.tsx`                            | N       | B                                                  |
+| `apps/web/src/components/chat/workspaceFileDrop.ts`                         | N       | 128                                                |
+| `.coderabbit.config.ts`                                                     | N       | 138                                                |
 
 The 2026-09-08 import correction adds bounded file-content schemas and shared selection preparation in `packages/client-runtime/src/state/agentPersonas.ts`, plus import/removal commands in the existing orchestration atom module. Clients send selected JSON contents to the chosen environment, never local paths as server destinations. J5 library code validates and atomically persists imports under a process-wide mutation permit, overlays them on source definitions, and preserves launch snapshots on replacement/removal. The Settings registrations remain thin mounts. Focused tests cover nested file selections, single-file selection, atomic rejection, conflicts, persisted imports, concurrent sessions, restoration, snapshots, and RPC scopes. Native picker/browser interaction still requires an authorized client pass.
 
