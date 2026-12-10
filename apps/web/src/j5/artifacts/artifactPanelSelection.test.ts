@@ -3,6 +3,7 @@ import { type EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import {
+  hostRightPanel,
   migratePersistedRightPanelState,
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -14,6 +15,7 @@ import {
 } from "./artifactPanelSelection";
 
 const refA = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-A"));
+const refB = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-B"));
 
 // What J5 stored at its own right-panel version 16, before the selection moved out.
 const j5V16State = {
@@ -55,6 +57,7 @@ describe("artifact panel selection", () => {
         { id: "artifacts", kind: "artifacts", selectedPath: "plan.md", selectionRequestId: 3 },
       ],
     });
+    expect((await storage!.getItem(name!))?.version).toBe(version);
   });
 
   it("keeps J5 artifact surfaces while dropping the removed agents surface", () => {
@@ -101,5 +104,25 @@ describe("artifact panel selection", () => {
       path: "diagrams/system.html",
       requestId: 2,
     });
+  });
+
+  it("selects the artifact in the host's panel for a side chat's link", () => {
+    const unhost = hostRightPanel(refB, refA);
+    try {
+      openArtifactSurface(refB, "plan.md");
+    } finally {
+      unhost();
+    }
+
+    expect(useArtifactPanelSelectionStore.getState().byThreadKey).toEqual({
+      "env-1:thread-A": { path: "plan.md", requestId: 1 },
+    });
+  });
+
+  it("forgets the selection when the Artifacts surface closes", () => {
+    openArtifactSurface(refA, "plan.md");
+    useRightPanelStore.getState().closeSurface(refA, "artifacts");
+
+    expect(useArtifactPanelSelectionStore.getState().byThreadKey).toEqual({});
   });
 });

@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { resolveStorage } from "../../lib/storage";
-import { useRightPanelStore } from "../../rightPanelStore";
+import { rightPanelHostRef, useRightPanelStore } from "../../rightPanelStore";
 
 export interface ArtifactPanelSelection {
   readonly path: string | null;
@@ -13,6 +13,7 @@ export interface ArtifactPanelSelection {
 }
 
 const NO_SELECTION: ArtifactPanelSelection = { path: null, requestId: 0 };
+const STORAGE_KEY = "j5code:artifact-panel-selection";
 // Before J5 kept the selection here, it lived on the Artifacts surface in upstream's store.
 const LEGACY_RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
 
@@ -51,23 +52,27 @@ export function legacyArtifactSelections(
   }
 }
 
+/** Seeds from upstream's store only while J5's own key is empty. */
+function initialArtifactSelections(): Record<string, ArtifactPanelSelection> {
+  try {
+    const storage = browserStorage();
+    if (!storage || storage.getItem(STORAGE_KEY) !== null) return {};
+    return legacyArtifactSelections(storage.getItem(LEGACY_RIGHT_PANEL_STORAGE_KEY));
+  } catch {
+    return {};
+  }
+}
+
 interface ArtifactPanelSelectionState {
   readonly byThreadKey: Record<string, ArtifactPanelSelection>;
 }
 
 export const useArtifactPanelSelectionStore = create<ArtifactPanelSelectionState>()(
-  persist(
-    () => ({
-      byThreadKey: legacyArtifactSelections(
-        browserStorage()?.getItem(LEGACY_RIGHT_PANEL_STORAGE_KEY) ?? null,
-      ),
-    }),
-    {
-      name: "j5code:artifact-panel-selection",
-      version: 1,
-      storage: createJSONStorage(() => resolveStorage(browserStorage())),
-    },
-  ),
+  persist(() => ({ byThreadKey: initialArtifactSelections() }), {
+    name: STORAGE_KEY,
+    version: 1,
+    storage: createJSONStorage(() => resolveStorage(browserStorage())),
+  }),
 );
 
 export function useArtifactPanelSelection(ref: ScopedThreadRef): ArtifactPanelSelection {
@@ -76,9 +81,19 @@ export function useArtifactPanelSelection(ref: ScopedThreadRef): ArtifactPanelSe
   );
 }
 
-/** Opens the panel's Artifacts surface on one artifact. */
+// A selection lives as long as its panel's Artifacts surface, so "+" reopens the list.
+useRightPanelStore.subscribe(({ byThreadKey: panels }) => {
+  const selections = useArtifactPanelSelectionStore.getState().byThreadKey;
+  const kept = Object.entries(selections).filter(([threadKey]) =>
+    panels[threadKey]?.surfaces.some((surface) => surface.kind === "artifacts"),
+  );
+  if (kept.length === Object.keys(selections).length) return;
+  useArtifactPanelSelectionStore.setState({ byThreadKey: Object.fromEntries(kept) });
+});
+
+/** Opens the panel's Artifacts surface on one artifact, in the panel that hosts `ref`. */
 export function openArtifactSurface(ref: ScopedThreadRef, path: string): void {
-  const threadKey = scopedThreadKey(ref);
+  const threadKey = scopedThreadKey(rightPanelHostRef(ref));
   useArtifactPanelSelectionStore.setState((state) => ({
     byThreadKey: {
       ...state.byThreadKey,
