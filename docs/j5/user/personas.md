@@ -144,10 +144,6 @@ The **Library sources** section below the persona list (on mobile, **Persona lib
 
 When a folder lives in a git checkout, the row notes uncommitted changes in that folder and how many commits the remote is ahead. T3 Code only reads git status; commit, push, and pull with your usual tools. On web and desktop, **Open in editor** in the folder's **⋯** menu opens the folder in your preferred editor when one is available on that environment.
 
-### Older tasks
-
-Tasks that ran before personas stopped owing a file keep the handoff status they recorded. The persona control and, on web and desktop, the persona chip beside a delegated child's Lineage row and subagent card still show it, and on web and desktop the chip opens the file in the Artifacts page. Nothing updates that status, and runs started since never get one.
-
 If a source file is invalid, the remaining personas stay available. Settings → Agent Setup reports the file path and reason so you can fix it in your editor. The next catalog read picks up the correction.
 
 The persona library is separate from the Lineage section and subagent cards, which show runtime activity.
