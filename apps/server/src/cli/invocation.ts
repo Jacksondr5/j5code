@@ -15,7 +15,8 @@ import {
   resolveLauncherPath,
 } from "../cloud/pinnedRuntime.ts";
 
-const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/j5$/;
+// J5: the executable is `j5`; upstream's `t3` stays matched (FORK.md case 50).
+const PINNED_RUNTIME_ENTRY = /^(.*)\/runtime\/versions\/[^/]+\/(?:j5|t3)$/;
 
 export type CliRunner = "npx" | "pnpm dlx" | "bunx";
 

@@ -573,7 +573,8 @@ export function isVersionExecutable(
 ): boolean {
   const relative = path.relative(versionsDir, path.resolve(candidate));
   // On another Windows drive, relative() returns the absolute path, like `D:\t3.exe`.
-  return !path.isAbsolute(relative) && /^(?!\.\.)[^\\/]+[\\/]j5(?:\.exe)?$/i.test(relative);
+  // J5: the executable is `j5`; upstream's `t3` stays matched (FORK.md case 50).
+  return !path.isAbsolute(relative) && /^(?!\.\.)[^\\/]+[\\/](?:j5|t3)(?:\.exe)?$/i.test(relative);
 }
 
 /** The executable a `t3.cmd` shim written by the install script or `t3 update` runs. */
