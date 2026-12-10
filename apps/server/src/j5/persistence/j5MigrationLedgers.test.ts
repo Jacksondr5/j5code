@@ -10,16 +10,9 @@ import { runServicePreflight } from "../../cloud/servicePreflight.ts";
 import { SERVICE_LAUNCHER_PROTOCOL } from "../../cloud/serviceProtocol.ts";
 import { migrationManifest } from "../../persistence/Migrations.ts";
 import { J5_A2A_MIGRATIONS_TABLE, migrationEntries } from "../a2a/Migrations.ts";
-import {
-  RUN_OBSERVABILITY_MIGRATIONS_TABLE,
-  runObservabilityMigrationIds,
-} from "../run-observability/Migrations.ts";
 import { J5_BUILD_MIGRATION_HEADS, j5DatabaseMigrationHeads } from "./j5MigrationLedgers.ts";
 
-const ledgers = [
-  { table: J5_A2A_MIGRATIONS_TABLE, ids: migrationEntries.map(([id]) => id) },
-  { table: RUN_OBSERVABILITY_MIGRATIONS_TABLE, ids: runObservabilityMigrationIds },
-];
+const ledgers = [{ table: J5_A2A_MIGRATIONS_TABLE, ids: migrationEntries.map(([id]) => id) }];
 
 it.layer(NodeServices.layer)("J5 migration ledgers", (it) => {
   it.effect.each(ledgers)("blocks a database whose $table a newer build migrated", (ledger) =>
@@ -44,6 +37,8 @@ it.layer(NodeServices.layer)("J5 migration ledgers", (it) => {
           ids.map((id) => [id, `Known${id}`] as const),
         );
       }
+      // The retired run-observability lane's ledger, as homes that ran it keep it.
+      record("j5_run_observability_migrations", [[1, "QueuedRunWatchdogLookup"]]);
       const preflight = () =>
         runServicePreflight({ databasePath, launcherProtocol: SERVICE_LAUNCHER_PROTOCOL });
 

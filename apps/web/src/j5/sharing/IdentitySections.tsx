@@ -7,7 +7,7 @@ import {
   declinedToast,
   letInToast,
   requestName,
-} from "@t3tools/client-runtime/j5/access-requests";
+} from "@t3tools/client-runtime/j5/accessRequests";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import {
@@ -64,7 +64,7 @@ import {
   refreshSharing,
   refusalMessage,
 } from "./sharingManage";
-import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/sign-in";
+import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/signIn";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
 const LEVELS: ReadonlyArray<PersonLevel> = ["viewer", "collaborator", "owner"];

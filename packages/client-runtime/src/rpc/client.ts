@@ -13,17 +13,9 @@ import {
   type AuthEnvironmentScope,
   type EnvironmentId,
   type ClientGuardedRpcTag,
-  J5_ARTIFACT_WS_METHODS,
   ORCHESTRATION_V2_WS_METHODS,
   WS_METHODS,
 } from "@t3tools/contracts";
-import {
-  J5_ACCESS_WS_METHODS,
-  J5_CLIENT_READ_WS_METHODS,
-  J5_PEOPLE_WS_METHODS,
-  J5_PLAYBOOK_WS_METHODS,
-  J5_SHARED_CONVERSATION_WS_METHODS,
-} from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
@@ -37,6 +29,7 @@ import { RpcClientError } from "effect/rpc";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import type { WsRpcProtocolClient } from "../rpc/protocol.ts";
 import type { RpcSession } from "../rpc/session.ts";
+import type { J5EnvironmentSubscriptionRpcTag } from "../j5/subscriptionRpcTags.ts";
 
 export class EnvironmentRpcUnavailableError extends Schema.TaggedError<EnvironmentRpcUnavailableError>()(
   "EnvironmentRpcUnavailableError",
@@ -67,6 +60,7 @@ export type EnvironmentRpcTag = keyof WsRpcProtocolClient & string;
 type RpcMethod<TTag extends EnvironmentRpcTag> = WsRpcProtocolClient[TTag];
 
 export type EnvironmentSubscriptionRpcTag =
+  | J5EnvironmentSubscriptionRpcTag
   | typeof WS_METHODS.providerAuthSubscribe
   | typeof WS_METHODS.providerInstallSubscribe
   | typeof ORCHESTRATION_V2_WS_METHODS.subscribeShell
@@ -82,9 +76,6 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.serverGetDatabaseStorage
   | typeof WS_METHODS.subscribeTerminalMetadata
   | typeof WS_METHODS.subscribePreviewEvents
-  | typeof J5_ARTIFACT_WS_METHODS.subscribeArtifactChanges
-  | typeof J5_PLAYBOOK_WS_METHODS.subscribeChanges
-  | typeof J5_CLIENT_READ_WS_METHODS.subscribeReadChanges
   | typeof WS_METHODS.subscribeDiscoveredLocalServers
   | typeof WS_METHODS.subscribeDeviceState
   | typeof WS_METHODS.subscribeResourceTelemetry
@@ -95,12 +86,7 @@ export type EnvironmentSubscriptionRpcTag =
   | typeof WS_METHODS.subscribeWorktreeSetup
   | typeof WS_METHODS.subscribeProjectClones
   | typeof WS_METHODS.terminalAttach
-  | typeof WS_METHODS.terminalObserve
-  // J5: a person's level on one thread, who reaches a thread or project, and who wrote in a
-  // shared conversation (packages/contracts/src/j5/access.ts, people.ts, sharedConversation.ts).
-  | typeof J5_ACCESS_WS_METHODS.subscribeThreadLevel
-  | typeof J5_PEOPLE_WS_METHODS.subscribeScopePeopleChanges
-  | typeof J5_SHARED_CONVERSATION_WS_METHODS.subscribeThreadAuthorsChanges;
+  | typeof WS_METHODS.terminalObserve;
 
 export type EnvironmentStreamCommandRpcTag =
   | typeof WS_METHODS.chatGptHandoffSubscribe

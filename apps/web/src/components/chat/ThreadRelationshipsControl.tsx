@@ -85,6 +85,7 @@ import { AgentElapsed } from "./AgentElapsed";
 import { ThreadRelationshipIcon, threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow";
 import { AgentRowIdentity } from "../../j5/agents/AgentIdentityChip";
+import { AGENT_ROW_IDENTITY_SLOT_CLASS } from "../../j5/agents/agentRowIdentitySlot";
 import { useCanMergeBack } from "../../j5/sharing/access";
 import { J5LineageRows, useJ5LineageRows } from "../../j5/threads/J5LineageRows";
 import { resolveThreadOpenRoute } from "../../lib/sideChatPane";
@@ -942,72 +943,74 @@ export function ThreadRelationshipsPanel(props: {
       );
     }
     return (
-      <li key={threadId} className="group relative flex h-8 items-center rounded-lg">
-        {/* J5: a shrinkable slot so the row's title truncates and the saved-agent
-            chips below stay inside the row. */}
-        <div className="flex min-w-0 flex-1 items-center">
-          {isMergeTarget ? (
-            <div className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}>
-              <Tooltip>
-                <TooltipTrigger
-                  delay={200}
-                  render={
-                    <ThreadDetailsControl
-                      size="sm"
-                      variant="ghost"
-                      part="primary"
-                      aria-label={`${threadTitle} ${threadRelationshipStatusLabel(rowStatus, m)}`}
-                      onClick={() => openThread(threadId)}
-                    />
-                  }
-                >
-                  {relationshipContent}
-                </TooltipTrigger>
-                <RelationshipPopup side="left">{relationshipTooltip}</RelationshipPopup>
-              </Tooltip>
-              <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <ThreadDetailsControl
-                      size="sm"
-                      variant="ghost"
-                      part="secondary"
-                      aria-label={
-                        parentTitle
-                          ? gt("Merge back to {parentTitle}", { parentTitle })
-                          : gt("Merge back to source conversation")
-                      }
-                      aria-disabled={!canMerge || busyAction !== null || undefined}
-                      onClick={() => void merge()}
-                    >
-                      {busyAction === "merge" ? (
-                        <Spinner size="xs" />
-                      ) : (
-                        <PullRequestGlyph.merged className="size-3" />
-                      )}
-                    </ThreadDetailsControl>
-                  }
-                />
-                <TooltipPopup side="left">
-                  {!canMergeInProject
-                    ? gt("Your access doesn't include merging back in this project")
-                    : latestMergeBackRun === null
-                      ? gt("Complete a run in this fork before merging it back")
-                      : parentTitle
-                        ? gt("Merge this conversation back into {parentTitle}", { parentTitle })
-                        : gt("Merge this conversation back into its source")}
-                </TooltipPopup>
-              </Tooltip>
-              <span className="shrink-0 border border-transparent ps-1 pe-2.5 text-2xs font-medium text-muted-foreground">
-                {threadRelationshipStatusLabel(rowStatus, m)}
-              </span>
-            </div>
-          ) : (
-            relationshipLink
-          )}
-        </div>
-        {/* J5: saved-agent chip and handoff link sit beside the row button, not inside it. */}
+      <li
+        key={threadId}
+        className={cn(
+          "group relative flex h-8 items-center rounded-lg",
+          AGENT_ROW_IDENTITY_SLOT_CLASS,
+        )}
+      >
+        {isMergeTarget ? (
+          <div className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}>
+            <Tooltip>
+              <TooltipTrigger
+                delay={200}
+                render={
+                  <ThreadDetailsControl
+                    size="sm"
+                    variant="ghost"
+                    part="primary"
+                    aria-label={`${threadTitle} ${threadRelationshipStatusLabel(rowStatus, m)}`}
+                    onClick={() => openThread(threadId)}
+                  />
+                }
+              >
+                {relationshipContent}
+              </TooltipTrigger>
+              <RelationshipPopup side="left">{relationshipTooltip}</RelationshipPopup>
+            </Tooltip>
+            <span aria-hidden="true" className={THREAD_DETAILS_PANEL_SPLIT_SEPARATOR_CLASS} />
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <ThreadDetailsControl
+                    size="sm"
+                    variant="ghost"
+                    part="secondary"
+                    aria-label={
+                      parentTitle
+                        ? gt("Merge back to {parentTitle}", { parentTitle })
+                        : gt("Merge back to source conversation")
+                    }
+                    aria-disabled={!canMerge || busyAction !== null || undefined}
+                    onClick={() => void merge()}
+                  >
+                    {busyAction === "merge" ? (
+                      <Spinner size="xs" />
+                    ) : (
+                      <PullRequestGlyph.merged className="size-3" />
+                    )}
+                  </ThreadDetailsControl>
+                }
+              />
+              <TooltipPopup side="left">
+                {!canMergeInProject
+                  ? gt("Your access doesn't include merging back in this project")
+                  : latestMergeBackRun === null
+                    ? gt("Complete a run in this fork before merging it back")
+                    : parentTitle
+                      ? gt("Merge this conversation back into {parentTitle}", { parentTitle })
+                      : gt("Merge this conversation back into its source")}
+              </TooltipPopup>
+            </Tooltip>
+            <span className="shrink-0 border border-transparent ps-1 pe-2.5 text-2xs font-medium text-muted-foreground">
+              {threadRelationshipStatusLabel(rowStatus, m)}
+            </span>
+          </div>
+        ) : (
+          relationshipLink
+        )}
+        {/* J5: saved-agent chip sits beside the row button, not inside it. */}
         {isParent ? null : (
           <AgentRowIdentity environmentId={props.environmentId} childThreadId={threadId} />
         )}

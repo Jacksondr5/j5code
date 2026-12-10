@@ -351,6 +351,14 @@ launchers="${t3_home}/runtime/launchers"
 grep -qxF "$launcher" "$launchers" 2>/dev/null || printf '%s\n' "$launcher" >> "$launchers"
 if "$interactive"; then printf '\r\033[2K' >&2; fi
 printf '  %sInstalled J5 Code %s%s\n\n' "$green" "$version" "$reset" >&2
+# A j5 earlier on PATH runs instead; the PATH line below adds this folder last.
+# A PATH entry with a trailing slash gives `dir//j5`.
+first_j5="$(command -v j5 2>/dev/null | tr -s / || true)"
+case "$first_j5" in "" | "${bin_dir}/j5") first_j5= ;; esac
+if [ -n "$first_j5" ]; then
+  printf '  Another j5 at %s runs first, so run %s%s/j5%s to use this one.\n\n' "$first_j5" "$bold" "$bin_dir" "$reset"
+  exit 0
+fi
 case ":${PATH}:" in
   *":${bin_dir}:"* | *":${bin_dir}/:"*) printf '  Run %sj5%s to use J5 Code here, or %sj5 up%s to use it from your other devices.\n\n' "$bold" "$reset" "$bold" "$reset"; exit 0 ;;
 esac

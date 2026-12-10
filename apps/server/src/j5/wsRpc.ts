@@ -1,18 +1,5 @@
-import {
-  J5AgentPersonaRpcGroup,
-  J5ArtifactRpcGroup,
-  J5SkillCatalogRpcGroup,
-  J5SkillLinkRpcGroup,
-  SkillLinkError,
-} from "@t3tools/contracts";
-import {
-  J5AccessRpcGroup,
-  J5ClientActionRpcGroup,
-  J5PeopleRpcGroup,
-  J5SharedConversationRpcGroup,
-  J5ClientReadRpcGroup,
-  J5PlaybookRpcGroup,
-} from "@t3tools/contracts/j5";
+import { SkillLinkError } from "@t3tools/contracts";
+import { J5RpcGroup } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -23,6 +10,10 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import { makeClientActionRpcHandlers } from "./a2a/clientActionRpc.ts";
 import { ClientActionsService } from "./a2a/ClientActionsService.ts";
+import {
+  CrewSeatArchiveGuardService,
+  makeCrewSeatArchiveGuard,
+} from "./a2a/crewSeatArchiveGuard.ts";
 import { makeClientReadRpcHandlers } from "./a2a/clientReadRpc.ts";
 import { ClientReadsService } from "./a2a/ClientReadsService.ts";
 import { EnvironmentLinkService } from "./a2a/EnvironmentLinkService.ts";
@@ -49,25 +40,12 @@ import { makeSkillCatalogRpcHandlers } from "./skills/skillCatalogRpc.ts";
 import { makeSkillLinkRpcHandlers } from "./skills/skillLinkRpc.ts";
 import { errorText } from "./rpcActionError.ts";
 
-/** J5's own WebSocket RPCs: the groups `WsRpcGroup` merges into upstream's in contracts. */
-const J5WsRpcGroup = J5AgentPersonaRpcGroup.merge(
-  J5ArtifactRpcGroup,
-  J5SkillCatalogRpcGroup,
-  J5SkillLinkRpcGroup,
-  J5PlaybookRpcGroup,
-  J5ClientActionRpcGroup,
-  J5AccessRpcGroup,
-  J5PeopleRpcGroup,
-  J5SharedConversationRpcGroup,
-  J5ClientReadRpcGroup,
-);
-
 /** Every J5 RPC method, for `ws.ts` to leave out of the group upstream's handlers are typed by. */
-export const J5_WS_RPC_METHODS = [...J5WsRpcGroup.requests.keys()] as ReadonlyArray<
-  RpcGroup.Rpcs<typeof J5WsRpcGroup>["_tag"]
+export const J5_WS_RPC_METHODS = [...J5RpcGroup.requests.keys()] as ReadonlyArray<
+  RpcGroup.Rpcs<typeof J5RpcGroup>["_tag"]
 >;
 
-type J5WsRpcServices =
+type J5ServerServices =
   | ClientActionsService
   | ClientReadsService
   | PeerAdminService
@@ -81,12 +59,13 @@ type J5WsRpcServices =
   | Identity
   | SharedConversation
   | SharedThreads;
+type J5WsRpcServices = J5ServerServices | CrewSeatArchiveGuardService;
 
 /**
- * The server-lifetime J5 services the handlers call. `ws.ts` reads them once, where its route is
- * built, and hands them to every socket's handler layer.
+ * The server-lifetime J5 services the handlers and command admission call. `ws.ts` reads them once,
+ * where its route is built, and hands them to every socket's handler layer.
  */
-export const j5WsRpcServices = Effect.context<J5WsRpcServices>().pipe(
+export const j5WsRpcServices = Effect.context<J5ServerServices>().pipe(
   // Only these: the whole server context laid over a socket's would shadow that socket's own.
   Effect.map(
     Context.pick(
@@ -105,6 +84,11 @@ export const j5WsRpcServices = Effect.context<J5WsRpcServices>().pipe(
       SharedThreads,
     ),
   ),
+  Effect.flatMap((services) =>
+    makeCrewSeatArchiveGuard.pipe(
+      Effect.map((guard) => Context.add(services, CrewSeatArchiveGuardService, guard)),
+    ),
+  ),
 );
 
 /**
@@ -118,11 +102,11 @@ export const layerJ5WsRpc = (
   services: Context.Context<J5WsRpcServices>,
   session: SessionIdentity & { readonly scopes: ReadonlyArray<string> },
 ) =>
-  J5WsRpcGroup.toLayer(
+  J5RpcGroup.toLayer(
     Effect.gen(function* () {
       const projects = yield* ProjectService.ProjectService;
       const providerRegistry = yield* ProviderRegistry.ProviderRegistry;
-      return J5WsRpcGroup.of({
+      return J5RpcGroup.of({
         ...makeArtifactRpcHandlers({
           projects,
           artifacts: artifactWorkspace,

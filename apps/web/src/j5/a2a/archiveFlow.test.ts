@@ -5,12 +5,18 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  archiveGate,
   archiveWithPreflight,
   formatArchiveWarning,
   needsArchiveWarning,
   type ArchiveWarningConfirmation,
 } from "./archiveFlow";
 import * as client from "./archiveFlowClient";
+
+const { requestConfirmDialog } = vi.hoisted(() => ({
+  requestConfirmDialog: vi.fn<(...args: Array<unknown>) => Promise<boolean> | undefined>(),
+}));
+vi.mock("../../confirmDialog", () => ({ requestConfirmDialog }));
 
 // Static markup has no GTProvider, so the hooks resolve English the way `m` does before GT starts.
 vi.mock("gt-react", async (importOriginal) => {
@@ -387,5 +393,25 @@ describe("archive flow", () => {
       "Wait for the remote archive",
     );
     expect(archive).toHaveBeenCalledTimes(1);
+  });
+
+  it("gates a menu's archive door: refuses a seat, confirms a warning, leaves a clean one", async () => {
+    const gate = async (preflight: client.ArchivePreflight, confirmed?: boolean) => {
+      vi.spyOn(client, "readArchivePreflight").mockResolvedValue(preflight);
+      requestConfirmDialog.mockReset();
+      if (confirmed !== undefined) requestConfirmDialog.mockResolvedValue(confirmed);
+      return archiveGate(archiveThreadRef, "Captain");
+    };
+    const seat = { crewInstanceId: "crew:review-pair", crewName: "Review Pair", seat: "critic" };
+    await expect(gate(registered({ crewSeat: seat }))).resolves.toBe("refused");
+    expect(requestConfirmDialog).not.toHaveBeenCalled();
+
+    const warned = registered({ liveCrews: [reviewPair] });
+    await expect(gate(warned, true)).resolves.toBe("confirmed");
+    expect(requestConfirmDialog.mock.calls[0]?.[1]).toEqual({ variant: "destructive" });
+    await expect(gate(warned, false)).resolves.toBe("refused");
+
+    await expect(gate(registered())).resolves.toBe("clean");
+    expect(requestConfirmDialog).not.toHaveBeenCalled();
   });
 });

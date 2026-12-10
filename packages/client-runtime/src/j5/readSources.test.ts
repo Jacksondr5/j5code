@@ -200,8 +200,7 @@ const readSourceFor = (
   type Input = Parameters<typeof createJ5ReadSourcesAtom<ReadonlyArray<string>>>[0];
   const sources = createJ5ReadSourcesAtom<ReadonlyArray<string>>({
     label: "test:j5-read-sources",
-    // The two older keys are the ones the client from before the re-key passed here.
-    capability: capability as Input["capability"],
+    capability,
     catalogValueAtom: Atom.make({
       isReady: true,
       entries: new Map([[environmentId, { target: { label: "Remote" }, enabled: true }]]),
@@ -224,16 +223,7 @@ const readSourceFor = (
   return { status: result?.status, data: result?.data, routeCalls };
 };
 
-it("shows an older client's J5 views as unsupported against a project-keyed server, calling no route", () => {
-  // Fleet read `j5Squadrons`; the Inbox, its count, Crew proposals and Crew runtime requests read
-  // `j5HumanInbox`. Their routes changed shape, so that client must not reach them.
-  for (const olderKey of ["j5Squadrons", "j5HumanInbox"] as const) {
-    expect(readSourceFor(J5_LEDGER_CAPABILITIES, olderKey)).toEqual({
-      status: "unsupported",
-      data: null,
-      routeCalls: 0,
-    });
-  }
+it("reads a project-keyed server's J5 views", () => {
   expect(readSourceFor(J5_LEDGER_CAPABILITIES, "j5ProjectLedger")).toEqual({
     status: "ready",
     data: ["row"],

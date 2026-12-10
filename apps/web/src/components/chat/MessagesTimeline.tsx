@@ -142,14 +142,8 @@ import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useSharedConversationEntries } from "../../j5/sharing/sharedTimeline";
 import { withoutHiddenCrewNotices } from "../../j5/crew/crewNotices.logic";
-import { participantIdsForThreadA2ADelivery } from "../../j5/a2a/ThreadA2ARenderer";
-import { useParticipantIdentities } from "../../j5/a2a/ParticipantIdentitiesClient";
 import { J5McpAppRow } from "../../j5/mcpApps/J5McpAppRow";
-import {
-  participantIdsForSpawnBrief,
-  presentSpawnBrief,
-  SpawnerIdentity,
-} from "../../j5/a2a/SpawnBrief";
+import { useJ5TimelineParticipants } from "../../j5/a2a/TimelineLineage";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
 
@@ -495,26 +489,16 @@ const ConversationTimeline = memo(function ConversationTimeline({
   const timelineEntries = useSharedConversationEntries(citationThreadRef, timelineEntriesAsBuilt);
   const openPullRequest = useOpenPrLink(citationThreadRef ?? undefined);
   const [minimapStripMap] = useState(() => new Map<string, HTMLSpanElement>());
-  const participantIds = timelineEntries.flatMap((entry) =>
-    entry.kind === "message"
-      ? [
-          ...participantIdsForThreadA2ADelivery(entry.message),
-          ...participantIdsForSpawnBrief(entry.message),
-        ]
-      : [],
-  );
-  const { labels: participantLabels, threads: participantThreads } = useParticipantIdentities(
-    activeThreadEnvironmentId,
-    participantIds,
-  );
-  // Spawned threads carry no parentThreadId (J5 keeps them top-level), so the spawner's brief,
-  // always the first user message, is the lineage fact the header shows. With paged history the
-  // divider appears once that first turn is loaded.
-  const firstUserEntry = timelineEntries.find(
-    (entry) => entry.kind === "message" && entry.message.role === "user",
-  );
-  const spawnBrief =
-    firstUserEntry?.kind === "message" ? presentSpawnBrief(firstUserEntry.message) : null;
+  // J5 (case 24): the participants the timeline names, and a Peer Agent's "Spawned by" divider.
+  const {
+    participantLabels,
+    participantThreads,
+    spawnDivider: j5SpawnDivider,
+  } = useJ5TimelineParticipants({
+    environmentId: activeThreadEnvironmentId,
+    timelineEntries,
+    onOpenThread,
+  });
   const normalizedFindQuery = findQuery.trim();
   const findActive = findExpanded;
 
@@ -1238,51 +1222,8 @@ const ConversationTimeline = memo(function ConversationTimeline({
       workspaceRoot={workspaceRoot}
     />
   );
-  const spawnerThreadId = spawnBrief?.spawnerThreadId ?? null;
-  const lineageDivider =
-    parentThreadLink !== null ? (
-      <TimelineSystemDivider
-        label={
-          parentThreadLink.sideChat
-            ? gt("Context from", {
-                $context: "divider label; the parent thread title follows as a link",
-              })
-            : gt("Subagent of", {
-                $context: "divider label; the parent thread title follows as a link",
-              })
-        }
-        detail={
-          parentThreadLink.environmentLabel === undefined
-            ? parentThreadLink.title
-            : gt("{title} on {environment}", {
-                title: parentThreadLink.title,
-                environment: parentThreadLink.environmentLabel,
-              })
-        }
-        icon={parentThreadLink.sideChat ? MessagesSquareIcon : BotIcon}
-        {...(parentThreadLink.open === undefined
-          ? {}
-          : { actionLabel: gt("Open parent thread"), onAction: parentThreadLink.open })}
-      />
-    ) : spawnBrief !== null ? (
-      <TimelineSystemDivider
-        label={gt("Spawned by", {
-          $context: "divider label; the spawning agent's name follows",
-        })}
-        detail={
-          <SpawnerIdentity spawnedBy={spawnBrief.spawnedBy} participantLabels={participantLabels} />
-        }
-        icon={BotIcon}
-        {...(spawnerThreadId === null
-          ? {}
-          : {
-              actionLabel: gt("Open spawner thread"),
-              onAction: () => onOpenThread(spawnerThreadId),
-            })}
-      />
-    ) : null;
   const listHeaderLeadingContent =
-    lineageDivider === null ? (
+    parentThreadLink === null ? (
       topFadeEnabled ? (
         TIMELINE_LIST_FADE_HEADER
       ) : (
@@ -1290,14 +1231,38 @@ const ConversationTimeline = memo(function ConversationTimeline({
       )
     ) : (
       <div className="messages-timeline-row-frame">
-        <div className="chat-content-lane pt-1 sm:pt-2">{lineageDivider}</div>
+        <div className="chat-content-lane pt-1 sm:pt-2">
+          <TimelineSystemDivider
+            label={
+              parentThreadLink.sideChat
+                ? gt("Context from", {
+                    $context: "divider label; the parent thread title follows as a link",
+                  })
+                : gt("Subagent of", {
+                    $context: "divider label; the parent thread title follows as a link",
+                  })
+            }
+            detail={
+              parentThreadLink.environmentLabel === undefined
+                ? parentThreadLink.title
+                : gt("{title} on {environment}", {
+                    title: parentThreadLink.title,
+                    environment: parentThreadLink.environmentLabel,
+                  })
+            }
+            icon={parentThreadLink.sideChat ? MessagesSquareIcon : BotIcon}
+            {...(parentThreadLink.open === undefined
+              ? {}
+              : { actionLabel: gt("Open parent thread"), onAction: parentThreadLink.open })}
+          />
+        </div>
       </div>
     );
   const listHeader = (
     <>
-      {lineageDivider === null ? listHeaderLeadingContent : null}
+      {parentThreadLink === null && j5SpawnDivider === null ? listHeaderLeadingContent : null}
       {historyControls ? <TimelineHistoryControl {...historyControls} /> : null}
-      {lineageDivider !== null ? listHeaderLeadingContent : null}
+      {parentThreadLink !== null ? listHeaderLeadingContent : j5SpawnDivider}
     </>
   );
 

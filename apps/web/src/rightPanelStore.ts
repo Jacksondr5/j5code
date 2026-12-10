@@ -51,12 +51,7 @@ export type RightPanelSurface =
       splitDirection?: "horizontal" | "vertical";
     }
   | { id: "diff"; kind: "diff" }
-  | {
-      id: "artifacts";
-      kind: "artifacts";
-      selectedPath: string | null;
-      selectionRequestId: number;
-    }
+  | { id: "artifacts"; kind: "artifacts" }
   | {
       id: "files";
       kind: "files";
@@ -106,9 +101,7 @@ export type RightPanelSurface =
   | { id: `side-chat:${string}`; kind: "side-chat"; threadId: ThreadId };
 
 const RIGHT_PANEL_STORAGE_KEY = "t3code:right-panel-state:v2";
-// J5 (case 33): v16 sits above both J5's v15 (artifacts kept, agents dropped) and upstream's
-// v15 (issues panel); the version-agnostic migration below handles either lineage.
-const RIGHT_PANEL_STORAGE_VERSION = 16;
+const RIGHT_PANEL_STORAGE_VERSION = 15;
 
 export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
   EnvironmentId.make("pull-requests-panel"),
@@ -169,7 +162,6 @@ interface RightPanelStoreState {
   openDevice: (ref: ScopedThreadRef, target: DeviceTabTarget, automatic?: boolean) => void;
   renameDevice: (ref: ScopedThreadRef, surfaceId: string, title: string) => void;
   openBrowser: (ref: ScopedThreadRef, tabId: string | null) => void;
-  openArtifact: (ref: ScopedThreadRef, relativePath: string) => void;
   openFile: (ref: ScopedThreadRef, relativePath: string, line?: number) => void;
   /** Moves in place; "" opens the root explorer. folderTrail keeps the return path; keepSource opens beside the source. */
   navigateFolder: (
@@ -261,7 +253,7 @@ const singletonSurface = (
 ): RightPanelSurface => {
   switch (kind) {
     case "artifacts":
-      return { id: "artifacts", kind, selectedPath: null, selectionRequestId: 0 };
+      return { id: "artifacts", kind };
     case "diff":
       return { id: "diff", kind };
     case "files":
@@ -581,17 +573,6 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                 ? validThreadState.surfaces.flatMap<RightPanelSurface>((surface) => {
                     const kind = (surface as { kind?: string }).kind;
                     if (kind === "plan" || kind === "agents") return [];
-                    if (surface.kind === "artifacts") {
-                      const selectedPath =
-                        typeof surface.selectedPath === "string" ? surface.selectedPath : null;
-                      const selectionRequestId =
-                        typeof surface.selectionRequestId === "number" &&
-                        Number.isSafeInteger(surface.selectionRequestId) &&
-                        surface.selectionRequestId >= 0
-                          ? surface.selectionRequestId
-                          : 0;
-                      return [{ ...surface, selectedPath, selectionRequestId }];
-                    }
                     if (
                       (surface.kind === "file" || surface.kind === "files") &&
                       "folderTrail" in surface &&
@@ -870,28 +851,6 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
               ? current.surfaces.filter((entry) => entry.id !== "browser:new")
               : current.surfaces;
             return upsertSurface({ ...current, surfaces: withoutPlaceholder }, surface);
-          }),
-        ),
-      openArtifact: (ref, relativePath) =>
-        set((state) =>
-          userAction(state, scopedThreadKey(ref), (current) => {
-            const existing = current.surfaces.find(
-              (surface): surface is Extract<RightPanelSurface, { kind: "artifacts" }> =>
-                surface.kind === "artifacts",
-            );
-            const surface: Extract<RightPanelSurface, { kind: "artifacts" }> = {
-              id: "artifacts",
-              kind: "artifacts",
-              selectedPath: relativePath,
-              selectionRequestId: (existing?.selectionRequestId ?? 0) + 1,
-            };
-            return {
-              isOpen: true,
-              activeSurfaceId: surface.id,
-              surfaces: existing
-                ? current.surfaces.map((entry) => (entry.id === surface.id ? surface : entry))
-                : [...current.surfaces, surface],
-            };
           }),
         ),
       openPullRequest: (ref, target) =>

@@ -1,4 +1,4 @@
-import { presentAgentPersonaAssignment } from "@t3tools/client-runtime/j5/agent-personas";
+import { presentAgentPersonaAssignment } from "@t3tools/client-runtime/j5/agentPersonas";
 import type { OrchestrationV2AgentPersonaAssignment } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";

@@ -71,6 +71,8 @@ describe.skipIf(
       const child = NodeChildProcess.spawn("script", ["-qec", `sh '${installer}'`, "/dev/null"], {
         env: {
           ...process.env,
+          // No j5 of the machine's own may run first.
+          PATH: "/usr/bin:/bin",
           HOME: userHome,
           SHELL: "/bin/bash",
           TERM: "xterm",
@@ -239,6 +241,27 @@ describe.skipIf(
     );
     try {
       expect(output).toContain(`Add ${bin} to your PATH`);
+      expect(await NodeFSP.readFile(NodePath.join(home, ".zshrc"), "utf8")).toBe(
+        "alias ll='ls -l'\n",
+      );
+    } finally {
+      await NodeFSP.rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("names this j5 in full when another j5 runs first", async () => {
+    const { root, home, bin, output } = await runInstaller(
+      async ({ home }) => {
+        await NodeFSP.mkdir(NodePath.join(home, "other"));
+        await NodeFSP.writeFile(NodePath.join(home, "other/j5"), "#!/bin/sh\n", { mode: 0o755 });
+        await NodeFSP.writeFile(NodePath.join(home, ".zshrc"), "alias ll='ls -l'\n");
+      },
+      ({ home }) => ({ SHELL: "/bin/zsh", PATH: `${NodePath.join(home, "other")}:/usr/bin:/bin` }),
+    );
+    try {
+      expect(output).toContain(
+        `Another j5 at ${NodePath.join(home, "other/j5")} runs first, so run ${bin}/j5`,
+      );
       expect(await NodeFSP.readFile(NodePath.join(home, ".zshrc"), "utf8")).toBe(
         "alias ll='ls -l'\n",
       );
