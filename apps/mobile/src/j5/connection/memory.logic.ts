@@ -50,7 +50,8 @@ export const credentialKey = (prepared: {
   prepared.httpAuthorization?._tag === "Bearer"
     ? `bearer:${fingerprint(prepared.httpAuthorization.token)}`
     : prepared.httpAuthorization?._tag === "Dpop" && prepared.httpAuthorization.directConnection
-      ? `dpop:${fingerprint(prepared.httpAuthorization.directConnection.connectionId)}`
+      ? // The `:0` keeps the key devices saved while re-pairs were counted.
+        `dpop:${fingerprint(prepared.httpAuthorization.directConnection.connectionId)}:0`
       : `route:${fingerprint(JSON.stringify(prepared.target))}`;
 
 const emptyConnection = (credential: string): RememberedConnection => ({

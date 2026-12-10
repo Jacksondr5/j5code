@@ -224,6 +224,9 @@ describe("credentialKey", () => {
 
     expect(credentialKey(dpop("first-access"))).toBe(credentialKey(dpop("renewed-access")));
     expect(credentialKey(dpop("first-access"))).not.toContain("access");
+    expect(credentialKey(dpop("first-access")), "the spelling devices already saved").toMatch(
+      /:0$/,
+    );
   });
 
   it("keeps a server's names through a learned route, and drops them on a re-pair", () => {
