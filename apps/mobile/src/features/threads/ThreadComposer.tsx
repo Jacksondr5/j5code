@@ -144,7 +144,7 @@ export interface ThreadComposerProps {
   readonly environmentLabel: string | null;
   readonly selectedThread: EnvironmentThreadShell;
   readonly reportedModelSelection?: ModelSelection | null;
-  readonly hasServerThread: boolean;
+  readonly hasServerThread?: boolean;
   readonly hasCompactableConversation: boolean;
   /** Set while the next send compacts the thread first. */
   readonly compactBeforeSend?: {

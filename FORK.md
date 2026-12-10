@@ -717,8 +717,9 @@ explicitly marked.
 | `apps/mobile/src/features/projects/AddProjectScreen.tsx`                    | N       | 90                                                 |
 | `apps/mobile/src/features/projects/AddProjectScreen.test.ts`                | N       | 90                                                 |
 | `apps/mobile/src/features/threads/new-task-flow-provider.tsx`               | A       | 45, 90                                             |
-| `apps/mobile/src/features/threads/use-composer-command-menu.ts`             | A       | 45, 49                                             |
-| `apps/mobile/src/features/threads/use-composer-command-menu.test.ts`        | A       | 45, 49                                             |
+| `apps/mobile/src/features/threads/use-composer-command-menu.ts`             | A       | 45, 49, Saved-agent mentions                       |
+| `apps/mobile/src/features/threads/use-composer-command-menu.test.ts`        | A       | 45, 49, Saved-agent mentions                       |
+| apps/mobile/src/features/threads/use-composer-command-menu.select.test.tsx  | A       | 45, 49, Saved-agent mentions                       |
 | `apps/mobile/src/state/use-thread-composer-state.ts`                        | A       | 45, 136                                            |
 | `apps/mobile/src/App.tsx`                                                   | R       | B, 21, 70, 135                                     |
 | `apps/mobile/src/connection/runtime.ts`                                     | N       | 70                                                 |
