@@ -23,7 +23,6 @@ const timeline = (viewerParticipantId: string | null): J5Timeline => ({
   labels: new Map(),
   threads: new Map(),
   pending: new Set(),
-  accessConfirmed: true,
   narrow: false,
   threadListLive: true,
   sharedAuthors: new Map(),
@@ -301,10 +300,6 @@ describe("j5TimelineSenderRef", () => {
     const named = { environmentId: here, threadId: ThreadId.make("thread-named") };
     expect(sender({ narrow: true, threads: new Map([["agent:captain", named]]) })).toEqual(named);
     expect(sender({})).toEqual({ environmentId: here, threadId: "thread-captain" });
-  });
-
-  it("names no sender thread until the server says who the new person is", () => {
-    expect(sender({ accessConfirmed: false })).toBeNull();
   });
 
   it("links a narrower person's sender only once the thread list was read for them", () => {

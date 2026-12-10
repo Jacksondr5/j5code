@@ -30,8 +30,6 @@ import { m, type MessageResolver } from "../../i18n/messages";
 export interface J5Timeline extends ParticipantIdentities {
   /** Senders whose name is still on its way. */
   readonly pending: ReadonlySet<string>;
-  /** False after a re-pair until the server says who the new person is: no sender threads yet. */
-  readonly accessConfirmed: boolean;
   /** The person reaches less than the whole server. */
   readonly narrow: boolean;
   /** The server's thread list was read over this connection, not kept from an earlier one. */
@@ -170,7 +168,7 @@ export function j5TimelineSenderRef(
   presentation: J5UserMessagePresentation | null,
   timeline: J5Timeline,
 ) {
-  if (presentation?.group !== "participant" || !timeline.accessConfirmed) return null;
+  if (presentation?.group !== "participant") return null;
   if (timeline.narrow)
     return presentation.senderId === null || !timeline.threadListLive
       ? null

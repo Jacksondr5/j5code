@@ -1,17 +1,12 @@
-import type {
-  PreparedConnection,
-  SupervisorConnectionState,
-} from "@t3tools/client-runtime/connection";
+import type { SupervisorConnectionState } from "@t3tools/client-runtime/connection";
 import { isSidebarMember } from "@t3tools/client-runtime/j5/spawned-children";
 import type { ParticipantIdentities } from "@t3tools/client-runtime/j5/participant-identity";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
-import type { AsyncResult } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 
-/** What this device last heard on one server under one paired credential. */
+/** What this device last heard on one server. */
 export interface RememberedConnection {
-  readonly credential: string;
   /** Threads the spawned-children read answered for: true when an agent spawned the thread. */
   readonly spawned: ReadonlyMap<ThreadId, boolean>;
   /** Kept apart from `spawned`, so a classification never re-renders a feed that reads names. */
@@ -22,75 +17,23 @@ export type ConnectionMemory = ReadonlyMap<EnvironmentId, RememberedConnection>;
 
 const NO_NAMES: ParticipantIdentities = { labels: new Map(), threads: new Map() };
 
-/** FNV-1a, so the saved file names a credential without holding its token. */
-const fingerprint = (text: string) => {
-  let hash = 0x811c9dc5;
-  for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 0x01000193) >>> 0;
-  }
-  return hash.toString(36);
-};
+const emptyConnection = (): RememberedConnection => ({ spawned: new Map(), names: NO_NAMES });
 
-/**
- * The paired credential a connection uses: its bearer token, which re-pairing replaces and a
- * reconnect keeps. A key-bound (DPoP) token renews itself, so its credential-store slot names it
- * instead. A connection with neither is known by its route.
- */
-export const credentialKey = (prepared: {
-  readonly httpAuthorization:
-    | Extract<NonNullable<PreparedConnection["httpAuthorization"]>, { readonly _tag: "Bearer" }>
-    | {
-        readonly _tag: "Dpop";
-        readonly directConnection?: { readonly connectionId: string } | undefined;
-      }
-    | null;
-  readonly target: unknown;
-}) =>
-  prepared.httpAuthorization?._tag === "Bearer"
-    ? `bearer:${fingerprint(prepared.httpAuthorization.token)}`
-    : prepared.httpAuthorization?._tag === "Dpop" && prepared.httpAuthorization.directConnection
-      ? // The `:0` keeps the key devices saved while re-pairs were counted.
-        `dpop:${fingerprint(prepared.httpAuthorization.directConnection.connectionId)}:0`
-      : `route:${fingerprint(JSON.stringify(prepared.target))}`;
-
-const emptyConnection = (credential: string): RememberedConnection => ({
-  credential,
-  spawned: new Map(),
-  names: NO_NAMES,
-});
-
-/** A different credential is a different person: nothing heard under the old one carries over. */
-export const observeCredential = (
-  memory: ConnectionMemory,
-  environmentId: EnvironmentId,
-  credential: string,
-): ConnectionMemory =>
-  memory.get(environmentId)?.credential === credential
-    ? memory
-    : new Map(memory).set(environmentId, emptyConnection(credential));
-
-/** An answer read under another credential than the remembered one is dropped. */
 const updateConnection = (
   memory: ConnectionMemory,
   environmentId: EnvironmentId,
-  credential: string,
   update: (connection: RememberedConnection) => RememberedConnection,
-): ConnectionMemory => {
-  const connection = memory.get(environmentId) ?? emptyConnection(credential);
-  if (connection.credential !== credential) return memory;
-  return new Map(memory).set(environmentId, update(connection));
-};
+): ConnectionMemory =>
+  new Map(memory).set(environmentId, update(memory.get(environmentId) ?? emptyConnection()));
 
 /** The read's answer for the threads it was asked about; a thread it does not name was not spawned. */
 export const rememberSpawned = (
   memory: ConnectionMemory,
   environmentId: EnvironmentId,
-  credential: string,
   requested: ReadonlyArray<ThreadId>,
   spawnedByAgent: ReadonlyArray<ThreadId>,
 ): ConnectionMemory =>
-  updateConnection(memory, environmentId, credential, (connection) => {
+  updateConnection(memory, environmentId, (connection) => {
     const named = new Set(spawnedByAgent);
     const spawned = new Map(connection.spawned);
     for (const threadId of requested) spawned.set(threadId, named.has(threadId));
@@ -101,11 +44,10 @@ export const rememberSpawned = (
 export const rememberIdentities = (
   memory: ConnectionMemory,
   environmentId: EnvironmentId,
-  credential: string,
   requested: ReadonlyArray<string>,
   identities: ParticipantIdentities,
 ): ConnectionMemory =>
-  updateConnection(memory, environmentId, credential, (connection) => {
+  updateConnection(memory, environmentId, (connection) => {
     const labels = new Map(connection.names.labels);
     const threads = new Map(connection.names.threads);
     for (const participantId of requested) {
@@ -138,7 +80,6 @@ const StoredMemory = Schema.fromJsonString(
       Schema.Tuple([
         EnvironmentId,
         Schema.Struct({
-          credential: Schema.String,
           spawned: Schema.Array(ThreadId),
           notSpawned: Schema.Array(ThreadId),
           labels: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
@@ -157,7 +98,6 @@ export const encodeMemory = (memory: ConnectionMemory): string =>
     environments: [...memory].map(([environmentId, connection]) => [
       environmentId,
       {
-        credential: connection.credential,
         spawned: [...connection.spawned].flatMap(([id, spawned]) => (spawned ? [id] : [])),
         notSpawned: [...connection.spawned].flatMap(([id, spawned]) => (spawned ? [] : [id])),
         labels: [...connection.names.labels],
@@ -178,7 +118,6 @@ export const decodeMemory = (raw: string | null): ConnectionMemory => {
     stored.value.environments.map(([environmentId, connection]) => [
       environmentId,
       {
-        credential: connection.credential,
         spawned: new Map([
           ...connection.spawned.map((id) => [id, true] as const),
           ...connection.notSpawned.map((id) => [id, false] as const),
@@ -224,17 +163,7 @@ export function crewListedThreads<T extends ListedThread>(
   return listed.length === threads.length ? threads : listed;
 }
 
-/**
- * Whether a query has answered again since `baseline`, its value when the credential changed: a
- * later settled success came over the new connection, even when it reuses the old value. A
- * failure says nothing about who the new person is.
- */
-export const answeredSince = (
-  baseline: unknown,
-  result: AsyncResult.AsyncResult<unknown, unknown>,
-) => result !== baseline && result._tag === "Success" && !result.waiting;
-
-/** The participants a name read has settled for, per server, under its current credential. */
+/** The participants a name read has settled for, per server. */
 export type SettledNames = ReadonlyMap<EnvironmentId, ReadonlySet<string>>;
 
 export const settleNames = (
@@ -292,29 +221,4 @@ export function crewListWaiting(
       answerExpected.has(thread.environmentId) &&
       memory.get(thread.environmentId)?.spawned.get(thread.id) === undefined,
   );
-}
-
-/** One server's credential as a read saw it when it set out. */
-export interface CredentialTicket {
-  readonly key: string;
-}
-
-/**
- * The credential each server uses this launch. Every change issues a new ticket, so a read that
- * set out under an earlier one is refused even when a late report brings the same key back.
- */
-export function createCredentialTickets() {
-  const tickets = new Map<EnvironmentId, CredentialTicket>();
-  return {
-    current: (environmentId: EnvironmentId) => tickets.get(environmentId) ?? null,
-    /** The previous ticket when the key changed, `undefined` when it is the first, null when unchanged. */
-    move: (environmentId: EnvironmentId, key: string): CredentialTicket | undefined | null => {
-      const previous = tickets.get(environmentId);
-      if (previous?.key === key) return null;
-      tickets.set(environmentId, { key });
-      return previous;
-    },
-    isCurrent: (environmentId: EnvironmentId, ticket: CredentialTicket) =>
-      tickets.get(environmentId) === ticket,
-  };
 }

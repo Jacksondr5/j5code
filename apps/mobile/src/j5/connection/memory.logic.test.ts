@@ -1,19 +1,14 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import { credentialMissingError } from "@t3tools/client-runtime/connection";
 
 import {
-  answeredSince,
   answerOnItsWay,
-  createCredentialTickets,
-  credentialKey,
   crewListedThreads,
   crewListWaiting,
   decodeMemory,
   encodeMemory,
-  observeCredential,
   pendingParticipants,
   rememberIdentities,
   rememberSpawned,
@@ -22,8 +17,6 @@ import {
 } from "./memory.logic";
 
 const server = EnvironmentId.make("server-1");
-const owner = "bearer:owner";
-const viewer = "bearer:viewer";
 const id = (value: string) => ThreadId.make(value);
 const row = (threadId: string, pinnedAt: string | null = null) => ({
   environmentId: server,
@@ -38,13 +31,7 @@ const nobodyAnswering = new Set<EnvironmentId>();
 
 /** What a launch remembers after one spawned-children read answered for these threads. */
 const heard = (spawned: ReadonlyArray<string>, notSpawned: ReadonlyArray<string>) =>
-  rememberSpawned(
-    observeCredential(new Map(), server, owner),
-    server,
-    owner,
-    [...spawned, ...notSpawned].map(id),
-    spawned.map(id),
-  );
+  rememberSpawned(new Map(), server, [...spawned, ...notSpawned].map(id), spawned.map(id));
 
 describe("crewListedThreads", () => {
   it("leaves spawned threads out of a cold start's first paint, from the saved answers", () => {
@@ -84,7 +71,6 @@ describe("crewListedThreads", () => {
     const after = rememberSpawned(
       before,
       server,
-      owner,
       [id("captain"), id("new-peer")],
       [id("new-peer")],
     );
@@ -117,13 +103,12 @@ describe("participant names", () => {
 
   it("keeps the names on screen when a new sender's name arrives", () => {
     const first = rememberIdentities(
-      observeCredential(new Map(), server, owner),
+      new Map(),
       server,
-      owner,
       ["agent:a"],
       named([["agent:a", "Sender A"]]),
     );
-    const second = rememberIdentities(first, server, owner, ["agent:b"], named([["agent:b", "B"]]));
+    const second = rememberIdentities(first, server, ["agent:b"], named([["agent:b", "B"]]));
 
     expect(names(second)).toEqual(
       new Map([
@@ -133,41 +118,33 @@ describe("participant names", () => {
     );
   });
 
-  it("survives a reconnect and a cold start on the same credential", () => {
+  it("survives a cold start, from a file saved when memory was kept per credential too", () => {
     const memory = rememberIdentities(
       heard(["seat"], []),
       server,
-      owner,
       ["agent:a"],
       named([["agent:a", "Sender A"]]),
     );
-
-    expect(observeCredential(memory, server, owner)).toBe(memory);
-    const restored = observeCredential(decodeMemory(encodeMemory(memory)), server, owner);
+    const restored = decodeMemory(encodeMemory(memory));
     expect(names(restored)).toEqual(new Map([["agent:a", "Sender A"]]));
     expect(restored.get(server)?.spawned.get(id("seat"))).toBe(true);
-  });
 
-  it("drops what the last person heard as soon as another person pairs, and their late answers", () => {
-    const memory = rememberIdentities(
-      heard(["seat"], []),
-      server,
-      owner,
-      ["agent:captain"],
-      named([["agent:captain", "Captain"]]),
-    );
-    const repaired = observeCredential(memory, server, viewer);
-
-    expect(names(repaired)).toEqual(new Map());
-    expect(repaired.get(server)?.spawned.size).toBe(0);
-    const late = rememberIdentities(
-      repaired,
-      server,
-      owner,
-      ["agent:captain"],
-      named([["agent:captain", "Captain"]]),
-    );
-    expect(late).toBe(repaired);
+    const savedBefore = JSON.stringify({
+      version: 1,
+      environments: [
+        [
+          server,
+          {
+            credential: "dpop:slot:0",
+            spawned: ["seat"],
+            notSpawned: [],
+            labels: [["agent:a", "Sender A"]],
+            threads: [],
+          },
+        ],
+      ],
+    });
+    expect(decodeMemory(savedBefore)).toEqual(restored);
   });
 });
 
@@ -194,90 +171,5 @@ describe("pendingParticipants", () => {
     expect(answerOnItsWay({ phase: "connecting", lastFailure: failure })).toBe(false);
     expect(answerOnItsWay({ phase: "backoff", lastFailure: failure })).toBe(false);
     expect(answerOnItsWay(null)).toBe(false);
-  });
-});
-
-describe("credentialKey", () => {
-  const prepared = (token: string, address = "https://server-1") => ({
-    httpAuthorization: { _tag: "Bearer" as const, token },
-    target: { environmentId: server, address },
-  });
-
-  it("tells two pairings apart without keeping the token", () => {
-    const first = credentialKey(prepared("secret-token-one"));
-
-    expect(first).toBe(credentialKey(prepared("secret-token-one")));
-    expect(first).not.toBe(credentialKey(prepared("secret-token-two")));
-    expect(first).not.toContain("secret");
-  });
-
-  it("keeps a key-bound pairing through its token renewals", () => {
-    const dpop = (accessToken: string) => ({
-      httpAuthorization: {
-        _tag: "Dpop" as const,
-        accessToken,
-        expiresAtEpochMs: 0,
-        directConnection: { connectionId: "slot-1", httpBaseUrl: "https://server-1" },
-      },
-      target: { environmentId: server, address: "https://server-1" },
-    });
-
-    expect(credentialKey(dpop("first-access"))).toBe(credentialKey(dpop("renewed-access")));
-    expect(credentialKey(dpop("first-access"))).not.toContain("access");
-    expect(credentialKey(dpop("first-access")), "the spelling devices already saved").toMatch(
-      /:0$/,
-    );
-  });
-
-  it("keeps a server's names through a learned route, and drops them on a re-pair", () => {
-    const named = rememberIdentities(
-      observeCredential(new Map(), server, credentialKey(prepared("owner-token"))),
-      server,
-      credentialKey(prepared("owner-token")),
-      ["agent:captain"],
-      { labels: new Map([["agent:captain", "Captain"]]), threads: new Map() },
-    );
-    // A learned route replaces the saved entry but keeps the paired token.
-    const rerouted = credentialKey(prepared("owner-token", "http://100.64.0.7:3773"));
-    expect(observeCredential(named, server, rerouted)).toBe(named);
-    // Re-pairing stores another token: the last person's names go at once.
-    const repaired = observeCredential(named, server, credentialKey(prepared("viewer-token")));
-    expect(repaired.get(server)?.names.labels.size).toBe(0);
-  });
-});
-
-describe("createCredentialTickets", () => {
-  it("refuses a read that set out under the last person, even when a late report brings their key back", () => {
-    const tickets = createCredentialTickets();
-    expect(tickets.move(server, owner)).toBeUndefined();
-    // The Owner's name read sets out.
-    const ownerRead = tickets.current(server)!;
-    // The re-pair's stored token moves the server to the Viewer.
-    expect(tickets.move(server, viewer)?.key).toBe(owner);
-    // The old connection's late report names the Owner's credential again.
-    expect(tickets.move(server, owner)?.key).toBe(viewer);
-    // The Owner's read answers now: it is not taken, though the key matches.
-    expect(tickets.isCurrent(server, ownerRead)).toBe(false);
-    // A reconnect on the same credential issues nothing new, so a read in flight still lands.
-    const current = tickets.current(server)!;
-    expect(tickets.move(server, owner)).toBeNull();
-    expect(tickets.isCurrent(server, current)).toBe(true);
-  });
-});
-
-describe("answeredSince", () => {
-  it("waits for the access answer the new connection settles, even when it reuses the value", () => {
-    const owner = { kind: "person", wide: true };
-    const baseline = AsyncResult.success(owner);
-
-    expect(answeredSince(baseline, baseline)).toBe(false);
-    expect(answeredSince(baseline, AsyncResult.success(owner, { waiting: true }))).toBe(false);
-    expect(answeredSince(baseline, AsyncResult.success(owner))).toBe(true);
-  });
-
-  it("does not take a failed read as the answer", () => {
-    const baseline = AsyncResult.success({ kind: "person", wide: true });
-
-    expect(answeredSince(baseline, AsyncResult.fail(new Error("refused")))).toBe(false);
   });
 });
