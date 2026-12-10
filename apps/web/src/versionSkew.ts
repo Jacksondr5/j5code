@@ -107,7 +107,7 @@ export function manualServerUpdateCommand(
 ): string {
   const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
   if (installation?.kind === "t3-launcher") {
-    // An inherited J5CODE_HOME would otherwise send the update to a home the launcher is not in.
+    // An inherited T3CODE_HOME would otherwise send the update to a home the launcher is not in.
     return `${quote(installation.launcher)} update --base-dir ${quote(installation.baseDir)} ${targetVersion}`;
   }
   // J5 (case 40): servers install from release archives, so every other kind updates with `j5 update`.

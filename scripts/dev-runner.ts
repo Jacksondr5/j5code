@@ -337,8 +337,8 @@ export const createDevRunnerEnv = Effect.fn("dev-runner.createDevRunnerEnv")(fun
   output.J5CODE_DEV_OWNER_NAME = j5DevOwnerName(baseEnv);
 
   const path = yield* Path.Path;
-  // The server stores an explicit home's state in userdata, which for ~/.j5code is the live
-  // install. Left implicit, dev state goes to ~/.j5code/dev.
+  // The server stores an explicit home's state in userdata, which for ~/.t3 is the live
+  // install. Left implicit, dev state goes to ~/.t3/dev.
   const isLiveHome = resolvedBaseDir === path.join(yield* HostProcess.HomeDirectory, ".j5code");
   if (configuredBaseDir !== undefined && !isLiveHome) {
     output.J5CODE_HOME = resolvedBaseDir;
@@ -787,8 +787,8 @@ export const runDevRunnerWithInput = Effect.fn("dev-runner.runDevRunnerWithInput
 
   const hostEnvironment = yield* HostProcess.Environment;
   // A dev server started inside a worktree defaults to that worktree's own
-  // (gitignored) `.j5code` — see @t3tools/shared/devHome for why this must
-  // outrank an ambient J5CODE_HOME. `--home-dir` still wins.
+  // (gitignored) `.t3` — see @t3tools/shared/devHome for why this must
+  // outrank an ambient T3CODE_HOME. `--home-dir` still wins.
   const worktreeHome = yield* resolveWorktreeT3Home(yield* HostProcess.WorkingDirectory);
   // Trim before choosing: `--home-dir ""` is not a selection, and treating it
   // as one would skip the worktree default and land on the shared home —
