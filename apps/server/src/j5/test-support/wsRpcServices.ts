@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { AgentCrewInstanceService } from "../a2a/AgentCrewInstanceService.ts";
+import { CrewSeatArchiveGuardService } from "../a2a/crewSeatArchiveGuard.ts";
 import { ClientActionsService } from "../a2a/ClientActionsService.ts";
 import { ClientReadsService } from "../a2a/ClientReadsService.ts";
 import { EnvironmentLinkService } from "../a2a/EnvironmentLinkService.ts";
@@ -17,10 +18,14 @@ import { PersonAccess } from "../sharing/PersonAccess.ts";
 import { SharedConversation } from "../sharing/SharedConversation.ts";
 import { SharedThreads } from "../sharing/SharedThreads.ts";
 
-/** What a connection's upstream handlers read: a service session gets upstream's own answers. */
+/**
+ * What a connection's upstream handlers read: a service session gets upstream's own answers, and a
+ * `layerWsRpc` test's commands meet no Crew-seat archive check.
+ */
 export const layerJ5ConnectionServices = Layer.mergeAll(
   Layer.mock(PersonAccess)({ sessionReach: () => Effect.succeed({ kind: "service" }) }),
   Layer.mock(SharedConversation)({}),
+  Layer.succeed(CrewSeatArchiveGuardService, () => Effect.void),
 );
 
 /**
