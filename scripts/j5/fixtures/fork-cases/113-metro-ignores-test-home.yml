@@ -1,0 +1,8 @@
+what: Metro's watcher ignores a worktree's .j5code folder, so server writes there don't refresh the app.
+seam: One blockList entry beside upstream's .t3 entry in metro.config.js.
+home: apps/mobile/metro.config.js
+decision: zone-2
+issue: 964
+drop_when: never
+paths:
+  - apps/mobile/metro.config.js
