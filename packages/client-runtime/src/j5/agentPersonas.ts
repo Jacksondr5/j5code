@@ -12,7 +12,6 @@ import {
   AGENT_PERSONA_IMPORT_MAX_FILES,
 } from "@t3tools/contracts";
 import type {
-  AgentHandoff,
   AgentPersonaAuthorityPolicy,
   AgentPersonaAccess,
   AgentPersonaFolderGitStatus,
@@ -938,49 +937,3 @@ export const composerModelSelectionForThread = (
   assignment: OrchestrationV2AgentPersonaAssignment | null | undefined,
   fallback: ModelSelection,
 ): ModelSelection => assignment?.resolvedModelSelection ?? fallback;
-
-export interface AgentHandoffPresentation {
-  readonly label: string;
-  readonly detail: string;
-  readonly tone: "success" | "warning" | "error";
-  /** The logical path agents and the Artifacts panel use. */
-  readonly logicalPath: string;
-}
-
-/** Status text for a saved-agent task's declared handoff artifact. */
-export function presentAgentHandoff(
-  handoff: AgentHandoff,
-  resolve: MFunctionType = mFallback,
-): AgentHandoffPresentation {
-  const logicalPath = `artifacts/${handoff.path}`;
-  const artifact = handoff.artifact;
-  switch (handoff.status) {
-    case "written":
-      return {
-        label: artifact,
-        detail: resolve(msg("{artifact} written to {path}", { artifact, path: logicalPath })),
-        tone: "success",
-        logicalPath,
-      };
-    case "nudged":
-      return {
-        label: resolve(msg("{artifact} pending", { artifact })),
-        detail: resolve(
-          msg("The run ended without {artifact} at {path}.", { artifact, path: logicalPath }),
-        ),
-        tone: "warning",
-        logicalPath,
-      };
-    case "missing":
-      return {
-        label: resolve(msg("{artifact} missing", { artifact })),
-        detail: resolve(
-          msg("The agent finished without writing {path}. Treat the task as incomplete.", {
-            path: logicalPath,
-          }),
-        ),
-        tone: "error",
-        logicalPath,
-      };
-  }
-}

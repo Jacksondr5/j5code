@@ -14,7 +14,6 @@ import { BotIcon, TriangleAlertIcon, XIcon } from "lucide-react";
 import { ComposerControl, ComposerControlIcon } from "../../components/chat/ComposerControl";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { useEnvironmentQuery } from "../../state/query";
-import { AgentHandoffChip } from "./AgentHandoffChip";
 import { agentPersonaEnvironment } from "./agentPersonaAtoms";
 
 /**
@@ -27,7 +26,7 @@ export function AgentPersonaAssignmentControl(props: {
   readonly environmentId?: EnvironmentId;
   /** Present only for an unsent draft, where the choice can still be undone. */
   readonly onClear?: () => void;
-  /** The server thread this control belongs to; enables the handoff artifact status. */
+  /** The server thread this control belongs to; absent on an unsent draft. */
   readonly threadId?: ThreadId;
 }) {
   const gt = useGT();
@@ -106,13 +105,6 @@ export function AgentPersonaAssignmentControl(props: {
             <T>Start as a regular task instead.</T>
           </TooltipPopup>
         </Tooltip>
-      ) : null}
-      {props.threadId !== undefined && props.environmentId !== undefined ? (
-        <AgentHandoffChip
-          environmentId={props.environmentId}
-          threadId={props.threadId}
-          className="inline-flex items-center"
-        />
       ) : null}
       {drift === "changed" ? (
         <Tooltip>
