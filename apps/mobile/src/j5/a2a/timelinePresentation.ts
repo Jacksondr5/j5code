@@ -3,12 +3,12 @@ import {
   presentCrewNotice,
   type CrewContextNotice,
   type CrewNoticePresentation,
-} from "@t3tools/client-runtime/j5/crew-notices";
+} from "@t3tools/client-runtime/j5/crewNotices";
 import {
   j5SenderThreadRef,
   nameJ5NoticeParticipants,
   type ParticipantIdentities,
-} from "@t3tools/client-runtime/j5/participant-identity";
+} from "@t3tools/client-runtime/j5/participantIdentity";
 import {
   firstLine,
   presentJ5UserMessage,
@@ -17,7 +17,7 @@ import {
   type J5PromptKind,
   type J5UserMessageInput,
   type J5UserMessagePresentation,
-} from "@t3tools/client-runtime/j5/user-message";
+} from "@t3tools/client-runtime/j5/userMessagePresentation";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { MessageAuthor } from "@t3tools/contracts/j5";
 

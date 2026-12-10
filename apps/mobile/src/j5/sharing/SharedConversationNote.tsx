@@ -1,4 +1,4 @@
-import { isSharedNote } from "@t3tools/client-runtime/j5/shared-conversation";
+import { isSharedNote } from "@t3tools/client-runtime/j5/sharedConversation";
 import { T, Var } from "gt-react-native";
 import { useState } from "react";
 import { Pressable, View } from "react-native";

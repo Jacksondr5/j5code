@@ -1,7 +1,7 @@
 import {
   isSharedNote,
   NO_SHARED_MESSAGES_SEEN,
-} from "@t3tools/client-runtime/j5/shared-conversation";
+} from "@t3tools/client-runtime/j5/sharedConversation";
 import { MessageId, ThreadId } from "@t3tools/contracts";
 import type { MessageAuthor, ThreadAuthors } from "@t3tools/contracts/j5";
 import { describe, expect, it } from "vite-plus/test";

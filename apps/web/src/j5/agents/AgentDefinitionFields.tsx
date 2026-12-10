@@ -10,7 +10,7 @@ import {
   agentPersonaPolicyDrivers,
   agentPersonaPolicyNote,
   agentPersonaEntryDriver,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon } from "lucide-react";

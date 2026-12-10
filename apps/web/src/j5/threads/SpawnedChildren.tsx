@@ -27,7 +27,7 @@ import { useThreadShells } from "../../state/entities";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { RelativeAge } from "../RelativeAge";
-import { hostSeatThread, seatQuietLabel } from "@t3tools/client-runtime/j5/crew-state";
+import { hostSeatThread, seatQuietLabel } from "@t3tools/client-runtime/j5/crewState";
 import { stopCrew } from "../crew/crewStopClient";
 import { j5Environment } from "../state";
 import { useSpawnedChildren, type SpawnedChild } from "./SpawnedChildrenClient";
@@ -37,7 +37,7 @@ import {
   spawnedGroupExpansionKey,
   stoppableCrew,
   type SpawnedChildGroup,
-} from "@t3tools/client-runtime/j5/spawned-children";
+} from "@t3tools/client-runtime/j5/spawnedChildren";
 import { readExpandedSpawnParents, writeExpandedSpawnParents } from "./spawnedChildren.logic";
 import { failureText } from "@t3tools/client-runtime/j5/sharing";
 import { serverLabel } from "../serverLabel";

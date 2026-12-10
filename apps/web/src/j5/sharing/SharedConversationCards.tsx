@@ -3,7 +3,7 @@ import { T, useGT, Var } from "gt-react";
 import type { ReactNode } from "react";
 
 import { PersonCard } from "./PersonCard";
-import { isSettledPrompt } from "@t3tools/client-runtime/j5/shared-conversation";
+import { isSettledPrompt } from "@t3tools/client-runtime/j5/sharedConversation";
 import { isSharedNote, useAnySharedMessageAuthor, usePromptAnswer } from "./sharedTimeline";
 
 /**
