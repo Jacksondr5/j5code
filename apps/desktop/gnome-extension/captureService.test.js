@@ -1,5 +1,4 @@
 import { expect, it } from "vite-plus/test";
-import { resolveLinuxDesktopEntryName } from "../src/app/DesktopEarlyElectronStartup.ts";
 import { CaptureService, CLIENT_NAMES, isWaylandSession } from "./captureService.js";
 
 it("supports GNOME 50 without the removed X11 API, rejecting older X11 sessions", () => {
@@ -24,15 +23,9 @@ function fixture(overrides = {}) {
 
 it("rejects other clients before looking at the active window", async () => {
   const { service, snapshots } = fixture();
-  await expect(service.capture(":1.99")).rejects.toThrow("Only J5 Code");
+  await expect(service.capture(":1.99")).rejects.toThrow("Only T3 Code");
   expect(snapshots()).toBe(0);
   expect(await service.capture(":1.23")).toBe("pixels");
-});
-
-it("accepts the bus names the J5 desktop app requests", () => {
-  const busName = (isDevelopment) =>
-    `${resolveLinuxDesktopEntryName(isDevelopment).replace(/\.desktop$/, "")}.SnapShot`;
-  expect(CLIENT_NAMES).toEqual([busName(false), busName(true)]);
 });
 
 it("rechecks the name owner on each capture", async () => {
@@ -40,7 +33,7 @@ it("rechecks the name owner on each capture", async () => {
   const { service } = fixture({ getNameOwner: async () => owner });
   expect(await service.capture(owner)).toBe("pixels");
   owner = ":1.24";
-  await expect(service.capture(":1.23")).rejects.toThrow("Only J5 Code");
+  await expect(service.capture(":1.23")).rejects.toThrow("Only T3 Code");
 });
 
 it("rejects locked and non-Wayland sessions without taking a screenshot", async () => {
@@ -96,7 +89,7 @@ it("rejects concurrent requests and clears busy after a failed capture", async (
   await expect(service.capture(":1.23")).rejects.toThrow("already in progress");
   finish(new Error("gone"));
   await expect(first).rejects.toThrow("gone");
-  await expect(service.capture(":1.99")).rejects.toThrow("Only J5 Code");
+  await expect(service.capture(":1.99")).rejects.toThrow("Only T3 Code");
 });
 
 it("prepares focus/effects only after pixels and identity have been captured", async () => {

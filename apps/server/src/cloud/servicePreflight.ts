@@ -57,7 +57,7 @@ export function runServicePreflight(input: {
     return {
       status: "blocked",
       version,
-      // A stale `j5` earlier on PATH (an old npm/nvm global) makes `j5 service install`
+      // A stale `t3` earlier on PATH (an old npm/nvm global) makes `t3 service install`
       // reinstall itself and report success, so name the exact install and the path check.
       reason: [
         `The installed service launcher speaks protocol ${launcherProtocol}, but j5@${version} requires protocol ${SERVICE_LAUNCHER_PROTOCOL}.`,
