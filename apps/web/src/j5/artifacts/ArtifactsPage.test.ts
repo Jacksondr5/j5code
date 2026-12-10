@@ -5,7 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 const source = NodeFS.readFileSync(new URL("./ArtifactsPage.tsx", import.meta.url), "utf8");
 const rightPanelSource = NodeFS.readFileSync(
-  new URL("../../components/chat/RightPanelSurfaceContent.tsx", import.meta.url),
+  new URL("./ArtifactsSurface.tsx", import.meta.url),
   "utf8",
 );
 
@@ -18,10 +18,9 @@ describe("artifact previews", () => {
   });
 
   it("renders a project-scoped artifact browser in the thread right panel", () => {
-    expect(rightPanelSource).toContain('case "artifacts":');
     expect(rightPanelSource).toContain("<ArtifactsPage");
     expect(rightPanelSource).toContain("embedded");
-    expect(rightPanelSource).toContain("initialPath: surface.selectedPath");
+    expect(rightPanelSource).toContain("initialPath: selection.path");
     expect(source).toContain("useState<string | null>(() => initialPath ?? null)");
     expect(source).toContain("grid-cols-[var(--artifact-file-pane-width)_minmax(0,1fr)]");
   });

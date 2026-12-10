@@ -1,5 +1,5 @@
 import type { ChatMessage } from "../../types";
-import { isSharedNote } from "@t3tools/client-runtime/j5/shared-conversation";
+import { isSharedNote } from "@t3tools/client-runtime/j5/sharedConversation";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 
 /**

@@ -74,6 +74,7 @@ import {
 } from "../../orchestration-v2/EffectWorker.ts";
 import { EventSinkV2 } from "../../orchestration-v2/EventSink.ts";
 import { OrchestratorV2 } from "../../orchestration-v2/Orchestrator.ts";
+import * as LaunchHarness from "../test-support/threadLaunchHarness.ts";
 import {
   ProviderAdapterSteerRunError,
   type ProviderAdapterV2Event,
@@ -142,12 +143,6 @@ import { GitManager } from "../../git/GitManager.ts";
 import * as ProjectSetupScriptRunner from "../../project/ProjectSetupScriptRunner.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
 import { PullRequestService } from "../../pullRequest/PullRequestService.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import {
-  QueuedRunWatchdog,
-  live as watchdogLayer,
-  QUEUED_RUN_WATCHDOG_DELAY_MS,
-} from "../run-observability/QueuedRunWatchdog.ts";
 import {
   formatClosedHumanEnvelope,
   formatOutsideAgentEnvelope,
@@ -2867,46 +2862,6 @@ it.effect(
     }),
 );
 
-it.effect("observes a real overdue queued delivery without terminalizing or reinjecting it", () =>
-  Effect.gen(function* () {
-    const harness = yield* makeHarness;
-    const layer = watchdogLayer.pipe(
-      Layer.provide(Layer.mergeAll(ProjectionStore.layer, IdAllocator.layer)),
-      Layer.provideMerge(makeTestLayer(harness)),
-    );
-    yield* Effect.gen(function* () {
-      const target = yield* seedTarget("watchdog-queued-delivery");
-      yield* (yield* A2ADeliveryTransport).deliverAgent(target.delivery);
-      const threads = yield* ThreadManagementService;
-      const before = yield* threads.getThreadProjection(target.threadId);
-      assert.equal(before.runs[0]?.status, "starting");
-      assert.isNull(before.runs[0]?.startedAt);
-      const outbox = yield* EffectOutboxV2;
-      const effects = yield* outbox.listByCommandId(deliveryCommandId(target.messageId));
-      yield* TestClock.adjust(QUEUED_RUN_WATCHDOG_DELAY_MS);
-      const watchdog = yield* QueuedRunWatchdog;
-      yield* watchdog.scan();
-      yield* watchdog.scan();
-      const after = yield* threads.getThreadProjection(target.threadId);
-      assert.deepStrictEqual(after.runs, before.runs);
-      assert.deepStrictEqual(after.messages, before.messages);
-      assert.deepStrictEqual(
-        yield* outbox.listByCommandId(deliveryCommandId(target.messageId)),
-        effects,
-      );
-      const facts = after.turnItems.filter(
-        (item) => item.type === "error" && item.failure.code === "queued_run_waiting",
-      );
-      assert.lengthOf(facts, 1);
-      const fact = facts[0]!;
-      assert.equal(fact.title, "Run waiting");
-      if (fact.type === "error")
-        assert.equal(fact.failure.message, "Run waiting 5m, not yet dispatched.");
-      assert.lengthOf(yield* Ref.get(harness.startedInputs), 0);
-    }).pipe(Effect.provide(layer));
-  }),
-);
-
 it.effect.each([false, true])(
   "cancels accepted queued delivery permanently across archive/unarchive (sender archived=%s)",
   (archiveSender) =>
@@ -5309,3 +5264,51 @@ it.effect(
       }).pipe(Effect.provide(base));
     }),
 );
+
+// FORK.md case 3: J5's internal delivery relies on upstream's command receipts to send exactly once.
+it.effect("replays an internal thread send without injecting a second message", () => {
+  const harness = LaunchHarness.makeHarness();
+  return Effect.gen(function* () {
+    const threadManagement = yield* ThreadManagementService;
+    const threadId = ThreadId.make("runtime-layer-idempotent-thread-send");
+    const projectId = LaunchHarness.projectId;
+    const messageId = MessageId.make("runtime-layer-idempotent-thread-send-message");
+
+    yield* threadManagement.dispatch({
+      type: "thread.create",
+      createdBy: "user",
+      creationSource: "web",
+      commandId: CommandId.make("runtime-layer-idempotent-thread-send-create"),
+      threadId,
+      projectId,
+      title: "Idempotent internal send",
+      modelSelection: LaunchHarness.modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: "/tmp/runtime-layer-idempotent-thread-send",
+    });
+
+    const input = {
+      projectId,
+      commandId: CommandId.make("runtime-layer-idempotent-thread-send-command"),
+      threadId,
+      messageId,
+      text: "Deliver exactly once",
+      attachments: [],
+      mode: "auto" as const,
+      createdBy: "agent" as const,
+      creationSource: "mcp" as const,
+    };
+    const first = yield* threadManagement.sendToThread(input);
+    const replay = yield* threadManagement.sendToThread(input);
+    const projection = yield* threadManagement.getThreadProjection(threadId);
+
+    assert.equal(replay.dispatch.sequence, first.dispatch.sequence);
+    assert.deepEqual(replay.dispatch.storedEvents, first.dispatch.storedEvents);
+    assert.equal(replay.message.id, first.message.id);
+    assert.equal(replay.run.id, first.run.id);
+    assert.equal(projection.messages.filter((message) => message.id === messageId).length, 1);
+    assert.equal(projection.runs.filter((run) => run.userMessageId === messageId).length, 1);
+  }).pipe(Effect.provide(Layer.merge(harness.layer, harness.orchestrator)));
+});

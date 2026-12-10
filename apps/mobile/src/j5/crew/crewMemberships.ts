@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { replaceCrewMemberships } from "@t3tools/client-runtime/j5/crew-memberships";
+import { replaceCrewMemberships } from "@t3tools/client-runtime/j5/crewMemberships";
 import { createScopedThreadReadStore } from "@t3tools/client-runtime/j5/scopedThreadReadStore";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import type { CrewMembershipEntry, ThreadCrewMembership } from "@t3tools/contracts/j5";

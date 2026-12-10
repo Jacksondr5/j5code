@@ -41,7 +41,7 @@ vi.mock("../../state/query", () => ({
   }),
 }));
 vi.mock("../a2a/humanInboxRefresh", () => ({ notifyHumanInboxChanged: vi.fn() }));
-vi.mock("@t3tools/client-runtime/j5/agent-personas", () => ({
+vi.mock("@t3tools/client-runtime/j5/agentPersonas", () => ({
   presentAgentPersonaCatalog: () => [
     { personaId: "sentry", displayName: "Sentry", availability: "available" },
     { personaId: "critic", displayName: "Critic", availability: "available" },

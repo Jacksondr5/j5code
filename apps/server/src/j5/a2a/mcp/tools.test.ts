@@ -126,7 +126,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
   assert.include(J5RequestCrewMemberTool.description ?? "", "including approval policy never");
   // Declared handoffs are written by the seat itself with the project j5_write_artifact tool
   // (artifacts live in application storage, not the sandboxed workspace), so a read-only Claude
-  // persona must have it pre-approved beside the J5 verbs. The artifact reads are upstream's.
+  // persona must have it pre-approved beside the J5 verbs, as must the read-only artifact tools.
   assert.sameMembers(
     [...J5_CLAUDE_MCP_ALLOWED_TOOLS],
     [
@@ -139,6 +139,9 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
       "mcp__t3-code__task_status",
       "mcp__t3-code__task_cancel",
       "mcp__t3-code__t3_thread_interrupt",
+      ...Object.values(J5ArtifactToolkit.tools)
+        .filter((tool) => Context.get(tool.annotations, Tool.Readonly))
+        .map((tool) => `mcp__t3-code__${tool.name}`),
     ],
   );
   assert.isFalse(Context.get(J5SpawnAgentTool.annotations, Tool.Idempotent));

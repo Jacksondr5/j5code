@@ -108,12 +108,6 @@ export function createAgentPersonaEnvironmentAtoms<R, E>(
       label: "environment-data:j5-agent-personas:set-enabled",
       tag: J5_AGENT_PERSONA_WS_METHODS.setAgentPersonaEnabled,
     }),
-    /** Rows recorded by runs before handoffs were retired; read with `input: {}` so every chip shares one query. */
-    handoffs: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:j5-agent-personas:handoffs",
-      tag: J5_AGENT_PERSONA_WS_METHODS.getAgentHandoffs,
-      staleTimeMs: 30_000,
-    }),
     setLibraryFolders: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:j5-agent-personas:set-library-folders",
       tag: J5_AGENT_PERSONA_WS_METHODS.setAgentPersonaLibraryFolders,

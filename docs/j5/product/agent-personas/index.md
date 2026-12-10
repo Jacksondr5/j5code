@@ -114,8 +114,6 @@ A persona launched on another J5 machine, as a delegate, a Peer Agent or a Crew 
 
 A persona says how to work, not what to produce. The assignment, a brief or a Playbook step, names the deliverable; a file it asks for is written with `j5_write_artifact` and shows up on the Artifacts page like any other requested work. A run owes no file: the server appends no artifact instructions, checks nothing at the end of a run, and sends no reminder. A Crew member reports its own result to its Captain; only a failed run adds a platform notice, with the run's error and the member's reply.
 
-Tasks that ran before this keep the handoff status they recorded, read-only, on the persona control and chip. Nothing recomputes it.
-
 ## Behavioral instructions and runtime permissions
 
 A persona's instructions guide behavior; its one access level controls only the provider sandbox. New definitions and create/edit requests use `access`: `read-only`, `workspace-write`, or `full-access`. No allowed-policy list is written. Legacy definitions remain readable; their default maps to an access level while their allowed list grants no alternative launch mode.

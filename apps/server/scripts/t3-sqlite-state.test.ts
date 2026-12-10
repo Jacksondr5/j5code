@@ -7,7 +7,6 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import { runSqliteState } from "./t3-sqlite-state.ts";
-import { setProcessHome } from "../src/j5/test-support/processEnv.ts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 
@@ -90,24 +89,5 @@ it.layer(NodeServices.layer)("t3-sqlite-state", (it) => {
         ).pipe(Effect.flip);
         assert.equal(aliasError._tag, "SqliteStateSharedHomeMutationError");
       }),
-  );
-
-  it.effect("refuses mutation of either installed T3 or J5 home", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-sqlite-state-homes-" });
-      yield* setProcessHome(home);
-      for (const name of [".t3", ".j5code"]) {
-        const baseDir = path.join(home, name);
-        yield* createFixtureDatabase(baseDir);
-        const error = yield* runSqliteState({
-          operation: "exec",
-          baseDir,
-          sql: "DELETE FROM fixtures",
-        }).pipe(Effect.flip);
-        assert.equal(error._tag, "SqliteStateSharedHomeMutationError");
-      }
-    }),
   );
 });

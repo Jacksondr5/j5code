@@ -695,7 +695,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             assignment={agentPersonaAssignment}
             environmentId={props.environmentId}
             compact={!compactEditor.isExpanded}
-            threadId={props.selectedThread.id}
             onPressModel={openSettings}
           />
         )

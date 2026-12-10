@@ -1,4 +1,4 @@
-import type { McpAppDisplay } from "@t3tools/client-runtime/j5/mcp-app-display";
+import type { McpAppDisplay } from "@t3tools/client-runtime/j5/mcpAppDisplay";
 
 /** Off drops the app's entry before rows are built, so the tool rows around it group as if it never came. */
 export function visibleTimelineEntries<Entry extends { readonly kind: string }>(
