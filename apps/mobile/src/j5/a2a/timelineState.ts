@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   participantIdsForJ5UserMessage,
   type J5UserMessageInput,
-} from "@t3tools/client-runtime/j5/user-message";
+} from "@t3tools/client-runtime/j5/userMessagePresentation";
 import { selectEnvironmentQueryData } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useMessages } from "gt-react-native";

@@ -1,5 +1,5 @@
 import { Connection } from "@t3tools/client-runtime/connection";
-import * as J5SessionRenewal from "@t3tools/client-runtime/j5/session-renewal";
+import * as J5SessionRenewal from "@t3tools/client-runtime/j5/sessionRenewal";
 import { ShellSnapshotLoader } from "@t3tools/client-runtime/state/shell";
 import { PullRequestDiffLoader } from "@t3tools/client-runtime/state/pull-requests";
 import {

@@ -10,7 +10,7 @@ import { j5Environment } from "../state";
 import {
   toPendingApproval,
   type ScopedCrewRuntimeRequest,
-} from "@t3tools/client-runtime/j5/crew-inbox-requests";
+} from "@t3tools/client-runtime/j5/crewInboxRequests";
 import { refreshCrewRuntimeRequests, respondCrewRuntimeRequest } from "./crewRuntimeRequestsClient";
 import { failureText } from "@t3tools/client-runtime/j5/sharing";
 import { serverLabel } from "../serverLabel";

@@ -7,7 +7,7 @@ import {
   declinedToast,
   letInToast,
   requestName,
-} from "@t3tools/client-runtime/j5/access-requests";
+} from "@t3tools/client-runtime/j5/accessRequests";
 import {
   changeSaved,
   levelLabel,

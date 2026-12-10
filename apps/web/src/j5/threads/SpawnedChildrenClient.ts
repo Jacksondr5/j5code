@@ -6,7 +6,7 @@ import {
   spawnedChildrenRows,
   type SpawnedChildrenRow,
   type SpawnedChildrenRowEntry,
-} from "@t3tools/client-runtime/j5/spawned-children";
+} from "@t3tools/client-runtime/j5/spawnedChildren";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import type { SpawnedChild } from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";

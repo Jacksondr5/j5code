@@ -1,4 +1,4 @@
-import type { ParticipantIdentities } from "@t3tools/client-runtime/j5/participant-identity";
+import type { ParticipantIdentities } from "@t3tools/client-runtime/j5/participantIdentity";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useState } from "react";
 

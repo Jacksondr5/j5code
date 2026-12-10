@@ -7,7 +7,7 @@ import { m } from "~/i18n/messages";
 import {
   crewPreviewIsComplete,
   crewPreviewRuntimeForSeats,
-} from "@t3tools/client-runtime/j5/crew-proposals";
+} from "@t3tools/client-runtime/j5/crewProposals";
 
 import { previewCrewProposal } from "./crewProposalsClient";
 import { failureText } from "@t3tools/client-runtime/j5/sharing";

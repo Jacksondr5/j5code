@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { readMcpAppDisplay, type McpAppDisplay } from "@t3tools/client-runtime/j5/mcp-app-display";
+import { readMcpAppDisplay, type McpAppDisplay } from "@t3tools/client-runtime/j5/mcpAppDisplay";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "../../state/atom-registry";
