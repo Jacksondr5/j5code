@@ -96,41 +96,32 @@ const buildEnvironmentAuthHeaders = Effect.fn("environmentHttpAuth.buildEnvironm
   },
 );
 
-const ENVIRONMENT_REQUEST_SPAN = "clientRuntime.state.executeAuthenticatedEnvironmentHttpRequest";
-const ENVIRONMENT_RAW_REQUEST_SPAN =
-  "clientRuntime.state.executeAuthenticatedEnvironmentRawHttpRequest";
-
-const withEnvironmentRequestSpan = <A, E, R>(
-  prepared: Pick<PreparedConnection, "httpAuthorization">,
-  span: string,
-  request: Effect.Effect<A, E, R>,
-) =>
-  prepared.httpAuthorization?._tag === "Dpop"
-    ? request.pipe(Effect.withSpan(span, { root: true }), withRelayClientTracing)
-    : request.pipe(Effect.withSpan(span));
-
 /**
  * A DPoP request is T3 Connect work, so its span starts an exported trace that
  * the environment continues; its local caller's span would leave that trace
  * without a root.
- *
- * J5: this raw form serves routes outside the typed API groups.
  */
-export const executeAuthenticatedEnvironmentRawHttpRequest = <A, E, R>(
-  input: Parameters<typeof executeEnvironmentRequest<A, E, R>>[0],
+export const executeAuthenticatedEnvironmentHttpRequest = <
+  Group extends Parameters<typeof makeEnvironmentHttpApiGroupClient>[1],
+  A,
+  E,
+  R,
+>(
+  input: Parameters<typeof executeEnvironmentRequest<Group, A, E, R>>[0],
 ) =>
-  withEnvironmentRequestSpan(
-    input.prepared,
-    ENVIRONMENT_RAW_REQUEST_SPAN,
-    executeEnvironmentRequest(input),
-  );
+  input.prepared.httpAuthorization?._tag === "Dpop"
+    ? executeEnvironmentRequest(input).pipe(
+        Effect.withSpan(ENVIRONMENT_REQUEST_SPAN, { root: true }),
+        withRelayClientTracing,
+      )
+    : executeEnvironmentRequest(input).pipe(Effect.withSpan(ENVIRONMENT_REQUEST_SPAN));
 
 /** Sends the request with this client's own credentials on the supervised environment. */
 export const executeConnectedEnvironmentHttpRequest = Effect.fn(
   "clientRuntime.state.executeConnectedEnvironmentHttpRequest",
 )(function* <Group extends Parameters<typeof makeEnvironmentHttpApiGroupClient>[1], A, E, R>(
   input: Omit<
-    Parameters<typeof executeAuthenticatedEnvironmentHttpRequest<Group, A, E, R>>[0],
+    Parameters<typeof executeEnvironmentRequest<Group, A, E, R>>[0],
     "prepared" | "signer" | "remoteAuthorization"
   >,
 ) {
@@ -152,7 +143,14 @@ export const executeConnectedEnvironmentHttpRequest = Effect.fn(
   });
 });
 
-const executeEnvironmentRequest = Effect.fnUntraced(function* <A, E, R>(input: {
+const ENVIRONMENT_REQUEST_SPAN = "clientRuntime.state.executeAuthenticatedEnvironmentHttpRequest";
+
+const executeEnvironmentRequest = Effect.fnUntraced(function* <
+  Group extends Parameters<typeof makeEnvironmentHttpApiGroupClient>[1],
+  A,
+  E,
+  R,
+>(input: {
   readonly prepared: Pick<
     PreparedConnection,
     "environmentId" | "httpBaseUrl" | "httpAuthorization" | "target"
@@ -162,19 +160,30 @@ const executeEnvironmentRequest = Effect.fnUntraced(function* <A, E, R>(input: {
     RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization["Service"]
   >;
   readonly method: HttpMethod.HttpMethod;
-  /** The URL to sign for an origin; a relay refresh can move the environment to a new one. */
-  readonly url: (httpBaseUrl: string) => string;
+  /**
+   * The URL to sign, from the group's contract URL builder. It encodes path
+   * params exactly like the request client, so the DPoP proof matches the
+   * URL actually sent.
+   */
+  readonly url: (urls: ReturnType<typeof makeEnvironmentHttpApiUrlBuilder>[Group]) => string;
   readonly timeoutMs: number;
   /** Extra fetch options, such as refusing redirects for credentialed audio uploads. */
   readonly requestInit?: RequestInit;
+  readonly group: Group;
   readonly request: (input: {
-    readonly httpBaseUrl: string;
+    readonly client: Effect.Success<ReturnType<typeof makeEnvironmentHttpApiGroupClient<Group>>>;
     readonly headers: EnvironmentHttpAuthHeaders;
   }) => Effect.Effect<A, E, R>;
   /** Some endpoints report rejected credentials in a successful response. */
   readonly isUnauthorizedResponse?: (response: NoInfer<A>) => boolean;
-}): Effect.fn.Return<A, RemoteEnvironmentRequestError, R> {
+}): Effect.fn.Return<
+  A,
+  RemoteEnvironmentRequestError,
+  Effect.Services<ReturnType<typeof makeEnvironmentHttpApiGroupClient<Group>>> | R
+> {
   let httpBaseUrl = input.prepared.httpBaseUrl;
+  const requestUrlFor = (baseUrl: string) =>
+    input.url(makeEnvironmentHttpApiUrlBuilder(baseUrl)[input.group]);
   return yield* Effect.gen(function* () {
     let rejectedAccessToken: string | undefined;
     for (;;) {
@@ -214,7 +223,8 @@ const executeEnvironmentRequest = Effect.fnUntraced(function* <A, E, R>(input: {
         }
       }
 
-      const requestUrl = input.url(httpBaseUrl);
+      const requestUrl = requestUrlFor(httpBaseUrl);
+      const client = yield* makeEnvironmentHttpApiGroupClient(httpBaseUrl, input.group);
       const headers = yield* buildEnvironmentAuthHeaders(
         authorization,
         input.method,
@@ -227,7 +237,7 @@ const executeEnvironmentRequest = Effect.fnUntraced(function* <A, E, R>(input: {
         withEnvironmentRequestInit(
           authorization,
           input.requestInit,
-          input.request({ httpBaseUrl, headers }),
+          input.request({ client, headers }),
         ),
       ).pipe(Effect.result);
 
@@ -267,48 +277,10 @@ const executeEnvironmentRequest = Effect.fnUntraced(function* <A, E, R>(input: {
       orElse: () =>
         Effect.fail(
           new RemoteEnvironmentAuthTimeoutError({
-            requestUrl: input.url(httpBaseUrl),
+            requestUrl: requestUrlFor(httpBaseUrl),
             timeoutMs: input.timeoutMs,
           }),
         ),
     }),
   );
 });
-
-/** Typed API groups share the credential and retry flow used by raw J5 routes. */
-export const executeAuthenticatedEnvironmentHttpRequest = <
-  Group extends Parameters<typeof makeEnvironmentHttpApiGroupClient>[1],
-  A,
-  E,
-  R,
->(
-  input: Omit<Parameters<typeof executeEnvironmentRequest<A, E, R>>[0], "request" | "url"> & {
-    readonly group: Group;
-    /**
-     * The URL to sign, from the group's contract URL builder. It encodes path
-     * params exactly like the request client, so the DPoP proof matches the
-     * URL actually sent.
-     */
-    readonly url: (urls: ReturnType<typeof makeEnvironmentHttpApiUrlBuilder>[Group]) => string;
-    readonly request: (input: {
-      readonly client: Effect.Success<ReturnType<typeof makeEnvironmentHttpApiGroupClient<Group>>>;
-      readonly headers: EnvironmentHttpAuthHeaders;
-    }) => Effect.Effect<A, E, R>;
-  },
-) =>
-  withEnvironmentRequestSpan(
-    input.prepared,
-    ENVIRONMENT_REQUEST_SPAN,
-    executeEnvironmentRequest<
-      A,
-      E,
-      Effect.Services<ReturnType<typeof makeEnvironmentHttpApiGroupClient<Group>>> | R
-    >({
-      ...input,
-      url: (httpBaseUrl) => input.url(makeEnvironmentHttpApiUrlBuilder(httpBaseUrl)[input.group]),
-      request: ({ httpBaseUrl, headers }) =>
-        Effect.flatMap(makeEnvironmentHttpApiGroupClient(httpBaseUrl, input.group), (client) =>
-          input.request({ client, headers }),
-        ),
-    }),
-  );
