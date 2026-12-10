@@ -209,8 +209,8 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   (`cli/doctor.ts`, `persistence/DatabaseMaintenance.ts`), the restart work-log rows
   (`orchestration-v2/RestartContinuation.ts`), the note an agent reads after a restart cut its
   background work (`RestartBackgroundNote.ts`), and in Settings "Open pull requests in J5 Code"
-  (`IntegrationsSettings.tsx`, `settingsSearch.ts`, `SettingsPanels.logic.ts`), `scopedSettings.ts`
-  and the `j5 connect link` hint in `ConnectionsSettings.tsx`. The 2026-10-24 advance added the
+  (`IntegrationsSettings.tsx`, `settingsSearch.ts`, `SettingsPanels.logic.ts`) and `scopedSettings.ts`.
+  The 2026-10-24 advance added the
   database error messages in `orchestration-v2/UserFacingErrors.ts`, the in-app browser's
   messages and AppArmor comment (`j5 browser setup`) in `preview/PreviewBrowserHost.ts`, and
   Claude's notice that it "could not confirm Claude bypass permissions", which says J5 in
@@ -393,7 +393,8 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
 - Upstream's mobile `components/T3Wordmark.tsx`, which nothing renders since the header draws
   `J5Wordmark` (listed in `knip.jsonc`, FORK.md case 95).
 - The Welcome page's phone section (`WelcomePage.tsx`), which offers T3 Code's store app over T3
-  Connect: J5 hides it (FORK.md case 92) and leaves its copy and `MOBILE_APP_URL` as upstream's.
+  Connect: it shows only when `hasCloudPublicConfig()` is true, and no J5 build sets Clerk or relay
+  config. J5 leaves its copy and `MOBILE_APP_URL` as upstream's.
 - Mobile's crash-report sentence in `features/diagnostics/SettingsDiagnosticsRouteScreen.tsx`,
   which says reports go to "the T3 Code team": the setting shows only when a relay URL is
   configured (`crashReportingAvailable`), and no J5 build sets one.

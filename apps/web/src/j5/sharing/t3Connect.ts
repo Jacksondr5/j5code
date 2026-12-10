@@ -1,6 +1,6 @@
 /**
- * Upstream's doors that need T3 Connect (the MCP "Use in another app" wizard, the Welcome page's
- * phone section, Connect device approval) lead nowhere in J5, which does not ship Connect, so J5
- * hides them the way it hides guest links (`GUEST_LINKS_OFFERED`).
+ * Upstream's MCP "Use in another app" wizard needs T3 Connect, which J5 does not ship, so J5 hides
+ * it the way it hides guest links (`GUEST_LINKS_OFFERED`). Upstream's other Connect doors are
+ * already closed by its own cloud-config gates (`hasCloudPublicConfig()`).
  */
 export const T3_CONNECT_OFFERED: boolean = false;
