@@ -19,8 +19,8 @@ import { SharedConversation } from "../sharing/SharedConversation.ts";
 import { SharedThreads } from "../sharing/SharedThreads.ts";
 
 /**
- * What a connection's upstream handlers read: a service session gets upstream's own answers, and
- * no command meets the Crew-seat archive check.
+ * What a connection's upstream handlers read: a service session gets upstream's own answers, and a
+ * `layerWsRpc` test's commands meet no Crew-seat archive check.
  */
 export const layerJ5ConnectionServices = Layer.mergeAll(
   Layer.mock(PersonAccess)({ sessionReach: () => Effect.succeed({ kind: "service" }) }),

@@ -71,6 +71,12 @@ export type CrewSeatArchiveGuard = (
   command: OrchestrationV2Command,
 ) => Effect.Effect<void, CrewSeatArchivedAloneError | CaptainCrewDelegatingError>;
 
+/** The check every socket's command admission runs, built once per server by `j5WsRpcServices`. */
+export class CrewSeatArchiveGuardService extends Context.Service<
+  CrewSeatArchiveGuardService,
+  CrewSeatArchiveGuard
+>()("t3/j5/a2a/crewSeatArchiveGuard/CrewSeatArchiveGuardService") {}
+
 /**
  * Resolves the Crew store once and returns the per-command check. A store that cannot be read
  * never blocks the person's archive: the check logs and lets the command through, because a
@@ -143,9 +149,3 @@ export const makeCrewSeatArchiveGuard: Effect.Effect<
     return yield* new CaptainCrewDelegatingError({ threadId: target.threadId, ...delegating });
   });
 });
-
-/** The check every socket's command admission runs, built once per server by `j5WsRpcServices`. */
-export class CrewSeatArchiveGuardService extends Context.Service<
-  CrewSeatArchiveGuardService,
-  CrewSeatArchiveGuard
->()("t3/j5/a2a/crewSeatArchiveGuard/CrewSeatArchiveGuardService") {}
