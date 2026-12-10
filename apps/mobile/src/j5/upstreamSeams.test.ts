@@ -91,8 +91,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/ThreadComposer.tsx",
-    record:
-      "PR #75–#86 role library; saved-agent mentions: handoff artifacts, draft-as-agent; case 49",
+    record: "PR #75–#86 role library; saved-agent mentions: draft-as-agent; case 49",
     from: "../../j5/agents/AgentPersonaAssignmentControls",
     reaches: [
       "<AgentPersonaAssignmentControls",
