@@ -34,7 +34,7 @@ export default defineConfig((ctx) => ({
       {
         path: "**",
         instructions:
-          "In a file outside apps/*/src/j5, packages/*/src/j5, docs/j5 and the J5-owned files FORK.md lists, hold the edit to docs/j5/process/editing-upstream-files.md. In an upstream file, ask only: could this edit be smaller, or live in a J5 file? Never request guards, null checks, retries, validation, refactors or tests there. Never ask for a J5 test to be moved into an upstream test file. A PR that shrinks the diff from the pin is good.",
+          "J5's own files are any file this PR adds, any path with a segment starting with j5 (src/j5/, scripts/j5/, apps/j5-marketing/, j5-*.yml, j5.ts), any file named *.j5.*, and AGENTS.md, README.md, .github/pull_request_template.md, FORK.md and BRANDING.md. Every other file is upstream's: hold the edit to docs/j5/process/editing-upstream-files.md. In an upstream file, ask only: could this edit be smaller, or live in a J5 file? Never request guards, null checks, retries, validation, refactors or tests there. Never ask for a J5 test to be moved into an upstream test file. A PR that shrinks the diff from the pin is good.",
       },
     ],
   },

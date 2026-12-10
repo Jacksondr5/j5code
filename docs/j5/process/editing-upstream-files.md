@@ -5,7 +5,7 @@ kind: process
 
 # Editing upstream files
 
-Read this before you edit a file upstream owns: anything outside `apps/*/src/j5`, `packages/*/src/j5`, `docs/j5` and the J5-owned files [`FORK.md`](../../../FORK.md) lists. Every line J5 changes there is carried through every upstream advance. The fork check ([#1482](https://github.com/Jacksondr5/j5code/issues/1482)) tells you at PR prep what to record; this page says what shape the edit takes.
+Read this before you edit a file upstream owns: one that upstream ships at the pin, other than the files [`FORK.md`](../../../FORK.md) says J5 owns outright (`AGENTS.md`, `README.md` and the PR template). Every line J5 changes there is carried through every upstream advance. This page says what shape the edit takes.
 
 ## Why
 
@@ -75,7 +75,7 @@ In a trial merge of `upstream/main` on 2026-12-09, files where J5's edit was an 
 
 3. Don't teach an upstream component a J5 mode; the caller renders a J5 component instead. Never add a required prop to an upstream component.
 
-   Before: Skills settings opens upstream's palette with a J5 `sourcePicker`, and `apps/web/src/components/CommandPalette.tsx` branches on it in 19 places, as well as in `commandPaletteBus.ts`:
+   Before: Skills settings opens upstream's palette with a J5 `sourcePicker`, and `apps/web/src/components/CommandPalette.tsx` branches on it in 12 places, as well as in `commandPaletteBus.ts`:
 
    ```tsx
    const sourcePicker = useCommandPaletteSourcePicker();

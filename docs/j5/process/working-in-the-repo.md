@@ -20,9 +20,9 @@ One line each, with the why.
 - **No dead code ships without a reachable or named imminent consumer** (2026-08-31). Existence is
   not reachability: a hook with zero call sites is a maintenance trap, not a feature, and two
   authorized change maps once targeted exactly such a hook. Name the consumer or don't ship it.
-- **J5 content lives only under `docs/j5/`, the `j5/` code paths, and the J5-owned files
-  [`FORK.md`](../../../FORK.md) lists (such as `AGENTS.md`).** Every edit to an upstream-owned
-  file is a permanent rebase-conflict tax against upstream; [Editing upstream
+- **J5 content lives only in files upstream does not ship and in the files
+  [`FORK.md`](../../../FORK.md) says J5 owns outright (such as `AGENTS.md`).** Every edit to a file
+  upstream ships is a permanent rebase-conflict tax against upstream; [Editing upstream
   files](editing-upstream-files.md) gives the shape of the seam. Changing what upstream's _product_
   does is a separate, larger question that the person decides
   ([J5 and upstream](../product/upstream.md)).
