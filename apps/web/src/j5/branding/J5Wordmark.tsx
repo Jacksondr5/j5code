@@ -1,8 +1,15 @@
 /** Fork-owned mark used where the upstream client renders its compact T3 wordmark. */
-export function J5Wordmark({ className = "h-2.5 w-auto shrink-0" }: { className?: string }) {
+export function J5Wordmark({
+  className = "h-2.5 w-auto shrink-0",
+  "aria-hidden": hidden,
+}: {
+  className?: string;
+  "aria-hidden"?: boolean;
+}) {
   return (
     <svg
-      aria-label="J5"
+      aria-hidden={hidden}
+      aria-label={hidden ? undefined : "J5"}
       className={className}
       viewBox="0 0 94 57"
       xmlns="http://www.w3.org/2000/svg"
