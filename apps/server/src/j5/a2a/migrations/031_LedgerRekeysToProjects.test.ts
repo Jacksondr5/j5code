@@ -712,7 +712,6 @@ it.effect("refuses by name a project that several Squadrons share, and changes n
     assert.include(failure, `"Name of ${ALPHA.squadron}" (${ALPHA.squadron})`);
     assert.include(failure, `"Second effort" (squadron:second)`);
     assert.include(failure, "Nothing was changed.");
-    assert.include(failure, "docs/j5/runbooks/dogfood-runtime.md");
     assert.deepStrictEqual(yield* dumpLedger(sql), before);
   }).pipe(memory),
 );

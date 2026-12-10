@@ -204,8 +204,7 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   product "J5 Code" (bare "T3" becomes "J5"), across web, desktop, mobile, the server's CLI and
   error messages, agent instructions and MCP tool titles, native capture helpers, and the
   provider packages (`packages/provider-core`, `provider-pi`, `provider-muse`, `provider-cursor`
-  and `provider-opencode`, including the Cursor Keychain message in `accountUsage.ts` and
-  OpenCode's server-URL hint in `settings.ts`) and the source-control packages (GitCafe's
+  and `provider-opencode`, including OpenCode's server-URL hint in `settings.ts`) and the source-control packages (GitCafe's
   "from J5 Code", and the Forgejo sign-in hint in
   `packages/source-control-forgejo/src/server/ForgejoPullRequestProvider.ts`). Server copy upstream added since the last pin includes `j5 doctor`
   (`cli/doctor.ts`, `persistence/DatabaseMaintenance.ts`), the restart work-log rows

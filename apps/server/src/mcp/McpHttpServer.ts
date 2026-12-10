@@ -1429,7 +1429,7 @@ const layerToolExposure = Layer.effect(
     return McpToolExposure.make(
       () =>
         server.tools
-          // J5: search only the tools this caller is offered (FORK.md case 4).
+          // J5: search only the tools this caller is offered (FORK.md case 2).
           .filter(({ annotations }) => visibleToCaller(annotations))
           .map(({ tool }) => ({ name: tool.name, description: tool.description ?? "" })),
       () => server.notifications["notifications/tools/list_changed"]({}),
