@@ -7,11 +7,7 @@ import { ensureLocalApi } from "../../localApi";
 
 import { describeServer } from "./describeServer";
 import { machinePolicyRefusal } from "./machinePolicy";
-import {
-  desktopAppScheme,
-  serverBaseFromHost,
-  signInUrl,
-} from "@t3tools/client-runtime/j5/sign-in";
+import { desktopAppScheme, serverBaseFromHost, signInUrl } from "@t3tools/client-runtime/j5/signIn";
 
 /**
  * In the desktop app's Add environment dialog: sign in at the server typed in, through the system

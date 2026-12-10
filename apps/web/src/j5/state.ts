@@ -18,7 +18,7 @@ import { createSharingEnvironmentAtoms } from "@t3tools/client-runtime/j5/sharin
 import {
   crewApprovalReadPlan,
   type CrewApprovalReadPlan,
-} from "@t3tools/client-runtime/j5/crew-inbox-requests";
+} from "@t3tools/client-runtime/j5/crewInboxRequests";
 
 export const j5Environment = createJ5EnvironmentAtoms(connectionAtomRuntime);
 

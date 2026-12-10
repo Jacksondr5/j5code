@@ -25,7 +25,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/cn";
 import type { ModelOption } from "../../lib/modelOptions";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
-import type { agentPersonaMentionItems } from "@t3tools/client-runtime/j5/agent-mentions";
+import type { agentPersonaMentionItems } from "@t3tools/client-runtime/j5/agentMentions";
 
 export type ComposerCommandItem =
   | ReturnType<typeof agentPersonaMentionItems>[number]

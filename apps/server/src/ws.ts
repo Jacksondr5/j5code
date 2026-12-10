@@ -184,14 +184,10 @@ import * as AcpRegistrySessions from "./provider/AcpRegistrySessions.ts";
 import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.ts";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import {
-  makeCrewSeatArchiveGuard,
-  type CrewSeatArchiveGuard,
-} from "./j5/a2a/crewSeatArchiveGuard.ts";
 import { refreshSkillProviders } from "./j5/skills/skillProviderRefresh.ts";
 import { PlaybookStore } from "./j5/playbooks/PlaybookStore.ts";
 import { layerRpcAuthorization as j5LayerRpcAuthorization } from "./j5/sharing/AccessGate.ts";
-import { makeCommandAdmission as j5CommandAdmission } from "./j5/sharing/CommandAdmission.ts";
+import { socketCommandAdmission as j5CommandAdmission } from "./j5/sharing/CommandAdmission.ts";
 import { connectionView as j5ConnectionView } from "./j5/sharing/GuestView.ts";
 import { J5_WS_RPC_METHODS, j5WsRpcServices, layerJ5WsRpc } from "./j5/wsRpc.ts";
 import * as ProviderMaintenanceRunner from "./provider/providerMaintenanceRunner.ts";
@@ -1453,8 +1449,6 @@ export const layerWsRpc = (
   serverBrowser: ServerBrowser.ServerBrowser["Service"],
   reportProfiles: ServerBrowser.ProfileReporter,
   settingsClient: { readonly secretReferences: boolean },
-  // J5: a Crew member is never archived or deleted alone, whichever client door asks.
-  j5CrewSeatArchiveGuard: CrewSeatArchiveGuard,
 ) =>
   Layer.effectContext(
     Effect.gen(function* () {
@@ -1463,7 +1457,7 @@ export const layerWsRpc = (
       const j5View = yield* j5ConnectionView(currentSession);
       // J5: a person's commands are held to what their level and scope allow, and a Crew seat is
       // never archived alone (FORK.md cases 37 and 78).
-      const j5Commands = yield* j5CommandAdmission(j5CrewSeatArchiveGuard, currentSession);
+      const j5Commands = yield* j5CommandAdmission(currentSession);
       const sql = yield* SqlClient.SqlClient;
       const threadManagement = yield* ThreadManagementService.ThreadManagementService;
       const intakeContext = yield* Effect.context<
@@ -3661,7 +3655,6 @@ export const layer = Layer.unwrap(
   Effect.gen(function* () {
     const serverBrowser = yield* ServerBrowser.ServerBrowser;
     const artifactWorkspace = yield* ArtifactWorkspace.ArtifactWorkspace;
-    const j5CrewSeatArchiveGuard = yield* makeCrewSeatArchiveGuard;
     const serverSelfUpdate = yield* ServerSelfUpdate.ServerSelfUpdate;
     const npmRelease = yield* NpmRelease.NpmRelease;
     const pullRequests = yield* PullRequestService.PullRequestService;
@@ -3752,7 +3745,6 @@ export const layer = Layer.unwrap(
               serverBrowser,
               reportProfiles,
               readSettingsClient(url.value),
-              j5CrewSeatArchiveGuard,
             ).pipe(
               // J5: J5's RPC handlers, served on the same socket.
               Layer.merge(layerJ5WsRpc(artifactWorkspace, j5RpcServices, session)),

@@ -229,7 +229,7 @@ import {
 } from "./chat/ChatMarkdownMedia";
 import { MarkdownExternalLinkContent } from "./chat/MarkdownExternalLink";
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
-import { artifactPathFromWorkspaceRelativePath } from "@t3tools/client-runtime/j5/artifacts";
+import { ArtifactFileLink, artifactPathOfFileLink } from "../j5/artifacts/ArtifactFileLink";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
 import { rehypeChipPunctuation } from "./chat/markdownChipPunctuation";
 import { handleMarkdownFragmentClick, rehypeHeadingIds } from "./chat/markdownFragments";
@@ -923,11 +923,6 @@ function useChatMarkdownState({
       openAt(match ?? panelPath);
     })();
   };
-  const openArtifactInPanel = (artifactPath: string) => {
-    if (onOpenArtifact) return onOpenArtifact(artifactPath);
-    if (!threadRef) return;
-    useRightPanelStore.getState().openArtifact(threadRef, artifactPath);
-  };
   const fileLinkChip = (
     fileLinkMeta: MarkdownFileLinkMeta,
     copyMarkdown: string,
@@ -939,6 +934,24 @@ function useChatMarkdownState({
         cwd,
         findWorkspaceMatch: () => findWorkspaceFileMatch(fileLinkMeta),
       });
+    // J5 (case 33): `artifacts/…` references open the project's artifact, not a workspace file.
+    const artifactPath = artifactPathOfFileLink(fileLinkMeta);
+    if (artifactPath !== null)
+      return (
+        <ArtifactFileLink
+          artifactPath={artifactPath}
+          meta={fileLinkMeta}
+          parentSuffixByPath={fileLinkParentSuffixByPath}
+          copyMarkdown={copyMarkdown}
+          environmentId={environmentId}
+          threadRef={threadRef}
+          theme={resolvedTheme}
+          onOpenArtifact={onOpenArtifact}
+          resolveDragPath={async () =>
+            resolvePathLinkTarget((await resolveHostPath()).absolutePath, cwd ?? "")
+          }
+        />
+      );
     const isAppBundle = isMacOS && fileLinkMeta.filePath.endsWith(".app");
     const canOpenApp =
       environmentId !== null &&
@@ -947,34 +960,26 @@ function useChatMarkdownState({
       canOperateHost &&
       availableEditors.includes("file-manager");
     const mediaPath = mediaSource ?? fileLinkMeta.filePath;
-    // J5 (case 33): `artifacts/…` references open the project's artifact, not a workspace file.
-    const artifactPath = artifactPathFromWorkspaceRelativePath(fileLinkMeta.workspaceRelativePath);
-    const logicalArtifactPath = artifactPath === null ? null : `artifacts/${artifactPath}`;
     const canPreviewMedia =
       mediaMimeTypeFromExtension(
         fileLinkMeta.basename.slice(fileLinkMeta.basename.lastIndexOf(".")),
       ) !== null;
     const panelPath =
-      artifactPath !== null
-        ? threadRef || onOpenArtifact
-          ? artifactPath
-          : null
-        : (fileLinkMeta.workspaceRelativePath ??
-          (!canPreviewMedia && isHostPath(fileLinkMeta.filePath) ? fileLinkMeta.filePath : null));
+      fileLinkMeta.workspaceRelativePath ??
+      (!canPreviewMedia && isHostPath(fileLinkMeta.filePath) ? fileLinkMeta.filePath : null);
 
     return (
       <MarkdownFileLink
         environmentId={environmentId}
         href={fileLinkMeta.targetPath}
-        targetPath={logicalArtifactPath ?? fileLinkMeta.targetPath}
+        targetPath={fileLinkMeta.targetPath}
         iconPath={
-          logicalArtifactPath ??
-          (isAppBundle && cwd
+          isAppBundle && cwd
             ? resolveWorkspaceFilePath(fileLinkMeta.filePath, cwd)
-            : fileLinkMeta.filePath)
+            : fileLinkMeta.filePath
         }
         isAppBundle={isAppBundle}
-        workspaceRelativePath={artifactPath === null ? fileLinkMeta.workspaceRelativePath : null}
+        workspaceRelativePath={fileLinkMeta.workspaceRelativePath}
         panelPath={isAppBundle ? null : panelPath}
         line={fileLinkMeta.line}
         label={fileLinkLabel(
@@ -996,7 +1001,7 @@ function useChatMarkdownState({
                   environmentId,
                   input: { cwd: (await resolveHostPath()).absolutePath, editor: "file-manager" },
                 })
-            : artifactPath === null && canUseShellActions
+            : canUseShellActions
               ? async () =>
                   openInPreferredEditor(
                     markdownFileEditorTarget(fileLinkMeta, await resolveHostPath()),
@@ -1007,29 +1012,22 @@ function useChatMarkdownState({
           resolvePathLinkTarget((await resolveHostPath()).absolutePath, cwd ?? "")
         }
         resolveCopyPaths={async () =>
-          logicalArtifactPath === null
-            ? markdownFileCopyPaths(fileLinkMeta, await resolveHostPath(), cwd)
-            : { fullPath: logicalArtifactPath, relativePath: logicalArtifactPath }
+          markdownFileCopyPaths(fileLinkMeta, await resolveHostPath(), cwd)
         }
-        onOpenInPanel={
-          artifactPath === null
-            ? (path) => openFileInPanel(fileLinkMeta, path)
-            : openArtifactInPanel
-        }
+        onOpenInPanel={(path) => openFileInPanel(fileLinkMeta, path)}
         onOpenMedia={
-          artifactPath === null && threadRef && canPreviewMedia
+          threadRef && canPreviewMedia
             ? () => openMarkdownMedia(mediaPath, fileLinkMeta.filePath)
             : undefined
         }
         openInEditorMenuLabel={canOpenApp ? gt("Open app") : preferredEditorMenuLabel}
         onReveal={
-          artifactPath === null && canUseShellActions && revealInFileManagerLabel !== undefined
+          canUseShellActions && revealInFileManagerLabel !== undefined
             ? async () => revealFileInFileManager((await resolveHostPath()).absolutePath)
             : undefined
         }
         revealLabel={revealInFileManagerLabel}
         onOpenInBrowser={
-          artifactPath === null &&
           threadRef &&
           canOperatePreview &&
           isPreviewAvailableFor(threadRef.environmentId) &&
@@ -1037,7 +1035,6 @@ function useChatMarkdownState({
             ? () => openMarkdownFileInPreview(fileLinkMeta.filePath)
             : undefined
         }
-        artifact={artifactPath !== null}
       />
     );
   };

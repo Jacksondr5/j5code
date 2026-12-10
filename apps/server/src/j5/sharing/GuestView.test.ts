@@ -442,7 +442,6 @@ const fullConfig = {
     capabilities: {
       repositoryIdentity: true,
       j5ProjectLedger: true,
-      j5HumanInbox: true,
       serverBrowser: true,
     },
   },

@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { AgentPersonaCatalogRow } from "@t3tools/client-runtime/j5/agent-personas";
+import type { AgentPersonaCatalogRow } from "@t3tools/client-runtime/j5/agentPersonas";
 import type { AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
 import { useMessages } from "gt-react-native";
 import { useEffect, useState } from "react";

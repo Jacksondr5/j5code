@@ -16,7 +16,10 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
-import type { CrewSeatArchiveGuard } from "../a2a/crewSeatArchiveGuard.ts";
+import {
+  CrewSeatArchiveGuardService,
+  type CrewSeatArchiveGuard,
+} from "../a2a/crewSeatArchiveGuard.ts";
 import { AgentPersonaModelSwitch } from "../agents/agentPersonaOrchestration.ts";
 import { claimPersonQueuedEdit, releaseQueuedEditClaim } from "../a2a/queuedEdits.ts";
 import {
@@ -381,3 +384,7 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
     return { dispatchCommand, launchThread, upsertScheduledTask };
   },
 );
+
+/** A socket's admission, with the server's Crew-seat archive check (FORK.md cases 37 and 78). */
+export const socketCommandAdmission = (session: SessionIdentity) =>
+  CrewSeatArchiveGuardService.pipe(Effect.flatMap((guard) => makeCommandAdmission(guard, session)));

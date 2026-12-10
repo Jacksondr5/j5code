@@ -3,7 +3,7 @@ import {
   type ScopedCrewRuntimeRequest,
   type ScopedNativeQuestionInboxItem,
   toPendingApproval,
-} from "@t3tools/client-runtime/j5/crew-inbox-requests";
+} from "@t3tools/client-runtime/j5/crewInboxRequests";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ProviderApprovalDecision, ProviderApprovalOption } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react-native";

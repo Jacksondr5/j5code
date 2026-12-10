@@ -88,7 +88,7 @@ const readCases = (dir: string): Array<J5Case> =>
 
 /**
  * Upstream's cases, plus J5's on the J5 catalog. A J5 case that names `source.replaces` takes the
- * place of that upstream case, whose tools J5 does not offer.
+ * place of that upstream case, whose tools J5 replaced or whose grading upstream's text outdated.
  */
 export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog) => {
   const j5 = catalog === "j5" ? readCases(NodePath.join(import.meta.dirname, "cases")) : [];

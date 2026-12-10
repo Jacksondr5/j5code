@@ -81,9 +81,9 @@ import { J5RecordPanel } from "./J5RecordPanel";
 import { OwnerAskAction } from "./OwnerAskAction";
 import { PersonaBlockPanel } from "./personaBlock";
 import { useScopedParticipantLabels } from "./ParticipantIdentitiesClient";
-import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participant-identity";
+import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participantIdentity";
 import { CrewRuntimeRequestsSection } from "../crew/CrewRuntimeRequestsSection";
-import type { ScopedCrewRuntimeRequest } from "@t3tools/client-runtime/j5/crew-inbox-requests";
+import type { ScopedCrewRuntimeRequest } from "@t3tools/client-runtime/j5/crewInboxRequests";
 import {
   refreshCrewRuntimeRequests,
   useCrewRuntimeRequests,
@@ -108,7 +108,7 @@ import {
   inboxSummary,
   worktreeCleanupKey,
   type ScopedWorktreeCleanup,
-} from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+} from "@t3tools/client-runtime/j5/crewWorktreeCleanup";
 import {
   answeredInboxQueryAtom,
   answeredInboxSourcesAtom,

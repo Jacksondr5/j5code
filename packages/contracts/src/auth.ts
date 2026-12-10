@@ -100,9 +100,6 @@ const legacyScopes = new Set<AuthEnvironmentScope>([
   AuthAccessWriteScope,
   AuthRelayReadScope,
   AuthRelayWriteScope,
-  // J5: both predate granular permissions in J5's own clients and peers.
-  AuthA2ASendScope,
-  AuthA2APeerScope,
 ]);
 
 export function authScopeResponse(scopes: ReadonlyArray<AuthEnvironmentScope>) {

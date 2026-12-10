@@ -10,7 +10,7 @@ import {
   agentPersonaDuplicateDraft,
   agentPersonaRemovalQuestion,
   type AgentPersonaCreateDraft,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import { AgentEditorDialog } from "./AgentEditorDialog";
 import { AgentFolderPickerDialog } from "./AgentFolderPickerDialog";
 import {
@@ -32,7 +32,7 @@ import {
   importAgentPersonasWithConfirmation,
   presentAgentPersonaCatalog,
   presentAgentPersonaUsage,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import type {
   AgentPersonaEditInput,
   AgentPersonaImportConflict,

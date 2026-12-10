@@ -3,13 +3,13 @@ import {
   j5MessageAuthorName,
   j5SenderThreadRef,
   type ParticipantIdentities,
-} from "@t3tools/client-runtime/j5/participant-identity";
-import { authorIndex } from "@t3tools/client-runtime/j5/shared-conversation";
+} from "@t3tools/client-runtime/j5/participantIdentity";
+import { authorIndex } from "@t3tools/client-runtime/j5/sharedConversation";
 import {
   participantIdsForJ5UserMessage,
   resolveJ5UserMessagePresentation,
   type J5UserMessageInput,
-} from "@t3tools/client-runtime/j5/user-message";
+} from "@t3tools/client-runtime/j5/userMessagePresentation";
 import type { EnvironmentId, ScheduledTaskId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useMessages } from "gt-react";
 
