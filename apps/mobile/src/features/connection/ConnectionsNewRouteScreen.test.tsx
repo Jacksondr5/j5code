@@ -78,7 +78,7 @@ vi.mock("../layout/workspace/workspace-selection-store", () => ({
   workspaceHasColumns: () => false,
 }));
 vi.mock("../cloud/publicConfig", () => ({ hasCloudPublicConfig: () => false }));
-// J5: sign-in through J5 Connect, which reads native modules (FORK.md case 134).
+// J5: sign-in through J5 Connect, which reads native modules (FORK.md case 135).
 vi.mock("../../j5/connection/SignInToAddServer", () => ({ SignInToAddServer: () => null }));
 vi.mock("./CloudEnvironmentRows", () => ({ CloudEnvironmentRows: () => null }));
 vi.mock("./environmentSections", () => ({
