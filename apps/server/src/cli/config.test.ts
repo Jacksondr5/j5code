@@ -220,7 +220,6 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       const path = yield* Path.Path;
       const child = yield* liveProcess;
       assert(child.pid !== undefined);
-      // J5: the home variable is J5CODE_HOME and the default home ~/.j5code (FORK.md cases 15, 25).
       for (const source of ["flag", "J5CODE_HOME", "default"] as const) {
         const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-preflight-pair-" });
         const baseDir = source === "default" ? path.join(home, ".j5code") : home;

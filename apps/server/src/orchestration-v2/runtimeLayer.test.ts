@@ -347,7 +347,6 @@ const layerProjectionReplayTest = ProjectionReplay.layer.pipe(
   ),
 );
 
-// J5: the runtime's fork placement needs J5's thread registration, as production provides it.
 const layerRuntime = RuntimeLayer.layer.pipe(Layer.provideMerge(J5ThreadRegistrationLayer));
 
 const layerTest = Layer.mergeAll(
