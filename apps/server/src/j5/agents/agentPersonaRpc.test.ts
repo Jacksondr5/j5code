@@ -63,9 +63,6 @@ describe("agent persona RPC scopes", () => {
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthSettingsWriteScope);
     }
-    expect(requiredScopeForRpcMethod(J5_AGENT_PERSONA_WS_METHODS.getAgentHandoffs)).toBe(
-      AuthOrchestrationReadScope,
-    );
   });
 });
 

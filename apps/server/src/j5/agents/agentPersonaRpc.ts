@@ -17,7 +17,6 @@ import {
   definitionYaml,
   makeAgentPersonaLibrary,
 } from "./agentPersonaLibrary.ts";
-import { makeAgentHandoffStore } from "./agentHandoffStore.ts";
 import { agentPersonaFolderGitStatus } from "./agentPersonaLibraryGit.ts";
 import { agentPersonaPolicyEnforcement } from "./agentPersonaProviderPolicy.ts";
 import { buildAgentPersonaCatalog, agentPersonaDefinitionView } from "./agentPersonaRouting.ts";
@@ -49,7 +48,6 @@ export const AGENT_PERSONA_RPC_SCOPES = {
   [METHODS.getAgentPersonaLibrarySources]: AuthOrchestrationReadScope,
   [METHODS.setAgentPersonaLibraryFolders]: AuthSettingsWriteScope,
   [METHODS.setAgentPersonaEnabled]: AuthSettingsWriteScope,
-  [METHODS.getAgentHandoffs]: AuthOrchestrationReadScope,
 } as const;
 
 type Input<K extends keyof typeof J5AgentPersonaRpcSchemas> =
@@ -66,9 +64,6 @@ export const makeAgentPersonaRpcHandlers = Effect.fn("j5.makeAgentPersonaRpcHand
     // Usage reads the projections through the session's SqlClient, captured once here.
     const sql = yield* SqlClient.SqlClient;
     const usage = () => agentPersonaUsage().pipe(Effect.provideService(SqlClient.SqlClient, sql));
-    const handoffs = yield* makeAgentHandoffStore.pipe(
-      Effect.provideService(SqlClient.SqlClient, sql),
-    );
     return {
       [METHODS.getAgentPersonaCatalog]: Effect.fn(
         "j5.agents.agentPersonaRpc.getAgentPersonaCatalog",
@@ -200,11 +195,6 @@ export const makeAgentPersonaRpcHandlers = Effect.fn("j5.makeAgentPersonaRpcHand
         );
         return { ...current, folders };
       }),
-      [METHODS.getAgentHandoffs]: (input: Input<"getAgentHandoffs">) =>
-        handoffs.list({ threadIds: input.threadIds }).pipe(
-          Effect.map((list) => ({ handoffs: list })),
-          Effect.mapError(catalogError),
-        ),
       [METHODS.setAgentPersonaEnabled]: (input: Input<"setAgentPersonaEnabled">) =>
         library.setEnabled(input.personaId, input.enabled).pipe(Effect.mapError(catalogError)),
       [METHODS.setAgentPersonaLibraryFolders]: (input: Input<"setAgentPersonaLibraryFolders">) =>
