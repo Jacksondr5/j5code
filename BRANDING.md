@@ -414,7 +414,9 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
 
 - Desktop publishing is configured only when `T3CODE_DESKTOP_UPDATE_REPOSITORY` or
   `GITHUB_REPOSITORY` is supplied; the fork does not hard-code an upstream update repository.
-- Mobile Expo updates are disabled until Jackson configures J5-owned update infrastructure.
+- Mobile Expo updates are on, from J5's own Expo project: the update URL is built from the project id
+  in `scripts/lib/j5-branding.ts`, where upstream's names its own. Updates are published only by hand,
+  with **update only** on `J5 iOS Build`.
 - Mobile builds use the J5-owned Expo project `@jacksondr5/j5-code`, defined in
   `scripts/lib/j5-branding.ts`; `apps/mobile/app.config.ts` takes its owner from there, where
   upstream's names `pingdotgg`. `apps/mobile/eas.json` targets Apple team `46A73QH3S8`
