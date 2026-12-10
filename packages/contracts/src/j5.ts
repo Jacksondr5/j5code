@@ -33,11 +33,19 @@ import { EnvironmentAuthorizationError } from "./auth.ts";
 import { EnvironmentId, RuntimeRequestId, ThreadId } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { J5ActionError } from "./j5/actionError.ts";
+import { J5AccessRpcGroup } from "./j5/access.ts";
+import { J5ArtifactRpcGroup } from "./j5/artifacts.ts";
+import { J5PeopleRpcGroup } from "./j5/people.ts";
+import { J5PlaybookRpcGroup } from "./j5/playbook.ts";
+import { J5SharedConversationRpcGroup } from "./j5/sharedConversation.ts";
+import { J5SkillCatalogRpcGroup } from "./j5/skillCatalog.ts";
+import { J5SkillLinkRpcGroup } from "./j5/skillLinks.ts";
 import {
   AgentPersonaDraftView,
   AgentPersonaEscalationElsewhere,
   AgentPersonaEscalationView,
   AgentPersonaId,
+  J5AgentPersonaRpcGroup,
 } from "./j5/agentPersona.ts";
 
 export const HumanInboxItem = Schema.Struct({
@@ -1291,7 +1299,7 @@ export const J5_PEER_API_PATHS = {
 /**
  * What a person does from a client, as WebSocket RPCs: the socket's scope check and the client's
  * permission guard (`j5/clientRpcPermissions.ts`) both apply. The reads beside them are
- * `J5ClientReadRpcGroup`. One group, merged into `WsRpcGroup` in `rpc.ts`.
+ * `J5ClientReadRpcGroup`. One group, in `J5RpcGroup`.
  */
 export const J5_CLIENT_ACTION_WS_METHODS = {
   previewCrewProposal: "j5.crews.previewProposal",
@@ -1316,7 +1324,7 @@ export const J5_CLIENT_ACTION_WS_METHODS = {
 
 const clientActionError = Schema.Union([J5ActionError, EnvironmentAuthorizationError]);
 
-export const J5ClientActionRpcGroup = RpcGroup.make(
+const J5ClientActionRpcGroup = RpcGroup.make(
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.previewCrewProposal, {
     payload: CrewProposalPreviewRequest,
     success: CrewProposalPreviewResponse,
@@ -1498,7 +1506,7 @@ export type ThreadHomesRequest = typeof ThreadHomesRequest.Type;
 /**
  * What a client reads from J5's ledger, as WebSocket RPCs beside `J5ClientActionRpcGroup`. Every
  * one needs only read scope, except the peer list, which needs `access:read` like the rest of
- * Settings → Connections. One group, merged into `WsRpcGroup` in `rpc.ts`.
+ * Settings → Connections. One group, in `J5RpcGroup`.
  */
 export const J5_CLIENT_READ_WS_METHODS = {
   listHumanInbox: "j5.inbox.list",
@@ -1554,7 +1562,7 @@ const clientRead = <
   success: Success,
 ) => Rpc.make(tag, { payload, success, error: clientActionError });
 
-export const J5ClientReadRpcGroup = RpcGroup.make(
+const J5ClientReadRpcGroup = RpcGroup.make(
   clientRead(J5_CLIENT_READ_WS_METHODS.listHumanInbox, HumanInboxListRequest, HumanInboxResponse),
   clientRead(
     J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
@@ -1609,4 +1617,17 @@ export const J5ClientReadRpcGroup = RpcGroup.make(
     error: EnvironmentAuthorizationError,
     stream: true,
   }),
+);
+
+/** Every J5 RPC group: upstream's `WsRpcGroup` merges it once, and the server serves it. */
+export const J5RpcGroup = J5AgentPersonaRpcGroup.merge(
+  J5ArtifactRpcGroup,
+  J5SkillCatalogRpcGroup,
+  J5SkillLinkRpcGroup,
+  J5PlaybookRpcGroup,
+  J5ClientActionRpcGroup,
+  J5AccessRpcGroup,
+  J5PeopleRpcGroup,
+  J5SharedConversationRpcGroup,
+  J5ClientReadRpcGroup,
 );

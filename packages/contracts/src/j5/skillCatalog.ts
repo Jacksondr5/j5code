@@ -88,8 +88,8 @@ export class SkillCatalogError extends Schema.TaggedError<SkillCatalogError>()(
   },
 ) {}
 
-// Skill catalog RPCs. These ride the upstream WebSocket RPC transport via one
-// `WsRpcGroup.merge(...)` call so environment scoping, remote connections, and
+// Skill catalog RPCs. These ride the upstream WebSocket RPC transport through
+// `J5RpcGroup` so environment scoping, remote connections, and
 // mobile keep working without a second wire path, while every definition stays here.
 
 export const J5_SKILL_CATALOG_WS_METHODS = {
@@ -148,7 +148,7 @@ const WsJ5UpdateSkillCatalogRpc = Rpc.make(J5_SKILL_CATALOG_WS_METHODS.updateSki
   error: skillCatalogErrors,
 });
 
-/** Merged into `WsRpcGroup` by one appended call; no other upstream registration exists. */
+/** Joins `J5RpcGroup`; no other upstream registration exists. */
 export const J5SkillCatalogRpcGroup = RpcGroup.make(
   WsJ5GetSkillCatalogStatusRpc,
   WsJ5ApplySkillCatalogGroupsRpc,
