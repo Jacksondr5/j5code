@@ -12,7 +12,7 @@ import { hasPendingMigrations } from "./Migrations.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
 import { runJ5CompatibleUpstreamMigrations } from "../j5/persistence/UpstreamMigrationCompatibility.ts";
 import { hasPendingJ5A2AMigrations, runJ5A2AMigrations } from "../j5/a2a/Migrations.ts";
-import { snapshotBeforeMigrations } from "../j5/persistence/MigrationSnapshot.ts";
+import * as MigrationSnapshot from "../j5/persistence/MigrationSnapshot.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 
@@ -53,9 +53,12 @@ const damagedDatabaseError = (dbPath: string, cause: SqlError.SqlError) =>
     }),
   });
 
-// J5: upstream's migrations, then J5's own lanes (FORK.md "Fork-owned migration lane").
+// J5: a snapshot when any is pending (case 1), upstream's migrations, then J5's own lanes (FORK.md "Fork-owned migration lane").
 const runMigrations = () =>
-  runJ5CompatibleUpstreamMigrations().pipe(Effect.andThen(runJ5A2AMigrations()));
+  MigrationSnapshot.takePendingMigrationSnapshot.pipe(
+    Effect.andThen(runJ5CompatibleUpstreamMigrations()),
+    Effect.andThen(runJ5A2AMigrations()),
+  );
 
 // CLI commands open the server's database from another process; migrating behind its owner changes the schema it runs on.
 const runMigrationsAsOwner = Effect.fn("SqlitePersistence.runMigrationsAsOwner")(function* () {
@@ -113,7 +116,6 @@ const makeLayerFromPath = <E, R>(makeSetup: (dbPath: string) => Layer.Layer<neve
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
-    yield* snapshotBeforeMigrations(dbPath).pipe(Effect.orDie);
 
     return Layer.provideMerge(
       makeSetup(dbPath),
@@ -128,6 +130,7 @@ const makeLayerFromPath = <E, R>(makeSetup: (dbPath: string) => Layer.Layer<neve
         },
       }),
     ).pipe(
+      Layer.provide(MigrationSnapshot.pendingMigrationSnapshot(dbPath)),
       Layer.catchTag("SqlError", (error) =>
         Layer.effect(
           SqlClient.SqlClient,

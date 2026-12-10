@@ -3,10 +3,12 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeSqlite from "node:sqlite";
 
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
@@ -173,7 +175,7 @@ const removeOldSnapshots = Effect.fn("removeOldSnapshots")(function* (
 });
 
 /**
- * Call before anything opens the database read-write. If it has history and a migration is
+ * Call before anything migrates the database. If it has history and a migration is
  * pending in either lane, copy it to `migrationSnapshotPath` first, or fail. The copy blocks
  * (about 2 s/GB), is published only if it still records the same migrations, and is removed if
  * interrupted; snapshots beyond `MIGRATION_SNAPSHOTS_KEPT` are pruned.
@@ -261,4 +263,33 @@ export const snapshotBeforeMigrations = Effect.fn("snapshotBeforeMigrations")(fu
       ),
     ),
   );
+});
+
+/**
+ * The snapshot a database's setup takes as its migrations start: for a CLI command, only once it
+ * holds the server's ownership lock, so a command a running server refuses copies nothing.
+ */
+class PendingMigrationSnapshot extends Context.Reference<Effect.Effect<void>>(
+  "t3/j5/persistence/PendingMigrationSnapshot",
+  { defaultValue: () => Effect.void },
+) {}
+
+/** For `persistence/Sqlite.ts`'s setup of the database at `dbPath` (FORK.md case 1). */
+export const pendingMigrationSnapshot = (dbPath: string) =>
+  Layer.effect(
+    PendingMigrationSnapshot,
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      return snapshotBeforeMigrations(dbPath).pipe(
+        Effect.orDie,
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.provideService(Path.Path, path),
+      );
+    }),
+  );
+
+export const takePendingMigrationSnapshot = Effect.gen(function* () {
+  const snapshot = yield* PendingMigrationSnapshot;
+  yield* snapshot;
 });

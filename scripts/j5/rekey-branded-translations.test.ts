@@ -107,4 +107,39 @@ describe("rekey-branded-translations", () => {
     expect(result.missing).toEqual([]);
     expect(result.leftEnglish).toEqual(["j5"]);
   });
+
+  it("finds J5's own translation by its English when upstream re-keys every string", () => {
+    const result = rekeyLocale({
+      english: { renamed: "Open the Inbox", english: "Fleet", twice: "Ask", noun: "Link" },
+      locale: { renamed: "Open the Inbox", english: "Fleet", twice: "Ask", noun: "Link" },
+      upstreamEnglish: {},
+      upstreamLocale: {},
+      fork: {
+        english: {
+          old: "Open the Inbox",
+          fleet: "Fleet",
+          ask: "Ask",
+          askAgain: "Ask",
+          linkVerb: "Link",
+          linkNoun: "Link",
+        },
+        locale: {
+          old: "Posteingang öffnen",
+          fleet: "Fleet",
+          ask: "Fragen",
+          askAgain: "Anfragen",
+          linkVerb: "Verknüpfen",
+          linkNoun: "Link",
+        },
+      },
+    });
+    expect(result.catalog).toEqual({
+      renamed: "Posteingang öffnen",
+      english: "Fleet",
+      twice: "Ask",
+      noun: "Link",
+    });
+    expect(result.matched).toBe(1);
+    expect(result.leftEnglish).toEqual(["english", "twice", "noun"]);
+  });
 });
