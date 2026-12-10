@@ -346,9 +346,9 @@ export interface BranchRow {
   readonly after: number;
 }
 
-/** The branch's base: `ref`, or the merge base with origin/j5/main. */
-export const branchBase = (root: string, ref?: string) =>
-  ref ?? gitIn(root)(["merge-base", "HEAD", "origin/j5/main"]).trim();
+/** The branch's base: its merge base with `ref`, so another PR's changes on `ref` don't count. */
+export const branchBase = (root: string, ref = "origin/j5/main") =>
+  gitIn(root)(["merge-base", "HEAD", ref]).trim();
 
 export function readBranchRows(
   root: string,
@@ -360,7 +360,8 @@ export function readBranchRows(
     (path) => surface.pinPaths.has(path),
   );
   if (touched.length === 0) return [];
-  // A binary file counts as one line, so a modified file always has lines.
+  // numstat lists only files that differ from the pin; a binary or mode-only change counts as one
+  // line, so a modified file always has lines.
   const forkLines = (...refs: ReadonlyArray<string>) => {
     const counts = new Map<string, number>();
     const out = git([
@@ -375,7 +376,7 @@ export function readBranchRows(
     ]);
     for (const line of nulSplit(out)) {
       const [added = "", removed = "", path = ""] = line.split("\t");
-      counts.set(path, added === "-" ? 1 : Number(added) + Number(removed));
+      counts.set(path, Math.max(1, added === "-" ? 1 : Number(added) + Number(removed)));
     }
     return counts;
   };
