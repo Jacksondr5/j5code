@@ -95,7 +95,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
         `sudo '${shim}' browser setup`,
       );
 
-      // The link the app installs onto PATH leads to its own launcher, so plain `j5` is right.
+      // The link the app installs onto PATH leads to its own launcher, so plain `t3` is right.
       const linked = yield* fs.makeTempDirectoryScoped();
       yield* fs.symlink(shim, path.join(linked, "j5"));
       expect(yield* rootCommand({ ...desktop, path: linked })).toBe(
@@ -120,7 +120,7 @@ it.layer(NodeServices.layer)("root CLI commands", (it) => {
         }),
       ).toBe("sudo /opt/j5/j5 browser setup");
 
-      // A global npm launcher runs the downloaded executable; PATH's `j5` is that launcher.
+      // A global npm launcher runs the downloaded executable; PATH's `t3` is that launcher.
       const prefix = path.join(home, "npm");
       const npmLauncher = path.join(prefix, "lib/node_modules/t3/bin/t3.mjs");
       yield* fs.makeDirectory(path.dirname(npmLauncher), { recursive: true });
@@ -307,7 +307,7 @@ it.layer(NodeServices.layer)("manual server installation ownership", (it) => {
       yield* fs.writeFileString(copy, "", { mode: 0o755 });
       yield* fs.symlink(path.join(root, "data/t3"), path.join(root, ".t3"));
       yield* fs.symlink(path.join(root, ".t3/runtime/versions/1.0.0/t3"), launcher);
-      // Earlier PATH entries hold a directory and a non-executable file named j5.
+      // Earlier PATH entries hold a directory and a non-executable file named t3.
       yield* fs.makeDirectory(path.join(root, "shadow-dir/j5"), { recursive: true });
       yield* fs.makeDirectory(path.join(root, "shadow-file"));
       yield* fs.writeFileString(path.join(root, "shadow-file/j5"), "");
