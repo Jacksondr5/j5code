@@ -22,7 +22,7 @@ import {
   hasMoreThanExcerpt,
   isAskAlreadyClosed,
   pickShownAsk,
-} from "@t3tools/client-runtime/j5/adjudication-dock";
+} from "@t3tools/client-runtime/j5/adjudicationDock";
 import {
   AnswerAttachButton,
   AnswerAttachmentStrip,

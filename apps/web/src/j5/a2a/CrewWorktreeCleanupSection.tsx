@@ -44,7 +44,7 @@ import {
   uncommittedFilesLabel,
   worktreeCleanupKey,
   type ScopedWorktreeCleanup,
-} from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+} from "@t3tools/client-runtime/j5/crewWorktreeCleanup";
 import { serverLabel } from "../serverLabel";
 
 /**

@@ -1,5 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { commandsACrew } from "@t3tools/client-runtime/j5/adjudication-dock";
+import { commandsACrew } from "@t3tools/client-runtime/j5/adjudicationDock";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";

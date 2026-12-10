@@ -1,1 +1,1 @@
-export { threadSearchMatchLabel } from "@t3tools/client-runtime/j5/shared-conversation";
+export { threadSearchMatchLabel } from "@t3tools/client-runtime/j5/sharedConversation";

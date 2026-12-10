@@ -1,5 +1,5 @@
 import { AGENT_PERSONA_IMPORT_MAX_FILES, isAgentPersonaDefinitionFile } from "@t3tools/contracts";
-import { prepareAgentPersonaImport } from "@t3tools/client-runtime/j5/agent-personas";
+import { prepareAgentPersonaImport } from "@t3tools/client-runtime/j5/agentPersonas";
 import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";

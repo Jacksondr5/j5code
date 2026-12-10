@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { connectHost } from "@t3tools/client-runtime/j5/access-requests";
+import { connectHost } from "@t3tools/client-runtime/j5/accessRequests";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { AuthAccessReadScope, type EnvironmentId, type ProjectId } from "@t3tools/contracts";

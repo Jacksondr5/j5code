@@ -2,7 +2,7 @@ import { Atom } from "effect/reactivity";
 import type { ServerProvider } from "@t3tools/contracts";
 import { serverEnvironment } from "../../state/server";
 import { useAtomValue } from "@effect/atom-react";
-import { presentAgentPersonaCatalog } from "@t3tools/client-runtime/j5/agent-personas";
+import { presentAgentPersonaCatalog } from "@t3tools/client-runtime/j5/agentPersonas";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon, UsersIcon } from "lucide-react";
@@ -22,7 +22,7 @@ import {
   removedSeatSteps,
   stepTitle,
   unownedSteps,
-} from "@t3tools/client-runtime/j5/crew-proposals";
+} from "@t3tools/client-runtime/j5/crewProposals";
 import { CrewProposalMemberDialog } from "./CrewProposalMemberDialog";
 import type { CrewProposalRow } from "./crewProposalDraft";
 import { CrewProposalMemberRow } from "./CrewProposalMemberRow";

@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./j5/*": {
+      "types": "./src/j5/*.ts",
+      "import": "./src/j5/*.ts"
+    },
     "./png": {
       "types": "./src/png.ts",
       "import": "./src/png.ts"
@@ -34,14 +38,6 @@
     "./composerPullRequestMatches": {
       "types": "./src/composerPullRequestMatches.ts",
       "import": "./src/composerPullRequestMatches.ts"
-    },
-    "./j5/skillInventory": {
-      "types": "./src/j5/skillInventory.ts",
-      "import": "./src/j5/skillInventory.ts"
-    },
-    "./j5/skillInventoryCopy": {
-      "types": "./src/j5/skillInventoryCopy.ts",
-      "import": "./src/j5/skillInventoryCopy.ts"
     },
     "./themePalettes": {
       "types": "./src/themePalettes.ts",
@@ -282,26 +278,6 @@
     "./threadPullRequests": {
       "types": "./src/threadPullRequests.ts",
       "import": "./src/threadPullRequests.ts"
-    },
-    "./j5/playbookTrigger": {
-      "types": "./src/j5/playbookTrigger.ts",
-      "import": "./src/j5/playbookTrigger.ts"
-    },
-    "./j5/agentMention": {
-      "types": "./src/j5/agentMention.ts",
-      "import": "./src/j5/agentMention.ts"
-    },
-    "./j5/crewRuntimeRequests": {
-      "types": "./src/j5/crewRuntimeRequests.ts",
-      "import": "./src/j5/crewRuntimeRequests.ts"
-    },
-    "./j5/shellProfile": {
-      "types": "./src/j5/shellProfile.ts",
-      "import": "./src/j5/shellProfile.ts"
-    },
-    "./j5/databaseMigrations": {
-      "types": "./src/j5/databaseMigrations.ts",
-      "import": "./src/j5/databaseMigrations.ts"
     },
     "./composerTrigger": {
       "types": "./src/composerTrigger.ts",
