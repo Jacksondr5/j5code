@@ -2,7 +2,7 @@ import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { AgentPersonaAssignmentControls } from "../../j5/agents/AgentPersonaAssignmentControls";
+import { J5ComposerPopoverAnchor, J5ModelControlSlot } from "../../j5/composer/ComposerSlots";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
@@ -107,7 +107,6 @@ import {
 } from "./composerSendPresentation";
 import { useSubmitAfterNativeImages } from "./useSubmitAfterNativeImages";
 import { ComposerCommandPopover } from "./ComposerCommandPopover";
-import { ComposerPopoverAnchor } from "./ComposerPopoverAnchor";
 import { ComposerQueuedEditAttachments } from "./ComposerQueuedEdit";
 import { useComposerCommandMenu } from "./use-composer-command-menu";
 import type { ComposerEnvironmentCandidate } from "@t3tools/client-runtime/composerThreadItems";
@@ -426,8 +425,10 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     draftMessage: draftMessage,
     ownerKey: composerDraftKey,
     environmentId: props.environmentId,
-    projectId: props.selectedThread.projectId,
-    threadId: props.hasServerThread ? props.selectedThread.id : null,
+    j5: {
+      projectId: props.selectedThread.projectId,
+      threadId: props.hasServerThread ? props.selectedThread.id : null,
+    },
     threadShells: useVisibleThreadShells(),
     environments: offersLinkedEnvironments(props.serverConfig)
       ? mentionableEnvironments
@@ -684,34 +685,28 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     </>
   ) : null;
 
-  const agentPersonaAssignment = props.selectedThread.agentPersonaAssignment;
   const modelControl = (
     // Only the expanded label can truncate; shrinking the icon-only control clips the icon.
-    <View className={compactEditor.isExpanded ? "min-w-0 shrink" : "shrink-0"}>
-      {agentPersonaAssignment ? (
-        // J5: a draft shows its saved agent in its own row under the checkout row (DraftAgentRow).
-        props.isDraft ? null : (
-          <AgentPersonaAssignmentControls
-            assignment={agentPersonaAssignment}
-            environmentId={props.environmentId}
-            compact={!compactEditor.isExpanded}
-            onPressModel={openSettings}
-          />
-        )
-      ) : (
-        <ComposerModelControl
-          size={usesLargeControls ? "large" : "regular"}
-          modelOption={currentModelOption}
-          selection={currentModelSelection}
-          provider={selectedProviderStatus?.driver}
-          reportedSelection={props.reportedModelSelection}
-          prompt={draftMessage}
-          surfaceColor={composerPanel}
-          iconOnly={!compactEditor.isExpanded}
-          onPress={openSettings}
-        />
-      )}
-    </View>
+    <J5ModelControlSlot
+      className={compactEditor.isExpanded ? "min-w-0 shrink" : "shrink-0"}
+      assignment={props.selectedThread.agentPersonaAssignment}
+      isDraft={props.isDraft}
+      environmentId={props.environmentId}
+      compact={!compactEditor.isExpanded}
+      onPressModel={openSettings}
+    >
+      <ComposerModelControl
+        size={usesLargeControls ? "large" : "regular"}
+        modelOption={currentModelOption}
+        selection={currentModelSelection}
+        provider={selectedProviderStatus?.driver}
+        reportedSelection={props.reportedModelSelection}
+        prompt={draftMessage}
+        surfaceColor={composerPanel}
+        iconOnly={!compactEditor.isExpanded}
+        onPress={openSettings}
+      />
+    </J5ModelControlSlot>
   );
 
   const compactBeforeSend =
@@ -770,18 +765,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
         (composerMenu.items.length > 0 ||
           composerMenu.trigger.kind === "pull-request" ||
           composerMenu.trigger.kind === "slash-playbook") ? (
-          // J5: anchored below the draft controls, so the menu covers them instead of opening above.
-          <View className="relative">
-            <ComposerPopoverAnchor>
-              <ComposerCommandPopover
-                items={composerMenu.items}
-                triggerKind={composerMenu.trigger.kind}
-                isLoading={composerMenu.isLoading}
-                error={composerMenu.error}
-                onSelect={composerMenu.onSelect}
-              />
-            </ComposerPopoverAnchor>
-          </View>
+          <J5ComposerPopoverAnchor>
+            <ComposerCommandPopover
+              items={composerMenu.items}
+              triggerKind={composerMenu.trigger.kind}
+              isLoading={composerMenu.isLoading}
+              error={composerMenu.error}
+              onSelect={composerMenu.onSelect}
+            />
+          </J5ComposerPopoverAnchor>
         ) : null}
 
         {selectedProviderStatus?.compatibilityAdvisory?.message &&

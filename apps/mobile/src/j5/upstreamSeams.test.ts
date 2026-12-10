@@ -22,17 +22,16 @@ interface Seam {
 const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/use-composer-command-menu.ts",
-    record: "Saved-agent mentions: persona picker",
-    from: "../../j5/agents/useAgentMentionPicker",
-    reaches: ["useAgentMentionPicker(environmentId", "agentMentionReplacement(item.personaId)"],
-  },
-  {
-    file: "features/threads/use-composer-command-menu.ts",
-    record: "case 49: composer playbook picker",
-    from: "@t3tools/client-runtime/j5/playbooks",
+    record: "Saved-agent mentions: persona picker; case 49: composer playbook picker",
+    from: "../../j5/composer/composerCommandMenu",
     reaches: [
-      "playbookMenuItems(playbookQuery.data?.playbooks ?? [], trigger, draftMessage)",
-      "playbookSelectionText(draftMessage, trigger, item.name)",
+      "items.unshift(...j5BuiltInSlashCommands(query, input.atMessageStart, resolve));",
+      'let replacement = j5ComposerItemReplacement(draftMessage, trigger, item) ?? "";',
+      "const j5Menu = useJ5ComposerCommandMenu({",
+      "if (j5Menu.items) return j5Menu.items;",
+      "...j5Menu.mentionItems,",
+      "pathSearch.isPending || j5Menu.isLoading",
+      ": j5Menu.error,",
     ],
   },
   {
@@ -47,7 +46,7 @@ const SEAMS: ReadonlyArray<Seam> = [
     from: "../../j5/agents/useDraftAgentAssignment",
     reaches: [
       "useDraftAgentAssignment(",
-      "agentPersonaAssignment: draftAgent.assignment",
+      "withDraftAgentAssignment(draftShell, draftAgent.assignment)",
       "<DraftAgentRow",
       "clearDraftAgent(draftKey)",
       "expandPlaybookPrompt(draft.text.trim())",
@@ -92,12 +91,11 @@ const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/ThreadComposer.tsx",
     record: "PR #75–#86 role library; saved-agent mentions: draft-as-agent; case 49",
-    from: "../../j5/agents/AgentPersonaAssignmentControls",
+    from: "../../j5/composer/ComposerSlots",
     reaches: [
-      "<AgentPersonaAssignmentControls",
-      "compact={!compactEditor.isExpanded}",
-      "props.isDraft ? null : (",
-      '<View className="relative">\n            <ComposerPopoverAnchor>',
+      "<J5ModelControlSlot",
+      "assignment={props.selectedThread.agentPersonaAssignment}",
+      "<J5ComposerPopoverAnchor>",
       "projectId: props.selectedThread.projectId",
       'composerMenu.trigger.kind === "slash-playbook"',
     ],
@@ -124,7 +122,7 @@ const SEAMS: ReadonlyArray<Seam> = [
     file: "features/threads/ThreadFeed.tsx",
     record: "case 104: a Crew notice with nothing for the person takes no row",
     from: "@t3tools/client-runtime/j5/crewNotices",
-    reaches: ["withoutHiddenCrewNotices(\n    appendGuestPendingMessages("],
+    reaches: ["const presentedFeed = withoutHiddenCrewNotices(derivedFeed,"],
   },
   {
     file: "lib/filePreview.test.ts",
@@ -218,18 +216,6 @@ const SEAMS: ReadonlyArray<Seam> = [
     ],
   },
   {
-    file: "features/settings/SettingsAgentsRouteScreen.tsx",
-    record: "PR #75–#86 role library: Personas settings",
-    from: "../../j5/agents/AgentLibrarySettingsScreen",
-    reaches: ["<AgentLibrarySettingsScreen />"],
-  },
-  {
-    file: "Stack.tsx",
-    record: "PR #75–#86 role library: Personas settings",
-    from: "./features/settings/SettingsAgentsRouteScreen",
-    reaches: ["screen: SettingsAgentsRouteScreen", 'linking: "settings/personas"'],
-  },
-  {
     file: "features/settings/SettingsRouteScreen.tsx",
     record: "PR #75–#86 role library: Personas settings",
     from: "",
@@ -243,9 +229,9 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "Stack.tsx",
-    record: "case 103: the persona forms' routes",
+    record: "case 103: Agent Setup and the persona forms' routes",
     from: "./j5/agents/routes",
-    reaches: ["...j5SettingsFormRoutes(settingsPage())"],
+    reaches: ["...j5SettingsRoutes(settingsPage())"],
   },
   {
     file: "../metro.config.js",
@@ -373,6 +359,15 @@ const SEAMS: ReadonlyArray<Seam> = [
       "canAddProject={canAddProject}",
       "useCanAddProject(scratchOption?.environmentId ?? null)",
       "scratchOption !== null && canAddScratch &&",
+    ],
+  },
+  {
+    file: "features/threads/NewTaskRouteScreen.tsx",
+    record: "case 90: starting follows the person's level",
+    from: "../../j5/sharing/StartDoor",
+    reaches: [
+      "<StartDoor shown={!catalogState.hasReadyEnvironment || canAddProject}>",
+      '<StartDoor shown={canAddProject} className="mt-1">',
     ],
   },
   {

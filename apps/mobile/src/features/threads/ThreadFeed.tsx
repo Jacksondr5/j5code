@@ -3972,18 +3972,18 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     setInteractionState((current) => ({ ...current, revealedMessageId: jumpToMessageId }));
   }
   const [appendPendingTurn] = useState(createPendingTurnAppender);
-  // J5 (case 104): after derivation, so a hidden Crew notice still bounds the turn it started.
-  const presentedFeed = withoutHiddenCrewNotices(
-    appendGuestPendingMessages(
-      appendPendingTurn(
-        useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
-        { zen: props.toolCallVisibility === "zen" },
-        m,
-      ),
-      guestShare,
+  const derivedFeed = appendGuestPendingMessages(
+    appendPendingTurn(
+      useThreadFeedPresentation(props, expandedTurnIds, expandedWorkGroups, revealedMessageId),
+      { zen: props.toolCallVisibility === "zen" },
       m,
     ),
-    (entry) => (entry.type === "message" ? entry.message : undefined),
+    guestShare,
+    m,
+  );
+  // J5 (case 104): after derivation, so a hidden Crew notice still bounds the turn it started.
+  const presentedFeed = withoutHiddenCrewNotices(derivedFeed, (entry) =>
+    entry.type === "message" ? entry.message : undefined,
   );
   const pendingFoldMessageId =
     presentedFeed.findLast((entry) => entry.type === "pending-fold")?.messageId ?? null;
