@@ -9,8 +9,8 @@ import { J5_A2A_MIGRATIONS_TABLE, migrationEntries } from "../a2a/Migrations.ts"
 /** The newest migration this build knows in each J5 ledger. */
 export const J5_BUILD_MIGRATION_HEADS: J5DatabaseMigrations = {
   [J5_A2A_MIGRATIONS_TABLE]: Math.max(...migrationEntries.map(([id]) => id)),
-  // A retired ledger: builds that ran its one migration list it, and a track switch blocks a
-  // release that lists a ledger below the database's, so releases keep its head.
+  // Retired lane: builds that shipped it report 1 for every home, and their switch check reads a
+  // ledger a release omits as 0, so every release keeps publishing it.
   j5_run_observability_migrations: 1,
 };
 
