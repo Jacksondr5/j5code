@@ -109,7 +109,7 @@ describe("t3 theme", () => {
       );
 
       assert.equal(
-        NodeFS.existsSync(NodePath.join(home, ".t3", "userdata", "settings.json")),
+        NodeFS.existsSync(NodePath.join(home, ".j5code", "userdata", "settings.json")),
         false,
       );
       if (result._tag === "Success") {

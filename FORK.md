@@ -820,12 +820,17 @@ explicitly marked.
 | `apps/desktop/src/app/DesktopEnvironment.test.ts`                           | R       | B, H                                                  |
 | `apps/desktop/src/app/DesktopEnvironment.ts`                                | R       | B, H                                                  |
 | `apps/desktop/src/app/DesktopLinuxUrlHandler.test.ts`                       | R       | B                                                     |
+| `apps/desktop/src/app/DesktopObservability.test.ts`                         | R       | B, H                                                  |
 | `apps/desktop/src/app/DesktopStatePaths.ts`                                 | R       | B, H                                                  |
 | `apps/desktop/src/backend/DesktopBackendConfiguration.test.ts`              | R       | B, H, 50                                              |
 | `apps/desktop/src/backend/DesktopBackendConfiguration.ts`                   | R       | B, H, 50                                              |
 | `apps/desktop/src/backend/DesktopHomeOwner.ts`                              | N       | B, 25, 84                                             |
 | `apps/desktop/src/backend/DesktopBackendManager.ts`                         | R       | B, H                                                  |
+| `apps/desktop/src/backend/DesktopServerExposure.test.ts`                    | R       | B                                                     |
 | `apps/desktop/src/electron/ElectronProtocol.ts`                             | R       | B                                                     |
+| `apps/desktop/src/settings/DesktopAppSettings.test.ts`                      | R       | B, H                                                  |
+| `apps/desktop/src/settings/DesktopClientSettings.test.ts`                   | R       | B, H                                                  |
+| `apps/desktop/src/settings/DesktopSavedEnvironments.test.ts`                | R       | B, H                                                  |
 | `apps/desktop/src/updates/updatesTestHarness.ts`                            | N       | B, H                                                  |
 | `apps/desktop/src/window/DesktopWindow.test.ts`                             | R       | B, H                                                  |
 | `apps/desktop/src/i18n/messages.ts`                                         | N       | 126                                                   |
@@ -1234,6 +1239,7 @@ explicitly marked.
 | `apps/web/src/components/CommandPalette.composition.browser.test.tsx`       | N       | 90                                                    |
 | `apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx`  | N       | 90, 116                                               |
 | `apps/web/src/components/onboarding/WelcomePage.import.browser.test.tsx`    | N       | 92                                                    |
+| `packages/provider-core/src/server/orchestrationInstructions.test.ts`       | N       | B, 8                                                  |
 | `apps/server/src/cli/up.ts`                                                 | N       | B, 79                                                 |
 | `apps/server/src/cli/up.test.ts`                                            | N       | B, 79                                                 |
 | `apps/server/src/cliCompileCache.ts`                                        | N       | B, H                                                  |
