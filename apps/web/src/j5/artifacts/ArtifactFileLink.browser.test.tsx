@@ -1,3 +1,4 @@
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -7,6 +8,7 @@ import "../../index.css";
 
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useRightPanelStore } from "../../rightPanelStore";
+import { useArtifactPanelSelectionStore } from "./artifactPanelSelection";
 
 const { workspaceSearch, filesystemMetadata, chooseMenuItem } = vi.hoisted(() => ({
   workspaceSearch: vi.fn(),
@@ -62,9 +64,7 @@ describe("ChatMarkdown artifact references", () => {
   it("styles artifact references and opens them in the artifact surface", async () => {
     workspaceSearch.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
     filesystemMetadata.mockReset().mockResolvedValue(AsyncResult.success({ entries: [null] }));
-    using openArtifact = vi
-      .spyOn(useRightPanelStore.getState(), "openArtifact")
-      .mockImplementation(() => {});
+    using openPanel = vi.spyOn(useRightPanelStore.getState(), "open").mockImplementation(() => {});
     using openFile = vi
       .spyOn(useRightPanelStore.getState(), "openFile")
       .mockImplementation(() => {});
@@ -78,16 +78,17 @@ describe("ChatMarkdown artifact references", () => {
 
     await act(async () => link!.click());
 
-    expect(openArtifact).toHaveBeenCalledExactlyOnceWith(threadRef, "plan.md");
+    expect(openPanel).toHaveBeenCalledExactlyOnceWith(threadRef, "artifacts");
+    expect(
+      useArtifactPanelSelectionStore.getState().byThreadKey[scopedThreadKey(threadRef)]?.path,
+    ).toBe("plan.md");
     expect(openFile).not.toHaveBeenCalled();
   });
 
   it("opens an artifact reference through onOpenArtifact where no thread panel is on screen", async () => {
     workspaceSearch.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
     filesystemMetadata.mockReset().mockResolvedValue(AsyncResult.success({ entries: [null] }));
-    using openArtifact = vi
-      .spyOn(useRightPanelStore.getState(), "openArtifact")
-      .mockImplementation(() => {});
+    using openPanel = vi.spyOn(useRightPanelStore.getState(), "open").mockImplementation(() => {});
     const onOpenArtifact = vi.fn<(path: string) => void>();
     for (const ref of [threadRef, undefined]) {
       onOpenArtifact.mockReset();
@@ -107,7 +108,7 @@ describe("ChatMarkdown artifact references", () => {
 
       expect(onOpenArtifact).toHaveBeenCalledExactlyOnceWith("plan.md");
     }
-    expect(openArtifact).not.toHaveBeenCalled();
+    expect(openPanel).not.toHaveBeenCalled();
 
     // With neither, nothing can open it, so the chip stays a copy-only menu button.
     await using screen = await render(
