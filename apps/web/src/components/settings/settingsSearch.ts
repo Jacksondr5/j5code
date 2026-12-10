@@ -29,6 +29,7 @@ import {
 } from "../../j5/settings/settingsRegistry";
 
 export type SettingsPath =
+  | J5SettingsPath
   | "/settings/projects"
   | "/settings/general"
   | "/settings/diagnostics"
@@ -51,8 +52,7 @@ export type SettingsPath =
   | "/settings/maintenance"
   | "/settings/labs"
   | "/settings/about"
-  | "/settings/archived"
-  | J5SettingsPath;
+  | "/settings/archived";
 
 export type SettingsSearchScope =
   | "environment"
