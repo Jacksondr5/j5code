@@ -1,6 +1,5 @@
 import { HOSTED_APP_CHANNEL } from "~/branding";
 import { isElectron, isSecretsFeatureEnabled } from "~/env";
-import { T3_CONNECT_OFFERED } from "~/j5/sharing/t3Connect";
 import { isMacPlatform, isWindowsPlatform, normalizeSearchText } from "~/lib/utils";
 import { STATIC_KEYBINDING_COMMANDS, type KeybindingCommand } from "@t3tools/contracts";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -1714,8 +1713,6 @@ export function settingsForThisPlatform(
       item.id !== "mobile-app" &&
       // J5 (decision 12): guest links need T3 Connect, which J5 does not ship.
       item.id !== "guest-links" &&
-      // J5 (A4): so does Connect device approval.
-      (T3_CONNECT_OFFERED || item.id !== "connect-device-approval") &&
       (isElectron || item.desktopOnly !== true) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.secretsFeatureOnly || isSecretsFeatureEnabled) &&

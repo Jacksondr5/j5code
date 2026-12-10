@@ -178,8 +178,7 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   the boot error page in `apps/web/src/lib/bootError.ts` (with `bootError.test.ts`) names J5 Code
   in its six strings, falls back to `j5 triage`, links `https://j5.codes/download` and files bug
   reports on `Jacksondr5/j5code`; the preview shortcut's "Open J5 Code in the desktop app" toast
-  is in `apps/web/src/shortcuts/chatRouteCommands.ts` (in `routes/_chat.tsx` until v0.1.3);
-  `settings/SavedEnvironmentRows.tsx` says `j5 connect link`; and
+  is in `apps/web/src/shortcuts/chatRouteCommands.ts` (in `routes/_chat.tsx` until v0.1.3); and
   `pullRequest/PullRequestsPage.tsx` asks to update J5 Code servers.
 - Shared client copy: `packages/client-runtime` has no branding import, so most of its
   user-visible strings stay product-neutral: `connection/compatibility.ts` ("Update the server on
@@ -190,12 +189,11 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   pairing-code label "J5 Code link" in `state/peerPairingCode.ts`.
 - Pairing app link: `packages/shared/src/remote.ts` builds and reads `j5code://pair?pairingUrl=…`
   (any `j5code-*` channel scheme), which `j5 pair` and server startup print, the desktop app opens
-  and mobile's QR scan unwraps; upstream's is `t3code://pair`. The linked-environment code hints
-  say `j5 pair --person <name>` (web `settings/LinkedEnvironmentsSettings.tsx`) and `j5 pair`
-  (mobile `connection/ConnectionsNewRouteScreen.tsx`).
+  and mobile's QR scan unwraps; upstream's is `t3code://pair`. Mobile's linked-environment code hint
+  says `j5 pair` (`connection/ConnectionsNewRouteScreen.tsx`).
 - Linked environments (v0.1.7): the session a link signs in with is labelled `J5 Code · <label>`
-  (`apps/server/src/peer/PeerLinks.ts`, matched in `PeerLinks.testkit.ts`), and web's Forget
-  dialog names it so; the link errors there say J5 Code, including v0.1.11's "answered, but not as
+  (`apps/server/src/peer/PeerLinks.ts`, matched in `PeerLinks.testkit.ts`); the link errors there
+  say J5 Code, including v0.1.11's "answered, but not as
   a J5 Code environment this version understands".
 - Agent-facing text upstream added at v0.1.7: the HTML render layout guide in
   `packages/shared/src/htmlRender.ts`, and the release-notes prompt in
@@ -210,8 +208,8 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   (`cli/doctor.ts`, `persistence/DatabaseMaintenance.ts`), the restart work-log rows
   (`orchestration-v2/RestartContinuation.ts`), the note an agent reads after a restart cut its
   background work (`RestartBackgroundNote.ts`), and in Settings "Open pull requests in J5 Code"
-  (`IntegrationsSettings.tsx`, `settingsSearch.ts`, `SettingsPanels.logic.ts`), `scopedSettings.ts`
-  and the `j5 connect link` hint in `ConnectionsSettings.tsx`. The 2026-10-24 advance added the
+  (`IntegrationsSettings.tsx`, `settingsSearch.ts`, `SettingsPanels.logic.ts`) and `scopedSettings.ts`.
+  The 2026-10-24 advance added the
   database error messages in `orchestration-v2/UserFacingErrors.ts`, the in-app browser's
   messages and AppArmor comment (`j5 browser setup`) in `preview/PreviewBrowserHost.ts`, and
   Claude's notice that it "could not confirm Claude bypass permissions", which says J5 in
@@ -394,7 +392,8 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
 - Upstream's mobile `components/T3Wordmark.tsx`, which nothing renders since the header draws
   `J5Wordmark` (listed in `knip.jsonc`, FORK.md case 95).
 - The Welcome page's phone section (`WelcomePage.tsx`), which offers T3 Code's store app over T3
-  Connect: J5 hides it (FORK.md case 92) and leaves its copy and `MOBILE_APP_URL` as upstream's.
+  Connect: it shows only when `hasCloudPublicConfig()` is true, and no J5 build sets Clerk or relay
+  config. J5 leaves its copy and `MOBILE_APP_URL` as upstream's.
 - Mobile's crash-report sentence in `features/diagnostics/SettingsDiagnosticsRouteScreen.tsx`,
   which says reports go to "the T3 Code team": the setting shows only when a relay URL is
   configured (`crashReportingAvailable`), and no J5 build sets one.

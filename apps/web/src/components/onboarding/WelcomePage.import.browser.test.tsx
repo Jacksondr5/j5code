@@ -68,8 +68,6 @@ vi.mock(import("../../cloud/publicConfig"), async (original) => ({
   ...(await original()),
   hasCloudPublicConfig: () => state.cloud,
 }));
-// J5 hides the phone section (A4); these tests keep upstream's section covered.
-vi.mock(import("../../j5/sharing/t3Connect"), () => ({ T3_CONNECT_OFFERED: true }));
 vi.mock(import("@clerk/react"), async (original) => ({
   ...(await original()),
   useAuth: (() => state.auth) as never,
