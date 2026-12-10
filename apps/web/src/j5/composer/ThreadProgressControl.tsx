@@ -4,7 +4,10 @@ import { AdjudicationDock } from "../a2a/AdjudicationDock";
 import { CrewRosterGate } from "../crew/CrewRosterGate";
 import { PlaybookComposerControl } from "../playbooks/PlaybookComposerControl";
 
-/** What sits above a server thread's composer (cases 8, 63 and 106): the roster, asks and stages. */
+/**
+ * What sits above a server thread's composer (Saved-agent mentions and case 45): the roster, asks
+ * and stages.
+ */
 export function J5ThreadProgressControl(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
