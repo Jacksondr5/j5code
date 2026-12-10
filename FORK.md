@@ -674,7 +674,6 @@ explicitly marked.
 | `apps/desktop/resources/dmg/dmg-background-latest.svg`                      | R       | B                                                     |
 | `apps/desktop/resources/dmg/dmg-background-nightly.svg`                     | R       | B                                                     |
 | `apps/desktop/scripts/electron-launcher.mjs`                                | R       | B, H                                                  |
-| `apps/desktop/scripts/electron-launcher.test.mjs`                           | R       | B, H                                                  |
 | `apps/desktop/src/app/DesktopApp.ts`                                        | N       | B                                                     |
 | `apps/desktop/src/app/DesktopAppIdentity.test.ts`                           | R       | B                                                     |
 | `apps/desktop/src/app/DesktopClerk.test.ts`                                 | R       | B, 76                                                 |
@@ -691,7 +690,6 @@ explicitly marked.
 | `apps/desktop/src/backend/DesktopBackendConfiguration.test.ts`              | R       | B, H, 50                                              |
 | `apps/desktop/src/backend/DesktopBackendConfiguration.ts`                   | R       | B, H, 50                                              |
 | `apps/desktop/src/backend/DesktopHomeOwner.ts`                              | N       | B, 25, 84                                             |
-| `apps/desktop/src/backend/DesktopBackendManager.ts`                         | R       | B, H                                                  |
 | `apps/desktop/src/backend/DesktopServerExposure.test.ts`                    | R       | B                                                     |
 | `apps/desktop/src/electron/ElectronProtocol.ts`                             | R       | B                                                     |
 | `apps/desktop/src/settings/DesktopAppSettings.test.ts`                      | R       | B, H                                                  |
