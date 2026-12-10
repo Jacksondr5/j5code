@@ -387,7 +387,7 @@ import { observeResize } from "~/lib/observeResize";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
-import { useAgentRouteCandidates } from "../j5/agents/personaComposerSelection";
+import { useJ5ComposerAgent } from "../j5/composer/composerAgent";
 import { useArtifactsSurface } from "../j5/artifacts/useArtifactsSurface";
 import { J5ThreadProgressControl } from "../j5/composer/ThreadProgressControl";
 import { useCanForkThread, useCanOperateThread } from "../j5/sharing/access";
@@ -1382,7 +1382,7 @@ export default function ChatView(props: ChatViewProps) {
     activeProject?.id ?? null,
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
-  const j5Agent = useAgentRouteCandidates({
+  const j5Agent = useJ5ComposerAgent({
     routeThreadRef,
     environmentId,
     isDraft: isLocalDraftThread,

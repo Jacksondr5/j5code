@@ -39,6 +39,8 @@ export function useJ5ComposerAgent(input: {
     /** A persona thread sends its current model until a person picks another. */
     modelSelection: (selection: ModelSelection) =>
       composerModelSelectionForThread(followed, selection),
+    /** A draft with a picked agent drops upstream's environment picker trailing. */
+    hasDraftAgent: draftAgent.assignment !== null,
     /** A draft with a picked persona shows it in place of the controls bar. */
     draftPersonaControl: draftPersona ? (
       <AgentPersonaAssignmentControl
