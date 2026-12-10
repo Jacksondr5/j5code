@@ -450,7 +450,7 @@ migrations after upstream migrations.
 
     Since v0.1.11 mobile offers "Share with guest" too, from two doors that both read upstream's `features/threads/useCanShareWithGuest.ts`; it returns `GUEST_LINKS_OFFERED && offered`, from J5-owned `apps/mobile/src/j5/sharing/guestLinks.ts` (one import and one line).
 
-    The same advance widened the rule to every upstream door that needs T3 Connect (Jackson's decision A4 of 2026-11-22, register D40): J5-owned `T3_CONNECT_OFFERED = false` in `apps/web/src/j5/sharing/t3Connect.ts`, read in two upstream web files, each one import and one call or condition, and by mobile through its own copy in `apps/mobile/src/j5/sharing/t3Connect.ts`:
+    The same advance widened the rule to every upstream door that needs T3 Connect (Jackson's decision A4 of 2026-11-22, register D40): J5-owned `T3_CONNECT_OFFERED = false` in `apps/web/src/j5/sharing/t3Connect.ts`, enforced in two upstream web files, each with one import and one call or condition, and by mobile through its own copy in `apps/mobile/src/j5/sharing/t3Connect.ts`:
     - `apps/web/src/components/CommandPalette.tsx`: upstream pushes the "Use in another app" MCP wizard's action, and `dropUnofferedConnectActions(actionItems)`, called after J5's appended items, removes it while it is false.
     - `apps/web/src/components/settings/AuthorizedClientsSettings.tsx`: the same wizard's button in Settings.
     - `apps/mobile/src/App.tsx`: `ConnectDeviceApprovalCoordinator` is mounted only when it is true.
