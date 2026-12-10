@@ -152,7 +152,7 @@ const appLinking = {
     DEFAULT_HOSTED_APP_URL,
   ],
   config: { initialRouteName: "Home" },
-  // J5: a J5 Connect sign-in's return belongs to its browser session (FORK.md case 134).
+  // J5: a J5 Connect sign-in's return belongs to its browser session (FORK.md case 135).
   filter: (url: string) => shouldHandleAppLink(url, hasCloudPublicConfig()) && !isSignInReturn(url),
   getInitialURL: async () => (await Linking.getInitialURL()) ?? (await launchWorkspaceURL()),
   getActionFromState: (
@@ -329,7 +329,7 @@ function AppContent() {
                 <ArchiveWarningHost />
                 <ThreadArrangementHost />
                 <NameQuestionHost />
-                {/* J5: a suspended person is told why (FORK.md case 134). */}
+                {/* J5: a suspended person is told why (FORK.md case 135). */}
                 <SuspendedNoticeHost />
                 <ProjectChipIconRasterizer />
               </NativeLayoutMetricsProvider>
