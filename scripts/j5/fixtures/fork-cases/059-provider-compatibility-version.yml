@@ -1,0 +1,8 @@
+what: Provider compatibility is looked up by the upstream release J5's pin ships as, not by J5's own version.
+seam: resolveProviderCompatibility's default version argument reads J5_UPSTREAM_T3_CODE_VERSION.
+home: apps/server/src/j5/upstreamVersion.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/provider/providerCompatibility.ts

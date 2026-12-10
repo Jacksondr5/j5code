@@ -35,14 +35,14 @@ export const PHRASES: ReadonlyArray<{
   readonly locales: Readonly<Record<string, Phrase>>;
 }> = phrases;
 
-const withJ5Phrases = (english: string) =>
+export const withJ5Phrases = (english: string) =>
   PHRASES.reduce(
     (text, { english: phrase }) => text.replaceAll(phrase.upstream, phrase.j5),
     english,
   );
 
 // "J5 Code" and "J5" both stand for a bare "T3", and `j5 <version>` for `t3@<version>`.
-const brandFree = (text: string) =>
+export const brandFree = (text: string) =>
   text.replace(
     /npx t3(?:@latest)?|\bt3@|\b[tj][35]code\b|(?:\bT3|\bJ5)(?: Code)?|\bt3\b|\bj5\b/g,
     (match) => (match === "t3@" ? "\u0000 " : "\u0000"),
