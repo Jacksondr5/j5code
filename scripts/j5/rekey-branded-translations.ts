@@ -4,8 +4,10 @@
 // rebranded string loses upstream's translations. Run after `vp run i18n:generate` at every advance:
 // each locale keeps its translation of an unchanged key, and a rebranded key gets upstream's
 // translation of the old key with T3 swapped for J5. Keys en.json no longer has are dropped.
+// J5's own strings keep the translation the fork had for the same English, whatever its key.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
+import * as NodeModule from "node:module";
 import * as NodePath from "node:path";
 
 import phrases from "./rekey-branded-translations.phrases.json" with { type: "json" };
@@ -118,9 +120,13 @@ export function rekeyLocale(input: {
   readonly upstreamEnglish: Catalog;
   readonly upstreamLocale: Catalog;
   readonly localeName?: string;
+  /** The fork's catalogs before `gt generate`, in the format en.json now has. */
+  readonly fork?: { readonly english: Catalog; readonly locale: Catalog };
 }): {
   readonly catalog: Catalog;
   readonly carried: number;
+  /** Keys given the fork's translation of the same English. */
+  readonly matched: number;
   readonly missing: string[];
   /** Keys whose English fallback stays: J5's own wording, or a rewrite `PHRASES` lacks. */
   readonly leftEnglish: string[];
@@ -129,6 +135,14 @@ export function rekeyLocale(input: {
   const missing: string[] = [];
   const leftEnglish: string[] = [];
   let carried = 0;
+  let matched = 0;
+  const forkTranslations = new Map<string, Set<string>>();
+  for (const [key, english] of Object.entries(input.fork?.english ?? {})) {
+    const translation = JSON.stringify(input.fork!.locale[key]);
+    const text = JSON.stringify(english);
+    if (translation === undefined || translation === text) continue;
+    forkTranslations.set(text, (forkTranslations.get(text) ?? new Set()).add(translation));
+  }
   for (const [key, english] of Object.entries(input.english)) {
     const newEnglish = JSON.stringify(english);
     // `gt generate` fills a key it has not seen with the English text; that is not a translation.
@@ -142,6 +156,13 @@ export function rekeyLocale(input: {
     }
     if (Object.hasOwn(input.upstreamLocale, key)) {
       catalog[key] = input.upstreamLocale[key];
+      continue;
+    }
+    // One English text can carry two keys with different context; only an agreed translation counts.
+    const forkTranslation = forkTranslations.get(newEnglish);
+    if (forkTranslation?.size === 1) {
+      catalog[key] = JSON.parse([...forkTranslation][0]!);
+      matched += 1;
       continue;
     }
     const oldKey = upstreamKeyOf(newEnglish, input.upstreamEnglish);
@@ -161,8 +182,45 @@ export function rekeyLocale(input: {
     catalog[key] = JSON.parse(translated);
     carried += 1;
   }
-  return { catalog, carried, missing, leftEnglish };
+  return { catalog, carried, matched, missing, leftEnglish };
 }
+
+// gt-react 12 stores a message as a tree, not an ICU string, and drops a JSX value's `k`. A fork
+// from before it converts with GT's own `icuToMessage`, reached through the apps' `gt` CLI.
+type IcuToMessage = (icu: string) => { readonly tree: unknown };
+
+const withoutJsxKeys = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(withoutJsxKeys)
+    : value !== null && typeof value === "object"
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([name]) => name !== "k")
+            .map(([name, child]) => [name, withoutJsxKeys(child)]),
+        )
+      : value;
+
+const toMessageTrees = (catalog: Catalog, icuToMessage: IcuToMessage): Catalog =>
+  Object.fromEntries(
+    Object.entries(catalog).map(([key, value]) => [
+      key,
+      typeof value === "string" ? icuToMessage(value).tree : withoutJsxKeys(value),
+    ]),
+  );
+
+function forkIcuConverter(root: string, forkRef: string): IcuToMessage | undefined {
+  const gtReactMajor = (web: Catalog) =>
+    Number.parseInt((web.dependencies as Record<string, string>)["gt-react"]!, 10);
+  const web = readJson(NodePath.join(root, "apps/web/package.json"));
+  const forkWeb = gitJson(root, forkRef, "apps/web/package.json");
+  if (gtReactMajor(web) < 12 || gtReactMajor(forkWeb) >= 12) return undefined;
+  const gt = NodeFS.realpathSync(NodePath.join(root, "apps/web/node_modules/gt/package.json"));
+  return NodeModule.createRequire(gt)("@generaltranslation/icu/convert").icuToMessage;
+}
+
+const gitHasFile = (root: string, ref: string, path: string) =>
+  NodeChildProcess.spawnSync("git", ["cat-file", "-e", `${ref}:${path}`], { cwd: root }).status ===
+  0;
 
 /** The pinned upstream release (FORK.md case 59), whose catalogs hold the keys before the rebrand. */
 const pinnedUpstreamTag = (root: string) => {
@@ -181,6 +239,14 @@ function main() {
   const root = NodePath.resolve(import.meta.dirname, "../..");
   const refIndex = args.indexOf("--ref");
   const ref = refIndex === -1 ? pinnedUpstreamTag(root) : args[refIndex + 1]!;
+  const forkRefIndex = args.indexOf("--fork-ref");
+  const forkRef = forkRefIndex === -1 ? "HEAD" : args[forkRefIndex + 1]!;
+  const icuToMessage = forkIcuConverter(root, forkRef);
+  const forkCatalog = (path: string) => {
+    if (!gitHasFile(root, forkRef, path)) return {};
+    const catalog = gitJson(root, forkRef, path);
+    return icuToMessage === undefined ? catalog : toMessageTrees(catalog, icuToMessage);
+  };
   const untranslated: string[] = [];
   const leftInEnglish = new Set<string>();
   for (const app of APPS) {
@@ -191,7 +257,9 @@ function main() {
     const catalogPath = (locale: string) => NodePath.join(catalogDir, `${locale}.json`);
     const english = readJson(NodePath.join(root, catalogPath(config.defaultLocale)));
     const upstreamEnglish = gitJson(root, ref, catalogPath(config.defaultLocale));
+    const forkEnglish = forkCatalog(catalogPath(config.defaultLocale));
     let carried = 0;
+    let matched = 0;
     for (const locale of config.locales as string[]) {
       const file = NodePath.join(root, catalogPath(locale));
       const result = rekeyLocale({
@@ -200,9 +268,11 @@ function main() {
         upstreamEnglish,
         upstreamLocale: gitJson(root, ref, catalogPath(locale)),
         localeName: locale,
+        fork: { english: forkEnglish, locale: forkCatalog(catalogPath(locale)) },
       });
       writeJson(file, result.catalog);
       carried += result.carried;
+      matched += result.matched;
       for (const key of result.leftEnglish) {
         leftInEnglish.add(`${app} ${key} ${JSON.stringify(english[key])}`);
       }
@@ -210,7 +280,9 @@ function main() {
         untranslated.push(`${app} ${locale} ${key} ${JSON.stringify(english[key])}`);
       }
     }
-    console.log(`${app}: carried ${carried} rebranded translations from ${ref}`);
+    console.log(
+      `${app}: carried ${carried} rebranded translations from ${ref} and ${matched} of the fork's from ${forkRef}`,
+    );
   }
   if (leftInEnglish.size > 0) {
     console.warn(
