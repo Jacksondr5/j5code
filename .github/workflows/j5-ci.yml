@@ -275,13 +275,34 @@ jobs:
               subprocess.run(["git", "update-index", "--force-remove", "-z", "--stdin"], input=b"\0".join(paths) + b"\0", check=True)
           PYTHON
 
+  workflow_state:
+    name: Only J5 workflows are active
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Node from .nvmrc
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+
+      - name: Check workflow state
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/j5/check-workflow-state.ts
+
   # The default-branch ruleset requires a check with this exact name. It passes
   # only when every job above passed, so renaming or adding jobs never silently
   # weakens the merge gate.
   quality:
     name: Format, lint, typecheck, and unit tests
     if: always()
-    needs: [checks, test, test_web, test_server]
+    needs: [checks, test, test_web, test_server, workflow_state]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
