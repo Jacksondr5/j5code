@@ -8,7 +8,7 @@ import {
   startableMemberRef,
   startableProjectPicker,
 } from "../j5/sharing/startableProjects";
-import { T3_CONNECT_OFFERED } from "../j5/sharing/t3Connect";
+import { dropUnofferedConnectActions } from "../j5/sharing/t3Connect";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { decodeMsg, msg, T, useGT, useMessages, Var } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
@@ -1791,35 +1791,33 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  // J5 (A4): the MCP wizard needs T3 Connect, which J5 does not ship.
-  if (T3_CONNECT_OFFERED)
-    actionItems.push({
-      kind: "action",
-      value: "action:use-in-another-app",
-      searchTerms: [
-        "mcp",
-        "connector",
-        "another app",
-        "poke",
-        "claude",
-        "chatgpt",
-        "grok",
-        "muse",
-        "instinct",
-        "openclaw",
-        "hermes",
-      ],
-      title: gt("Use J5 Code in another app (MCP)"),
-      icon: <PlugIcon className={ITEM_ICON_CLASS} />,
-      run: async () => {
-        openUseInAnotherApp(
-          currentProjectEnvironmentId ??
-            (paletteRouteTarget?.kind === "server"
-              ? paletteRouteTarget.threadRef.environmentId
-              : null),
-        );
-      },
-    });
+  actionItems.push({
+    kind: "action",
+    value: "action:use-in-another-app",
+    searchTerms: [
+      "mcp",
+      "connector",
+      "another app",
+      "poke",
+      "claude",
+      "chatgpt",
+      "grok",
+      "muse",
+      "instinct",
+      "openclaw",
+      "hermes",
+    ],
+    title: gt("Use J5 Code in another app (MCP)"),
+    icon: <PlugIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      openUseInAnotherApp(
+        currentProjectEnvironmentId ??
+          (paletteRouteTarget?.kind === "server"
+            ? paletteRouteTarget.threadRef.environmentId
+            : null),
+      );
+    },
+  });
 
   actionItems.push({
     kind: "action",
@@ -1861,6 +1859,7 @@ function OpenCommandPaletteDialog(props: {
   });
 
   actionItems.push(...sharingPaletteItems, ...highlightsPaletteItems, ...fleetPaletteItems);
+  dropUnofferedConnectActions(actionItems);
 
   // Every group, so an archived project's thread still opens its own settings.
   const currentProjectGroup =
