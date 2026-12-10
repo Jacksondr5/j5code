@@ -669,11 +669,6 @@ const buildCliArchive = Effect.fn("buildCliArchive")(function* (input: {
   }
   if (input.platform !== "win") {
     yield* fs.chmod(executablePath, 0o755);
-    // J5: a server from before the rename runs a new version as `t3`: its
-    // update check from the app, which answers "run `j5 update`" (launcher
-    // protocol 4), and that `j5 update` itself. Without this link both fail
-    // with a generic install error. Nothing after the rename looks for it.
-    yield* fs.symlink(executableName, path.join(contentDir, "t3"));
   }
 
   yield* fs.makeDirectory(input.outputDir, { recursive: true });

@@ -17,11 +17,9 @@ describe.skipIf(
   HostProcess.Platform.defaultValue() !== "linux" ||
     HostProcess.Architecture.defaultValue() !== "x64",
 )("installer terminal", () => {
-  // Releases before the rename ship the executable as `t3`; the installer links whichever is there.
   it.each([
     { fail: false, executable: "j5" },
     { fail: true, executable: "j5" },
-    { fail: false, executable: "t3" },
   ])(
     "preserves download and install behavior (HTTP failure: $fail, executable: $executable)",
     async ({ fail, executable }) => {
