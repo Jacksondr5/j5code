@@ -138,3 +138,7 @@ export const layer = Layer.effect(
     return Orchestrator.OrchestratorV2.of({ ...inner, dispatch });
   }),
 ).pipe(Layer.provide(Crews.layer));
+
+/** Upstream's orchestrator layer with Crew seat delivery around it (FORK.md case 106). */
+export const around = <E, R>(orchestrator: Layer.Layer<Orchestrator.OrchestratorV2, E, R>) =>
+  layer.pipe(Layer.provide(orchestrator));
