@@ -24,7 +24,6 @@ import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachine
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
 import { SharingDialogHost } from "../j5/sharing/SharingDialogHost";
 import { useFirstRunSetupOffered } from "../j5/sharing/firstRunSetup";
-import { T3_CONNECT_OFFERED } from "../j5/sharing/t3Connect";
 import { DevReplayHost } from "../components/DevReplayHost";
 import { FirstRunGate } from "../components/onboarding/FirstRunGate";
 import { ConnectOnboardingDialog } from "../components/cloud/ConnectOnboardingDialog";
@@ -207,7 +206,7 @@ function RootRouteBranch() {
       <CustomSnoozeDialogHost />
       <GuestShareDialogHost />
       <ProjectCloneToastCoordinator />
-      {T3_CONNECT_OFFERED ? <ConnectDeviceApprovalCoordinator /> : null}
+      <ConnectDeviceApprovalCoordinator />
       <AddProjectToMachineDialogHost />
       <UseInAnotherAppDialogHost />
       {import.meta.env.DEV && primaryEnvironmentAuthenticated ? <DevReplayHost /> : null}

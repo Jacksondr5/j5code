@@ -8,7 +8,6 @@ import { useGT, useMessages } from "gt-react";
 import { BotIcon } from "lucide-react";
 
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
-import { AgentHandoffChip } from "./AgentHandoffChip";
 import { useThreadShell } from "../../state/entities";
 
 /** Compact "which persona is this" chip for thread cards and runtime rows. */
@@ -53,9 +52,9 @@ export function AgentIdentityChip(props: {
 }
 
 /**
- * Persona chip plus handoff link for upstream's lineage rows and subagent cards. Both are
- * interactive, so callers mount this beside the row's navigation button, never inside it. Runtime
- * rows know only the child thread; look up its shell for the pinned assignment.
+ * Persona chip for upstream's lineage rows and subagent cards. Its tooltip is interactive, so
+ * callers mount this beside the row's navigation button, never inside it. Runtime rows know only
+ * the child thread; look up its shell for the pinned assignment.
  */
 export function AgentRowIdentity(props: {
   readonly environmentId: EnvironmentId;
@@ -68,13 +67,5 @@ export function AgentRowIdentity(props: {
   );
   const assignment = shell?.agentPersonaAssignment;
   if (assignment === undefined || props.childThreadId === null) return null;
-  return (
-    <>
-      <AgentIdentityChip assignment={assignment} />
-      <AgentHandoffChip
-        environmentId={props.environmentId}
-        threadId={props.childThreadId as ThreadId}
-      />
-    </>
-  );
+  return <AgentIdentityChip assignment={assignment} />;
 }
