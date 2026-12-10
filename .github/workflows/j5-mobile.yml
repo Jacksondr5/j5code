@@ -100,6 +100,7 @@ jobs:
         if: inputs.update_only
         working-directory: apps/mobile
         env:
+          NODE_OPTIONS: --max-old-space-size=8192
           UPDATE_MESSAGE: ${{ inputs.message || format('J5 iOS update ({0})', github.sha) }}
         run: |
           eas update \

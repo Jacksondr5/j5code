@@ -45,7 +45,8 @@ Run `J5 iOS Build` with **update only** (and an optional message). It publishes 
 bundle of the chosen ref to the `production` channel that TestFlight builds read. An installed
 build checks for it each time it opens, and takes it only when its native fingerprint matches the
 ref's; a change to native code still needs a TestFlight build. Nothing publishes an update automatically.
-To undo a bad update, run `eas update:rollback` from `apps/mobile`, or publish a fixed one.
+To undo a bad update, run **update only** again on the last good ref, or on a fix, with the same
+native code.
 
 ## Signing maintenance
 
