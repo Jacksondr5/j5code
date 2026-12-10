@@ -38,7 +38,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/ComposerCommandPopover.tsx",
     record: "Saved-agent mentions: persona picker",
-    from: "@t3tools/client-runtime/j5/agent-mentions",
+    from: "@t3tools/client-runtime/j5/agentMentions",
     reaches: ["ReturnType<typeof agentPersonaMentionItems>"],
   },
   {
@@ -56,7 +56,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/NewTaskDraftScreen.tsx",
     record: "Saved-agent mentions: persona assignment (a draft's route drives the composer)",
-    from: "@t3tools/client-runtime/j5/agent-personas",
+    from: "@t3tools/client-runtime/j5/agentPersonas",
     reaches: [
       "composerModelSelectionForThread(draftAgent.assignment, draftModelSelection)",
       "composerModelSelectionForThread(draftAgent.assignment, flow.selectedModel)",
@@ -123,7 +123,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/ThreadFeed.tsx",
     record: "case 104: a Crew notice with nothing for the person takes no row",
-    from: "@t3tools/client-runtime/j5/crew-notices",
+    from: "@t3tools/client-runtime/j5/crewNotices",
     reaches: ["withoutHiddenCrewNotices(\n    appendGuestPendingMessages("],
   },
   {
@@ -169,7 +169,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/thread-search-match.tsx",
     record: "case 99: search authors",
-    from: "@t3tools/client-runtime/j5/shared-conversation",
+    from: "@t3tools/client-runtime/j5/sharedConversation",
     reaches: ["threadSearchMatchLabel(props.match, resolve)"],
   },
   {
@@ -533,7 +533,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "connection/runtime.ts",
     record: "case 70: session renewal",
-    from: "@t3tools/client-runtime/j5/session-renewal",
+    from: "@t3tools/client-runtime/j5/sessionRenewal",
     reaches: ["Layer.provideMerge(J5SessionRenewal.layer)"],
   },
   {

@@ -346,7 +346,7 @@ import {
   type J5Timeline,
 } from "../../j5/a2a/timeline";
 import { useJ5Timeline } from "../../j5/a2a/timelineState";
-import { withoutHiddenCrewNotices } from "@t3tools/client-runtime/j5/crew-notices";
+import { withoutHiddenCrewNotices } from "@t3tools/client-runtime/j5/crewNotices";
 import { loopbackUrlForDevice } from "../browser/browserTabs";
 import { useOpenLocalPreview } from "../browser/useOpenLocalPreview";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";

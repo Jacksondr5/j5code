@@ -1,4 +1,4 @@
-import { isSidebarMember } from "@t3tools/client-runtime/j5/spawned-children";
+import { isSidebarMember } from "@t3tools/client-runtime/j5/spawnedChildren";
 
 export { isSidebarMember };
 

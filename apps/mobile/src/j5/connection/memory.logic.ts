@@ -1,6 +1,6 @@
 import type { SupervisorConnectionState } from "@t3tools/client-runtime/connection";
-import { isSidebarMember } from "@t3tools/client-runtime/j5/spawned-children";
-import type { ParticipantIdentities } from "@t3tools/client-runtime/j5/participant-identity";
+import { isSidebarMember } from "@t3tools/client-runtime/j5/spawnedChildren";
+import type { ParticipantIdentities } from "@t3tools/client-runtime/j5/participantIdentity";
 import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";

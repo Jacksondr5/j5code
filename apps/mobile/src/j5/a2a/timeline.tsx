@@ -1,4 +1,4 @@
-import { j5MessageAuthorName } from "@t3tools/client-runtime/j5/participant-identity";
+import { j5MessageAuthorName } from "@t3tools/client-runtime/j5/participantIdentity";
 import {
   crewApprovalSummary,
   crewDeclinedDetail,
@@ -6,14 +6,14 @@ import {
   crewNoticeLines,
   type CrewContextNotice,
   type CrewNoticePresentation,
-} from "@t3tools/client-runtime/j5/crew-notices";
+} from "@t3tools/client-runtime/j5/crewNotices";
 import type {
   J5NoticeKind,
   J5PromptKind,
   J5UserMessageInput,
   J5UserMessagePresentation,
-} from "@t3tools/client-runtime/j5/user-message";
-import { isSharedNote } from "@t3tools/client-runtime/j5/shared-conversation";
+} from "@t3tools/client-runtime/j5/userMessagePresentation";
+import { isSharedNote } from "@t3tools/client-runtime/j5/sharedConversation";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";

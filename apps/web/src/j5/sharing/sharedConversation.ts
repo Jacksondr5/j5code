@@ -1,8 +1,5 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  authorIndex,
-  type ThreadAuthorIndex,
-} from "@t3tools/client-runtime/j5/shared-conversation";
+import { authorIndex, type ThreadAuthorIndex } from "@t3tools/client-runtime/j5/sharedConversation";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import type { ThreadAuthors } from "@t3tools/contracts/j5";
 import * as Option from "effect/Option";
