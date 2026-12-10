@@ -61,6 +61,9 @@ if (import.meta.main) {
     console.error(`Fork surface: ${problems.length} problems against the pin ${pin.slice(0, 10)}.`);
     for (const problem of problems) console.error(`- ${problem}`);
     console.error("Look a file or case up with: vp run fork:why <path | keyword | case>");
+    console.error(
+      "How to shape an edit to an upstream file: docs/j5/process/editing-upstream-files.md",
+    );
     process.exit(1);
   }
   console.log(

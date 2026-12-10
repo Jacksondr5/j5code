@@ -120,6 +120,10 @@ J5 is a tracking fork of T3. T3 ships extremely frequently and their releases ar
 8. No refactor, guard, validation, comment or test in an upstream file. A real upstream bug goes to the Giveback dispatcher. An in-place patch needs a J5 user hitting the bug now, a check of `upstream/main` first, and a link to the upstream issue or PR.
 9. Rebrand only what a person or an agent reads at runtime. Provider adapters stay branded. Comments, debug logs and fixture strings that assert nothing are left as upstream wrote them.
 
+## Recording the edit
+
+Every edit to an upstream file is listed by a case in `fork/cases/`, in the same PR ([FORK.md](../../../FORK.md#fork-cases) gives its fields). `vp run fork:check`, which `vp run check:changed` and J5 CI run, fails when an edited file has no case, and when a PR grows the fork surface without the `fork-surface-increase` label. `vp run fork:why <path>` says which cases already touch a file.
+
 ## Reviewing an upstream file
 
 For human, agent and bot reviewers. In an upstream file, ask only: could this edit be smaller, or live in a J5 file? Never request guards, null checks, retries, validation, refactors or tests there. Never ask for a J5 test to be moved into an upstream test file. A PR that shrinks the diff from the pin is good.

@@ -25,9 +25,10 @@
 
 ## Upstream impact
 
-<!-- Delete if the PR only touches J5-owned paths (apps/*/src/j5, packages/*/src/j5, docs/j5,
-     and the J5-owned files listed in FORK.md, such as AGENTS.md).
-     Otherwise list each upstream-owned file you edited and its FORK.md case.
+<!-- Paste the output of `vp run fork:why` (no argument): the upstream files this branch
+     touches, each one's cases, and the change in J5's diff from the pin.
+     Delete this section if it lists no upstream files.
+     If the fork surface grows, say why; the PR needs the `fork-surface-increase` label.
      If the PR changes what upstream's product does, link the human decision
      and the register entry in docs/j5/product/upstream.md. -->
 
@@ -37,7 +38,7 @@
 - [ ] Tests cover the changed behavior (backend changes ship with focused tests)
 - [ ] UI changes: before/after screenshots above, and a video for motion or interaction
 - [ ] Live testing: the section above says what ran live and what did not
-- [ ] Upstream-owned files: each one is recorded in `FORK.md` (case text and file-table row) in this PR
+- [ ] Upstream-owned files: each one is listed by a case in `fork/cases/` in this PR, and `vp run fork:check` passes
 - [ ] Upstream product: any change to what upstream's product does has a human decision linked above and a register entry in `docs/j5/product/upstream.md`
 - [ ] Surfaces: entry points, clients, providers, contracts, reverse states, connection modes (see `AGENTS.md`)
 - [ ] Docs: definitions under `docs/j5/product/` and user docs rewritten where this changes them
