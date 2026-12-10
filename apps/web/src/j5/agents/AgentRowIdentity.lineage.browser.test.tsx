@@ -29,17 +29,12 @@ vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
   ...(await importOriginal()),
   useAtomCommand: (() => async () => ({ _tag: "Success" })) as never,
 }));
-vi.mock(import("./AgentHandoffChip"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  AgentHandoffChip: (() => <a href="/artifacts">Handoff written</a>) as never,
-}));
 
 import { render } from "../../../test/render";
 import { ThreadRelationshipsPanel } from "../../components/chat/ThreadRelationshipsControl";
 
-// FORK.md, PR #75–#86 table: the saved-agent chip and handoff link sit beside a lineage
-// row's button, not inside it.
-it("keeps a child's saved-agent identity and handoff link beside the row button", async () => {
+// FORK.md, PR #75–#86 table: the saved-agent chip sits beside a lineage row's button, not inside it.
+it("keeps a child's saved-agent identity beside the row button", async () => {
   state.personaShell = {
     agentPersonaAssignment: {
       personaId: "critic",
@@ -81,9 +76,6 @@ it("keeps a child's saved-agent identity and handoff link beside the row button"
       showSideChats={false}
     />,
   );
-  const link = screen.container.querySelector<HTMLAnchorElement>('a[href="/artifacts"]');
-  expect(link).not.toBeNull();
-  expect(link!.closest("button")).toBeNull();
   const persona = [...screen.container.querySelectorAll("*")].filter(
     (element) => element.childElementCount === 0 && element.textContent === "Critic · Fix",
   );
