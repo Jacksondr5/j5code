@@ -1,5 +1,11 @@
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
+import {
+  ARTIFACTS_SURFACE_TITLE,
+  ArtifactsSurfaceIcon,
+  artifactsEmptyStateAction,
+  artifactsSurfaceAction,
+} from "../j5/artifacts/artifactsSurfaceTab";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -46,7 +52,6 @@ import {
   ChevronRight,
   FileDiff,
   Files,
-  FolderArchive,
   Globe2,
   MessagesSquare,
   Plus,
@@ -147,7 +152,7 @@ export interface RightPanelTabsProps {
   onAddTerminal: () => void;
   onAddDiff: () => void;
   onAddFiles: () => void;
-  onAddArtifacts: () => void;
+  onAddArtifacts?: (() => void) | undefined;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
@@ -157,7 +162,7 @@ export interface RightPanelTabsProps {
   terminalAvailable: boolean;
   diffAvailable: boolean;
   filesAvailable: boolean;
-  artifactsAvailable: boolean;
+  artifactsAvailable?: boolean | undefined;
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
   deviceAvailable: boolean;
@@ -183,7 +188,6 @@ function shouldOpenDefaultBrowserProfileFromMenuClick(pointerType: string | unde
 }
 
 const SURFACE_DISABLED_REASONS = {
-  artifacts: msg("Artifacts are only available when a project is open."),
   browser: msg("Browser previews are only available in the J5 Code desktop app."),
   terminal: msg("Terminal surfaces are only available from a project thread."),
   files: msg("Files are only available when a project is open."),
@@ -209,7 +213,6 @@ const LAUNCHER_SHORTCUT_BLOCKING_LAYERS = [
   .join(",");
 
 const SURFACE_UNAVAILABLE_HINTS = {
-  artifacts: msg("Available when a project is open."),
   browser: msg("Only available in the desktop app."),
   terminal: msg("Available when a project is open."),
   files: msg("Available when a project is open."),
@@ -335,7 +338,7 @@ function RightPanelEmptyState(props: {
   onAddTerminal: () => void;
   onAddDiff: () => void;
   onAddFiles: () => void;
-  onAddArtifacts: () => void;
+  onAddArtifacts?: (() => void) | undefined;
   onAddPullRequest: () => void;
   onAddPullRequests: () => void;
   onAddDevice: () => void;
@@ -345,7 +348,7 @@ function RightPanelEmptyState(props: {
   terminalAvailable: boolean;
   diffAvailable: boolean;
   filesAvailable: boolean;
-  artifactsAvailable: boolean;
+  artifactsAvailable?: boolean | undefined;
   pullRequestAvailable: boolean;
   pullRequestsAvailable: boolean;
   deviceAvailable: boolean;
@@ -381,16 +384,7 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.files),
       onClick: props.onAddFiles,
     },
-    {
-      label: msg("Artifacts"),
-      description: msg("Browse generated planning documents."),
-      icon: FolderArchive,
-      shortcut: "R",
-      available: props.artifactsAvailable,
-      disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.artifacts),
-      onClick: props.onAddArtifacts,
-      badgeCount: 0,
-    },
+    artifactsEmptyStateAction(props, messages),
     {
       label: msg("Diff"),
       icon: FileDiff,
@@ -608,7 +602,7 @@ function surfaceTitle(
 ): string {
   switch (surface.kind) {
     case "artifacts":
-      return resolve(msg("Artifacts"));
+      return resolve(ARTIFACTS_SURFACE_TITLE);
     case "diff":
       return resolve(msg("Diff"));
     case "files":
@@ -699,7 +693,7 @@ function SurfaceIcon({
     case "diff":
       return <FileDiff className="size-3 shrink-0" />;
     case "artifacts":
-      return <FolderArchive className="size-3 shrink-0" />;
+      return <ArtifactsSurfaceIcon className="size-3 shrink-0" />;
     case "files":
       return <Files className="size-3 shrink-0" />;
     case "file":
@@ -1214,14 +1208,7 @@ export function RightPanelTabs(props: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.files),
       onClick: props.onAddFiles,
     },
-    {
-      label: msg("Artifacts"),
-      icon: FolderArchive,
-      shortcut: "R",
-      available: props.artifactsAvailable,
-      disabledReason: messages(SURFACE_DISABLED_REASONS.artifacts),
-      onClick: props.onAddArtifacts,
-    },
+    artifactsSurfaceAction(props, messages),
     {
       label: msg("Diff"),
       icon: FileDiff,

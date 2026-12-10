@@ -21,7 +21,6 @@ import {
   docReaderTests,
   gitLines,
   ignoredCheckInputs,
-  j5GuestReadTests,
   runSteps,
   splitTests,
   type Step,
@@ -48,24 +47,6 @@ describe("check:changed", () => {
       "apps/server/src/cloud/ConnectReachability.test.ts",
     ]);
     assert.deepStrictEqual(decide(["docs/user/install.md"], packages, false).affected, []);
-  });
-
-  // J5 (FORK.md case 93)
-  it("runs the guest access tests when a file that decides a guest's access changes", () => {
-    const guest = "apps/server/src/j5/sharing/GuestArtifacts.test.ts";
-    const crew = "apps/server/src/j5/a2a/crewAccessRpc.test.ts";
-    const cases: Array<[string, Array<string>]> = [
-      ["packages/contracts/src/j5.ts", [guest]],
-      ["apps/server/src/j5/a2a/clientReadRpc.ts", [guest, crew]],
-      ["apps/server/src/j5/sharing/AccessGate.ts", [guest]],
-      ["apps/server/src/j5/sharing/PersonAccess.ts", [guest, crew]],
-      ["apps/server/src/j5/sharing/connectionWriter.ts", [guest, crew]],
-      ["apps/server/src/j5/a2a/clientActionRpc.ts", [crew]],
-      ["packages/contracts/src/orchestration.ts", []],
-    ];
-    for (const [file, tests] of cases) {
-      assert.deepStrictEqual(j5GuestReadTests([file]), tests, file);
-    }
   });
 
   it.effect(
@@ -398,6 +379,7 @@ function launcherFixture() {
   for (const file of [
     "scripts/check-changed.ts",
     "scripts/check-changed-command.ts",
+    "scripts/j5/guest-access-tests.ts",
     ".github/scripts/ci-changes.cjs",
   ]) {
     write(file, NodeFS.readFileSync(NodePath.join(import.meta.dirname, "..", file), "utf8"));

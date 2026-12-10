@@ -24,6 +24,7 @@ import * as NodeOS from "node:os";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { j5GuestReadTests } from "./j5/guest-access-tests.ts";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
 import * as Console from "effect/Console";
@@ -257,27 +258,6 @@ export const docReaderTests = (files: ReadonlyArray<string>) =>
   files.includes("docs/user/t3-connect-troubleshooting.md")
     ? ["apps/server/src/cloud/ConnectReachability.test.ts"]
     : [];
-
-// J5 (FORK.md case 93): tests of a guest's access that no test beside these files selects.
-const j5GuestAccessTriggers = {
-  "apps/server/src/j5/sharing/GuestArtifacts.test.ts": [
-    "packages/contracts/src/j5.ts",
-    "apps/server/src/j5/a2a/clientReadRpc.ts",
-    "apps/server/src/j5/sharing/AccessGate.ts",
-    "apps/server/src/j5/sharing/PersonAccess.ts",
-    "apps/server/src/j5/sharing/connectionWriter.ts",
-  ],
-  "apps/server/src/j5/a2a/crewAccessRpc.test.ts": [
-    "apps/server/src/j5/a2a/clientReadRpc.ts",
-    "apps/server/src/j5/a2a/clientActionRpc.ts",
-    "apps/server/src/j5/sharing/PersonAccess.ts",
-    "apps/server/src/j5/sharing/connectionWriter.ts",
-  ],
-};
-export const j5GuestReadTests = (files: ReadonlyArray<string>) =>
-  Object.entries(j5GuestAccessTriggers)
-    .filter(([, triggers]) => triggers.some((file) => files.includes(file)))
-    .map(([test]) => test);
 
 const checkChanged = Effect.fn("checkChanged")(function* (input: {
   readonly ref: Option.Option<string>;

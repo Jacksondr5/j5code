@@ -74,7 +74,7 @@ Letter codes in the Decided lines (SC2, QS1, AR3, and so on) are rulings recorde
 
 **Upstream:** on Claude, upstream pre-approves all of T3's own MCP tools, except in a read-only sandbox, where only its read-only tools are allowed. Codex refuses every non-read-only MCP tool under approval policy `never`, which is the policy full-access mode sends.
 
-**J5:** on Codex, J5 approves its own coordination tools one at a time, Playbook tools included. On Claude, it adds them to the read-only allowance. On every other harness, the provider may show its own MCP prompt once before the Crew roster card, and a read-only persona there can't propose a Crew.
+**J5:** on Codex, J5 approves its own coordination tools one at a time, Playbook tools included. On Claude, it adds them to the read-only allowance. A read-only Claude persona also gets ToolSearch, so its MCP tools stay deferred instead of being sent in full on every turn ([#1512](https://github.com/Jacksondr5/j5code/issues/1512)). On every other harness, the provider may show its own MCP prompt once before the Crew roster card, and a read-only persona there can't propose a Crew.
 
 **Why:** without the Codex approvals, `j5_send_message`, `j5_spawn_agent` and `j5_propose_crew` all fail in full-access mode. The approvals are per tool, never server-wide, so worktree handoff, preview and scheduling keep Codex's own verdict. Making other harnesses skip their native prompt is adapter work, and adapters are upstream's. ACP has no trustworthy server identity in its permission request, and Cursor's SDK doesn't expose MCP approval at all. A read-only persona being blocked from proposing is acceptable, because proposing a Crew is enough of a write.
 
@@ -839,3 +839,4 @@ J5 kept a run from resuming after a usage-limit reset when the person had presse
 - 2026-11-30 — the Eng Lead's calls in D33, D36, D40, D52 and D53 are approved, invitations used by signing in among them; a device paired from a link for a person before links retire keeps working and falls under its person's offboarding once they add a sign-in (Jackson, 2026-11-29/30).
 - 2026-12-06 — D55 added: MCP Apps can be collapsed or hidden on each device ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)).
 - 2026-12-09 — D55: mobile has the setting too, in Settings › Appearance (Jackson's approval of [#1424](https://github.com/Jacksondr5/j5code/pull/1424)).
+- 2026-12-10 — D3: a read-only Claude persona gets ToolSearch ([#1512](https://github.com/Jacksondr5/j5code/issues/1512)).

@@ -1,13 +1,13 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { crewAgentStatus } from "@t3tools/client-runtime/j5/crew-state";
+import { crewAgentStatus } from "@t3tools/client-runtime/j5/crewState";
 import {
   groupSpawnedChildren,
   j5AgentsPillSegment,
   selectSpawnedChildRows,
   stoppableCrew,
   type SpawnedChildGroup,
-} from "@t3tools/client-runtime/j5/spawned-children";
+} from "@t3tools/client-runtime/j5/spawnedChildren";
 import {
   threadRuntimeIsActive,
   type EnvironmentThreadShell,

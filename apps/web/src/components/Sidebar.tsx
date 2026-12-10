@@ -106,7 +106,6 @@ import {
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
 import { readLocalApi } from "../localApi";
-import { requestConfirmDialog } from "../confirmDialog";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { SidebarFolderDrop } from "./sidebar/SidebarFolderDrop";
@@ -225,9 +224,13 @@ import {
   type SidebarListItem,
   type SidebarSection,
 } from "./Sidebar.logic";
-import { archiveWithPreflight } from "../j5/a2a/archiveFlow";
+import { archiveGate } from "../j5/a2a/archiveFlow";
 import { useAgentSpawnedThreadKeys } from "../j5/threads/SpawnedChildrenClient";
-import { isSidebarMember, sidebarRowThread } from "../j5/threads/sidebarMembership";
+import {
+  isSidebarMember,
+  sidebarRowThread,
+  spawnedChildMenuState,
+} from "../j5/threads/sidebarMembership";
 import { useThreadRowReads } from "../j5/threads/useThreadRowReads";
 import {
   createSidebarCollisionDetection,
@@ -2696,20 +2699,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           serverConfigs.get(thread.environmentId)?.environment.capabilities
             .threadAutoSettleOptOut === true;
         const isRegeneratingTitle = thread.titleRegeneration != null;
-        // A spawned child has no sidebar section, so it classifies off its shell the same way.
-        const childSection = listedThread
-          ? null
-          : resolveSidebarThreadSection({
-              snoozed: configLoaded && effectiveSnoozed(thread, { now: new Date().toISOString() }),
-              settled: configLoaded && thread.settledOverride === "settled",
-              pinned: thread.pinnedAt != null,
-            });
-        const isSettled = listedThread
-          ? settledThreadKeysRef.current.has(threadKey)
-          : childSection === "settled";
-        const isSnoozed = listedThread
-          ? snoozedThreadKeysRef.current.has(threadKey)
-          : childSection === "snoozed";
+        // J5 (register D22): a spawned child has no section, so it classifies off its shell.
+        const j5Child = listedThread ? null : spawnedChildMenuState(thread, configLoaded);
+        const isSettled = j5Child?.settled ?? settledThreadKeysRef.current.has(threadKey);
+        const isSnoozed = j5Child?.snoozed ?? snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
         const snoozePresets = resolveSnoozePresets(
           new Date(),
@@ -2923,41 +2916,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             copyThreadIdToClipboard(thread.id, { threadId: thread.id });
             return;
           case "archive": {
+            // J5 (case 21): the per-thread archive preflight runs first.
+            const j5Gate = await archiveGate(threadRef, thread.title);
+            if (j5Gate === "refused") return;
+            if (j5Gate === "clean" && confirmThreadArchive) {
+              const confirmed = await settlePromise(() =>
+                api.dialogs.confirm(gt('Archive thread "{title}"?', { title: thread.title })),
+              );
+              if (confirmed._tag === "Failure" || !confirmed.value) return;
+            }
             let didArchive = false;
-            const result = await archiveWithPreflight({
-              threadRef,
-              threadTitle: thread.title,
-              confirm: async ({ message, content, confirmLabel }) => {
-                const confirmed = await settlePromise(
-                  () =>
-                    requestConfirmDialog(
-                      message,
-                      { variant: "destructive" },
-                      { content, confirmLabel },
-                    ) ?? Promise.resolve(false),
-                );
-                return confirmed._tag === "Success" && confirmed.value;
+            const result = await archiveThread(threadRef, {
+              onArchived: () => {
+                didArchive = true;
               },
-              ...(confirmThreadArchive
-                ? {
-                    confirmCleanArchive: async () => {
-                      const confirmed = await settlePromise(() =>
-                        api.dialogs.confirm(
-                          gt('Archive thread "{title}"?', { title: thread.title }),
-                        ),
-                      );
-                      return confirmed._tag === "Success" && confirmed.value;
-                    },
-                  }
-                : {}),
-              archive: () =>
-                archiveThread(threadRef, {
-                  onArchived: () => {
-                    didArchive = true;
-                  },
-                }),
             });
-            if (result === undefined) return;
             if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
               const error = squashAtomCommandFailure(result);
               toastManager.add(

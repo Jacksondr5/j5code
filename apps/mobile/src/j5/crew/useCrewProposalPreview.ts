@@ -2,7 +2,7 @@ import {
   crewPreviewIsComplete,
   crewPreviewRuntimeForSeats,
   rememberPreviewedSeats,
-} from "@t3tools/client-runtime/j5/crew-proposals";
+} from "@t3tools/client-runtime/j5/crewProposals";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { CrewProposalPreviewResponse, CrewProposalSeat } from "@t3tools/contracts/j5";
 import { msg } from "gt-react-native";

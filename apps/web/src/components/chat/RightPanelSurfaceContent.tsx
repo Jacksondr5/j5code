@@ -27,7 +27,7 @@ import { PullRequestDetailPanel } from "../pullRequest/PullRequestDetailPanel";
 import { PullRequestDetailGhost } from "../pullRequest/PullRequestGhosts";
 import { PullRequestsUnavailableState } from "../pullRequest/PullRequestsUnavailableState";
 import { ThreadPullRequestsPanel } from "../pullRequest/ThreadPullRequestsPanel";
-import { ArtifactsPage } from "../../j5/artifacts/ArtifactsPage";
+import { ArtifactsSurface } from "../../j5/artifacts/ArtifactsSurface";
 
 const PreviewPanel = lazy(() =>
   import("../preview/PreviewPanel").then((module) => ({ default: module.PreviewPanel })),
@@ -216,14 +216,11 @@ export function RightPanelSurfaceContent(props: {
     case "pull-requests":
       return <ThreadPullRequestsPanel threadRef={threadRef} />;
     case "artifacts":
-      if (props.artifactsProjectId === null) return null;
       return (
-        <ArtifactsPage
-          key={`${props.environmentId}:${props.artifactsProjectId}:${surface.selectionRequestId}`}
-          embedded
-          initialEnvironmentId={props.environmentId}
-          initialProjectId={props.artifactsProjectId}
-          {...(surface.selectedPath === null ? {} : { initialPath: surface.selectedPath })}
+        <ArtifactsSurface
+          threadRef={threadRef}
+          environmentId={props.environmentId}
+          projectId={props.artifactsProjectId}
         />
       );
     case "side-chat":

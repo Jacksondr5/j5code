@@ -1,42 +1,27 @@
 import {
   participantIdentitiesFromResponse,
   type ParticipantIdentities,
-} from "@t3tools/client-runtime/j5/participant-identity";
-import {
-  CredentialStore,
-  credentialConnectionId,
-  EnvironmentRegistry,
-} from "@t3tools/client-runtime/connection";
-import { createRuntimeCommand } from "@t3tools/client-runtime/state/runtime";
+} from "@t3tools/client-runtime/j5/participantIdentity";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { File, Paths } from "expo-file-system";
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
-import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { environmentCatalog } from "../../connection/catalog";
-import { connectionAtomRuntime } from "../../connection/runtime";
 import { writeFileAtomically } from "../../lib/atomic-file";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { environmentSession } from "../../state/session";
-import { j5Sharing } from "../sharing/guestAccess";
 import { j5Environment } from "../state";
 import { runJ5Command } from "../runCommand";
 import {
-  answeredSince,
   answerOnItsWay,
-  createCredentialTickets,
-  credentialKey,
   decodeMemory,
   encodeMemory,
-  observeCredential,
   rememberIdentities,
   rememberSpawned,
+  retainServers,
   retainSpawned,
   settleNames,
   type ConnectionMemory,
-  type CredentialTicket,
   type SettledNames,
 } from "./memory.logic";
 
@@ -70,7 +55,6 @@ const namesOf = (memory: ConnectionMemory) =>
 let state: MemoryState = { memory: loadSaved(), settled: new Map(), failedReads: new Set() };
 let snapshot: MemorySnapshot = { ...state, names: namesOf(state.memory) };
 const listeners = new Set<() => void>();
-const tickets = createCredentialTickets();
 /** The threads each server's lists asked about this launch; the saved file keeps only those. */
 const asked = new Map<EnvironmentId, Set<ThreadId>>();
 const namesInFlight = new Map<EnvironmentId, Set<string>>();
@@ -81,7 +65,7 @@ const scheduleSave = () => {
   if (saveTimer !== null) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
-    // Saves follow a credential seen this launch, so the catalog has loaded: a removed server goes.
+    // Saves follow a read over a connection, so the catalog has loaded: a removed server goes.
     const saved = new Set(appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.keys());
     const memory = new Map([...state.memory].filter(([id]) => saved.has(id)));
     const contents = encodeMemory(retainSpawned(memory, asked));
@@ -102,124 +86,29 @@ const publish = (next: Partial<MemoryState>) => {
   listeners.forEach((listener) => listener());
 };
 
-const without = <K, V>(map: ReadonlyMap<K, V>, key: K) => {
-  const next = new Map(map);
-  next.delete(key);
-  return next;
-};
-
-const credentialKeysAtom = Atom.make((get) => {
-  const keys = new Map<EnvironmentId, string>();
-  for (const id of get(environmentCatalog.catalogValueAtom).entries.keys()) {
-    const prepared = Option.getOrNull(get(environmentSession.preparedConnectionValueAtom(id)));
-    if (prepared !== null) keys.set(id, credentialKey(prepared));
-  }
-  return keys;
-}).pipe(Atom.withLabel("mobile-j5:credential-keys"));
-
-/**
- * Each server's connection-access answer when its credential last changed this launch. Lineage
- * waits for a newer answer, so a narrower person never sees the last person's parent.
- */
-const accessBaselinesAtom = Atom.make<ReadonlyMap<EnvironmentId, unknown>>(new Map()).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("mobile-j5:access-baselines"),
-);
-
-const accessQuery = (environmentId: EnvironmentId) =>
-  j5Sharing.connectionAccessQuery({ environmentId, input: {} });
-
-/** Lineage on these servers waits for an access answer newer than the one they hold now. */
-const awaitNewAccess = (environmentIds: ReadonlyArray<EnvironmentId>) => {
-  if (environmentIds.length === 0) return;
-  const baselines = new Map(appAtomRegistry.get(accessBaselinesAtom));
-  for (const environmentId of environmentIds)
-    baselines.set(environmentId, appAtomRegistry.get(accessQuery(environmentId)));
-  appAtomRegistry.set(accessBaselinesAtom, baselines);
-};
-
-/** A server moves to a credential; a different one is another person, who starts with nothing. */
-const applyCredential = (environmentId: EnvironmentId, key: string) => {
-  const previous = tickets.move(environmentId, key);
-  if (previous === null) return;
-  const memory = observeCredential(state.memory, environmentId, key);
-  if (previous === undefined) {
-    if (memory !== state.memory) publish({ memory });
-    return;
-  }
-  namesInFlight.delete(environmentId);
-  publish({
-    memory,
-    settled: without(state.settled, environmentId),
-    failedReads: new Set([...state.failedReads].filter((id) => id !== environmentId)),
-  });
-  awaitNewAccess([environmentId]);
-};
-
-// A missing key is a connection between attempts, which keeps its credential.
-appAtomRegistry.subscribe(
-  credentialKeysAtom,
-  (keys) => keys.forEach((key, environmentId) => applyCredential(environmentId, key)),
-  { immediate: true },
-);
-
-/** The credential a saved server's entry now pairs with, read from the device's store. */
-const storedCredentialKey = createRuntimeCommand(connectionAtomRuntime, {
-  label: "mobile-j5:stored-credential-key",
-  execute: Effect.fn("j5.connectionMemory.storedCredentialKey")(function* (
-    environmentId: EnvironmentId,
-  ) {
-    const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
-    const entry = (yield* SubscriptionRef.get(registry.entries)).get(environmentId);
-    if (entry?.target._tag !== "BearerConnectionTarget") return null;
-    const target = entry.target;
-    const store = yield* CredentialStore.ConnectionCredentialStore;
-    const stored = yield* store.get(credentialConnectionId(target.connectionId));
-    return Option.match(stored, {
-      onNone: () => null,
-      onSome: (credential) =>
-        credentialKey({
-          httpAuthorization:
-            credential._tag === "BearerConnectionCredential"
-              ? { _tag: "Bearer", token: credential.token }
-              : {
-                  _tag: "Dpop",
-                  directConnection: { connectionId: credentialConnectionId(target.connectionId) },
-                },
-          target,
-        }),
-    });
-  }),
-});
-
-const entries = new Map<EnvironmentId, unknown>();
-// Re-pairing stores a new token and replaces the server's entry at once, while its connection
-// reports the credential only once it opens. A learned route replaces the entry but keeps the token.
+// Removing a server forgets what it said, as upstream's removal clears its caches and drafts.
 appAtomRegistry.subscribe(
   environmentCatalog.catalogValueAtom,
   (catalog) => {
-    for (const [environmentId, entry] of catalog.entries) {
-      const previous = entries.get(environmentId);
-      entries.set(environmentId, entry);
-      if (previous === undefined || previous === entry) continue;
-      void runJ5Command(storedCredentialKey, environmentId).then((result) => {
-        if (result._tag === "Success" && result.value !== null)
-          applyCredential(environmentId, result.value);
-      });
-    }
+    if (!catalog.isReady) return;
+    const saved = new Set(catalog.entries.keys());
+    for (const environmentId of [...asked.keys(), ...namesInFlight.keys()])
+      if (!saved.has(environmentId)) {
+        asked.delete(environmentId);
+        namesInFlight.delete(environmentId);
+      }
+    const memory = retainServers(state.memory, saved);
+    const settled = retainServers(state.settled, saved);
+    const failedReads = new Set([...state.failedReads].filter((id) => saved.has(id)));
+    if (
+      memory === state.memory &&
+      settled === state.settled &&
+      failedReads.size === state.failedReads.size
+    )
+      return;
+    publish({ memory, settled, failedReads });
   },
   { immediate: true },
-);
-
-/**
- * Whether the server's answer about who this connection is came after its credential last
- * changed; true when it has not changed this launch.
- */
-export const accessConfirmedAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get) => {
-    const baseline = get(accessBaselinesAtom).get(environmentId);
-    return baseline === undefined || answeredSince(baseline, get(accessQuery(environmentId)));
-  }).pipe(Atom.withLabel(`mobile-j5:access-confirmed:${environmentId}`)),
 );
 
 /**
@@ -242,21 +131,17 @@ export const connectionMemory = {
     };
   },
   getSnapshot: () => snapshot,
-  /** The ticket a read carries out and hands back with its answer. */
-  ticketOf: (environmentId: EnvironmentId) => tickets.current(environmentId),
 
   rememberSpawned: (
     environmentId: EnvironmentId,
-    ticket: CredentialTicket,
     requested: ReadonlyArray<ThreadId>,
     spawnedByAgent: ReadonlyArray<ThreadId>,
   ) => {
-    if (!tickets.isCurrent(environmentId, ticket)) return;
     const listed = asked.get(environmentId) ?? new Set();
     for (const threadId of requested) listed.add(threadId);
     asked.set(environmentId, listed);
     publish({
-      memory: rememberSpawned(state.memory, environmentId, ticket.key, requested, spawnedByAgent),
+      memory: rememberSpawned(state.memory, environmentId, requested, spawnedByAgent),
       failedReads: new Set([...state.failedReads].filter((id) => id !== environmentId)),
     });
   },
@@ -271,8 +156,6 @@ export const connectionMemory = {
    * change after a spawn. The remembered names stay shown meanwhile.
    */
   readNames: async (environmentId: EnvironmentId, participantIds: ReadonlyArray<string>) => {
-    const ticket = tickets.current(environmentId);
-    if (ticket === null) return;
     const inFlight = namesInFlight.get(environmentId) ?? new Set<string>();
     const ids = [...new Set(participantIds)].filter((id) => !inFlight.has(id));
     if (ids.length === 0) return;
@@ -283,7 +166,6 @@ export const connectionMemory = {
         environmentId,
         input: { participantIds: ids },
       });
-      if (!tickets.isCurrent(environmentId, ticket)) return;
       // A failed read still settles, so its senders fall back to a stand-in until the next one.
       const settled = settleNames(state.settled, environmentId, ids);
       if (result._tag === "Failure") return publish({ settled });
@@ -291,7 +173,6 @@ export const connectionMemory = {
         memory: rememberIdentities(
           state.memory,
           environmentId,
-          ticket.key,
           ids,
           participantIdentitiesFromResponse(environmentId, result.value),
         ),

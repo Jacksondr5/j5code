@@ -1,5 +1,5 @@
 import { J5_IDENTITY_DESCRIBE_PATH, type J5AppLinkScheme } from "@t3tools/contracts/j5";
-import { signInDescription, signInUrl } from "@t3tools/client-runtime/j5/sign-in";
+import { signInDescription, signInUrl } from "@t3tools/client-runtime/j5/signIn";
 import { useGT } from "gt-react";
 import { LogInIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";

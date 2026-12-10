@@ -98,7 +98,6 @@ import {
   resolvePreviewAnnotationImage,
   userMessageFileLabel,
 } from "./TimelineUserMessageRow.logic";
-import { useSharedMessageAuthor } from "../../j5/sharing/sharedTimeline";
 import {
   J5MessageAuthorLine,
   J5OpenSenderThread,
@@ -519,10 +518,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const unknownAttachments = (row.message.attachments ?? []).filter(
     (attachment) => !isImageAttachment(attachment) && !isFileAttachment(attachment),
   );
-  // J5 (case 7): who is speaking, and their words without J5's envelope.
+  // J5 (cases 7 and 80): who is speaking, and their words without J5's envelope.
   const userMessage = useJ5UserMessagePresentation(row.message);
-  // J5 (case 80): another person's message in a shared conversation sits on the left, named.
-  const sharedAuthor = useSharedMessageAuthor(ctx.threadRef, row.message);
   // Messages from other agents fold to one line so the user's own messages stay easy to find.
   const folded = userMessage.attribution === "agent";
   const [expanded, setExpanded] = useState(false);
@@ -939,7 +936,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     <div
       className={cn(
         "group @container flex flex-col gap-1",
-        sharedAuthor || userMessage.side === "left" ? "items-start" : "items-end",
+        userMessage.side === "left" ? "items-start" : "items-end",
       )}
       data-user-message-attribution={folded ? "agent" : undefined}
     >
@@ -970,9 +967,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         <div className="flex max-w-[80%] justify-end">
           {/* The heading leads the media so screen readers reach it before the images. */}
           <MessageAuthorHeading>
-            {sharedAuthor?.name ??
-              userMessage.authorName ??
-              gt("You", { $context: "author of the user's own message" })}
+            {userMessage.headingName ?? gt("You", { $context: "author of the user's own message" })}
           </MessageAuthorHeading>
           {mediaBlock}
         </div>
@@ -994,8 +989,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
         {mediaAboveText ? null : (
           <MessageAuthorHeading>
-            {sharedAuthor?.name ??
-              userMessage.authorName ??
+            {userMessage.headingName ??
               (folded
                 ? senderLabel
                 : userMessage.guestName === undefined
