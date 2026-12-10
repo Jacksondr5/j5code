@@ -139,8 +139,8 @@ export function rekeyLocale(input: {
   const forkTranslations = new Map<string, Set<string>>();
   for (const [key, english] of Object.entries(input.fork?.english ?? {})) {
     const translation = JSON.stringify(input.fork!.locale[key]);
+    if (translation === undefined) continue;
     const text = JSON.stringify(english);
-    if (translation === undefined || translation === text) continue;
     forkTranslations.set(text, (forkTranslations.get(text) ?? new Set()).add(translation));
   }
   for (const [key, english] of Object.entries(input.english)) {
@@ -159,9 +159,9 @@ export function rekeyLocale(input: {
       continue;
     }
     // One English text can carry two keys with different context; only an agreed translation counts.
-    const forkTranslation = forkTranslations.get(newEnglish);
-    if (forkTranslation?.size === 1) {
-      catalog[key] = JSON.parse([...forkTranslation][0]!);
+    const [forkTranslation, ...others] = forkTranslations.get(newEnglish) ?? [];
+    if (forkTranslation !== undefined && others.length === 0 && forkTranslation !== newEnglish) {
+      catalog[key] = JSON.parse(forkTranslation);
       matched += 1;
       continue;
     }
@@ -243,12 +243,13 @@ function main() {
   const forkRef = forkRefIndex === -1 ? "HEAD" : args[forkRefIndex + 1]!;
   const icuToMessage = forkIcuConverter(root, forkRef);
   const forkCatalog = (path: string) => {
-    if (!gitHasFile(root, forkRef, path)) return {};
+    if (!gitHasFile(root, forkRef, path)) return undefined;
     const catalog = gitJson(root, forkRef, path);
     return icuToMessage === undefined ? catalog : toMessageTrees(catalog, icuToMessage);
   };
   const untranslated: string[] = [];
-  const leftInEnglish = new Set<string>();
+  const leftInEnglish = new Map<string, string[]>();
+  const noForkCatalog: string[] = [];
   for (const app of APPS) {
     const config = JSON.parse(
       NodeFS.readFileSync(NodePath.join(root, app, "gt.config.json"), "utf8"),
@@ -257,24 +258,30 @@ function main() {
     const catalogPath = (locale: string) => NodePath.join(catalogDir, `${locale}.json`);
     const english = readJson(NodePath.join(root, catalogPath(config.defaultLocale)));
     const upstreamEnglish = gitJson(root, ref, catalogPath(config.defaultLocale));
-    const forkEnglish = forkCatalog(catalogPath(config.defaultLocale));
+    const forkEnglish = forkCatalog(catalogPath(config.defaultLocale)) ?? {};
     let carried = 0;
     let matched = 0;
     for (const locale of config.locales as string[]) {
       const file = NodePath.join(root, catalogPath(locale));
+      const forkLocale = forkCatalog(catalogPath(locale));
       const result = rekeyLocale({
         english,
         locale: readJson(file),
         upstreamEnglish,
         upstreamLocale: gitJson(root, ref, catalogPath(locale)),
         localeName: locale,
-        fork: { english: forkEnglish, locale: forkCatalog(catalogPath(locale)) },
+        fork: { english: forkEnglish, locale: forkLocale ?? {} },
       });
       writeJson(file, result.catalog);
       carried += result.carried;
       matched += result.matched;
-      for (const key of result.leftEnglish) {
-        leftInEnglish.add(`${app} ${key} ${JSON.stringify(english[key])}`);
+      if (forkLocale === undefined) {
+        noForkCatalog.push(`${app} ${locale}: ${result.leftEnglish.length} strings`);
+      } else {
+        for (const key of result.leftEnglish) {
+          const line = `${app} ${key} ${JSON.stringify(english[key])}`;
+          leftInEnglish.set(line, [...(leftInEnglish.get(line) ?? []), locale]);
+        }
       }
       for (const key of result.missing) {
         untranslated.push(`${app} ${locale} ${key} ${JSON.stringify(english[key])}`);
@@ -285,8 +292,14 @@ function main() {
     );
   }
   if (leftInEnglish.size > 0) {
+    const lines = [...leftInEnglish].map(([line, locales]) => `${line} [${locales.join(", ")}]`);
     console.warn(
-      `Left in English in every locale (J5's own wording, or add a rewrite to PHRASES):\n${[...leftInEnglish].join("\n")}`,
+      `Left in English (J5's own wording, a string the fork translated two ways, or add a rewrite to PHRASES):\n${lines.join("\n")}`,
+    );
+  }
+  if (noForkCatalog.length > 0) {
+    console.warn(
+      `Left in English, with no catalog at ${forkRef} to carry from:\n${noForkCatalog.join("\n")}`,
     );
   }
   if (untranslated.length > 0) {
