@@ -20,9 +20,18 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import packageJson from "../../../package.json" with { type: "json" };
+import {
+  CLAUDE_PROVIDER,
+  makeClaudeQueryOptions,
+} from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import * as CodexAdapterV2 from "../../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import { makeReplayServerConfig } from "../../orchestration-v2/testkit/ProviderReplayHarness.ts";
-import { CREW_SEAT_QUESTION_INSTRUCTIONS, J5_CODEX_CREW_SEAT_CONFIG } from "./crewSeatQuestions.ts";
+import {
+  CREW_SEAT_QUESTION_INSTRUCTIONS,
+  J5_CLAUDE_CREW_SEAT_DISALLOWED_TOOLS,
+  J5_CODEX_CREW_SEAT_CONFIG,
+  j5ClaudeCrewSeatQueryOverrides,
+} from "./crewSeatQuestions.ts";
 import { withCrewSeatQuestions } from "./crewSeatRuntime.ts";
 
 const { buildCodexTurnStartParams } = CodexAdapterV2;
@@ -237,5 +246,27 @@ describe("Crew seat question tools on Codex", () => {
       const captain = yield* turn(basePolicy);
       assert.notProperty(captain.additionalContext, "j5_agent_persona");
     }),
+  );
+});
+
+describe("Crew seat question tools on Claude", () => {
+  it.each([
+    { policy: basePolicy, disallowedTools: undefined },
+    { policy: seatPolicy, disallowedTools: [...J5_CLAUDE_CREW_SEAT_DISALLOWED_TOOLS] },
+  ])(
+    "withholds AskUserQuestion only from a Crew seat (seat=$policy.crewSeat)",
+    ({ policy, disallowedTools }) => {
+      const options = makeClaudeQueryOptions({
+        modelSelection: {
+          instanceId: ProviderInstanceId.make(CLAUDE_PROVIDER),
+          model: "claude-sonnet-4-6",
+        },
+        nativeThreadId: "native-crew-seat",
+        resume: false,
+        cwd: "/workspace",
+        ...j5ClaudeCrewSeatQueryOverrides(policy),
+      });
+      assert.deepEqual(options.disallowedTools, disallowedTools);
+    },
   );
 });

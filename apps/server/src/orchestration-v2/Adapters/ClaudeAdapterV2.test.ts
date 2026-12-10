@@ -120,7 +120,6 @@ import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderInstallationGate from "../../provider/ProviderInstallationGate.ts";
 import { J5_CLAUDE_MCP_ALLOWED_TOOLS } from "../../j5/a2a/mcp/claudeAllowedTools.ts";
-import { J5_CLAUDE_CREW_SEAT_DISALLOWED_TOOLS } from "../../j5/a2a/crewSeatQuestions.ts";
 import { ClaudeOrchestratorReplayHarness } from "./ClaudeAdapterV2.testkit.ts";
 import { withInlineContext } from "../ContextHandoffDelivery.ts";
 import { provideDeterministicTestRuntime } from "../testkit/DeterministicRuntime.ts";
@@ -8512,38 +8511,6 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ),
       ),
     ),
-  );
-
-  // J5: a Crew seat asks its Captain instead of the person (j5/a2a/crewSeatQuestions.ts).
-  it.effect.each([false, true])(
-    "withholds AskUserQuestion only from a Crew seat (seat=%s)",
-    (seat) =>
-      Effect.gen(function* () {
-        const harness = yield* makeWakeHarness;
-        yield* harness.runtime.startTurn(
-          makeClaudeTestTurnInput({
-            threadId: harness.threadId,
-            providerThread: harness.providerThread,
-            now: yield* DateTime.now,
-            attemptId: RunAttemptId.make(`attempt-crew-seat-${seat}`),
-            text: "Review the change.",
-            attachments: [],
-            runtimePolicy: { ...CLAUDE_TEST_RUNTIME_POLICY, ...(seat ? { crewSeat: true } : {}) },
-          }),
-        );
-        assert.deepEqual(
-          harness.getOpenedOptions()?.disallowedTools,
-          seat ? [...J5_CLAUDE_CREW_SEAT_DISALLOWED_TOOLS] : undefined,
-        );
-      }).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            IdAllocator.layer,
-            McpProviderSessions.layer,
-            Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
-          ),
-        ),
-      ),
   );
 
   it.effect("announces usage-limit pauses once per window and again on a new turn", () =>
