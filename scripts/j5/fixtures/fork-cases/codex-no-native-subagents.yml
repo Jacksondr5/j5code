@@ -1,0 +1,13 @@
+what: Managed Codex launches get no native sub-agent tools, from upstream's fix cherry-picked whole.
+seam: agents.enabled=false in managedCodexLaunchArgs, and subscriptionSharing turns nativeSubagents off in the instructions.
+home: apps/server/src/provider/CodexManagedRuntime.ts
+decision: zone-2
+issue: 1392
+drop_when: the pin includes pingdotgg/t3code#39102
+upstream: https://github.com/pingdotgg/t3code/pull/39102
+paths:
+  - apps/server/src/provider/CodexManagedRuntime.ts
+  - apps/server/src/provider/CodexManagedRuntime.test.ts
+  - apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts
+  - apps/server/src/provider/CodexDeveloperInstructions.ts
+  - packages/provider-core/src/server/orchestrationInstructions.ts
