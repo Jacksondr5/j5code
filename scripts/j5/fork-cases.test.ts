@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { brandOnlyFiles, loadCases, parseCase, surfaceProblems } from "./fork-cases.ts";
+import {
+  brandOnlyFiles,
+  growthProblem,
+  loadCases,
+  parseCase,
+  surfaceGrowth,
+  surfaceProblems,
+} from "./fork-cases.ts";
 
 const fixtures = loadCases(`${import.meta.dirname}/fixtures/fork-cases`);
 
@@ -63,12 +70,30 @@ describe("parseCase", () => {
       "a temporary patch kept forever",
       "metro.yml",
       `${VALID}upstream: https://github.com/pingdotgg/t3code/pull/1\n`,
-      "needs a `drop_when` other than never",
+      "a temporary patch (`upstream`) needs a `drop_when`: the upstream change that retires it.",
     ],
+    [
+      "a shim kept forever",
+      "metro.yml",
+      `${VALID}shim: true\n`,
+      "a shim needs a `drop_when`: the J5 version",
+    ],
+    [
+      "a shim marker that is not true",
+      "metro.yml",
+      `${VALID}shim: yes please\n`,
+      "`shim` is true, or left out",
+    ],
+    ["an empty upstream link", "metro.yml", `${VALID}upstream:\n`, "`upstream` must be text"],
     ["YAML that does not parse", "metro.yml", `${VALID}what: [\n`, "fork/cases/metro.yml: "],
   ])("refuses %s", (_name, fileName, text, message) => {
     const parsed = parseCase(fileName, text);
     expect("errors" in parsed && parsed.errors.join("\n")).toContain(message);
+  });
+
+  it("takes a shim retired at a J5 version", () => {
+    const shim = VALID.replace("drop_when: never", "drop_when: J5 0.2.0");
+    expect(parseCase("metro.yml", `${shim}shim: true\n`)).toHaveProperty("case.shim", true);
   });
 
   it("takes `none` for a case with no issue of its own", () => {
@@ -133,30 +158,114 @@ describe("surfaceProblems", () => {
   });
 });
 
-it("counts a file as brand-only when every change is the rebrand, reflow included", () => {
-  const diff = [
-    "diff --git a/brand.ts b/brand.ts",
-    "--- a/brand.ts",
-    "+++ b/brand.ts",
-    "@@ -1,2 +1,3 @@",
-    '-const home = "~/.t3/userdata"; // T3 Code',
-    '-run("t3@1.2");',
-    '+const home = "~/.j5code/userdata";',
-    "+// J5 Code",
-    '+run("j5 1.2");',
-    "diff --git a/guard.yml b/guard.yml",
-    "--- a/guard.yml",
-    "+++ b/guard.yml",
-    "@@ -1 +1 @@",
-    "-    if: always()",
-    "+    if: github.repository == 'pingdotgg/t3code' && always()",
-    "diff --git a/brand-and-more.ts b/brand-and-more.ts",
-    "--- a/brand-and-more.ts",
-    "+++ b/brand-and-more.ts",
-    "@@ -1 +1,2 @@",
-    '-label("T3 Code");',
-    '+label("J5 Code");',
-    "+installFindBar(window);",
-  ].join("\n");
-  expect(brandOnlyFiles(diff)).toEqual(new Set(["brand.ts"]));
+const fileDiff = (path: string, ...lines: ReadonlyArray<string>) =>
+  [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, ...lines].join("\n");
+
+it.each([
+  [
+    "a display rebrand, reflowed",
+    true,
+    [
+      "@@ -1,2 +1,3 @@",
+      '-label("Open T3 Code"); // T3',
+      "-done();",
+      '+label("Open J5 Code");',
+      "+// J5",
+      "+done();",
+    ],
+  ],
+  [
+    "a rebrand in two hunks",
+    true,
+    ["@@ -1 +1 @@", '-"T3 Code"', '+"J5 Code"', "@@ -9 +9 @@", "-T3 is ready.", "+J5 is ready."],
+  ],
+  [
+    "a rewritten phrase from the table",
+    true,
+    [
+      "@@ -1 +1 @@",
+      "-Use `npx t3@latest` if `t3` is missing or outdated",
+      "+Run J5 Code's installer if `j5` is missing or outdated",
+    ],
+  ],
+  [
+    "a rebrand beside a J5 line",
+    false,
+    ["@@ -1 +1,2 @@", '-label("T3 Code");', '+label("J5 Code");', "+installFindBar(window);"],
+  ],
+  [
+    "a statement moved across hunks",
+    false,
+    [
+      "@@ -1 +1 @@",
+      '-"T3 Code"; validate();',
+      '+"J5 Code";',
+      "@@ -9 +9 @@",
+      "-T3",
+      "+J5 validate();",
+    ],
+  ],
+  [
+    "a repository guard",
+    false,
+    [
+      "@@ -1 +1 @@",
+      "-    if: always()",
+      "+    if: github.repository == 'pingdotgg/t3code' && always()",
+    ],
+  ],
+  [
+    "the home path",
+    false,
+    ["@@ -1 +1 @@", '-const home = "~/.t3/userdata";', '+const home = "~/.j5code/userdata";'],
+  ],
+  ["the host", false, ["@@ -1 +1 @@", '-"https://app.t3.codes"', '+"https://app.j5.codes"']],
+  ["an env name", false, ["@@ -1 +1 @@", "-T3CODE_HOME", "+J5CODE_HOME"]],
+  ["a reflow with no brand", false, ["@@ -1,2 +1 @@", "-a(", "-b);", "+a(b);"]],
+  ["a binary file", false, ["Binary files a/icon.png and b/icon.png differ"]],
+  ["a mode change", false, ["old mode 100644", "new mode 100755"]],
+  ["a `--` line inside a hunk", false, ["@@ -1,2 +1 @@", "--- T3 setup", "-T3 Code", "+J5 Code"]],
+])("brand-only: %s is %s", (_name, brandOnly, lines) => {
+  expect(brandOnlyFiles(fileDiff("file.ts", ...lines)).has("file.ts")).toBe(brandOnly);
+});
+
+describe("growth", () => {
+  it.each([
+    ["a new modified file", [{ path: "a", before: 0, after: 4 }], { files: 1, lines: 4 }, false],
+    [
+      "more lines in a modified file",
+      [{ path: "a", before: 2, after: 3 }],
+      { files: 0, lines: 1 },
+      false,
+    ],
+    ["the same lines moved", [{ path: "a", before: 4, after: 4 }], { files: 0, lines: 0 }, true],
+    [
+      "a file back to the pin beside a new one",
+      [
+        { path: "a", before: 9, after: 0 },
+        { path: "b", before: 0, after: 2 },
+      ],
+      { files: 0, lines: -7 },
+      true,
+    ],
+    [
+      "fewer files, more lines",
+      [
+        { path: "a", before: 1, after: 0 },
+        { path: "b", before: 2, after: 5 },
+      ],
+      { files: -1, lines: 2 },
+      false,
+    ],
+  ])("%s", (_name, rows, growth, passes) => {
+    expect(surfaceGrowth(rows)).toEqual(growth);
+    expect(growthProblem(growth, false) === null).toBe(passes);
+    expect(growthProblem(growth, true)).toBeNull();
+  });
+
+  it("says how to pass", () => {
+    expect(growthProblem({ files: 1, lines: 4 }, false)).toBe(
+      "Fork surface since the base: +1 modified upstream files, +4 lines of J5's diff in them. Shrink it, or add the `fork-surface-increase` label to the PR (locally: FORK_SURFACE_INCREASE=1). Per file: vp run fork:why",
+    );
+  });
 });

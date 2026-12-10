@@ -12,16 +12,22 @@
 import * as NodePath from "node:path";
 
 import {
+  type BranchRow,
+  branchBase,
   CASES_DIR,
   type ForkCase,
   gitIn,
+  growthLine,
+  growthProblem,
   loadCases,
   nearestCases,
   readBrandOnly,
+  readBranchRows,
   readPins,
   readSurface,
   repoRoot,
   type Surface,
+  surfaceGrowth,
 } from "./fork-cases.ts";
 
 /** Above this many matching cases, a query lists slugs and `what` lines instead of whole files. */
@@ -240,7 +246,9 @@ export function lookup(ctx: LookupContext, arg: string): Lookup {
     const pattern = query.includes("/") ? query : `**/${query}`;
     const paths = [...ctx.known].filter((path) => NodePath.matchesGlob(path, pattern));
     if (paths.length > 0) return areaLookup(ctx, query, paths);
-    return { lines: [`No file matches ${query}.`], matches: [], full: false };
+    const literal = query.slice(0, query.search(/[*?[]/));
+    const near = nearestLine(ctx, `${literal.slice(0, literal.lastIndexOf("/") + 1)}*`);
+    return { lines: [`No file matches ${query}. ${near}`], matches: [], full: false };
   }
   const files = filesSpelled(query, ctx.known);
   if (files.length > FULL_LIMIT) return areaLookup(ctx, `*/${query}`, files);
@@ -277,8 +285,6 @@ export function lookup(ctx: LookupContext, arg: string): Lookup {
   return keywordLookup(ctx, arg);
 }
 
-const signed = (count: number) => (count > 0 ? `+${count}` : `${count}`);
-
 /**
  * The upstream files this branch touches, with how many lines of J5's diff from the pin each had at
  * the base and has now, and their cases: the PR's "Upstream impact".
@@ -286,18 +292,16 @@ const signed = (count: number) => (count > 0 ? `+${count}` : `${count}`);
 export function branchImpact(
   ctx: LookupContext,
   base: string,
-  rows: ReadonlyArray<{ readonly path: string; readonly before: number; readonly after: number }>,
+  rows: ReadonlyArray<BranchRow>,
 ): Lookup {
-  const upstreamRows = rows.filter((row) => ctx.surface.pinPaths.has(row.path));
   const missing = unrecorded(
     ctx,
-    upstreamRows.map((row) => row.path),
+    rows.map((row) => row.path),
   );
-  const net = upstreamRows.reduce((sum, row) => sum + row.after - row.before, 0);
   const lines = [
-    `Upstream impact since ${base.slice(0, 10)}: ${plural(upstreamRows.length, "upstream file")}. Each line: the change in J5's diff from the pin (lines then -> now), the file, its cases.`,
+    `Upstream impact since ${base.slice(0, 10)}: ${plural(rows.length, "upstream file")}. Each line: the change in J5's diff from the pin (lines then -> now), the file, its cases.`,
   ];
-  for (const row of upstreamRows) {
+  for (const row of rows) {
     const cases = ctx.cases.filter((c) => c.paths.includes(row.path)).map((c) => c.slug);
     const note = !ctx.surface.modified.has(row.path)
       ? "equals the pin now"
@@ -306,16 +310,18 @@ export function branchImpact(
         : missing.includes(row.path)
           ? "NO CASE (the fork-surface check fails)"
           : "rebrand only";
+    const change = row.after - row.before;
     lines.push(
-      `  ${signed(row.after - row.before)} (${row.before} -> ${row.after})  ${row.path}  ${note}`,
+      `  ${change > 0 ? "+" : ""}${change} (${row.before} -> ${row.after})  ${row.path}  ${note}`,
     );
   }
-  lines.push(`Net lines J5's diff from the pin gains in upstream files: ${signed(net)}.`);
+  const growth = surfaceGrowth(rows);
+  lines.push(growthProblem(growth, false) ?? growthLine(growth));
   return {
     lines,
     matches: matchesFor(
       ctx,
-      upstreamRows.map((row) => row.path),
+      rows.map((row) => row.path),
     ),
     full: false,
   };
@@ -346,6 +352,7 @@ export function renderJson(result: Lookup): string {
       issue: c.issue,
       drop_when: c.drop_when,
       upstream: c.upstream,
+      shim: c.shim,
       paths: c.paths,
       files,
     })),
@@ -403,6 +410,7 @@ function main() {
         "--name-only",
         "-z",
         "--diff-filter=MD",
+        "-i",
         "-G",
         text.replace(/[\\^$.|?*+()[\]{}]/g, "\\$&"),
         pins.pin,
@@ -412,39 +420,18 @@ function main() {
   };
   let result: Lookup;
   if (rest[0] === undefined) {
-    const from = base ?? git(["merge-base", "HEAD", "origin/j5/main"]).trim();
-    const touched = git(["diff", "--no-renames", "--name-only", "-z", from])
-      .split("\0")
-      .filter((path) => surface.pinPaths.has(path));
-    const forkLines = (...refs: ReadonlyArray<string>) => {
-      const counts = new Map<string, number>();
-      if (touched.length === 0) return counts;
-      for (const line of git([
-        "diff",
-        "--no-renames",
-        "--numstat",
-        "-z",
-        pins.pin,
-        ...refs,
-        "--",
-        ...touched,
-      ]).split("\0")) {
-        const [added = "", removed = "", path = ""] = line.split("\t");
-        if (path !== "") counts.set(path, (Number(added) || 0) + (Number(removed) || 0));
-      }
-      return counts;
-    };
-    const before = forkLines(from);
-    const after = forkLines();
-    result = branchImpact(
-      ctx,
-      from,
-      touched.map((path) => ({ path, before: before.get(path) ?? 0, after: after.get(path) ?? 0 })),
-    );
+    const from = branchBase(root, base);
+    result = branchImpact(ctx, from, readBranchRows(root, surface, from));
   } else {
     result = lookup(ctx, rest[0]);
   }
-  process.stdout.write(json ? renderJson(result) : renderText(result));
+  if (json) {
+    // stdout stays the stable case array for jq; the verdict lines go beside it.
+    if (result.lines.length > 0) process.stderr.write(`${result.lines.join("\n")}\n`);
+    process.stdout.write(renderJson(result));
+  } else {
+    process.stdout.write(renderText(result));
+  }
 }
 
 if (import.meta.main) {

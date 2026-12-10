@@ -124,6 +124,10 @@ describe("lookup", () => {
     ],
     ["metr0", "No case mentions it. Nearest: 113-metro-ignores-test-home."],
     [
+      "apps/server/src/auth/*.go",
+      "No file matches apps/server/src/auth/*.go. Nearest cases, in apps/server/src/auth/: 134-pairing-credential-person.",
+    ],
+    [
       "100",
       "No case numbered 100; a retired case has no file. Nearest numbers: 097-mobile-timeline-delegate, 113-metro-ignores-test-home, 134-pairing-credential-person.",
     ],
@@ -166,6 +170,7 @@ describe("output", () => {
       "issue",
       "drop_when",
       "upstream",
+      "shim",
       "paths",
       "files",
     ];
@@ -182,13 +187,12 @@ it("measures a branch by how much J5's diff from the pin grows in upstream files
     { path: "apps/mobile/metro.config.js", before: 2, after: 5 },
     { path: "apps/mobile/src/features/threads/ThreadRow.tsx", before: 0, after: 4 },
     { path: "apps/web/src/components/ThreadFeed.tsx", before: 30, after: 0 },
-    { path: "apps/server/src/j5/upstreamVersion.ts", before: 0, after: 9 },
   ]);
   expect(result.lines).toEqual([
     "Upstream impact since abcdef0123: 3 upstream files. Each line: the change in J5's diff from the pin (lines then -> now), the file, its cases.",
     "  +3 (2 -> 5)  apps/mobile/metro.config.js  113-metro-ignores-test-home",
     "  +4 (0 -> 4)  apps/mobile/src/features/threads/ThreadRow.tsx  NO CASE (the fork-surface check fails)",
     "  -30 (30 -> 0)  apps/web/src/components/ThreadFeed.tsx  equals the pin now",
-    "Net lines J5's diff from the pin gains in upstream files: -23.",
+    "Fork surface since the base: 0 modified upstream files, -23 lines of J5's diff in them.",
   ]);
 });

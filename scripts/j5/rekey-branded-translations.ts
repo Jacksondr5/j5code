@@ -42,7 +42,7 @@ export const withJ5Phrases = (english: string) =>
   );
 
 // "J5 Code" and "J5" both stand for a bare "T3", and `j5 <version>` for `t3@<version>`.
-export const brandFree = (text: string) =>
+const brandFree = (text: string) =>
   text.replace(
     /npx t3(?:@latest)?|\bt3@|\b[tj][35]code\b|(?:\bT3|\bJ5)(?: Code)?|\bt3\b|\bj5\b/g,
     (match) => (match === "t3@" ? "\u0000 " : "\u0000"),

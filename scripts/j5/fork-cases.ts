@@ -8,12 +8,12 @@ import * as NodePath from "node:path";
 import { fromYaml } from "@t3tools/shared/schemaYaml";
 import * as Schema from "effect/Schema";
 
-import { brandFree, withJ5Phrases } from "./rekey-branded-translations.ts";
+import { withJ5Phrases } from "./rekey-branded-translations.ts";
 
 export const CASES_DIR = "fork/cases";
 
 const REQUIRED = ["what", "seam", "home", "decision", "issue", "drop_when", "paths"] as const;
-const KEYS = new Set<string>([...REQUIRED, "upstream"]);
+const KEYS = new Set<string>([...REQUIRED, "upstream", "shim"]);
 const CAPS = { what: 200, seam: 200 } as const;
 const FILE_NAME = /^(?:(\d+[a-z]?)-)?[a-z0-9]+(?:-[a-z0-9]+)*\.yml$/;
 
@@ -29,7 +29,10 @@ export interface ForkCase {
   /** `none` only for a case that came from an advance with no issue or PR of its own. */
   readonly issue: number | "none";
   readonly drop_when: string;
+  /** A temporary patch's upstream fix. */
   readonly upstream: string | null;
+  /** A migration shim or compatibility alias, retired at a J5 version. */
+  readonly shim: boolean;
   readonly paths: ReadonlyArray<string>;
 }
 
@@ -68,7 +71,8 @@ export function parseCase(
   }
   for (const key of ["what", "seam", "home", "decision", "drop_when", "upstream"] as const) {
     const value = fields[key];
-    if (value !== undefined && value !== null && (typeof value !== "string" || value === "")) {
+    const given = key === "upstream" ? key in fields : value !== undefined && value !== null;
+    if (given && (typeof value !== "string" || value === "")) {
       errors.push(`${file}: \`${key}\` must be text.`);
     }
   }
@@ -93,10 +97,16 @@ export function parseCase(
   ) {
     errors.push(`${file}: \`issue\` is an issue or PR number on Jacksondr5/j5code.`);
   }
+  if ("shim" in fields && fields.shim !== true) {
+    errors.push(`${file}: \`shim\` is true, or left out.`);
+  }
   if (typeof fields.upstream === "string" && fields.drop_when === "never") {
     errors.push(
-      `${file}: a temporary patch (\`upstream\`) needs a \`drop_when\` other than never.`,
+      `${file}: a temporary patch (\`upstream\`) needs a \`drop_when\`: the upstream change that retires it.`,
     );
+  }
+  if (fields.shim === true && fields.drop_when === "never") {
+    errors.push(`${file}: a shim needs a \`drop_when\`: the J5 version that retires it.`);
   }
   const paths = fields.paths;
   if (
@@ -124,6 +134,7 @@ export function parseCase(
       issue: fields.issue as number | "none",
       drop_when: fields.drop_when as string,
       upstream: (fields.upstream as string | undefined) ?? null,
+      shim: fields.shim === true,
       paths: fields.paths as ReadonlyArray<string>,
     },
   };
@@ -215,25 +226,54 @@ export function surfaceProblems(input: {
   return problems;
 }
 
-const sameText = (removed: ReadonlyArray<string>, added: ReadonlyArray<string>) => {
+// The display brand only: `T3 Code`, `J5 Code` or a bare `T3`/`J5` as a word. Identity (paths,
+// hosts, env names, identifiers, the lowercase command) touches `.`, `/`, `_`, `-` or a letter or
+// digit, so it never matches and stays a real edit (BRANDING.md).
+const DISPLAY_BRAND = /(?<![\w./-])(?:T3|J5)(?: Code)?(?![\w/-]|\.\w)/g;
+
+/** A hunk is the rebrand when it changes a display brand and nothing else, reflow aside. */
+const brandHunk = (removed: ReadonlyArray<string>, added: ReadonlyArray<string>) => {
   const flat = (lines: ReadonlyArray<string>) => lines.join("\n").replace(/\s+/g, " ").trim();
-  return brandFree(withJ5Phrases(flat(removed))) === brandFree(flat(added));
+  const before = withJ5Phrases(flat(removed));
+  const after = flat(added);
+  return (
+    before.search(DISPLAY_BRAND) !== -1 &&
+    before.replace(DISPLAY_BRAND, "\0") === after.replace(DISPLAY_BRAND, "\0")
+  );
 };
 
-/** Files in a `git diff -U0` whose every change is the rebrand (register D25), ignoring reflow. */
+/**
+ * Files in a `git diff -U0` whose every hunk is the rebrand (register D25). A binary, mode-only or
+ * hunkless change is never brand-only.
+ */
 export function brandOnlyFiles(diff: string): ReadonlySet<string> {
-  const files = new Map<string, { removed: string[]; added: string[] }>();
-  let current: { removed: string[]; added: string[] } | undefined;
+  interface Hunk {
+    readonly removed: string[];
+    readonly added: string[];
+  }
+  const files = new Map<string, { hunks: Hunk[]; other: boolean }>();
+  let file: { hunks: Hunk[]; other: boolean } | undefined;
   for (const line of diff.split("\n")) {
     if (line.startsWith("diff --git ")) {
-      current = { removed: [], added: [] };
-      files.set(line.slice(line.indexOf(" b/") + 3), current);
-    } else if (current === undefined || line.startsWith("--- ") || line.startsWith("+++ ")) {
+      file = { hunks: [], other: false };
+      files.set(line.slice(line.indexOf(" b/") + 3), file);
+    } else if (file === undefined) {
       continue;
-    } else if (line.startsWith("-")) current.removed.push(line.slice(1));
-    else if (line.startsWith("+")) current.added.push(line.slice(1));
+    } else if (line.startsWith("@@")) {
+      file.hunks.push({ removed: [], added: [] });
+    } else if (file.hunks.length === 0) {
+      if (/^(?:Binary files |GIT binary patch|old mode |new mode )/.test(line)) file.other = true;
+    } else if (line.startsWith("-")) file.hunks.at(-1)!.removed.push(line.slice(1));
+    else if (line.startsWith("+")) file.hunks.at(-1)!.added.push(line.slice(1));
   }
-  return new Set([...files].filter(([, f]) => sameText(f.removed, f.added)).map(([path]) => path));
+  return new Set(
+    [...files]
+      .filter(
+        ([, f]) =>
+          !f.other && f.hunks.length > 0 && f.hunks.every((h) => brandHunk(h.removed, h.added)),
+      )
+      .map(([path]) => path),
+  );
 }
 
 export const gitIn =
@@ -297,4 +337,73 @@ export function readBrandOnly(
       ...paths,
     ]),
   );
+}
+
+/** An upstream file the branch touches, with how many lines of J5's diff from the pin it had and has. */
+export interface BranchRow {
+  readonly path: string;
+  readonly before: number;
+  readonly after: number;
+}
+
+/** The branch's base: `ref`, or the merge base with origin/j5/main. */
+export const branchBase = (root: string, ref?: string) =>
+  ref ?? gitIn(root)(["merge-base", "HEAD", "origin/j5/main"]).trim();
+
+export function readBranchRows(
+  root: string,
+  surface: Surface,
+  base: string,
+): ReadonlyArray<BranchRow> {
+  const git = gitIn(root);
+  const touched = nulSplit(git(["diff", "--no-renames", "--name-only", "-z", base])).filter(
+    (path) => surface.pinPaths.has(path),
+  );
+  if (touched.length === 0) return [];
+  // A binary file counts as one line, so a modified file always has lines.
+  const forkLines = (...refs: ReadonlyArray<string>) => {
+    const counts = new Map<string, number>();
+    const out = git([
+      "diff",
+      "--no-renames",
+      "--numstat",
+      "-z",
+      surface.pin,
+      ...refs,
+      "--",
+      ...touched,
+    ]);
+    for (const line of nulSplit(out)) {
+      const [added = "", removed = "", path = ""] = line.split("\t");
+      counts.set(path, added === "-" ? 1 : Number(added) + Number(removed));
+    }
+    return counts;
+  };
+  const before = forkLines(base);
+  const after = forkLines();
+  return touched.map((path) => ({
+    path,
+    before: before.get(path) ?? 0,
+    after: after.get(path) ?? 0,
+  }));
+}
+
+/** How much the branch grows the fork: modified upstream files, and lines of J5's diff in them. */
+export const surfaceGrowth = (rows: ReadonlyArray<BranchRow>) => ({
+  files: rows.reduce((sum, row) => sum + Number(row.after > 0) - Number(row.before > 0), 0),
+  lines: rows.reduce((sum, row) => sum + row.after - row.before, 0),
+});
+
+const signed = (count: number) => (count > 0 ? `+${count}` : `${count}`);
+
+export const growthLine = (growth: { readonly files: number; readonly lines: number }) =>
+  `Fork surface since the base: ${signed(growth.files)} modified upstream files, ${signed(growth.lines)} lines of J5's diff in them.`;
+
+/** The growth problem, unless the surface does not grow or the PR carries the label. */
+export function growthProblem(
+  growth: { readonly files: number; readonly lines: number },
+  labelled: boolean,
+): string | null {
+  if ((growth.files <= 0 && growth.lines <= 0) || labelled) return null;
+  return `${growthLine(growth)} Shrink it, or add the \`fork-surface-increase\` label to the PR (locally: FORK_SURFACE_INCREASE=1). Per file: vp run fork:why`;
 }
