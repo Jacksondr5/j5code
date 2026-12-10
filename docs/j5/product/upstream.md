@@ -437,18 +437,6 @@ Each advance checks for new upstream reads of `T3CODE_HOME` or `.t3` paths and n
 
 **Decided:** Jackson, 2026-10-02 (#403), 2026-10-03 (the protocol bump and the `j5 update` step; #398; #397, including leaving the person's `PATH` alone in the Mac app), 2026-10-04 (#441, in the command palette only), 2026-10-08 (upstream's launcher and Settings row, renamed, which revises the palette-only ruling) and 2026-11-22 (upstream's first-launch link and Add to PATH, J5-named, with J5's marker, which partly reverses the 2026-10-03 ruling; J5's own repoint at each start retired for upstream's at a commit). Recorded in FORK.md cases 50, 52, 53 and 57; cases 51, 54 and 55 are retired.
 
-#### D29. A client refuses a J5 server whose ledger has not been re-keyed
-
-**Upstream:** a client connects to any server that speaks its orchestration protocol version.
-
-**J5:** the same, with one refusal. A J5 server from before the ledger was re-keyed to projects is refused, with upstream's own message: "This client requires a newer server. Update the server on <name> to connect." The client recognizes it by the old ledger capability it reports.
-
-**Why:** the client's Fleet, Inbox and thread cards read a project-keyed ledger. Against a J5 server that has not been updated they would show nothing, with no error. Refusing says what to do.
-
-**Consequences:** a J5 server, the desktop app and the mobile app have to be updated together when this ships. Nothing changes for upstream's own servers: a server with no J5 ledger, plain T3 Code included, connects as it always has, and the J5 views report that source as unsupported. The other direction has no gate, because closing it would mean changing upstream's protocol version number, which would collide at the next advance. An older client still connects to a newer J5 server, and the server tells it that its Fleet, Inbox and Crew requests are not supported there, so it shows them as unsupported and reads nothing. Two things in an older client are not covered. A person on one cannot see or approve a Crew roster until they update, because the proposal does not appear above the composer. And archiving a thread warns that it could not check the thread's open work; the server still refuses to archive a single Crew member, but the older client no longer explains why.
-
-**Decided:** in the plan to retire Squadrons ([#412](https://github.com/Jacksondr5/j5code/issues/412)): a strict version gate for clients, narrowed on 2026-10-08 to J5 servers only. Recorded in FORK.md case 56.
-
 #### D32. A server's name can be set with `J5CODE_SERVER_NAME`
 
 **Upstream:** a server names itself after its machine: the host's friendly name, then its hostname, then the folder it was started in. Nothing overrides that, so two servers on one machine report the same name.
@@ -689,6 +677,10 @@ The person ruled against these. They still diverge on `j5/main` until their fix 
 
 ### Retired
 
+#### D29. A client refuses a J5 server whose ledger has not been re-keyed
+
+A client refused a J5 server from before the ledger was re-keyed to projects, which it recognized by the old `j5Squadrons` capability, with upstream's own "This client requires a newer server" message, and a newer server reported the two old capability keys as `false` so that an older client read none of the changed routes ([#412](https://github.com/Jacksondr5/j5code/issues/412), 2026-10-07). Retired 2026-12-10 (Jackson, 2026-12-09; [#1496](https://github.com/Jacksondr5/j5code/issues/1496)): nobody runs a J5 server or client older than 0.0.49, so a client connects as upstream's does and a server reports only `j5ProjectLedger` of the ledger keys.
+
 #### D4. Agent deliveries queue behind a running turn unless the sender asks otherwise
 
 A message from one agent to another waited until the receiver's turn ended unless its sender set `mode` to `steer` or `restart`; peer updates to a running Codex GPT 6 turn or a running Claude turn were steered without being asked (Jackson with Product, 2026-09-03, QS1; the GPT 6 exception by Jackson, 2026-09-04, widened 2026-10-12; the Claude exception by Bryant, 2026-10-22). Upstream's steering then aborted a Claude turn with a refusal the person never gave and destroyed a Cursor turn. Retired 2026-11-23 (Jackson's decision B3 of 2026-11-22, [#1188](https://github.com/Jacksondr5/j5code/issues/1188)): its exit condition was met at the advance onto v0.1.11, where upstream steers Claude without cancelling its tools, Cursor without restarting the turn, and Antigravity 1.5 natively, so J5's deliveries follow upstream's `auto` and a sender may still set `queue`, `steer` or `restart`. The ordering rules D4 carried are D51.
@@ -840,4 +832,5 @@ J5 kept a run from resuming after a usage-limit reset when the person had presse
 - 2026-12-06 — D55 added: MCP Apps can be collapsed or hidden on each device ([#1373](https://github.com/Jacksondr5/j5code/issues/1373)).
 - 2026-12-09 — D55: mobile has the setting too, in Settings › Appearance (Jackson's approval of [#1424](https://github.com/Jacksondr5/j5code/pull/1424)).
 - 2026-12-10 — D3: a read-only Claude persona gets ToolSearch ([#1512](https://github.com/Jacksondr5/j5code/issues/1512)).
+- 2026-12-10 — D29 retired: nobody runs a J5 server or client older than 0.0.49 (Jackson, 2026-12-09; [#1496](https://github.com/Jacksondr5/j5code/issues/1496)).
 - 2026-12-10 — D19: SSH launch records move from `~/.t3/ssh-launch` to `~/.j5code/ssh-launch`; D20: `j5 service install` no longer hands over from the npm-era service (Jackson, 2026-12-09; [#1496](https://github.com/Jacksondr5/j5code/issues/1496)).

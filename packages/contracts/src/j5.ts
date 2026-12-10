@@ -723,16 +723,9 @@ export const CrewWorktreeCleanupAnswerResponse = Schema.Struct({
   item: CrewWorktreeCleanupItem,
 });
 
-/**
- * What a J5 server reports about its ledger. Every J5 read is gated on `j5ProjectLedger`. The two
- * older keys are reported `false`, not left out: a client from before the ledger was re-keyed
- * gates its J5 reads on them, shows a `false` one as unsupported without calling its route, and
- * would probe a missing one, reading a route whose shape has changed.
- */
+/** What a J5 server reports about its ledger. Every J5 read is gated on `j5ProjectLedger`. */
 export const J5_LEDGER_CAPABILITIES = {
   j5ProjectLedger: true,
-  j5Squadrons: false,
-  j5HumanInbox: false,
 } as const;
 
 /**

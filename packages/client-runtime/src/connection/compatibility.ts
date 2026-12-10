@@ -8,7 +8,6 @@ import {
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
 
-import { j5ServerCompatibilityError } from "../j5/serverCompatibility.ts";
 import { ConnectionBlockedError } from "./model.ts";
 
 export function orchestrationProtocolCompatibilityError(
@@ -17,8 +16,7 @@ export function orchestrationProtocolCompatibilityError(
   // Servers shipped before negotiation use the original wire protocol.
   const serverProtocolVersion = descriptor.orchestrationProtocolVersion ?? 1;
   if (serverProtocolVersion === ORCHESTRATION_PROTOCOL_VERSION) {
-    // J5: the server must also keep the ledger this client reads.
-    return j5ServerCompatibilityError(descriptor);
+    return null;
   }
   return serverProtocolVersion > ORCHESTRATION_PROTOCOL_VERSION
     ? new ConnectionBlockedError({
