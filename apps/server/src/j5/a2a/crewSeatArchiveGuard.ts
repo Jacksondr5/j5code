@@ -3,6 +3,7 @@ import {
   type OrchestrationV2Command,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 
@@ -142,3 +143,9 @@ export const makeCrewSeatArchiveGuard: Effect.Effect<
     return yield* new CaptainCrewDelegatingError({ threadId: target.threadId, ...delegating });
   });
 });
+
+/** The check every socket's command admission runs, built once per server by `j5WsRpcServices`. */
+export class CrewSeatArchiveGuardService extends Context.Service<
+  CrewSeatArchiveGuardService,
+  CrewSeatArchiveGuard
+>()("t3/j5/a2a/crewSeatArchiveGuard/CrewSeatArchiveGuardService") {}
