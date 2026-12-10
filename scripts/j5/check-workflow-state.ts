@@ -34,7 +34,13 @@ const unexpected = workflows
   .toSorted();
 if (unexpected.length > 0) {
   console.error("Workflows active on this repository that J5 does not run. Disable each one:");
-  for (const path of unexpected) console.error(`  gh workflow disable ${path.split("/").at(-1)}`);
+  for (const path of unexpected) {
+    console.error(
+      path.startsWith(".github/workflows/")
+        ? `  gh workflow disable -R ${process.env.GITHUB_REPOSITORY} ${path.split("/").at(-1)}`
+        : `  ${path} (disable it in Settings, or add it to ALLOWED_ACTIVE)`,
+    );
+  }
   process.exit(1);
 }
 console.log(`No workflow outside j5-* is active (${workflows.length} checked).`);
