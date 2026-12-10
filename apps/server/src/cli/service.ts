@@ -189,7 +189,7 @@ function formatServiceStatus(
     return [
       "J5 Code service",
       "  Status: not installed",
-      // J5: a legacy unit or a gating drop-in shows before the first install (FORK.md case 41).
+      // J5: a gating drop-in shows before the first install (FORK.md case 41).
       ...(status.problems ?? []).map(
         (problem) => `  [${problem}] ${BootService.formatBootServiceProblem(problem, commands)}`,
       ),

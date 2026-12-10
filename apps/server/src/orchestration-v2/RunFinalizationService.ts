@@ -12,7 +12,6 @@ import * as ProjectService from "../project/ProjectService.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
-import { QueuedRunWatchdog } from "../j5/run-observability/QueuedRunWatchdog.ts";
 import * as CheckpointCapture from "./CheckpointCaptureService.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
@@ -58,7 +57,6 @@ const make = Effect.gen(function* () {
   const checkpointCapture = yield* CheckpointCapture.CheckpointCaptureServiceV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const observer = yield* RunFinalizationObserver;
-  const queuedRunWatchdog = yield* QueuedRunWatchdog;
   const refreshes = yield* FiberSet.make<void>();
 
   const finalize: RunFinalizationService["Service"]["finalize"] = Effect.fn(
@@ -94,20 +92,7 @@ const make = Effect.gen(function* () {
       );
     }
   });
-  return RunFinalizationService.of({
-    finalize: Effect.fn("RunFinalizationService.finalize")(function (input) {
-      return finalize(input).pipe(
-        Effect.tapError((cause) =>
-          queuedRunWatchdog.recordVcsFailure({
-            threadId: input.threadId,
-            runId: input.runId,
-            phase: "finalization",
-            cause,
-          }),
-        ),
-      );
-    }),
-  });
+  return RunFinalizationService.of({ finalize });
 });
 
 export const layer = Layer.effect(RunFinalizationService, make);

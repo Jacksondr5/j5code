@@ -50,11 +50,7 @@ import {
   systemdUnitDirectoryOf,
   type ServiceState,
 } from "./serviceProtocol.ts";
-import {
-  isLegacyJ5BootServiceUnit,
-  isRenderedJ5BootServiceUnit,
-  legacyJ5BootService,
-} from "./j5/legacyBootService.ts";
+import { isRenderedJ5BootServiceUnit } from "./j5/renderedBootServiceUnit.ts";
 
 export {
   serviceUnitBaseDirOf as bootServiceBaseDirOf,
@@ -62,7 +58,7 @@ export {
 } from "./serviceProtocol.ts";
 
 // J5 names (FORK.md): never upstream's `t3code.service` / `com.t3tools.t3code.service`,
-// which an installed T3 Code owns. See ./j5/legacyBootService.ts for the retired J5 unit.
+// which an installed T3 Code owns.
 const BOOT_SERVICE_NAME = "j5code";
 export const BOOT_SERVICE_UNIT_FILE = `${BOOT_SERVICE_NAME}.service`;
 // `.service` suffix keeps the label distinct from the desktop app's bundle id
@@ -282,12 +278,6 @@ export type BootServiceStep = {
   readonly step: string;
   /** Non-zero exit is logged and ignored. */
   readonly optional?: boolean;
-  /**
-   * A non-zero exit this accepts counts as success, for steps whose goal can
-   * already hold (a stop of a service that is not loaded). Every other failure
-   * stays strict, unlike `optional`.
-   */
-  readonly acceptFailure?: (result: ProcessRunner.ProcessRunOutput) => boolean;
   readonly timeout?: Duration.Input;
 } & (
   | { readonly command: string; readonly args: ReadonlyArray<string> }
@@ -701,7 +691,6 @@ const BootServiceProblem = Schema.Literals([
   "service-disabled",
   "service-stopped",
   "restart-pending",
-  "legacy-service-present",
   "foreign-service-present",
   "service-dropin-conditions",
 ]);
@@ -727,8 +716,6 @@ export function formatBootServiceProblem(
       return `The service is not running. Check the service log (on Linux, also \`systemctl --user status j5code.service\`), then run \`${commands.install}\`.`;
     case "restart-pending":
       return `A newer version is installed but the service is still running the previous one. Run \`${commands.restart}\` to switch.`;
-    case "legacy-service-present":
-      return `The previous J5 service (t3code.service / com.t3tools.t3code.service) is still installed. Run \`${commands.install}\` to replace it with j5code.service / codes.jackson.j5code.service.`;
     case "foreign-service-present":
       return `A j5code.service / codes.jackson.j5code.service unit that J5 did not write already exists. It was left untouched; remove or rename it yourself, then run \`${commands.install}\` again.`;
     case "service-dropin-conditions":
@@ -1137,15 +1124,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     step: string,
     command: string,
     args: ReadonlyArray<string>,
-    options?: {
-      readonly timeout?: Duration.Input;
-      readonly acceptFailure?: BootServiceStep["acceptFailure"];
-    },
+    options?: { readonly timeout?: Duration.Input },
   ) {
     return yield* runner.run({ command, args, timeout: options?.timeout }).pipe(
       Effect.mapError((cause) => new BootServiceCommandError({ step, cause })),
       Effect.filterOrFail(
-        (result) => result.code === 0 || options?.acceptFailure?.(result) === true,
+        (result) => result.code === 0,
         (result) =>
           new BootServiceCommandError({
             step,
@@ -1171,12 +1155,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
                 }),
                 Effect.tapError(logFailure),
               )
-            : runStep(entry.step, entry.command, entry.args, {
-                ...(entry.timeout === undefined ? {} : { timeout: entry.timeout }),
-                ...(entry.acceptFailure === undefined
-                  ? {}
-                  : { acceptFailure: entry.acceptFailure }),
-              });
+            : runStep(
+                entry.step,
+                entry.command,
+                entry.args,
+                entry.timeout === undefined ? undefined : { timeout: entry.timeout },
+              );
         return entry.optional === true ? run.pipe(Effect.ignore) : run.pipe(Effect.asVoid);
       },
       { discard: true },
@@ -1235,45 +1219,6 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     }
     return gating;
   });
-
-  // J5: the npm-era (0.0.43 and earlier) J5 unit this machine may still run
-  // (./j5/legacyBootService.ts).
-  const legacyService =
-    detectedManager === undefined || detectedManager.kind === "schtasks"
-      ? undefined
-      : legacyJ5BootService({ kind: detectedManager.kind, path, homeDir, uid });
-  const legacyUnitPresent = Effect.gen(function* () {
-    if (legacyService === undefined) return false;
-    const contents = yield* fs.readFileString(legacyService.unitPath).pipe(Effect.option);
-    return Option.isSome(contents) && isLegacyJ5BootServiceUnit(contents.value);
-  });
-  // Both units serve the same home and port, so the legacy one stops first, strictly: any stop
-  // failure but "not running" ends the handover with it untouched. It is removed only once the
-  // new unit is verified running, and restored (with its own state file) if it is not.
-  const activateReplacingLegacy = Effect.fn("cloud.boot_service.activate_replacing_legacy")(
-    function* (manager: BootServiceManager, previousStateText: Option.Option<string>) {
-      if (legacyService === undefined) return yield* activateAndVerify(manager);
-      const restoreState = Option.isSome(previousStateText)
-        ? writeDurably(statePath, previousStateText.value)
-        : Effect.void;
-      yield* runSteps(legacyService.deactivate).pipe(
-        Effect.tapError(() => restoreState.pipe(Effect.ignore)),
-      );
-      yield* activateAndVerify(manager).pipe(
-        Effect.tapError(() =>
-          Effect.gen(function* () {
-            yield* runSteps(manager.deactivate).pipe(Effect.ignore);
-            yield* restoreState;
-            yield* runSteps(legacyService.restore);
-          }).pipe(Effect.ignore),
-        ),
-      );
-      yield* fs
-        .remove(legacyService.unitPath, { force: true })
-        .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
-      yield* runSteps(legacyService.finalize);
-    },
-  );
 
   const lingerArgs = [
     "show-user",
@@ -1422,12 +1367,6 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       });
       yield* logFailure(error);
       return yield* error;
-    }
-    const replacesLegacy = yield* legacyUnitPresent;
-    if (replacesLegacy && options?.start === false) {
-      // Rewriting the shared state file under a running legacy launcher would
-      // break its next restart; the handover has to start the new unit.
-      return yield* new BootServicePrerequisiteError({ problem: "legacy-service-present" });
     }
 
     if (manager.kind === "systemd") {
@@ -1600,19 +1539,17 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
             manager.kind === "schtasks" ? encodeServiceTask(unit) : unit,
           );
           if (!start && manager.kind === "schtasks") yield* refreshWindowsTask(unit);
-          return { plan, previousStateText };
+          return plan;
         }),
       ),
     ).pipe(
-      Effect.tap(({ previousStateText }) =>
+      Effect.tap(
         Effect.gen(function* () {
           if (handOff) {
             yield* runSteps(manager.handoff ?? []);
           } else if (start) {
-            // J5: verify the unit runs, and hand over from a legacy J5 unit (FORK.md case 41).
-            yield* replacesLegacy
-              ? activateReplacingLegacy(manager, previousStateText)
-              : activateAndVerify(manager);
+            // J5: verify the unit runs (FORK.md case 41).
+            yield* activateAndVerify(manager);
             yield* withSelectionLock(
               statePath,
               Effect.gen(function* () {
@@ -1626,15 +1563,11 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           }
         }),
       ),
-      Effect.map(({ plan }) => plan),
       Effect.mapError((cause) =>
         cause._tag === "PlatformError" ? new BootServiceInstallError({ cause }) : cause,
       ),
-      // J5: never while a legacy unit is present. The handover either left the
-      // legacy service running or brought it back; starting the new unit too
-      // would put two servers on one home.
       Effect.tapError(() =>
-        installed && start && !handOff && !replacesLegacy
+        installed && start && !handOff
           ? runSteps(manager.restart).pipe(Effect.ignore)
           : Effect.void,
       ),
@@ -1660,14 +1593,8 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
       return "queued" as const;
     }
     yield* runSteps(manager.stop);
-    const replacesLegacy = yield* legacyUnitPresent;
-    yield* (
-      replacesLegacy ? activateReplacingLegacy(manager, Option.none()) : activateAndVerify(manager)
-    ).pipe(
-      // J5: no restart recovery when the legacy unit is present (see install).
-      Effect.tapError(() =>
-        replacesLegacy ? Effect.void : runSteps(manager.restart).pipe(Effect.ignore),
-      ),
+    yield* activateAndVerify(manager).pipe(
+      Effect.tapError(() => runSteps(manager.restart).pipe(Effect.ignore)),
     );
     yield* fs.remove(restartPendingPath, { force: true });
     return "restarted" as const;
@@ -1736,23 +1663,12 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
 
   const uninstall: BootService["Service"]["uninstall"] = Effect.gen(function* () {
     const manager = yield* requireManager;
-    // J5: a leftover npm-era (0.0.43 and earlier) J5 unit goes too; a T3 Code
-    // unit never matches.
-    const removedLegacy = yield* Effect.gen(function* () {
-      if (legacyService === undefined || !(yield* legacyUnitPresent)) return false;
-      yield* runSteps(legacyService.deactivate);
-      yield* fs
-        .remove(legacyService.unitPath, { force: true })
-        .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause })));
-      yield* runSteps(legacyService.finalize);
-      return true;
-    });
     if (
       !(yield* fs
         .exists(unitPath)
         .pipe(Effect.mapError((cause) => new BootServiceInstallError({ cause }))))
     )
-      return removedLegacy;
+      return false;
     yield* runSteps(manager.deactivate);
     yield* fs
       .remove(unitPath)
@@ -1766,18 +1682,13 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     if (manager === undefined) {
       return { supported: false, installed: false, current: false, unitPath, logPath };
     }
-    const legacyPresent = yield* legacyUnitPresent;
     const dropInsGate = (yield* gatingDropIns).length > 0;
     if (!(yield* fs.exists(unitPath))) {
-      const problems: BootServiceProblem[] = [
-        ...(legacyPresent ? ["legacy-service-present" as const] : []),
-        ...(dropInsGate ? ["service-dropin-conditions" as const] : []),
-      ];
       return {
         supported: true,
         installed: false,
         current: false,
-        ...(problems.length > 0 ? { problems } : {}),
+        ...(dropInsGate ? { problems: ["service-dropin-conditions" as const] } : {}),
         unitPath,
         logPath,
       };
@@ -1805,7 +1716,6 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
           ? [...(yield* readSchtasksProblems(Option.some(unit)))]
           : [];
     if (yield* fs.exists(restartPendingPath)) problems.push("restart-pending");
-    if (legacyPresent) problems.push("legacy-service-present");
     if (dropInsGate) problems.push("service-dropin-conditions");
     return {
       supported: true,

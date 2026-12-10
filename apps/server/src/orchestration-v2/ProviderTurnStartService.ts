@@ -72,7 +72,6 @@ import {
 } from "@t3tools/provider-core/server/failure";
 import * as RunExecutionService from "./RunExecutionService.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
-import { QueuedRunWatchdog } from "../j5/run-observability/QueuedRunWatchdog.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import {
   isRestartNoteContinuation,
@@ -275,7 +274,6 @@ export const layer: Layer.Layer<
   Effect.gen(function* () {
     const eventSink = yield* EventSink.EventSinkV2;
     const crewTurnContext = yield* Effect.serviceOption(CrewTurnContext.CrewTurnContext);
-    const queuedRunWatchdog = yield* QueuedRunWatchdog;
     const turnAnalytics = yield* ProviderUsageAnalytics.ProviderTurnAnalytics;
     const contextHandoffService = yield* ContextHandoffService.ContextHandoffServiceV2;
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -2260,14 +2258,6 @@ export const layer: Layer.Layer<
               isProviderTurnStartError(cause)
                 ? cause
                 : new ProviderTurnStartError({ runId: input.runId, cause }),
-            ),
-            Effect.tapError((cause) =>
-              queuedRunWatchdog.recordVcsFailure({
-                threadId: input.threadId,
-                runId: input.runId,
-                phase: "start",
-                cause,
-              }),
             ),
           ),
       ),

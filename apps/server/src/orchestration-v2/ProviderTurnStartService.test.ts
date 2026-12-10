@@ -70,7 +70,6 @@ import {
   withWorkspaceLease,
 } from "../workspace/workspaceLease.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
-import { QueuedRunWatchdog } from "../j5/run-observability/QueuedRunWatchdog.ts";
 import {
   layerThreadWorktreeRestore,
   ThreadWorktreeRestore,
@@ -3732,26 +3731,6 @@ const nativeThreadGone = (ids: NativeResumeIds) =>
       cause: new Error("thread not found: native-context-must-survive"),
     }),
   );
-
-effectIt.effect("reports a start failure to the run watchdog without replacing it", () =>
-  Effect.gen(function* () {
-    const harness = makeLocalCommandHarness({
-      text: "Continue",
-      openFailure: new Error("provider session rejected"),
-    });
-    const recordVcsFailure = vi.fn(() => Effect.void);
-
-    const error = yield* harness.startWithRetry.pipe(
-      Effect.provideService(QueuedRunWatchdog, { scan: () => Effect.void, recordVcsFailure }),
-      Effect.flip,
-    );
-
-    expect(error._tag).toBe("ProviderTurnStartError");
-    expect(recordVcsFailure).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ phase: "start", cause: error }),
-    );
-  }),
-);
 
 effectIt.effect(
   "delivers Crew context without a history handoff and acknowledges after provider acceptance",

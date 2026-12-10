@@ -104,7 +104,6 @@
   "src/j5/playbooks/PlaybookStore.test.ts": 13,
   "src/j5/playbooks/mcp.test.ts": 1.8,
   "src/j5/playbooks/playbookRpc.test.ts": 4.3,
-  "src/j5/run-observability/QueuedRunCandidates.test.ts": 0.7,
   "src/j5/settlementActivity.test.ts": 3.5,
   "src/j5/sharing/Access.test.ts": 0.8,
   "src/j5/sharing/AccessGate.test.ts": 0.5,

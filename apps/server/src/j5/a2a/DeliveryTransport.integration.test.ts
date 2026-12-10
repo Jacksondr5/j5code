@@ -143,12 +143,6 @@ import { GitManager } from "../../git/GitManager.ts";
 import * as ProjectSetupScriptRunner from "../../project/ProjectSetupScriptRunner.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
 import { PullRequestService } from "../../pullRequest/PullRequestService.ts";
-import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import {
-  QueuedRunWatchdog,
-  live as watchdogLayer,
-  QUEUED_RUN_WATCHDOG_DELAY_MS,
-} from "../run-observability/QueuedRunWatchdog.ts";
 import {
   formatClosedHumanEnvelope,
   formatOutsideAgentEnvelope,
@@ -2866,46 +2860,6 @@ it.effect(
         assert.equal(oldAnswer._tag, "Failure");
       }).pipe(Effect.provide(projects));
     }),
-);
-
-it.effect("observes a real overdue queued delivery without terminalizing or reinjecting it", () =>
-  Effect.gen(function* () {
-    const harness = yield* makeHarness;
-    const layer = watchdogLayer.pipe(
-      Layer.provide(Layer.mergeAll(ProjectionStore.layer, IdAllocator.layer)),
-      Layer.provideMerge(makeTestLayer(harness)),
-    );
-    yield* Effect.gen(function* () {
-      const target = yield* seedTarget("watchdog-queued-delivery");
-      yield* (yield* A2ADeliveryTransport).deliverAgent(target.delivery);
-      const threads = yield* ThreadManagementService;
-      const before = yield* threads.getThreadProjection(target.threadId);
-      assert.equal(before.runs[0]?.status, "starting");
-      assert.isNull(before.runs[0]?.startedAt);
-      const outbox = yield* EffectOutboxV2;
-      const effects = yield* outbox.listByCommandId(deliveryCommandId(target.messageId));
-      yield* TestClock.adjust(QUEUED_RUN_WATCHDOG_DELAY_MS);
-      const watchdog = yield* QueuedRunWatchdog;
-      yield* watchdog.scan();
-      yield* watchdog.scan();
-      const after = yield* threads.getThreadProjection(target.threadId);
-      assert.deepStrictEqual(after.runs, before.runs);
-      assert.deepStrictEqual(after.messages, before.messages);
-      assert.deepStrictEqual(
-        yield* outbox.listByCommandId(deliveryCommandId(target.messageId)),
-        effects,
-      );
-      const facts = after.turnItems.filter(
-        (item) => item.type === "error" && item.failure.code === "queued_run_waiting",
-      );
-      assert.lengthOf(facts, 1);
-      const fact = facts[0]!;
-      assert.equal(fact.title, "Run waiting");
-      if (fact.type === "error")
-        assert.equal(fact.failure.message, "Run waiting 5m, not yet dispatched.");
-      assert.lengthOf(yield* Ref.get(harness.startedInputs), 0);
-    }).pipe(Effect.provide(layer));
-  }),
 );
 
 it.effect.each([false, true])(

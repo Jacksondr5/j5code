@@ -110,6 +110,8 @@ describe("J5 remote server home", () => {
       );
 
       assert.include(launch, 'DEFAULT_SERVER_HOME="$HOME/.j5code"');
+      assert.include(launch, 'STATE_DIR="$HOME/.j5code/ssh-launch/$STATE_KEY"');
+      assert.notInclude(launch, "/.t3/");
       assert.include(launch, '--base-dir "$DEFAULT_SERVER_HOME"');
       assert.notInclude(launch, 'DEFAULT_SERVER_HOME="$HOME/.t3"');
       assert.notInclude(launch, "$HOME/.t3/runtime");
