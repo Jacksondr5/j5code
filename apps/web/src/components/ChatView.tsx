@@ -387,15 +387,10 @@ import { observeResize } from "~/lib/observeResize";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
 import { ChatRightPanel } from "./chat/ChatRightPanel";
-import { AdjudicationDock } from "../j5/a2a/AdjudicationDock";
-import { CrewRosterGate } from "../j5/crew/CrewRosterGate";
-import {
-  composerProviderCandidates,
-  usePersonaRouteToFollow,
-} from "../j5/agents/personaComposerSelection";
-import { useDraftAgentAssignment } from "../j5/agents/useDraftAgentAssignment";
+import { useJ5ComposerAgent } from "../j5/composer/composerAgent";
+import { useArtifactsSurface } from "../j5/artifacts/useArtifactsSurface";
+import { J5ThreadProgressControl } from "../j5/composer/ThreadProgressControl";
 import { useCanForkThread, useCanOperateThread } from "../j5/sharing/access";
-import { PlaybookComposerControl } from "../j5/playbooks/PlaybookComposerControl";
 import { useDraftEnvironmentRouting } from "./chat/useDraftEnvironmentRouting";
 import { branchMismatchBannerItem, extensionStatusBannerItem } from "./chat/ThreadActivityBanners";
 import { ThreadNow } from "./chat/ThreadNow";
@@ -1387,23 +1382,21 @@ export default function ChatView(props: ChatViewProps) {
     activeProject?.id ?? null,
   );
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
-  const draftAgent = useDraftAgentAssignment(routeThreadRef, environmentId, isLocalDraftThread);
-  const followedAgentAssignment = usePersonaRouteToFollow(
-    serverProjection?.thread.agentPersonaAssignment,
-    composerDraftTarget,
-  );
+  const j5Agent = useJ5ComposerAgent({
+    routeThreadRef,
+    environmentId,
+    isDraft: isLocalDraftThread,
+    assignment: serverProjection?.thread.agentPersonaAssignment,
+    draftTarget: composerDraftTarget,
+  });
   const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
-    // J5: a saved agent's route picks the provider, as in ChatComposer (personaComposerSelection).
-    candidateInstanceIds: composerProviderCandidates(
-      followedAgentAssignment ?? draftAgent.assignment ?? undefined,
-      [
-        selectedProviderByThreadId,
-        activeRuntime?.providerInstanceId,
-        activeThreadModelInstanceId,
-        activeProjectDefaultModelSelection?.instanceId,
-      ],
-    ),
+    candidateInstanceIds: j5Agent.providerCandidates([
+      selectedProviderByThreadId,
+      activeRuntime?.providerInstanceId,
+      activeThreadModelInstanceId,
+      activeProjectDefaultModelSelection?.instanceId,
+    ]),
     lockedProvider,
     lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelInstanceId,
   });
@@ -2484,10 +2477,7 @@ export default function ChatView(props: ChatViewProps) {
     onDiffPanelOpen,
     closeRightPanelSurface,
   });
-  const addArtifactsSurfaceStable = useStableCallback(() => {
-    if (!activeThreadRef || !activeProject) return;
-    useRightPanelStore.getState().open(activeThreadRef, "artifacts");
-  });
+  const j5Artifacts = useArtifactsSurface(activeThreadRef, activeProject?.id ?? null);
   const pullRequestSurfaceAvailable = supportsPullRequests && pullRequestPanelTarget !== null;
   const {
     acknowledgeActiveThreadWoke,
@@ -3337,7 +3327,7 @@ export default function ChatView(props: ChatViewProps) {
       keybindings={keybindings}
       configuredPreviewUrls={configuredPreviewUrls}
       workspaceMutationId={workspaceMutationId}
-      artifactsProjectId={activeProject?.id ?? null}
+      {...j5Artifacts.panel}
       getShortcutContext={getShortcutContextStable}
       onSendAnnotation={sendPreviewAnnotationStable}
       onCloseSurface={closeRightPanelSurface}
@@ -3786,23 +3776,10 @@ export default function ChatView(props: ChatViewProps) {
                                 isPreparingWorktree={isPreparingWorktree && !sendQueuesBehindSetup}
                                 threadProgressControl={
                                   isServerThread ? (
-                                    <>
-                                      <CrewRosterGate
-                                        key={`crew:${activeThread.environmentId}:${activeThread.id}`}
-                                        environmentId={activeThread.environmentId}
-                                        threadId={activeThread.id}
-                                      />
-                                      <AdjudicationDock
-                                        key={`ask:${activeThread.environmentId}:${activeThread.id}`}
-                                        environmentId={activeThread.environmentId}
-                                        threadId={activeThread.id}
-                                      />
-                                      <PlaybookComposerControl
-                                        key={`${activeThread.environmentId}:${activeThread.id}`}
-                                        environmentId={activeThread.environmentId}
-                                        threadId={activeThread.id}
-                                      />
-                                    </>
+                                    <J5ThreadProgressControl
+                                      environmentId={activeThread.environmentId}
+                                      threadId={activeThread.id}
+                                    />
                                   ) : null
                                 }
                                 bannerItems={
@@ -3957,7 +3934,7 @@ export default function ChatView(props: ChatViewProps) {
                                       : undefined
                                   }
                                   availableEnvironments={logicalProjectEnvironments}
-                                  {...(isServerThread || draftAgent.assignment
+                                  {...(isServerThread || j5Agent.hasDraftAgent
                                     ? {}
                                     : {
                                         trailing: (
@@ -4161,7 +4138,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddTerminal={addTerminalSurfaceStable}
           onAddDiff={addDiffSurfaceStable}
           onAddFiles={addFilesSurfaceStable}
-          onAddArtifacts={addArtifactsSurfaceStable}
+          {...j5Artifacts.tabs}
           onAddPullRequest={addPullRequestSurfaceStable}
           onAddPullRequests={addPullRequestsSurfaceStable}
           onAddDevice={addDeviceSurfaceStable}
@@ -4170,7 +4147,6 @@ export default function ChatView(props: ChatViewProps) {
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={isServerThread && isGitRepo}
           filesAvailable={activeProject !== null}
-          artifactsAvailable={activeProject !== null}
           pullRequestAvailable={pullRequestSurfaceAvailable}
           pullRequestsAvailable={linkedItemsSurfaceAvailable}
           deviceAvailable={activeThreadRef !== null}
