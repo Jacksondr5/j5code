@@ -230,6 +230,7 @@ import {
 import { MarkdownExternalLinkContent } from "./chat/MarkdownExternalLink";
 import { MarkdownFileLink } from "./chat/MarkdownFileLink";
 import { artifactPathFromWorkspaceRelativePath } from "@t3tools/client-runtime/j5/artifacts";
+import { openArtifactSurface } from "../j5/artifacts/artifactPanelSelection";
 import { canUseMarkdownFileShellActions } from "./chat/MarkdownFileLink.logic";
 import { rehypeChipPunctuation } from "./chat/markdownChipPunctuation";
 import { handleMarkdownFragmentClick, rehypeHeadingIds } from "./chat/markdownFragments";
@@ -926,7 +927,7 @@ function useChatMarkdownState({
   const openArtifactInPanel = (artifactPath: string) => {
     if (onOpenArtifact) return onOpenArtifact(artifactPath);
     if (!threadRef) return;
-    useRightPanelStore.getState().openArtifact(threadRef, artifactPath);
+    openArtifactSurface(threadRef, artifactPath);
   };
   const fileLinkChip = (
     fileLinkMeta: MarkdownFileLinkMeta,
