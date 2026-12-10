@@ -103,3 +103,4 @@ Fixes J5 carries that belong upstream are tracked in the give-back backlog. Twel
 - 2026-11-23 — a key-bound device renews by itself after a change of level, through upstream's renewal ([#1190](https://github.com/Jacksondr5/j5code/issues/1190)).
 - 2026-11-23 — agent deliveries follow upstream's `auto`, retiring D4; the ordering rules are D51 ([#1188](https://github.com/Jacksondr5/j5code/issues/1188)).
 - 2026-11-28 — identity through J5 Connect, and T3 Connect's features coming back through it while T3 Connect stays hidden (D40, D53; [J5 Connect](features/j5-connect.md)).
+- 2026-12-10 — the queued-run watchdog is retired: the Fleet page shows how long a run has waited, and upstream reports a failed start (Jackson, [#1509](https://github.com/Jacksondr5/j5code/issues/1509)).
