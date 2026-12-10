@@ -16,6 +16,17 @@ import { writeLocalStorageValue } from "../../hooks/useLocalStorage";
 import type { MessageResolver } from "../../i18n/messages";
 import { commandLabel } from "./KeybindingsSettings.logic";
 import type { ResolvedSettingsScope } from "./settingsScope";
+import {
+  J5_AGENT_SEARCH_ITEMS,
+  J5_AGENTS_NAV_PATHS,
+  J5_CHAT_SEARCH_ITEMS,
+  J5_CONNECTIONS_NAV_PATHS,
+  J5_NOTIFICATION_SEARCH_ITEMS,
+  J5_SETTINGS_CATEGORY_SCOPES,
+  J5_SETTINGS_SECTION_LABELS,
+  isJ5HiddenSettingsSearchItem,
+  type J5SettingsPath,
+} from "../../j5/settings/settingsRegistry";
 
 export type SettingsPath =
   | "/settings/projects"
@@ -27,8 +38,6 @@ export type SettingsPath =
   | "/settings/diffs"
   | "/settings/keybindings"
   | "/settings/snap-shot"
-  | "/settings/personas"
-  | "/settings/skills"
   | "/settings/providers"
   | "/settings/threads"
   | "/settings/browser"
@@ -38,14 +47,12 @@ export type SettingsPath =
   | "/settings/worktrees"
   | "/settings/connections"
   | "/settings/access"
-  | "/settings/people"
   | "/settings/secrets"
   | "/settings/maintenance"
   | "/settings/labs"
   | "/settings/about"
-  // J5 (case 72): a nav entry of its own for someone who is not an Owner.
-  | "/settings/open-source-licenses"
-  | "/settings/archived";
+  | "/settings/archived"
+  | J5SettingsPath;
 
 export type SettingsSearchScope =
   | "environment"
@@ -107,8 +114,6 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diffs": msg("Diffs & pull requests"),
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
-  "/settings/personas": msg("Agent Setup"),
-  "/settings/skills": msg("Skills"),
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
@@ -118,14 +123,13 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
   "/settings/access": msg("Sharing & access"),
-  "/settings/people": msg("People"),
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
   "/settings/labs": msg("Labs"),
   "/settings/about": msg("About"),
-  "/settings/open-source-licenses": msg("Open-source licenses"),
   "/settings/voice": msg("Voice"),
   "/settings/archived": msg("Archive"),
+  ...J5_SETTINGS_SECTION_LABELS,
 };
 
 /** Sidebar labels; an entry of its own lets a translator shorten one below its page title. */
@@ -159,8 +163,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
   {
     heading: msg("Agents"),
     paths: [
-      "/settings/personas",
-      "/settings/skills",
+      ...J5_AGENTS_NAV_PATHS,
       "/settings/providers",
       "/settings/threads",
       "/settings/browser",
@@ -177,7 +180,7 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
     paths: [
       "/settings/connections",
       "/settings/access",
-      "/settings/people",
+      ...J5_CONNECTIONS_NAV_PATHS,
       ...(isSecretsFeatureEnabled ? (["/settings/secrets"] as const) : []),
     ],
   },
@@ -523,12 +526,7 @@ export const SETTINGS_SEARCH_ITEMS = [
       ),
     ],
   },
-  {
-    id: "mcp-app-display",
-    title: msg("MCP apps"),
-    to: "/settings/chat",
-    searchTerms: [msg("mcp app apps widget card iframe inline collapse collapsed hide off tool")],
-  },
+  ...J5_CHAT_SEARCH_ITEMS,
   {
     id: "screen-reader-announcements",
     title: msg("Screen reader announcements"),
@@ -744,20 +742,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
     searchTerms: [msg("notification sound alert completion input approval desktop")],
   },
-  {
-    id: "notification-volume",
-    title: msg("Notification volume"),
-    to: "/settings/general",
-    searchTerms: [msg("sound audio loud quiet mute loudness alert completion input approval")],
-  },
-  {
-    id: "completion-sound",
-    title: msg("Completion sound"),
-    to: "/settings/general",
-    searchTerms: [
-      msg("custom mp3 upload replace preview restore default work done notification audio"),
-    ],
-  },
+  ...J5_NOTIFICATION_SEARCH_ITEMS,
   {
     id: "in-app-notifications",
     title: msg("In-app notifications"),
@@ -1059,40 +1044,7 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/snap-shot",
     targetId: "snap-shot-enabled",
   },
-  {
-    id: "personas",
-    title: msg("Agent Setup"),
-    to: "/settings/personas",
-    // "agents" stays a search hit: the library was called Agents until 2026-09-17.
-    searchTerms: [
-      msg(
-        "personas crews playbooks agents saved agent library yaml definitions instructions runtime policy",
-      ),
-    ],
-  },
-  {
-    id: "crew-auto-approve",
-    title: msg("Auto-approve new Crews"),
-    to: "/settings/personas",
-    targetId: "crew-auto-approve",
-    searchTerms: [msg("crew approval automatic roster captain")],
-  },
-  {
-    id: "skills",
-    title: msg("Skills"),
-    to: "/settings/skills",
-    searchTerms: [
-      msg(
-        "catalog groups install update source git local skills management inventory discovery installed link unlink use in shared destination",
-      ),
-    ],
-  },
-  {
-    id: "people",
-    title: msg("People"),
-    to: "/settings/people",
-    searchTerms: [msg("guests members share sharing join link devices access collaborate view")],
-  },
+  ...J5_AGENT_SEARCH_ITEMS,
   {
     id: "providers",
     title: msg("Providers"),
@@ -1544,8 +1496,6 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/chat": null,
   "/settings/diffs": null,
   "/settings/snap-shot": null,
-  "/settings/personas": null,
-  "/settings/skills": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/threads": null,
@@ -1555,14 +1505,13 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/worktrees": "project-defaults",
   "/settings/connections": "connections",
   "/settings/access": "connections",
-  "/settings/people": "connections",
   "/settings/secrets": null,
   "/settings/scheduled-tasks": null,
   "/settings/maintenance": null,
   "/settings/labs": null,
   "/settings/about": null,
-  "/settings/open-source-licenses": null,
   "/settings/archived": "project-defaults",
+  ...J5_SETTINGS_CATEGORY_SCOPES,
 };
 
 const RENAMED_SETTINGS_PATHS: Readonly<Record<string, SettingsPath>> = {
@@ -1709,10 +1658,7 @@ export function settingsForThisPlatform(
   const platform = typeof navigator === "undefined" ? "" : navigator.platform;
   return items.filter(
     (item) =>
-      // J5 (FORK.md case 77): the Mobile app row is hidden.
-      item.id !== "mobile-app" &&
-      // J5 (decision 12): guest links need T3 Connect, which J5 does not ship.
-      item.id !== "guest-links" &&
+      !isJ5HiddenSettingsSearchItem(item) &&
       (isElectron || item.desktopOnly !== true) &&
       (!item.releaseChannelOnly || isElectron || HOSTED_APP_CHANNEL !== null) &&
       (!item.secretsFeatureOnly || isSecretsFeatureEnabled) &&
