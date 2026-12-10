@@ -7,7 +7,7 @@ import { RemoteEnvironmentAuthorization } from "../authorization/service.ts";
 import type { PreparedConnection } from "../connection/model.ts";
 import { environmentEndpointUrl } from "../environment/endpoint.ts";
 import { ManagedRelayDpopSigner } from "../relay/managedRelay.ts";
-import { executeAuthenticatedEnvironmentRawHttpRequest } from "../state/environmentHttpAuth.ts";
+import { executeAuthenticatedEnvironmentHttpRequest } from "../state/environmentHttpAuth.ts";
 import * as HttpMethod from "effect/http/HttpMethod";
 
 const ErrorResponse = Schema.Struct({
@@ -50,12 +50,15 @@ export const executeJ5Request = Effect.fn("j5.http.executeRequest")(function* (
   let requestUrl = resolveUrl(prepared.httpBaseUrl);
   // Every J5 request is built with one of HttpClientRequest's method constructors.
   const method = HttpMethod.isHttpMethod(request.method) ? request.method : "POST";
-  const response = yield* executeAuthenticatedEnvironmentRawHttpRequest({
+  const response = yield* executeAuthenticatedEnvironmentHttpRequest({
     prepared,
     signer,
     remoteAuthorization,
     method,
-    url: (httpBaseUrl) => (requestUrl = resolveUrl(httpBaseUrl)),
+    // J5's routes are in no upstream API group: one group's URL builder only supplies the
+    // origin of this attempt, and its client goes unused.
+    group: "auth",
+    url: (urls) => (requestUrl = resolveUrl(urls.pairingCredential())),
     timeoutMs,
     request: ({ headers }) =>
       client.execute(
