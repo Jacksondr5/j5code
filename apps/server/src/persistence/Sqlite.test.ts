@@ -22,7 +22,6 @@ import * as ServerOwnership from "../serverOwnership.ts";
 import { migrationManifest, runMigrations } from "./Migrations.ts";
 import * as SqlitePersistence from "./Sqlite.ts";
 import { runJ5A2AMigrations } from "../j5/a2a/Migrations.ts";
-import { runMigrations as runRunObservabilityMigrations } from "../j5/run-observability/Migrations.ts";
 
 const workerData = vi.hoisted((): Array<unknown> => []);
 
@@ -199,7 +198,7 @@ const migrateTo = (toMigrationInclusive?: number) =>
     const { dbPath } = yield* ServerConfig.ServerConfig;
     yield* runMigrations({ toMigrationInclusive }).pipe(
       // J5: a current home has J5's lanes too (FORK.md "Fork-owned migration lane").
-      Effect.andThen(toMigrationInclusive === undefined ? migrateJ5Lanes : Effect.void),
+      Effect.andThen(toMigrationInclusive === undefined ? runJ5A2AMigrations() : Effect.void),
       Effect.provide(NodeSqliteClient.layer({ filename: dbPath })),
     );
   });
@@ -214,8 +213,6 @@ const latestRecordedMigrationId = Effect.gen(function* () {
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
   return rows[0]?.id;
 });
-
-const migrateJ5Lanes = runJ5A2AMigrations().pipe(Effect.andThen(runRunObservabilityMigrations()));
 
 const layerT3Home = ServerConfig.layerTest(process.cwd(), { prefix: "t3-sqlite-cli-" });
 
@@ -242,10 +239,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("layerCliConfig",
   it.effect("does not migrate a J5 lane behind a running server either", () =>
     Effect.gen(function* () {
       const { dbPath } = yield* ServerConfig.ServerConfig;
-      yield* runMigrations().pipe(
-        Effect.andThen(runJ5A2AMigrations()),
-        Effect.provide(NodeSqliteClient.layer({ filename: dbPath })),
-      );
+      yield* runMigrations().pipe(Effect.provide(NodeSqliteClient.layer({ filename: dbPath })));
       yield* ownT3Home();
 
       const opened = yield* Effect.void.pipe(

@@ -65,10 +65,6 @@ import * as ThreadForkService from "./ThreadForkService.ts";
 import * as TurnItemPositionStore from "./TurnItemPositionStore.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
-import {
-  live as queuedRunWatchdogLayer,
-  workerLive as queuedRunWatchdogWorkerLive,
-} from "../j5/run-observability/QueuedRunWatchdog.ts";
 
 export const layerEventInfrastructure = Layer.mergeAll(
   OrchestrationEventStore.layer,
@@ -99,9 +95,6 @@ const layerStores = Layer.mergeAll(
 // The server provides this same layer to thread subscriptions; memoized, they share one registry.
 export const layerEventSink = EventSink.layerFromStores.pipe(
   Layer.provide(Layer.merge(layerStores, ThreadViewers.layer)),
-);
-const queuedRunWatchdogProvided = queuedRunWatchdogLayer.pipe(
-  Layer.provide(Layer.mergeAll(layerEventSink, IdAllocator.layer, ProjectionStore.layer)),
 );
 const layerProjectionMaintenanceProvided = ProjectionMaintenance.layer.pipe(
   Layer.provide(layerStores),
@@ -229,7 +222,6 @@ const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pip
       layerProviderAuthServiceProvided,
       layerRunExecutionServiceProvided,
       layerRuntimePolicyProvided,
-      queuedRunWatchdogProvided,
       TurnItemPositionStore.layer,
     ),
   ),
@@ -274,13 +266,7 @@ const layerCheckpointCaptureServiceProvided = CheckpointCaptureService.layer.pip
   ),
 );
 const layerRunFinalizationServiceProvided = RunFinalizationService.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      layerCheckpointCaptureServiceProvided,
-      ProjectionStore.layer,
-      queuedRunWatchdogProvided,
-    ),
-  ),
+  Layer.provide(Layer.merge(layerCheckpointCaptureServiceProvided, ProjectionStore.layer)),
 );
 
 // One scanner serves the wizard's scan and imports, so imports can reuse its candidates.
@@ -369,9 +355,6 @@ const layerProviderContinuationWorkerProvided = ProviderContinuationService.laye
       IdAllocator.layer,
     ),
   ),
-);
-const queuedRunWatchdogWorkerProvided = queuedRunWatchdogWorkerLive.pipe(
-  Layer.provide(queuedRunWatchdogProvided),
 );
 const layerThreadTitleRegenerationProvided = ThreadTitleRegenerationService.layer.pipe(
   // J5: a title is made from a person's words, not a shared conversation's lines (FORK.md case 91).
@@ -462,7 +445,6 @@ export const layerProduction = Layer.mergeAll(
     ),
   ),
   layerProviderContinuationWorkerProvided,
-  queuedRunWatchdogWorkerProvided,
   layerAgentSessionScannerProvided,
   layerAgentSessionImporterProvided,
   EffectOutbox.layerPruneWorker.pipe(Layer.provide(EffectOutbox.layer)),

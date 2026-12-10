@@ -15,10 +15,6 @@ import * as Schema from "effect/Schema";
 
 import { migrationManifest } from "../../persistence/Migrations.ts";
 import { J5_A2A_MIGRATIONS_TABLE, migrationEntries } from "../a2a/Migrations.ts";
-import {
-  RUN_OBSERVABILITY_MIGRATIONS_TABLE,
-  runObservabilityMigrationIds,
-} from "../run-observability/Migrations.ts";
 
 /**
  * How many pre-migration snapshots stay beside the database. Each is a full copy, so the number
@@ -56,8 +52,6 @@ export class MigrationSnapshotError extends Schema.TaggedError<MigrationSnapshot
 export interface RecordedMigrations {
   readonly upstream: number;
   readonly j5: number;
-  /** Not in a snapshot's name: the lane only adds an index, so a copy before it is the same data. */
-  readonly runObservability: number;
 }
 
 export interface SnapshotBeforeMigrationsOptions {
@@ -65,8 +59,6 @@ export interface SnapshotBeforeMigrationsOptions {
   readonly upstreamMigrationIds?: ReadonlyArray<number>;
   /** The J5 ledger migration ids this build knows. Defaults to `migrationEntries`. */
   readonly j5MigrationIds?: ReadonlyArray<number>;
-  /** The run-observability lane's ids this build knows. Defaults to its migrations. */
-  readonly runObservabilityMigrationIds?: ReadonlyArray<number>;
   /** Defaults to `MIGRATION_SNAPSHOTS_KEPT`. */
   readonly keep?: number;
 }
@@ -88,7 +80,7 @@ const PARTIAL_STALE_AFTER_MS = Duration.toMillis(Duration.hours(1));
 export const migrationSnapshotPath = (
   path: Path.Path,
   dbPath: string,
-  recorded: Pick<RecordedMigrations, "upstream" | "j5">,
+  recorded: RecordedMigrations,
 ) => {
   const pad = (id: number) => String(id).padStart(3, "0");
   return path.join(
@@ -119,7 +111,6 @@ const readRecordedMigrations = (filename: string): RecordedMigrations => {
     return {
       upstream: latest(UPSTREAM_MIGRATIONS_TABLE),
       j5: latest(J5_A2A_MIGRATIONS_TABLE),
-      runObservability: latest(RUN_OBSERVABILITY_MIGRATIONS_TABLE),
     };
   } finally {
     database.close();
@@ -198,10 +189,6 @@ export const snapshotBeforeMigrations = Effect.fn("snapshotBeforeMigrations")(fu
   const newestKnown = {
     upstream: Math.max(0, ...(options.upstreamMigrationIds ?? migrationManifest.map(([id]) => id))),
     j5: Math.max(0, ...(options.j5MigrationIds ?? migrationEntries.map(([id]) => id))),
-    runObservability: Math.max(
-      0,
-      ...(options.runObservabilityMigrationIds ?? runObservabilityMigrationIds),
-    ),
   };
   const failAt = (snapshotPath: string) => (cause: unknown) =>
     new MigrationSnapshotError({ databasePath: dbPath, snapshotPath, cause });
@@ -224,12 +211,7 @@ export const snapshotBeforeMigrations = Effect.fn("snapshotBeforeMigrations")(fu
   if (recorded.upstream === 0 && recorded.j5 === 0) return;
   // Each migrator runs every id above the newest it has recorded, so that is what pending means.
   // Upstream's renumbering of an older history is covered: such a history ends below the manifest.
-  if (
-    recorded.upstream >= newestKnown.upstream &&
-    recorded.j5 >= newestKnown.j5 &&
-    recorded.runObservability >= newestKnown.runObservability
-  )
-    return;
+  if (recorded.upstream >= newestKnown.upstream && recorded.j5 >= newestKnown.j5) return;
 
   const snapshotPath = migrationSnapshotPath(path, dbPath, recorded);
   const fail = failAt(snapshotPath);
@@ -251,11 +233,7 @@ export const snapshotBeforeMigrations = Effect.fn("snapshotBeforeMigrations")(fu
       try: () => readRecordedMigrations(partialPath),
       catch: fail,
     });
-    if (
-      copied.upstream !== recorded.upstream ||
-      copied.j5 !== recorded.j5 ||
-      copied.runObservability !== recorded.runObservability
-    ) {
+    if (copied.upstream !== recorded.upstream || copied.j5 !== recorded.j5) {
       yield* fs.remove(partialPath, { force: true }).pipe(Effect.mapError(fail));
       return false;
     }
