@@ -33,7 +33,7 @@ Checked against `pingdotgg/t3code` stable `v0.1.11` @ `59651c1761` (3,275 commit
 Two different things share the word "handoff". J5 docs call upstream's history transfer a **context handoff** and J5's persona document a **handoff artifact**.
 
 - **Upstream:** context handoffs move a budgeted slice of history into a new provider conversation on a model or provider switch, a fork, or a portable restart. When a native resume fails, or a resumed conversation can't hold the history it must be handed, upstream starts a fresh conversation and, since v0.1.11, shows a "Context handoff" divider for it. A Codex thread another client is writing to fails with a message naming that client. Claude reports a conversation it no longer has, and the next send starts fresh. A provider that can't roll back starts fresh after Edit from here, and Antigravity recovers a broken thread the same way. `/clear` and scheduled tasks that start a fresh session each run are explicit fresh starts.
-- **J5:** persona handoff artifacts under `handoffs/`, with a nudge worker and a composer chip. J5 follows upstream's fresh starts and divider as shipped (D6, retired).
+- **J5:** versioned handoff artifacts under `handoffs/`. J5 follows upstream's fresh starts and divider as shipped (D6, retired).
 - **Watch for:** fresh starts upstream adds without its divider, which would bring back the silent fresh start D6 was written against.
 
 ## Steering and queues
