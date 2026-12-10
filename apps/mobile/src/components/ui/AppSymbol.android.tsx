@@ -25,6 +25,7 @@ import IconArrowsMinimize from "@tabler/icons-react-native/IconArrowsMinimize";
 import IconBan from "@tabler/icons-react-native/IconBan";
 import IconBellRinging from "@tabler/icons-react-native/IconBellRinging";
 import IconBolt from "@tabler/icons-react-native/IconBolt";
+import IconBook2 from "@tabler/icons-react-native/IconBook2";
 import IconBox from "@tabler/icons-react-native/IconBox";
 import IconBrain from "@tabler/icons-react-native/IconBrain";
 import IconCamera from "@tabler/icons-react-native/IconCamera";
@@ -279,6 +280,7 @@ const ANDROID_ICON_BY_SF_SYMBOL = {
   target: IconTarget,
   terminal: IconTerminal2,
   "text.alignleft": IconAlignLeft,
+  "text.book.closed": IconBook2,
   "text.bubble": IconMessage,
   "questionmark.bubble": IconMessageCircleQuestion,
   "exclamationmark.shield": IconShieldQuestion,

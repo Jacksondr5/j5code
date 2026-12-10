@@ -100,7 +100,7 @@ function J5ContextNotice(props: {
   const isVault = props.contextKind === "memory-vaults";
   return (
     <J5NoticeLine
-      icon={isVault ? "brain" : "person.2"}
+      icon={isVault ? "text.book.closed" : "person.2"}
       summary={
         isVault
           ? props.label

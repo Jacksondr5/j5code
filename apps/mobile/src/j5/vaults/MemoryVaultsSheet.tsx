@@ -70,7 +70,7 @@ function formatLevelLabel(
 }
 
 /**
- * Mobile thread header Brain action and sheet (Memory Vaults AC34).
+ * Mobile thread header Memory Vaults action and sheet (Memory Vaults AC34).
  * Hidden for Viewers, read-only active summaries for Collaborators, and per-thread controls
  * with fail-closed reach disclosure for Owners.
  */
@@ -107,7 +107,7 @@ export function useThreadMemoryVaultControl(input: {
   const action: AppBarAction | null = visible
     ? {
         accessibilityLabel: gt("Memory Vaults"),
-        icon: "brain",
+        icon: "text.book.closed",
         selected: open || activeCount > 0,
         separateBackground: false,
         onPress: () => {

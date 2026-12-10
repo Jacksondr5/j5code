@@ -1,7 +1,7 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { ThreadId, type ScopedThreadRef } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
-import { BrainIcon, CircleAlertIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
+import { BookMarkedIcon, CircleAlertIcon, TriangleAlertIcon, UsersIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -114,7 +114,7 @@ function CrewContextLine(props: {
   return (
     <J5NoticeLine
       kind={`crew-context-${context.kind}`}
-      icon={context.kind === "memory-vaults" ? BrainIcon : UsersIcon}
+      icon={context.kind === "memory-vaults" ? BookMarkedIcon : UsersIcon}
       summary={
         context.kind === "memory-vaults"
           ? localizedContext.title

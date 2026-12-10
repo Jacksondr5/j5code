@@ -1,6 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useGT } from "gt-react";
-import { BrainIcon } from "lucide-react";
+import { BookMarkedIcon } from "lucide-react";
 
 import {
   ITEM_ICON_CLASS,
@@ -38,7 +38,7 @@ export function useMemoryVaultPaletteItems(): ReadonlyArray<CommandPaletteAction
       ],
       title: gt("Memory Vaults"),
       description: gt("Create, import, and configure durable Markdown Memory Vaults"),
-      icon: <BrainIcon className={ITEM_ICON_CLASS} />,
+      icon: <BookMarkedIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         await navigate({ to: "/settings/memory-vaults" });
       },

@@ -11,7 +11,7 @@ import type {
   MemoryVaultGrantReachPreview,
 } from "@t3tools/contracts/j5";
 import { useNavigate } from "@tanstack/react-router";
-import { BrainIcon, PlusIcon, RefreshCwIcon, Settings2Icon } from "lucide-react";
+import { BookMarkedIcon, PlusIcon, RefreshCwIcon, Settings2Icon } from "lucide-react";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
@@ -270,7 +270,7 @@ export function MemoryVaultHeaderControl(props: {
       variant="ghost"
       size="sm"
     >
-      <BrainIcon className="size-4" />
+      <BookMarkedIcon className="size-4" />
       {!degradedServer && activeEntries.length > 1 ? (
         <span className="ml-0.5 text-3xs font-medium tabular-nums">{activeEntries.length}</span>
       ) : null}

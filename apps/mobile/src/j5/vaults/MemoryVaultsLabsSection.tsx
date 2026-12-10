@@ -34,7 +34,7 @@ export function MemoryVaultsLabsSection() {
           return (
             <SettingsSwitchRow
               key={environment.environmentId}
-              icon="brain"
+              icon="text.book.closed"
               label={environment.label}
               {...(managed
                 ? {
