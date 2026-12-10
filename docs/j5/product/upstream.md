@@ -637,7 +637,7 @@ Upstream's T3 Connect itself stays hidden: its sign-in, linking a server to an a
 
 **Consequences:** one audio-routing hook plus settings mount and search entries are carried in FORK.md case 108. Check these against upstream audio changes on each advance. No server settings or contract changes; mobile push sounds retain operating-system volume controls. The setting does not sync between devices and clearing local site data restores 100%.
 
-**Decided:** Abraham, 2026-10-30, approved implementation and a PR in the notification-volume conversation.
+**Decided:** proposed by Abraham, 2026-10-30; accepted by Jackson, 2026-11-07. Recorded in FORK.md case 108.
 
 #### D48. Returning to the app keeps focus in an artifact
 

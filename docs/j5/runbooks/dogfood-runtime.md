@@ -13,8 +13,7 @@ that produced it. Decisions and their load-bearing reasons are recorded inline.
 Pin-advance note (2026-09-06): restart and Codex-version guidance below reflects the selected
 upstream integration. This advance did not execute these Linux deployment procedures or verify
 second-machine/relay/tunnel behavior; the deployment instructions retain their earlier environment
-assumptions. See [FORK.md](../../../FORK.md#verification-and-review-at-the-recorded-source) for the
-exact source and verification limits.
+assumptions.
 
 ## Shape and rationale
 
