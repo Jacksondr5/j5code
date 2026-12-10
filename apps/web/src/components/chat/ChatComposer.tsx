@@ -1,9 +1,9 @@
 import { useViewOnlyComposerProps } from "../../j5/sharing/viewOnlyComposer";
-import { applyAgentMentionSelection } from "@t3tools/client-runtime/j5/agent-mentions";
+import { applyAgentMentionSelection } from "@t3tools/client-runtime/j5/agentMentions";
 import { playbookSelectionText } from "@t3tools/client-runtime/j5/playbooks";
 import { AgentPersonaAssignmentControl } from "../../j5/agents/AgentPersonaAssignmentControl";
 import { AgentDraftPicker } from "../../j5/agents/AgentDraftPicker";
-import { composerModelSelectionForThread } from "@t3tools/client-runtime/j5/agent-personas";
+import { composerModelSelectionForThread } from "@t3tools/client-runtime/j5/agentPersonas";
 import {
   composerProviderCandidates,
   usePersonaRouteToFollow,

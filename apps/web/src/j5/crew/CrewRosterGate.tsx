@@ -8,7 +8,7 @@ import { notifyHumanInboxChanged } from "../a2a/humanInboxRefresh";
 import { crewProposalsQueryAtom } from "../state";
 import { CrewProposalCard } from "./CrewProposalCard";
 import { clearCrewProposalDraft } from "./crewProposalDraftStore";
-import { rosterGatesForThread } from "@t3tools/client-runtime/j5/crew-proposals";
+import { rosterGatesForThread } from "@t3tools/client-runtime/j5/crewProposals";
 import {
   refreshCrewProposals,
   resolveCrewProposal,

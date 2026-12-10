@@ -1,7 +1,7 @@
 import {
   participantIdentitiesFromResponse,
   type ParticipantIdentities,
-} from "@t3tools/client-runtime/j5/participant-identity";
+} from "@t3tools/client-runtime/j5/participantIdentity";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { File, Paths } from "expo-file-system";
 import * as Option from "effect/Option";

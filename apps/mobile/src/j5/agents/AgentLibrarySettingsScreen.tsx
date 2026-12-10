@@ -6,7 +6,7 @@ import { AgentImportConflictSheet } from "./AgentImportConflictSheet";
 import {
   agentPersonaDuplicateDraft,
   agentPersonaRemovalQuestion,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import * as Dialog from "../../components/ui/Dialog";
 import { PersonaSheet, type PersonaSheetActionRow } from "./PersonaSheet";
 import { useSettingsFormNavigation } from "./SettingsFormScreen";
@@ -26,7 +26,7 @@ import {
   presentAgentPersonaCatalog,
   presentAgentPersonaUsage,
   importAgentPersonasWithConfirmation,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import {
   type AgentPersonaImportConflict,
   type AgentPersonaImportConflictError,

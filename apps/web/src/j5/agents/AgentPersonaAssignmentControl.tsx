@@ -2,7 +2,7 @@ import {
   AGENT_PERSONA_DRIFT_MESSAGE,
   agentPersonaDrift,
   presentAgentPersonaAssignment,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import type {
   EnvironmentId,
   OrchestrationV2AgentPersonaAssignment,

@@ -2,14 +2,14 @@ import {
   j5MessageAuthorName,
   j5SenderThreadRef,
   nameJ5NoticeParticipants,
-} from "@t3tools/client-runtime/j5/participant-identity";
+} from "@t3tools/client-runtime/j5/participantIdentity";
 import {
   participantIdsForJ5UserMessage,
   presentJ5UserMessage,
   resolveJ5UserMessagePresentation,
   type J5NoticeKind,
   type J5PromptKind,
-} from "@t3tools/client-runtime/j5/user-message";
+} from "@t3tools/client-runtime/j5/userMessagePresentation";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages } from "gt-react";
@@ -45,7 +45,7 @@ import {
 } from "../sharing/SharedConversationCards";
 
 export { J5OpenThread as J5OpenSenderThread } from "./J5NoticeLine";
-export { J5_A2A_DELIVERY_MESSAGE_PREFIX } from "@t3tools/client-runtime/j5/user-message";
+export { J5_A2A_DELIVERY_MESSAGE_PREFIX } from "@t3tools/client-runtime/j5/userMessagePresentation";
 
 export interface ThreadA2ADeliveryCompositionInput {
   readonly message: ChatMessage;

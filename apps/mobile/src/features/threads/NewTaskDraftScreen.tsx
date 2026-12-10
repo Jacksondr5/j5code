@@ -1,6 +1,6 @@
 import { T, useGT, useMessages } from "gt-react-native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import { composerModelSelectionForThread } from "@t3tools/client-runtime/j5/agent-personas";
+import { composerModelSelectionForThread } from "@t3tools/client-runtime/j5/agentPersonas";
 import { expandPlaybookPrompt } from "@t3tools/client-runtime/j5/playbooks";
 import { DraftEnvironmentControl } from "./DraftEnvironmentControl";
 import { NativeScrollEdgeEffectsContext } from "../../native/NativeScrollViewMarker";

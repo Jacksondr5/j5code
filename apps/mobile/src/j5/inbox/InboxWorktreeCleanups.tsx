@@ -20,7 +20,7 @@ import {
   toggleCleanupPath,
   uncommittedFilesLabel,
   worktreeCleanupKey,
-} from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+} from "@t3tools/client-runtime/j5/crewWorktreeCleanup";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Linking, Platform, Pressable, View } from "react-native";
