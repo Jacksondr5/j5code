@@ -202,7 +202,7 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
   `scripts/generate-release-notes.ts`, which J5's release job runs to write the notes people read.
 - User-visible copy and marks (2026-10-04): every string a person or an agent reads names the
   product "J5 Code" (bare "T3" becomes "J5"), across web, desktop, mobile, the server's CLI and
-  error messages, agent instructions and MCP tool titles, native capture helpers, and the
+  error messages, agent instructions and MCP tool titles, and the
   provider packages (`packages/provider-core`, `provider-pi`, `provider-muse`, `provider-cursor`
   and `provider-opencode`, including the Cursor Keychain message in `accountUsage.ts` and
   OpenCode's server-URL hint in `settings.ts`) and the source-control packages (GitCafe's
@@ -402,8 +402,10 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
 - Upstream's `AGENTS.md` line that points auditors at `SECURITY.md` is not ported, and the file is
   deleted (see the audit sites).
 - `t3.json`, its schema URL, the `refs/t3code/*` hidden refs, upstream's `README.md`,
-  `packaging/aur`, the Linux capture helpers (the Linux files in `apps/desktop/src/snapShot/`,
-  `apps/desktop/gnome-extension/` and `native/`; J5 ships no Linux desktop build, register D19),
+  `packaging/aur`, the Linux capture and keyring helpers (the Linux files in
+  `apps/desktop/src/snapShot/`, `apps/desktop/gnome-extension/`, and `native/kde-snap-shot`,
+  `native/hyprland-snap-shot` and `native/browser-secret`; J5 ships no Linux desktop build,
+  register D19),
   the iOS widget's `T3Mark` image asset, and developer scripts under `scripts/` and
   `apps/server/scripts/`.
 
