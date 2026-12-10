@@ -31,6 +31,11 @@ export default defineConfig((ctx) => ({
         instructions:
           "Hold changed tests to the rules in docs/internals/testing.md. Request tests only as those rules allow.",
       },
+      {
+        path: "**",
+        instructions:
+          "In a file outside apps/*/src/j5, packages/*/src/j5, docs/j5 and the J5-owned files FORK.md lists, hold the edit to docs/j5/process/editing-upstream-files.md. In an upstream file, ask only: could this edit be smaller, or live in a J5 file? Never request guards, null checks, retries, validation, refactors or tests there. Never ask for a J5 test to be moved into an upstream test file. A PR that shrinks the diff from the pin is good.",
+      },
     ],
   },
   knowledge_base: {
@@ -39,6 +44,7 @@ export default defineConfig((ctx) => ({
         { files: "docs/internals/effect-services.md", applyTo: "{apps,packages,infra}/**/*.ts" },
         { files: "docs/internals/web-ui.md", applyTo: "apps/web/src/**/*.{tsx,css}" },
         { files: "docs/internals/testing.md", applyTo: "{apps,packages,infra}/**/*.{ts,tsx}" },
+        { files: "docs/j5/process/editing-upstream-files.md", applyTo: "**" },
       ],
     },
   },

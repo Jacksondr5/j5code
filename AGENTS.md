@@ -7,7 +7,13 @@ J5 Code is a fork of [T3 Code](https://github.com/pingdotgg/t3code), a minimal G
 Every change lands in one of three zones. Work out which one before you start, because the rules differ.
 
 1. **J5's domain.** The features listed in the [J5 overview](docs/j5/product/overview.md) and the code under `apps/*/src/j5` and `packages/*/src/j5`. Build freely here, under the [J5 principles](docs/j5/product/principles.md) and the feature definitions in `docs/j5/product/`.
-2. **Where J5 touches upstream's code.** J5 code has to be reached from, or placed inside, a file upstream owns. Put J5 code in J5-owned files, keep the edit to the upstream file as small as possible, and record it in [`FORK.md`](FORK.md) in the same PR.
+2. **Where J5 touches upstream's code.**
+   - J5 code lives in J5-owned files.
+   - The edit to an upstream file is the smallest seam that reaches it.
+   - Never guard, fix or tidy upstream's code.
+
+   Before you edit an upstream file, read [Editing upstream files](docs/j5/process/editing-upstream-files.md).
+
 3. **Upstream's product.** Anything not in J5's domain is upstream's: provider adapters, orchestration, the sidebar, settings, the composer, persistence, and everything else T3 Code does. Changing, overriding, or extending **what upstream's product does** is not your call. Bring the human:
    - what upstream does today;
    - what the change would do instead;
@@ -36,7 +42,8 @@ Channel both "measure twice, cut once" and "yagni". Fight scope creep. Try to ho
 - **Error out instead of building machinery for rare cases.** Guards, retries, reconciliation sweeps, and extra states for edge cases that are rare or nearly impossible cost more than they return. Fail visibly and let the person fix it.
 - **Prefer giving the person and agents a tool to repair a problem** over making the platform recover on its own.
 - **Follow upstream** for shared concepts: its names, its semantics (settle, archive, runtime modes), and its UI conventions. Measure an upstream surface before inventing a style.
-- **Don't fix or guard upstream's behavior without evidence it hits J5.** Correctness and edge cases aren't enough. Before calling a finding blocking, ask whether it is J5's bug or upstream's behavior reached through J5, and check how often it really happens: the developer's live database can be read, read-only. Keep review findings to J5's code and to the choice between following upstream and diverging. Send problems with upstream's own design to the give-back list, not to J5 work. Editing an upstream file to extend a J5 feature is fine.
+- **Don't fix or guard upstream's behavior without evidence it hits J5.** Correctness and edge cases aren't enough. Before calling a finding blocking, ask whether it is J5's bug or upstream's behavior reached through J5, and check how often it really happens: the developer's live database can be read, read-only. Keep review findings to J5's code and to the choice between following upstream and diverging. Send problems with upstream's own design to the give-back list, not to J5 work.
+- **Reviewing an upstream file.** For human, agent and bot reviewers. In an upstream file, ask only: could this edit be smaller, or live in a J5 file? Never request guards, null checks, retries, validation, refactors or tests there. Never ask for a J5 test to be moved into an upstream test file. A PR that shrinks the diff from the pin is good.
 - **J5 skills link to upstream's skills;** don't edit upstream's skills in place.
 
 The rest of this document is meant to help you navigate the codebase and make changes effectively. Think of these instructions less as "hard rules", more as "good defaults". The developer's preferences should be able to override anything here.
@@ -130,7 +137,7 @@ A copy of real data is for a server the developer will use, or for rehearsing a 
 - Run `node -e` snippets from `apps/server` or the owning package. `effect` does not resolve from the repo root.
 - Proof for a bug fix depends on the bug. Logic, data, state, and protocol bugs get a failing test first (the fewest that fail on `j5/main` for that reason, in an existing case of the module's test file where one fits), then the fix. Purely visual bugs (spacing, colour, alignment, a layout shift) get before/after captures as their proof and no test: do not add UI tests for nitpicks, and do not ask for one in review when a capture already shows it. A server-only fix with no visible surface ships the test plus a short runtime transcript.
 - Test behavior that can break, such as orchestration and event-sourcing, provider protocol translation, auth and permission guards, persistence and migrations, external-format parsing, race fixes, and the logic a bug fix changed. Leave out tests for what types already guarantee, trivial logic, copy text, smoke runs, mock-call mirrors, callback wiring, and props rendered to static markup.
-- Extend before you add. When an existing test or table covers the behavior, add a row or an assertion there. Write a new `it` only when no case fits.
+- Extend before you add, inside J5-owned test files only. When an existing test or table there covers the behavior, add a row or an assertion there. Write a new `it` only when no case fits.
 - Test at one layer: the lowest one that fails on `j5/main`. Do not repeat the case in a wrapper test, at each call site, or in web and mobile copies of the same logic.
 - Write a browser test only for behavior that needs a real browser: layout and scrolling, focus and pointer input, real workers, or a component wired to its hooks. Logic a component calls gets a unit test beside it (`*.logic.test.ts`). A browser test file spends seconds in CI loading its module graph before its first test runs; a unit test takes milliseconds.
 - [Testing](docs/internals/testing.md) carries upstream's version of these test rules, plus review guidance, for review bots.
