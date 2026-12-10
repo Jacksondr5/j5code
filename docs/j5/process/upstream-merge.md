@@ -14,7 +14,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
 - **Freeze.** Record the fork head, the previous pin and the upstream SHA, and don't move the target mid-merge.
 - **Start from earlier advances' leftovers.** Before any merge work, read the open issues in earlier advances' milestones and in "Missed upstream merge items". Take in the ones this advance makes due or possible, such as an issue that waits for "the next advance", and comment on the ones it fixes.
 - **Follow-ups go in the advance's milestone.** Create a milestone named for the upstream version, such as "Upstream advance: T3 Code v0.1.3". Everything agreed but not done in the advance PR becomes an issue in it, filed when it is agreed, so the advance can be tracked and closed from one place.
-- **Merge from the previous pin.** It is not an ancestor of `j5/main` while an advance has been squash-merged, as the v0.1.11 one was (#1205), and then git's own merge base is wrong. Use the merge-tree fallback in FORK.md ("Advancing"), with the previous pin as the merge base.
+- **Merge from the previous pin.** Use the merge-tree fallback in FORK.md ("Advancing"), with the previous pin as the merge base. Git's own merge base is older whenever the pin is not an ancestor of `j5/main`, as v0.1.11 is not, because its advance (#1205) was squash-merged.
 - **Land it as a merge commit** with upstream as a parent, never a squash. A squash drops the link to upstream's history, and the next advance's merge base with it. Only an advance PR merges this way; every other PR is squash-merged.
 
 ## Review before building
