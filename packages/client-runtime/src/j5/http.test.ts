@@ -18,7 +18,7 @@ import { executeJ5Request, J5HttpError } from "./http.ts";
 const relayToken = (accessToken: string) =>
   ({ _tag: "Dpop", accessToken, expiresAtEpochMs: 4_102_444_800_000 }) as const;
 
-/** The one J5 read left on HTTP: an artifact's content. */
+/** One of the two J5 routes a client calls over HTTP: an artifact's content. */
 const read = (connection: PreparedConnection) =>
   executeJ5Request(connection, HttpClientRequest.post(ARTIFACT_READ_PATH), 10_000);
 
