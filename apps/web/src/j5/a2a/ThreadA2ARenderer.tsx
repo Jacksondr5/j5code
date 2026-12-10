@@ -36,6 +36,7 @@ import type { ResolvedUserMessageContext } from "~/lib/composerContextRecords";
 import type { ChatMessage } from "~/types";
 import { renderCrewNotice } from "../crew/CrewNoticeRenderer";
 import { useConnectionAccess } from "../sharing/access";
+import { useSharedMessageAuthor } from "../sharing/sharedTimeline";
 import { J5NoticeDetailText, J5NoticeLine } from "./J5NoticeLine";
 import { InboxSenderCard } from "../sharing/PersonCard";
 import {
@@ -167,13 +168,17 @@ export function useJ5UserMessagePresentation(message: ChatMessage) {
     resolve,
   });
   const literalContext = j5?.unwrapped ? literalUserMessageContext(presentation.text) : null;
+  // Case 80: another person's message in a shared conversation sits on the left, named.
+  const sharedAuthor = useSharedMessageAuthor(ctx.threadRef, message);
   return {
     ...presentation,
     literalContext,
     authorName,
+    /** The row's heading: a shared conversation's other person, else the J5 sender. */
+    headingName: sharedAuthor?.name ?? authorName,
     senderThreadRef: senderThread === null ? null : senderThreadRef,
     // The platform's words are never the reader's, even in a notice nothing here can read.
-    side: j5?.side ?? (message.createdBy === "system" ? "left" : "right"),
+    side: sharedAuthor ? "left" : (j5?.side ?? (message.createdBy === "system" ? "left" : "right")),
     // Upstream's own fold summary reads a message J5 did not unwrap.
     preview: j5?.group === "participant" && j5.unwrapped ? j5.preview : null,
   };
