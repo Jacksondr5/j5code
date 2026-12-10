@@ -33,7 +33,7 @@ import { PlaybookRunsSection } from "../playbooks/PlaybookRunsSection";
 import { fleetDetailSourcesAtom, j5Environment } from "../state";
 import { useLogicalProjects } from "../logicalProjects";
 import { requestConfirmDialog } from "../../confirmDialog";
-import type { ArchiveWarningCrew } from "@t3tools/client-runtime/j5/archive-flow";
+import type { ArchiveWarningCrew } from "@t3tools/client-runtime/j5/archiveFlow";
 import {
   ArchiveWarningCrewSeats,
   ArchiveWarningWorktreeSection,
@@ -47,7 +47,7 @@ import {
   hostSeatThread,
   seatQuietLabel,
   summarizeCrewState,
-} from "@t3tools/client-runtime/j5/crew-state";
+} from "@t3tools/client-runtime/j5/crewState";
 import { stopCrew } from "../crew/crewStopClient";
 import {
   countFleetProjects,

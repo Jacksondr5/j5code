@@ -17,7 +17,7 @@ import {
   sharedMessageAwaitsRead,
   sharedMessageView,
   typedText,
-} from "@t3tools/client-runtime/j5/shared-conversation";
+} from "@t3tools/client-runtime/j5/sharedConversation";
 import {
   readThreadAuthors,
   useThreadAuthors,

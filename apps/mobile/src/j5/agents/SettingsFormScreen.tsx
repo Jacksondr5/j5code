@@ -6,7 +6,7 @@ import {
   type RouteProp,
 } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import type { AgentPersonaCreateDraft } from "@t3tools/client-runtime/j5/agent-personas";
+import type { AgentPersonaCreateDraft } from "@t3tools/client-runtime/j5/agentPersonas";
 import type { AgentPersonaEditInput, EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { PlaybookSource } from "@t3tools/contracts/j5";
 import { useGT } from "gt-react-native";

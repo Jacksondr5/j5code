@@ -1,4 +1,4 @@
-import { createAgentPersonaEnvironmentAtoms } from "@t3tools/client-runtime/j5/agent-persona-atoms";
+import { createAgentPersonaEnvironmentAtoms } from "@t3tools/client-runtime/j5/agentPersonaAtoms";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
 

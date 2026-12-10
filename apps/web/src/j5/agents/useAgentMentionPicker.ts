@@ -1,4 +1,4 @@
-import { agentPersonaMentionItems } from "@t3tools/client-runtime/j5/agent-mentions";
+import { agentPersonaMentionItems } from "@t3tools/client-runtime/j5/agentMentions";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { agentPersonaEnvironment } from "./agentPersonaAtoms";
 import { useEnvironmentQuery } from "../../state/query";

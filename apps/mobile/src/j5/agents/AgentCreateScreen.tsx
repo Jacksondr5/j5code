@@ -4,7 +4,7 @@ import {
   agentPersonaIdFromName,
   agentPersonaPolicyDrivers,
   defaultAgentPersonaModelRoute,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { AgentPersonaAccess, AgentPersonaModelEntry } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react-native";

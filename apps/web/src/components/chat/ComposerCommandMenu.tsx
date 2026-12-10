@@ -38,7 +38,7 @@ import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 import { ComposerBanner } from "./ComposerBanner";
 import { resolvePullRequestState } from "../pullRequest/pullRequestPresentation";
 
-import type { agentPersonaMentionItems } from "@t3tools/client-runtime/j5/agent-mentions";
+import type { agentPersonaMentionItems } from "@t3tools/client-runtime/j5/agentMentions";
 
 export type ComposerCommandItem =
   | ReturnType<typeof agentPersonaMentionItems>[number]

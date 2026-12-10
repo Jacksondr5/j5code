@@ -1,4 +1,4 @@
-import { invitationResultOf } from "@t3tools/client-runtime/j5/sign-in";
+import { invitationResultOf } from "@t3tools/client-runtime/j5/signIn";
 import {
   J5_IDENTITY_INVITATION_SIGN_IN_PATH,
   INVITATION_ADDRESS_REFUSAL,

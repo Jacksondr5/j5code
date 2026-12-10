@@ -9,7 +9,7 @@ import {
   removeSeat,
   stepTitle,
   unownedSteps,
-} from "@t3tools/client-runtime/j5/crew-proposals";
+} from "@t3tools/client-runtime/j5/crewProposals";
 import { askWaitsForServerLine } from "@t3tools/client-runtime/j5/inbox";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type {

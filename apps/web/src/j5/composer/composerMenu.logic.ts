@@ -1,4 +1,4 @@
-import { applyAgentMentionSelection } from "@t3tools/client-runtime/j5/agent-mentions";
+import { applyAgentMentionSelection } from "@t3tools/client-runtime/j5/agentMentions";
 import { playbookSelectionText } from "@t3tools/client-runtime/j5/playbooks";
 
 import type { ComposerCommandItem } from "../../components/chat/ComposerCommandMenu";

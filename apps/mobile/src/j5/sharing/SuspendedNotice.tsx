@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
-import { readSavedSuspension } from "@t3tools/client-runtime/j5/session-renewal";
+import { readSavedSuspension } from "@t3tools/client-runtime/j5/sessionRenewal";
 import {
   confirmedDateLabel,
   leftNotice,

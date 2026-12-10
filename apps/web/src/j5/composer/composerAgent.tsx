@@ -1,4 +1,4 @@
-import { composerModelSelectionForThread } from "@t3tools/client-runtime/j5/agent-personas";
+import { composerModelSelectionForThread } from "@t3tools/client-runtime/j5/agentPersonas";
 import type {
   EnvironmentId,
   ModelSelection,

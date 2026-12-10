@@ -1,6 +1,6 @@
 import { findSearchTokenRanges, splitSearchText } from "@t3tools/shared/paletteSearch";
 import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
-import { threadSearchMatchLabel } from "@t3tools/client-runtime/j5/shared-conversation";
+import { threadSearchMatchLabel } from "@t3tools/client-runtime/j5/sharedConversation";
 
 import { useGT, useMessages } from "gt-react-native";
 
