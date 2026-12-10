@@ -20,7 +20,6 @@ import {
 } from "./upstreamCatalog.ts";
 import { J5OrchestratorSurface } from "./orchestratorSurface.ts";
 import { J5_CLAUDE_MCP_ALLOWED_TOOLS } from "./claudeAllowedTools.ts";
-import { ArtifactToolkit } from "../../../mcp/toolkits/artifacts/tools.ts";
 import {
   J5ArchiveCrewTool,
   J5ProposeCrewTool,
@@ -140,7 +139,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
       "mcp__t3-code__task_status",
       "mcp__t3-code__task_cancel",
       "mcp__t3-code__t3_thread_interrupt",
-      ...Object.values(ArtifactToolkit.tools)
+      ...Object.values(J5ArtifactToolkit.tools)
         .filter((tool) => Context.get(tool.annotations, Tool.Readonly))
         .map((tool) => `mcp__t3-code__${tool.name}`),
     ],
