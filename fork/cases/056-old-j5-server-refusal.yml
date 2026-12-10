@@ -1,8 +1,0 @@
-what: A client refuses a J5 server whose ledger was not re-keyed to projects, and connects to every other server as upstream does.
-seam: compatibility.ts returns j5ServerCompatibilityError(descriptor) where the matching-protocol check returned null.
-home: packages/client-runtime/src/j5/serverCompatibility.ts
-decision: D29
-issue: 412
-drop_when: never
-paths:
-  - packages/client-runtime/src/connection/compatibility.ts

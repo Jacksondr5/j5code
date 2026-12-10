@@ -30,7 +30,7 @@ A case records how J5 code is wired into upstream code. It is not permission to 
 
 ## Fork cases
 
-Every edit J5 makes to an upstream-owned file is listed by a case in `fork/cases/`, in the same PR that makes it. A case is one small file: `<NNN>-<slug>.yml` for the numbered cases that code comments and the register cite as "FORK.md case N", and `<slug>.yml` for new ones. Case numbers 1–139 and 15b are used and never reused; the retired ones (4, 10–14, 15b, 16–18, 20, 27–30, 32, 36, 39, 46, 51, 54, 55, 61, 66, 89, 124 and 125) have no file.
+Every edit J5 makes to an upstream-owned file is listed by a case in `fork/cases/`, in the same PR that makes it. A case is one small file: `<NNN>-<slug>.yml` for the numbered cases that code comments and the register cite as "FORK.md case N", and `<slug>.yml` for new ones. Case numbers 1–139 and 15b are used and never reused; the retired ones (4, 10–14, 15b, 16–18, 20, 27–30, 32, 36, 39, 46, 51, 54–56, 61, 66, 89, 124 and 125) have no file.
 
 ```yaml
 what: One sentence on what J5 needs from upstream's files here. # max 200 chars

@@ -1,5 +1,5 @@
-what: A server reports J5's ledger capabilities so clients read J5 data across environments, and J5 modules are reachable by package subpath.
-seam: Optional capability keys in environment.ts that ServerEnvironment spreads from J5_LEDGER_CAPABILITIES, ./j5 exports in three package.json files, and a Fleet palette hook.
+what: A server reports j5ProjectLedger so clients read J5 data across environments, and J5 modules are reachable by package subpath.
+seam: The optional j5ProjectLedger key in environment.ts that ServerEnvironment spreads from J5_LEDGER_CAPABILITIES, ./j5 exports in three package.json files, and a Fleet palette hook.
 home: packages/client-runtime/src/j5/
 decision: zone-2
 issue: 105

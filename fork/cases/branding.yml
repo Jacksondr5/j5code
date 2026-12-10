@@ -210,6 +210,7 @@ paths:
   - apps/web/src/hooks/useStartTriage.ts
   - apps/web/src/state/desktopCliCommand.ts
   - apps/web/src/versionSkew.test.ts
+  - packages/client-runtime/src/connection/compatibility.ts
   - packages/client-runtime/src/connection/diagnosis.test.ts
   - packages/client-runtime/src/connection/diagnosis.ts
   - packages/client-runtime/src/connection/outdatedHostUpdate.ts

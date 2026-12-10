@@ -15,8 +15,6 @@ paths:
   - scripts/dev-runner.test.ts
   - packages/ssh/src/tunnel.ts
   - apps/server/scripts/migrate-dev-db.ts
-  - apps/server/scripts/migrate-dev-db.test.ts
   - apps/server/scripts/t3-sqlite-state.ts
-  - apps/server/scripts/t3-sqlite-state.test.ts
   - packages/ssh/src/tunnel.test.ts
   - packages/ssh/src/launcherTestHarness.ts

@@ -30,7 +30,6 @@ paths:
   - apps/server/src/process/agentScope.ts
   - apps/server/src/storageCleanup.test.ts
   - apps/server/scripts/migrate-dev-db.ts
-  - apps/server/scripts/migrate-dev-db.test.ts
   - apps/server/scripts/t3-sqlite-state.ts
   - apps/desktop/scripts/electron-launcher.mjs
   - apps/desktop/src/app/DesktopCliShim.ts
