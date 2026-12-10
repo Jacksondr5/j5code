@@ -9,12 +9,13 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
 
 ## Shape
 
-- **One PR.** The advance and every fork adaptation it forces land together, however large.
-- **Advance onto a release tag,** not a branch tip. Upstream's `main` holds V2 now, and `j5/main` descends from it, so an ordinary `git merge` of the tag is expected. When J5 needs an upstream commit no release has yet, advance onto a nightly tag that upstream CI passed instead, and record why in the FORK.md pin log.
+- **One PR.** The advance and every fork adaptation it forces land together, however large. It carries no new behaviour of its own: J5 work it doesn't force lands in its own PR.
+- **Advance onto a release tag,** not a branch tip. When J5 needs an upstream commit no release has yet, advance onto a nightly tag that upstream CI passed instead, and record why in the FORK.md pin log.
 - **Freeze.** Record the fork head, the previous pin and the upstream SHA, and don't move the target mid-merge.
 - **Start from earlier advances' leftovers.** Before any merge work, read the open issues in earlier advances' milestones and in "Missed upstream merge items". Take in the ones this advance makes due or possible, such as an issue that waits for "the next advance", and comment on the ones it fixes.
 - **Follow-ups go in the advance's milestone.** Create a milestone named for the upstream version, such as "Upstream advance: T3 Code v0.1.3". Everything agreed but not done in the advance PR becomes an issue in it, filed when it is agreed, so the advance can be tracked and closed from one place.
-- **If the previous pin is not an ancestor of the candidate,** git's own merge base is wrong. Use the merge-tree fallback in FORK.md ("Advancing").
+- **Merge from the previous pin.** It is not an ancestor of `j5/main` while an advance has been squash-merged, as the v0.1.11 one was (#1205), and then git's own merge base is wrong. Use the merge-tree fallback in FORK.md ("Advancing"), with the previous pin as the merge base.
+- **Land it as a merge commit** with upstream as a parent, never a squash. A squash drops the link to upstream's history, and the next advance's merge base with it. Only an advance PR merges this way; every other PR is squash-merged.
 
 ## Review before building
 
@@ -24,7 +25,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
   - **J5-owned code** that imports or calls upstream APIs that changed (typecheck an approximate merge).
   - **New upstream lint rules.** Upstream's rules apply to J5 code too: lint `apps/*/src/j5` and `packages/*/src/j5` against the candidate's rules.
   - **New upstream files** that carry branding or `~/.t3` / `T3CODE_HOME` paths. BRANDING.md only lists files we already know.
-  - **New or changed user-visible copy** that says "T3 Code" or a bare "T3" (divergence D25). Run `git grep -nE "T3 Code|\bT3\b" -- apps packages native` on the candidate, rebrand what a person or an agent reads, and leave what BRANDING.md lists as unchanged. Docs keep upstream's wording. A rebranded English string gets a new translation key, so regenerate the web, mobile and desktop catalogs (`vp run i18n:generate` in each app), then run `node scripts/j5/rekey-branded-translations.ts` to carry upstream's translations to the new keys; it names any string it has no translation for.
+  - **New or changed user-visible copy** that says "T3 Code" or a bare "T3" (divergence D25). Run `git grep -nE "T3 Code|\bT3\b" -- apps packages native` on the candidate, rebrand what a person or an agent reads, and leave what BRANDING.md lists as unchanged. Docs keep upstream's wording. A rebranded English string gets a new translation key, so regenerate the web, mobile and desktop catalogs (`vp run i18n:generate` in each app), then run `node scripts/j5/rekey-branded-translations.ts --ref <candidate> --fork-ref <fork head>` to carry upstream's and J5's translations to the new keys; it names any string it has no translation for.
   - **New upstream MCP tools.** Review each one and decide whether agents get it, and check J5's access declarations against upstream's changes to `McpToolAccess` (FORK.md case 2). Check that `tool_search` still finds only what its caller is offered.
   - **New upstream permissions.** If upstream adds a permission to a level, check whether anything J5 offers needs it. If something does, devices paired before the advance lack it until their next new session (People AC16), so renew them for it at that advance by ending their sessions for renewal, which key-bound devices now take silently. If nothing needs it, note that in the pin log.
   - **New upstream features that need T3 Connect,** which J5 hides (divergence D40).
