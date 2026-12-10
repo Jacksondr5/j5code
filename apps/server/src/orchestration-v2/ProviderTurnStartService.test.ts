@@ -3382,30 +3382,16 @@ for (const previousMessages of [[], ["/compact", " /COMPACT "]]) {
 // J5: a run whose provider thread already has native history (persona resume).
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
 
-interface NativeResumeIds {
-  readonly providerSessionId: ProviderSessionId;
-  readonly providerThreadId: ProviderThreadId;
-}
-
 /**
- * Starts a run whose provider thread already has native history, against a
- * provider session whose resume outcome the test chooses. Every event the
- * start writes is applied to one projection, as the store would.
+ * Starts a persona run whose provider thread already has native history, on a provider
+ * session that keeps that thread. Every event the start writes is applied to one projection,
+ * as the store would.
  */
 function makeNativeResumeHarness(input: {
-  readonly persona?: {
+  readonly persona: {
     readonly assignment: OrchestrationV2AgentPersonaAssignment;
     readonly resolve: RuntimePolicy.RuntimePolicyV2Shape["resolve"];
   };
-  readonly keepNativeThread?: boolean;
-  readonly resumeThread: (
-    ids: NativeResumeIds,
-  ) => Effect.Effect<never, ProviderAdapter.ProviderAdapterResumeThreadError>;
-  readonly withoutNativeRef?: boolean;
-  /** Handoffs already recorded for the run's provider thread. */
-  readonly contextHandoffs?: (
-    ids: NativeResumeIds & { readonly runId: RunId; readonly nativeThreadId: string },
-  ) => ReadonlyArray<unknown>;
 }) {
   const initial = makeLocalCommandHarness({
     text: "Continue",
@@ -3413,9 +3399,7 @@ function makeNativeResumeHarness(input: {
   }).projection();
   const run = {
     ...initial.runs[0]!,
-    ...(input.persona === undefined
-      ? {}
-      : { modelSelection: input.persona.assignment.resolvedModelSelection }),
+    modelSelection: input.persona.assignment.resolvedModelSelection,
   };
   const nativeThreadRef = {
     driver: CODEX_DRIVER,
@@ -3424,50 +3408,27 @@ function makeNativeResumeHarness(input: {
   };
   const providerThread = {
     ...initial.providerThreads[0]!,
-    nativeThreadRef: input.withoutNativeRef === true ? null : nativeThreadRef,
+    nativeThreadRef,
     status: "idle" as const,
-  };
-  const ids = {
-    providerSessionId: providerThread.providerSessionId!,
-    providerThreadId: providerThread.id,
   };
   let projection: OrchestrationV2ThreadProjection = {
     ...initial,
-    thread:
-      input.persona === undefined
-        ? initial.thread
-        : {
-            ...initial.thread,
-            agentPersonaAssignment: input.persona.assignment,
-            runtimeMode: "full-access",
-            interactionMode: "default",
-          },
+    thread: {
+      ...initial.thread,
+      agentPersonaAssignment: input.persona.assignment,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+    },
     runs: [run],
     providerThreads: [providerThread],
-    contextHandoffs: (input.contextHandoffs?.({
-      ...ids,
-      runId: run.id,
-      nativeThreadId: nativeThreadRef.nativeId,
-    }) ?? []) as unknown as OrchestrationV2ThreadProjection["contextHandoffs"],
+    contextHandoffs: [],
   };
-  const events: Array<OrchestrationV2DomainEvent> = [];
   const commit = (incoming: ReadonlyArray<OrchestrationV2DomainEvent>) => {
-    for (const event of incoming) {
-      events.push(event);
-      projection = ProjectionStore.applyToProjection(projection, event);
-    }
+    for (const event of incoming) projection = ProjectionStore.applyToProjection(projection, event);
   };
-  const resumeThread = vi.fn(() =>
-    input.keepNativeThread === true ? Effect.succeed(providerThread) : input.resumeThread(ids),
-  );
+  const resumeThread = vi.fn(() => Effect.succeed(providerThread));
   const nativeStartTurn = vi.fn((_turn: ProviderAdapter.ProviderAdapterV2TurnInput) => Effect.void);
-  const ensureThread = vi.fn(
-    (_load: { readonly existingProviderThread?: { readonly nativeThreadRef: unknown } }) =>
-      Effect.succeed({
-        ...providerThread,
-        nativeThreadRef: { ...nativeThreadRef, nativeId: "native-replacement" },
-      }),
-  );
+  const ensureThread = vi.fn(() => Effect.die("The original native thread must be retained"));
   const startRootRun = vi.fn<
     (input: RunExecutionService.RunExecutionServiceV2StartRootRunInput) => Effect.Effect<void>
   >(() => Effect.void);
@@ -3483,24 +3444,7 @@ function makeNativeResumeHarness(input: {
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
-        Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({
-          prepareProviderHandoff: (handoff) =>
-            Effect.succeed({
-              id: ContextHandoffId.make("handoff-native-resume-fallback"),
-              transferId: handoff.transferId,
-              threadId: handoff.threadId,
-              targetRunId: handoff.targetRunId,
-              fromProviderThreadIds: handoff.fromProviderThreadIds,
-              toProviderThreadId: handoff.toProviderThreadId,
-              coveredRunOrdinals: handoff.coveredRunOrdinals,
-              strategy: handoff.strategy,
-              status: "ready",
-              summaryMessageId: null,
-              summaryText: "summary",
-              createdByProviderInstanceId: handoff.toProviderInstanceId,
-              createdAt: handoff.createdAt,
-            } as never),
-        }),
+        Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({}),
         Layer.mock(EventSink.EventSinkV2)({
           write: ({ events: incoming }) =>
             Effect.sync(() => {
@@ -3539,7 +3483,7 @@ function makeNativeResumeHarness(input: {
             Effect.succeed({
               driver: CODEX_DRIVER,
               providerSession: {
-                id: ids.providerSessionId,
+                id: providerThread.providerSessionId!,
                 driver: CODEX_DRIVER,
                 providerInstanceId: run.providerInstanceId,
                 status: "ready",
@@ -3563,20 +3507,17 @@ function makeNativeResumeHarness(input: {
           forkBaseline: () => Effect.succeed(Effect.void),
         }),
         Layer.mock(RuntimePolicy.RuntimePolicyV2)({
-          resolve: input.persona?.resolve ?? (() => Effect.succeed({} as never)),
+          resolve: input.persona.resolve,
         }),
       ),
     ),
   );
   return {
-    ...ids,
-    runId: run.id,
     nativeThreadRef,
     resumeThread,
     ensureThread,
     startRootRun,
     nativeStartTurn,
-    events,
     projection: () => projection,
     start: (options?: { readonly willRetry: boolean }) =>
       Effect.gen(function* () {
@@ -3633,8 +3574,6 @@ effectIt.effect(
         },
       };
       const harness = makeNativeResumeHarness({
-        keepNativeThread: true,
-        resumeThread: () => Effect.die("The original native thread must be retained"),
         persona: {
           assignment,
           resolve: ({ thread }) =>
