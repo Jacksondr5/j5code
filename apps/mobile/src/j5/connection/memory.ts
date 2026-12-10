@@ -18,6 +18,7 @@ import {
   encodeMemory,
   rememberIdentities,
   rememberSpawned,
+  retainServers,
   retainSpawned,
   settleNames,
   type ConnectionMemory,
@@ -84,6 +85,31 @@ const publish = (next: Partial<MemoryState>) => {
   if (next.memory !== undefined) scheduleSave();
   listeners.forEach((listener) => listener());
 };
+
+// Removing a server forgets what it said, as upstream's removal clears its caches and drafts.
+appAtomRegistry.subscribe(
+  environmentCatalog.catalogValueAtom,
+  (catalog) => {
+    if (!catalog.isReady) return;
+    const saved = new Set(catalog.entries.keys());
+    for (const environmentId of [...asked.keys(), ...namesInFlight.keys()])
+      if (!saved.has(environmentId)) {
+        asked.delete(environmentId);
+        namesInFlight.delete(environmentId);
+      }
+    const memory = retainServers(state.memory, saved);
+    const settled = retainServers(state.settled, saved);
+    const failedReads = new Set([...state.failedReads].filter((id) => saved.has(id)));
+    if (
+      memory === state.memory &&
+      settled === state.settled &&
+      failedReads.size === state.failedReads.size
+    )
+      return;
+    publish({ memory, settled, failedReads });
+  },
+  { immediate: true },
+);
 
 /**
  * Servers whose answers (names, spawned children) are on their way: connected, or on a first

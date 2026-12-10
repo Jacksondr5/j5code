@@ -59,6 +59,15 @@ export const rememberIdentities = (
     return { ...connection, names: { labels, threads } };
   });
 
+/** Only the servers still saved on the device are remembered; the same map when none went. */
+export const retainServers = <V>(
+  byServer: ReadonlyMap<EnvironmentId, V>,
+  saved: ReadonlySet<EnvironmentId>,
+): ReadonlyMap<EnvironmentId, V> => {
+  const kept = [...byServer].filter(([environmentId]) => saved.has(environmentId));
+  return kept.length === byServer.size ? byServer : new Map(kept);
+};
+
 /** Only the threads still listed keep their answer, so the saved file follows the lists. */
 export const retainSpawned = (
   memory: ConnectionMemory,

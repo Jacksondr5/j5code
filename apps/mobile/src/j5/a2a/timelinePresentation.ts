@@ -161,7 +161,7 @@ export function presentJ5TimelineNotice(
 /**
  * The thread a letter's sender works in, as far as this person may know it. A narrower person
  * gets only what the server's identity read names for them, and only once the thread list is
- * live: until then it can still hold the last person's threads after a re-pair.
+ * live: until then it can still hold threads their earlier, wider access reached.
  */
 export function j5TimelineSenderRef(
   message: J5UserMessageInput & { readonly senderThreadId?: string | undefined },

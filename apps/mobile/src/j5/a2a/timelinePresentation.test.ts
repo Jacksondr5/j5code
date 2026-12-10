@@ -295,7 +295,7 @@ describe("j5TimelineSenderRef", () => {
     });
 
   it("gives a narrower person only the sender thread the server named for them", () => {
-    // After a re-pair the thread list can still hold the last person's Captain thread.
+    // After a level drop the thread list can still hold a Captain thread the wider level reached.
     expect(sender({ narrow: true })).toBeNull();
     const named = { environmentId: here, threadId: ThreadId.make("thread-named") };
     expect(sender({ narrow: true, threads: new Map([["agent:captain", named]]) })).toEqual(named);
@@ -305,7 +305,7 @@ describe("j5TimelineSenderRef", () => {
   it("links a narrower person's sender only once the thread list was read for them", () => {
     const named = { environmentId: here, threadId: ThreadId.make("thread-captain") };
     const threads = new Map([["agent:captain", named]]);
-    // Re-paired as a Viewer, the list still holds the Owner's threads while it resyncs.
+    // Dropped to Viewer, the list still holds the Owner-level threads while it resyncs.
     expect(sender({ narrow: true, threads, threadListLive: false })).toBeNull();
     expect(sender({ narrow: true, threads, threadListLive: true })).toEqual(named);
   });

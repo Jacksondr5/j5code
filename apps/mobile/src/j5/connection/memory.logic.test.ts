@@ -12,6 +12,7 @@ import {
   pendingParticipants,
   rememberIdentities,
   rememberSpawned,
+  retainServers,
   settleNames,
   type ConnectionMemory,
 } from "./memory.logic";
@@ -145,6 +146,9 @@ describe("participant names", () => {
       ],
     });
     expect(decodeMemory(savedBefore)).toEqual(restored);
+    // Removing the server from the device forgets it; a server still saved keeps the same map.
+    expect(retainServers(restored, new Set([server]))).toBe(restored);
+    expect(retainServers(restored, new Set()).size).toBe(0);
   });
 });
 
