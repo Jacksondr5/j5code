@@ -128,7 +128,10 @@ The first `guest` joins the test server to the stand-in J5 Connect, and the serv
 
 The output says which one it made. Open each URL in a new tab
 (`reuseExistingTab: false`). Each tab is its own person, so open one per person
-and never pair a second person in a tab that already has one.
+and never pair a second person in a tab that already has one. To pair a
+Simulator, emulator or phone as another person, remove the server from it first:
+re-pairing over a saved server keeps the last person's cached threads and
+unsent drafts.
 
 Reach these states with `guest`, not by editing the test database.
 
