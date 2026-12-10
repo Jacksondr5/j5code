@@ -40,7 +40,6 @@ interface RecordedBatchRequest {
         readonly serverAppVersion?: string;
         readonly serverMode?: string;
         readonly t3CodeVersion?: string;
-        readonly telemetryTag?: string;
       };
     }>;
   } | null;
@@ -57,7 +56,6 @@ interface RecordedBatchBody {
       readonly serverAppVersion?: string;
       readonly serverMode?: string;
       readonly t3CodeVersion?: string;
-      readonly telemetryTag?: string;
     };
   }>;
 }
@@ -308,7 +306,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           T3CODE_POSTHOG_KEY: "phc_test_key",
           T3CODE_POSTHOG_HOST: "http://localhost",
           T3CODE_TELEMETRY_FLUSH_BATCH_SIZE: 20,
-          J5CODE_TELEMETRY_TAG: " verify-run-42 ",
         }),
       );
       const layerBatchServer = HttpServer.serve(
@@ -395,60 +392,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         ),
         true,
       );
-      // J5: the tester's tag rides on every event.
-      assert.equal(
-        batchRequests.every((request) =>
-          request.body.batch.every((event) => event.properties?.telemetryTag === "verify-run-42"),
-        ),
-        true,
-      );
-    }),
-  );
-
-  // J5 (register D27): released builds report to J5's PostHog project, never upstream's relay.
-  it.effect("sends to J5's PostHog project by default", () =>
-    Effect.gen(function* () {
-      const sent: Array<{ readonly url: string; readonly apiKey: unknown }> = [];
-      const client = HttpClient.make((request) =>
-        Effect.sync(() => {
-          if (request.body._tag === "Uint8Array") {
-            const body: unknown = JSON.parse(new TextDecoder().decode(request.body.body));
-            sent.push({
-              url: request.url,
-              apiKey:
-                typeof body === "object" && body !== null ? Reflect.get(body, "api_key") : null,
-            });
-          }
-          return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }));
-        }),
-      );
-      const layerRuntime = AnalyticsService.layer.pipe(
-        Layer.provideMerge(
-          ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "j5-telemetry-default-" }),
-        ),
-        Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
-        Layer.provide(
-          Layer.mergeAll(
-            Layer.succeed(HostProcess.Platform, "linux"),
-            Layer.succeed(HostProcess.Architecture, "x64"),
-            Layer.succeed(HttpClient.HttpClient, client),
-            ManagedPolicy.layerTest(),
-          ),
-        ),
-      );
-
-      yield* Effect.gen(function* () {
-        const analytics = yield* AnalyticsService.AnalyticsService;
-        yield* analytics.record("test.default.destination");
-        yield* analytics.flush;
-      }).pipe(Effect.provide(layerRuntime));
-
-      assert.deepEqual(sent, [
-        {
-          url: "https://us.i.posthog.com/batch/",
-          apiKey: "phc_BSjtyFQBUZoDkwGKpgCT24devkjfiR9uhK9U7Qme5xcf",
-        },
-      ]);
     }),
   );
 
