@@ -7,10 +7,13 @@ import {
   OrchestrationV2AgentPersonaCatalog,
   OrchestrationV2ShellSnapshot,
   type ServerProvider,
+  EnvironmentId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
+import { presentThreadShell } from "../state/models.ts";
+import { v2ThreadShell } from "../state/orchestrationV2TestFixtures.ts";
 import { agentPersonaMentionItems } from "./agentMentions.ts";
 
 import {
@@ -1496,4 +1499,23 @@ it("adds only an unused model whose driver enforces the selected access", () => 
   expect(nextAgentPersonaModelChoice(choices, [], undefined)).toBeUndefined();
   const fullAccess = providers.map(({ driver }) => driver);
   expect(nextAgentPersonaModelChoice(choices, [], fullAccess)?.driver).toBe(claude);
+});
+
+describe("thread shell presentation", () => {
+  it("presents an immutable agent persona assignment", () => {
+    const assignment = {
+      personaId: "critic" as const,
+      definitionVersion: 1,
+      authorityPolicy: "critic-review" as const,
+      resolvedRoute: "primary" as const,
+      resolvedDriver: ProviderDriverKind.make("codex"),
+      resolvedModelSelection: v2ThreadShell.modelSelection,
+    };
+    const shell = presentThreadShell(EnvironmentId.make("environment-v2"), {
+      ...v2ThreadShell,
+      agentPersonaAssignment: assignment,
+    });
+
+    expect(shell.agentPersonaAssignment).toEqual(assignment);
+  });
 });
