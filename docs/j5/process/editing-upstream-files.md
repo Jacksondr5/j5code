@@ -116,7 +116,7 @@ J5 is a tracking fork of T3. T3 ships extremely frequently and their releases ar
 
 ## What does not belong in an upstream file
 
-7. Don't add tests for upstream code J5 does not change. When J5 does change an upstream file, its tests go in their own J5 test file (`*.j5.test.ts` beside it, or beside the J5 code).
+7. Don't add tests for upstream code J5 does not change. When J5 does change an upstream file, its tests go in their own J5 test file (`*.j5.test.ts` beside it, or beside the J5 code). A J5 value inside an upstream case (a brand string, a home path) stays in that case, and setup an upstream test needs before it can run at all stays in the upstream file. A J5 browser test beside an upstream one is named `*.j5.browser.test.tsx`, so the browser-test globs still match it.
 8. No refactor, guard, validation, comment or test in an upstream file. A real upstream bug goes to the Giveback dispatcher. An in-place patch needs a J5 user hitting the bug now, a check of `upstream/main` first, and a link to the upstream issue or PR.
 9. Rebrand only what a person or an agent reads at runtime. Provider adapters stay branded. Comments, debug logs and fixture strings that assert nothing are left as upstream wrote them.
 
