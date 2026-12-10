@@ -7,7 +7,7 @@ import {
   formatCrewStateSummary,
   summarizeCrewState,
   type CrewSeatThread,
-} from "@t3tools/client-runtime/j5/crew-state";
+} from "@t3tools/client-runtime/j5/crewState";
 import {
   buildFleetTree,
   countFleetProjects,

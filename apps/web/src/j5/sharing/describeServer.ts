@@ -1,4 +1,4 @@
-import { signInDescription } from "@t3tools/client-runtime/j5/sign-in";
+import { signInDescription } from "@t3tools/client-runtime/j5/signIn";
 import { J5_IDENTITY_DESCRIBE_PATH } from "@t3tools/contracts/j5";
 import { useEffect, useState } from "react";
 

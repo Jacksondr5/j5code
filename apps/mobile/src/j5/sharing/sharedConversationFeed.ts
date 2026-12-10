@@ -7,7 +7,7 @@ import {
   sharedMessageAnsweredFor,
   sharedMessageAwaitsRead,
   sharedMessageView,
-} from "@t3tools/client-runtime/j5/shared-conversation";
+} from "@t3tools/client-runtime/j5/sharedConversation";
 import { MessageId } from "@t3tools/contracts";
 import type { ScopePerson, ThreadAuthors } from "@t3tools/contracts/j5";
 

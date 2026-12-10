@@ -1,5 +1,5 @@
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import * as Shared from "@t3tools/client-runtime/j5/archive-flow";
+import * as Shared from "@t3tools/client-runtime/j5/archiveFlow";
 import { msg } from "gt-react";
 import { createElement, type ReactNode } from "react";
 
@@ -8,7 +8,7 @@ import { m } from "../../i18n/messages";
 import { readArchivePreflight, type ArchivePreflight } from "./archiveFlowClient";
 import { ArchiveWarningContent } from "./ArchiveWarningContent";
 
-export { needsArchiveWarning } from "@t3tools/client-runtime/j5/archive-flow";
+export { needsArchiveWarning } from "@t3tools/client-runtime/j5/archiveFlow";
 
 export interface ArchiveWarningConfirmation {
   readonly message: string;
