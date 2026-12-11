@@ -64,7 +64,11 @@ import {
   type ArchiveCrewInput,
 } from "../ArchiveCrewService.ts";
 import { CrewStopService } from "../CrewStopService.ts";
-import { CrewProposalService, type CrewProposalOutcome } from "../CrewProposalService.ts";
+import {
+  CrewProposalRequestError,
+  CrewProposalService,
+  type CrewProposalOutcome,
+} from "../CrewProposalService.ts";
 import type { CrewProposal, CrewProposalSeat } from "../AgentCrewProposalService.ts";
 import { A2ADeliveryWorker } from "../DeliveryWorker.ts";
 import {
@@ -2879,13 +2883,20 @@ it.effect("routes crew proposals through a captain that is not itself a crew mem
       }),
       Layer.mock(CrewProposalService)({
         propose: (input) =>
-          Ref.update(proposals, (items) => [...items, input.requestKey]).pipe(
-            Effect.as({
-              proposal: proposal(input.requestKey, "roster"),
-              instance: null,
-            } satisfies CrewProposalOutcome),
-            Effect.tap(() => Ref.set(proposedSeats, input.seats)),
-          ),
+          input.displayName === "Refused Crew"
+            ? Effect.fail(
+                new CrewProposalRequestError({
+                  detail: "Crew proposals take at most 8 seats.",
+                  nextStep: "Propose fewer seats.",
+                }),
+              )
+            : Ref.update(proposals, (items) => [...items, input.requestKey]).pipe(
+                Effect.as({
+                  proposal: proposal(input.requestKey, "roster"),
+                  instance: null,
+                } satisfies CrewProposalOutcome),
+                Effect.tap(() => Ref.set(proposedSeats, input.seats)),
+              ),
         requestMember: (input) =>
           Ref.update(proposals, (items) => [...items, input.requestKey]).pipe(
             Effect.tap(() => Ref.update(addedSeats, (seats) => [...seats, input.seat])),
@@ -3058,6 +3069,16 @@ it.effect("routes crew proposals through a captain that is not itself a crew mem
           runtimeMode: "auto-accept-edits",
         },
       ]);
+
+      const overCap = yield* run("j5_propose_crew", {
+        name: "Refused Crew",
+        brief: "x",
+        seats: [
+          { workspace: { type: "shared" as const }, seat: "s", persona: "scout", reason: "r" },
+        ],
+      });
+      assert.isTrue(overCap.isFailure);
+      assert.equal(message(overCap).split("Propose fewer seats.").length - 1, 1);
 
       yield* Ref.set(membership, { crewInstanceId: "crew:1", seatName: "builder" });
       const refused = yield* run("j5_propose_crew", {

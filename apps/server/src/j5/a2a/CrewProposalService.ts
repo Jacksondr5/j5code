@@ -90,7 +90,7 @@ const launchSeatOf = (seat: CrewProposalSeat): CrewLaunchSeat => {
   };
 };
 
-class CrewProposalRequestError extends Schema.TaggedError<CrewProposalRequestError>()(
+export class CrewProposalRequestError extends Schema.TaggedError<CrewProposalRequestError>()(
   "CrewProposalRequestError",
   { detail: Schema.String, nextStep: Schema.String },
 ) {
