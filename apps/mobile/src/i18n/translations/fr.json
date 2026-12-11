@@ -5678,7 +5678,7 @@
   "7b20dfcb288b08e9": "Environnement, {environment}",
   "009e2ca841fdc1ef": "cet environnement",
   "3c02313f80890f3d": "Pour importer des fichiers, utilisez Paramètres → Configuration des agents dans l’application web.",
-  "c525453aa6bfa409": "Dans une conversation {codex} ou {claude}, saisissez {mention}, ou {at} suivi du début du nom d’une Persona, pour l’exécuter comme sous-agent.",
+  "5d092e04ee372d8e": "Dans une conversation, saisissez {mention}, ou {at} suivi du début du nom d’une Persona, pour l’exécuter comme sous-agent.",
   "a9655558858d33ff": "{environment} est déconnecté. Les Personas et les Scénarios se chargeront à son retour.",
   "3d625b42a8ab4135": "Aucun environnement connecté",
   "8474b37ad1389faf": "Aucune Persona dans cette bibliothèque",
