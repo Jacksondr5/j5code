@@ -72,7 +72,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
       - `featureUsage` maps no method J5's table keys (`096-feature-usage-fallback`).
     - **Homes and the service name.**
       - No read of `T3CODE_HOME` returns, the worktree home still outranks the ambient one, and the unit writer and the launcher reader name the same variable (`025-home-variable-separation`).
-      - Nothing makes `t3code.service` J5's own name again, and activation still goes through `activateAndVerify` (`041-background-service-name`).
+      - Nothing makes `t3code.service` J5's own name again (`041-background-service-name`).
     - **Upstream code J5's copies follow.** Read upstream's changes to these, and take what J5's versions should take:
       - `LinkedEnvironmentsSettings.tsx` (`122-links-settings-section`);
       - `LinkRequestDialog` (`123-link-offer-request-dialog`);

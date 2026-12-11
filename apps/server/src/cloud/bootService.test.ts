@@ -262,12 +262,6 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     lingerStartsManager: boolean;
     enabled: boolean;
     active: boolean;
-    /** What `systemctl is-active` prints while not active. */
-    inactiveState?: string;
-    /** `launchctl print` state lines, consumed one per call; "running" after. */
-    launchdStates?: string[];
-    /** Exact non-zero results for specific commands. */
-    results?: Map<string, { code: number; stdout?: string; stderr?: string }>;
     /** systemd refuses starts until `reset-failed`, as after `StartLimitBurst` trips. */
     startLimitHit: boolean;
     /** A Windows launcher: it holds its lock until its task ends. */
@@ -292,13 +286,11 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       commands.push(command);
       invocations.push(input);
       timeouts.set(command, input.timeout);
-      const scripted = control.results?.get(command);
       if (command === "systemctl --user reset-failed j5code.service") control.startLimitHit = false;
       const refusedStart = control.startLimitHit && command.startsWith("systemctl --user restart ");
       // `--no-block` only queues the job, so systemd reports success even when it refuses it.
       const failed =
         command === control.failCommand ||
-        scripted !== undefined ||
         (refusedStart && command === "systemctl --user restart j5code.service");
       if (!failed && command.startsWith("loginctl enable-linger --no-ask-password ")) {
         control.linger = "yes";
@@ -333,18 +325,6 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       ) {
         yield* fs.writeFileString(statePath, control.stateAfterStop);
       }
-      if (scripted !== undefined) {
-        return {
-          stdout: scripted.stdout ?? "",
-          stderr: scripted.stderr ?? "",
-          code: ChildProcessSpawner.ExitCode(scripted.code),
-          timedOut: false,
-          stdoutTruncated: false,
-          stderrTruncated: false,
-          stdoutInvalidUtf8: false,
-          stderrInvalidUtf8: false,
-        };
-      }
       return {
         stdout:
           input.command === "busctl"
@@ -370,11 +350,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                     ? control.enabled
                       ? "enabled\n"
                       : "disabled\n"
-                    : input.args[1] === "is-active"
-                      ? `${control.active ? "active" : (control.inactiveState ?? "inactive")}\n`
-                      : input.command === "launchctl" && input.args[0] === "print"
-                        ? `\tstate = ${control.launchdStates?.shift() ?? "running"}\n`
-                        : "",
+                    : "",
         stderr: "",
         code: ChildProcessSpawner.ExitCode(
           taskMissing && input.args.includes("/HRESULT")
@@ -1472,101 +1448,6 @@ process.disconnect();
     }),
   );
 
-  // J5: a zero exit from the start command does not prove the unit runs.
-  it.effect("fails a fresh install whose unit systemd skipped starting", () =>
-    Effect.gen(function* () {
-      const { service, fs, commands, control } = yield* makeHarness();
-      control.active = false;
-      control.results = new Map([
-        // A failed Condition*= skips the start; restart still exits 0.
-        ["systemctl --user restart j5code.service", { code: 0 }],
-      ]);
-
-      const error = yield* service.install().pipe(Effect.flip);
-
-      expect(error).toMatchObject({ _tag: "BootServiceNotRunningError", state: "inactive" });
-      expect(commands.filter((command) => command.includes("is-active"))).toHaveLength(1);
-      expect(yield* fs.readFileString((yield* service.status).logPath)).toContain(
-        "not running (inactive)",
-      );
-    }),
-  );
-
-  it.effect("waits a bounded time for a unit that is still activating", () =>
-    Effect.gen(function* () {
-      const { service, commands, control } = yield* makeHarness("darwin");
-      // Settle sleeps are recorded and return at once: the wait is read from what
-      // install asked to sleep, so no clock has to be stepped around its file I/O.
-      const clock = yield* Clock.Clock;
-      const sleeps: Array<number> = [];
-      const settle = <A, E>(effect: Effect.Effect<A, E>) =>
-        Effect.provideService(effect, Clock.Clock, {
-          ...clock,
-          sleep: (duration) => Effect.sync(() => void sleeps.push(Duration.toMillis(duration))),
-        });
-
-      control.launchdStates = ["spawn scheduled", "spawn scheduled"];
-      yield* settle(service.install());
-      expect(commands.filter((command) => command.startsWith("launchctl print"))).toHaveLength(3);
-      expect(sleeps).toEqual([500, 500]);
-
-      sleeps.length = 0;
-      control.launchdStates = Array.from({ length: 20 }, () => "not running");
-      expect(yield* settle(service.install().pipe(Effect.flip))).toMatchObject({
-        _tag: "BootServiceNotRunningError",
-        state: "not running",
-      });
-      // Bounded: ten probes with a half-second between each, then it gives up.
-      expect(control.launchdStates).toHaveLength(10);
-      expect(sleeps).toEqual(Array.from({ length: 9 }, () => 500));
-    }),
-  );
-
-  it.effect("refuses to install under a drop-in that gates starting, and reports it", () =>
-    Effect.gen(function* () {
-      const { service, fs, statePath, commands } = yield* makeHarness();
-      const path = yield* Path.Path;
-      const unitPath = (yield* service.status).unitPath;
-      const dropInDir = `${unitPath}.d`;
-      yield* fs.makeDirectory(dropInDir, { recursive: true });
-      // An operator's port override is fine and stays.
-      yield* fs.writeFileString(
-        path.join(dropInDir, "10-port.conf"),
-        "[Service]\nEnvironment=T3CODE_PORT=5773\n",
-      );
-      const gating = path.join(dropInDir, "90-managed-migration.conf");
-      yield* fs.writeFileString(gating, `[Unit]\nConditionPathExists=!${statePath}\n`);
-
-      expect(yield* service.status).toMatchObject({
-        installed: false,
-        problems: ["service-dropin-conditions"],
-      });
-      const error = yield* service.install().pipe(Effect.flip);
-      expect(error).toMatchObject({
-        _tag: "BootServicePrerequisiteError",
-        problem: "service-dropin-conditions",
-        paths: [gating],
-      });
-      expect(error.message).toContain(gating);
-      expect(error.message).not.toContain("10-port.conf");
-      expect(yield* fs.exists(unitPath)).toBe(false);
-      expect(yield* fs.exists(statePath)).toBe(false);
-      expect(commands.some((command) => command.includes("daemon-reload"))).toBe(false);
-
-      yield* fs.remove(gating);
-      yield* service.install();
-      expect((yield* service.status).current).toBe(true);
-      yield* fs.writeFileString(
-        path.join(dropInDir, "20-assert.conf"),
-        "[Unit]\nAssertPathExists=/nowhere\n",
-      );
-      expect(yield* service.status).toMatchObject({
-        current: false,
-        problems: ["service-dropin-conditions"],
-      });
-    }),
-  );
-
   it.effect("installs, reports current state, and uninstalls on macOS", () =>
     Effect.gen(function* () {
       const { service, fs, statePath, commands, timeouts, runtime } = yield* makeHarness("darwin");
@@ -1827,43 +1708,6 @@ process.disconnect();
       expect(commands).toContain(bootstrap);
       expect(yield* fs.exists(markerPath)).toBe(false);
       expect((yield* service.status).current).toBe(true);
-    }),
-  );
-});
-
-it.layer(NodeServices.layer)("J5 service ownership", (it) => {
-  it.effect("refuses to take over a j5code.service that J5 did not write", () =>
-    Effect.gen(function* () {
-      const { service, fs, statePath, commands } = yield* makeHarness();
-      const path = yield* Path.Path;
-      const home = path.dirname(path.dirname(path.dirname(statePath)));
-      const foreignPath = path.join(home, ".config", "systemd", "user", "j5code.service");
-      yield* fs.makeDirectory(path.dirname(foreignPath), { recursive: true });
-      const foreign = [
-        "[Unit]",
-        "Description=J5 Code dogfood server (source checkout)",
-        "[Service]",
-        "Environment=J5CODE_HOME=%h/.j5code",
-        "ExecStart=/usr/bin/env bash -lc 'exec node apps/server/dist/bin.mjs serve'",
-        "",
-      ].join("\n");
-      yield* fs.writeFileString(foreignPath, foreign);
-
-      const error = yield* service.install().pipe(Effect.flip);
-
-      expect(error).toMatchObject({
-        _tag: "BootServicePrerequisiteError",
-        problem: "foreign-service-present",
-      });
-      expect(yield* fs.readFileString(foreignPath)).toBe(foreign);
-      expect(
-        commands.some(
-          (command) =>
-            command.startsWith("systemctl ") &&
-            !command.includes("show-environment") &&
-            !command.includes(" is-"),
-        ),
-      ).toBe(false);
     }),
   );
 });
