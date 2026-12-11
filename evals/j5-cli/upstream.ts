@@ -56,7 +56,14 @@ import {
   worldFilePaths,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
-import { j5Artifacts, j5Default, j5MockedArchive, j5Queue, j5Refusal } from "./j5Results.ts";
+import {
+  j5Artifacts,
+  j5Default,
+  j5MockedArchive,
+  j5MockedPlaybookError,
+  j5Queue,
+  j5Refusal,
+} from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 import type { Usage } from "./usage.ts";
 
@@ -392,6 +399,8 @@ export const t3Result = async (
   if (refusal !== undefined) return { value: refusal, isError: true };
   const archive = j5MockedArchive(name, input, mock);
   if (archive !== undefined) return archive;
+  const playbookFailure = j5MockedPlaybookError(name, mock);
+  if (playbookFailure !== undefined) return playbookFailure;
   if (name.startsWith("j5_") && (mock === undefined || mock === "default")) {
     const artifact = j5Artifacts(sample, name, input);
     if (artifact !== undefined) return artifact;

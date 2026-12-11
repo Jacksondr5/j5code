@@ -14,9 +14,12 @@ import type { ExchangeId } from "../../apps/server/src/j5/a2a/contracts.ts";
 import { formatAskWithdrawInstruction } from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
 import { J5ArchiveCrewMemberFacts } from "../../apps/server/src/j5/a2a/mcp/tools.ts";
 import {
+  A2AHumanAskOrReplyRequiredError,
   A2AIntentRequiredError,
   A2AUrgencyRequiredError,
 } from "../../apps/server/src/j5/a2a/SendService.ts";
+import { playbookError } from "../../apps/server/src/j5/playbooks/definition.ts";
+import { PlaybookError } from "@t3tools/contracts/j5";
 import type { Sample } from "./upstream.ts";
 
 const EVAL_ENVIRONMENT_ID = EnvironmentId.make("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
@@ -52,7 +55,8 @@ const participantRow = (row: {
 
 /**
  * J5's refusal of a call it would refuse whatever the case mocks, or undefined: attachments reach
- * only an agent on this server, and a new ask to a person needs an intent and an urgency.
+ * only an agent on this server, a person gets only asks and replies, and a new ask to a person
+ * needs an intent and an urgency.
  */
 export const j5Refusal = (
   name: string,
@@ -66,9 +70,10 @@ export const j5Refusal = (
       `attachments reach only an agent on this server, and ${input.to} is not one.`,
       `Call j5_list_participants to see what ${input.to} accepts; if it takes messages, retry j5_send_message without attachments.`,
     ).message;
-  if (input.expect_reply !== true) return undefined;
   // As J5's handler reads them, a null field is an absent one.
   if (input.exchange_id != null || input.regarding != null) return undefined;
+  if (input.expect_reply !== true)
+    return new A2AHumanAskOrReplyRequiredError({ participantId: input.to }).message;
   if (input.intent == null) return new A2AIntentRequiredError().message;
   if (input.urgency == null) return new A2AUrgencyRequiredError().message;
   return undefined;
@@ -76,7 +81,8 @@ export const j5Refusal = (
 
 /**
  * j5_send_message's result. A new ask to a person carries the server's withdraw instruction,
- * which is often the only place an agent reads about j5_clear_own_ask.
+ * which is often the only place an agent reads about j5_clear_own_ask. J5 adds a `note` only for
+ * a peer server that is offline, which no case has.
  */
 export const sendResult = (input: {
   readonly seq: number;
@@ -89,7 +95,6 @@ export const sendResult = (input: {
   exchangeState: input.exchangeId === null ? "none" : "open",
   joinedExistingExchange: false,
   durableAtSeq: input.seq,
-  note: `Delivered to ${input.to}.${input.exchangeId === null ? "" : " Its reply will arrive as a message."}`,
   ...(input.newAsk && input.exchangeId !== null && input.to.startsWith("human:")
     ? {
         ifAnsweredInThread: formatAskWithdrawInstruction({
@@ -243,6 +248,24 @@ export const j5MockedArchive = (
     value: { code: error._tag, message: error.message, members, confirmation_token },
     isError: true,
   };
+};
+
+const encodePlaybookError = Schema.encodeSync(PlaybookError);
+
+/**
+ * A `j5_playbook_*` mock of `{"$playbookError": {code, message, availableStepIds?}}` fails as J5's
+ * playbook tools do, with its own PlaybookError.
+ */
+export const j5MockedPlaybookError = (
+  name: string,
+  mock: unknown,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  if (!name.startsWith("j5_playbook_") || !isRecord(mock) || !isRecord(mock.$playbookError))
+    return undefined;
+  const { code, message, availableStepIds } = mock.$playbookError;
+  const steps = Array.isArray(availableStepIds) ? availableStepIds.map(String) : [];
+  const error = playbookError(String(code), String(message), steps);
+  return { value: encodePlaybookError(error), isError: true };
 };
 
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */

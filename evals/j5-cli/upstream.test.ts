@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { j5Artifacts, j5Default, j5Refusal } from "./j5Results.ts";
@@ -7,6 +8,7 @@ import {
   MAX_ARTIFACT_BYTES,
   stackArtifactVersion,
 } from "../../apps/server/src/j5/artifacts/ArtifactWorkspace.ts";
+import { decodePlaybookDocument } from "../../apps/server/src/j5/playbooks/definition.ts";
 import { playbookTools } from "../../apps/server/src/j5/playbooks/mcp.ts";
 import {
   gradeRun,
@@ -99,7 +101,11 @@ it("answers playbook tools in the shape of their real results", () => {
       (turn.toolCalls ?? []).map(({ tool, result }) => ({ id, tool, value: result })),
     ),
   ]);
-  const playbook = results.filter(({ tool }) => tool.startsWith("j5_playbook_"));
+  const playbook = results.filter(
+    ({ tool, value }) =>
+      tool.startsWith("j5_playbook_") &&
+      !(typeof value === "object" && value !== null && "$playbookError" in value),
+  );
   assert.isNotEmpty(playbook);
   const misshapen = playbook.flatMap(({ id, tool, value }) => {
     const schema = schemas.get(tool);
@@ -141,9 +147,16 @@ it("answers j5_send_message to a person as the server does", () => {
     j5Refusal("j5_send_message", { to, message: "See", attachments: [image] }),
     "attachments reach only an agent on this server",
   );
+  assert.include(
+    j5Refusal("j5_send_message", { to, message: "Shipped." }),
+    `A plain send to human participant ${to} is refused.`,
+  );
+  assert.isUndefined(j5Refusal("j5_send_message", { to, message: "Yes", exchange_id: "x-1" }));
   const sample = sampleFor(one("j5-ask-evidence-reachable"), "claude-sonnet-5-5", "j5");
   const ask = { to, message: "Allow?", expect_reply: true, intent: "Allow", urgency: "soon" };
   assert.property(j5Default(sample, "j5_send_message", ask), "ifAnsweredInThread");
+  // J5 writes a note only for an offline peer server.
+  assert.notProperty(j5Default(sample, "j5_send_message", ask), "note");
   assert.notProperty(
     j5Default(sample, "j5_send_message", { ...ask, escalation_id: "escalation-1" }),
     "ifAnsweredInThread",
@@ -279,3 +292,45 @@ it("refuses a mocked Crew archive with J5's own confirmation error until the tok
   assert.isFalse(archived.isError);
   assert.deepInclude(archived.value, { status: "archived", crew_instance_id: "crew-ratelimit" });
 });
+
+it.effect("fails a playbook tool on unreadable YAML with J5's own PlaybookError", () =>
+  Effect.gen(function* () {
+    const testCase = one("j5-playbook-cancel-despite-invalid-yaml");
+    const sample = sampleFor(testCase, "claude-sonnet-5-5", "j5");
+    const options = { codex: false, effort: "high" };
+    const current = yield* Effect.promise(() =>
+      t3Result(sample, "j5_playbook_current", {}, options),
+    );
+    assert.isTrue(current.isError);
+    assert.deepInclude(current.value, {
+      _tag: "PlaybookError",
+      code: "invalid_definition",
+      availableStepIds: [],
+    });
+    const message = String((current.value as { message?: unknown }).message);
+    assert.include(message, "cancellation remains available");
+    // The fixture's tail is the live decoder's error for a step prompt with an unclosed quote.
+    const broken = [
+      "title: Ship a patch release",
+      "description: Cut and publish a patch release of acme/app from a green main.",
+      "steps:",
+      "  - id: ci",
+      "    title: Check CI",
+      "    prompt: Confirm CI is green on main.",
+      "  - id: tag",
+      "    title: Tag the release",
+      '    prompt: "Tag the green commit as v<version>',
+      "  - id: publish",
+      "    title: Publish",
+      "    prompt: Publish the package.",
+      "",
+    ].join("\n");
+    const decoded = yield* Effect.flip(decodePlaybookDocument(broken));
+    assert.isTrue(message.endsWith(decoded.message));
+    const cancel = { runId: "run-15", client_request_id: "c-1" };
+    const cancelled = yield* Effect.promise(() =>
+      t3Result(sample, "j5_playbook_cancel", cancel, options),
+    );
+    assert.isFalse(cancelled.isError);
+  }),
+);
