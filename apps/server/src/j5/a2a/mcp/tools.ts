@@ -1,4 +1,5 @@
 import {
+  AGENT_PERSONA_REASONING_OPTION_IDS,
   AgentPersonaAccess,
   AgentPersonaLeveledModelEntry,
   AgentPersonaModelEntryStatus,
@@ -384,8 +385,7 @@ export const J5SpawnAgentInput = Schema.Struct({
   ),
   reasoning: Schema.optional(
     NonEmptyString.annotate({
-      description:
-        "Required when the model has a reasoning option in orchestrator_capabilities: effort, reasoningEffort, reasoning, variant, or a thinking option with string values. Pass one of its values. Omit it for any other model, and whenever model is omitted; a true/false thinking option is not one.",
+      description: `Required when the model has a reasoning option in orchestrator_capabilities: ${new Intl.ListFormat("en", { type: "disjunction" }).format(AGENT_PERSONA_REASONING_OPTION_IDS)}, with string values. Pass one of its values. Omit it for any other model, and whenever model is omitted; a true/false thinking option is not one.`,
     }),
   ),
   workspace: J5SpawnAgentWorkspace.annotate({
