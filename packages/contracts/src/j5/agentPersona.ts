@@ -247,7 +247,8 @@ export type OrchestrationV2AgentPersonaAvailability =
 export const AgentPersonaModelTarget = Schema.Struct({
   driver: ProviderDriverKind,
   model: TrimmedNonEmptyString,
-  reasoningEffort: TrimmedNonEmptyString,
+  /** Omitted only for a model that advertises no reasoning option. */
+  reasoningEffort: Schema.optionalKey(TrimmedNonEmptyString),
 });
 export type AgentPersonaModelTarget = typeof AgentPersonaModelTarget.Type;
 

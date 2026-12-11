@@ -4,6 +4,7 @@ import {
   AgentPersonaDefinition,
   type AgentPersonaId,
   AgentPersonaModelTarget,
+  TrimmedNonEmptyString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
@@ -24,7 +25,11 @@ export type { AgentPersonaId };
 export type AgentArtifactId = string;
 export type AgentAuthorityPolicyId = AgentPersonaAuthorityPolicy;
 
-const AgentModelTarget = AgentPersonaModelTarget;
+// Every built-in example names its reasoning level.
+const AgentModelTarget = Schema.Struct({
+  ...AgentPersonaModelTarget.fields,
+  reasoningEffort: TrimmedNonEmptyString,
+});
 export type AgentModelTarget = typeof AgentModelTarget.Type;
 
 export { AgentPersonaDefinition };

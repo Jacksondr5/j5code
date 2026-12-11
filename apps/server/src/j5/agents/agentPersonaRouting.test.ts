@@ -526,29 +526,66 @@ describe("agent persona routing", () => {
     );
   });
 
-  it("routes a full-access persona to a Cursor route", () => {
+  it("routes a full-access persona to a Cursor route, naming no level for a model without one", () => {
     const [scout] = listBuiltInAgentPersonas();
-    const cursorRoute = {
-      driver: ProviderDriverKind.make("cursor"),
-      model: "gpt-5.5",
-      reasoningEffort: "high",
-    };
-    const resolution = resolveAgentPersonaRoute({
-      now: 0,
-      personaId: scout!.id,
-      definition: {
+    const cursor = ProviderDriverKind.make("cursor");
+    const composer = { driver: cursor, model: "composer-2" };
+    const route = (modelRoute: ReadonlyArray<object>) => {
+      const definition = decodeAgentPersonaDefinition({
         ...scout!,
         authority: { defaultPolicy: "full-access", allowedPolicies: ["full-access"] },
-        modelRoute: [cursorRoute, cursorRoute],
-      },
-      providers: [
-        provider({ instanceId: "cursor", driver: "cursor", models: [model("gpt-5.5", "effort")] }),
-      ],
-    });
+        modelRoute,
+      });
+      const resolution = resolveAgentPersonaRoute({
+        now: 0,
+        personaId: scout!.id,
+        definition,
+        providers: [
+          provider({
+            instanceId: "cursor",
+            driver: "cursor",
+            models: [
+              model("gpt-5.5", "effort"),
+              {
+                slug: "composer-2",
+                name: "composer-2",
+                isCustom: false,
+                // A true/false thinking switch is not a reasoning level.
+                capabilities: {
+                  optionDescriptors: [{ id: "thinking", label: "Thinking", type: "boolean" }],
+                },
+              },
+            ],
+          }),
+        ],
+      });
+      return { definition, resolution };
+    };
 
+    const gpt = route([{ driver: cursor, model: "gpt-5.5", reasoningEffort: "high" }]).resolution;
+    assert.equal(gpt.status, "available");
+    if (gpt.status !== "available") return;
+    assert.equal(String(gpt.driver), "cursor");
+
+    const { definition, resolution } = route([composer]);
     assert.equal(resolution.status, "available");
     if (resolution.status !== "available") return;
-    assert.equal(String(resolution.driver), "cursor");
+    assert.deepEqual(resolution.modelSelection, {
+      instanceId: ProviderInstanceId.make("cursor"),
+      model: "composer-2",
+    });
+    const built = buildAgentPersonaAssignment({ resolution, definition });
+    assert.equal(built.status, "assigned");
+    if (built.status !== "assigned") return;
+    assert.isUndefined(validateAgentPersonaAssignment(built.assignment, definition));
+
+    const named = route([{ ...composer, reasoningEffort: "high" }]).resolution;
+    assert.equal(named.status, "unavailable");
+    if (named.status !== "unavailable") return;
+    assert.deepEqual(
+      named.attempts.map(({ failures }) => failures.map(({ code }) => code)),
+      [["reasoning-effort-not-advertised"]],
+    );
   });
 
   it("names a missing provider alongside an unenforceable one", () => {
