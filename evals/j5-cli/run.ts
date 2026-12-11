@@ -23,6 +23,7 @@ import { type McpToolUseCase, type SampleRun, withDevices } from "../mcp-tool-us
 import { runClaude } from "./claude.ts";
 import { runCodex } from "./codex.ts";
 import { emptyUsage, shellUsage, type Usage } from "./usage.ts";
+import { type Harness, isTier, resolveTier, TIERS } from "./modelTier.ts";
 import { type McpSample, startMcpServer } from "./mcp.ts";
 import {
   DATE_DEPENDENT,
@@ -38,8 +39,10 @@ import {
 const { values } = NodeUtil.parseArgs({
   options: {
     case: { type: "string", multiple: true },
-    harness: { type: "string", default: "claude" },
+    harness: { type: "string" },
     model: { type: "string" },
+    tier: { type: "string" },
+    "list-tier": { type: "string" },
     effort: { type: "string", default: "high" },
     samples: { type: "string" },
     baseline: { type: "string" },
@@ -53,8 +56,29 @@ const { values } = NodeUtil.parseArgs({
     out: { type: "string" },
   },
 });
-const harness = values.harness === "codex" ? "codex" : "claude";
-const model = values.model ?? (harness === "codex" ? "gpt-6.1-sol" : "claude-sonnet-5-5");
+const harness: Harness = values.harness === "codex" ? "codex" : "claude";
+const tierFlag = (flag: "tier" | "list-tier") => {
+  const tier = values[flag];
+  if (tier !== undefined && !isTier(tier)) throw new Error(`--${flag} is ${TIERS.join(" or ")}.`);
+  return tier;
+};
+// Prints one `<harness> <model>` line per model, for --harness or both, and runs nothing.
+const listTier = tierFlag("list-tier");
+if (listTier !== undefined) {
+  const harnesses = values.harness === undefined ? (["claude", "codex"] as const) : [harness];
+  for (const each of harnesses) {
+    for (const slug of resolveTier(listTier, each)) console.log(`${each} ${slug}`);
+  }
+  process.exit(0);
+}
+const tier = tierFlag("tier");
+if (tier !== undefined && values.model !== undefined) throw new Error("Pass --model or --tier.");
+if (tier === "matrix") {
+  throw new Error(
+    "A run uses one model. Run once per line of --list-tier matrix, each with its own --out.",
+  );
+}
+const model = values.model ?? resolveTier("floor", harness)[0]!;
 if (values.out === undefined && !values["dry-run"]) throw new Error("Pass --out <dir>.");
 const catalog = values.catalog;
 if (!isCatalog(catalog)) throw new Error("--catalog is j5 or upstream.");
