@@ -1,7 +1,8 @@
 /**
  * Turns J5's server builds, rendered from source so a case never copies their text. A case names
- * each one under `j5Turns` and places it with `{{j5:<name>}}` in its prompt or an earlier turn's
- * text; the case supplies only the facts (brief, roster, message bodies).
+ * each one under `j5Turns` and places it with `{{j5:<name>}}` in its prompt, an earlier turn's
+ * text, or an earlier tool result given as a string; the case supplies only the facts (brief,
+ * roster, message bodies).
  */
 import type { ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
@@ -17,6 +18,7 @@ import { crewLaunchReportText } from "../../apps/server/src/j5/a2a/crewGateNotic
 import { deliveryContext } from "../../apps/server/src/j5/a2a/CrewTurnContext.ts";
 import {
   formatClosedHumanEnvelope,
+  formatClosedPeerEnvelope,
   formatPeerEnvelope,
 } from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
 import { spawnFirstTurnText } from "../../apps/server/src/j5/a2a/spawnIds.ts";
@@ -27,7 +29,7 @@ import { prefixOf } from "../../apps/server/src/j5/sharing/messageStamps.ts";
 import { authorLine } from "../../apps/server/src/j5/sharing/SharedConversation.ts";
 import { firstNote } from "../../apps/server/src/j5/sharing/sharedConversationNotes.ts";
 import type { McpToolUseCase } from "../mcp-tool-use/run.ts";
-import { PROJECT } from "./j5Results.ts";
+import { PROJECT, sendResult } from "./j5Results.ts";
 
 const PeerMessage = Schema.Struct({
   from: Schema.String,
@@ -57,6 +59,14 @@ const CrewFirstTurn = Schema.Struct({
 });
 /** A message from another agent, as the delivery worker wraps it. */
 const PeerTurn = Schema.Struct({ peerMessage: PeerMessage });
+/** Another agent's reply to this agent's ask, which closed the exchange. */
+const PeerReplyTurn = Schema.Struct({
+  peerReply: Schema.Struct({ from: Schema.String, message: Schema.String }),
+});
+/** j5_send_message's result for a new ask this agent sent, for an earlier tool result. */
+const AskSent = Schema.Struct({
+  askSent: Schema.Struct({ to: Schema.String, exchangeId: Schema.String, seq: Schema.Number }),
+});
 /** The Captain's launch report for an approved roster whose seats wait for their first work. */
 const LaunchReport = Schema.Struct({
   crewLaunchReport: Schema.Struct({ crew: Crew, proposalId: Schema.String }),
@@ -96,7 +106,15 @@ const SharedMessage = Schema.Struct({
 
 export const J5Turns = Schema.Record(
   Schema.String,
-  Schema.Union([CrewFirstTurn, PeerTurn, LaunchReport, PersonaDeclined, SharedMessage]),
+  Schema.Union([
+    CrewFirstTurn,
+    PeerTurn,
+    PeerReplyTurn,
+    AskSent,
+    LaunchReport,
+    PersonaDeclined,
+    SharedMessage,
+  ]),
 );
 type J5Turn = (typeof J5Turns.Type)[string];
 
@@ -142,6 +160,14 @@ const sharedMessage = ({
 
 const render = (turn: J5Turn): string => {
   if ("peerMessage" in turn) return envelope(turn.peerMessage);
+  if ("peerReply" in turn)
+    return formatClosedPeerEnvelope({
+      senderId: turn.peerReply.from as ParticipantId,
+      originProjectId: PROJECT.project_id as LedgerProjectId,
+      originProjectTitle: PROJECT.project_title,
+      message: turn.peerReply.message,
+    });
+  if ("askSent" in turn) return JSON.stringify(sendResult({ ...turn.askSent, newAsk: true }));
   if ("sharedMessage" in turn) return sharedMessage(turn.sharedMessage);
   if ("personaDeclined" in turn) {
     const declined = turn.personaDeclined;
@@ -254,9 +280,19 @@ export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseC
       ...(testCase.setup.priorTurns === undefined
         ? {}
         : {
-            priorTurns: testCase.setup.priorTurns.map((turn) =>
-              turn.text === undefined ? turn : { ...turn, text: fill(turn.text) },
-            ),
+            priorTurns: testCase.setup.priorTurns.map((turn) => ({
+              ...turn,
+              ...(turn.text === undefined ? {} : { text: fill(turn.text) }),
+              ...(turn.toolCalls === undefined
+                ? {}
+                : {
+                    toolCalls: turn.toolCalls.map((call) =>
+                      typeof call.result === "string"
+                        ? { ...call, result: fill(call.result) }
+                        : call,
+                    ),
+                  }),
+            })),
           }),
     },
   });

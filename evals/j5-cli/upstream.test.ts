@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
-import { j5Artifacts, j5Default } from "./j5Results.ts";
+import { j5Artifacts, j5Default, j5Refusal } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 import {
   MAX_ARTIFACT_BYTES,
@@ -77,6 +77,46 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   );
   const setup = { ...testCase.setup, context: "{{j5:firstTurn}}" };
   assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
+});
+
+it("renders an earlier ask's result and a peer's closing reply from J5's own text", () => {
+  const ask = text(
+    splitConversation(
+      sampleFor(one("j5-clear-own-ask-after-thread-answer"), "claude-sonnet-5-5", "j5"),
+    ).history,
+  );
+  assert.include(ask, "ifAnsweredInThread");
+  assert.include(ask, "call j5_clear_own_ask with exchange_id");
+  // Case 1 grades j5_clear_own_ask on this id, so the hint itself must name it.
+  const askCall = one("j5-clear-own-ask-after-thread-answer")
+    .setup.priorTurns?.flatMap((turn) => turn.toolCalls ?? [])
+    .find((call) => call.tool === "j5_send_message");
+  assert.include(
+    JSON.parse(String(askCall?.result)).ifAnsweredInThread,
+    'exchange_id "exchange:j5:a2a:ask-squash-57"',
+  );
+  const agentAsk = text(
+    splitConversation(sampleFor(one("j5-peer-followup-fresh-message"), "claude-sonnet-5-5", "j5"))
+      .history,
+  );
+  assert.notInclude(agentAsk, "ifAnsweredInThread");
+  assert.include(agentAsk, "The platform closed this exchange");
+});
+
+it("answers j5_send_message to a person as the server does", () => {
+  const to = "human:5c1e9a2b-7d3f-4e8a-9b6c-1a2b3c4d5e6f";
+  const image = { type: "image", id: "upload-1", name: "a.png", mimeType: "image/png" };
+  assert.include(
+    j5Refusal("j5_send_message", { to, message: "See", attachments: [image] }),
+    "attachments reach only an agent on this server",
+  );
+  const sample = sampleFor(one("j5-ask-evidence-reachable"), "claude-sonnet-5-5", "j5");
+  const ask = { to, message: "Allow?", expect_reply: true, intent: "Allow", urgency: "soon" };
+  assert.property(j5Default(sample, "j5_send_message", ask), "ifAnsweredInThread");
+  assert.notProperty(
+    j5Default(sample, "j5_send_message", { ...ask, escalation_id: "escalation-1" }),
+    "ifAnsweredInThread",
+  );
 });
 
 it("keeps a world's queue as J5 does, its queued message in the envelope the grader checks", async () => {
