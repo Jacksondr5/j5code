@@ -25,7 +25,7 @@ type Library = ReturnType<typeof createAgentPersonaLibrary>;
 
 const describeTarget = (target: AgentPersonaModelEntry) =>
   "driver" in target
-    ? `${target.driver} ${target.model} (${target.reasoningEffort})`
+    ? `${target.driver} ${target.model}${target.reasoningEffort === undefined ? "" : ` (${target.reasoningEffort})`}`
     : `${target.instanceId} ${target.model}`;
 
 export interface AgentPersonaPeerSpawnRequest {

@@ -30,7 +30,8 @@ export function agentPersonaDefinitionView(
 ): AgentPersonaDefinitionView {
   // A legacy summary is display-only; new definitions never expose the legacy edit metadata.
   const summary = (entry: AgentPersonaDefinition["modelRoute"][number]) => {
-    if ("driver" in entry) return entry;
+    if ("driver" in entry)
+      return { ...entry, reasoningEffort: entry.reasoningEffort ?? "Provider default" };
     const reasoning = entry.options?.find(({ id }) => isAgentPersonaReasoningOptionId(id))?.value;
     return {
       driver:
@@ -110,14 +111,16 @@ export function agentPersonaModelSelection(
   const descriptor = agentPersonaReasoningDescriptor(
     provider.models.find((model) => model.slug === target.model),
   );
-  if (descriptor === undefined)
+  if ((descriptor === undefined) !== (target.reasoningEffort === undefined))
     throw new Error(
-      `Model ${target.model} on ${provider.instanceId} advertises no reasoning option; check availability first.`,
+      `Model ${target.model} on ${provider.instanceId} does not take reasoning effort ${target.reasoningEffort ?? "(none)"}; check availability first.`,
     );
   return {
     instanceId: provider.instanceId,
     model: target.model,
-    options: [{ id: descriptor.id, value: target.reasoningEffort }],
+    ...(descriptor === undefined || target.reasoningEffort === undefined
+      ? {}
+      : { options: [{ id: descriptor.id, value: target.reasoningEffort }] }),
   };
 }
 
@@ -137,12 +140,13 @@ export function agentPersonaEntryMatches(
       )
     );
   }
-  const reasoning = (selection.options ?? []).filter(({ id }) =>
-    isAgentPersonaReasoningOptionId(id),
+  // A boolean thinking switch, which a Crew launch fills in, is not a reasoning level.
+  const reasoning = (selection.options ?? []).filter(
+    ({ id, value }) => typeof value === "string" && isAgentPersonaReasoningOptionId(id),
   );
   return (
     target.driver === driver &&
-    reasoning.length === 1 &&
+    reasoning.length === (target.reasoningEffort === undefined ? 0 : 1) &&
     reasoning[0]?.value === target.reasoningEffort
   );
 }
@@ -188,7 +192,11 @@ export function agentPersonaTargetUnavailableReason(
     }
   } else {
     const descriptor = agentPersonaReasoningDescriptor(model);
-    if (!descriptor?.options.some((option) => option.id === target.reasoningEffort))
+    if (
+      descriptor === undefined
+        ? target.reasoningEffort !== undefined
+        : !descriptor.options.some((option) => option.id === target.reasoningEffort)
+    )
       return "reasoning-effort-not-advertised";
   }
   const limits = provider.usageLimits;

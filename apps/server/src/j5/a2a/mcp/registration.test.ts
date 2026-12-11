@@ -592,6 +592,53 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         unread_peer_count: 0,
       });
 
+      // A delegated child is never an agent-to-agent participant, so it is not offered the tools
+      // that act as one. Persona and playbook reads need no sender and stay.
+      const child = yield* sessions.issue({
+        threadId: ThreadId.make("thread-child"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        subagent: true,
+      });
+      const childInit = yield* httpClient.post("/mcp", {
+        headers: {
+          accept: "application/json, text/event-stream",
+          authorization: child.config.authorizationHeader,
+        },
+        body: HttpBody.text(
+          `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"child","version":"1.0.0"}}}`,
+          "application/json",
+        ),
+      });
+      const childSessionId = childInit.headers["mcp-session-id"];
+      const childList = yield* httpClient.post("/mcp", {
+        headers: {
+          accept: "application/json, text/event-stream",
+          authorization: child.config.authorizationHeader,
+          "mcp-protocol-version": "2025-06-18",
+          ...(childSessionId ? { "mcp-session-id": childSessionId } : {}),
+        },
+        body: HttpBody.text(
+          `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
+          "application/json",
+        ),
+      });
+      const childToolNames = (yield* decodeToolsListPayload(
+        lastRpcMessage(yield* childList.text),
+      )).result.tools.map((tool) => tool.name);
+      expect(toolNames.filter((name) => !childToolNames.includes(name)).toSorted()).toEqual([
+        "j5_archive_crew",
+        "j5_clear_own_ask",
+        "j5_list_participants",
+        "j5_propose_crew",
+        "j5_propose_persona",
+        "j5_request_crew_member",
+        "j5_send_message",
+        "j5_spawn_agent",
+        "j5_stop_crew",
+        "unwatch_pull_request",
+        "watch_pull_request",
+      ]);
+
       const handoff = tools.find((tool) => tool.name === "t3_worktree_handoff");
       expect(handoff?.annotations?.readOnlyHint).toBe(false);
       expect(handoff?.annotations?.destructiveHint).toBe(true);

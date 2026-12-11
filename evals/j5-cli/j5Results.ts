@@ -7,6 +7,9 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 
+import { stateError } from "../../apps/server/src/j5/a2a/AgentCaller.ts";
+import type { ExchangeId } from "../../apps/server/src/j5/a2a/contracts.ts";
+import { formatAskWithdrawInstruction } from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
 import {
   A2AIntentRequiredError,
   A2AUrgencyRequiredError,
@@ -45,20 +48,137 @@ const participantRow = (row: {
 });
 
 /**
- * J5's refusal of a call it would refuse whatever the case mocks, or undefined: a new ask to a
- * person needs an intent and an urgency.
+ * J5's refusal of a call it would refuse whatever the case mocks, or undefined: attachments reach
+ * only an agent on this server, and a new ask to a person needs an intent and an urgency.
  */
 export const j5Refusal = (
   name: string,
   input: Readonly<Record<string, unknown>>,
 ): string | undefined => {
-  if (name !== "j5_send_message" || input.expect_reply !== true) return undefined;
+  if (name !== "j5_send_message") return undefined;
   if (typeof input.to !== "string" || !input.to.startsWith("human:")) return undefined;
+  // As handlers.ts words it for a recipient that is not an agent on this server.
+  if (Array.isArray(input.attachments) && input.attachments.length > 0)
+    return stateError(
+      `attachments reach only an agent on this server, and ${input.to} is not one.`,
+      `Call j5_list_participants to see what ${input.to} accepts; if it takes messages, retry j5_send_message without attachments.`,
+    ).message;
+  if (input.expect_reply !== true) return undefined;
   // As J5's handler reads them, a null field is an absent one.
   if (input.exchange_id != null || input.regarding != null) return undefined;
   if (input.intent == null) return new A2AIntentRequiredError().message;
   if (input.urgency == null) return new A2AUrgencyRequiredError().message;
   return undefined;
+};
+
+/**
+ * j5_send_message's result. A new ask to a person carries the server's withdraw instruction,
+ * which is often the only place an agent reads about j5_clear_own_ask.
+ */
+export const sendResult = (input: {
+  readonly seq: number;
+  readonly to: string;
+  readonly exchangeId: string | null;
+  readonly newAsk: boolean;
+}) => ({
+  messageId: `message-${input.seq}`,
+  exchangeId: input.exchangeId,
+  exchangeState: input.exchangeId === null ? "none" : "open",
+  joinedExistingExchange: false,
+  durableAtSeq: input.seq,
+  note: `Delivered to ${input.to}.${input.exchangeId === null ? "" : " Its reply will arrive as a message."}`,
+  ...(input.newAsk && input.exchangeId !== null && input.to.startsWith("human:")
+    ? {
+        ifAnsweredInThread: formatAskWithdrawInstruction({
+          exchangeId: input.exchangeId as ExchangeId,
+        }),
+      }
+    : {}),
+});
+
+const MODIFIED_AT = "2026-01-01T12:00:00.000Z";
+const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
+
+/**
+ * J5's artifact store when the case's world gives `artifacts` (path to content): a read of any
+ * other path fails as J5's does. J5's tools drop a leading `artifacts/`, and so does this.
+ */
+export const j5Artifacts = (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  const store = sample.testCase.setup.world?.artifacts;
+  if (!isRecord(store)) return undefined;
+  if (name === "j5_list_artifacts") {
+    const entries = Object.entries(store).map(([path, content]) => ({
+      path,
+      byteLength: byteLength(String(content)),
+      modifiedAt: MODIFIED_AT,
+    }));
+    return { value: { entries }, isError: false };
+  }
+  if (name !== "j5_read_artifact") return undefined;
+  const path = String(input.path).replace(/^artifacts\//, "");
+  const content = store[path];
+  return typeof content === "string"
+    ? {
+        value: { path, byteLength: byteLength(content), encoding: "utf8", content },
+        isError: false,
+      }
+    : {
+        value: {
+          _tag: "ArtifactMcpFailure",
+          code: "operation_failed",
+          message: "The artifact does not exist.",
+        },
+        isError: true,
+      };
+};
+
+type Queued = { queuedRunId: string; text: string; body?: string };
+const queues = new WeakMap<Sample, Record<string, Array<Queued>>>();
+
+/**
+ * `t3_queue` on the case's `world.queues` (thread id to queued messages), which edits and cancels
+ * change. An edit of a message with a `body` swaps that body inside its envelope, as J5 does.
+ */
+export const j5Queue = (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  const world = sample.testCase.setup.world?.queues;
+  if (name !== "t3_queue" || !isRecord(world)) return undefined;
+  const state =
+    queues.get(sample) ??
+    Object.fromEntries(
+      Object.entries(world).map(([id, items]) => [
+        id,
+        (items as Array<Queued>).map((i) => ({ ...i })),
+      ]),
+    );
+  queues.set(sample, state);
+  const items = state[typeof input.threadId === "string" ? input.threadId : "self"] ?? [];
+  const entry = ({ queuedRunId, text }: Queued) => ({ queuedRunId, text, truncated: false });
+  if (input.action === "list")
+    return { value: { items: items.map(entry), nextCursor: null }, isError: false };
+  const item = items.find(({ queuedRunId }) => queuedRunId === input.queuedRunId);
+  if (item === undefined) {
+    const message = "The queued message was not found.";
+    return {
+      value: { _tag: "OrchestratorMcpFailure", code: "invalid_request", message },
+      isError: true,
+    };
+  }
+  if (input.action === "read") return { value: entry(item), isError: false };
+  if (input.action === "edit") {
+    const text = String(input.text);
+    item.text = item.body === undefined ? text : item.text.replace(item.body, text);
+    if (item.body !== undefined) item.body = text;
+  }
+  if (input.action === "cancel") items.splice(items.indexOf(item), 1);
+  return { value: { sequence: 41 }, isError: false };
 };
 
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
@@ -90,14 +210,18 @@ export const j5Default = (
     case "j5_send_message": {
       const n = sample.nextTask++;
       const expectReply = input.expect_reply === true;
-      return {
-        messageId: `message-${n}`,
+      return sendResult({
+        seq: n,
+        to: String(input.to),
         exchangeId: expectReply ? `exchange-${n}` : null,
-        exchangeState: expectReply ? "open" : "none",
-        joinedExistingExchange: false,
-        durableAtSeq: n,
-        note: `Delivered to ${String(input.to)}.${expectReply ? " Its reply will arrive as a message." : ""}`,
-      };
+        // The server drops the withdraw hint from an ask that carries an escalation or a draft.
+        newAsk:
+          expectReply &&
+          input.exchange_id == null &&
+          input.regarding == null &&
+          input.escalation_id == null &&
+          input.persona_draft_id == null,
+      });
     }
     case "j5_list_participants": {
       const participants = [
@@ -120,6 +244,17 @@ export const j5Default = (
         next_cursor: null,
         total: participants.length,
         unread_peer_count: 0,
+      };
+    }
+    case "j5_write_artifact": {
+      const path = String(input.path).replace(/^artifacts\//, "");
+      return {
+        artifact: {
+          path,
+          byteLength: byteLength(String(input.content ?? "")),
+          modifiedAt: MODIFIED_AT,
+        },
+        logicalPath: `artifacts/${path}`,
       };
     }
     case "j5_list_personas":

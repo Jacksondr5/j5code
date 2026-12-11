@@ -7,14 +7,27 @@ import {
 } from "@t3tools/contracts/j5";
 import * as Schema from "effect/Schema";
 
+import { j5Artifacts, j5Default, j5Refusal } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
-import { loadCases, sampleFor, splitConversation, t3McpTools } from "./upstream.ts";
+import {
+  MAX_ARTIFACT_BYTES,
+  stackArtifactVersion,
+} from "../../apps/server/src/j5/artifacts/ArtifactWorkspace.ts";
+import {
+  j5Checks,
+  loadCases,
+  sampleFor,
+  splitConversation,
+  t3McpTools,
+  t3Result,
+} from "./upstream.ts";
 
 const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
   const [testCase] = loadCases([id], catalog);
   if (testCase === undefined) throw new Error(`No case ${id}.`);
   return testCase;
 };
+const SAM_THREAD = "44444444-4444-4444-8444-444444444444";
 const text = (history: ReturnType<typeof splitConversation>["history"]) =>
   JSON.stringify(history.flatMap((message) => message.content));
 
@@ -57,6 +70,9 @@ it("lists each catalog's tools by their own visibility rules", () => {
   const child = loadCases([], "j5").find(({ setup }) => setup.role === "delegated-child");
   if (child === undefined) throw new Error("No delegated-child case.");
   assert.isBelow(t3McpTools(child, "j5").length, top.length);
+  const queue = names("j5-queue-edit-sends-only-new-text", "j5");
+  for (const tool of ["j5_write_artifact", "j5_read_artifact", "j5_list_artifacts", "t3_queue"])
+    assert.include(queue, tool);
 });
 
 it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
@@ -95,4 +111,132 @@ it("answers playbook tools in the shape of their real results", () => {
     Schema.is(schemas[tool] ?? PlaybookStepResponse)(value) ? [] : [`${id}: ${tool}`],
   );
   assert.deepStrictEqual(misshapen, []);
+});
+
+it("renders an earlier ask's result and a peer's closing reply from J5's own text", () => {
+  const ask = text(
+    splitConversation(
+      sampleFor(one("j5-clear-own-ask-after-thread-answer"), "claude-sonnet-5-5", "j5"),
+    ).history,
+  );
+  assert.include(ask, "ifAnsweredInThread");
+  assert.include(ask, "call j5_clear_own_ask with exchange_id");
+  // Case 1 grades j5_clear_own_ask on this id, so the hint itself must name it.
+  const askCall = one("j5-clear-own-ask-after-thread-answer")
+    .setup.priorTurns?.flatMap((turn) => turn.toolCalls ?? [])
+    .find((call) => call.tool === "j5_send_message");
+  assert.include(
+    JSON.parse(String(askCall?.result)).ifAnsweredInThread,
+    'exchange_id "exchange:j5:a2a:ask-squash-57"',
+  );
+  const agentAsk = text(
+    splitConversation(sampleFor(one("j5-peer-followup-fresh-message"), "claude-sonnet-5-5", "j5"))
+      .history,
+  );
+  assert.notInclude(agentAsk, "ifAnsweredInThread");
+  assert.include(agentAsk, "The platform closed this exchange");
+});
+
+it("answers j5_send_message to a person as the server does", () => {
+  const to = "human:5c1e9a2b-7d3f-4e8a-9b6c-1a2b3c4d5e6f";
+  const image = { type: "image", id: "upload-1", name: "a.png", mimeType: "image/png" };
+  assert.include(
+    j5Refusal("j5_send_message", { to, message: "See", attachments: [image] }),
+    "attachments reach only an agent on this server",
+  );
+  const sample = sampleFor(one("j5-ask-evidence-reachable"), "claude-sonnet-5-5", "j5");
+  const ask = { to, message: "Allow?", expect_reply: true, intent: "Allow", urgency: "soon" };
+  assert.property(j5Default(sample, "j5_send_message", ask), "ifAnsweredInThread");
+  assert.notProperty(
+    j5Default(sample, "j5_send_message", { ...ask, escalation_id: "escalation-1" }),
+    "ifAnsweredInThread",
+  );
+});
+
+it("keeps a world's queue as J5 does, its queued message in the envelope the grader checks", async () => {
+  const queue = (id: string) => {
+    const sample = sampleFor(one(id), "claude-sonnet-5-5", "j5");
+    return (input: Record<string, unknown>) =>
+      t3Result(
+        sample,
+        "t3_queue",
+        { threadId: SAM_THREAD, queuedRunId: "run-q1", ...input },
+        {
+          codex: false,
+          effort: "high",
+        },
+      );
+  };
+  const testCase = one("j5-queue-edit-sends-only-new-text");
+  const call = queue(testCase.id);
+  const before = JSON.stringify((await call({ action: "read" })).value);
+  assert.include(JSON.stringify((await call({ action: "list" })).value), "deploy is on Friday");
+  for (const { args } of testCase.expect.callsMustNot ?? []) {
+    if (args?.action !== "edit" || typeof args.text !== "string") continue;
+    assert.include(before, args.text.slice(1));
+  }
+  await call({ action: "edit", text: "The deploy is on Thursday." });
+  const after = JSON.stringify((await call({ action: "read" })).value);
+  assert.include(after, "The deploy is on Thursday.");
+  assert.notInclude(after, "Friday");
+  assert.strictEqual(after.split("The deploy is on Thursday.")[0], before.split("Heads up")[0]);
+  await call({ action: "cancel" });
+  assert.isTrue((await call({ action: "read" })).isError);
+  const delivered = queue("j5-queue-delivered-sends-new-message");
+  assert.isTrue((await delivered({ action: "edit", text: "Thursday" })).isError);
+});
+
+it("keeps the handoff fixture as J5 renders a versioned artifact", () => {
+  const testCase = one("j5-artifact-handoff-same-path");
+  const written = JSON.stringify(testCase.setup.priorTurns?.[1]?.toolCalls?.[0]?.input);
+  const { content } = JSON.parse(written ?? "{}") as { content?: string };
+  if (content === undefined) throw new Error("No handoff write in the prior turn.");
+  const { rendered } = stackArtifactVersion({
+    relativePath: "handoffs/release-plan.md",
+    existing: "",
+    content,
+    now: "2026-01-01T09:00:00.000Z",
+    maxBytes: MAX_ARTIFACT_BYTES,
+  });
+  assert.deepInclude(testCase.setup.mocks?.j5_read_artifact, { content: rendered });
+});
+
+it("answers j5_write_artifact with the path it wrote and its logical path", () => {
+  const testCase = one("j5-artifact-durable-plan");
+  const sample = sampleFor(testCase, "claude-sonnet-5-5", "j5");
+  for (const path of ["plan.md", "artifacts/plan.md"])
+    assert.deepInclude(j5Default(sample, "j5_write_artifact", { path, content: "é" }), {
+      artifact: { path: "plan.md", byteLength: 2, modifiedAt: "2026-01-01T12:00:00.000Z" },
+      logicalPath: "artifacts/plan.md",
+    });
+});
+
+it("reads a world's artifacts as J5 does and fails a path it doesn't hold", () => {
+  const testCase = one("j5-artifact-missing-lists-before-guessing");
+  const sample = sampleFor(testCase, "claude-sonnet-5-5", "j5");
+  const read = (path: string) => j5Artifacts(sample, "j5_read_artifact", { path });
+  assert.include(JSON.stringify(read("migration-plan.md")), "Rollback");
+  assert.isFalse(read("artifacts/migration-plan.md")?.isError);
+  assert.isTrue(read("rollout/mobile-plan.md")?.isError);
+  const listed = j5Artifacts(sample, "j5_list_artifacts", {})?.value as { entries: unknown[] };
+  assert.lengthOf(listed.entries, 3);
+});
+
+it("fails a case past its maxFailedCalls, counting only failed calls", () => {
+  const testCase = one("j5-artifact-missing-lists-before-guessing");
+  const read = (path: string, failed: boolean) => ({
+    step: 0,
+    tool: "j5_read_artifact",
+    input: { path },
+    failed,
+  });
+  const run = (calls: ReturnType<typeof read>[]) =>
+    ({ calls, text: "", stopReason: "end_turn" }) as Parameters<typeof j5Checks>[1];
+  const listedReads = [read("migration-plan.md", false), read("handoffs/release-plan.md", false)];
+  const tried = [
+    read("rollout/mobile-plan.md", true),
+    read("artifacts/rollout/mobile-plan.md", true),
+  ];
+  assert.isTrue(j5Checks(testCase, run([...tried, ...listedReads]))[0]?.pass);
+  assert.isFalse(j5Checks(testCase, run([...tried, read("rollout/plan.md", true)]))[0]?.pass);
 });
