@@ -1,0 +1,16 @@
+what: Skills carry provenance such as plugin id and link target, and Claude's bundled skills are reported, for Settings › Skills' Catalog and Installed sections.
+seam: Optional skill fields in server.ts, addClaudePluginIds where discoverClaudeSkills returns, a skills reload in Claude's probe, and the registry's J5 path resolver.
+home: apps/server/src/j5/skills/
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - packages/contracts/src/server.ts
+  - packages/contracts/src/server.test.ts
+  - apps/server/src/provider/Drivers/ClaudeSkills.ts
+  - apps/server/src/provider/Drivers/ClaudeSkills.test.ts
+  - apps/server/src/provider/ClaudeProvider.ts
+  - apps/server/src/provider/CodexProvider.ts
+  - apps/server/src/provider/ProviderRegistry.ts
+  - apps/server/src/provider/ProviderRegistry.test.ts
+  - apps/server/src/provider/testing/ProviderInstanceRegistryLive.fixture.mjs

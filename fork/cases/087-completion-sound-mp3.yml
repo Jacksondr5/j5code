@@ -1,0 +1,10 @@
+what: A completion can play a device-local MP3 in place of upstream's bundled sound, chosen in Settings.
+seam: threadNotifications.ts asks completionSoundManager for a custom buffer and returns its unlock's resume promise; SettingsPanels mounts CompletionSoundSettings; settingsSearch spreads J5's entries.
+home: apps/web/src/j5/notifications/
+decision: D39
+issue: none
+drop_when: never
+paths:
+  - apps/web/src/threadNotifications.ts
+  - apps/web/src/components/settings/SettingsPanels.tsx
+  - apps/web/src/components/settings/settingsSearch.ts

@@ -1,0 +1,11 @@
+what: An opted-in dev server reports usage to the J5 Code Dev PostHog project, and J5CODE_TELEMETRY_TAG labels every event it sends.
+seam: The dev runner sets T3CODE_POSTHOG_KEY from j5-dev-telemetry.ts unless one is set, and AnalyticsService adds an optional telemetryTag property.
+home: scripts/lib/j5-dev-telemetry.ts
+decision: D27
+issue: 513
+drop_when: never
+paths:
+  - scripts/dev-runner.ts
+  - scripts/dev-runner.test.ts
+  - apps/server/src/telemetry/AnalyticsService.ts
+  - apps/server/src/telemetry/AnalyticsService.test.ts

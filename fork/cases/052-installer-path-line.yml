@@ -1,0 +1,12 @@
+what: The installer adds one marked PATH line to the person's shell profile, the desktop app counts it, and j5 uninstall removes it.
+seam: install.sh appends a line ending in J5_PATH_MARKER, DesktopCliCommand's hasLine counts a marked line, and uninstall.ts calls J5's planShellCleanup.
+home: packages/shared/src/j5/shellProfile.ts
+decision: D28
+issue: 397
+drop_when: never
+paths:
+  - scripts/install.sh
+  - apps/desktop/src/app/DesktopCliCommand.ts
+  - apps/server/src/cli/uninstall.ts
+  - apps/desktop/src/app/DesktopCliCommand.test.ts
+  - scripts/install.test.ts

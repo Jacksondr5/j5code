@@ -1,0 +1,11 @@
+what: The timeline and queue name each participant who sent a message, show a Peer Agent's spawner, and keep agent messages out of the minimap.
+seam: MessagesTimeline calls useJ5TimelineParticipants into TimelineRowCtx; QueuedRunsControl calls useJ5QueuedSenders; the minimap filters with isHumanAuthoredUserMessage.
+home: apps/web/src/j5/a2a/TimelineLineage.tsx
+decision: D38
+issue: none
+drop_when: never
+paths:
+  - apps/web/src/components/chat/MessagesTimeline.tsx
+  - apps/web/src/components/chat/timelineRowContext.ts
+  - apps/web/src/components/chat/QueuedRunsControl.tsx
+  - apps/web/src/components/chat/timelineMinimapItems.ts

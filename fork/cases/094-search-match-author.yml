@@ -1,0 +1,12 @@
+what: A search hit on a person's message names who wrote it, not always "You".
+seam: Upstream's search match gains an optional J5 author field, passed through the palette and sidebar to ThreadSearchMatch, which draws threadSearchMatchLabel.
+home: apps/web/src/j5/sharing/searchAuthorLabel.ts
+decision: zone-2
+issue: 809
+drop_when: never
+paths:
+  - packages/contracts/src/threadSearch.ts
+  - apps/web/src/components/ThreadSearchMatch.tsx
+  - apps/web/src/components/CommandPalette.logic.ts
+  - apps/web/src/components/CommandPaletteThreadItems.tsx
+  - apps/web/src/components/sidebar/SidebarThreadRow.tsx

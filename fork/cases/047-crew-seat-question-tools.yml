@@ -1,0 +1,12 @@
+what: A live Crew seat asks its Captain, not the person, so Claude and Codex seats get no native ask-the-user tool.
+seam: An optional crewSeat on the runtime policy, set by J5's resolver behind RuntimePolicy.ts, spread into Claude's query options and Codex's thread config.
+home: apps/server/src/j5/a2a/crewSeatQuestions.ts
+decision: zone-2
+issue: 325
+drop_when: never
+paths:
+  - packages/provider-core/src/server/ProviderAdapter.ts
+  - apps/server/src/orchestration-v2/RuntimePolicy.ts
+  - apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
+  - apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts
+  - apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts

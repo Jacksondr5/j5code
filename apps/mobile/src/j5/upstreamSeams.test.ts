@@ -22,7 +22,7 @@ interface Seam {
 const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/use-composer-command-menu.ts",
-    record: "Saved-agent mentions: persona picker; case 49: composer playbook picker",
+    record: "agent-mention-trigger: persona picker; case 49: composer playbook picker",
     from: "../../j5/composer/composerCommandMenu",
     reaches: [
       "items.unshift(...j5BuiltInSlashCommands(query, input.atMessageStart, resolve));",
@@ -36,13 +36,13 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/ComposerCommandPopover.tsx",
-    record: "Saved-agent mentions: persona picker",
+    record: "agent-mention-trigger: persona picker",
     from: "@t3tools/client-runtime/j5/agentMentions",
     reaches: ["ReturnType<typeof agentPersonaMentionItems>"],
   },
   {
     file: "features/threads/NewTaskDraftScreen.tsx",
-    record: "Saved-agent mentions: draft-as-agent entry point; case 45",
+    record: "draft-as-agent: entry point; case 45",
     from: "../../j5/agents/useDraftAgentAssignment",
     reaches: [
       "useDraftAgentAssignment(",
@@ -54,7 +54,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/NewTaskDraftScreen.tsx",
-    record: "Saved-agent mentions: persona assignment (a draft's route drives the composer)",
+    record: "draft-as-agent: persona assignment (a draft's route drives the composer)",
     from: "@t3tools/client-runtime/j5/agentPersonas",
     reaches: [
       "composerModelSelectionForThread(draftAgent.assignment, draftModelSelection)",
@@ -63,13 +63,13 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/new-task-flow-provider.tsx",
-    record: "Saved-agent mentions: draft-as-agent entry point; case 45",
+    record: "draft-as-agent: entry point; case 45",
     from: "../../j5/agents/agentDraftState",
     reaches: ["readDraftAgentPersonaId(", "expandPlaybookPrompt(draft.text.trim())"],
   },
   {
     file: "state/threadOutboxDelivery.ts",
-    record: "Saved-agent mentions: draft-as-agent entry point",
+    record: "draft-as-agent: entry point",
     from: "../j5/agents/agentDraftState",
     reaches: [
       "selectDraftAgent(draftKey, queuedMessage.creation.agentPersonaId ?? null)",
@@ -90,7 +90,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/ThreadComposer.tsx",
-    record: "PR #75–#86 role library; saved-agent mentions: draft-as-agent; case 49",
+    record: "persona-composer-controls; case 49",
     from: "../../j5/composer/ComposerSlots",
     reaches: [
       "<J5ModelControlSlot",
@@ -172,7 +172,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/thread-list-v2-items.tsx",
-    record: "Saved-agent mentions: agent identity",
+    record: "agent-identity-rows: agent identity",
     from: "../../j5/agents/AgentIdentityChip",
     reaches: [
       "<AgentIdentityChip assignment={thread.agentPersonaAssignment} inset={titleTextInset} />",
@@ -217,7 +217,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/settings/SettingsRouteScreen.tsx",
-    record: "PR #75–#86 role library: Personas settings",
+    record: "persona-settings-route: Personas settings",
     from: "",
     reaches: ['page("SettingsAgents", "person.2", gt("Agent Setup"))'],
   },

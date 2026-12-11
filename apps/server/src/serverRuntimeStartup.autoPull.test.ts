@@ -169,8 +169,6 @@ it.effect("parks automatic pull until activation without delaying command readin
         address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 3773),
       }),
       Path.layer,
-      // J5: a managed startup repoints the `j5` launcher, which needs a file system.
-      FileSystem.layerNoop({}),
     );
 
     yield* Effect.gen(function* () {

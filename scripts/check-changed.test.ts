@@ -379,6 +379,7 @@ function launcherFixture() {
   for (const file of [
     "scripts/check-changed.ts",
     "scripts/check-changed-command.ts",
+    "scripts/j5/check-changed-steps.ts",
     "scripts/j5/guest-access-tests.ts",
     ".github/scripts/ci-changes.cjs",
   ]) {

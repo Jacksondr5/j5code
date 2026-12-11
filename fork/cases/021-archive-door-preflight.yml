@@ -1,0 +1,12 @@
+what: Every web and mobile archive door first reads the thread's facts, refuses a Crew seat, and warns before archiving a consequential thread.
+seam: The sidebar and header menus call archiveGate before upstream's confirm; mobile's executor calls confirmJ5Archive; App.tsx mounts ArchiveWarningHost.
+home: apps/web/src/j5/a2a/archiveFlow.ts
+decision: D13
+issue: 835
+drop_when: never
+paths:
+  - apps/web/src/components/Sidebar.tsx
+  - apps/web/src/hooks/useThreadActionMenu.ts
+  - apps/mobile/src/features/home/useThreadListActions.ts
+  - apps/mobile/src/App.tsx
+  - apps/mobile/src/features/home/useThreadListActions.test.ts

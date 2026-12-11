@@ -1,0 +1,10 @@
+what: Upstream's tests that build the V2 runtime provide J5's thread registration, which the runtime needs to start.
+seam: Each such test's runtime layer adds Layer.provideMerge(J5ThreadRegistrationLayer); J5's replay proofs live in DeliveryTransport.integration.test.ts and CrewStopService.test.ts.
+home: apps/server/src/j5/a2a/runtimeLayer.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/runtimeLayer.test.ts
+  - apps/server/src/orchestration-v2/DelegatedCompletionDelivery.test.ts
+  - apps/server/src/orchestration-v2/ProjectSettingsUpgrade.integration.test.ts

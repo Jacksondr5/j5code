@@ -1,0 +1,14 @@
+what: Upstream's guest links and other doors that need T3 Connect are hidden on web and mobile, since J5 doesn't ship T3 Connect.
+seam: Upstream's gates read J5's GUEST_LINKS_OFFERED or T3_CONNECT_OFFERED, and settings search drops the guest-links row through isJ5HiddenSettingsSearchItem.
+home: apps/web/src/j5/sharing/guestLinks.ts
+decision: D40
+issue: none
+drop_when: Jackson turns these doors on; he kept them off on 2026-12-10, though D40 says guest links return through J5 Connect
+paths:
+  - apps/web/src/components/chat/guestShareAvailability.ts
+  - apps/web/src/components/settings/LabsSettingsPanel.tsx
+  - apps/web/src/components/settings/settingsSearch.ts
+  - apps/web/src/components/CommandPalette.tsx
+  - apps/web/src/components/settings/AuthorizedClientsSettings.tsx
+  - apps/mobile/src/features/threads/useCanShareWithGuest.ts
+  - apps/mobile/src/App.tsx

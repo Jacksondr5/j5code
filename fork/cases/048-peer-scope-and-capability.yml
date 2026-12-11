@@ -1,0 +1,13 @@
+what: Peer servers deliver A2A messages with an a2a:peer scope no client grant carries, report poll-mode peering, and are managed from Connections settings.
+seam: The a2a:peer literal beside a2a:send in auth.ts, a j5PeerPoll capability ServerEnvironment reports, and one J5 section mounted in ConnectionsSettings.
+home: apps/server/src/j5/a2a/PeerHttp.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - packages/contracts/src/auth.ts
+  - packages/contracts/src/environment.ts
+  - apps/server/src/environment/ServerEnvironment.ts
+  - apps/server/src/environment/ServerEnvironment.test.ts
+  - apps/web/src/components/settings/ConnectionsSettings.tsx
+  - packages/contracts/src/auth.test.ts

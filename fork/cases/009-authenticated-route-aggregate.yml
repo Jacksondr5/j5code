@@ -1,0 +1,8 @@
+what: J5's authenticated HTTP routes (client reads, peer and machine-sender routes) are served beside upstream's.
+seam: server.ts appends one j5AuthenticatedRoutesLayer to layerMakeRoutes after Ws.layer; new J5 routes join that aggregate.
+home: apps/server/src/j5/a2a/J5AuthenticatedRoutes.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/server.ts

@@ -1,0 +1,8 @@
+what: Skills linking's wire contracts are exported from the contracts package beside the catalog's.
+seam: One re-export line for ./j5/skillLinks.ts in packages/contracts/src/index.ts.
+home: packages/contracts/src/j5/skillLinks.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - packages/contracts/src/index.ts

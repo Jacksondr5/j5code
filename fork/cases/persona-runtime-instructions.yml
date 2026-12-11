@@ -1,0 +1,12 @@
+what: A persona thread runs under its snapshot's policy, and its instructions reach Claude's system prompt and Codex's application context.
+seam: RuntimePolicy resolves through makeAgentPersonaRuntimePolicyResolver, and the runtime policy schema carries agentPersonaInstructions, which both adapters append.
+home: apps/server/src/j5/agents/agentPersonaRuntime.ts
+decision: zone-2
+issue: 75
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/RuntimePolicy.ts
+  - packages/provider-core/src/server/ProviderAdapter.ts
+  - apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
+  - apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts
+  - apps/server/src/orchestration-v2/ProviderTurnStartService.test.ts

@@ -1,6 +1,6 @@
 /** Settings pages a Settings row opens. */
 export const SETTINGS_PAGE_TARGETS = [
-  // J5: Personas settings (FORK.md "Mobile seams", PR #75–#86 role library).
+  // J5: Personas settings (FORK.md "Mobile seams", fork case persona-settings-route).
   "SettingsAgents",
   "SettingsEnvironments",
   "SettingsNotifications",

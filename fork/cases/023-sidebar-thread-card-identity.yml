@@ -1,0 +1,10 @@
+what: Sidebar thread rows show persona and Crew chips and their agent-spawned children, which leave the top level.
+seam: SidebarThreadRow mounts ThreadCardIdentity and SpawnedChildren; Sidebar.tsx reads row facts, filters with isSidebarMember, and handles child menus and renames.
+home: apps/web/src/j5/threads/
+decision: D22
+issue: 149
+drop_when: never
+paths:
+  - apps/web/src/components/sidebar/SidebarThreadRow.tsx
+  - apps/web/src/components/Sidebar.tsx
+  - apps/web/src/components/Sidebar.logic.test.ts

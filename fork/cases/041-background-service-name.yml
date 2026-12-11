@@ -1,0 +1,12 @@
+what: The background service is named j5code and its units carry J5CODE_HOME, which restart, update and uninstall read back to find the home; activation is upstream's.
+seam: J5's service names in bootService.ts, J5CODE_HOME in serviceProtocol.ts's unit parser, and the /j5code.service cgroup in update.ts.
+home: BRANDING.md
+decision: D19
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/cloud/bootService.ts
+  - apps/server/src/cloud/bootService.test.ts
+  - apps/server/src/cloud/serviceProtocol.ts
+  - apps/server/src/cli/service.ts
+  - apps/server/src/cli/update.ts

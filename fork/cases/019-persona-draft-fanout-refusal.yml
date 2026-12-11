@@ -1,0 +1,8 @@
+what: A draft with a saved persona cannot be sent to several models at once.
+seam: useComposerSend refuses multipleModelSelections with a toast when draftAgentPersonaLaunch names a persona.
+home: apps/web/src/j5/agents/agentDraftState.ts
+decision: D12
+issue: none
+drop_when: never
+paths:
+  - apps/web/src/components/chat/useComposerSend.ts

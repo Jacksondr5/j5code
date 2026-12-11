@@ -1,0 +1,8 @@
+what: The lockfile records the dependencies J5's own packages and edits add.
+seam: pnpm install regenerates it from the package.json files; it is never edited by hand.
+home: apps/j5-marketing/package.json
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - pnpm-lock.yaml

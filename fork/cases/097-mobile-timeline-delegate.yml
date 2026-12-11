@@ -1,0 +1,10 @@
+what: Mobile's feed and queue sheet show J5 deliveries as web does, folded with their sender, notices as one line, and queued letters without the envelope.
+seam: ThreadFeed calls useJ5Timeline and resolveJ5FeedMessage where upstream resolves a message; the queue sheet reads useJ5QueuedDeliveries for a row's sender and title.
+home: apps/mobile/src/j5/a2a/
+decision: D38
+issue: 699
+drop_when: never
+paths:
+  - apps/mobile/src/features/threads/ThreadFeed.tsx
+  - apps/mobile/src/features/threads/ThreadQueueControl.tsx
+  - apps/mobile/src/lib/filePreview.test.ts

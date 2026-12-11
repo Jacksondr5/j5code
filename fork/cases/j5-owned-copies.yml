@@ -1,0 +1,11 @@
+what: J5 owns its copy of these files outright; on an advance keep J5's version, then port what applies from upstream's changes.
+seam: The whole file is J5's.
+home: AGENTS.md
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - .github/pull_request_template.md
+  - AGENTS.md
+  - README.md
+  - apps/server/README.md

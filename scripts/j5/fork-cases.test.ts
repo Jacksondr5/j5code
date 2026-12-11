@@ -265,7 +265,7 @@ describe("growth", () => {
 
   it("says how to pass", () => {
     expect(growthProblem({ files: 1, lines: 4 }, false)).toBe(
-      "Fork surface since the base: +1 modified upstream files, +4 lines of J5's diff in them. Shrink it, or add the `fork-surface-increase` label to the PR (locally: FORK_SURFACE_INCREASE=1). Per file: vp run fork:why",
+      "Fork surface since the base: +1 modified upstream files, +4 lines of J5's diff in them. Shrink it, or add the `fork-surface-increase` label to the PR and re-run J5 CI's failed job (locally: FORK_SURFACE_INCREASE=1). Per file: vp run fork:why",
     );
   });
 });

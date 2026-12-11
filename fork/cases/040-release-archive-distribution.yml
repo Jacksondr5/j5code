@@ -1,0 +1,35 @@
+what: J5 installs, updates and switches tracks from its own GitHub release archives into the J5 home, never from npm or T3 Code's releases.
+seam: The release repository constants, installers and SSH runtime path name J5's; ws.ts provides J5ReleaseLookup for NpmRelease.layer; update copy names j5.
+home: apps/server/src/j5/updates/
+decision: D20
+issue: none
+drop_when: never
+paths:
+  - packages/shared/src/cliRelease.ts
+  - scripts/install.sh
+  - scripts/install.ps1
+  - scripts/install.test.ts
+  - packages/ssh/src/tunnel.ts
+  - packages/ssh/src/tunnel.test.ts
+  - apps/server/src/ws.ts
+  - apps/server/src/cli/invocation.ts
+  - apps/server/src/cli/update.ts
+  - apps/server/src/cli/uninstall.ts
+  - apps/server/src/cli/updateProgress.ts
+  - apps/server/src/cli/service.ts
+  - apps/server/src/cloud/selfUpdate.ts
+  - packages/contracts/src/server.ts
+  - apps/web/src/versionSkew.ts
+  - apps/web/src/components/ServerUpdateAction.tsx
+  - apps/web/src/components/desktopUpdate.logic.ts
+  - apps/web/src/components/settings/UpdateTrackSwitchDialog.tsx
+  - apps/web/src/components/sidebar/updateEverything.logic.ts
+  - apps/web/src/state/npmRelease.ts
+  - apps/web/src/state/npmRelease.test.ts
+  - apps/mobile/src/features/settings/environment-maintenance.test.ts
+  - apps/server/src/cli/update.test.ts
+  - apps/server/src/cli/service.test.ts
+  - apps/server/src/cli/invocation.test.ts
+  - apps/web/src/components/desktopUpdate.logic.test.ts
+  - apps/web/src/versionSkew.test.ts
+  - packages/ssh/src/launcherTestHarness.ts

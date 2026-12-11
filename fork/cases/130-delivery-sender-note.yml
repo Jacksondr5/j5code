@@ -1,0 +1,9 @@
+what: Upstream's sender note is left off a J5 delivery, whose envelope already names who sent it.
+seam: withMessageSenderNote returns the text as is when J5's carriesJ5DeliveryEnvelope finds an envelope header at its start.
+home: packages/contracts/src/j5/deliveryEnvelope.ts
+decision: D50
+issue: none
+drop_when: never
+paths:
+  - packages/contracts/src/orchestrationV2.ts
+  - packages/contracts/src/orchestrationV2.test.ts

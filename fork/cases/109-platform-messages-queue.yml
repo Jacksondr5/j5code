@@ -1,0 +1,9 @@
+what: J5's platform messages stay out of the Up next queue and its count on web and mobile.
+seam: One isJ5PlatformMessage condition in getUserQueuedThreadRuns's filter.
+home: packages/client-runtime/src/j5/platformMessages.ts
+decision: zone-2
+issue: 965
+drop_when: never
+paths:
+  - packages/client-runtime/src/state/threadWorkflows.ts
+  - packages/client-runtime/src/state/threadWorkflows.test.ts

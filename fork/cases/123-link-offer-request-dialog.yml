@@ -1,0 +1,14 @@
+what: A newly added server is offered a link, an agent's link request is answered in J5's dialog, and desktop checks policy before a J5 Connect sign-in.
+seam: AddEnvironmentDialog calls noteEnvironmentAdded and renders SignInToAddServer; LinkRequestCard renders J5LinkRequestDialog; a j5ConnectAllowed bridge method.
+home: apps/web/src/j5/links/
+decision: D47
+issue: 1004
+drop_when: never
+paths:
+  - apps/web/src/components/settings/AddEnvironmentDialog.tsx
+  - apps/web/src/components/chat/LinkRequestCard.tsx
+  - packages/contracts/src/ipc.ts
+  - apps/desktop/src/preload.ts
+  - apps/desktop/src/ipc/channels.ts
+  - apps/desktop/src/ipc/DesktopIpcHandlers.ts
+  - knip.jsonc

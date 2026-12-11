@@ -1,0 +1,9 @@
+what: Usage telemetry goes straight to J5's PostHog project, not upstream's ingest relay.
+seam: AnalyticsService.ts defaults T3CODE_POSTHOG_HOST to PostHog's US host and its file comment says where events go.
+home: apps/server/src/telemetry/AnalyticsService.ts
+decision: D27
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/telemetry/AnalyticsService.ts
+  - apps/server/src/telemetry/AnalyticsService.test.ts

@@ -1,0 +1,9 @@
+what: A link to a server that polls this one goes over that server's line, and no loopback address counts as this machine.
+seam: server.ts provides PeerForwarding's layer J5's layerRoutingHttpClient; cli/environment.ts provides noOwnLoopbackLayer to the PeerLinks it builds.
+home: apps/server/src/j5/a2a/line/LineRegistry.ts
+decision: D49
+issue: 951
+drop_when: never
+paths:
+  - apps/server/src/server.ts
+  - apps/server/src/cli/environment.ts

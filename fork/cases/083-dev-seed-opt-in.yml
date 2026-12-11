@@ -1,0 +1,9 @@
+what: A new worktree's dev database is seeded from J5's live install only when asked, never by default.
+seam: dev-runner.ts passes seed only for --seed or T3CODE_DEV_SEED=1 and reads the seed from ~/.j5code/userdata.
+home: scripts/dev-runner.ts
+decision: D19
+issue: none
+drop_when: never
+paths:
+  - scripts/dev-runner.ts
+  - scripts/dev-runner.test.ts

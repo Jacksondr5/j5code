@@ -1,0 +1,8 @@
+what: A file dropped on a Captain's pinned ask goes only to the ask, not also to the composer.
+seam: makeWorkspaceFileDropHandlers' onDrop returns after clearing the overlay when isInsideOwnFileDropTarget finds the target in the ask.
+home: apps/web/src/j5/a2a/answerFileDrop.ts
+decision: zone-2
+issue: 1176
+drop_when: upstream gives the composer's banner area its own drop handling
+paths:
+  - apps/web/src/components/chat/workspaceFileDrop.ts

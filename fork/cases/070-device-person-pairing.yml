@@ -1,0 +1,15 @@
+what: Every device belongs to a person, holds its level's permissions, renews when the level changes, and only an Owner's code approves an MCP client.
+seam: EnvironmentAuth pipes each pairing session issue through j5TiedToPerson; auth http, server.ts and the client runtimes each add a J5 call or layer.
+home: apps/server/src/j5/sharing/PairingIntents.ts
+decision: D33
+issue: 535
+drop_when: never
+paths:
+  - apps/server/src/auth/EnvironmentAuth.ts
+  - apps/server/src/auth/http.ts
+  - apps/server/src/server.ts
+  - packages/contracts/src/environmentHttp.ts
+  - apps/web/src/environments/primary/auth.ts
+  - apps/web/src/connection/runtime.ts
+  - apps/mobile/src/connection/runtime.ts
+  - apps/mobile/src/App.tsx

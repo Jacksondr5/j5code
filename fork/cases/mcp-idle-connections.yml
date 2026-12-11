@@ -1,0 +1,9 @@
+what: MCP HTTP responses close their connection, so a client never reuses one racing Node's idle timeout.
+seam: server.ts wraps upstream's keepIdleConnections server in J5's configureMcpHttpConnections, inside rejectRequestsUntilServing.
+home: apps/server/src/mcpHttpConnections.ts
+decision: zone-2
+issue: none
+drop_when: upstream's Node transport prevents idle reuse of an MCP connection, keeping streaming, session identity and exactly-once tool effects
+upstream: upstream's Node server reuses an idle /mcp keep-alive connection that races Node's idle timeout
+paths:
+  - apps/server/src/server.ts

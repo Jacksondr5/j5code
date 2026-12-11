@@ -1,0 +1,9 @@
+what: A personal macOS desktop build can be signed ad hoc, without a Developer ID certificate or notarization.
+seam: build-desktop-artifact.ts adds --adhoc-sign (T3CODE_DESKTOP_ADHOC_SIGN), off by default and refused beside certificate signing.
+home: scripts/build-desktop-artifact.ts
+decision: zone-2
+issue: none
+drop_when: upstream offers personal-build signing
+paths:
+  - scripts/build-desktop-artifact.ts
+  - scripts/build-desktop-artifact.test.ts

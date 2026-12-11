@@ -406,5 +406,5 @@ export function growthProblem(
   labelled: boolean,
 ): string | null {
   if ((growth.files <= 0 && growth.lines <= 0) || labelled) return null;
-  return `${growthLine(growth)} Shrink it, or add the \`fork-surface-increase\` label to the PR (locally: FORK_SURFACE_INCREASE=1). Per file: vp run fork:why`;
+  return `${growthLine(growth)} Shrink it, or add the \`fork-surface-increase\` label to the PR and re-run J5 CI's failed job (locally: FORK_SURFACE_INCREASE=1). Per file: vp run fork:why`;
 }

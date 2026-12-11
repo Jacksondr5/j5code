@@ -1,0 +1,10 @@
+what: A link's session on the other server can be found and ended, and link messages never show a line's address.
+seam: server.ts builds PeerForwarding over J5's EnvironmentLinkService layer around upstream's PeerLinks; PeerLinks names addresses through lineAddress helpers.
+home: apps/server/src/j5/a2a/EnvironmentLinkService.ts
+decision: D47
+issue: 1004
+drop_when: never
+paths:
+  - apps/server/src/server.ts
+  - apps/server/src/peer/PeerLinks.ts
+  - apps/server/src/cli/environment.ts

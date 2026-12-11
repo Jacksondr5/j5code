@@ -33,7 +33,7 @@ vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
 import { render } from "../../../test/render";
 import { ThreadRelationshipsPanel } from "../../components/chat/ThreadRelationshipsControl";
 
-// FORK.md, PR #75–#86 table: the saved-agent chip sits beside a lineage row's button, not inside it.
+// Fork case agent-identity-rows: the saved-agent chip sits beside a lineage row's button, not inside it.
 it("keeps a child's saved-agent identity beside the row button", async () => {
   state.personaShell = {
     agentPersonaAssignment: {

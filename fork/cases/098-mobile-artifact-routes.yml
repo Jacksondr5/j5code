@@ -1,0 +1,9 @@
+what: Mobile lists and reads a thread's artifacts, and an artifacts link in the feed opens J5's viewer instead of a workspace file.
+seam: Stack.tsx spreads j5ThreadRoutes after ThreadFile; ThreadFeed's link press and file context menu call J5's artifact link helpers first.
+home: apps/mobile/src/j5/artifacts/
+decision: zone-2
+issue: 833
+drop_when: never
+paths:
+  - apps/mobile/src/Stack.tsx
+  - apps/mobile/src/features/threads/ThreadFeed.tsx

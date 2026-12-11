@@ -1,0 +1,9 @@
+what: The Lineage section shows a thread's Peer Agent placement and Crew relations beside upstream's lineage.
+seam: ThreadRelationshipsControl exports its row list and tooltip, adds useJ5LineageRows to its visibility checks, and renders J5LineageRows after the delegated-from list.
+home: apps/web/src/j5/threads/J5LineageRows.tsx
+decision: zone-2
+issue: 283
+drop_when: never
+paths:
+  - apps/web/src/components/chat/ThreadRelationshipsControl.tsx
+  - apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx

@@ -1,0 +1,10 @@
+what: The update preflight refuses a staged build that doesn't know migrations recorded in J5's ledgers, and asks it under launcher protocol 4.
+seam: runServicePreflight passes upstream's newer migrations through withNewerJ5Migrations; cli/update.ts always sends SERVICE_LAUNCHER_PROTOCOL.
+home: apps/server/src/j5/persistence/j5MigrationLedgers.ts
+decision: zone-2
+issue: 518
+drop_when: never
+paths:
+  - apps/server/src/cloud/servicePreflight.ts
+  - apps/server/src/cli/update.ts
+  - apps/server/src/cli/update.test.ts
