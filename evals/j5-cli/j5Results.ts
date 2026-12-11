@@ -251,6 +251,12 @@ export const j5MockedArchive = (
 };
 
 const encodePlaybookError = Schema.encodeSync(PlaybookError);
+const MockedPlaybookError = Schema.Struct({
+  code: Schema.String,
+  message: Schema.String,
+  availableStepIds: Schema.optional(Schema.Array(Schema.String)),
+});
+const decodeMockedPlaybookError = Schema.decodeUnknownSync(MockedPlaybookError);
 
 /**
  * A `j5_playbook_*` mock of `{"$playbookError": {code, message, availableStepIds?}}` fails as J5's
@@ -260,11 +266,10 @@ export const j5MockedPlaybookError = (
   name: string,
   mock: unknown,
 ): { readonly value: unknown; readonly isError: boolean } | undefined => {
-  if (!name.startsWith("j5_playbook_") || !isRecord(mock) || !isRecord(mock.$playbookError))
+  if (!name.startsWith("j5_playbook_") || !isRecord(mock) || !("$playbookError" in mock))
     return undefined;
-  const { code, message, availableStepIds } = mock.$playbookError;
-  const steps = Array.isArray(availableStepIds) ? availableStepIds.map(String) : [];
-  const error = playbookError(String(code), String(message), steps);
+  const { code, message, availableStepIds } = decodeMockedPlaybookError(mock.$playbookError);
+  const error = playbookError(code, message, availableStepIds);
   return { value: encodePlaybookError(error), isError: true };
 };
 

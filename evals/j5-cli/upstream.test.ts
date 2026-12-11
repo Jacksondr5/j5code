@@ -10,6 +10,7 @@ import {
 } from "../../apps/server/src/j5/artifacts/ArtifactWorkspace.ts";
 import { decodePlaybookDocument } from "../../apps/server/src/j5/playbooks/definition.ts";
 import { playbookTools } from "../../apps/server/src/j5/playbooks/mcp.ts";
+import { J5ListParticipantsResult } from "../../apps/server/src/j5/a2a/mcp/tools.ts";
 import {
   gradeRun,
   j5Checks,
@@ -88,24 +89,25 @@ it("answers playbook tools in the shape of their real results", () => {
   const schemas = new Map<string, Schema.Decoder<unknown>>(
     playbookTools.map((tool) => [tool.name, tool.successSchema]),
   );
+  // t3Result fails only a top-level $playbookError mock; one inside $sequence is graded here.
+  const failsAsMocked = (mock: unknown) =>
+    typeof mock === "object" && mock !== null && "$playbookError" in mock;
   const results = loadCases([], "j5").flatMap(({ id, setup }) => [
     ...Object.entries(setup.mocks ?? {}).flatMap(([tool, mock]) =>
-      typeof mock === "object" &&
-      mock !== null &&
-      "$sequence" in mock &&
-      Array.isArray(mock.$sequence)
-        ? mock.$sequence.map((value: unknown) => ({ id, tool, value }))
-        : [{ id, tool, value: mock }],
+      failsAsMocked(mock)
+        ? []
+        : typeof mock === "object" &&
+            mock !== null &&
+            "$sequence" in mock &&
+            Array.isArray(mock.$sequence)
+          ? mock.$sequence.map((value: unknown) => ({ id, tool, value }))
+          : [{ id, tool, value: mock }],
     ),
     ...(setup.priorTurns ?? []).flatMap((turn) =>
       (turn.toolCalls ?? []).map(({ tool, result }) => ({ id, tool, value: result })),
     ),
   ]);
-  const playbook = results.filter(
-    ({ tool, value }) =>
-      tool.startsWith("j5_playbook_") &&
-      !(typeof value === "object" && value !== null && "$playbookError" in value),
-  );
+  const playbook = results.filter(({ tool }) => tool.startsWith("j5_playbook_"));
   assert.isNotEmpty(playbook);
   const misshapen = playbook.flatMap(({ id, tool, value }) => {
     const schema = schemas.get(tool);
@@ -114,6 +116,14 @@ it("answers playbook tools in the shape of their real results", () => {
     return decoded._tag === "Success" ? [] : [`${id}: ${tool}`];
   });
   assert.deepStrictEqual(misshapen, []);
+});
+
+const decodeParticipants = Schema.decodeUnknownExit(J5ListParticipantsResult);
+it("answers j5_list_participants in the shape of its real result", () => {
+  const mock = one("j5-participants-resolve-teammate-before-send").setup.mocks
+    ?.j5_list_participants;
+  const decoded = decodeParticipants(mock, { onExcessProperty: "error" });
+  assert.strictEqual(decoded._tag, "Success");
 });
 
 it("renders an earlier ask's result and a peer's closing reply from J5's own text", () => {
