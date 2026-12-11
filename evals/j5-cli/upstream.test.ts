@@ -1,4 +1,5 @@
 import { assert, it } from "@effect/vitest";
+import * as Schema from "effect/Schema";
 
 import { j5Artifacts, j5Default, j5Refusal } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
@@ -6,6 +7,7 @@ import {
   MAX_ARTIFACT_BYTES,
   stackArtifactVersion,
 } from "../../apps/server/src/j5/artifacts/ArtifactWorkspace.ts";
+import { playbookTools } from "../../apps/server/src/j5/playbooks/mcp.ts";
 import {
   j5Checks,
   loadCases,
@@ -77,6 +79,34 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   );
   const setup = { ...testCase.setup, context: "{{j5:firstTurn}}" };
   assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
+});
+
+it("answers playbook tools in the shape of their real results", () => {
+  const schemas = new Map<string, Schema.Decoder<unknown>>(
+    playbookTools.map((tool) => [tool.name, tool.successSchema]),
+  );
+  const results = loadCases([], "j5").flatMap(({ id, setup }) => [
+    ...Object.entries(setup.mocks ?? {}).flatMap(([tool, mock]) =>
+      typeof mock === "object" &&
+      mock !== null &&
+      "$sequence" in mock &&
+      Array.isArray(mock.$sequence)
+        ? mock.$sequence.map((value: unknown) => ({ id, tool, value }))
+        : [{ id, tool, value: mock }],
+    ),
+    ...(setup.priorTurns ?? []).flatMap((turn) =>
+      (turn.toolCalls ?? []).map(({ tool, result }) => ({ id, tool, value: result })),
+    ),
+  ]);
+  const playbook = results.filter(({ tool }) => tool.startsWith("j5_playbook_"));
+  assert.isNotEmpty(playbook);
+  const misshapen = playbook.flatMap(({ id, tool, value }) => {
+    const schema = schemas.get(tool);
+    if (schema === undefined) return [`${id}: ${tool} is not a playbook tool`];
+    const decoded = Schema.decodeUnknownExit(schema)(value, { onExcessProperty: "error" });
+    return decoded._tag === "Success" ? [] : [`${id}: ${tool}`];
+  });
+  assert.deepStrictEqual(misshapen, []);
 });
 
 it("renders an earlier ask's result and a peer's closing reply from J5's own text", () => {
