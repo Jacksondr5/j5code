@@ -286,13 +286,7 @@ const fixture = Effect.fn("fixture")(function* (
   const run = (command: string) =>
     command === "emulator"
       ? Effect.succeed({ code: 0, stdout: "Pixel_API_35\n", stderr: "" })
-      : command === "adb"
-        ? Effect.sync(() => ({
-            code: 0,
-            stdout: `List of devices attached\n${booted ? "emulator-5554\tdevice\n" : ""}`,
-            stderr: "",
-          }))
-        : Ref.get(encoderResult);
+      : Ref.get(encoderResult);
   const ready: DeviceHost.DeviceHostReady = {
     nodePath: process.execPath,
     hub: { origin: "http://device.test" },
