@@ -64,8 +64,8 @@ tested as a whole, each layer names the run that covers its head.
 
 Build a dedicated Skills-only home with `node scripts/j5/setup-agent-live-test.ts --skills`.
 Use a separate worktree from an ordinary agent-turn test; a built home retains
-its mode, and switching requires `rebuild --skills`. Both default provider IDs
-are bound to disposable homes, so catalog Apply targets only those two roots.
+its mode, and switching requires `rebuild --skills`. The Codex, Claude and
+Cursor instances are bound to disposable homes, so catalog Apply targets only those roots.
 The sample catalog and user skills live under the test home's `test-skills/`.
 Verify Catalog details lists only roots below that directory before Apply.
 

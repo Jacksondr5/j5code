@@ -283,12 +283,12 @@ it.live("builds a Skills-only home with no implicit real default provider roots"
     const settings = JSON.parse(
       NodeFS.readFileSync(NodePath.join(manifest.home, "userdata", "settings.json"), "utf8"),
     );
-    assert.deepEqual(Object.keys(settings.providerInstances), ["codex", "claudeAgent"]);
+    assert.deepEqual(Object.keys(settings.providerInstances), ["codex", "claudeAgent", "cursor"]);
     assert.equal(
       settings.skillCatalogSource,
       NodePath.join(manifest.home, "test-skills", "catalog"),
     );
-    for (const driver of ["codex", "claudeAgent"]) {
+    for (const driver of ["codex", "claudeAgent", "cursor"]) {
       const instance = settings.providerInstances[driver];
       assert.equal(
         instance.environment.find((entry: { name: string }) => entry.name === "HOME").value,
