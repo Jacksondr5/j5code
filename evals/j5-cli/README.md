@@ -28,7 +28,6 @@ CLAUDE_TOKEN_FILE=<file> node evals/j5-cli/launch.ts run -- \
 - **Output:** `<out>/results.jsonl`, one row per sample, written as each sample finishes. `<out>/summary.md` has pass rates by case and by kind, and the tokens the agent and the shell simulator used. For Claude it adds the API-price figure Claude Code reports. That measures load, not spend: the run is billed to the subscription.
 - Every Codex run needs `CLAUDE_TOKEN_FILE` too, because the shell simulator runs on Claude Haiku.
 - `launch.ts logs` shows each host the egress proxy allowed or refused. `launch.ts down` removes the proxy and network.
-- **DNS:** if the proxy can't resolve the providers' hosts through Docker's default resolvers, set `J5_EVAL_DNS` to the DNS servers it should use instead, separated by commas or spaces (`J5_EVAL_DNS=1.1.1.1,9.9.9.9`). The proxy is recreated whenever its servers differ from the ones set.
 
 ## How it works
 
