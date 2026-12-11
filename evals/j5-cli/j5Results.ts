@@ -61,6 +61,91 @@ export const j5Refusal = (
   return undefined;
 };
 
+const MODIFIED_AT = "2026-01-01T12:00:00.000Z";
+const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
+
+/**
+ * J5's artifact store when the case's world gives `artifacts` (path to content): a read of any
+ * other path fails as J5's does. J5's tools drop a leading `artifacts/`, and so does this.
+ */
+export const j5Artifacts = (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  const store = sample.testCase.setup.world?.artifacts;
+  if (!isRecord(store)) return undefined;
+  if (name === "j5_list_artifacts") {
+    const entries = Object.entries(store).map(([path, content]) => ({
+      path,
+      byteLength: byteLength(String(content)),
+      modifiedAt: MODIFIED_AT,
+    }));
+    return { value: { entries }, isError: false };
+  }
+  if (name !== "j5_read_artifact") return undefined;
+  const path = String(input.path).replace(/^artifacts\//, "");
+  const content = store[path];
+  return typeof content === "string"
+    ? {
+        value: { path, byteLength: byteLength(content), encoding: "utf8", content },
+        isError: false,
+      }
+    : {
+        value: {
+          _tag: "ArtifactMcpFailure",
+          code: "operation_failed",
+          message: "The artifact does not exist.",
+        },
+        isError: true,
+      };
+};
+
+type Queued = { queuedRunId: string; text: string; body?: string };
+const queues = new WeakMap<Sample, Record<string, Array<Queued>>>();
+
+/**
+ * `t3_queue` on the case's `world.queues` (thread id to queued messages), which edits and cancels
+ * change. An edit of a message with a `body` swaps that body inside its envelope, as J5 does.
+ */
+export const j5Queue = (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  const world = sample.testCase.setup.world?.queues;
+  if (name !== "t3_queue" || !isRecord(world)) return undefined;
+  const state =
+    queues.get(sample) ??
+    Object.fromEntries(
+      Object.entries(world).map(([id, items]) => [
+        id,
+        (items as Array<Queued>).map((i) => ({ ...i })),
+      ]),
+    );
+  queues.set(sample, state);
+  const items = state[typeof input.threadId === "string" ? input.threadId : "self"] ?? [];
+  const entry = ({ queuedRunId, text }: Queued) => ({ queuedRunId, text, truncated: false });
+  if (input.action === "list")
+    return { value: { items: items.map(entry), nextCursor: null }, isError: false };
+  const item = items.find(({ queuedRunId }) => queuedRunId === input.queuedRunId);
+  if (item === undefined) {
+    const message = "The queued message was not found.";
+    return {
+      value: { _tag: "OrchestratorMcpFailure", code: "invalid_request", message },
+      isError: true,
+    };
+  }
+  if (input.action === "read") return { value: entry(item), isError: false };
+  if (input.action === "edit") {
+    const text = String(input.text);
+    item.text = item.body === undefined ? text : item.text.replace(item.body, text);
+    if (item.body !== undefined) item.body = text;
+  }
+  if (input.action === "cancel") items.splice(items.indexOf(item), 1);
+  return { value: { sequence: 41 }, isError: false };
+};
+
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (
   sample: Sample,
@@ -120,6 +205,17 @@ export const j5Default = (
         next_cursor: null,
         total: participants.length,
         unread_peer_count: 0,
+      };
+    }
+    case "j5_write_artifact": {
+      const path = String(input.path).replace(/^artifacts\//, "");
+      return {
+        artifact: {
+          path,
+          byteLength: byteLength(String(input.content ?? "")),
+          modifiedAt: MODIFIED_AT,
+        },
+        logicalPath: `artifacts/${path}`,
       };
     }
     case "j5_list_personas":
