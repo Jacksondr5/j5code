@@ -5,7 +5,7 @@ import type {
   ServerProvider,
   ServerProviderSkill,
 } from "@t3tools/contracts";
-import { skillLinkUnavailableReason } from "@t3tools/shared/j5/skillInventory";
+import { hasSkillRoot, skillLinkUnavailableReason } from "@t3tools/shared/j5/skillInventory";
 import { skillLinkUnavailableReasonCopy } from "@t3tools/shared/j5/skillInventoryCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { skillLinkEnvironment } from "./skillLinkAtoms";
@@ -140,8 +140,7 @@ function SkillRecordDetails({ skill }: { readonly skill: ServerProviderSkill }) 
   );
 }
 
-const offersSkillLinks = (provider: ServerProvider) =>
-  provider.driver === "codex" || provider.driver === "claudeAgent";
+const offersSkillLinks = (provider: ServerProvider) => hasSkillRoot(provider.driver);
 
 export function SkillInventoryPanel({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();

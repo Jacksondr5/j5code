@@ -188,7 +188,7 @@ describe("skill inventory", () => {
     expect(skillDiscoveryState({ ...global, enabled: false })).toBe("not-checked");
   });
 
-  it("keeps empty Codex and Claude columns only while the instance is on and installed", () => {
+  it("keeps empty Codex, Claude and Cursor columns only while the instance is on and installed", () => {
     const withSkills = provider("with-skills");
     const emptyOn = provider("empty-on", []);
     const emptyOff = { ...provider("empty-off", []), enabled: false };
@@ -196,7 +196,7 @@ describe("skill inventory", () => {
     const offWithCache = { ...provider("off-cached"), enabled: false };
     const emptyOther = {
       ...provider("empty-other", []),
-      driver: ProviderDriverKind.make("cursor"),
+      driver: ProviderDriverKind.make("grok"),
     };
     const providers = [withSkills, emptyOn, emptyOff, emptyMissing, offWithCache, emptyOther];
 
@@ -205,16 +205,23 @@ describe("skill inventory", () => {
     ).toEqual(["with-skills", "empty-on", "off-cached"]);
   });
 
-  it("keeps only on and installed Codex and Claude columns when nothing reports skills", () => {
+  it("keeps only on and installed Codex, Claude and Cursor columns when nothing reports skills", () => {
     const emptyOn = provider("empty-on", []);
+    const emptyCursor = {
+      ...provider("empty-cursor", []),
+      driver: ProviderDriverKind.make("cursor"),
+    };
     const emptyOff = { ...provider("empty-off", []), enabled: false };
     const emptyMissing = { ...provider("empty-missing", []), installed: false };
     const emptyOther = {
       ...provider("empty-other", []),
-      driver: ProviderDriverKind.make("cursor"),
+      driver: ProviderDriverKind.make("grok"),
     };
-    const providers = [emptyOn, emptyOff, emptyMissing, emptyOther];
+    const providers = [emptyOn, emptyCursor, emptyOff, emptyMissing, emptyOther];
 
-    expect(inventoryColumnProviders(providers, []).map((p) => p.instanceId)).toEqual(["empty-on"]);
+    expect(inventoryColumnProviders(providers, []).map((p) => p.instanceId)).toEqual([
+      "empty-on",
+      "empty-cursor",
+    ]);
   });
 });

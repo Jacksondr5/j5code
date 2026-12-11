@@ -3,7 +3,12 @@ import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
-import { SKILL_ORIGINS, skillOrigin, type SkillOrigin } from "@t3tools/shared/j5/skillInventory";
+import {
+  SKILL_ORIGINS,
+  hasSkillRoot,
+  skillOrigin,
+  type SkillOrigin,
+} from "@t3tools/shared/j5/skillInventory";
 export {
   SKILL_ORIGINS,
   skillOrigin,
@@ -91,8 +96,8 @@ export function filterSkillInventory(
 }
 
 /**
- * The provider columns the unfiltered inventory shows. A Codex or Claude
- * instance that is on stays visible with no skills, so a missing record reads
+ * The provider columns the unfiltered inventory shows. An instance J5 installs
+ * skills for that is on stays visible with no skills, so a missing record reads
  * differently from unknown discovery; an instance that is off or not installed
  * shows only while it has cached rows.
  */
@@ -102,9 +107,7 @@ export function inventoryColumnProviders(
 ): ReadonlyArray<ServerProvider> {
   return providers.filter(
     (provider) =>
-      ((provider.driver === "codex" || provider.driver === "claudeAgent") &&
-        provider.enabled &&
-        provider.installed) ||
+      (hasSkillRoot(provider.driver) && provider.enabled && provider.installed) ||
       rows.some((row) => row.records.has(provider.instanceId)),
   );
 }

@@ -1,8 +1,8 @@
 # Skills
 
 On web and desktop, open **Settings → Skills** and select the environment
-that should install the skills. Catalog installation and the Installed inventory support Codex and
-Claude instances and their configured homes. Mobile can use installed skills in
+that should install the skills. Catalog installation and the Installed inventory support Codex,
+Claude and Cursor instances and their configured homes. Mobile can use installed skills in
 chat but does not have this settings page; its **Agent Setup** points here.
 
 The Installed section shows each provider instance's discovered skills and their
@@ -15,7 +15,10 @@ after editing skill files outside the app. Each row shows provider status, inclu
 A missing or failed discovery result
 does not prove that a skill is unavailable.
 
-Cursor, Grok, OpenCode and Antigravity keep their existing composer discovery;
+Cursor gets its own links in `~/.cursor/skills`. It also reads Codex's and Claude's
+skill folders, and lists a skill found in several of them once.
+
+Grok, OpenCode and Antigravity keep their existing composer discovery;
 this settings inventory does not add management controls for those providers.
 
 Choose a trusted Git repository or an absolute catalog folder on that environment.
@@ -36,15 +39,15 @@ changes the shared provider link for every environment using it; source folders
 are kept. Existing files and directories cannot be replaced this way. Remove owned
 links before deleting the environment's state or its catalog folder.
 
-Use **Make available to…** in a standalone skill’s actions menu to link its whole folder to another Codex or
-Claude instance in the same environment. Choose user scope or an existing project,
+Use **Make available to…** in a standalone skill’s actions menu to link its whole folder to another Codex,
+Claude or Cursor instance in the same environment. Choose user scope or an existing project,
 then review the destination and compatibility warnings. Catalog installation stays
 user-scoped; project scope is available only for individual links. Project links
 land inside the selected project's repository and point to absolute paths: heed
 the Git warning and exclude the destination before committing. The link does
 not copy files or install a plugin's other components.
 
-Choose **Remove provider link…** in a standalone skill’s actions menu to remove a Codex or Claude link, or
+Choose **Remove provider link…** in a standalone skill’s actions menu to remove a Codex, Claude or Cursor link, or
 **Remove all shown links** to remove every link shown for that skill in the selected user and
 project scopes. This includes links created elsewhere and works after restarting.
 The shared source folder stays in place. Providers sharing a destination are

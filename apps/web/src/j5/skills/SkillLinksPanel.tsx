@@ -10,7 +10,7 @@ import type {
   ExistingSkillLink,
   SkillLinkInspect,
 } from "@t3tools/contracts";
-import type { SkillOrigin } from "@t3tools/shared/j5/skillInventory";
+import { hasSkillRoot, type SkillOrigin } from "@t3tools/shared/j5/skillInventory";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useRef, useState } from "react";
 import { MoreHorizontalIcon } from "lucide-react";
@@ -260,9 +260,7 @@ function LinkSkillDialog(
   },
 ) {
   const gt = useGT();
-  const destinations = props.providers.filter(
-    (provider) => provider.driver === "codex" || provider.driver === "claudeAgent",
-  );
+  const destinations = props.providers.filter((provider) => hasSkillRoot(provider.driver));
   const [targetId, setTargetId] = useState(
     () =>
       (
@@ -372,10 +370,7 @@ function LinkSkillDialog(
                     {destinations.find((provider) => provider.instanceId === targetId)
                       ?.displayName ??
                       targetId ??
-                      gt("No {codex} or {claude} instances", {
-                        codex: "Codex",
-                        claude: "Claude",
-                      })}
+                      gt("No providers available")}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectPopup>
