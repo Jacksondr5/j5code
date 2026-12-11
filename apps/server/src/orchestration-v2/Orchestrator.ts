@@ -1640,22 +1640,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const providerAdapters = yield* ProviderAdapterRegistryV2;
-  const personaGuards = yield* makeAgentPersonaGuards({
-    getDriver: (providerInstanceId) =>
-      providerAdapters.get(providerInstanceId).pipe(Effect.map((adapter) => adapter.driver)),
-    adapterError: (command, providerInstanceId, cause) =>
-      new OrchestratorProviderAdapterError({
-        commandId: command.commandId,
-        providerInstanceId,
-        cause,
-      }),
-    dispatchError: (command, cause) =>
-      new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause,
-      }),
-  });
   const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
   const providerSessions = yield* ProviderSessionManagerV2;
   const providerSwitchService = yield* ProviderSwitchServiceV2;
@@ -1729,6 +1713,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       );
+  const personaGuards = yield* makeAgentPersonaGuards({
+    mapDispatchError,
+    adapterError: (command, providerInstanceId, cause) =>
+      new OrchestratorProviderAdapterError({
+        commandId: command.commandId,
+        providerInstanceId,
+        cause,
+      }),
+  });
 
   const mapDelegatedCompletionError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(
@@ -4027,9 +4020,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       modelSelection: command.modelSelection,
       runtimeMode: command.runtimeMode,
       interactionMode: command.interactionMode,
-      ...(command.agentPersonaAssignment === undefined
-        ? {}
-        : { agentPersonaAssignment: command.agentPersonaAssignment }),
+      ...personaGuards.assignment(command),
       branch: command.branch,
       worktreePath: command.worktreePath,
       activeProviderThreadId: null,
@@ -9906,9 +9897,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }),
         runtimeMode: command.runtimeMode,
         interactionMode: command.interactionMode,
-        ...(command.agentPersonaAssignment === undefined
-          ? {}
-          : { agentPersonaAssignment: command.agentPersonaAssignment }),
+        ...personaGuards.assignment(command),
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
       };
       const task: OrchestrationV2Subagent = {
