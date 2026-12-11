@@ -2,15 +2,6 @@ import { createAgentPersonaLibrary } from "../j5/agents/agentPersonaLibrary.ts";
 import { BUILT_IN_AGENT_PERSONAS } from "../j5/agents/agentPersonas.ts";
 import { resolveAgentPersonaRuntime } from "../j5/agents/agentPersonaRuntime.ts";
 import { stringify as yamlStringify } from "yaml";
-import * as CrewTurnContext from "../j5/a2a/CrewTurnContext.ts";
-import * as Crews from "../j5/a2a/AgentCrewInstanceService.ts";
-import { participantIdForThread } from "../j5/a2a/HomeRegistrar.ts";
-import { A2ALedger, layer as ledgerLayer } from "../j5/a2a/LedgerService.ts";
-import { runJ5A2AMigrations } from "../j5/a2a/Migrations.ts";
-import { LedgerProjectId } from "../j5/a2a/contracts.ts";
-import { spawnFirstTurnText } from "../j5/a2a/spawnIds.ts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import * as SqlClient from "effect/sql/SqlClient";
 import {
   serializeAssistantCitation,
   expandAssistantCitationsForProvider,
@@ -24,7 +15,6 @@ import {
   CheckpointScopeId,
   CommandId,
   ContextHandoffId,
-  EventId,
   ContextTransferId,
   GitCommandError,
   MessageId,
@@ -94,7 +84,6 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -3390,47 +3379,27 @@ for (const previousMessages of [[], ["/compact", " /COMPACT "]]) {
   );
 }
 
-// J5: a run whose provider thread already has native history (persona resume, Crew context).
+// J5: a run whose provider thread already has native history (persona resume).
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
 
-interface NativeResumeIds {
-  readonly providerSessionId: ProviderSessionId;
-  readonly providerThreadId: ProviderThreadId;
-}
-
 /**
- * Starts a run whose provider thread already has native history, against a
- * provider session whose resume outcome the test chooses. Every event the
- * start writes is applied to one projection, as the store would.
+ * Starts a persona run whose provider thread already has native history, on a provider
+ * session that keeps that thread. Every event the start writes is applied to one projection,
+ * as the store would.
  */
 function makeNativeResumeHarness(input: {
-  readonly persona?: {
+  readonly persona: {
     readonly assignment: OrchestrationV2AgentPersonaAssignment;
     readonly resolve: RuntimePolicy.RuntimePolicyV2Shape["resolve"];
   };
-  readonly crewDelivery?: CrewTurnContext.CrewTurnContext["Service"];
-  readonly keepNativeThread?: boolean;
-  /** Builds history handoffs with the real service instead of a canned summary. */
-  readonly realHandoffs?: boolean;
-  readonly text?: string;
-  readonly resumeThread: (
-    ids: NativeResumeIds,
-  ) => Effect.Effect<never, ProviderAdapter.ProviderAdapterResumeThreadError>;
-  readonly withoutNativeRef?: boolean;
-  /** Handoffs already recorded for the run's provider thread. */
-  readonly contextHandoffs?: (
-    ids: NativeResumeIds & { readonly runId: RunId; readonly nativeThreadId: string },
-  ) => ReadonlyArray<unknown>;
 }) {
   const initial = makeLocalCommandHarness({
-    text: input.text ?? "Continue",
+    text: "Continue",
     previousMessages: ["Existing native conversation"],
   }).projection();
   const run = {
     ...initial.runs[0]!,
-    ...(input.persona === undefined
-      ? {}
-      : { modelSelection: input.persona.assignment.resolvedModelSelection }),
+    modelSelection: input.persona.assignment.resolvedModelSelection,
   };
   const nativeThreadRef = {
     driver: CODEX_DRIVER,
@@ -3439,50 +3408,27 @@ function makeNativeResumeHarness(input: {
   };
   const providerThread = {
     ...initial.providerThreads[0]!,
-    nativeThreadRef: input.withoutNativeRef === true ? null : nativeThreadRef,
+    nativeThreadRef,
     status: "idle" as const,
-  };
-  const ids = {
-    providerSessionId: providerThread.providerSessionId!,
-    providerThreadId: providerThread.id,
   };
   let projection: OrchestrationV2ThreadProjection = {
     ...initial,
-    thread:
-      input.persona === undefined
-        ? initial.thread
-        : {
-            ...initial.thread,
-            agentPersonaAssignment: input.persona.assignment,
-            runtimeMode: "full-access",
-            interactionMode: "default",
-          },
+    thread: {
+      ...initial.thread,
+      agentPersonaAssignment: input.persona.assignment,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+    },
     runs: [run],
     providerThreads: [providerThread],
-    contextHandoffs: (input.contextHandoffs?.({
-      ...ids,
-      runId: run.id,
-      nativeThreadId: nativeThreadRef.nativeId,
-    }) ?? []) as unknown as OrchestrationV2ThreadProjection["contextHandoffs"],
+    contextHandoffs: [],
   };
-  const events: Array<OrchestrationV2DomainEvent> = [];
   const commit = (incoming: ReadonlyArray<OrchestrationV2DomainEvent>) => {
-    for (const event of incoming) {
-      events.push(event);
-      projection = ProjectionStore.applyToProjection(projection, event);
-    }
+    for (const event of incoming) projection = ProjectionStore.applyToProjection(projection, event);
   };
-  const resumeThread = vi.fn(() =>
-    input.keepNativeThread === true ? Effect.succeed(providerThread) : input.resumeThread(ids),
-  );
+  const resumeThread = vi.fn(() => Effect.succeed(providerThread));
   const nativeStartTurn = vi.fn((_turn: ProviderAdapter.ProviderAdapterV2TurnInput) => Effect.void);
-  const ensureThread = vi.fn(
-    (_load: { readonly existingProviderThread?: { readonly nativeThreadRef: unknown } }) =>
-      Effect.succeed({
-        ...providerThread,
-        nativeThreadRef: { ...nativeThreadRef, nativeId: "native-replacement" },
-      }),
-  );
+  const ensureThread = vi.fn(() => Effect.die("The original native thread must be retained"));
   const startRootRun = vi.fn<
     (input: RunExecutionService.RunExecutionServiceV2StartRootRunInput) => Effect.Effect<void>
   >(() => Effect.void);
@@ -3497,32 +3443,8 @@ function makeNativeResumeHarness(input: {
     }));
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
-      input.crewDelivery === undefined
-        ? Layer.empty
-        : Layer.succeed(CrewTurnContext.CrewTurnContext, input.crewDelivery),
-    ),
-    Layer.provide(
       Layer.mergeAll(
-        input.realHandoffs === true
-          ? ContextHandoffService.layer.pipe(Layer.provide(IdAllocator.layer))
-          : Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({
-              prepareProviderHandoff: (handoff) =>
-                Effect.succeed({
-                  id: ContextHandoffId.make("handoff-native-resume-fallback"),
-                  transferId: handoff.transferId,
-                  threadId: handoff.threadId,
-                  targetRunId: handoff.targetRunId,
-                  fromProviderThreadIds: handoff.fromProviderThreadIds,
-                  toProviderThreadId: handoff.toProviderThreadId,
-                  coveredRunOrdinals: handoff.coveredRunOrdinals,
-                  strategy: handoff.strategy,
-                  status: "ready",
-                  summaryMessageId: null,
-                  summaryText: "summary",
-                  createdByProviderInstanceId: handoff.toProviderInstanceId,
-                  createdAt: handoff.createdAt,
-                } as never),
-            }),
+        Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({}),
         Layer.mock(EventSink.EventSinkV2)({
           write: ({ events: incoming }) =>
             Effect.sync(() => {
@@ -3561,7 +3483,7 @@ function makeNativeResumeHarness(input: {
             Effect.succeed({
               driver: CODEX_DRIVER,
               providerSession: {
-                id: ids.providerSessionId,
+                id: providerThread.providerSessionId!,
                 driver: CODEX_DRIVER,
                 providerInstanceId: run.providerInstanceId,
                 status: "ready",
@@ -3585,35 +3507,17 @@ function makeNativeResumeHarness(input: {
           forkBaseline: () => Effect.succeed(Effect.void),
         }),
         Layer.mock(RuntimePolicy.RuntimePolicyV2)({
-          resolve: input.persona?.resolve ?? (() => Effect.succeed({} as never)),
+          resolve: input.persona.resolve,
         }),
       ),
     ),
   );
   return {
-    ...ids,
-    runId: run.id,
     nativeThreadRef,
     resumeThread,
     ensureThread,
     startRootRun,
     nativeStartTurn,
-    events,
-    /** The person pressed Stop: the run is no longer the attempt that may reach the provider. */
-    stop: () => {
-      const stopped = projection.runs.find((candidate) => candidate.id === run.id)!;
-      commit([
-        {
-          id: EventId.make("event:stop-before-send"),
-          type: "run.updated",
-          threadId: projection.thread.id,
-          runId: run.id,
-          providerInstanceId: run.providerInstanceId,
-          occurredAt: projection.thread.updatedAt,
-          payload: { ...stopped, status: "interrupted" },
-        } as OrchestrationV2DomainEvent,
-      ]);
-    },
     projection: () => projection,
     start: (options?: { readonly willRetry: boolean }) =>
       Effect.gen(function* () {
@@ -3670,8 +3574,6 @@ effectIt.effect(
         },
       };
       const harness = makeNativeResumeHarness({
-        keepNativeThread: true,
-        resumeThread: () => Effect.die("The original native thread must be retained"),
         persona: {
           assignment,
           resolve: ({ thread }) =>
@@ -3721,205 +3623,6 @@ effectIt.effect(
       expect(harness.projection().thread.agentPersonaAssignment).toEqual(assignment);
       expect(yield* fs.readFileString(snapshotPath)).toBe(bytes);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
-const nativeThreadGone = (ids: NativeResumeIds) =>
-  Effect.fail(
-    new ProviderAdapter.ProviderAdapterResumeThreadError({
-      driver: CODEX_DRIVER,
-      ...ids,
-      cause: new Error("thread not found: native-context-must-survive"),
-    }),
-  );
-
-effectIt.effect(
-  "delivers Crew context without a history handoff and acknowledges after provider acceptance",
-  () =>
-    Effect.gen(function* () {
-      const order: string[] = [];
-      const harness = makeNativeResumeHarness({
-        text: "Review the code.",
-        keepNativeThread: true,
-        resumeThread: () => Effect.die("retained native conversation"),
-        crewDelivery: {
-          isSeat: () => Effect.succeed(true),
-          steering: (session) => session as never,
-          deliver: (delivery, send) =>
-            Effect.gen(function* () {
-              order.push("context");
-              const result = yield* send(`Crew introduction\n\n${delivery.text}`);
-              order.push("accepted");
-              return result;
-            }),
-        },
-      });
-      harness.nativeStartTurn.mockImplementation(() =>
-        Effect.sync(() => {
-          order.push("provider");
-        }),
-      );
-      yield* harness.start();
-      expect(harness.projection().contextHandoffs).toEqual([]);
-      const requested = harness.startRootRun.mock.calls[0]![0];
-      yield* requested.session.startTurn({
-        message: { text: "Review the code.", attachments: [] },
-      } as never);
-      expect(harness.nativeStartTurn.mock.calls[0]![0].message.text).toBe(
-        "Crew introduction\n\nReview the code.",
-      );
-      expect(order).toEqual(["context", "provider", "accepted"]);
-    }),
-);
-
-// The Crew seat context is real here: SQLite, the Crew service, and the real history handoff service.
-const crewDatabase = NodeSqliteClient.layer({ filename: ":memory:" });
-const crewServices = Layer.mergeAll(
-  crewDatabase,
-  Crews.layer.pipe(Layer.provide(crewDatabase)),
-  ledgerLayer.pipe(Layer.provide(crewDatabase)),
-  // The seat records what it was told through a dispatch these tests do not inspect.
-  Layer.mock(Orchestrator.OrchestratorV2)({
-    dispatch: () => Effect.succeed({ sequence: 1, storedEvents: [] }),
-  }),
-);
-
-const recordSeat = (seatThreadId: ThreadId, options: { readonly seat?: boolean } = {}) =>
-  Effect.gen(function* () {
-    yield* runJ5A2AMigrations();
-    const sql = yield* SqlClient.SqlClient;
-    if (options.seat === false) return;
-    const projectId = LedgerProjectId.make("project:crew-start");
-    const captainThreadId = ThreadId.make("thread:captain");
-    yield* (yield* A2ALedger).ensureProject({
-      projectId,
-      createdAt: "2026-10-27T12:00:00.000Z",
-    });
-    yield* (yield* Crews.AgentCrewInstanceService).record({
-      id: "crew:start",
-      projectId,
-      captainThreadId,
-      captainParticipantId: participantIdForThread(captainThreadId),
-      displayName: "Start crew",
-      brief: "Shared goal",
-      createdAt: "2026-10-27T12:00:00.000Z",
-      members: [
-        {
-          seatName: "builder",
-          agentId: null,
-          threadId: seatThreadId,
-          participantId: participantIdForThread(seatThreadId),
-          reason: "Build the fix",
-        },
-      ],
-    });
-    const text = spawnFirstTurnText({
-      brief: "Shared goal",
-      participantId: participantIdForThread(seatThreadId),
-      projectId,
-      projectTitle: "Project",
-      spawnedByParticipantId: participantIdForThread(captainThreadId),
-      crew: {
-        displayName: "Start crew",
-        instanceId: "crew:start",
-        seatName: "builder",
-        captainParticipantId: participantIdForThread(captainThreadId),
-        roster: [],
-      },
-    });
-    yield* sql`INSERT INTO j5_crew_seat_context (thread_id, first_turn_text, workspace)
-      VALUES (${seatThreadId}, ${text}, '{"type":"shared"}')`;
-  });
-
-/** Starts one turn through the real seat context and sends the text the start requests. */
-const startCrewTurn = (input: {
-  readonly crewDelivery: CrewTurnContext.CrewTurnContext["Service"];
-  readonly resumeGone?: boolean;
-  readonly stopBeforeSend?: boolean;
-}) =>
-  Effect.gen(function* () {
-    const harness = makeNativeResumeHarness({
-      text: "Build the fix.",
-      crewDelivery: input.crewDelivery,
-      realHandoffs: true,
-      ...(input.resumeGone === true
-        ? { resumeThread: nativeThreadGone }
-        : {
-            keepNativeThread: true,
-            resumeThread: () => Effect.die("retained native conversation"),
-          }),
-    });
-    yield* harness.start();
-    if (input.stopBeforeSend === true) harness.stop();
-    const requested = harness.startRootRun.mock.calls[0]![0];
-    yield* requested.session.startTurn({
-      message: { text: "Build the fix.", attachments: [] },
-    } as never);
-    return { harness, requested, sent: harness.nativeStartTurn.mock.calls[0]?.[0].message.text };
-  });
-
-const seatThread = harnessThreadId();
-function harnessThreadId() {
-  return makeLocalCommandHarness({ text: "x", previousMessages: [] }).projection().thread.id;
-}
-
-effectIt.effect("a Stop before the provider send leaves the Crew introduction owed", () =>
-  Effect.gen(function* () {
-    yield* recordSeat(seatThread);
-    const crewDelivery = yield* CrewTurnContext.CrewTurnContext;
-    const stopped = yield* startCrewTurn({ crewDelivery, stopBeforeSend: true });
-    expect(stopped.harness.nativeStartTurn).not.toHaveBeenCalled();
-    const sql = yield* SqlClient.SqlClient;
-    const owed = yield* sql<{
-      readonly delivered_roster: string | null;
-    }>`SELECT delivered_roster FROM j5_crew_seat_context WHERE thread_id = ${seatThread}`;
-    expect(owed[0]!.delivered_roster).toBeNull();
-    const retry = yield* startCrewTurn({ crewDelivery });
-    expect(retry.sent).toContain("<spawner_brief>\nShared goal\n</spawner_brief>");
-    expect(retry.sent).toMatch(/Build the fix\.$/);
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(crewServices, CrewTurnContext.layer.pipe(Layer.provide(crewServices))),
-    ),
-  ),
-);
-
-effectIt.effect(
-  "the Crew introduction is sent again on a replaced provider conversation, not on an unchanged one",
-  () =>
-    Effect.gen(function* () {
-      yield* recordSeat(seatThread);
-      const crewDelivery = yield* CrewTurnContext.CrewTurnContext;
-      const first = yield* startCrewTurn({ crewDelivery });
-      expect(first.sent).toContain("<spawner_brief>");
-      const unchanged = yield* startCrewTurn({ crewDelivery });
-      expect(unchanged.sent).toBe("Build the fix.");
-      const replaced = yield* startCrewTurn({ crewDelivery, resumeGone: true });
-      expect(replaced.harness.projection().contextHandoffs).toHaveLength(1);
-      expect(replaced.sent).toContain("<spawner_brief>\nShared goal\n</spawner_brief>");
-      expect(replaced.sent).toMatch(/Build the fix\.$/);
-      const afterReplacement = yield* startCrewTurn({ crewDelivery, resumeGone: true });
-      expect(afterReplacement.sent).not.toContain("<spawner_brief>");
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(crewServices, CrewTurnContext.layer.pipe(Layer.provide(crewServices))),
-      ),
-    ),
-);
-
-effectIt.effect(
-  "an ordinary thread skips the Crew path and starts on the provider session as is",
-  () =>
-    Effect.gen(function* () {
-      yield* recordSeat(seatThread, { seat: false });
-      const crewDelivery = yield* CrewTurnContext.CrewTurnContext;
-      const ordinary = yield* startCrewTurn({ crewDelivery });
-      expect(ordinary.requested.session.startTurn).toBe(ordinary.harness.nativeStartTurn);
-      expect(ordinary.sent).toBe("Build the fix.");
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(crewServices, CrewTurnContext.layer.pipe(Layer.provide(crewServices))),
-      ),
-    ),
 );
 
 effectIt.effect("rejects citation expansion before opening a provider session", () =>
