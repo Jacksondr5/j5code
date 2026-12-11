@@ -1715,12 +1715,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       );
   const personaGuards = yield* makeAgentPersonaGuards({
     mapDispatchError,
-    adapterError: (command, providerInstanceId, cause) =>
-      new OrchestratorProviderAdapterError({
-        commandId: command.commandId,
-        providerInstanceId,
-        cause,
-      }),
+    adapterError: OrchestratorProviderAdapterError,
   });
 
   const mapDelegatedCompletionError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>

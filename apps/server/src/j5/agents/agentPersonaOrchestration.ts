@@ -360,7 +360,7 @@ type ThreadCreateCommand = Extract<OrchestrationV2Command, { readonly type: "thr
 
 /**
  * Guards for the upstream orchestrator, built once next to its other services. The upstream
- * file supplies only its dispatch-error mapping and adapter-error constructor; every call site
+ * file supplies only its dispatch-error mapping and adapter-error class; every call site
  * is a single `yield*`. Failures use the orchestrator's own error types so dispatch semantics
  * do not change.
  */
@@ -370,11 +370,11 @@ export const makeAgentPersonaGuards = Effect.fn(
   readonly mapDispatchError: (
     command: CommandContext,
   ) => <T, E, R>(effect: Effect.Effect<T, E, R>) => Effect.Effect<T, D, R>;
-  readonly adapterError: (
-    command: CommandContext,
-    providerInstanceId: ProviderInstanceId,
-    cause: ProviderAdapterRegistryV2Error,
-  ) => A;
+  readonly adapterError: new (fields: {
+    readonly commandId: CommandContext["commandId"];
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly cause: ProviderAdapterRegistryV2Error;
+  }) => A;
 }) {
   const library = yield* makeAgentPersonaLibrary;
   const providerAdapters = yield* ProviderAdapterRegistryV2;
@@ -406,7 +406,10 @@ export const makeAgentPersonaGuards = Effect.fn(
     threadCreate: (command: ThreadCreateCommand): Effect.Effect<void, D | A> =>
       guardAgentPersonaThreadCreate(command, library, (providerInstanceId) =>
         getDriver(providerInstanceId).pipe(
-          Effect.mapError((cause) => deps.adapterError(command, providerInstanceId, cause)),
+          Effect.mapError(
+            (cause) =>
+              new deps.adapterError({ commandId: command.commandId, providerInstanceId, cause }),
+          ),
         ),
       ).pipe(
         Effect.catchIf(isLibraryError, (cause) =>
