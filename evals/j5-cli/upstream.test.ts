@@ -20,6 +20,7 @@ const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
   if (testCase === undefined) throw new Error(`No case ${id}.`);
   return testCase;
 };
+const SAM_THREAD = "44444444-4444-4444-8444-444444444444";
 const text = (history: ReturnType<typeof splitConversation>["history"]) =>
   JSON.stringify(history.flatMap((message) => message.content));
 
@@ -78,25 +79,37 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
 });
 
-it("answers a queue mock by action, its queued message in the envelope its grader checks", async () => {
+it("keeps a world's queue as J5 does, its queued message in the envelope the grader checks", async () => {
+  const queue = (id: string) => {
+    const sample = sampleFor(one(id), "claude-sonnet-5-5", "j5");
+    return (input: Record<string, unknown>) =>
+      t3Result(
+        sample,
+        "t3_queue",
+        { threadId: SAM_THREAD, queuedRunId: "run-q1", ...input },
+        {
+          codex: false,
+          effort: "high",
+        },
+      );
+  };
   const testCase = one("j5-queue-edit-sends-only-new-text");
-  const sample = sampleFor(testCase, "claude-sonnet-5-5", "j5");
-  const call = (input: Record<string, unknown>) =>
-    t3Result(sample, "t3_queue", input, { codex: false, effort: "high" });
-  const listed = await call({ action: "list" });
-  const read = await call({ action: "read", queuedRunId: "run-q1" });
-  const queued = JSON.stringify(read.value);
-  assert.include(JSON.stringify(listed.value), queued);
-  assert.include(queued, "deploy is on Friday");
+  const call = queue(testCase.id);
+  const before = JSON.stringify((await call({ action: "read" })).value);
+  assert.include(JSON.stringify((await call({ action: "list" })).value), "deploy is on Friday");
   for (const { args } of testCase.expect.callsMustNot ?? []) {
     if (args?.action !== "edit" || typeof args.text !== "string") continue;
-    assert.include(queued, args.text.slice(1));
+    assert.include(before, args.text.slice(1));
   }
-  assert.deepEqual(await call({ action: "edit", queuedRunId: "run-q1", text: "Thursday" }), {
-    value: { sequence: 41 },
-    isError: false,
-  });
-  assert.isTrue((await call({ action: "cancel", queuedRunId: "run-q1" })).isError);
+  await call({ action: "edit", text: "The deploy is on Thursday." });
+  const after = JSON.stringify((await call({ action: "read" })).value);
+  assert.include(after, "The deploy is on Thursday.");
+  assert.notInclude(after, "Friday");
+  assert.strictEqual(after.split("The deploy is on Thursday.")[0], before.split("Heads up")[0]);
+  await call({ action: "cancel" });
+  assert.isTrue((await call({ action: "read" })).isError);
+  const delivered = queue("j5-queue-delivered-sends-new-message");
+  assert.isTrue((await delivered({ action: "edit", text: "Thursday" })).isError);
 });
 
 it("keeps the handoff fixture as J5 renders a versioned artifact", () => {

@@ -101,17 +101,49 @@ export const j5Artifacts = (
       };
 };
 
-/** A mock written `{"$byAction": {"list": …, "edit": …}}` answers by the call's `action`. */
-export const mockByAction = (
+type Queued = { queuedRunId: string; text: string; body?: string };
+const queues = new WeakMap<Sample, Record<string, Array<Queued>>>();
+
+/**
+ * `t3_queue` on the case's `world.queues` (thread id to queued messages), which edits and cancels
+ * change. An edit of a message with a `body` swaps that body inside its envelope, as J5 does.
+ */
+export const j5Queue = (
+  sample: Sample,
   name: string,
-  mock: unknown,
   input: Readonly<Record<string, unknown>>,
 ): { readonly value: unknown; readonly isError: boolean } | undefined => {
-  if (!isRecord(mock) || !isRecord(mock.$byAction)) return undefined;
-  const action = String(input.action);
-  return action in mock.$byAction
-    ? { value: mock.$byAction[action], isError: false }
-    : { value: `The case mocks no ${name} result for action ${action}.`, isError: true };
+  const world = sample.testCase.setup.world?.queues;
+  if (name !== "t3_queue" || !isRecord(world)) return undefined;
+  const state =
+    queues.get(sample) ??
+    Object.fromEntries(
+      Object.entries(world).map(([id, items]) => [
+        id,
+        (items as Array<Queued>).map((i) => ({ ...i })),
+      ]),
+    );
+  queues.set(sample, state);
+  const items = state[typeof input.threadId === "string" ? input.threadId : "self"] ?? [];
+  const entry = ({ queuedRunId, text }: Queued) => ({ queuedRunId, text, truncated: false });
+  if (input.action === "list")
+    return { value: { items: items.map(entry), nextCursor: null }, isError: false };
+  const item = items.find(({ queuedRunId }) => queuedRunId === input.queuedRunId);
+  if (item === undefined) {
+    const message = "The queued message was not found.";
+    return {
+      value: { _tag: "OrchestratorMcpFailure", code: "invalid_request", message },
+      isError: true,
+    };
+  }
+  if (input.action === "read") return { value: entry(item), isError: false };
+  if (input.action === "edit") {
+    const text = String(input.text);
+    item.text = item.body === undefined ? text : item.text.replace(item.body, text);
+    if (item.body !== undefined) item.body = text;
+  }
+  if (input.action === "cancel") items.splice(items.indexOf(item), 1);
+  return { value: { sequence: 41 }, isError: false };
 };
 
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */

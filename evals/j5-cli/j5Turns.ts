@@ -221,7 +221,7 @@ const resolved = (testCase: McpToolUseCase) => {
   return testCase;
 };
 
-/** The case with each `{{j5:<name>}}` in its prompt, earlier turns and mocks replaced by that turn. */
+/** The case with each `{{j5:<name>}}` in its prompt, earlier turns, world and mocks replaced by that turn. */
 export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseCase => {
   const spec = (raw as { readonly j5Turns?: unknown }).j5Turns;
   if (spec === undefined) return resolved(testCase);
@@ -248,6 +248,9 @@ export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseC
       ...(testCase.setup.mocks === undefined
         ? {}
         : { mocks: fillAll(testCase.setup.mocks) as typeof testCase.setup.mocks }),
+      ...(testCase.setup.world === undefined
+        ? {}
+        : { world: fillAll(testCase.setup.world) as typeof testCase.setup.world }),
       ...(testCase.setup.priorTurns === undefined
         ? {}
         : {

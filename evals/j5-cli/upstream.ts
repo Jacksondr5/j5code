@@ -53,7 +53,7 @@ import {
   t3Default,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
-import { j5Artifacts, j5Default, j5Refusal, mockByAction } from "./j5Results.ts";
+import { j5Artifacts, j5Default, j5Queue, j5Refusal } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 
 export type Sample = ReturnType<typeof makeSample>;
@@ -374,8 +374,8 @@ export const t3Result = async (
     const value = j5Default(sample, name, input);
     if (value !== undefined) return { value, isError: false };
   }
-  const byAction = mockByAction(name, mock, input);
-  if (byAction !== undefined) return byAction;
+  const queued = mock === undefined ? j5Queue(sample, name, input) : undefined;
+  if (queued !== undefined) return queued;
   if (name === "orchestrator_capabilities") {
     const value = mock !== undefined && mock !== "default" ? mock : t3Default(sample, name, input);
     return { value: capabilities(sample, value, options.codex, options.effort), isError: false };
