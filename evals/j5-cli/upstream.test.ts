@@ -85,14 +85,12 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
 });
 
-it("answers playbook tools in the shape of their real results", () => {
-  const schemas = new Map<string, Schema.Decoder<unknown>>(
-    playbookTools.map((tool) => [tool.name, tool.successSchema]),
-  );
-  // t3Result fails only a top-level $playbookError mock; one inside $sequence is graded here.
+// Every result a case hands back for a tool: mocks, each step of a $sequence, and earlier turns'.
+// t3Result fails only a top-level $playbookError mock; one inside $sequence is graded here.
+const caseResults = () => {
   const failsAsMocked = (mock: unknown) =>
     typeof mock === "object" && mock !== null && "$playbookError" in mock;
-  const results = loadCases([], "j5").flatMap(({ id, setup }) => [
+  return loadCases([], "j5").flatMap(({ id, setup }) => [
     ...Object.entries(setup.mocks ?? {}).flatMap(([tool, mock]) =>
       failsAsMocked(mock)
         ? []
@@ -107,7 +105,13 @@ it("answers playbook tools in the shape of their real results", () => {
       (turn.toolCalls ?? []).map(({ tool, result }) => ({ id, tool, value: result })),
     ),
   ]);
-  const playbook = results.filter(({ tool }) => tool.startsWith("j5_playbook_"));
+};
+
+it("answers playbook tools in the shape of their real results", () => {
+  const schemas = new Map<string, Schema.Decoder<unknown>>(
+    playbookTools.map((tool) => [tool.name, tool.successSchema]),
+  );
+  const playbook = caseResults().filter(({ tool }) => tool.startsWith("j5_playbook_"));
   assert.isNotEmpty(playbook);
   const misshapen = playbook.flatMap(({ id, tool, value }) => {
     const schema = schemas.get(tool);
@@ -120,10 +124,18 @@ it("answers playbook tools in the shape of their real results", () => {
 
 const decodeParticipants = Schema.decodeUnknownExit(J5ListParticipantsResult);
 it("answers j5_list_participants in the shape of its real result", () => {
-  const mock = one("j5-participants-resolve-teammate-before-send").setup.mocks
-    ?.j5_list_participants;
-  const decoded = decodeParticipants(mock, { onExcessProperty: "error" });
-  assert.strictEqual(decoded._tag, "Success");
+  const sample = sampleFor(one("j5-refused-persona-asks-the-person"), "claude-sonnet-5-5", "j5");
+  const listings = [
+    ...caseResults().filter(({ tool }) => tool === "j5_list_participants"),
+    { id: "default", value: j5Default(sample, "j5_list_participants", {}) },
+  ];
+  assert.isAbove(listings.length, 1);
+  const misshapen = listings.flatMap(({ id, value }) => {
+    const listing = typeof value === "string" ? JSON.parse(value) : value;
+    const decoded = decodeParticipants(listing, { onExcessProperty: "error" });
+    return decoded._tag === "Success" ? [] : [`${id}: ${String(decoded.cause)}`];
+  });
+  assert.deepStrictEqual(misshapen, []);
 });
 
 it("renders an earlier ask's result and a peer's closing reply from J5's own text", () => {
