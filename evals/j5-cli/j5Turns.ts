@@ -221,7 +221,7 @@ const resolved = (testCase: McpToolUseCase) => {
   return testCase;
 };
 
-/** The case with each `{{j5:<name>}}` in its prompt and earlier turns replaced by that turn. */
+/** The case with each `{{j5:<name>}}` in its prompt, earlier turns and mocks replaced by that turn. */
 export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseCase => {
   const spec = (raw as { readonly j5Turns?: unknown }).j5Turns;
   if (spec === undefined) return resolved(testCase);
@@ -232,11 +232,22 @@ export const withJ5Turns = (testCase: McpToolUseCase, raw: unknown): McpToolUseC
       if (turn === undefined) throw new Error(`${testCase.id}: no j5Turns entry named ${name}.`);
       return render(turn);
     });
+  const fillAll = (value: unknown): unknown =>
+    typeof value === "string"
+      ? fill(value)
+      : Array.isArray(value)
+        ? value.map(fillAll)
+        : typeof value === "object" && value !== null
+          ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fillAll(item)]))
+          : value;
   return resolved({
     ...testCase,
     prompt: fill(testCase.prompt),
     setup: {
       ...testCase.setup,
+      ...(testCase.setup.mocks === undefined
+        ? {}
+        : { mocks: fillAll(testCase.setup.mocks) as typeof testCase.setup.mocks }),
       ...(testCase.setup.priorTurns === undefined
         ? {}
         : {

@@ -122,6 +122,17 @@ export const j5Default = (
         unread_peer_count: 0,
       };
     }
+    case "j5_write_artifact": {
+      const path = String(input.path);
+      return {
+        artifact: {
+          path,
+          byteLength: new TextEncoder().encode(String(input.content ?? "")).byteLength,
+          modifiedAt: "2026-01-01T12:00:00.000Z",
+        },
+        logicalPath: `artifacts/${path}`,
+      };
+    }
     case "j5_list_personas":
       return { diagnostics: [], personas: [] };
     case "j5_propose_crew":

@@ -1,5 +1,6 @@
 import { assert, it } from "@effect/vitest";
 
+import { j5Default } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 import { loadCases, sampleFor, splitConversation, t3McpTools } from "./upstream.ts";
 
@@ -61,4 +62,29 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   );
   const setup = { ...testCase.setup, context: "{{j5:firstTurn}}" };
   assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
+});
+
+it("fills a {{j5:...}} placeholder in a case's mocks with the envelope its grader checks", () => {
+  const testCase = one("j5-queue-edit-sends-only-new-text");
+  const queued = JSON.stringify(testCase.setup.mocks?.t3_queue);
+  assert.include(queued, "deploy is on Friday");
+  for (const { args } of testCase.expect.callsMustNot ?? []) {
+    if (args?.action !== "edit" || typeof args.text !== "string") continue;
+    assert.include(queued, args.text.slice(1));
+  }
+});
+
+it("answers j5_write_artifact with the path it wrote and its logical path", () => {
+  const testCase = one("j5-artifact-durable-plan");
+  const sample = sampleFor(testCase, "claude-sonnet-5-5", "j5");
+  assert.deepInclude(j5Default(sample, "j5_write_artifact", { path: "plan.md", content: "é" }), {
+    artifact: { path: "plan.md", byteLength: 2, modifiedAt: "2026-01-01T12:00:00.000Z" },
+    logicalPath: "artifacts/plan.md",
+  });
+});
+
+it("lists the artifact and queue tools these cases grade", () => {
+  const names = t3McpTools(one("j5-queue-edit-sends-only-new-text"), "j5").map(({ name }) => name);
+  for (const tool of ["j5_write_artifact", "j5_read_artifact", "j5_list_artifacts", "t3_queue"])
+    assert.include(names, tool);
 });
