@@ -43,13 +43,13 @@ describe("ArtifactMcpService", () => {
           content: "# Plan\n",
         }),
     );
-    const write = vi.fn(
-      (input: {
-        readonly projectId: ProjectId;
-        readonly relativePath: string;
-        readonly content: string;
-      }) => Effect.succeed({ path: input.relativePath, byteLength: 13, modifiedAt: null }),
-    );
+    const writeStub = (input: {
+      readonly projectId: ProjectId;
+      readonly relativePath: string;
+      readonly content: string;
+    }) => Effect.succeed({ path: input.relativePath, byteLength: 13, modifiedAt: null });
+    const write = vi.fn(writeStub);
+    const writeVersioned = vi.fn(writeStub);
     const dependencies = Layer.mergeAll(
       Layer.mock(ThreadManagementService)({
         getThreadProjection: () =>
@@ -57,7 +57,7 @@ describe("ArtifactMcpService", () => {
             thread: { projectId, deletedAt: null },
           } as OrchestrationV2ThreadProjection),
       }),
-      Layer.mock(ArtifactWorkspace)({ list, read, write }),
+      Layer.mock(ArtifactWorkspace)({ list, read, write, writeVersioned }),
     );
 
     return Effect.gen(function* () {
@@ -70,6 +70,8 @@ describe("ArtifactMcpService", () => {
         total: 1,
       });
       assert.equal((yield* service.read(invocation, "plan.md")).content, "# Plan\n");
+      // The logicalPath write returns round-trips through read and write.
+      assert.equal((yield* service.read(invocation, "artifacts/plan.md")).path, "plan.md");
       assert.deepStrictEqual(
         yield* service.write(invocation, { path: "diagrams/flow.svg", content: "<svg></svg>" }),
         {
@@ -77,11 +79,22 @@ describe("ArtifactMcpService", () => {
           logicalPath: "artifacts/diagrams/flow.svg",
         },
       );
+      assert.equal(
+        (yield* service.write(invocation, { path: "artifacts/handoffs/next.md", content: "Next" }))
+          .logicalPath,
+        "artifacts/handoffs/next.md",
+      );
 
       assert.deepStrictEqual(list.mock.calls, [[projectId]]);
-      assert.deepStrictEqual(read.mock.calls, [[{ projectId, relativePath: "plan.md" }]]);
+      assert.deepStrictEqual(read.mock.calls, [
+        [{ projectId, relativePath: "plan.md" }],
+        [{ projectId, relativePath: "plan.md" }],
+      ]);
       assert.deepStrictEqual(write.mock.calls, [
         [{ projectId, relativePath: "diagrams/flow.svg", content: "<svg></svg>" }],
+      ]);
+      assert.deepStrictEqual(writeVersioned.mock.calls, [
+        [{ projectId, relativePath: "handoffs/next.md", content: "Next" }],
       ]);
     }).pipe(Effect.provide(layer.pipe(Layer.provide(dependencies))));
   });

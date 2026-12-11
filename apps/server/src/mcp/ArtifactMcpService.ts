@@ -36,6 +36,10 @@ export class ArtifactMcpService extends Context.Service<
 const failure = (code: ArtifactMcpFailure["code"], message: string) =>
   new ArtifactMcpFailure({ code, message });
 
+// write returns logicalPath "artifacts/<path>"; accept it back so cited paths round-trip.
+const toArtifactPath = (path: string) =>
+  path.startsWith("artifacts/") ? path.slice("artifacts/".length) : path;
+
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const make = Effect.gen(function* () {
@@ -92,17 +96,20 @@ const make = Effect.gen(function* () {
     }),
     read: Effect.fn("ArtifactMcpService.read")(function* (scope, path) {
       const projectId = yield* projectIdFor(scope);
-      return yield* artifacts.read({ projectId, relativePath: path }).pipe(mapWorkspaceError);
+      return yield* artifacts
+        .read({ projectId, relativePath: toArtifactPath(path) })
+        .pipe(mapWorkspaceError);
     }),
     write: Effect.fn("ArtifactMcpService.write")(function* (scope, input) {
       const projectId = yield* projectIdFor(scope);
+      const relativePath = toArtifactPath(input.path);
       // J5: saved-agent handoffs keep every version inside the one file; other artifacts overwrite.
-      const writeArtifact = input.path.replaceAll("\\", "/").startsWith("handoffs/")
+      const writeArtifact = relativePath.replaceAll("\\", "/").startsWith("handoffs/")
         ? artifacts.writeVersioned
         : artifacts.write;
       const artifact = yield* writeArtifact({
         projectId,
-        relativePath: input.path,
+        relativePath,
         content: input.content,
       }).pipe(mapWorkspaceError);
       return { artifact, logicalPath: `artifacts/${artifact.path}` };
