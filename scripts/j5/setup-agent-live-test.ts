@@ -2054,16 +2054,16 @@ async function start(
     (await import("./live-test-mobile.ts")).checkMobileCanStart(paths, mobile);
   if (built === undefined && currentServerState(paths).kind === "stopped") {
     buildHome(paths, mode, base);
-  }
-  // A Skills-only home must never hold real credentials.
-  if (mode !== "skills") {
-    const liveHome = process.env.J5CODE_HOME?.trim() || NodePath.join(NodeOS.homedir(), ".j5code");
-    for (const home of isPeerMode(mode) ? [paths.home, paths.remote.home] : [paths.home]) {
-      const ids = copyCursorSignIns(NodePath.join(liveHome, "userdata"), home);
-      if (ids.length > 0) {
-        console.log(
-          `Copied the live install's Cursor sign-in (instance ${ids.join(", ")}). Add a Cursor provider with that id to use it.`,
-        );
+    // Only at build, so a sign-out in the test server survives a restart. Skills-only homes must
+    // never hold real credentials, and a fresh home stays empty.
+    if (mode !== "skills" && mode !== "fresh") {
+      const liveHome =
+        process.env.J5CODE_HOME?.trim() || NodePath.join(NodeOS.homedir(), ".j5code");
+      for (const home of isPeerMode(mode) ? [paths.home, paths.remote.home] : [paths.home]) {
+        const ids = copyCursorSignIns(NodePath.join(liveHome, "userdata"), home);
+        if (ids.length > 0) {
+          console.log(`Copied the live install's Cursor sign-in (instance ${ids.join(", ")}).`);
+        }
       }
     }
   }
