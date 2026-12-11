@@ -7,4 +7,3 @@ drop_when: never
 paths:
   - apps/server/src/mcp/OrchestratorMcpService.ts
   - packages/contracts/src/settings.ts
-  - packages/shared/src/projectSettings.test.ts

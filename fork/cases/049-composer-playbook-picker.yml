@@ -8,7 +8,6 @@ paths:
   - packages/shared/src/composerTrigger.ts
   - packages/shared/src/composerInlineTokens.ts
   - apps/web/src/composer-logic.ts
-  - apps/web/src/composer-logic.test.ts
   - apps/web/src/components/chat/useComposerMenuItems.ts
   - apps/web/src/components/chat/ChatComposer.tsx
   - apps/web/src/components/chat/ComposerCommandMenu.tsx
