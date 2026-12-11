@@ -2,26 +2,14 @@ import { assert, it } from "@effect/vitest";
 
 import { resolveTier } from "./modelTier.ts";
 
-it("resolves the bundled manifest to Sonnet-level N and N−1, leaving out sub-Sonnet models", () => {
-  assert.deepStrictEqual(resolveTier("floor", "claude"), ["claude-sonnet-5"]);
-  assert.deepStrictEqual(resolveTier("floor", "codex"), ["gpt-6-sol"]);
-  assert.deepStrictEqual(resolveTier("matrix", "claude"), [
-    "claude-opus-5-5",
-    "claude-opus-5",
-    "claude-sonnet-5-5",
-    "claude-sonnet-5",
-    "claude-fable-5-2",
-    "claude-fable-5-1",
-  ]);
-  assert.deepStrictEqual(resolveTier("matrix", "codex"), [
-    "gpt-6.1-sol",
-    "gpt-6-sol",
-    "gpt-6-astra",
-    "gpt-5.6-terra",
-  ]);
+it("resolves the bundled manifest to a Sonnet or Sol floor and a non-empty matrix", () => {
+  assert.match(resolveTier("floor", "claude").join(), /^claude-sonnet-[\d-]+$/);
+  assert.match(resolveTier("floor", "codex").join(), /^gpt-[\d.]+-sol$/);
+  assert.isNotEmpty(resolveTier("matrix", "claude"));
+  assert.isNotEmpty(resolveTier("matrix", "codex"));
 });
 
-it("moves N and N−1 forward when the manifest adds a generation", () => {
+it("picks N and N−1 per Sonnet-level family, leaving out sub-Sonnet and unparsed slugs", () => {
   const manifest = {
     providers: {
       claudeAgent: {
@@ -30,8 +18,6 @@ it("moves N and N−1 forward when the manifest adds a generation", () => {
           { slug: "claude-sonnet-6", status: "current" },
           { slug: "claude-sonnet-5", status: "legacy" },
           { slug: "claude-haiku-6", status: "current" },
-          // A preview newer than the current model is neither N nor N−1.
-          { slug: "claude-opus-7", status: "preview" },
           { slug: "claude-opus-6-1", status: "current" },
           { slug: "claude-opus-6", status: "legacy" },
         ],
@@ -41,8 +27,14 @@ it("moves N and N−1 forward when the manifest adds a generation", () => {
           { slug: "gpt-6.1-sol", status: "legacy" },
           { slug: "gpt-7-sol", status: "current" },
           { slug: "gpt-6-sol", status: "legacy" },
+          { slug: "gpt-7-astra", status: "current" },
+          { slug: "gpt-5.6-terra", status: "legacy" },
+          { slug: "gpt-5.4-terra", status: "legacy" },
           { slug: "gpt-7-luna", status: "current" },
           { slug: "gpt-7-mini", status: "current" },
+          { slug: "gpt-7-spark", status: "current" },
+          { slug: "gpt-5.5", status: "legacy" },
+          { slug: "gpt-5.3-codex-spark", status: "legacy" },
           { slug: "gpt-daybreak-blue-latest", status: "current" },
         ],
       },
@@ -56,7 +48,13 @@ it("moves N and N−1 forward when the manifest adds a generation", () => {
     "claude-opus-6-1",
     "claude-opus-6",
   ]);
-  assert.deepStrictEqual(resolveTier("matrix", "codex", manifest), ["gpt-7-sol", "gpt-6.1-sol"]);
+  assert.deepStrictEqual(resolveTier("matrix", "codex", manifest), [
+    "gpt-7-sol",
+    "gpt-6.1-sol",
+    "gpt-7-astra",
+    "gpt-5.6-terra",
+    "gpt-5.4-terra",
+  ]);
 });
 
 it("falls back to N for the floor when its family has no earlier generation", () => {

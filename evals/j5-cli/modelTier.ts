@@ -29,7 +29,7 @@ const HARNESSES = {
     floor: "sol",
   },
 } as const;
-const BELOW_SONNET = new Set(["haiku", "luna", "mini"]);
+const BELOW_SONNET = new Set(["haiku", "luna", "mini", "spark"]);
 
 const compareVersions = (a: ReadonlyArray<number>, b: ReadonlyArray<number>) => {
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
