@@ -958,6 +958,7 @@ explicitly marked.
 | `apps/server/src/cli/trace.ts`                                              | N       | H                                                  |
 | `apps/server/src/mcp/McpSessionRegistry.ts`                                 | N       | 33                                                 |
 | `apps/server/src/peer/PeerMcpClient.ts`                                     | N       | 119                                                |
+| `apps/server/src/peer/PeerMcpClient.test.ts`                                | N       | 119                                                |
 | `apps/server/src/peer/PeerLinks.ts`                                         | N       | 118, 121                                           |
 | `apps/server/src/observability/RpcInstrumentation.ts`                       | N       | 58                                                 |
 | `packages/provider-acp/src/server/adapter.ts`                               | N       | B                                                  |
