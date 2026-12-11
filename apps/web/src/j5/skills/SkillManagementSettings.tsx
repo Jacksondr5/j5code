@@ -221,7 +221,7 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
   const details = visibleRows.find((row) => row.key === detailsKey);
   const displayedProviders = selectedProvider
     ? selectedProviders
-    : inventoryColumnProviders(selectedProviders, rows);
+    : inventoryColumnProviders(selectedProviders, rows, cwd);
   const providerDetails = new Map(
     displayedProviders.map((provider) => [
       provider.instanceId,
@@ -636,6 +636,14 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
           </Collapsible>
         );
       })}
+      {!visibleRows.length ? (
+        <SettingsGroup>
+          <SettingsRow
+            title={gt("No skills reported for this selection")}
+            description={gt("Try another search or refresh discovery.")}
+          />
+        </SettingsGroup>
+      ) : null}
       <Dialog
         open={details !== undefined}
         onOpenChange={(open) => {
@@ -698,14 +706,6 @@ export function SkillInventoryPanel({ environmentId }: { readonly environmentId:
         selection={linkSelection}
         onClose={() => setLinkSelection(null)}
       />
-      {!visibleRows.length ? (
-        <SettingsGroup>
-          <SettingsRow
-            title={gt("No skills reported for this selection")}
-            description={gt("Try another search or refresh discovery.")}
-          />
-        </SettingsGroup>
-      ) : null}
     </div>
   );
 }
