@@ -179,7 +179,7 @@ describe("J5 orchestration instructions", () => {
     );
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "(Claude `Agent` with `run_in_background:false`; Codex `spawn_agent`, then wait)",
+      "(Claude `Agent` with `run_in_background:false`; Codex `spawn_agent`, then wait; Antigravity `invoke_subagent`)",
     );
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, 'a separate checkout (`isolation:"worktree"`)');
     assert.include(
@@ -257,10 +257,10 @@ describe("J5 orchestration instructions", () => {
   });
 
   it("creates mixed crews and keeps coordination independent of approvals and artifacts", () => {
-    // Codex's own tool keeps its name: it is not J5's `j5_spawn_agent`, and it makes subagents.
+    // Native tools keep their names: Codex's is not J5's `j5_spawn_agent`, and both make subagents.
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "Codex's native `spawn_agent` or collaboration tools",
+      "Codex's `spawn_agent` and collaboration tools or Antigravity's `invoke_subagent`",
     );
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "create Subagents, not a Crew");
     assert.include(

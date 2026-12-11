@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { AGENT_PERSONA_REASONING_OPTION_IDS, ProviderInstanceId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -213,6 +213,14 @@ it("publishes every tool with a top-level object input schema", () => {
     assert.equal(schema.type, "object", `${tool.name} must publish type: "object"`);
     assert.isUndefined(schema.anyOf, `${tool.name} must not publish a top-level anyOf`);
   }
+});
+
+it("names every reasoning option id SpawnAgentService requires in j5_spawn_agent's reasoning field", () => {
+  const schema = Tool.getJsonSchema(J5SpawnAgentTool) as {
+    readonly properties: { readonly reasoning: unknown };
+  };
+  const reasoning = JSON.stringify(schema.properties.reasoning);
+  for (const id of AGENT_PERSONA_REASONING_OPTION_IDS) assert.include(reasoning, id);
 });
 
 it("accepts explicit custom seat settings through both crew tools without requiring a persona", () => {

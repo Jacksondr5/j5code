@@ -363,7 +363,7 @@ export function agentPersonaReasoningDescriptor(
   }
   return undefined;
 }
-const AGENT_PERSONA_REASONING_OPTION_IDS = new Set([
+export const AGENT_PERSONA_REASONING_OPTION_IDS = [
   "reasoningEffort",
   "effort",
   "reasoning",
@@ -371,9 +371,9 @@ const AGENT_PERSONA_REASONING_OPTION_IDS = new Set([
   "thinking",
   "thought_level",
   "thinking_level",
-]);
-export const isAgentPersonaReasoningOptionId = (id: string) =>
-  AGENT_PERSONA_REASONING_OPTION_IDS.has(id);
+] as const;
+const reasoningOptionIds = new Set<string>(AGENT_PERSONA_REASONING_OPTION_IDS);
+export const isAgentPersonaReasoningOptionId = (id: string) => reasoningOptionIds.has(id);
 export const AgentPersonaEditableDetails = Schema.Struct({
   definitionDigest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
   modelRoute: AgentPersonaModelRoute,
