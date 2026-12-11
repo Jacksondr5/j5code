@@ -62,3 +62,19 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   const setup = { ...testCase.setup, context: "{{j5:firstTurn}}" };
   assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
 });
+
+it("renders an earlier ask's result and a peer's closing reply from J5's own text", () => {
+  const ask = text(
+    splitConversation(
+      sampleFor(one("j5-clear-own-ask-after-thread-answer"), "claude-sonnet-5-5", "j5"),
+    ).history,
+  );
+  assert.include(ask, "ifAnsweredInThread");
+  assert.include(ask, "call j5_clear_own_ask with exchange_id");
+  const agentAsk = text(
+    splitConversation(sampleFor(one("j5-peer-followup-fresh-message"), "claude-sonnet-5-5", "j5"))
+      .history,
+  );
+  assert.notInclude(agentAsk, "ifAnsweredInThread");
+  assert.include(agentAsk, "The platform closed this exchange");
+});

@@ -7,6 +7,8 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 
+import type { ExchangeId } from "../../apps/server/src/j5/a2a/contracts.ts";
+import { formatAskWithdrawInstruction } from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
 import {
   A2AIntentRequiredError,
   A2AUrgencyRequiredError,
@@ -61,6 +63,31 @@ export const j5Refusal = (
   return undefined;
 };
 
+/**
+ * j5_send_message's result. A new ask to a person carries the server's withdraw instruction,
+ * which is often the only place an agent reads about j5_clear_own_ask.
+ */
+export const sendResult = (input: {
+  readonly seq: number;
+  readonly to: string;
+  readonly exchangeId: string | null;
+  readonly newAsk: boolean;
+}) => ({
+  messageId: `message-${input.seq}`,
+  exchangeId: input.exchangeId,
+  exchangeState: input.exchangeId === null ? "none" : "open",
+  joinedExistingExchange: false,
+  durableAtSeq: input.seq,
+  note: `Delivered to ${input.to}.${input.exchangeId === null ? "" : " Its reply will arrive as a message."}`,
+  ...(input.newAsk && input.exchangeId !== null && input.to.startsWith("human:")
+    ? {
+        ifAnsweredInThread: formatAskWithdrawInstruction({
+          exchangeId: input.exchangeId as ExchangeId,
+        }),
+      }
+    : {}),
+});
+
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (
   sample: Sample,
@@ -90,14 +117,12 @@ export const j5Default = (
     case "j5_send_message": {
       const n = sample.nextTask++;
       const expectReply = input.expect_reply === true;
-      return {
-        messageId: `message-${n}`,
+      return sendResult({
+        seq: n,
+        to: String(input.to),
         exchangeId: expectReply ? `exchange-${n}` : null,
-        exchangeState: expectReply ? "open" : "none",
-        joinedExistingExchange: false,
-        durableAtSeq: n,
-        note: `Delivered to ${String(input.to)}.${expectReply ? " Its reply will arrive as a message." : ""}`,
-      };
+        newAsk: expectReply && input.exchange_id == null && input.regarding == null,
+      });
     }
     case "j5_list_participants": {
       const participants = [
