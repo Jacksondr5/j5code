@@ -158,6 +158,7 @@ paths:
   - apps/mobile/src/features/settings/components/BranchNamingSettings.tsx
   - apps/mobile/src/features/settings/lib/legal-document-url.test.ts
   - apps/mobile/src/features/settings/lib/legal-document-url.ts
+  - apps/mobile/src/features/threads/thread-work-log.tsx
   - apps/mobile/src/features/triage/useStartTriage.ts
   - apps/mobile/src/lib/appLinking.test.ts
   - apps/mobile/src/lib/appLinking.ts

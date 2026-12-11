@@ -1,9 +1,11 @@
 # J5 Code branding boundary
 
 J5 Code keeps upstream's internal names stable and owns only the identifiers that people,
-operating systems, installers, and deep-link dispatchers use. The `branding` fork case lists every
-upstream file J5 edits for them, `vp run fork:check` keeps that list complete, and
-`vp run fork:why branding` prints it.
+operating systems, installers, and deep-link dispatchers use. The upstream files J5 edits for them
+are listed by the `branding` fork case, or by the case for the seam they share (such as 025 for
+homes, 040 for release archives and 041 for the service); `vp run fork:why <path>` finds a file's
+case. `vp run fork:check` fails when a changed upstream file is in no case, and a change of the
+display name alone needs none.
 
 ## Canonical identity
 
@@ -30,16 +32,34 @@ multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5c
 
 On every advance, grep the files upstream added since the old pin for `t3code`, `T3 Code`, `.t3`,
 `T3CODE_HOME`, `pingdotgg`, `t3.codes/install`, and `npx t3`, then rebrand identity sites and
-user-visible copy, list each file you edit in the `branding` case, and leave the deliberate
-internals below unchanged.
+user-visible copy, list each identity edit in the case whose seam it is (`branding` by default;
+a change of the display name alone needs no case), and leave the deliberate internals below
+unchanged. For new copy in files upstream already had, use the `git grep` step in
+[Merging upstream](docs/j5/process/upstream-merge.md).
 
 - In translated copy, rebrand the literal inside `gt()`, `msg()` or `<T>`; where upstream passes
   the name as a variable (`{ product: "T3 Code" }`), change only the value, which keeps the key.
   Leave `$context` strings alone. FORK.md ("Advancing") then carries the translations.
 - `packages/client-runtime` has no branding import, so its new copy stays product-neutral where it
   can, and says J5 Code where upstream's names the product.
-- `THREAD_READ_OBJECT` in `apps/web/src/components/chat/MessagesTimeline.logic.ts`
-  (`" a J5 thread"`) must keep matching the label in `packages/shared/src/t3McpToolPresentation.ts`.
+- The tool labels in `packages/shared/src/t3McpToolPresentation.ts` (such as "a J5 thread") key
+  two translation tables, `packages/shared/src/t3McpToolPresentationCopy.ts` and
+  `packages/client-runtime/src/work-log/t3ToolSentences.ts`. When an advance changes or rebrands
+  those labels, re-key both tables to match.
+
+## App icons
+
+- If upstream redraws its icon sources, keep J5's layers (each channel's `text.svg`, prod's
+  `background.svg`, dev's `annotations.svg`) and re-export. Generated files keep upstream's names.
+- Each `text.svg` is plain `<path>` elements fitted around 64,64 in the 90×75pt box that
+  `scripts/export-android-icons.ts` uses (`TEXT`), because that script lifts those paths for each
+  channel's Android foreground.
+- `apps/mobile/assets/android-icon-mark.png` and `android-notification-icon.png` are one-off
+  renders of the Captain silhouette; the export script doesn't regenerate them.
+- The three `*-macos-1024.png` files are the plain macOS export at design generation 26, scaled to
+  824×824 at a 100px inset over a black drop shadow (alpha 0.3, 8px down, blur sigma 12). Icon
+  Composer 27's "macOS pre-Tahoe" export comes out full-bleed, so `assets/README.md`'s recipe
+  doesn't apply to them.
 
 ## Deliberately unchanged upstream internals
 
