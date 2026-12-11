@@ -11,7 +11,7 @@ import { describe, expect, it } from "vite-plus/test";
 interface Seam {
   /** Upstream file, relative to `apps/mobile/src`. */
   readonly file: string;
-  /** FORK.md or BRANDING.md record that owns the edit. */
+  /** The fork case that owns the edit. */
   readonly record: string;
   /** J5 module the file must import from. */
   readonly from: string;
@@ -505,7 +505,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "App.tsx",
-    record: "BRANDING.md: mobile OS identity and links",
+    record: "branding: mobile OS identity and links",
     from: "../../../scripts/lib/j5-branding.ts",
     reaches: [
       "J5_BRANDING.mobile.production.scheme",
@@ -533,25 +533,25 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/connection/pairing.ts",
-    record: "BRANDING.md: pairing QR handling",
+    record: "branding: pairing QR handling",
     from: "../../../../../scripts/lib/j5-branding.ts",
     reaches: ["J5_BRANDING.mobile.production.scheme"],
   },
   {
     file: "widgets/AgentActivity.tsx",
-    record: "BRANDING.md: Agent Activity widget",
+    record: "branding: Agent Activity widget",
     from: "../../../../scripts/lib/j5-branding.ts",
     reaches: ["J5_BRANDING.mobile.production.scheme"],
   },
   {
     file: "components/CompactBrandTitle.tsx",
-    record: "BRANDING.md: user-visible copy and marks",
+    record: "branding: user-visible copy and marks",
     from: "../j5/branding/J5Wordmark",
     reaches: ["<J5Wordmark "],
   },
   {
     file: "features/threads/thread-work-log.tsx",
-    record: "BRANDING.md: user-visible copy and marks",
+    record: "branding: user-visible copy and marks",
     from: "../../j5/branding/J5Wordmark",
     reaches: ["<J5Wordmark "],
   },

@@ -367,7 +367,7 @@ Each advance checks for new upstream reads of `T3CODE_HOME` or `.t3` paths and n
 
 **Consequences:** `triagePrompt.ts` (in `apps/server/src/triage/` since v0.1.7), `TriageService.ts`, `.github/triage/PLAYBOOK.md` and the `via-triage` issue template are edited in place, so each upstream advance merges upstream's playbook changes by hand. The repository needs the `via-triage` label. Releases installed before this change keep upstream's playbook.
 
-**Decided:** Jackson, 2026-10-04, PR #446. Recorded in `BRANDING.md`.
+**Decided:** Jackson, 2026-10-04, PR #446. Recorded in the `branding` fork case.
 
 #### D27. Usage telemetry reports to J5's PostHog project
 
@@ -391,7 +391,7 @@ Each advance checks for new upstream reads of `T3CODE_HOME` or `.t3` paths and n
 
 **Consequences:** these are literal edits in a few hundred upstream files, so every upstream advance has to rebrand the strings upstream added or changed; the grep is in [Merging upstream](../process/upstream-merge.md) and `BRANDING.md` lists what stays. Rebranding an English source string gives it a new key, so its translations would be lost; `scripts/j5/rekey-branded-translations.ts`, run at every advance after the catalogs are generated, gives each rebranded key upstream's translation of the old one with T3 swapped for J5, and keeps the names J5 leaves as upstream's. J5's own screens are translated like upstream's ([#1180](https://github.com/Jacksondr5/j5code/issues/1180)): upstream's lint rule against untranslated copy checks J5's folders too, and knows "J5 Code" as a proper noun. J5's artifact links and badges use upstream's theme tokens, which upstream's raw-color lint rule requires, so they follow every theme; artifact links stand apart from file links by their icon and label, not by a color of their own. Temporary branches named `t3/…`, `t3-…` or the older `t3code/…` are still recognized. Since v0.1.7 upstream's GitHub star prompt asks for a star on J5's repository, in J5 Code's words; it stars with the server's GitHub sign-in, which on a shared server may not be the account of the person who clicks.
 
-**Decided:** Jackson, 2026-10-04, PR #445; the branch prefix against upstream's new `t3/`, 2026-10-08; J5's colors stay on upstream's theme tokens, 2026-10-24 (#499); the star prompt points at J5's repository, 2026-11-05; upstream's translations carried to rebranded strings by re-keying, and J5's own screens English until they are translated, 2026-11-22; J5's own screens translated like upstream's, #1180, 2026-11-29. Recorded in `BRANDING.md`.
+**Decided:** Jackson, 2026-10-04, PR #445; the branch prefix against upstream's new `t3/`, 2026-10-08; J5's colors stay on upstream's theme tokens, 2026-10-24 (#499); the star prompt points at J5's repository, 2026-11-05; upstream's translations carried to rebranded strings by re-keying, and J5's own screens English until they are translated, 2026-11-22; J5's own screens translated like upstream's, #1180, 2026-11-29. Recorded in `BRANDING.md` and the `branding` and `translation-catalogs` fork cases.
 
 #### D28. The `j5` command
 
