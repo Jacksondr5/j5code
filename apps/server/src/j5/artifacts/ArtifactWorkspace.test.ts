@@ -95,6 +95,37 @@ describe("ArtifactWorkspace", () => {
     ),
   );
 
+  it.effect("lists every artifact in path order, past the 500 the Artifacts panel shows", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const serverConfig = yield* ServerConfig.ServerConfig;
+        const artifacts = yield* ArtifactWorkspace.ArtifactWorkspace;
+        const paths = Array.from(
+          { length: 501 },
+          (_, index) => `${String(index).padStart(3, "0")}.md`,
+        );
+        yield* artifacts.prepare(projectId);
+        const root = path.join(
+          serverConfig.stateDir,
+          ArtifactWorkspace.ARTIFACT_DIRECTORY_NAME,
+          ArtifactWorkspace.artifactProjectDirectoryName(projectId),
+        );
+        yield* Effect.forEach(
+          paths.toReversed(),
+          (name) => fileSystem.writeFileString(path.join(root, name), "x"),
+          { concurrency: 16 },
+        );
+
+        assert.deepStrictEqual(
+          (yield* artifacts.list(projectId)).map((entry) => entry.path),
+          paths,
+        );
+      }).pipe(Effect.provide(TestLayer)),
+    ),
+  );
+
   it.effect("deletes an artifact without affecting other project artifacts", () =>
     Effect.scoped(
       Effect.gen(function* () {

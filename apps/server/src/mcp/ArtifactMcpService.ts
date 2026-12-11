@@ -1,7 +1,9 @@
 import {
+  ARTIFACT_LIST_DEFAULT_LIMIT,
   ArtifactMcpFailure,
   type ArtifactContent,
-  type ArtifactListResponse,
+  type ArtifactListInput,
+  type ArtifactListPage,
   type ArtifactWriteInput,
   type ArtifactWriteResult,
 } from "@t3tools/contracts";
@@ -18,7 +20,8 @@ export class ArtifactMcpService extends Context.Service<
   {
     readonly list: (
       scope: McpThreadInvocationScope,
-    ) => Effect.Effect<ArtifactListResponse, ArtifactMcpFailure>;
+      input: ArtifactListInput,
+    ) => Effect.Effect<ArtifactListPage, ArtifactMcpFailure>;
     readonly read: (
       scope: McpThreadInvocationScope,
       path: string,
@@ -72,9 +75,20 @@ const make = Effect.gen(function* () {
   );
 
   return ArtifactMcpService.of({
-    list: Effect.fn("ArtifactMcpService.list")(function* (scope) {
+    list: Effect.fn("ArtifactMcpService.list")(function* (scope, input) {
       const projectId = yield* projectIdFor(scope);
-      return { entries: [...(yield* artifacts.list(projectId).pipe(mapWorkspaceError))] };
+      const listed = yield* artifacts.list(projectId).pipe(mapWorkspaceError);
+      // Agents pass back the logical `artifacts/...` path that j5_write_artifact returns.
+      const prefix = input.prefix?.replace(/^artifacts\//, "") ?? "";
+      const matching = listed.filter((entry) => entry.path.startsWith(prefix));
+      const cursor = input.cursor ?? 0;
+      const entries = matching.slice(cursor, cursor + (input.limit ?? ARTIFACT_LIST_DEFAULT_LIMIT));
+      const end = cursor + entries.length;
+      return {
+        entries,
+        next_cursor: end < matching.length ? end : null,
+        total: matching.length,
+      };
     }),
     read: Effect.fn("ArtifactMcpService.read")(function* (scope, path) {
       const projectId = yield* projectIdFor(scope);
