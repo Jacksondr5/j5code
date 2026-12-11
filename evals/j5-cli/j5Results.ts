@@ -204,10 +204,10 @@ export const j5MockedArchive = (
   }
   const { confirmation_token, members } = decodeConfirmationRequired(mock.$confirmationRequired);
   if (input.confirmation_token === confirmation_token) {
-    const archived = members.map(({ seat, participant_id }) => ({
+    const archived = members.map(({ seat, participant_id, already_archived }) => ({
       seat,
       participant_id,
-      result: "archived",
+      result: already_archived ? "already_archived" : "archived",
     }));
     const value = { status: "archived", crew_instance_id: input.crew_instance_id };
     return { value: { ...value, members: archived, worktrees: [] }, isError: false };
