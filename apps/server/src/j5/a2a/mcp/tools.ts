@@ -1,6 +1,6 @@
 import {
   AgentPersonaAccess,
-  AgentPersonaModelEntry,
+  AgentPersonaLeveledModelEntry,
   AgentPersonaModelEntryStatus,
 } from "@t3tools/contracts";
 import * as SpawnAgentService from "../SpawnAgentService.ts";
@@ -440,7 +440,7 @@ export const J5ProposePersonaInput = Schema.Struct({
   instructions: DraftText("The persona's full instructions."),
   access: Schema.optional(AgentPersonaAccess),
   models: Schema.optional(
-    Schema.Array(AgentPersonaModelEntry).annotate({
+    Schema.Array(AgentPersonaLeveledModelEntry).annotate({
       description:
         "The ordered model entries, in the form j5_read_persona's modelRoute uses; the first that can run is used.",
     }),
