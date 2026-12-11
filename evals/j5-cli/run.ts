@@ -19,23 +19,16 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 
-import {
-  gradeSample,
-  pastedText,
-  worldFilePaths,
-  type McpToolUseCase,
-  type SampleRun,
-  withDevices,
-} from "../mcp-tool-use/run.ts";
+import { type McpToolUseCase, type SampleRun, withDevices } from "../mcp-tool-use/run.ts";
 import { runClaude } from "./claude.ts";
 import { runCodex } from "./codex.ts";
 import { emptyUsage, shellUsage, type Usage } from "./usage.ts";
 import { type McpSample, startMcpServer } from "./mcp.ts";
 import {
   DATE_DEPENDENT,
+  gradeRun,
   isCatalog,
   type J5Case,
-  j5Checks,
   loadCases,
   sampleFor,
   splitConversation,
@@ -215,13 +208,10 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
       await Effect.runPromise(Scope.close(deviceScope, Exit.void));
     }
     const durationMs = Date.now() - startedAt;
-    const checks = run
-      ? [
-          ...gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase)),
-          ...j5Checks(testCase, run),
-        ]
-      : [];
-    const pass = run !== undefined && checks.every((check) => check.pass);
+    const graded = run && gradeRun(testCase, run);
+    error ??= graded?.error;
+    const checks = graded?.checks ?? [];
+    const pass = graded?.pass ?? false;
     const row: Row = {
       id: testCase.id,
       kind: testCase.kind,
