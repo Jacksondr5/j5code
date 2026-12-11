@@ -1081,6 +1081,69 @@ it("ignores Claude model-scoped exhaustion while honoring its account windows", 
   );
 });
 
+it("skips an Antigravity entry only when its own model's quota bucket is exhausted", () => {
+  const now = Date.parse("2026-11-03T12:00:00Z");
+  const base = listBuiltInAgentPersonas()[0]!;
+  const antigravity = provider({
+    instanceId: "antigravity",
+    driver: "antigravity",
+    models: ["gemini-4-neon", "gemini-4-argon", "claude-opus-5", "other-model"].map((slug) => ({
+      slug,
+      name: slug,
+      isCustom: false,
+      capabilities: {},
+    })),
+  });
+  const grok = provider({
+    instanceId: "grok",
+    driver: "grok",
+    models: [{ slug: "grok-build", name: "Grok", isCustom: false, capabilities: {} }],
+  });
+  for (const [model, exhausted, expected] of [
+    ["gemini-4-neon", "gemini-5h", "grok"],
+    ["gemini-4-neon", "gemini-weekly", "grok"],
+    ["gemini-4-neon", "3p-5h", "antigravity"],
+    ["claude-opus-5", "3p-weekly", "grok"],
+    ["claude-opus-5", "gemini-5h", "antigravity"],
+    ["gemini-4-argon", "gemini-5h", "antigravity"],
+    ["other-model", "gemini-5h", "antigravity"],
+  ] as const) {
+    const result = resolveAgentPersonaRoute({
+      now,
+      personaId: base.id,
+      definition: {
+        ...base,
+        authority: { defaultPolicy: "full-access", allowedPolicies: ["full-access"] },
+        modelRoute: [
+          { instanceId: antigravity.instanceId, model },
+          { instanceId: grok.instanceId, model: "grok-build" },
+        ],
+      },
+      providers: [
+        {
+          ...antigravity,
+          usageLimits: {
+            checkedAt: "2026-11-03T12:00:00Z",
+            windows: [
+              {
+                id: exhausted,
+                kind: "session",
+                label: exhausted,
+                usedPercent: 100,
+                resetsAt: "2026-11-03T13:00:00Z",
+              },
+            ],
+          },
+        },
+        grok,
+      ],
+    });
+    assert.equal(result.status, "available");
+    if (result.status === "available")
+      assert.equal(String(result.modelSelection.instanceId), expected, `${model} ${exhausted}`);
+  }
+});
+
 it("records the selected entry index in an assignment", () => {
   const definition = decodeAgentPersonaDefinition({
     ...listBuiltInAgentPersonas()[0]!,
