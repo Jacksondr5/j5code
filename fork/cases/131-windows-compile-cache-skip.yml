@@ -3,7 +3,7 @@ seam: prepare-server-compile-cache.cjs skips when J5_SKIP_SERVER_COMPILE_CACHE i
 home: .github/workflows/j5-windows-build.yml
 decision: zone-2
 issue: 1244
-drop_when: never
+drop_when: upstream ships the server compile cache on Windows within its file cap
 paths:
   - scripts/prepare-server-compile-cache.cjs
   - scripts/lib/server-compile-cache.test.ts

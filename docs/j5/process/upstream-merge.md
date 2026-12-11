@@ -43,7 +43,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
       - send a `ServerConfig`, a lifecycle event, a shell item or a list of scheduled tasks goes through `GuestView`, and a new asset kind goes through `messageAssetLevel` (`069-narrowed-connection-scope`);
       - turn a pairing grant into a session goes through `j5TiedToPerson`, and a new way to issue, renew or end a session is recorded or wrapped the same way (`070-device-person-pairing`); a change to how a typed code is read changes `hashCredential` with it (`134-pairing-credential-person`);
       - build the CLI's auth, make a pairing link, or tell a person to run `pair` takes `cliEnvironmentAuth`, `--person` and `--email` (`079-cli-pairing-person`);
-      - draw a Settings page, or rename a settings path, is registered through `ownerOnlySettingsRoute` on mobile and in `PAGES_FOR_EVERYONE` or `PAGES_FOR_WRITERS` (`072-settings-people-owners`);
+      - add a Settings page needs nothing, because J5 shows a new page to Owners only. A renamed General, Appearance, SnapShots or Voice path is updated in `PAGES_FOR_EVERYONE` or `PAGES_FOR_WRITERS`. A mobile page drawn without `SettingsScreen` is registered through `ownerOnlySettingsRoute`. A server setting moved onto General is shown to everyone, so bring it to the maintainer (`072-settings-people-owners`);
       - write `onboardingCompletedAt` needs J5's call before it (`075-highlights-whats-new`);
       - submit a new command type needs a decision in J5's admission (`078-command-admission`);
       - write `"agent"` with `"mcp"` for something that is not an agent speaking to a thread breaks settlement (`062-settlement-agent-messages`);
@@ -57,7 +57,8 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
       - Metro's `.t3` ignore entry (`113-metro-ignores-test-home`);
       - `fixPath` and the update's launcher (`053-agent-cli-on-path`);
       - the folders in `unixCandidates` (`057-desktop-cli-launcher`);
-      - every use of `pinnedRuntimePaths`, `runtimePaths`, `repointLaunchers` and the archive's executable name (`050-release-executable-name`).
+      - every use of `pinnedRuntimePaths`, `runtimePaths`, `repointLaunchers` and the archive's executable name (`050-release-executable-name`);
+      - provider turn start and turn control: every layer that builds them still receives `CrewTurnContext` (today only the effect executor), and the `CrewTurnContext.seatSession` call stays in `ProviderTurnStartService.ts`, which no test drives (`106-crew-turn-context`).
 
       If upstream renames a thread menu item, "Share thread…" moves to the end and `sharingMenu.test.ts` still passes, so check both menus in a browser (`071-share-menu-entries`).
 
