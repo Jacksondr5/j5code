@@ -224,7 +224,9 @@ describe("skill inventory", () => {
     };
     const providers = [emptyOn, emptyCursor, emptyOff, emptyMissing, emptyOther];
 
-    expect(inventoryColumnProviders(providers, []).map((p) => p.instanceId)).toEqual([
+    // Cursor scans only a workspace, so its empty column waits for a project.
+    expect(inventoryColumnProviders(providers, []).map((p) => p.instanceId)).toEqual(["empty-on"]);
+    expect(inventoryColumnProviders(providers, [], "/project").map((p) => p.instanceId)).toEqual([
       "empty-on",
       "empty-cursor",
     ]);
