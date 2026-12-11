@@ -20,7 +20,7 @@ import {
   readPosixLauncherTarget,
   resolveLauncherPath,
 } from "../cloud/pinnedRuntime.ts";
-import { planShellCleanup, removeAppLinks, removeJ5PathLines } from "../j5/cli/shellProfile.ts";
+import { planShellCleanup, removeJ5PathLines } from "../j5/cli/shellProfile.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import * as CliService from "./service.ts";
 import { awaitDetachedSpawn } from "../process/windowsVerbatimSpawn.ts";
@@ -218,12 +218,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
   const service = yield* BootService.BootService;
   const plan = yield* planUninstall({ baseDir: input.baseDir });
   // J5: the PATH line the installer added to shell startup files (FORK.md case 52).
-  const cleanup = yield* planShellCleanup(input.baseDir).pipe(
-    Effect.mapError(
-      (error) =>
-        new CliUninstallError({ reason: `Could not read a shell startup file: ${error.message}` }),
-    ),
-  );
+  const cleanup = yield* planShellCleanup(input.baseDir);
   const profiles = cleanup.profiles;
   // The installer's link, when uninstall wasn't started through it.
   const installerLink =
@@ -236,8 +231,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
     plan.launchers.length === 0 &&
     plan.runtimeDir === undefined &&
     profiles.length === 0 &&
-    installerLink === undefined &&
-    cleanup.appLinks.length === 0
+    installerLink === undefined
   ) {
     yield* Console.log(`Nothing to remove: j5 is not installed for ${input.baseDir}.`);
     if (!(yield* HostProcess.IsExecutable)) {
@@ -256,7 +250,6 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
     yield* Console.log(`  every downloaded version under ${plan.runtimeDir}`);
   }
   if (installerLink !== undefined) yield* Console.log(`  the launcher at ${installerLink}`);
-  for (const link of cleanup.appLinks) yield* Console.log(`  the desktop app's link at ${link}`);
   for (const profile of profiles) yield* Console.log(`  the PATH line J5 added to ${profile}`);
   yield* Console.log(
     `Your projects, threads, and settings under ${plan.userdataDir} are kept. Delete that directory yourself if you want them gone too.`,
@@ -308,15 +301,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
       );
     yield* Console.log(`Removed ${installerLink}.`);
   }
-  yield* removeAppLinks(cleanup.appLinks);
-  if (profiles.length > 0) {
-    yield* removeJ5PathLines(profiles).pipe(
-      Effect.mapError(
-        () => new CliUninstallError({ reason: `Could not edit ${profiles.join(", ")}.` }),
-      ),
-    );
-    yield* Console.log(`Removed the PATH line from ${profiles.join(", ")}.`);
-  }
+  yield* removeJ5PathLines(profiles);
   if (plan.runtimeDir !== undefined) {
     // Windows refuses to unlink this running executable; a detached shell removes it after exit.
     if (platform === "win32") {
