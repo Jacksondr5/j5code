@@ -1,7 +1,7 @@
 what: Upstream's agent context budget measures J5's instructions and tools, so apps/server/src/provider/agentContextBudget.json holds J5's figures, not upstream's.
 seam: AgentContextBudget.test.ts merges j5ToolHandlerMocks into its tool services, and the JSON file records what the test measures.
 home: apps/server/src/j5/test-support/toolHandlerMocks.ts
-decision: zone-2
+decision: D2
 issue: none
 drop_when: never
 paths:
