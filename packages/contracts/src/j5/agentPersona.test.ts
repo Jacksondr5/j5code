@@ -6,6 +6,7 @@ import {
   AgentPersonaCreateInput,
   AgentPersonaEditInput,
   AgentPersonaId,
+  agentPersonaReasoningDescriptor,
   OrchestrationV2AgentPersonaAssignment,
   OrchestrationV2AgentPersonaRequest,
 } from "./agentPersona.ts";
@@ -231,6 +232,25 @@ describe("agent persona contracts", () => {
         agentPersonaAssignment: { ...assignment, authorityPolicy: "root-access" },
       }),
     ).toThrow();
+  });
+
+  it("finds Antigravity's thinking level as the reasoning option", () => {
+    // agy 1.5.25 names it `thought_level`; upstream's fixture uses `thinking_level`.
+    for (const id of ["thought_level", "thinking_level"]) {
+      const descriptor = {
+        id,
+        label: "Thinking Level",
+        type: "select" as const,
+        role: "reasoning" as const,
+        options: [
+          { id: "low", label: "Low" },
+          { id: "high", label: "High" },
+        ],
+      };
+      expect(
+        agentPersonaReasoningDescriptor({ capabilities: { optionDescriptors: [descriptor] } }),
+      ).toBe(descriptor);
+    }
   });
 });
 
