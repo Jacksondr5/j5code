@@ -186,6 +186,11 @@ describe("skill inventory", () => {
       skillDiscoveryState({ ...global, status: "ready", skillDiscoveryError: "Probe failed" }),
     ).toBe("failed");
     expect(skillDiscoveryState({ ...global, enabled: false })).toBe("not-checked");
+    const cursor = { ...global, driver: ProviderDriverKind.make("cursor") };
+    expect(skillDiscoveryState(cursor)).toBe("not-checked");
+    expect(skillDiscoveryState({ ...cursor, status: "error" })).toBe("not-checked");
+    expect(skillDiscoveryState(checked)).toBe("checked");
+    expect(skillDiscoveryState({ ...checked, driver: cursor.driver }, "/project")).toBe("checked");
   });
 
   it("keeps empty Codex, Claude and Cursor columns only while the instance is on and installed", () => {

@@ -16,7 +16,8 @@ A missing or failed discovery result
 does not prove that a skill is unavailable.
 
 Cursor gets its own links in `~/.cursor/skills`. It also reads Codex's and Claude's
-skill folders, and lists a skill found in several of them once.
+skill folders, and lists a skill found in several of them once. Cursor finds skills
+only for a project, so its skills show in the Installed inventory once you choose one.
 
 Grok, OpenCode and Antigravity keep their existing composer discovery;
 this settings inventory does not add management controls for those providers.

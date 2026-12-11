@@ -82,6 +82,8 @@ export function skillDiscoveryState(
   provider: ServerProvider | undefined,
   cwd?: string,
 ): SkillDiscoveryState {
+  // Cursor discovers skills only for a workspace; its machine snapshot never scans.
+  if (!cwd && provider?.driver === "cursor") return "not-checked";
   const workspace = cwd
     ? provider?.workspaceSnapshots?.find(
         (snapshot) => normalizePath(snapshot.cwd) === normalizePath(cwd),
