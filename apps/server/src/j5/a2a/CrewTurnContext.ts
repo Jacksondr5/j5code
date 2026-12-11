@@ -1,8 +1,9 @@
 import { type OrchestrationV2ProviderThread, type RunId, ThreadId } from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -57,6 +58,14 @@ export class CrewTurnContext extends Context.Service<
         input: ProviderAdapter.ProviderAdapterV2SteerInput,
       ) => Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error | CrewTurnContextError>;
     };
+    /**
+     * A seat's session: a turn it starts or compacts carries the owed Crew context after any
+     * inline handoff context and before the request. A native resume sends no prompt, so the
+     * context stays owed until the seat's next prompted send.
+     */
+    readonly starting: (
+      session: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+    ) => ProviderAdapter.ProviderAdapterV2SessionRuntime;
   }
 >()("t3/j5/a2a/CrewTurnContext") {}
 
@@ -253,8 +262,68 @@ const make = Effect.gen(function* () {
             .pipe(Effect.as(true)),
       ).pipe(Effect.asVoid),
   });
-  return CrewTurnContext.of({ isSeat, deliver, steering });
+  const starting: CrewTurnContext["Service"]["starting"] = (session) => {
+    const prompting =
+      (send: ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"]) =>
+      (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+        deliver(
+          {
+            threadId: input.threadId,
+            runId: input.runId,
+            providerThread: input.providerThread,
+            text: "",
+          },
+          (context) => {
+            if (context === "") return send(input).pipe(Effect.as(true));
+            // A prompt carrying the context is no native resume, as upstream sends a prompted one.
+            const { resume: _resume, ...prompted } = input;
+            const at = input.inlineContextLength ?? 0;
+            const text = input.message.text;
+            return send({
+              ...prompted,
+              message: {
+                ...input.message,
+                text: `${text.slice(0, at)}${context}${text.slice(at)}`,
+              },
+              inlineContextLength: at + context.length,
+            }).pipe(Effect.as(true));
+          },
+        ).pipe(
+          Effect.asVoid,
+          Effect.mapError((cause) =>
+            isCrewTurnContextError(cause)
+              ? new ProviderAdapter.ProviderAdapterTurnStartError({
+                  driver: session.driver,
+                  threadId: input.threadId,
+                  providerThreadId: input.providerThread.id,
+                  runId: input.runId,
+                  cause,
+                })
+              : cause,
+          ),
+        );
+    return {
+      ...session,
+      startTurn: prompting(session.startTurn),
+      ...(session.compactThread === undefined
+        ? {}
+        : { compactThread: prompting(session.compactThread) }),
+    };
+  };
+  return CrewTurnContext.of({ isSeat, deliver, steering, starting });
 });
+
+/** The session a thread's turns start on; only a Crew seat's is decorated (FORK.md case 106). */
+export const seatSession = (
+  context: Option.Option<CrewTurnContext["Service"]>,
+  threadId: ThreadId,
+  session: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+) =>
+  Option.isNone(context)
+    ? Effect.succeed(session)
+    : context.value
+        .isSeat(threadId)
+        .pipe(Effect.map((seat) => (seat ? context.value.starting(session) : session)));
 
 /** The service over the caller's `ReadChanges`, so a test can watch what it announces. */
 export const layerWithChanges = Layer.effect(CrewTurnContext, make).pipe(
