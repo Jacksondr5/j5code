@@ -971,7 +971,11 @@ export const layer: Layer.Layer<
         });
         return;
       }
-      const session = sessionResult.success;
+      const session = yield* CrewTurnContext.seatSession(
+        crewTurnContext,
+        projection.thread.id,
+        sessionResult.success,
+      );
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
       const loadFromProvider = Effect.fn("ProviderTurnStartService.loadFromProvider")(function* (
         load: Effect.Effect<OrchestrationV2ProviderThread, ProviderAdapter.ProviderAdapterV2Error>,
@@ -1969,12 +1973,7 @@ export const layer: Layer.Layer<
         });
       });
       const startWithHandoffs = Effect.fn("ProviderTurnStartService.startWithHandoffs")(
-        // J5 (FORK.md case 106): `request` is a Crew seat's deferred assignment in place of the prompt text.
-        function* (
-          turnInput: Parameters<typeof session.startTurn>[0],
-          compact = false,
-          request = userText,
-        ) {
+        function* (turnInput: Parameters<typeof session.startTurn>[0], compact = false) {
           const delivery = yield* deliverContextHandoffs({
             handoffs: [...effectiveHandoffs, ...retryHandoff.handoffs],
             deferInline: compact || goalCommand,
@@ -1992,7 +1991,7 @@ export const layer: Layer.Layer<
                 }),
             persist: persistHandoff,
           });
-          if (!(yield* isCurrentAttemptInStatus("running"))) return false;
+          if (!(yield* isCurrentAttemptInStatus("running"))) return;
           const start = compact ? session.compactThread! : session.startTurn;
           // Like history, the side chat context waits for a turn that sends a prompt.
           const sideChatContext =
@@ -2014,12 +2013,11 @@ export const layer: Layer.Layer<
                     !turnInput.message.attachments.some((current) => current.id === missed.id),
                 );
           // Like pending history, pending images need a prompt; native resume carries none.
-          // J5: a Crew context in front of the request is a prompt too (case 106).
-          const prompted = context !== "" || missedAttachments.length > 0 || request !== userText;
+          const prompted = context !== "" || missedAttachments.length > 0;
           // A resume that must be prompted still needs a request, or the agent has nothing to do.
           const requestText =
-            turnInput.resume && prompted && request === "" ? RESUME_PROMPT : request;
-          const text = goalCommand ? request : withInlineContext(context, requestText);
+            turnInput.resume && prompted && userText === "" ? RESUME_PROMPT : userText;
+          const text = goalCommand ? userText : withInlineContext(context, requestText);
           const operation =
             turnInput.resume && !prompted && session.resumeTurn !== undefined
               ? session.resumeTurn({ ...resumeInput, messageId: resumeMessage.messageId })
@@ -2076,7 +2074,6 @@ export const layer: Layer.Layer<
               ),
             { discard: true },
           );
-          return true;
         },
         Effect.mapError((cause) =>
           cause._tag === "ProviderAdapterTurnStartError"
@@ -2090,49 +2087,15 @@ export const layer: Layer.Layer<
               }),
         ),
       );
-      const crewSeat =
-        Option.isSome(crewTurnContext) &&
-        (yield* crewTurnContext.value.isSeat(projection.thread.id));
-      const deliverWithHandoffs = (
-        turnInput: Parameters<typeof session.startTurn>[0],
-        compact = false,
-      ) =>
-        crewSeat
-          ? crewTurnContext.value
-              .deliver(
-                {
-                  threadId: projection.thread.id,
-                  runId: run.id,
-                  providerThread: runningProviderThread,
-                  text: userText,
-                },
-                (assignment) => startWithHandoffs(turnInput, compact, assignment),
-              )
-              .pipe(
-                Effect.asVoid,
-                Effect.mapError((cause) =>
-                  cause._tag === "ProviderAdapterTurnStartError"
-                    ? cause
-                    : new ProviderAdapter.ProviderAdapterTurnStartError({
-                        driver: session.driver,
-                        threadId: projection.thread.id,
-                        providerThreadId: providerThread.id,
-                        runId: run.id,
-                        cause,
-                      }),
-                ),
-              )
-          : startWithHandoffs(turnInput, compact).pipe(Effect.asVoid);
       const deliverySession =
         effectiveHandoffs.length === 0 &&
         retryHandoff.handoffs.length === 0 &&
         retryHandoff.attachments.length === 0 &&
         sideChatHandoff === undefined &&
         restartNote === "" &&
-        !noteContinuation &&
-        !crewSeat
+        !noteContinuation
           ? session
-          : makeDeliverySession(session, deliverWithHandoffs);
+          : makeDeliverySession(session, startWithHandoffs);
       return runExecution.startRootRun({
         commandId: CommandId.make(`command:effect:provider-turn.start:${run.id}`),
         appThread: projection.thread,

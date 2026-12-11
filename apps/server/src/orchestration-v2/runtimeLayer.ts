@@ -175,43 +175,7 @@ const layerRunExecutionServiceProvided = RunExecutionService.layer.pipe(
   ),
 );
 
-const layerCrewOrchestratorBase = Orchestrator.layer.pipe(
-  Layer.provide(
-    Layer.mergeAll(
-      layerCheckpointServiceProvided,
-      CommandPolicy.layer,
-      layerStores,
-      layerEventSink,
-      layerCommandReceiptStoreProvided,
-      layerContextHandoffServiceProvided,
-      IdAllocator.layer,
-      ProjectStore.layer,
-      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
-      // Reuse the continuation worker's layer reference so memoization shares one request queue.
-      ProviderContinuationRequests.layer,
-      layerProviderEventIngestorProvided,
-      layerRuntimePolicyProvided,
-      layerProviderSessionManagerProvided,
-      layerProviderSwitchServiceProvided,
-      layerRunExecutionServiceProvided,
-      ThreadForkService.layer,
-    ),
-  ),
-);
-
-const layerOrchestratorProvided = CrewDeliveryContext.layer.pipe(
-  Layer.provide(layerCrewOrchestratorBase),
-  Layer.provide(layerCommandReceiptStoreProvided),
-);
-
-// The member's thread records what it was told through the Orchestrator, which sits below the
-// provider turn services.
-const layerCrewTurnContextProvided = CrewTurnContext.layer.pipe(
-  Layer.provide(layerOrchestratorProvided),
-);
-
 const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pipe(
-  Layer.provide(layerCrewTurnContextProvided),
   Layer.provide(
     Layer.mergeAll(
       layerContextHandoffServiceProvided,
@@ -228,7 +192,6 @@ const layerProviderTurnStartServiceProvided = ProviderTurnStartService.layer.pip
 );
 
 const layerProviderTurnControlServiceProvided = ProviderTurnControlService.layer.pipe(
-  Layer.provide(layerCrewTurnContextProvided),
   Layer.provide(
     Layer.mergeAll(
       layerEventSink,
@@ -267,6 +230,34 @@ const layerCheckpointCaptureServiceProvided = CheckpointCaptureService.layer.pip
 );
 const layerRunFinalizationServiceProvided = RunFinalizationService.layer.pipe(
   Layer.provide(Layer.merge(layerCheckpointCaptureServiceProvided, ProjectionStore.layer)),
+);
+
+const layerOrchestratorProvided = CrewDeliveryContext.around(Orchestrator.layer).pipe(
+  Layer.provide(
+    Layer.mergeAll(
+      layerCheckpointServiceProvided,
+      CommandPolicy.layer,
+      layerStores,
+      layerEventSink,
+      layerCommandReceiptStoreProvided,
+      layerContextHandoffServiceProvided,
+      IdAllocator.layer,
+      ProjectStore.layer,
+      ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
+      // Reuse the continuation worker's layer reference so memoization shares one request queue.
+      ProviderContinuationRequests.layer,
+      layerProviderEventIngestorProvided,
+      layerRuntimePolicyProvided,
+      layerProviderSessionManagerProvided,
+      layerProviderSwitchServiceProvided,
+      layerRunExecutionServiceProvided,
+      ThreadForkService.layer,
+    ),
+  ),
+);
+
+const layerCrewTurnContextProvided = CrewTurnContext.layer.pipe(
+  Layer.provide(layerOrchestratorProvided),
 );
 
 // One scanner serves the wizard's scan and imports, so imports can reuse its candidates.
@@ -381,6 +372,7 @@ const layerEffectExecutorProvided = EffectWorker.layerExecutor.pipe(
       ProjectionStore.layer,
     ),
   ),
+  Layer.provide(layerCrewTurnContextProvided),
 );
 const layerEffectWorkerProvided = EffectWorker.layer.pipe(
   Layer.provide(Layer.merge(layerStores, layerEffectExecutorProvided)),

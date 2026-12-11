@@ -81,17 +81,8 @@ the guides that describe them don't apply:
 additions:
 
 - `service.env` cannot override `J5CODE_HOME` either.
-- `j5 service install` and `j5 service restart` check that the service is running after they start
-  it. If it is not, they report an error instead of success. Read the log they name.
 - Where the guide says "a version before 0.1.0", read "a J5 Code version that kept its database in
   `state.sqlite`".
-
-`j5 service status` can report two more problems:
-
-| Status problem              | Next step                                                                                                                                                                                 |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `foreign-service-present`   | A `j5code.service` / `codes.jackson.j5code.service` that J5 did not write already exists. Remove or rename it, then run `j5 service install`.                                             |
-| `service-dropin-conditions` | A drop-in in `~/.config/systemd/user/j5code.service.d/` has a `Condition…=` or `Assert…=` line that can make systemd skip the start. Review and remove it, then run `j5 service install`. |
 
 ## Remote access over SSH
 

@@ -186,15 +186,7 @@ function formatServiceStatus(
     return "J5 Code service\n  Status: unavailable on this machine\n  Supported on: Linux with systemd, macOS with launchd, Windows with Task Scheduler";
   }
   if (!status.installed) {
-    return [
-      "J5 Code service",
-      "  Status: not installed",
-      // J5: a gating drop-in shows before the first install (FORK.md case 41).
-      ...(status.problems ?? []).map(
-        (problem) => `  [${problem}] ${BootService.formatBootServiceProblem(problem, commands)}`,
-      ),
-      `  Next: Run \`${commands.install}\`.`,
-    ].join("\n");
+    return `J5 Code service\n  Status: not installed\n  Next: Run \`${commands.install}\`.`;
   }
   if (status.otherBaseDir !== undefined) {
     return [
