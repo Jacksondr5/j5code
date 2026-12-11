@@ -24,34 +24,14 @@ import type { Sample } from "./upstream.ts";
 
 const EVAL_ENVIRONMENT_ID = EnvironmentId.make("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
 const SELF = "participant-self";
+/** The person in a case whose world lists none of its own. */
+const PERSON = "human:7e3d9c2a-4b1f-4e6a-9d8c-2f5a1b0c3e7d";
 export const PROJECT = { project_id: "11111111-1111-4111-8111-aaaaaaaaaaaa", project_title: "app" };
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const linkTo = (threadId: string) =>
   formatThreadLink({ environmentId: EVAL_ENVIRONMENT_ID, threadId: ThreadId.make(threadId) });
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-const participantRow = (row: {
-  readonly id: string;
-  readonly kind: "agent" | "person";
-  readonly name: string;
-  readonly threadId: string | null;
-  readonly self?: boolean;
-}) => ({
-  ...PROJECT,
-  participant_id: row.id,
-  participant: { kind: row.kind, display_name: row.name },
-  self: row.self === true,
-  archived: false,
-  can_receive_message: true,
-  can_open_exchange: true,
-  accepts_urgency: row.kind === "person",
-  thread_id: row.threadId,
-  link: row.threadId === null ? null : linkTo(row.threadId),
-  provenance: { kind: "not-applicable" },
-  placement_parent_id: null,
-  display_name: row.name,
-});
 
 /**
  * J5's refusal of a call it would refuse whatever the case mocks, or undefined: attachments reach
@@ -316,20 +296,35 @@ export const j5Default = (
       });
     }
     case "j5_list_participants": {
+      // As J5 lists them: your own row first and not messageable, then people, who take asks only.
+      const row = { ...PROJECT, archived: false, placement_parent_id: null };
       const participants = [
-        participantRow({
-          id: SELF,
-          kind: "agent",
-          name: "This agent",
-          threadId: uuid(0),
+        {
+          ...row,
+          participant_id: SELF,
+          participant: { kind: "agent", id: SELF, thread_id: uuid(0) },
           self: true,
-        }),
-        participantRow({
-          id: "participant-user",
-          kind: "person",
-          name: "Acme Dev",
-          threadId: null,
-        }),
+          can_receive_message: false,
+          can_open_exchange: false,
+          accepts_urgency: false,
+          thread_id: uuid(0),
+          link: linkTo(uuid(0)),
+          provenance: { kind: "unrecorded" },
+          display_name: "This agent",
+        },
+        {
+          ...row,
+          participant_id: PERSON,
+          participant: { kind: "human", id: PERSON },
+          self: false,
+          can_receive_message: false,
+          can_open_exchange: true,
+          accepts_urgency: true,
+          thread_id: null,
+          link: null,
+          provenance: { kind: "not-applicable" },
+          display_name: "Acme Dev",
+        },
       ];
       return {
         participants,
