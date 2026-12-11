@@ -257,7 +257,7 @@ doesn't exist here; keep the steps of a disabled, invalid or blocked persona you
 it, never replacing it. Every seat names its workspace, with the same three choices as
 j5_spawn_agent. Name the crew for what it is for and give each seat a short lowercase-hyphen name
 like code-reviewer. By default the user reviews and edits the roster in this thread, then approves
-or declines. If Auto-approve new Crews is on for your project, the proposed roster is created
+or declines. It never waits in anyone's Inbox, so when you tell someone where to approve it, name this thread, even if another agent said Inbox. If Auto-approve new Crews is on for your project, the proposed roster is created
 immediately with no approval card. The result says whether it is open or approved; the launch report
 arrives here once creation finishes or fails. Approval creates seats without starting turns. Send
 each member its first assignment when it has work; reuse finished members for follow-up work in the
