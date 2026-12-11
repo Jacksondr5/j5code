@@ -66,8 +66,8 @@ Build a dedicated Skills-only home with `node scripts/j5/setup-agent-live-test.t
 Use a separate worktree from an ordinary agent-turn test; a built home retains
 its mode, and switching requires `rebuild --skills`. The Codex, Claude and
 Cursor instances are bound to disposable homes, so catalog Apply targets only those roots.
-Cursor has no credentials there, so its discovery shows "Refresh failed" by design; check
-its root on disk.
+Cursor has no credentials there, so by design it reads "Not checked", or "Refresh failed"
+once a project is selected; check its root on disk.
 The sample catalog and user skills live under the test home's `test-skills/`.
 Verify Catalog details lists only roots below that directory before Apply.
 
