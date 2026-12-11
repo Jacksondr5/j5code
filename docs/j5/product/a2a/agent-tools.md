@@ -394,7 +394,7 @@ participant, so no Captain check applies to it (Bryant, 2026-09-14).
 **Description (contract):** "Retire a whole Crew you command. Crews archive only as a unit;
 members are never retired one by one. A clean archive completes immediately; otherwise the call
 refuses with the facts and a confirmation_token. Before retrying with that token, check with the
-user. Archiving removes the worktrees J5 created for the Crew's seats when they are clean, merged,
+user through j5_send_message with expect_reply=true. Archiving removes the worktrees J5 created for the Crew's seats when they are clean, merged,
 unshared (no other thread or project uses it) and unused (no session or terminal is open in it),
 keeps every branch and pull request, and lists the rest with their reasons.
 Reuse client_request_id to retry safely."
