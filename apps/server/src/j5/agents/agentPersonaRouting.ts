@@ -151,11 +151,12 @@ export function agentPersonaEntryMatches(
 const GATING_WINDOW_IDS = new Map<string, (model: string) => ReadonlyArray<string>>([
   ["claudeAgent", () => ["five_hour", "seven_day"]],
   ["codex", () => ["primary", "secondary", "individual"]],
-  // Antigravity meters by quota bucket: Gemini models share one, Claude and GPT the other.
+  // Antigravity meters by quota bucket: Gemini models share one, Claude and GPT another, and
+  // Argon and Carbon have their own, which aren't mapped here.
   [
     "antigravity",
     (model) =>
-      model.startsWith("gemini-")
+      model.startsWith("gemini-") && !/-(?:argon|carbon)(?:-|$)/.test(model)
         ? ["gemini-5h", "gemini-weekly"]
         : model.startsWith("claude-") || model.startsWith("gpt-")
           ? ["3p-5h", "3p-weekly"]
@@ -198,7 +199,6 @@ export function agentPersonaTargetUnavailableReason(
     limits?.windows.some(
       (window) =>
         gating.includes(window.id) &&
-        (window.modelIds === undefined || window.modelIds.includes(target.model)) &&
         window.usedPercent >= 100 &&
         window.resetsAt !== undefined &&
         Date.parse(window.resetsAt) > now,

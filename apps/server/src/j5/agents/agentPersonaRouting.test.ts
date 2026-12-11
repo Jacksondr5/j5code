@@ -1087,7 +1087,7 @@ it("skips an Antigravity entry only when its own model's quota bucket is exhaust
   const antigravity = provider({
     instanceId: "antigravity",
     driver: "antigravity",
-    models: ["gemini-4-neon", "claude-opus-5", "other-model"].map((slug) => ({
+    models: ["gemini-4-neon", "gemini-4-argon", "claude-opus-5", "other-model"].map((slug) => ({
       slug,
       name: slug,
       isCustom: false,
@@ -1105,6 +1105,7 @@ it("skips an Antigravity entry only when its own model's quota bucket is exhaust
     ["gemini-4-neon", "3p-5h", "antigravity"],
     ["claude-opus-5", "3p-weekly", "grok"],
     ["claude-opus-5", "gemini-5h", "antigravity"],
+    ["gemini-4-argon", "gemini-5h", "antigravity"],
     ["other-model", "gemini-5h", "antigravity"],
   ] as const) {
     const result = resolveAgentPersonaRoute({
