@@ -1,10 +1,11 @@
-what: Codex and Claude run J5's coordination tools without a prompt for read-only Claude threads and Codex threads under approval policy never.
-seam: claudeMcpQueryOverrides spreads J5_CLAUDE_MCP_ALLOWED_TOOLS into the read-only allowlist, and codexThreadRuntimeParams spreads j5CodexT3McpServerConfig into the t3-code server entry.
+what: Codex, Claude and Antigravity run J5's coordination tools without a prompt, as each harness allows; Antigravity only for native t3-code MCP calls.
+seam: Claude and Codex spread J5's lists into the MCP allowlist and t3-code entry; Antigravity wraps antigravityPermissionDisposition in withJ5AntigravityToolApproval.
 home: apps/server/src/j5/a2a/mcp/j5ToolPreapproval.ts
 decision: D3
 issue: 233
 drop_when: never
 paths:
+  - apps/server/src/orchestration-v2/Adapters/AntigravityAdapterV2.ts
   - apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
   - apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.test.ts
   - apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts

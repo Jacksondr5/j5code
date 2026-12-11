@@ -159,7 +159,7 @@ Each principle states its rule, what it stands on (beliefs and lenses above), it
 
 **Jurisdiction:** any change to, override of, or extension of upstream's product: provider adapters, orchestration semantics, upstream controls, upstream names. [J5 and upstream](./upstream.md) defines the zones and holds the register of every divergence the person has approved.
 
-**Cases:** J5 pre-approves its tools on Codex and Claude only; other harnesses keep their own MCP prompt before the roster card rather than J5 extending their adapters ([Crews](./features/crews.md), [J5 and upstream](./upstream.md)); settle and runtime modes keep upstream's meaning and names, and a Captain's settle carries its seats rather than J5 inventing its own settle ([Crews](./features/crews.md)).
+**Cases:** J5 pre-approves its tools on Codex, Claude and Antigravity, each by the person's decision; other harnesses keep their own MCP prompt before the roster card rather than J5 extending their adapters ([Crews](./features/crews.md), [J5 and upstream](./upstream.md)); settle and runtime modes keep upstream's meaning and names, and a Captain's settle carries its seats rather than J5 inventing its own settle ([Crews](./features/crews.md)).
 
 ## Scoped principles
 

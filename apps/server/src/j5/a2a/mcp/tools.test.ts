@@ -20,6 +20,7 @@ import {
 } from "./upstreamCatalog.ts";
 import { J5OrchestratorSurface } from "./orchestratorSurface.ts";
 import { J5_CLAUDE_MCP_ALLOWED_TOOLS } from "./claudeAllowedTools.ts";
+import { J5_ANTIGRAVITY_READ_ONLY_TOOLS } from "./antigravityToolApproval.ts";
 import {
   J5ArchiveCrewTool,
   J5ProposeCrewTool,
@@ -143,6 +144,12 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
         .filter((tool) => Context.get(tool.annotations, Tool.Readonly))
         .map((tool) => `mcp__t3-code__${tool.name}`),
     ],
+  );
+  assert.sameMembers(
+    [...J5_ANTIGRAVITY_READ_ONLY_TOOLS],
+    [...Object.values(J5Toolkit.tools), ...Object.values(J5ArtifactToolkit.tools)]
+      .filter((tool) => Context.get(tool.annotations, Tool.Readonly))
+      .map((tool) => tool.name),
   );
   assert.isFalse(Context.get(J5SpawnAgentTool.annotations, Tool.Idempotent));
 });
