@@ -835,4 +835,4 @@ J5 kept a run from resuming after a usage-limit reset when the person had presse
 - 2026-12-10 — D29 retired: nobody runs a J5 server or client older than 0.0.49 (Jackson, 2026-12-09; [#1496](https://github.com/Jacksondr5/j5code/issues/1496)).
 - 2026-12-10 — D19: SSH launch records move from `~/.t3/ssh-launch` to `~/.j5code/ssh-launch`; D20: `j5 service install` no longer hands over from the npm-era service (Jackson, 2026-12-09; [#1496](https://github.com/Jacksondr5/j5code/issues/1496)).
 - 2026-12-11 — D3: Antigravity pre-approves J5's tools as Codex and Claude do, for calls agy makes as MCP tools (Jackson, 2026-12-11; [#1573](https://github.com/Jacksondr5/j5code/issues/1573)).
-- 2026-12-11 — D18: a persona's instructions reach Antigravity and Cursor as well as Codex and Claude ([#1563](https://github.com/Jacksondr5/j5code/issues/1563)).
+- 2026-12-11 — D18: a persona's instructions reach Antigravity and Cursor as well as Codex and Claude ([#1562](https://github.com/Jacksondr5/j5code/issues/1562), [#1563](https://github.com/Jacksondr5/j5code/issues/1563)).
