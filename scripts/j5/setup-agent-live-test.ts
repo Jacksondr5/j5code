@@ -396,6 +396,46 @@ export function liveTestEnvironment(
   };
 }
 
+/** The secret a provider instance's sign-in is stored under (ProviderCredentialStore). */
+const providerAuthFile = (driver: string, instanceId: string) =>
+  `provider-auth-${NodeCrypto.createHash("sha256").update(`${driver.length}:${driver}${instanceId}`).digest("hex")}.bin`;
+
+/**
+ * Cursor keeps its sign-in in the server's own secrets, not under $HOME like Claude and Codex, so
+ * a new home starts signed out. Its stored credential is a minted API key, not a rotating token,
+ * so a copy leaves the live sign-in working. Codex's ChatGPT sign-in rotates and is never copied.
+ * Copies one way, never over an existing file; returns the instance ids copied.
+ */
+export function copyCursorSignIns(liveUserdata: string, home: string): ReadonlyArray<string> {
+  let instances: unknown;
+  try {
+    instances = JSON.parse(
+      NodeFS.readFileSync(NodePath.join(liveUserdata, "settings.json"), "utf8"),
+    )?.providerInstances;
+  } catch {
+    instances = undefined;
+  }
+  const ids = new Set(["cursor"]);
+  if (typeof instances === "object" && instances !== null) {
+    for (const [id, instance] of Object.entries(instances)) {
+      if ((instance as { driver?: unknown } | null)?.driver === "cursor") ids.add(id);
+    }
+  }
+  const secrets = NodePath.join(home, "userdata", "secrets");
+  const copied: Array<string> = [];
+  for (const id of ids) {
+    const file = providerAuthFile("cursor", id);
+    const source = NodePath.join(liveUserdata, "secrets", file);
+    const target = NodePath.join(secrets, file);
+    if (!NodeFS.existsSync(source) || NodeFS.existsSync(target)) continue;
+    NodeFS.mkdirSync(secrets, { recursive: true, mode: 0o700 });
+    NodeFS.copyFileSync(source, target, NodeFS.constants.COPYFILE_EXCL);
+    NodeFS.chmodSync(target, 0o600);
+    copied.push(id);
+  }
+  return copied;
+}
+
 export function configuredLivePort(
   worktree: string,
   environment: NodeJS.ProcessEnv,
@@ -2014,6 +2054,18 @@ async function start(
     (await import("./live-test-mobile.ts")).checkMobileCanStart(paths, mobile);
   if (built === undefined && currentServerState(paths).kind === "stopped") {
     buildHome(paths, mode, base);
+  }
+  // A Skills-only home must never hold real credentials.
+  if (mode !== "skills") {
+    const liveHome = process.env.J5CODE_HOME?.trim() || NodePath.join(NodeOS.homedir(), ".j5code");
+    for (const home of isPeerMode(mode) ? [paths.home, paths.remote.home] : [paths.home]) {
+      const ids = copyCursorSignIns(NodePath.join(liveHome, "userdata"), home);
+      if (ids.length > 0) {
+        console.log(
+          `Copied the live install's Cursor sign-in (instance ${ids.join(", ")}). Add a Cursor provider with that id to use it.`,
+        );
+      }
+    }
   }
 
   if (base !== undefined) {
