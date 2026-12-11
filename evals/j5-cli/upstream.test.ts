@@ -1,10 +1,4 @@
 import { assert, it } from "@effect/vitest";
-import {
-  PlaybookDiscovery,
-  PlaybookReadResponse,
-  PlaybookSaveResponse,
-  PlaybookStepResponse,
-} from "@t3tools/contracts/j5";
 import * as Schema from "effect/Schema";
 
 import { j5Artifacts, j5Default, j5Refusal } from "./j5Results.ts";
@@ -13,6 +7,7 @@ import {
   MAX_ARTIFACT_BYTES,
   stackArtifactVersion,
 } from "../../apps/server/src/j5/artifacts/ArtifactWorkspace.ts";
+import { playbookTools } from "../../apps/server/src/j5/playbooks/mcp.ts";
 import {
   j5Checks,
   loadCases,
@@ -87,11 +82,9 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
 });
 
 it("answers playbook tools in the shape of their real results", () => {
-  const schemas: Readonly<Record<string, Schema.Top>> = {
-    j5_playbook_list: PlaybookDiscovery,
-    j5_playbook_read: PlaybookReadResponse,
-    j5_playbook_save: PlaybookSaveResponse,
-  };
+  const schemas = new Map<string, Schema.Decoder<unknown>>(
+    playbookTools.map((tool) => [tool.name, tool.successSchema]),
+  );
   const results = loadCases([], "j5").flatMap(({ id, setup }) => [
     ...Object.entries(setup.mocks ?? {}).flatMap(([tool, mock]) =>
       typeof mock === "object" &&
@@ -107,9 +100,12 @@ it("answers playbook tools in the shape of their real results", () => {
   ]);
   const playbook = results.filter(({ tool }) => tool.startsWith("j5_playbook_"));
   assert.isNotEmpty(playbook);
-  const misshapen = playbook.flatMap(({ id, tool, value }) =>
-    Schema.is(schemas[tool] ?? PlaybookStepResponse)(value) ? [] : [`${id}: ${tool}`],
-  );
+  const misshapen = playbook.flatMap(({ id, tool, value }) => {
+    const schema = schemas.get(tool);
+    if (schema === undefined) return [`${id}: ${tool} is not a playbook tool`];
+    const decoded = Schema.decodeUnknownExit(schema)(value, { onExcessProperty: "error" });
+    return decoded._tag === "Success" ? [] : [`${id}: ${tool}`];
+  });
   assert.deepStrictEqual(misshapen, []);
 });
 
