@@ -54,7 +54,7 @@ import { ConnectOnboardingRouteScreen } from "./features/cloud/ConnectOnboarding
 import { AttachmentFileScreen } from "./features/files/AttachmentFileScreen";
 import { ThreadFilesTreeScreen, ThreadFileScreen } from "./features/files/ThreadFilesRouteScreen";
 import { j5ThreadRoutes } from "./j5/threadRoutes";
-import { j5SettingsFormRoutes } from "./j5/agents/routes";
+import { j5SettingsRoutes } from "./j5/agents/routes";
 import { j5InboxRoutes } from "./j5/inbox/routes";
 import { AdaptiveWorkspaceLayout } from "./features/layout/AdaptiveWorkspaceLayout";
 import {
@@ -101,7 +101,6 @@ import { newTaskFlowKey } from "./features/threads/new-task-flow-state";
 import { NewTaskRouteScreen } from "./features/threads/NewTaskRouteScreen";
 import { SettingsNavigationRouteScreen } from "./features/settings/SettingsNavigationRouteScreen";
 import { SettingsAppearanceRouteScreen } from "./features/settings/SettingsAppearanceRouteScreen";
-import { SettingsAgentsRouteScreen } from "./features/settings/SettingsAgentsRouteScreen";
 import { SettingsClientStorageRouteScreen } from "./features/settings/SettingsClientStorageRouteScreen";
 import { SettingsDiagnosticsRouteScreen } from "./features/diagnostics/SettingsDiagnosticsRouteScreen";
 import { SettingsProviderAccountsRouteScreen } from "./features/settings/SettingsProviderAccountsRouteScreen";
@@ -331,12 +330,7 @@ const SETTINGS_SCREENS = {
     linking: "settings/appearance",
     options: settingsPage(),
   }),
-  SettingsAgents: createNativeStackScreen({
-    screen: SettingsAgentsRouteScreen,
-    linking: "settings/personas",
-    options: settingsPage(),
-  }),
-  ...j5SettingsFormRoutes(settingsPage()),
+  ...j5SettingsRoutes(settingsPage()),
   SettingsProjectGrouping: createNativeStackScreen({
     screen: SettingsProjectGroupingRouteScreen,
     linking: "settings/project-grouping",

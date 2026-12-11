@@ -1,5 +1,5 @@
 what: A persona's composer shows the persona with only model and reasoning controls, and the saved agent's route picks the composer's provider and model.
-seam: ChatView and ChatComposer call useJ5ComposerAgent and spread its props into ComposerControlsBar's draftAgentPicker and modelOnly; mobile ThreadComposer renders AgentPersonaAssignmentControls.
+seam: ChatView and ChatComposer call useJ5ComposerAgent and spread its props into ComposerControlsBar's draftAgentPicker and modelOnly; mobile ThreadComposer's model box is J5ModelControlSlot.
 home: apps/web/src/j5/composer/composerAgent.tsx
 decision: D18
 issue: 75

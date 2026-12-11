@@ -26,3 +26,10 @@ export function useDraftAgentAssignment(
   }, [draftKey]);
   return { personaId, assignment, clear };
 }
+
+/** A draft's shell carrying its chosen persona, so the composer shows it in place of the model control. */
+export function withDraftAgentAssignment<
+  Shell extends { readonly agentPersonaAssignment?: unknown },
+>(shell: Shell, assignment: Shell["agentPersonaAssignment"] | null): Shell {
+  return assignment ? { ...shell, agentPersonaAssignment: assignment } : shell;
+}

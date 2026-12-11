@@ -3,18 +3,21 @@ import { ProviderDriverKind, ProviderInstanceId, type ServerProvider } from "@t3
 
 vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 
-vi.mock("../../j5/agents/useAgentMentionPicker", () => ({
-  useAgentMentionPicker: () => ({ items: [], isPending: false, error: null }),
+// J5's rows in this menu are tested in j5/composer/composerCommandMenu.test.ts.
+vi.mock("../../j5/composer/composerCommandMenu", () => ({
+  j5BuiltInSlashCommands: () => [],
+  j5ComposerItemReplacement: () => null,
+  useJ5ComposerCommandMenu: () => ({
+    items: null,
+    mentionItems: [],
+    isLoading: false,
+    error: null,
+  }),
 }));
-
 vi.mock("../../state/queries", () => ({
   useComposerPathSearch: () => ({ entries: [], isPending: false }),
   useComposerPullRequestSearch: () => ({ entries: [], isPending: false, error: null }),
 }));
-vi.mock("../../state/query", () => ({
-  useEnvironmentQuery: () => ({ data: null, isPending: false }),
-}));
-vi.mock("../../j5/state", () => ({ j5Environment: { playbookLibrary: vi.fn() } }));
 vi.mock("../../state/use-composer-drafts", () => ({
   getComposerDraftSnapshot: vi.fn(),
   setComposerDraftContext: vi.fn(),
@@ -72,64 +75,6 @@ describe("resolveComposerMenuSelection", () => {
 });
 
 describe("mobile slash commands", () => {
-  it("hides playbooks after earlier text while retaining local commands", () => {
-    const items = buildComposerSlashCommandItems({
-      query: "",
-      atMessageStart: false,
-      hasThread: true,
-      selectedProviderStatus: null,
-    });
-    expect(items.map((item) => item.label)).toEqual(["/model"]);
-  });
-
-  it("inserts the registered playbook name", () => {
-    expect(
-      resolveComposerCommandSelection({
-        draftMessage: "/playbook deb",
-        trigger: { rangeStart: 0, rangeEnd: 13 },
-        item: {
-          id: "playbook:debugging",
-          type: "playbook",
-          name: "debugging",
-          label: "Debug",
-          description: "",
-        },
-      }),
-    ).toEqual({ text: "/playbook debugging ", cursor: 20 });
-  });
-  it("inserts a mentioned playbook name mid-message", () => {
-    const draftMessage = "Please run @playbook:deb";
-    expect(
-      resolveComposerCommandSelection({
-        draftMessage,
-        trigger: { rangeStart: 11, rangeEnd: 24 },
-        item: {
-          id: "playbook:debugging",
-          type: "playbook",
-          name: "debugging",
-          label: "debugging",
-          description: "",
-        },
-      }),
-    ).toEqual({ text: "Please run @playbook:debugging ", cursor: 31 });
-  });
-  it("keeps the playbook command active to search names", () => {
-    const item = buildComposerSlashCommandItems({
-      query: "playbook",
-      atMessageStart: true,
-      hasThread: true,
-      selectedProviderStatus: null,
-    })[0];
-    if (!item) throw new Error("Expected playbook command");
-    expect(
-      resolveComposerCommandSelection({
-        draftMessage: "/playbook",
-        trigger: { rangeStart: 0, rangeEnd: 9 },
-        item,
-      }),
-    ).toEqual({ text: "/playbook ", cursor: 10 });
-  });
-
   it("keeps a provider's native /plan", () => {
     const items = buildComposerSlashCommandItems({
       query: "pl",
@@ -141,9 +86,9 @@ describe("mobile slash commands", () => {
       },
     });
 
-    // J5's /playbook also matches "pl".
-    expect(items.map((item) => item.type)).toEqual(["slash-command", "provider-slash-command"]);
-    const item = items.find((item) => item.type === "provider-slash-command");
+    expect(items).toHaveLength(1);
+    expect(items[0]?.type).toBe("provider-slash-command");
+    const item = items[0];
     if (!item) throw new Error("Expected the native plan command");
     expect(
       resolveComposerCommandSelection({
