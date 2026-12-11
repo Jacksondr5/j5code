@@ -1,5 +1,9 @@
-import { useAgentMentionPicker } from "../../j5/agents/useAgentMentionPicker";
-import { agentMentionReplacement } from "@t3tools/shared/j5/agentMention";
+import {
+  j5BuiltInSlashCommands,
+  j5ComposerItemReplacement,
+  useJ5ComposerCommandMenu,
+  type J5ComposerMenuScope,
+} from "../../j5/composer/composerCommandMenu";
 import { threadPullRequestKeyOf } from "@t3tools/client-runtime/thread-pull-requests";
 import * as Dialog from "../../components/ui/Dialog";
 import type {
@@ -62,13 +66,6 @@ import { useEffect, useState } from "react";
 
 import type { ComposerEditorSelection } from "../../components/ComposerEditor";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
-import { useEnvironmentQuery } from "../../state/query";
-import { j5Environment } from "../../j5/state";
-import {
-  isPlaybookSlashCommandVisible,
-  playbookMenuItems,
-  playbookSelectionText,
-} from "@t3tools/client-runtime/j5/playbooks";
 import {
   useComposerPathSearch,
   useComposerPullRequestSearch,
@@ -129,28 +126,18 @@ export function buildComposerSlashCommandItems(
   resolve: MessageResolver = m,
 ): ComposerCommandItem[] {
   const query = input.query.toLowerCase();
-  const builtIn = [
-    {
-      id: "cmd:playbook",
-      type: "slash-command",
-      command: "playbook",
-      label: "/playbook",
-      description: resolve(msg("Start a playbook in this thread")),
-    },
-    {
-      id: "cmd:model",
-      type: "slash-command",
-      command: "model",
-      label: "/model",
-      description: resolve(msg("Switch model")),
-    },
-  ] satisfies ComposerCommandItem[];
-  // J5: `/playbook` leads the built-ins at the start of a message (FORK.md case 49).
-  const items: ComposerCommandItem[] = builtIn.filter(
-    (item) =>
-      item.command.includes(query) &&
-      isPlaybookSlashCommandVisible(item.command, input.atMessageStart),
-  );
+  const items: ComposerCommandItem[] = "model".includes(query)
+    ? [
+        {
+          id: "cmd:model",
+          type: "slash-command",
+          command: "model",
+          label: "/model",
+          description: resolve(msg("Switch model")),
+        },
+      ]
+    : [];
+  items.unshift(...j5BuiltInSlashCommands(query, input.atMessageStart, resolve));
 
   // Providers expand commands only at the start of a message. T3 commands
   // change local state and do not have this restriction, except `/clear`.
@@ -253,17 +240,13 @@ export function resolveComposerCommandSelection(input: {
   readonly item: ComposerCommandItem;
 }): { readonly text: string; readonly cursor: number } {
   const { draftMessage, trigger, item } = input;
-  let replacement = "";
-  if (item.type === "agent") {
-    replacement = agentMentionReplacement(item.personaId);
-  } else if (item.type === "path") {
+  let replacement = j5ComposerItemReplacement(draftMessage, trigger, item) ?? "";
+  if (item.type === "path") {
     replacement = `${serializeComposerFileLink(item.path)} `;
   } else if (item.type === "skill") {
     replacement = `$${item.skill.name} `;
   } else if (item.type === "slash-command") {
     replacement = `/${item.command} `;
-  } else if (item.type === "playbook") {
-    replacement = playbookSelectionText(draftMessage, trigger, item.name);
   } else if (item.type === "provider-slash-command") {
     replacement = `/${item.command.name} `;
   } else if (item.type === "model") {
@@ -276,8 +259,7 @@ export function useComposerCommandMenu({
   draftMessage,
   ownerKey,
   environmentId,
-  projectId,
-  threadId,
+  j5,
   threadShells = EMPTY_THREAD_SHELLS,
   environments = EMPTY_ENVIRONMENTS,
   linkedEnvironments = NO_LINKED_ENVIRONMENTS,
@@ -302,8 +284,7 @@ export function useComposerCommandMenu({
   readonly draftMessage: string;
   readonly ownerKey: string | null;
   readonly environmentId: EnvironmentId | null;
-  readonly projectId: ProjectId | null;
-  readonly threadId?: ThreadId | null;
+  readonly j5?: J5ComposerMenuScope;
   readonly threadShells?: ReadonlyArray<EnvironmentThreadShell>;
   readonly environments?: ReadonlyArray<ComposerEnvironmentCandidate>;
   /** The machines `environmentId` links to, by name, whose threads the picker also offers. */
@@ -384,14 +365,6 @@ export function useComposerCommandMenu({
     cwd: trigger?.kind === "path" ? projectCwd : null,
     query: trigger?.kind === "path" ? trigger.query : null,
   });
-  const playbookQuery = useEnvironmentQuery(
-    trigger?.kind === "slash-playbook" && environmentId && projectId
-      ? j5Environment.playbookLibrary({
-          environmentId,
-          input: { projectId, ...(threadId ? { threadId } : {}) },
-        })
-      : null,
-  );
   // Mounts older settled threads matching the mention, here and on linked machines, which shells
   // may leave out.
   useThreadSearch(
@@ -407,12 +380,16 @@ export function useComposerCommandMenu({
     query: trigger?.kind === "pull-request" ? trigger.query : null,
   });
 
-  const agentPicker = useAgentMentionPicker(environmentId, selectedProviderStatus?.driver, trigger);
+  const j5Menu = useJ5ComposerCommandMenu({
+    environmentId,
+    scope: j5,
+    provider: selectedProviderStatus?.driver,
+    trigger,
+    draftMessage,
+  });
   const items = ((): ComposerCommandItem[] => {
     if (!trigger) return [];
-    if (trigger.kind === "agent") return agentPicker.items;
-    if (trigger.kind === "slash-playbook")
-      return playbookMenuItems(playbookQuery.data?.playbooks ?? [], trigger, draftMessage);
+    if (j5Menu.items) return j5Menu.items;
 
     if (trigger.kind === "pull-request") {
       return pullRequestSearch.entries.map((entry) => ({
@@ -582,8 +559,7 @@ export function useComposerCommandMenu({
           ? buildComposerModelItems(modelOptions, trigger.query, modelProviders)
           : [];
       return [
-        // J5: saved agents lead, then upstream thread references, then files.
-        ...agentPicker.items,
+        ...j5Menu.mentionItems,
         ...threadItems,
         ...environmentItems,
         ...modelItems,
@@ -741,19 +717,13 @@ export function useComposerCommandMenu({
     isLoading:
       trigger?.kind === "pull-request"
         ? pullRequestSearch.isPending
-        : pathSearch.isPending ||
-          (trigger?.kind === "slash-playbook" && playbookQuery.isPending) ||
-          (trigger?.kind === "agent" && agentPicker.isPending),
+        : pathSearch.isPending || j5Menu.isLoading,
     error:
       trigger?.kind === "pull-request"
         ? pullRequestProjectId === null || pullRequestRepository === null
           ? gt("Pull requests are unavailable for this project.")
           : pullRequestSearch.error
-        : trigger?.kind === "slash-playbook"
-          ? environmentId && projectId
-            ? playbookQuery.error
-            : gt("Choose a project to see its playbooks.")
-          : null,
+        : j5Menu.error,
     onSelect,
   };
 }

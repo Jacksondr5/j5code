@@ -104,7 +104,10 @@ import { mobilePreferencesAtom } from "../../state/preferences";
 import { readCanStartTaskIn, useCanStartTaskIn } from "../../j5/sharing/startAccess";
 import { DraftAgentRow } from "../../j5/agents/DraftAgentRow";
 import { clearDraftAgent } from "../../j5/agents/agentDraftState";
-import { useDraftAgentAssignment } from "../../j5/agents/useDraftAgentAssignment";
+import {
+  useDraftAgentAssignment,
+  withDraftAgentAssignment,
+} from "../../j5/agents/useDraftAgentAssignment";
 
 // Below this (keyboard up on iPad, phone landscape) the hero cannot fit above the composer,
 // so the project and environment pickers move into the composer controls instead.
@@ -1022,25 +1025,22 @@ export function NewTaskDraftScreen(props: {
       </ThreadScreenFallback>
     );
   }
-  const thread = {
-    ...draftThreadShell(
-      {
-        environmentId: selectedProject.environmentId,
-        projectId: selectedProject.id,
-        threadId: ThreadId.make(creationMetadata.threadId),
-        // J5: a saved agent's route drives slash commands, skills, limits and modes.
-        modelSelection: composerModelSelectionForThread(draftAgent.assignment, flow.selectedModel),
-        runtimeMode: flow.runtimeMode,
-        interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-        branch: flow.selectedBranchName,
-        worktreePath: flow.selectedWorktreePath,
-        createdAt: creationMetadata.createdAt,
-      },
-      m,
-    ),
-    // The composer shows a chosen persona in place of the model control.
-    ...(draftAgent.assignment ? { agentPersonaAssignment: draftAgent.assignment } : {}),
-  };
+  const draftShell = draftThreadShell(
+    {
+      environmentId: selectedProject.environmentId,
+      projectId: selectedProject.id,
+      threadId: ThreadId.make(creationMetadata.threadId),
+      // J5: a saved agent's route drives slash commands, skills, limits and modes.
+      modelSelection: composerModelSelectionForThread(draftAgent.assignment, flow.selectedModel),
+      runtimeMode: flow.runtimeMode,
+      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+      branch: flow.selectedBranchName,
+      worktreePath: flow.selectedWorktreePath,
+      createdAt: creationMetadata.createdAt,
+    },
+    m,
+  );
+  const thread = withDraftAgentAssignment(draftShell, draftAgent.assignment);
   return (
     <>
       <ThreadScreenBinding
