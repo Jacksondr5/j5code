@@ -49,10 +49,11 @@ import {
   buildMessages,
   makeSample,
   McpToolUseCase,
+  type SampleRun,
   t3Default,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
-import { j5Default, j5Refusal } from "./j5Results.ts";
+import { j5Artifacts, j5Default, j5Queue, j5Refusal } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
 
 export type Sample = ReturnType<typeof makeSample>;
@@ -68,7 +69,16 @@ const decodeCase = Schema.decodeUnknownSync(Schema.fromJsonString(McpToolUseCase
 export type J5Case = McpToolUseCase & {
   /** Codex as J5 launches it under ChatGPT subscription sharing: no native subagent tools. */
   readonly subscriptionSharing: boolean;
+  /** At most this many failed calls of each tool, such as reads of artifacts that don't exist. */
+  readonly maxFailedCalls: Readonly<Record<string, number>>;
 };
+
+/** J5's own checks, after upstream's grader. */
+export const j5Checks = (testCase: J5Case, run: SampleRun) =>
+  Object.entries(testCase.maxFailedCalls).map(([tool, max]) => ({
+    check: `maxFailedCalls ${tool} <= ${max}`,
+    pass: run.calls.filter((call) => call.tool === tool && call.failed === true).length <= max,
+  }));
 
 const readCases = (dir: string): Array<J5Case> =>
   NodeFS.readdirSync(dir)
@@ -82,6 +92,7 @@ const readCases = (dir: string): Array<J5Case> =>
           return {
             ...withJ5Turns(decodeCase(line), raw),
             subscriptionSharing: raw.subscriptionSharing === true,
+            maxFailedCalls: (raw.maxFailedCalls ?? {}) as Record<string, number>,
           };
         }),
     );
@@ -358,9 +369,13 @@ export const t3Result = async (
   const refusal = j5Refusal(name, input);
   if (refusal !== undefined) return { value: refusal, isError: true };
   if (name.startsWith("j5_") && (mock === undefined || mock === "default")) {
+    const artifact = j5Artifacts(sample, name, input);
+    if (artifact !== undefined) return artifact;
     const value = j5Default(sample, name, input);
     if (value !== undefined) return { value, isError: false };
   }
+  const queued = mock === undefined ? j5Queue(sample, name, input) : undefined;
+  if (queued !== undefined) return queued;
   if (name === "orchestrator_capabilities") {
     const value = mock !== undefined && mock !== "default" ? mock : t3Default(sample, name, input);
     return { value: capabilities(sample, value, options.codex, options.effort), isError: false };

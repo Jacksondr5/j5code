@@ -9,7 +9,7 @@ import { assert, describe, it } from "@effect/vitest";
 import {
   ProviderDriverKind,
   AgentPersonaDefinitionView,
-  AgentPersonaModelTarget,
+  AgentPersonaLeveledModelTarget,
   J5AgentPersonaRpcSchemas,
   ProviderInstanceId,
   type ServerProvider,
@@ -526,29 +526,80 @@ describe("agent persona routing", () => {
     );
   });
 
-  it("routes a full-access persona to a Cursor route", () => {
+  it("routes a full-access persona to a Cursor route, naming no level for a model without one", () => {
     const [scout] = listBuiltInAgentPersonas();
-    const cursorRoute = {
-      driver: ProviderDriverKind.make("cursor"),
-      model: "gpt-5.5",
-      reasoningEffort: "high",
-    };
-    const resolution = resolveAgentPersonaRoute({
-      now: 0,
-      personaId: scout!.id,
-      definition: {
+    const cursor = ProviderDriverKind.make("cursor");
+    const composer = { driver: cursor, model: "composer-2" };
+    const route = (modelRoute: ReadonlyArray<object>) => {
+      const definition = decodeAgentPersonaDefinition({
         ...scout!,
         authority: { defaultPolicy: "full-access", allowedPolicies: ["full-access"] },
-        modelRoute: [cursorRoute, cursorRoute],
-      },
-      providers: [
-        provider({ instanceId: "cursor", driver: "cursor", models: [model("gpt-5.5", "effort")] }),
-      ],
-    });
+        modelRoute,
+      });
+      const resolution = resolveAgentPersonaRoute({
+        now: 0,
+        personaId: scout!.id,
+        definition,
+        providers: [
+          provider({
+            instanceId: "cursor",
+            driver: "cursor",
+            models: [
+              model("gpt-5.5", "effort"),
+              {
+                slug: "composer-2",
+                name: "composer-2",
+                isCustom: false,
+                // A true/false thinking switch is not a reasoning level.
+                capabilities: {
+                  optionDescriptors: [{ id: "thinking", label: "Thinking", type: "boolean" }],
+                },
+              },
+            ],
+          }),
+        ],
+      });
+      return { definition, resolution };
+    };
 
+    const gpt = route([{ driver: cursor, model: "gpt-5.5", reasoningEffort: "high" }]).resolution;
+    assert.equal(gpt.status, "available");
+    if (gpt.status !== "available") return;
+    assert.equal(String(gpt.driver), "cursor");
+
+    const { definition, resolution } = route([composer]);
     assert.equal(resolution.status, "available");
     if (resolution.status !== "available") return;
-    assert.equal(String(resolution.driver), "cursor");
+    assert.deepEqual(resolution.modelSelection, {
+      instanceId: ProviderInstanceId.make("cursor"),
+      model: "composer-2",
+    });
+    const built = buildAgentPersonaAssignment({ resolution, definition });
+    assert.equal(built.status, "assigned");
+    if (built.status !== "assigned") return;
+    assert.isUndefined(validateAgentPersonaAssignment(built.assignment, definition));
+    // A Crew launch adds the model's current boolean thinking value to the selection.
+    const withThinking = {
+      ...built.assignment,
+      resolvedModelSelection: {
+        ...resolution.modelSelection,
+        options: [{ id: "thinking", value: false }],
+      },
+    };
+    assert.isUndefined(validateAgentPersonaAssignment(withThinking, definition));
+
+    for (const refused of [
+      { ...composer, reasoningEffort: "high" },
+      { driver: cursor, model: "gpt-5.5" },
+    ]) {
+      const { resolution: blocked } = route([refused]);
+      assert.equal(blocked.status, "unavailable");
+      if (blocked.status !== "unavailable") return;
+      assert.deepEqual(
+        blocked.attempts.map(({ failures }) => failures.map(({ code }) => code)),
+        [["reasoning-effort-not-advertised"]],
+      );
+    }
   });
 
   it("names a missing provider alongside an unenforceable one", () => {
@@ -851,6 +902,7 @@ it("projects a new list for old readers while keeping its complete instance entr
     outputArtifact: {},
     modelRoute: [
       { instanceId: "missing", model: "first" },
+      { driver: "cursor", model: "composer-2" },
       { instanceId: "codex", model: "second", options: [{ id: "reasoningEffort", value: "high" }] },
       { instanceId: "codex", model: "third" },
     ],
@@ -873,13 +925,14 @@ it("projects a new list for old readers while keeping its complete instance entr
       defaultPolicy: Schema.String,
       allowedPolicies: Schema.Array(Schema.String),
     }),
-    modelRoute: Schema.Tuple([AgentPersonaModelTarget, AgentPersonaModelTarget]),
+    modelRoute: Schema.Tuple([AgentPersonaLeveledModelTarget, AgentPersonaLeveledModelTarget]),
   });
   const old = Schema.decodeSync(oldDefinition)(view);
-  assert.deepEqual(
-    old.modelRoute.map(({ model }) => model),
-    ["first", "second"],
-  );
+  assert.deepEqual(old.modelRoute[1], {
+    driver: ProviderDriverKind.make("cursor"),
+    model: "composer-2",
+    reasoningEffort: "Provider default",
+  });
   assert.equal(old.authority.defaultPolicy, "read-only");
   assert.equal(view.modelRoute[0].driver, "unconfigured");
   const response = decodePersonaRead({
@@ -887,7 +940,7 @@ it("projects a new list for old readers while keeping its complete instance entr
     fileName: "agent.yaml",
     yaml: yaml(definition),
   });
-  assert.lengthOf(response.definition.models!, 3);
+  assert.lengthOf(response.definition.models!, 4);
   assert.include(response.yaml, "instanceId: missing");
   assert.isFalse("artifacts" in response.definition);
   assert.isFalse("outputArtifact" in response.definition);
@@ -903,7 +956,7 @@ it("projects a new list for old readers while keeping its complete instance entr
   const built = buildAgentPersonaAssignment({ resolution, definition });
   assert.equal(built.status, "assigned");
   if (built.status !== "assigned") return;
-  assert.equal(built.assignment.resolvedEntryIndex, 1);
+  assert.equal(built.assignment.resolvedEntryIndex, 2);
   assert.equal(built.assignment.resolvedModelSelection.model, "second");
   assert.isUndefined(validateAgentPersonaAssignment(built.assignment, definition));
 });

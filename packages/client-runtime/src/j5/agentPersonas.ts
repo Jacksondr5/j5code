@@ -349,7 +349,7 @@ export const agentPersonaModelChoiceId = (target: AgentPersonaModelEntry) =>
   ]);
 
 export const agentPersonaEntryReasoning = (target: AgentPersonaModelEntry) =>
-  "reasoningEffort" in target
+  "driver" in target
     ? target.reasoningEffort
     : target.options?.find(({ id }) => isAgentPersonaReasoningOptionId(id))?.value;
 
