@@ -41,7 +41,9 @@ export const routeFailurePhrase = (
     case "model-not-advertised":
       return `${provider} does not advertise ${target.model}`;
     case "reasoning-effort-not-advertised":
-      return `${provider} does not advertise reasoning effort ${"reasoningEffort" in target ? target.reasoningEffort : "requested"} for ${target.model}`;
+      return "driver" in target && target.reasoningEffort === undefined
+        ? `${provider} needs a reasoning effort for ${target.model}`
+        : `${provider} does not advertise reasoning effort ${"reasoningEffort" in target ? target.reasoningEffort : "requested"} for ${target.model}`;
     case "usage-limit":
       return `${provider} is at its usage limit`;
     case "option-not-advertised":

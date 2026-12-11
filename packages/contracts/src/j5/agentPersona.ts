@@ -243,13 +243,13 @@ export const OrchestrationV2AgentPersonaAvailability = Schema.Union([
 export type OrchestrationV2AgentPersonaAvailability =
   typeof OrchestrationV2AgentPersonaAvailability.Type;
 
-/** Any provider driver; launch checks whether a signed-in instance advertises the model. */
 /** The legacy target with its level, as agents write it; a model without one uses an instance entry. */
 export const AgentPersonaLeveledModelTarget = Schema.Struct({
   driver: ProviderDriverKind,
   model: TrimmedNonEmptyString,
   reasoningEffort: TrimmedNonEmptyString,
 });
+/** Any provider driver; launch checks whether a signed-in instance advertises the model. */
 export const AgentPersonaModelTarget = Schema.Struct({
   ...AgentPersonaLeveledModelTarget.fields,
   /** Omitted only for a model that advertises no reasoning option. */
@@ -408,7 +408,7 @@ export const AgentPersonaDefinitionView = Schema.Struct({
     defaultPolicy: AgentPersonaReportedAuthorityPolicy,
     allowedPolicies: Schema.Array(AgentPersonaReportedAuthorityPolicy),
   }),
-  modelRoute: Schema.Tuple([AgentPersonaModelTarget, AgentPersonaModelTarget]),
+  modelRoute: Schema.Tuple([AgentPersonaLeveledModelTarget, AgentPersonaLeveledModelTarget]),
   models: Schema.optional(Schema.NonEmptyArray(AgentPersonaModelEntry)),
   access: Schema.optional(AgentPersonaAccess),
   independentReviewer: Schema.optional(Schema.Boolean),

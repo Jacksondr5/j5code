@@ -30,7 +30,8 @@ export function agentPersonaDefinitionView(
 ): AgentPersonaDefinitionView {
   // A legacy summary is display-only; new definitions never expose the legacy edit metadata.
   const summary = (entry: AgentPersonaDefinition["modelRoute"][number]) => {
-    if ("driver" in entry) return entry;
+    if ("driver" in entry)
+      return { ...entry, reasoningEffort: entry.reasoningEffort ?? "Provider default" };
     const reasoning = entry.options?.find(({ id }) => isAgentPersonaReasoningOptionId(id))?.value;
     return {
       driver:
@@ -139,8 +140,9 @@ export function agentPersonaEntryMatches(
       )
     );
   }
-  const reasoning = (selection.options ?? []).filter(({ id }) =>
-    isAgentPersonaReasoningOptionId(id),
+  // A boolean thinking switch, which a Crew launch fills in, is not a reasoning level.
+  const reasoning = (selection.options ?? []).filter(
+    ({ id, value }) => typeof value === "string" && isAgentPersonaReasoningOptionId(id),
   );
   return (
     target.driver === driver &&
