@@ -164,7 +164,6 @@ const olderBootServiceHome = Effect.fn("olderBootServiceHome")(
     }
     // Stable 0.1.0 shipped the ownership lock. Earlier lock-aware prereleases
     // are conservatively refused because older runtimes expose no capability marker.
-    // J5: its own version line (FORK.md case 84).
     return predatesJ5OwnershipLock(version) ? baseDir : undefined;
   },
   Effect.orElseSucceed(() => undefined),

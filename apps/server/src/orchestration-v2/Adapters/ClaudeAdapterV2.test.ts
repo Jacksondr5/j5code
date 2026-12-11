@@ -904,7 +904,6 @@ describe("ClaudeAdapterV2 device instructions", () => {
   it("gives a session with device access the device block and the ToolSearch line to load it", () => {
     const text = append({ mcp: true, deviceToolsAvailable: true });
     assert.include(text, T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH);
-    // J5: the orchestration sections are J5's text (FORK.md case 8).
     assert.include(text, "Otherwise use `delegate_task`");
   });
 

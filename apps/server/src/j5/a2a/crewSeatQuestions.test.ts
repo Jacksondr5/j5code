@@ -251,10 +251,14 @@ describe("Crew seat question tools on Codex", () => {
 
 describe("Crew seat question tools on Claude", () => {
   it.each([
-    { policy: basePolicy, disallowedTools: undefined },
-    { policy: seatPolicy, disallowedTools: [...J5_CLAUDE_CREW_SEAT_DISALLOWED_TOOLS] },
+    { seat: false, policy: basePolicy, disallowedTools: undefined },
+    {
+      seat: true,
+      policy: seatPolicy,
+      disallowedTools: [...J5_CLAUDE_CREW_SEAT_DISALLOWED_TOOLS],
+    },
   ])(
-    "withholds AskUserQuestion only from a Crew seat (seat=$policy.crewSeat)",
+    "withholds AskUserQuestion only from a Crew seat (seat=$seat)",
     ({ policy, disallowedTools }) => {
       const options = makeClaudeQueryOptions({
         modelSelection: {
