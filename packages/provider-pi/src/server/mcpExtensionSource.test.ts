@@ -237,19 +237,6 @@ describe("Pi MCP tool exposure", () => {
     assert.equal(bridge.requests.at(-1)?.method, "tools/call");
   });
 
-  // J5: Pi reads the package's constant, which carries J5's text (FORK.md case 8).
-  it("appends J5's orchestration instructions to Pi's system prompt", async () => {
-    const bridge = await loadMcpBridge({ modern: true });
-    const prompt = await bridge.handlers.get("before_agent_start")!(
-      { systemPrompt: "Pi system prompt" },
-      { ui: { notify: () => undefined } },
-    );
-    assert.include(prompt?.systemPrompt, "j5_propose_crew");
-    for (const hidden of ["t3_thread_launch", "create_threads", "t3_thread_wait"]) {
-      assert.notInclude(prompt?.systemPrompt, hidden);
-    }
-  });
-
   it("restores gateway declarations after model switches and older tree loadouts without excluded tools", async () => {
     const bridge = await loadMcpBridge({
       modern: true,

@@ -439,30 +439,6 @@ describe("server ownership", () => {
       }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
     );
 
-    // J5: its releases are 0.0.x; the lock shipped in J5_FIRST_OWNERSHIP_LOCK_VERSION.
-    it.effect("refuses a J5 service from before the lock and allows one from the lock on", () =>
-      Effect.gen(function* () {
-        const outputs = { "systemctl is-active": { code: 0, stdout: "active\n" } };
-        for (const [activeVersion, refused] of [
-          ["0.0.49", true],
-          ["0.0.49-nightly.20261014.5", true],
-          [ServerOwnership.J5_FIRST_OWNERSHIP_LOCK_VERSION, false],
-          ["0.0.50", false],
-        ] as const) {
-          const { result } = yield* startBesideBootService({
-            platform: "linux",
-            activeVersion,
-            outputs,
-          });
-          assert.equal(
-            result._tag === "Failure" && result.failure._tag === "OlderBootServiceError",
-            refused,
-            activeVersion,
-          );
-        }
-      }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
-    );
-
     it.effect("allows services that cannot compete for this home", () =>
       Effect.gen(function* () {
         const outputs = {

@@ -20,11 +20,11 @@ import {
   bootServiceBaseDirOf,
 } from "./cloud/bootService.ts";
 import { ServiceLauncherHostProcess } from "./cloud/serviceLauncherClient.ts";
+import { predatesJ5OwnershipLock } from "./j5/ownershipLockVersion.ts";
 import {
   SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_RESTART_PENDING_FILE,
   SERVICE_STATE_FILE,
-  compareExactServiceVersions,
   serviceStateActiveVersion,
 } from "./cloud/serviceProtocol.ts";
 import {
@@ -51,9 +51,6 @@ export class ServerAlreadyRunningError extends Schema.TaggedError<ServerAlreadyR
     return `A J5 Code server already owns ${this.stateDir}. Stop that server, or use a separate J5 home and pair with it, then retry. No server was stopped. server-owner.sqlite is the ownership lock; do not delete it while a server is running.`;
   }
 }
-
-/** J5: the first J5 release whose server takes upstream's ownership lock. */
-export const J5_FIRST_OWNERSHIP_LOCK_VERSION = "0.0.50-nightly.20261018.6";
 
 export class OlderBootServiceError extends Schema.TaggedError<OlderBootServiceError>()(
   "OlderBootServiceError",
@@ -167,11 +164,7 @@ const olderBootServiceHome = Effect.fn("olderBootServiceHome")(
     }
     // Stable 0.1.0 shipped the ownership lock. Earlier lock-aware prereleases
     // are conservatively refused because older runtimes expose no capability marker.
-    // J5: its own version line; the lock first shipped in this nightly, and every
-    // J5 release from it on (0.0.50 included) has it.
-    return compareExactServiceVersions(version, J5_FIRST_OWNERSHIP_LOCK_VERSION) < 0
-      ? baseDir
-      : undefined;
+    return predatesJ5OwnershipLock(version) ? baseDir : undefined;
   },
   Effect.orElseSucceed(() => undefined),
 );

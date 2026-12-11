@@ -160,6 +160,7 @@ describe("J5 orchestration instructions", () => {
       "t3_thread_start",
       "t3_thread_send",
       "t3_thread_launch",
+      "t3_thread_wait",
       "workspace strategy",
       "workspaceStrategy",
       "In your brief, tell the new agent",

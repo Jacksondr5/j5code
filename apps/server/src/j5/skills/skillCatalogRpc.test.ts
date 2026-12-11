@@ -12,7 +12,11 @@ import { afterEach, beforeEach, vi } from "vite-plus/test";
 
 import { layerTest as configLayerTest } from "../../config.ts";
 import * as ProcessRunner from "../../processRunner.ts";
-import { layerTest as settingsLayerTest, ServerSettingsService } from "../../serverSettings.ts";
+import {
+  layerTest as settingsLayerTest,
+  redactServerSettingsForClient,
+  ServerSettingsService,
+} from "../../serverSettings.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import { makeProviderRegistryMock } from "../../provider/testUtils/providerRegistryMock.ts";
 import * as Installer from "./skillCatalogInstaller.ts";
@@ -325,4 +329,17 @@ describe("skill catalog RPC handlers", () => {
       assert.equal(yield* Ref.get(refreshes), 1);
     }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
   );
+});
+
+const decodeServerSettingsSync = Schema.decodeUnknownSync(ServerSettings);
+
+it("hides credential-bearing catalog URLs left in older settings", () => {
+  const settings = decodeServerSettingsSync({
+    skillCatalogSource: "https://user:token@example.com/repo.git",
+  });
+  assert.equal(
+    redactServerSettingsForClient(settings, { secretReferences: true }).skillCatalogSource,
+    "",
+  );
+  assert.equal(settings.skillCatalogSource, "https://user:token@example.com/repo.git");
 });
