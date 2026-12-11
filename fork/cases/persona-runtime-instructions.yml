@@ -1,5 +1,5 @@
-what: A persona thread runs under its snapshot's policy, and its instructions reach Claude's system prompt, Codex's application context, agy's session system prompt on Antigravity, and Cursor's standing instructions on the prompt.
-seam: RuntimePolicy resolves through makeAgentPersonaRuntimePolicyResolver, and the runtime policy schema carries agentPersonaInstructions, which the Claude, Codex and Antigravity adapters append. Cursor passes it to upstream's t3OrchestrationPrompt, which appends it to the instructions it prepends (or sends it alone without the T3 MCP server), so it is re-sent wherever those are.
+what: A persona thread runs under its snapshot's policy, and its instructions reach Claude's system prompt, Codex's application context, agy's system prompt and Cursor's standing instructions.
+seam: The runtime policy carries agentPersonaInstructions, from makeAgentPersonaRuntimePolicyResolver. Claude, Codex and Antigravity append it; Cursor passes it to t3OrchestrationPrompt.
 home: apps/server/src/j5/agents/agentPersonaRuntime.ts
 decision: zone-2
 issue: 75

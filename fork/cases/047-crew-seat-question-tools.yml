@@ -1,4 +1,4 @@
-what: A live Crew seat asks its Captain, not the person. Claude and Codex seats lose their native question tool; Antigravity seats get the rule in agy's system prompt, and Cursor seats with the standing instructions on the prompt.
+what: A live Crew seat asks its Captain, not the person. Claude and Codex seats lose their native question tool; Antigravity and Cursor seats get the rule with the persona text.
 seam: An optional crewSeat on the runtime policy, set by J5's resolver behind RuntimePolicy.ts, spread into Claude's query options and Codex's thread config.
 home: apps/server/src/j5/a2a/crewSeatQuestions.ts
 decision: zone-2
