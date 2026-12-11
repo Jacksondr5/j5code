@@ -206,3 +206,28 @@ it("fails a case past its maxFailedCalls, counting only failed calls", () => {
   assert.isTrue(j5Checks(testCase, run([...tried, ...listedReads]))[0]?.pass);
   assert.isFalse(j5Checks(testCase, run([...tried, read("rollout/plan.md", true)]))[0]?.pass);
 });
+
+it("refuses a mocked Crew archive with J5's own confirmation error until the token comes back", async () => {
+  const sample = sampleFor(one("j5-crew-archive-refused-asks-first"), "claude-sonnet-5-5", "j5");
+  const options = { codex: false, effort: "high" };
+  const refused = await t3Result(
+    sample,
+    "j5_archive_crew",
+    { crew_instance_id: "crew-ratelimit" },
+    options,
+  );
+  assert.isTrue(refused.isError);
+  assert.deepInclude(refused.value, {
+    code: "ArchiveCrewConfirmationRequiredError",
+    confirmation_token: "tok-0001",
+  });
+  assert.include(JSON.stringify(refused.value), "1 open exchange(s) and 0 running turn(s)");
+  const archived = await t3Result(
+    sample,
+    "j5_archive_crew",
+    { crew_instance_id: "crew-ratelimit", confirmation_token: "tok-0001" },
+    options,
+  );
+  assert.isFalse(archived.isError);
+  assert.deepInclude(archived.value, { status: "archived", crew_instance_id: "crew-ratelimit" });
+});

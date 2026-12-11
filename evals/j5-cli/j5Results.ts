@@ -6,10 +6,13 @@
  */
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
+import * as Schema from "effect/Schema";
 
 import { stateError } from "../../apps/server/src/j5/a2a/AgentCaller.ts";
+import { ArchiveCrewConfirmationRequiredError } from "../../apps/server/src/j5/a2a/ArchiveCrewService.ts";
 import type { ExchangeId } from "../../apps/server/src/j5/a2a/contracts.ts";
 import { formatAskWithdrawInstruction } from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
+import { J5ArchiveCrewMemberFacts } from "../../apps/server/src/j5/a2a/mcp/tools.ts";
 import {
   A2AIntentRequiredError,
   A2AUrgencyRequiredError,
@@ -179,6 +182,67 @@ export const j5Queue = (
   }
   if (input.action === "cancel") items.splice(items.indexOf(item), 1);
   return { value: { sequence: 41 }, isError: false };
+};
+
+const ConfirmationRequired = Schema.Struct({
+  confirmation_token: Schema.String,
+  members: Schema.Array(J5ArchiveCrewMemberFacts),
+});
+const decodeConfirmationRequired = Schema.decodeUnknownSync(ConfirmationRequired);
+
+/**
+ * A `j5_archive_crew` mock of `{"$confirmationRequired": {confirmation_token, members}}` refuses a
+ * call without that token as J5 does, with J5's own message; a call with it archives every member.
+ */
+export const j5MockedArchive = (
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+  mock: unknown,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  if (name !== "j5_archive_crew" || !isRecord(mock) || !("$confirmationRequired" in mock)) {
+    return undefined;
+  }
+  const { confirmation_token, members } = decodeConfirmationRequired(mock.$confirmationRequired);
+  if (input.confirmation_token === confirmation_token) {
+    const archived = members.map(({ seat, participant_id }) => ({
+      seat,
+      participant_id,
+      result: "archived",
+    }));
+    const value = { status: "archived", crew_instance_id: input.crew_instance_id };
+    return { value: { ...value, members: archived, worktrees: [] }, isError: false };
+  }
+  const error = new ArchiveCrewConfirmationRequiredError({
+    confirmationToken: confirmation_token,
+    facts: {
+      members: members.map((member) => ({
+        seatName: member.seat,
+        participantId: member.participant_id,
+        threadId: ThreadId.make(member.participant_id),
+        alreadyArchived: member.already_archived,
+        neverCreated: false,
+        facts: {
+          openExchanges: member.open_exchanges.map((exchange) => ({
+            exchangeId: exchange.exchange_id,
+            direction: exchange.direction,
+            replyObligation: exchange.reply_obligation,
+            counterpartyId: exchange.counterparty_id,
+            intent: exchange.intent,
+            urgency: exchange.urgency,
+            openedAt: exchange.opened_at,
+          })),
+          runningTurn:
+            member.running_turn === null
+              ? null
+              : { runId: member.running_turn.run_id, status: member.running_turn.status },
+        },
+      })),
+    },
+  });
+  return {
+    value: { code: error._tag, message: error.message, members, confirmation_token },
+    isError: true,
+  };
 };
 
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
