@@ -501,8 +501,8 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
         targetVersion,
         databasePath: input.databasePath,
         // The target then runs under its own launcher, so only its database check matters.
-        // J5: every J5 release since 0.0.48 speaks protocol 4 and refuses 3, so an older target
-        // is asked under 4 too (FORK.md case 117).
+        // J5: releases 0.0.48 to 0.0.55 refuse 3, so an older target is asked under 4 too
+        // (FORK.md case 117).
         launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
       }).pipe(
         Effect.catchTags({

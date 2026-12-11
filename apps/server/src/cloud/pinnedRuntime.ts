@@ -573,8 +573,7 @@ export function isVersionExecutable(
 ): boolean {
   const relative = path.relative(versionsDir, path.resolve(candidate));
   // On another Windows drive, relative() returns the absolute path, like `D:\t3.exe`.
-  // J5: the executable is `j5` (FORK.md case 50); a link the pre-rename CLI pointed at the
-  // archive's `t3 -> j5` alias is this home's runtime too.
+  // J5: the executable is `j5`; upstream's `t3` stays matched (FORK.md case 50).
   return !path.isAbsolute(relative) && /^(?!\.\.)[^\\/]+[\\/](?:j5|t3)(?:\.exe)?$/i.test(relative);
 }
 

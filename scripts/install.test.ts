@@ -30,7 +30,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home
     try {
       await NodeFSP.mkdir(target, { recursive: true });
       await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), `${version}\n`);
-      await NodeFSP.writeFile(NodePath.join(target, "t3"), "#!/bin/sh\necho 't3 v1.2.3'\n", {
+      await NodeFSP.writeFile(NodePath.join(target, "j5"), "#!/bin/sh\necho 't3 v1.2.3'\n", {
         mode: 0o755,
       });
       const install = () =>
@@ -53,7 +53,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer home
       expect(status, stdout + stderr).toBe(0);
       expect(stderr).toContain(`Installed J5 Code ${version}`);
       expect(await NodeFSP.readFile(launcher, "utf8")).toBe(
-        launcherScript(NodePath.join(target, "t3")),
+        launcherScript(NodePath.join(target, "j5")),
       );
       expect(
         NodeChildProcess.execFileSync(launcher, ["--version"], {
@@ -206,7 +206,7 @@ async function installOver(input: {
   const target = NodePath.join(input.home, "runtime", "versions", "1.2.3");
   await NodeFSP.mkdir(target, { recursive: true });
   await NodeFSP.writeFile(NodePath.join(target, ".install-complete"), "1.2.3\n");
-  // J5: the installer links the version's `j5`, or `t3` for a pre-rename one.
+  // J5: the installer links the version's `j5`.
   if (input.script === "install.sh") {
     await NodeFSP.writeFile(NodePath.join(target, "j5"), "#!/bin/sh\n", { mode: 0o755 });
   }
@@ -482,7 +482,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer chec
           }
           await NodeFSP.mkdir(NodePath.join(root, stem));
           await NodeFSP.writeFile(
-            NodePath.join(root, stem, "t3"),
+            NodePath.join(root, stem, "j5"),
             "#!/bin/sh\necho 't3 v1.2.3'\n",
             { mode: 0o755 },
           );
@@ -565,7 +565,7 @@ describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("concurrent ins
       const tools = NodePath.join(root, "tools");
       await NodeFSP.mkdir(tools);
       await NodeFSP.mkdir(NodePath.join(root, stem));
-      await NodeFSP.writeFile(NodePath.join(root, stem, "t3"), "#!/bin/sh\necho 't3 v1.2.3'\n", {
+      await NodeFSP.writeFile(NodePath.join(root, stem, "j5"), "#!/bin/sh\necho 't3 v1.2.3'\n", {
         mode: 0o755,
       });
       const archivePath = NodePath.join(root, archiveName);

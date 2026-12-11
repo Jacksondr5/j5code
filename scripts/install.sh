@@ -4,8 +4,7 @@
 #
 #   curl -fsSL https://github.com/Jacksondr5/j5code/releases/latest/download/install.sh | sh
 #
-# J5 publishes archives for macOS (Apple silicon) and Linux x64. The archive's
-# executable is `j5`; releases before the rename named it `t3`.
+# J5 publishes archives for macOS (Apple silicon) and Linux x64.
 #
 # Environment:
 #   T3CODE_CHANNEL           release train to follow: stable, nightly, or preview
@@ -260,8 +259,7 @@ else
   step "Extracting J5 Code..."
   tar -xzf "${staging}/${archive}" -C "$staging" --strip-components=1
   rm -f "${staging}/${archive}" "${staging}/SHA256SUMS"
-  if [ -e "${staging}/j5" ]; then exe=j5; else exe=t3; fi
-  "${staging}/${exe}" --version >/dev/null || fail "the downloaded executable does not run"
+  "${staging}/j5" --version >/dev/null || fail "the downloaded executable does not run"
   printf '%s\n' "$version" > "${staging}/.install-complete"
 
   rm -rf "$target_dir"
@@ -273,8 +271,6 @@ fi
 
 step "Setting up the j5 command..."
 mkdir -p "$bin_dir"
-# J5: a pinned pre-rename version (T3CODE_VERSION) ships only `t3` (FORK.md case 50).
-if [ -e "${target_dir}/j5" ]; then exe=j5; else exe=t3; fi
 # Exec by absolute path: through a symlink, argv0 is the link, and the Cursor SDK looks for its
 # helpers beside it. j5 update and j5 install write the same script.
 nl='
@@ -300,11 +296,10 @@ script_t3() {
 }
 # Replace only this home's own j5 launchers: into its versions, or the desktop app's launcher.
 # Anything else (a user's script, a copied binary) belongs to someone else.
-# Exactly <versions>/<version>/j5 ($1 under $2), never another program inside a version; J5:
-# or the archive's `t3` alias an earlier J5 installer linked.
+# Exactly <versions>/<version>/j5 ($1 under $2), never another program inside a version.
 version_t3() {
   case "$1" in "$2"/*) ;; *) return 1 ;; esac
-  case "${1#"$2"/}" in */*/*) return 1 ;; */j5 | */t3) return 0 ;; *) return 1 ;; esac
+  case "${1#"$2"/}" in */*/*) return 1 ;; */j5) return 0 ;; *) return 1 ;; esac
 }
 slot_empty=true
 if [ -e "${bin_dir}/j5" ] || [ -L "${bin_dir}/j5" ]; then
@@ -332,13 +327,13 @@ if [ -e "${bin_dir}/j5" ] || [ -L "${bin_dir}/j5" ]; then
       owned=true
     fi
   fi
-  "$owned" || fail "another j5 is already at ${bin_dir}/j5. Remove it and run this again, or run ${target_dir}/${exe} directly."
+  "$owned" || fail "another j5 is already at ${bin_dir}/j5. Remove it and run this again, or run ${target_dir}/j5 directly."
 fi
 launcher_tmp="$(mktemp "${bin_dir}/.j5.XXXXXX")"
 trap 'rm -f "$launcher_tmp"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-launcher_script "${target_dir}/${exe}" > "$launcher_tmp"
+launcher_script "${target_dir}/j5" > "$launcher_tmp"
 chmod 755 "$launcher_tmp"
 # An empty spot is hard-linked without -f, so a file that appears after the check above is kept.
 if "$slot_empty"; then

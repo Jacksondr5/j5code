@@ -97,12 +97,9 @@ const smokeCliArchive = Effect.fn("smokeCliArchive")(function* (input: {
   }
   const contentDir = path.join(scratch, root);
   const executable = path.join(contentDir, platform === "win32" ? "j5.exe" : "j5");
-  // J5: the link pre-rename servers update through (see build-cli-archive.ts).
-  const legacyExecutable = platform === "win32" ? undefined : path.join(contentDir, "t3");
   const bundledLibatomic = path.join(contentDir, "lib/libatomic.so.1");
   for (const required of [
     executable,
-    ...(legacyExecutable === undefined ? [] : [legacyExecutable]),
     path.join(contentDir, "client/index.html"),
     ...(platform === "linux" ? [bundledLibatomic, `${bundledLibatomic}.LICENSE`] : []),
   ]) {
@@ -130,16 +127,12 @@ const smokeCliArchive = Effect.fn("smokeCliArchive")(function* (input: {
     }
   }
 
-  for (const candidate of legacyExecutable === undefined
-    ? [executable]
-    : [executable, legacyExecutable]) {
-    const version = yield* runExecutable(candidate, ["--version"], contentDir);
-    if (version.exitCode !== 0 || !version.stdout.includes(input.expectVersion)) {
-      return yield* new CliArchiveSmokeError({
-        step: `running ${path.basename(candidate)} --version`,
-        detail: `exit ${String(version.exitCode)}\n${version.stdout}${version.stderr}`,
-      });
-    }
+  const version = yield* runExecutable(executable, ["--version"], contentDir);
+  if (version.exitCode !== 0 || !version.stdout.includes(input.expectVersion)) {
+    return yield* new CliArchiveSmokeError({
+      step: "running --version",
+      detail: `exit ${String(version.exitCode)}\n${version.stdout}${version.stderr}`,
+    });
   }
 
   // The service launcher loads outside the embedded CLI; without T3CODE_HOME it exits right away.
