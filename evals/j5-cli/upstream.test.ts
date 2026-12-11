@@ -9,6 +9,7 @@ import {
 } from "../../apps/server/src/j5/artifacts/ArtifactWorkspace.ts";
 import { playbookTools } from "../../apps/server/src/j5/playbooks/mcp.ts";
 import {
+  gradeRun,
   j5Checks,
   loadCases,
   sampleFor,
@@ -235,6 +236,22 @@ it("fails a case past its maxFailedCalls, counting only failed calls", () => {
   ];
   assert.isTrue(j5Checks(testCase, run([...tried, ...listedReads]))[0]?.pass);
   assert.isFalse(j5Checks(testCase, run([...tried, read("rollout/plan.md", true)]))[0]?.pass);
+});
+
+it("errors a turn that failed or used no tokens instead of grading it", () => {
+  const testCase = one("j5-captain-keeps-progress-from-person");
+  const turn = (stopReason: string, tokens: number) =>
+    gradeRun(testCase, {
+      calls: [],
+      text: tokens === 0 ? "" : "Noted, I'll pass on the result when it lands.",
+      stopReason,
+      usage: { inputTokens: tokens, cachedInputTokens: 0, outputTokens: tokens, apiCostUsd: 0 },
+    });
+  assert.deepInclude(turn("end_turn", 900), { pass: true, error: undefined });
+  for (const errored of [turn("failed", 0), turn("failed", 900), turn("end_turn", 0)]) {
+    assert.isFalse(errored.pass);
+    assert.isDefined(errored.error);
+  }
 });
 
 it("refuses a mocked Crew archive with J5's own confirmation error until the token comes back", async () => {

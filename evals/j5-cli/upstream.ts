@@ -47,14 +47,18 @@ import {
   answerToolCall,
   buildBase,
   buildMessages,
+  gradeSample,
   makeSample,
   McpToolUseCase,
+  pastedText,
   type SampleRun,
   t3Default,
+  worldFilePaths,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
 import { j5Artifacts, j5Default, j5MockedArchive, j5Queue, j5Refusal } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
+import type { Usage } from "./usage.ts";
 
 export type Sample = ReturnType<typeof makeSample>;
 type BaseModel = Parameters<typeof buildBase>[1]["model"];
@@ -79,6 +83,24 @@ export const j5Checks = (testCase: J5Case, run: SampleRun) =>
     check: `maxFailedCalls ${tool} <= ${max}`,
     pass: run.calls.filter((call) => call.tool === tool && call.failed === true).length <= max,
   }));
+
+/**
+ * Upstream's grader, then J5's checks. A turn that failed or used no tokens never reached the
+ * model, so it errors instead: it would pass every case that only lists calls to avoid.
+ */
+export const gradeRun = (testCase: J5Case, run: SampleRun & { readonly usage: Usage }) => {
+  const checks = [
+    ...gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase)),
+    ...j5Checks(testCase, run),
+  ];
+  const { inputTokens, cachedInputTokens, outputTokens } = run.usage;
+  const tokens = inputTokens + cachedInputTokens + outputTokens;
+  const error =
+    run.stopReason === "failed" || tokens === 0
+      ? `The turn ended ${run.stopReason} after ${tokens} tokens.`
+      : undefined;
+  return { checks, error, pass: error === undefined && checks.every((check) => check.pass) };
+};
 
 const readCases = (dir: string): Array<J5Case> =>
   NodeFS.readdirSync(dir)
