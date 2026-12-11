@@ -1,5 +1,9 @@
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import { clientModeCeiling, type McpClientCaller } from "../../mcp/McpInvocationContext.ts";
+import {
+  ProviderAdapterRegistryV2,
+  type ProviderAdapterRegistryV2Error,
+} from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import {
@@ -14,7 +18,6 @@ import {
   type AgentPersonaId,
   isAgentPersonaAuthorityPolicy,
   ProviderDriverKind,
-  type CommandId,
   type ModelSelection,
   type ProjectId,
   type OrchestrationV2AgentPersonaAssignment,
@@ -24,6 +27,7 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2Command,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ServerCommand,
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -351,29 +355,33 @@ export const durableLaunchModelSelection = (
   return created?.type === "thread.created" ? created.payload.modelSelection : fallback;
 };
 
-type CommandContext = { readonly commandId: CommandId; readonly type: string };
+type CommandContext = Pick<OrchestrationV2ServerCommand, "commandId" | "type">;
 type ThreadCreateCommand = Extract<OrchestrationV2Command, { readonly type: "thread.create" }>;
 
 /**
  * Guards for the upstream orchestrator, built once next to its other services. The upstream
- * file supplies only its two error constructors and the adapter lookup; every call site is a
- * single `yield*`. Failures use the orchestrator's own error types so dispatch semantics do
- * not change.
+ * file supplies only its dispatch-error mapping and adapter-error class; every call site
+ * is a single `yield*`. Failures use the orchestrator's own error types so dispatch semantics
+ * do not change.
  */
 export const makeAgentPersonaGuards = Effect.fn(
   "j5.agents.agentPersonaOrchestration.makeAgentPersonaGuards",
-)(function* <D, A, E>(deps: {
-  readonly getDriver: (providerInstanceId: ProviderInstanceId) => Effect.Effect<string, E>;
-  readonly adapterError: (
+)(function* <D, A>(deps: {
+  readonly mapDispatchError: (
     command: CommandContext,
-    providerInstanceId: ProviderInstanceId,
-    cause: E,
-  ) => A;
-  readonly dispatchError: (command: CommandContext, cause: unknown) => D;
+  ) => <T, E, R>(effect: Effect.Effect<T, E, R>) => Effect.Effect<T, D, R>;
+  readonly adapterError: new (fields: {
+    readonly commandId: CommandContext["commandId"];
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly cause: ProviderAdapterRegistryV2Error;
+  }) => A;
 }) {
   const library = yield* makeAgentPersonaLibrary;
+  const providerAdapters = yield* ProviderAdapterRegistryV2;
+  const getDriver = (providerInstanceId: ProviderInstanceId) =>
+    providerAdapters.get(providerInstanceId).pipe(Effect.map((adapter) => adapter.driver));
   const reject = (command: CommandContext, message: string | undefined) =>
-    message === undefined ? Effect.void : Effect.fail(deps.dispatchError(command, message));
+    message === undefined ? Effect.void : deps.mapDispatchError(command)(Effect.fail(message));
   const checkSwitch = Effect.fnUntraced(function* (
     thread: PersonaThread,
     command: CommandContext & { readonly modelSelection?: ModelSelection | undefined },
@@ -397,11 +405,16 @@ export const makeAgentPersonaGuards = Effect.fn(
     /** `thread.create`: the assignment must be an intact snapshot on the resolved route. */
     threadCreate: (command: ThreadCreateCommand): Effect.Effect<void, D | A> =>
       guardAgentPersonaThreadCreate(command, library, (providerInstanceId) =>
-        deps
-          .getDriver(providerInstanceId)
-          .pipe(Effect.mapError((cause) => deps.adapterError(command, providerInstanceId, cause))),
+        getDriver(providerInstanceId).pipe(
+          Effect.mapError(
+            (cause) =>
+              new deps.adapterError({ commandId: command.commandId, providerInstanceId, cause }),
+          ),
+        ),
       ).pipe(
-        Effect.catchIf(isLibraryError, (cause) => Effect.fail(deps.dispatchError(command, cause))),
+        Effect.catchIf(isLibraryError, (cause) =>
+          deps.mapDispatchError(command)(Effect.fail(cause)),
+        ),
       ),
     /** Thread commands: a model or provider change is a person's alone, and is checked again. */
     modelChange: (
@@ -431,7 +444,7 @@ export const makeAgentPersonaGuards = Effect.fn(
         modelSelectionsEqual(thread.modelSelection, assignment.resolvedModelSelection)
       )
         return event;
-      const driver = yield* deps.getDriver(thread.modelSelection.instanceId);
+      const driver = yield* getDriver(thread.modelSelection.instanceId);
       const definition = yield* library
         .readSnapshot(assignment)
         .pipe(Effect.mapError(libraryError));
@@ -451,8 +464,13 @@ export const makeAgentPersonaGuards = Effect.fn(
       },
       driver: string,
     ): Effect.Effect<void, D> =>
-      validateAgentPersonaSubagent(command, library, driver).pipe(
-        Effect.mapError((cause) => deps.dispatchError(command, cause)),
-      ),
+      validateAgentPersonaSubagent(command, library, driver).pipe(deps.mapDispatchError(command)),
+    /** A command's persona assignment, as the optional field of the thread it creates. */
+    assignment: (command: {
+      readonly agentPersonaAssignment?: OrchestrationV2AgentPersonaAssignment | undefined;
+    }) =>
+      command.agentPersonaAssignment === undefined
+        ? {}
+        : { agentPersonaAssignment: command.agentPersonaAssignment },
   };
 });
