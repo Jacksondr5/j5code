@@ -340,7 +340,7 @@ export type AgentPersonaModelEntryStatus = typeof AgentPersonaModelEntryStatus.T
 /**
  * The select option that carries a model's reasoning level. Providers name it differently:
  * Codex and Grok `reasoningEffort`, Claude and Cursor `effort` or `reasoning`, OpenCode
- * `variant`, Pi `thinking`.
+ * `variant`, Pi `thinking`, Antigravity `thought_level` or `thinking_level`.
  */
 export function agentPersonaReasoningDescriptor(
   model: Pick<ServerProviderModel, "capabilities"> | undefined,
@@ -357,6 +357,8 @@ const AGENT_PERSONA_REASONING_OPTION_IDS = new Set([
   "reasoning",
   "variant",
   "thinking",
+  "thought_level",
+  "thinking_level",
 ]);
 export const isAgentPersonaReasoningOptionId = (id: string) =>
   AGENT_PERSONA_REASONING_OPTION_IDS.has(id);
