@@ -251,6 +251,7 @@ it("errors a turn that failed or used no tokens instead of grading it", () => {
   for (const errored of [turn("failed", 0), turn("failed", 900), turn("end_turn", 0)]) {
     assert.isFalse(errored.pass);
     assert.isDefined(errored.error);
+    assert.isEmpty(errored.checks);
   }
 });
 

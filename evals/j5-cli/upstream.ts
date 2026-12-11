@@ -85,21 +85,21 @@ export const j5Checks = (testCase: J5Case, run: SampleRun) =>
   }));
 
 /**
- * Upstream's grader, then J5's checks. A turn that failed or used no tokens never reached the
- * model, so it errors instead: it would pass every case that only lists calls to avoid.
+ * Upstream's grader, then J5's checks. A turn that failed or used no tokens didn't finish, so it
+ * errors instead of being graded: it would pass every case that only lists calls to avoid.
  */
 export const gradeRun = (testCase: J5Case, run: SampleRun & { readonly usage: Usage }) => {
+  const { inputTokens, cachedInputTokens, outputTokens } = run.usage;
+  const tokens = inputTokens + cachedInputTokens + outputTokens;
+  if (run.stopReason === "failed" || tokens === 0) {
+    const error = `The turn ended ${run.stopReason} after ${tokens} tokens.`;
+    return { checks: [], error, pass: false };
+  }
   const checks = [
     ...gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase)),
     ...j5Checks(testCase, run),
   ];
-  const { inputTokens, cachedInputTokens, outputTokens } = run.usage;
-  const tokens = inputTokens + cachedInputTokens + outputTokens;
-  const error =
-    run.stopReason === "failed" || tokens === 0
-      ? `The turn ended ${run.stopReason} after ${tokens} tokens.`
-      : undefined;
-  return { checks, error, pass: error === undefined && checks.every((check) => check.pass) };
+  return { checks, error: undefined, pass: checks.every((check) => check.pass) };
 };
 
 const readCases = (dir: string): Array<J5Case> =>
