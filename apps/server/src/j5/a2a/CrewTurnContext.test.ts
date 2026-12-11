@@ -152,13 +152,10 @@ it.effect(
       );
       assert.notProperty(first, "resume");
       assert.isNotNull(yield* deliveredRoster);
-
-      yield* seat.compactThread!(turn({ text: "Build the fix." }));
-      assert.strictEqual(fake.sent[1]!.message.text, "Build the fix.");
     }).pipe(Effect.provide(layer)),
 );
 
-it.effect("a refused send leaves the introduction owed for the next one", () =>
+it.effect("a refused send or a compaction leaves the introduction owed for the next prompt", () =>
   Effect.gen(function* () {
     yield* recordSeat;
     const fake = fakeSession();
@@ -168,8 +165,13 @@ it.effect("a refused send leaves the introduction owed for the next one", () =>
     assert.strictEqual(refused._tag, "ProviderAdapterTurnStartError");
     assert.isNull(yield* deliveredRoster);
 
+    // No adapter sends a compaction's text, so the model would never read the context.
+    yield* seat.compactThread!(turn({ text: "/compact" }));
+    assert.strictEqual(fake.sent[0]!.message.text, "/compact");
+    assert.isNull(yield* deliveredRoster);
+
     yield* seat.startTurn(turn({ text: "Build the fix." }));
-    assert.include(fake.sent[0]!.message.text, "<spawner_brief>");
+    assert.include(fake.sent[1]!.message.text, "<spawner_brief>");
   }).pipe(Effect.provide(layer)),
 );
 
@@ -209,6 +211,7 @@ it.effect("only a seat's session is decorated", () =>
     );
     const seat = yield* CrewTurnContext.seatSession(Option.some(context), seatThread, session);
     assert.notStrictEqual(seat.startTurn, session.startTurn);
+    assert.strictEqual(seat.compactThread, session.compactThread);
     assert.strictEqual(seat.resumeTurn, session.resumeTurn);
   }).pipe(Effect.provide(layer)),
 );
