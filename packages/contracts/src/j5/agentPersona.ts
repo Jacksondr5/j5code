@@ -243,30 +243,42 @@ export const OrchestrationV2AgentPersonaAvailability = Schema.Union([
 export type OrchestrationV2AgentPersonaAvailability =
   typeof OrchestrationV2AgentPersonaAvailability.Type;
 
-/** Any provider driver; launch checks whether a signed-in instance advertises the model. */
-export const AgentPersonaModelTarget = Schema.Struct({
+/** The legacy target with its level, as agents write it; a model without one uses an instance entry. */
+export const AgentPersonaLeveledModelTarget = Schema.Struct({
   driver: ProviderDriverKind,
   model: TrimmedNonEmptyString,
   reasoningEffort: TrimmedNonEmptyString,
 });
+/** Any provider driver; launch checks whether a signed-in instance advertises the model. */
+export const AgentPersonaModelTarget = Schema.Struct({
+  ...AgentPersonaLeveledModelTarget.fields,
+  /** Omitted only for a model that advertises no reasoning option. */
+  reasoningEffort: Schema.optionalKey(TrimmedNonEmptyString),
+});
 export type AgentPersonaModelTarget = typeof AgentPersonaModelTarget.Type;
+
+const AgentPersonaInstanceModelEntry = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  model: TrimmedNonEmptyString,
+  options: Schema.optionalKey(ProviderOptionSelections),
+  reasoningEffort: Schema.optionalKey(Schema.Never),
+}).check(
+  Schema.makeFilter((selection) => {
+    const ids = (selection.options ?? []).map(({ id }) => id);
+    return new Set(ids).size === ids.length;
+  }),
+);
 
 /** Legacy targets stay intact so immutable snapshot digests do not change. */
 export const AgentPersonaModelEntry = Schema.Union([
   AgentPersonaModelTarget,
-  Schema.Struct({
-    instanceId: ProviderInstanceId,
-    model: TrimmedNonEmptyString,
-    options: Schema.optionalKey(ProviderOptionSelections),
-    reasoningEffort: Schema.optionalKey(Schema.Never),
-  }).check(
-    Schema.makeFilter((selection) => {
-      const ids = (selection.options ?? []).map(({ id }) => id);
-      return new Set(ids).size === ids.length;
-    }),
-  ),
+  AgentPersonaInstanceModelEntry,
 ]);
 export type AgentPersonaModelEntry = typeof AgentPersonaModelEntry.Type;
+export const AgentPersonaLeveledModelEntry = Schema.Union([
+  AgentPersonaLeveledModelTarget,
+  AgentPersonaInstanceModelEntry,
+]);
 export const AgentPersonaModelRoute = Schema.Array(AgentPersonaModelEntry).check(
   Schema.isMinLength(1),
 );
@@ -396,7 +408,7 @@ export const AgentPersonaDefinitionView = Schema.Struct({
     defaultPolicy: AgentPersonaReportedAuthorityPolicy,
     allowedPolicies: Schema.Array(AgentPersonaReportedAuthorityPolicy),
   }),
-  modelRoute: Schema.Tuple([AgentPersonaModelTarget, AgentPersonaModelTarget]),
+  modelRoute: Schema.Tuple([AgentPersonaLeveledModelTarget, AgentPersonaLeveledModelTarget]),
   models: Schema.optional(Schema.NonEmptyArray(AgentPersonaModelEntry)),
   access: Schema.optional(AgentPersonaAccess),
   independentReviewer: Schema.optional(Schema.Boolean),
