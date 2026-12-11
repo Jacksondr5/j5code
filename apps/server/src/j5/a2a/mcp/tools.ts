@@ -861,6 +861,10 @@ const archiveCrewDependencies = [
   ArchiveCrewService,
 ];
 
+/** Tools that act as an agent-to-agent participant, which a delegated child never is (ThreadRegistration). */
+const participantsOnly = (): boolean =>
+  McpInvocationContext.hiddenFromOutsideClients() && McpInvocationContext.hiddenFromSubagents();
+
 export const J5SendMessageTool = Tool.make("j5_send_message", {
   description: A2A_SEND_TOOL_DESCRIPTION,
   parameters: J5SendMessageInput,
@@ -873,7 +877,8 @@ export const J5SendMessageTool = Tool.make("j5_send_message", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
-  .annotate(Tool.OpenWorld, true);
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromSubagents);
 
 const J5ListParticipantsTool = Tool.make("j5_list_participants", {
   description: A2A_LIST_TOOL_DESCRIPTION,
@@ -887,7 +892,8 @@ const J5ListParticipantsTool = Tool.make("j5_list_participants", {
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true)
-  .annotate(Tool.OpenWorld, false);
+  .annotate(Tool.OpenWorld, false)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromSubagents);
 
 export const J5SpawnAgentTool = Tool.make("j5_spawn_agent", {
   description: J5_SPAWN_AGENT_DESCRIPTION,
@@ -901,7 +907,8 @@ export const J5SpawnAgentTool = Tool.make("j5_spawn_agent", {
   .annotate(Tool.Readonly, false)
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
-  .annotate(Tool.OpenWorld, true);
+  .annotate(Tool.OpenWorld, true)
+  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromSubagents);
 
 export const J5ProposeCrewTool = Tool.make("j5_propose_crew", {
   description: J5_PROPOSE_CREW_DESCRIPTION,
@@ -916,7 +923,7 @@ export const J5ProposeCrewTool = Tool.make("j5_propose_crew", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, participantsOnly);
 
 export const J5RequestCrewMemberTool = Tool.make("j5_request_crew_member", {
   description: J5_REQUEST_CREW_MEMBER_DESCRIPTION,
@@ -931,7 +938,7 @@ export const J5RequestCrewMemberTool = Tool.make("j5_request_crew_member", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, true)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, participantsOnly);
 
 const J5ListAgentsTool = Tool.make("j5_list_personas", {
   description: J5_LIST_AGENTS_DESCRIPTION,
@@ -973,7 +980,7 @@ const J5ProposePersonaTool = Tool.make("j5_propose_persona", {
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, participantsOnly);
 
 const J5StopCrewTool = Tool.make("j5_stop_crew", {
   description: J5_STOP_CREW_DESCRIPTION,
@@ -988,7 +995,7 @@ const J5StopCrewTool = Tool.make("j5_stop_crew", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, participantsOnly);
 
 export const J5ArchiveCrewTool = Tool.make("j5_archive_crew", {
   description: J5_ARCHIVE_CREW_DESCRIPTION,
@@ -1003,7 +1010,7 @@ export const J5ArchiveCrewTool = Tool.make("j5_archive_crew", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, false)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, participantsOnly);
 
 const J5ClearOwnAskTool = Tool.make("j5_clear_own_ask", {
   description: A2A_CLEAR_OWN_ASK_TOOL_DESCRIPTION,
@@ -1023,7 +1030,7 @@ const J5ClearOwnAskTool = Tool.make("j5_clear_own_ask", {
   .annotate(Tool.Destructive, true)
   .annotate(Tool.Idempotent, true)
   .annotate(Tool.OpenWorld, false)
-  .annotate(McpSchema.EnabledWhen, McpInvocationContext.hiddenFromOutsideClients);
+  .annotate(McpSchema.EnabledWhen, participantsOnly);
 
 /**
  * A linked J5 server's door for the Crew seats its Captains keep here. Hidden from every agent;
