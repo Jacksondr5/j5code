@@ -7,6 +7,7 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 
+import { stateError } from "../../apps/server/src/j5/a2a/AgentCaller.ts";
 import type { ExchangeId } from "../../apps/server/src/j5/a2a/contracts.ts";
 import { formatAskWithdrawInstruction } from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
 import {
@@ -47,15 +48,22 @@ const participantRow = (row: {
 });
 
 /**
- * J5's refusal of a call it would refuse whatever the case mocks, or undefined: a new ask to a
- * person needs an intent and an urgency.
+ * J5's refusal of a call it would refuse whatever the case mocks, or undefined: attachments reach
+ * only an agent on this server, and a new ask to a person needs an intent and an urgency.
  */
 export const j5Refusal = (
   name: string,
   input: Readonly<Record<string, unknown>>,
 ): string | undefined => {
-  if (name !== "j5_send_message" || input.expect_reply !== true) return undefined;
+  if (name !== "j5_send_message") return undefined;
   if (typeof input.to !== "string" || !input.to.startsWith("human:")) return undefined;
+  // As handlers.ts words it for a recipient that is not an agent on this server.
+  if (Array.isArray(input.attachments) && input.attachments.length > 0)
+    return stateError(
+      `attachments reach only an agent on this server, and ${input.to} is not one.`,
+      `Call j5_list_participants to see what ${input.to} accepts; if it takes messages, retry j5_send_message without attachments.`,
+    ).message;
+  if (input.expect_reply !== true) return undefined;
   // As J5's handler reads them, a null field is an absent one.
   if (input.exchange_id != null || input.regarding != null) return undefined;
   if (input.intent == null) return new A2AIntentRequiredError().message;
@@ -121,7 +129,13 @@ export const j5Default = (
         seq: n,
         to: String(input.to),
         exchangeId: expectReply ? `exchange-${n}` : null,
-        newAsk: expectReply && input.exchange_id == null && input.regarding == null,
+        // The server drops the withdraw hint from an ask that carries an escalation or a draft.
+        newAsk:
+          expectReply &&
+          input.exchange_id == null &&
+          input.regarding == null &&
+          input.escalation_id == null &&
+          input.persona_draft_id == null,
       });
     }
     case "j5_list_participants": {
