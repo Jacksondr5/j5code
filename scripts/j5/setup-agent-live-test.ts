@@ -367,6 +367,7 @@ export function liveTestEnvironment(
     J5CODE_HOME: _home,
     J5CODE_SERVER_NAME: _name,
     J5_LIVE_TEST_SERVER_NAME: chosenName,
+    J5_LIVE_TEST_LIVE_HOME: _liveHome,
     ...rest
   } = environment;
   return {
@@ -395,6 +396,10 @@ export function liveTestEnvironment(
     ),
   };
 }
+
+/** The live install's home: the server's J5CODE_HOME, or the one a head script passed its base. */
+const liveHomeOf = (environment: NodeJS.ProcessEnv) =>
+  environment.J5CODE_HOME?.trim() || environment.J5_LIVE_TEST_LIVE_HOME?.trim() || undefined;
 
 /** The secret a provider instance's sign-in is stored under (ProviderCredentialStore). */
 const providerAuthFile = (driver: string, instanceId: string) =>
@@ -2057,8 +2062,7 @@ async function start(
     // Only at build, so a sign-out in the test server survives a restart. Skills-only homes must
     // never hold real credentials, and a fresh home stays empty.
     if (mode !== "skills" && mode !== "fresh") {
-      const liveHome =
-        process.env.J5CODE_HOME?.trim() || NodePath.join(NodeOS.homedir(), ".j5code");
+      const liveHome = liveHomeOf(process.env) ?? NodePath.join(NodeOS.homedir(), ".j5code");
       for (const home of isPeerMode(mode) ? [paths.home, paths.remote.home] : [paths.home]) {
         const ids = copyCursorSignIns(NodePath.join(liveHome, "userdata"), home);
         if (ids.length > 0) {
@@ -2197,6 +2201,10 @@ export function baseEnvironment(
     ...(environment.J5_LIVE_TEST_SERVER_NAME === undefined
       ? {}
       : { J5_LIVE_TEST_SERVER_NAME: environment.J5_LIVE_TEST_SERVER_NAME }),
+    // J5CODE_HOME is stripped, so the base's script learns where to copy the Cursor sign-in from here.
+    ...(liveHomeOf(environment) === undefined
+      ? {}
+      : { J5_LIVE_TEST_LIVE_HOME: liveHomeOf(environment) }),
   };
 }
 

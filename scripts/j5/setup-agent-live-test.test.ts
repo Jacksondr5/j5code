@@ -1218,6 +1218,9 @@ describe("baseEnvironment", () => {
     assert.equal(retry.J5_LIVE_TEST_NOW, "1760000000000");
     assert.isUndefined(first.T3CODE_PORT);
     assert.isUndefined(first.J5CODE_HOME);
+    // In its place the base's script gets the live home, to copy the Cursor sign-in from.
+    assert.equal(first.J5_LIVE_TEST_LIVE_HOME, "/home/dev/.j5code");
+    assert.isUndefined(liveTestEnvironment(first, "/w").J5_LIVE_TEST_LIVE_HOME);
     // Its home stays in its own checkout, where `upgrade` reads it, whatever the personal config says.
     assert.equal(first.J5_LIVE_TEST_HOME_INSIDE, "1");
   });
@@ -1862,51 +1865,59 @@ describe("preservePeerSetup", () => {
 describe("copyCursorSignIns", () => {
   const authFile = (driver: string, id: string) =>
     `provider-auth-${NodeCrypto.createHash("sha256").update(`${driver.length}:${driver}${id}`).digest("hex")}.bin`;
+  // Upstream's own pinned name for ("cursor", "../../personal") in ProviderCredentialStore.test.ts.
+  const personalFile =
+    "provider-auth-db3cc9436c8272847fe0c152ba8b0d4695af90acd916f555649e17ba6efe6094.bin";
 
   it("copies each live Cursor instance's sign-in once, and no other provider's", () => {
     const base = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "j5-live-test-cursor-"));
-    const live = NodePath.join(base, "live", "userdata");
-    const home = NodePath.join(base, "test-home");
-    NodeFS.mkdirSync(NodePath.join(live, "secrets"), { recursive: true });
-    NodeFS.writeFileSync(
-      NodePath.join(live, "settings.json"),
-      JSON.stringify({
-        providerInstances: {
-          cursor_work: { driver: "cursor" },
-          codex_personal: { driver: "codex" },
-        },
-      }),
-    );
-    for (const [driver, id] of [
-      ["cursor", "cursor"],
-      ["cursor", "cursor_work"],
-      ["codex-chatgpt", "codex_personal"],
-    ] as const) {
-      NodeFS.writeFileSync(NodePath.join(live, "secrets", authFile(driver, id)), `${driver}:${id}`);
-    }
-    NodeFS.mkdirSync(NodePath.join(home, "userdata", "secrets"), { recursive: true });
-    NodeFS.writeFileSync(
-      NodePath.join(home, "userdata", "secrets", authFile("cursor", "cursor_work")),
-      "signed in here",
-    );
+    try {
+      const live = NodePath.join(base, "live", "userdata");
+      const home = NodePath.join(base, "test-home");
+      const secrets = NodePath.join(home, "userdata", "secrets");
+      NodeFS.mkdirSync(NodePath.join(live, "secrets"), { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(live, "settings.json"),
+        JSON.stringify({
+          providerInstances: {
+            cursor_work: { driver: "cursor" },
+            "../../personal": { driver: "cursor" },
+            codex_personal: { driver: "codex" },
+          },
+        }),
+      );
+      for (const [file, content] of [
+        [authFile("cursor", "cursor"), "cursor:cursor"],
+        [authFile("cursor", "cursor_work"), "cursor:cursor_work"],
+        [personalFile, "cursor:personal"],
+        [authFile("codex-chatgpt", "codex_personal"), "codex"],
+      ] as const) {
+        NodeFS.writeFileSync(NodePath.join(live, "secrets", file), content);
+      }
+      NodeFS.mkdirSync(secrets, { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(secrets, authFile("cursor", "cursor_work")),
+        "signed in here",
+      );
 
-    assert.deepEqual(copyCursorSignIns(live, home), ["cursor"]);
-    const secrets = NodePath.join(home, "userdata", "secrets");
-    assert.equal(
-      NodeFS.readFileSync(NodePath.join(secrets, authFile("cursor", "cursor")), "utf8"),
-      "cursor:cursor",
-    );
-    assert.equal(
-      NodeFS.statSync(NodePath.join(secrets, authFile("cursor", "cursor"))).mode & 0o777,
-      0o600,
-    );
-    assert.equal(
-      NodeFS.readFileSync(NodePath.join(secrets, authFile("cursor", "cursor_work")), "utf8"),
-      "signed in here",
-    );
-    assert.isFalse(
-      NodeFS.existsSync(NodePath.join(secrets, authFile("codex-chatgpt", "codex_personal"))),
-    );
-    assert.deepEqual(copyCursorSignIns(live, home), []);
+      assert.deepEqual(copyCursorSignIns(live, home), ["cursor", "../../personal"]);
+      for (const [file, content] of [
+        [authFile("cursor", "cursor"), "cursor:cursor"],
+        [personalFile, "cursor:personal"],
+      ] as const) {
+        assert.equal(NodeFS.readFileSync(NodePath.join(secrets, file), "utf8"), content);
+        assert.equal(NodeFS.statSync(NodePath.join(secrets, file)).mode & 0o777, 0o600);
+      }
+      assert.equal(
+        NodeFS.readFileSync(NodePath.join(secrets, authFile("cursor", "cursor_work")), "utf8"),
+        "signed in here",
+      );
+      assert.isFalse(
+        NodeFS.existsSync(NodePath.join(secrets, authFile("codex-chatgpt", "codex_personal"))),
+      );
+      assert.deepEqual(copyCursorSignIns(live, home), []);
+    } finally {
+      NodeFS.rmSync(base, { recursive: true, force: true });
+    }
   });
 });
