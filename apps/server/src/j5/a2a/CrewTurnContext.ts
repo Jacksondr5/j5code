@@ -59,9 +59,9 @@ export class CrewTurnContext extends Context.Service<
       ) => Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error | CrewTurnContextError>;
     };
     /**
-     * A seat's session: a turn it starts or compacts carries the owed Crew context after any
-     * inline handoff context and before the request. A native resume sends no prompt, so the
-     * context stays owed until the seat's next prompted send.
+     * A seat's session: a turn it starts carries the owed Crew context after any inline handoff
+     * context and before the request. A native resume or a compaction sends no prompt the model
+     * reads, so the context stays owed until the seat's next prompted send.
      */
     readonly starting: (
       session: ProviderAdapter.ProviderAdapterV2SessionRuntime,
@@ -262,54 +262,48 @@ const make = Effect.gen(function* () {
             .pipe(Effect.as(true)),
       ).pipe(Effect.asVoid),
   });
-  const starting: CrewTurnContext["Service"]["starting"] = (session) => {
-    const prompting =
-      (send: ProviderAdapter.ProviderAdapterV2SessionRuntime["startTurn"]) =>
-      (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
-        deliver(
-          {
-            threadId: input.threadId,
-            runId: input.runId,
-            providerThread: input.providerThread,
-            text: "",
-          },
-          (context) => {
-            if (context === "") return send(input).pipe(Effect.as(true));
-            // A prompt carrying the context is no native resume, as upstream sends a prompted one.
-            const { resume: _resume, ...prompted } = input;
-            const at = input.inlineContextLength ?? 0;
-            const text = input.message.text;
-            return send({
+  const starting: CrewTurnContext["Service"]["starting"] = (session) => ({
+    ...session,
+    startTurn: (input) =>
+      deliver(
+        {
+          threadId: input.threadId,
+          runId: input.runId,
+          providerThread: input.providerThread,
+          text: "",
+        },
+        (context) => {
+          if (context === "") return session.startTurn(input).pipe(Effect.as(true));
+          // A prompt carrying the context is no native resume, as upstream sends a prompted one.
+          const { resume: _resume, ...prompted } = input;
+          const at = input.inlineContextLength ?? 0;
+          const text = input.message.text;
+          return session
+            .startTurn({
               ...prompted,
               message: {
                 ...input.message,
                 text: `${text.slice(0, at)}${context}${text.slice(at)}`,
               },
               inlineContextLength: at + context.length,
-            }).pipe(Effect.as(true));
-          },
-        ).pipe(
-          Effect.asVoid,
-          Effect.mapError((cause) =>
-            isCrewTurnContextError(cause)
-              ? new ProviderAdapter.ProviderAdapterTurnStartError({
-                  driver: session.driver,
-                  threadId: input.threadId,
-                  providerThreadId: input.providerThread.id,
-                  runId: input.runId,
-                  cause,
-                })
-              : cause,
-          ),
-        );
-    return {
-      ...session,
-      startTurn: prompting(session.startTurn),
-      ...(session.compactThread === undefined
-        ? {}
-        : { compactThread: prompting(session.compactThread) }),
-    };
-  };
+            })
+            .pipe(Effect.as(true));
+        },
+      ).pipe(
+        Effect.asVoid,
+        Effect.mapError((cause) =>
+          isCrewTurnContextError(cause)
+            ? new ProviderAdapter.ProviderAdapterTurnStartError({
+                driver: session.driver,
+                threadId: input.threadId,
+                providerThreadId: input.providerThread.id,
+                runId: input.runId,
+                cause,
+              })
+            : cause,
+        ),
+      ),
+  });
   return CrewTurnContext.of({ isSeat, deliver, steering, starting });
 });
 
