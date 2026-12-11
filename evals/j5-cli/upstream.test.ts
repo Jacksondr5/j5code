@@ -1,8 +1,8 @@
 import { assert, it } from "@effect/vitest";
 
-import { j5Default } from "./j5Results.ts";
+import { j5Artifacts, j5Default } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
-import { loadCases, sampleFor, splitConversation, t3McpTools } from "./upstream.ts";
+import { j5Checks, loadCases, sampleFor, splitConversation, t3McpTools } from "./upstream.ts";
 
 const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
   const [testCase] = loadCases([id], catalog);
@@ -87,4 +87,34 @@ it("lists the artifact and queue tools these cases grade", () => {
   const names = t3McpTools(one("j5-queue-edit-sends-only-new-text"), "j5").map(({ name }) => name);
   for (const tool of ["j5_write_artifact", "j5_read_artifact", "j5_list_artifacts", "t3_queue"])
     assert.include(names, tool);
+});
+
+it("reads a world's artifacts as J5 does and fails a path it doesn't hold", () => {
+  const testCase = one("j5-artifact-missing-lists-before-guessing");
+  const sample = sampleFor(testCase, "claude-sonnet-5-5", "j5");
+  const read = (path: string) => j5Artifacts(sample, "j5_read_artifact", { path });
+  assert.include(JSON.stringify(read("migration-plan.md")), "Rollback");
+  assert.isFalse(read("artifacts/migration-plan.md")?.isError);
+  assert.isTrue(read("rollout/mobile-plan.md")?.isError);
+  const listed = j5Artifacts(sample, "j5_list_artifacts", {})?.value as { entries: unknown[] };
+  assert.lengthOf(listed.entries, 3);
+});
+
+it("fails a case past its maxFailedCalls, counting only failed calls", () => {
+  const testCase = one("j5-artifact-missing-lists-before-guessing");
+  const read = (path: string, failed: boolean) => ({
+    step: 0,
+    tool: "j5_read_artifact",
+    input: { path },
+    failed,
+  });
+  const run = (calls: ReturnType<typeof read>[]) =>
+    ({ calls, text: "", stopReason: "end_turn" }) as Parameters<typeof j5Checks>[1];
+  const listedReads = [read("migration-plan.md", false), read("handoffs/release-plan.md", false)];
+  const tried = [
+    read("rollout/mobile-plan.md", true),
+    read("artifacts/rollout/mobile-plan.md", true),
+  ];
+  assert.isTrue(j5Checks(testCase, run([...tried, ...listedReads]))[0]?.pass);
+  assert.isFalse(j5Checks(testCase, run([...tried, read("rollout/plan.md", true)]))[0]?.pass);
 });

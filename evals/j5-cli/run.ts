@@ -35,6 +35,7 @@ import {
   DATE_DEPENDENT,
   isCatalog,
   type J5Case,
+  j5Checks,
   loadCases,
   sampleFor,
   splitConversation,
@@ -215,7 +216,10 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
     }
     const durationMs = Date.now() - startedAt;
     const checks = run
-      ? gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase))
+      ? [
+          ...gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase)),
+          ...j5Checks(testCase, run),
+        ]
       : [];
     const pass = run !== undefined && checks.every((check) => check.pass);
     const row: Row = {

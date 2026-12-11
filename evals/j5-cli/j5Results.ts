@@ -61,6 +61,46 @@ export const j5Refusal = (
   return undefined;
 };
 
+const MODIFIED_AT = "2026-01-01T12:00:00.000Z";
+const byteLength = (text: string) => new TextEncoder().encode(text).byteLength;
+
+/**
+ * J5's artifact store when the case's world gives `artifacts` (path to content): a read of any
+ * other path fails as J5's does. J5's tools drop a leading `artifacts/`, and so does this.
+ */
+export const j5Artifacts = (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  const store = sample.testCase.setup.world?.artifacts;
+  if (!isRecord(store)) return undefined;
+  if (name === "j5_list_artifacts") {
+    const entries = Object.entries(store).map(([path, content]) => ({
+      path,
+      byteLength: byteLength(String(content)),
+      modifiedAt: MODIFIED_AT,
+    }));
+    return { value: { entries }, isError: false };
+  }
+  if (name !== "j5_read_artifact") return undefined;
+  const path = String(input.path).replace(/^artifacts\//, "");
+  const content = store[path];
+  return typeof content === "string"
+    ? {
+        value: { path, byteLength: byteLength(content), encoding: "utf8", content },
+        isError: false,
+      }
+    : {
+        value: {
+          _tag: "ArtifactMcpFailure",
+          code: "operation_failed",
+          message: "The artifact does not exist.",
+        },
+        isError: true,
+      };
+};
+
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (
   sample: Sample,
@@ -127,8 +167,8 @@ export const j5Default = (
       return {
         artifact: {
           path,
-          byteLength: new TextEncoder().encode(String(input.content ?? "")).byteLength,
-          modifiedAt: "2026-01-01T12:00:00.000Z",
+          byteLength: byteLength(String(input.content ?? "")),
+          modifiedAt: MODIFIED_AT,
         },
         logicalPath: `artifacts/${path}`,
       };
