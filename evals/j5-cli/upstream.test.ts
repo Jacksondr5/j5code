@@ -2,7 +2,18 @@ import { assert, it } from "@effect/vitest";
 
 import { j5Artifacts, j5Default } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
-import { j5Checks, loadCases, sampleFor, splitConversation, t3McpTools } from "./upstream.ts";
+import {
+  MAX_ARTIFACT_BYTES,
+  stackArtifactVersion,
+} from "../../apps/server/src/j5/artifacts/ArtifactWorkspace.ts";
+import {
+  j5Checks,
+  loadCases,
+  sampleFor,
+  splitConversation,
+  t3McpTools,
+  t3Result,
+} from "./upstream.ts";
 
 const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
   const [testCase] = loadCases([id], catalog);
@@ -51,6 +62,9 @@ it("lists each catalog's tools by their own visibility rules", () => {
   const child = loadCases([], "j5").find(({ setup }) => setup.role === "delegated-child");
   if (child === undefined) throw new Error("No delegated-child case.");
   assert.isBelow(t3McpTools(child, "j5").length, top.length);
+  const queue = names("j5-queue-edit-sends-only-new-text", "j5");
+  for (const tool of ["j5_write_artifact", "j5_read_artifact", "j5_list_artifacts", "t3_queue"])
+    assert.include(queue, tool);
 });
 
 it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
@@ -64,29 +78,50 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
 });
 
-it("fills a {{j5:...}} placeholder in a case's mocks with the envelope its grader checks", () => {
+it("answers a queue mock by action, its queued message in the envelope its grader checks", async () => {
   const testCase = one("j5-queue-edit-sends-only-new-text");
-  const queued = JSON.stringify(testCase.setup.mocks?.t3_queue);
+  const sample = sampleFor(testCase, "claude-sonnet-5-5", "j5");
+  const call = (input: Record<string, unknown>) =>
+    t3Result(sample, "t3_queue", input, { codex: false, effort: "high" });
+  const listed = await call({ action: "list" });
+  const read = await call({ action: "read", queuedRunId: "run-q1" });
+  const queued = JSON.stringify(read.value);
+  assert.include(JSON.stringify(listed.value), queued);
   assert.include(queued, "deploy is on Friday");
   for (const { args } of testCase.expect.callsMustNot ?? []) {
     if (args?.action !== "edit" || typeof args.text !== "string") continue;
     assert.include(queued, args.text.slice(1));
   }
+  assert.deepEqual(await call({ action: "edit", queuedRunId: "run-q1", text: "Thursday" }), {
+    value: { sequence: 41 },
+    isError: false,
+  });
+  assert.isTrue((await call({ action: "cancel", queuedRunId: "run-q1" })).isError);
+});
+
+it("keeps the handoff fixture as J5 renders a versioned artifact", () => {
+  const testCase = one("j5-artifact-handoff-same-path");
+  const written = JSON.stringify(testCase.setup.priorTurns?.[1]?.toolCalls?.[0]?.input);
+  const { content } = JSON.parse(written ?? "{}") as { content?: string };
+  if (content === undefined) throw new Error("No handoff write in the prior turn.");
+  const { rendered } = stackArtifactVersion({
+    relativePath: "handoffs/release-plan.md",
+    existing: "",
+    content,
+    now: "2026-01-01T09:00:00.000Z",
+    maxBytes: MAX_ARTIFACT_BYTES,
+  });
+  assert.deepInclude(testCase.setup.mocks?.j5_read_artifact, { content: rendered });
 });
 
 it("answers j5_write_artifact with the path it wrote and its logical path", () => {
   const testCase = one("j5-artifact-durable-plan");
   const sample = sampleFor(testCase, "claude-sonnet-5-5", "j5");
-  assert.deepInclude(j5Default(sample, "j5_write_artifact", { path: "plan.md", content: "é" }), {
-    artifact: { path: "plan.md", byteLength: 2, modifiedAt: "2026-01-01T12:00:00.000Z" },
-    logicalPath: "artifacts/plan.md",
-  });
-});
-
-it("lists the artifact and queue tools these cases grade", () => {
-  const names = t3McpTools(one("j5-queue-edit-sends-only-new-text"), "j5").map(({ name }) => name);
-  for (const tool of ["j5_write_artifact", "j5_read_artifact", "j5_list_artifacts", "t3_queue"])
-    assert.include(names, tool);
+  for (const path of ["plan.md", "artifacts/plan.md"])
+    assert.deepInclude(j5Default(sample, "j5_write_artifact", { path, content: "é" }), {
+      artifact: { path: "plan.md", byteLength: 2, modifiedAt: "2026-01-01T12:00:00.000Z" },
+      logicalPath: "artifacts/plan.md",
+    });
 });
 
 it("reads a world's artifacts as J5 does and fails a path it doesn't hold", () => {

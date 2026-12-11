@@ -101,6 +101,19 @@ export const j5Artifacts = (
       };
 };
 
+/** A mock written `{"$byAction": {"list": …, "edit": …}}` answers by the call's `action`. */
+export const mockByAction = (
+  name: string,
+  mock: unknown,
+  input: Readonly<Record<string, unknown>>,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  if (!isRecord(mock) || !isRecord(mock.$byAction)) return undefined;
+  const action = String(input.action);
+  return action in mock.$byAction
+    ? { value: mock.$byAction[action], isError: false }
+    : { value: `The case mocks no ${name} result for action ${action}.`, isError: true };
+};
+
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (
   sample: Sample,
@@ -163,7 +176,7 @@ export const j5Default = (
       };
     }
     case "j5_write_artifact": {
-      const path = String(input.path);
+      const path = String(input.path).replace(/^artifacts\//, "");
       return {
         artifact: {
           path,
