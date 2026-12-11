@@ -11,6 +11,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 
+import { dnsDiffers, dnsFlags, dnsServers } from "./dns.ts";
+
 const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const repo = NodePath.resolve(here, "../..");
 const dockerfile = NodeFS.readFileSync(NodePath.join(here, "Dockerfile"), "utf8");
@@ -43,7 +45,14 @@ const build = () => {
 const up = () => {
   if (docker(["image", "inspect", image], { quiet: true }).status !== 0) build();
   if (!exists("network", network)) docker(["network", "create", "--internal", network]);
-  if (exists("container", proxy)) return;
+  const dns = dnsServers(process.env.J5_EVAL_DNS);
+  if (exists("container", proxy)) {
+    const configured = docker(["inspect", "-f", "{{json .HostConfig.Dns}}", proxy], {
+      quiet: true,
+    }).stdout;
+    if (!dnsDiffers(configured, dns)) return;
+    docker(["rm", "-f", proxy], { quiet: true });
+  }
   const started = docker([
     "run",
     "-d",
@@ -51,6 +60,7 @@ const up = () => {
     proxy,
     "--network",
     "bridge",
+    ...dnsFlags(dns),
     "-e",
     `EGRESS_ALLOW=${ALLOW.join(",")}`,
     "-v",
