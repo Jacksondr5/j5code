@@ -20,11 +20,16 @@ export const seedLiveTestSkills = Effect.fn("liveTest.seedSkills")(function* (ho
     path.join(catalog, "catalog.yaml"),
     "groups:\n  test:\n    description: Disposable test skills\n    skills: [live-test-catalog-sample]\n",
   );
+  const providers = {
+    codex: { label: "Codex", config: ".codex", skills: ".agents" },
+    claudeAgent: { label: "Claude", config: ".claude", skills: ".claude" },
+    cursor: { label: "Cursor", config: ".cursor", skills: ".cursor" },
+  } as const;
   const instances = Object.fromEntries(
-    yield* Effect.forEach(["codex", "claudeAgent"] as const, (driver) =>
+    yield* Effect.forEach(Object.entries(providers), ([driver, folders]) =>
       Effect.gen(function* () {
         const providerHome = path.join(root, driver);
-        const configHome = path.join(providerHome, driver === "codex" ? ".codex" : ".claude");
+        const configHome = path.join(providerHome, folders.config);
         yield* fs.makeDirectory(configHome, { recursive: true });
         if (driver === "codex") {
           yield* fs.writeFileString(
@@ -32,28 +37,25 @@ export const seedLiveTestSkills = Effect.fn("liveTest.seedSkills")(function* (ho
             'model_provider = "live_test"\n[model_providers.live_test]\nname = "Live test (inventory only)"\nbase_url = "http://127.0.0.1:9/v1"\nrequires_openai_auth = false\n',
           );
         }
-        yield* writeSkill(
-          path.join(
-            providerHome,
-            driver === "codex" ? ".agents" : ".claude",
-            "skills",
-            "live-test-sample",
-          ),
-        );
+        yield* writeSkill(path.join(providerHome, folders.skills, "skills", "live-test-sample"));
         return [
           driver,
           {
             driver,
-            displayName: `${driver === "codex" ? "Codex" : "Claude"} (test skills)`,
+            displayName: `${folders.label} (test skills)`,
             enabled: true,
-            config: { homePath: configHome },
+            ...(driver === "cursor" ? {} : { config: { homePath: configHome } }),
             environment: Object.entries({
               HOME: providerHome,
               USERPROFILE: providerHome,
-              CODEX_HOME: configHome,
-              OPENAI_API_KEY: "",
-              CODEX_API_KEY: "",
-              CLAUDE_CONFIG_DIR: configHome,
+              ...(driver === "cursor"
+                ? { CURSOR_API_KEY: "" }
+                : {
+                    CODEX_HOME: configHome,
+                    OPENAI_API_KEY: "",
+                    CODEX_API_KEY: "",
+                    CLAUDE_CONFIG_DIR: configHome,
+                  }),
               ...(driver === "claudeAgent"
                 ? {
                     ANTHROPIC_API_KEY: "live-test-inventory-only",
