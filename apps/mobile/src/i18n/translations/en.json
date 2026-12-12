@@ -5685,7 +5685,7 @@
   "7b20dfcb288b08e9": "Environment, {environment}",
   "009e2ca841fdc1ef": "this environment",
   "3c02313f80890f3d": "Use Settings → Agent Setup in the web app to import files.",
-  "c525453aa6bfa409": "In a {codex} or {claude} conversation, type {mention}, or {at} and the start of a persona’s name, to run a persona as a subagent.",
+  "5d092e04ee372d8e": "In a conversation, type {mention}, or {at} and the start of a persona’s name, to run a persona as a subagent.",
   "a9655558858d33ff": "{environment} isn't connected. Personas and Playbooks load when it's back.",
   "3d625b42a8ab4135": "No connected environments",
   "8474b37ad1389faf": "No personas in this library",

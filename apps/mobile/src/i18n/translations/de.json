@@ -5684,7 +5684,7 @@
   "7b20dfcb288b08e9": "Umgebung, {environment}",
   "009e2ca841fdc1ef": "diese Umgebung",
   "3c02313f80890f3d": "Verwende Einstellungen → Agenteneinrichtung in der Web-App, um Dateien zu importieren.",
-  "c525453aa6bfa409": "Gib in einer Unterhaltung mit {codex} oder {claude} {mention} oder {at} und den Anfang eines Persona-Namens ein, um eine Persona als Subagenten auszuführen.",
+  "5d092e04ee372d8e": "Gib in einer Unterhaltung {mention} oder {at} und den Anfang eines Persona-Namens ein, um eine Persona als Subagenten auszuführen.",
   "a9655558858d33ff": "{environment} ist nicht verbunden. Personas und Ablaufpläne werden geladen, sobald die Umgebung wieder erreichbar ist.",
   "3d625b42a8ab4135": "Keine verbundenen Umgebungen",
   "8474b37ad1389faf": "Keine Personas in dieser Bibliothek",

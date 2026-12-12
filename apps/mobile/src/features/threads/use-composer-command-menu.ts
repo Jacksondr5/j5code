@@ -383,7 +383,6 @@ export function useComposerCommandMenu({
   const j5Menu = useJ5ComposerCommandMenu({
     environmentId,
     scope: j5,
-    provider: selectedProviderStatus?.driver,
     trigger,
     draftMessage,
   });
