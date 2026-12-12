@@ -208,6 +208,42 @@ const passes = Effect.fn("test.passes")(function* (hours: number) {
   }
 });
 
+/** An account as stored: the refresh token it holds and when it was last confirmed. */
+const storedAccount = Effect.fn("test.storedAccount")(function* (subject: string) {
+  const sql = yield* SqlClient.SqlClient;
+  const [row] = yield* sql<{
+    readonly refresh_token: string | null;
+    readonly last_confirmed_at: string | null;
+  }>`SELECT refresh_token, last_confirmed_at FROM j5_identity_account WHERE subject = ${subject}`;
+  return row!;
+});
+
+const unansweredPasses = Effect.gen(function* () {
+  const sql = yield* SqlClient.SqlClient;
+  const [row] = yield* sql<{ readonly unanswered_passes: number }>`
+    SELECT unanswered_passes FROM j5_identity_connect
+  `;
+  return row!.unanswered_passes;
+});
+
+/** An hourly pass whose refresh replies are lost as `lost`; a timeout runs out on the TestClock. */
+const passLosingReplies = Effect.fn("test.passLosingReplies")(function* (
+  lost: ReadonlyArray<"drop" | "timeout">,
+) {
+  const identity = yield* Identity.Identity;
+  const connect = yield* FakeConnect.FakeConnect;
+  for (const how of lost)
+    connect.loseRefreshReplies.push({ how, lost: yield* Deferred.make<void>() });
+  const losing = [...connect.loseRefreshReplies];
+  yield* TestClock.adjust("1 hour");
+  const pass = yield* Effect.forkChild(identity.confirmAll);
+  for (const { how, lost: replyLost } of losing) {
+    yield* Deferred.await(replyLost);
+    if (how === "timeout") yield* TestClock.adjust("15 seconds");
+  }
+  yield* Fiber.join(pass);
+});
+
 const disable = Effect.fn("test.disable")(function* (subject: string) {
   const connect = yield* FakeConnect.FakeConnect;
   connect.users.get(subject)!.active = false;
@@ -689,11 +725,18 @@ it.effect("someone here adds a sign-in to themselves, and an account is one pers
     });
     assert.strictEqual((yield* signIn("lin")).kind, "pair");
 
-    // AC20: an account already someone's is refused, as is a second one for Lin.
+    // AC20: an account already someone's is refused, as is a second one for Lin. J5 Connect
+    // still swapped Lin's refresh token for the refused sign-in's, which Lin's account keeps.
+    const linBefore = yield* storedAccount("lin");
     assert.deepStrictEqual(yield* addSignInAs(otherLaptop.identity, "lin"), {
       kind: "taken",
       personName: "Lin",
     });
+    yield* passes(1);
+    assert.notStrictEqual(
+      (yield* storedAccount("lin")).last_confirmed_at,
+      linBefore.last_confirmed_at,
+    );
     const second = identity.startAddSignIn({ session: linLaptop.identity, returnAddress: origin });
     assert.strictEqual((yield* Effect.flip(second))._tag, "PersonAlreadyBoundError");
 
@@ -1131,14 +1174,75 @@ it.effect("a refresh that carries no ID token confirms nothing", () =>
     yield* grantAda;
     const { token } = yield* pairedBrowser("ada");
     connect.refreshWithoutIdToken = true;
-    yield* passes(24);
+    yield* passes(23);
     // The first refresh spent the token without confirming; later ones meet J5 Connect's
-    // refusal of a spent token, which looks like an outage, so the suspension comes from the
-    // count of passes with no answer.
+    // refusal of a spent token, an answer, so a day with no confirmation suspends.
     assert.isTrue(yield* admitted(token));
     yield* passes(1);
     assert.isFalse(yield* admitted(token));
   }).pipe(Effect.provide(makeLayer())),
+);
+
+// J5 Connect rotates the token, and the reply carrying the new one never arrives.
+it.effect(
+  "a refresh whose reply is lost is sent again at once, inside J5 Connect's reuse window",
+  () =>
+    Effect.gen(function* () {
+      const connect = yield* FakeConnect.FakeConnect;
+      yield* joined;
+      yield* grantAda;
+      const { token } = yield* pairedBrowser("ada");
+      connect.reuseWindowMillis = 30_000;
+      for (const how of ["drop", "timeout"] as const) {
+        const before = yield* storedAccount("ada");
+        const requests = connect.refreshRequests;
+        yield* passLosingReplies([how]);
+        // The same token again, which J5 Connect answers with the one it rotated to.
+        assert.strictEqual(connect.refreshRequests - requests, 2, how);
+        const after = yield* storedAccount("ada");
+        assert.strictEqual(after.refresh_token, connect.currentRefreshToken("ada"), how);
+        assert.notStrictEqual(after.last_confirmed_at, before.last_confirmed_at, how);
+      }
+      yield* passes(30);
+      assert.isTrue(yield* admitted(token));
+    }).pipe(Effect.provide(makeLayer())),
+);
+
+it.effect(
+  "with no reuse window, a lost reply changes no token, and only J5 Connect's answers count",
+  () =>
+    Effect.gen(function* () {
+      const connect = yield* FakeConnect.FakeConnect;
+      yield* joined;
+      yield* grantAda;
+      yield* pairedBrowser("ada");
+      const before = yield* storedAccount("ada");
+      const requestsIn = Effect.fn("test.requestsIn")(function* <E, R>(
+        pass: Effect.Effect<void, E, R>,
+      ) {
+        const requests = connect.refreshRequests;
+        yield* pass;
+        return connect.refreshRequests - requests;
+      });
+
+      // The retry meets `invalid_grant`: an answer, and nothing written.
+      assert.strictEqual(yield* requestsIn(passLosingReplies(["drop"])), 2);
+      assert.deepStrictEqual(yield* storedAccount("ada"), before);
+      assert.notStrictEqual(before.refresh_token, connect.currentRefreshToken("ada"));
+      assert.strictEqual(yield* unansweredPasses, 0);
+      // A retry whose reply is lost too is no answer, and is not tried a third time.
+      assert.strictEqual(yield* requestsIn(passLosingReplies(["drop", "timeout"])), 2);
+      assert.strictEqual(yield* unansweredPasses, 1);
+      assert.deepStrictEqual(yield* storedAccount("ada"), before);
+
+      // Whatever J5 Connect answered is never sent again: a refusal, an outage, a redirect.
+      assert.strictEqual(yield* requestsIn(passes(1)), 1);
+      connect.outage = true;
+      assert.strictEqual(yield* requestsIn(passes(1)), 1);
+      connect.outage = false;
+      connect.refreshStatus = 302;
+      assert.strictEqual(yield* requestsIn(passes(1)), 1);
+    }).pipe(Effect.provide(makeLayer())),
 );
 
 it.effect("a phone paired from a signed-in browser is that sign-in's; a link's device is not", () =>
@@ -1276,7 +1380,11 @@ it.effect("one stalled refresh does not keep another account from being suspende
     const pass = yield* Effect.forkChild(identity.confirmAll.pipe(Effect.withTracer(tracer)));
     yield* Deferred.await(connect.stalled);
     yield* Deferred.await(answered);
-    yield* TestClock.adjust("16 seconds");
+    // Ada's refresh times out, and so does the one retry it gets.
+    connect.stalled = yield* Deferred.make<void>();
+    yield* TestClock.adjust("15 seconds");
+    yield* Deferred.await(connect.stalled);
+    yield* TestClock.adjust("15 seconds");
     yield* Fiber.join(pass);
     assert.isFalse(yield* admitted(bob.token));
     assert.isTrue(yield* admitted(carol.token));

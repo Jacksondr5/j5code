@@ -56,6 +56,10 @@ export const answered = (error: OidcError) =>
   ((error.httpStatus >= 200 && error.httpStatus < 300) ||
     (error.httpStatus >= 400 && error.httpStatus < 500));
 
+/** Whether a request ended with no answer from J5 Connect: unreachable, cut off, or too slow. */
+const unanswered = (error: OidcError) =>
+  error.status === undefined && error.httpStatus === undefined;
+
 /** Each request, its body included, ends by this, so a stalled J5 Connect holds nothing up. */
 const REQUEST_TIMEOUT = "15 seconds";
 const SCOPES = "openid email profile offline_access";
@@ -434,12 +438,15 @@ export const refresh = Effect.fn("j5.identity.oidc.refresh")(function* (input: {
   readonly subject: string;
   readonly nowMillis: number;
 }) {
+  // J5 Connect rotates the token on every use, so a lost reply leaves the new one only there. The
+  // same token sent again at once lands inside its reuse window, when it has one, which hands back
+  // the new one.
   const tokens = yield* postToken("refresh", {
     discovery: input.discovery,
     clientId: input.clientId,
     clientSecret: input.clientSecret,
     params: { grant_type: "refresh_token", refresh_token: input.refreshToken },
-  });
+  }).pipe(Effect.retry({ times: 1, while: unanswered }));
   if (tokens.id_token === undefined) {
     return yield* new OidcError({ stage: "refresh", status: "no id_token", httpStatus: 200 });
   }

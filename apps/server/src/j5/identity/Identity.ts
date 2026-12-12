@@ -2047,6 +2047,14 @@ const make = Effect.gen(function* () {
             WHERE account.issuer = ${identity.issuer} AND account.subject = ${identity.subject}
           `;
           if (account === undefined) return yield* Effect.die("account just written is missing");
+          // J5 Connect keeps one refresh token per account and client, so this sign-in's has
+          // replaced the one held here: a sign-in refused below still keeps it on the account.
+          if (account.refresh_token !== null) {
+            yield* sql`
+              UPDATE j5_identity_account SET refresh_token = ${refreshToken}
+              WHERE account_id = ${account.account_id}
+            `;
+          }
           const standing = requestStanding(account, at);
           wasBound = standing.kind === "bound";
           wasSuspended = wasBound && account.suspended_at !== null;
