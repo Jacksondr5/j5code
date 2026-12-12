@@ -29,6 +29,9 @@ REGISTRAR_ID = clients.REGISTRAR_ID
 CALLBACK_PATH = "/j5/registrations/callback"
 SERVER_CALLBACK_PATH = "/api/j5/identity/callback"
 LIFETIME = 600
+# How long a finished callback answers a repeat of itself: a link-scanning or isolating proxy
+# loads it before the person's own browser does (#1469).
+REPEAT_WINDOW = 60
 MAX_PENDING = 4096
 MAX_BODY = 16 * 1024
 MAX_REDIRECT_URIS = 16
@@ -156,8 +159,12 @@ class Registrations:
         self.pending = {}
 
     def tidy(self):
-        cutoff = self.clock() - LIFETIME
-        for key in [key for key, item in self.pending.items() if item["created"] <= cutoff]:
+        now = self.clock()
+        for key in [
+            key for key, item in self.pending.items()
+            if item["created"] <= now - LIFETIME
+            or (item["claimed"] and item["finished"] <= now - REPEAT_WINDOW)
+        ]:
             del self.pending[key]
 
     def start(self, body):
@@ -182,7 +189,11 @@ class Registrations:
                 "oauth_state": oauth_state,
                 "nonce": nonce,
                 "verifier": verifier,
+                "code": None,
+                "done": threading.Event(),
+                "finished": None,
                 "result": None,
+                "claimed": False,
             }
         scopes = ["openid", "email", "profile"] + (["groups"] if self.policy[0] == "group" else [])
         authorize = self.issuer + "/auth?" + urlencode({
@@ -215,23 +226,36 @@ class Registrations:
             return json.load(response)["id_token"]
 
     def finish(self, query):
-        """Settles the registration the browser came back with; where to send it next, or None."""
+        """
+        Settles the registration the browser came back with; where to send it next, or None. The
+        same callback loaded again within a minute is sent the same way and settles nothing more:
+        the redirect hands over nothing, as only the server's claim token claims the result.
+        """
         oauth_state = (query.get("state") or [None])[0]
         if oauth_state is None or not STATE.fullmatch(oauth_state):
             return None
+        code = (query.get("code") or [""])[0]
         with self.lock:
             self.tidy()
             found = next(
                 ((key, item) for key, item in self.pending.items()
-                 if item["result"] is None and hmac.compare_digest(item["oauth_state"], oauth_state)),
+                 if hmac.compare_digest(item["oauth_state"], oauth_state)),
                 None,
             )
             if found is None:
                 return None
             registration_id, item = found
-            # Spent at once, so a replayed callback settles nothing.
-            item["oauth_state"] = ""
-        code = (query.get("code") or [None])[0]
+            back = item["return_url"] + "?" + urlencode({"j5-registration": registration_id, "state": item["state"]})
+            repeat = item["code"] is not None
+            if repeat and not hmac.compare_digest(item["code"].encode(), code.encode()):
+                return None
+            item["code"] = code
+        if repeat:
+            # A repeat that arrives while the first is still at Dex waits for it to settle.
+            if not item["done"].wait(timeout=15):
+                return None
+            with self.lock:
+                return back if self.clock() - item["finished"] <= REPEAT_WINDOW else None
         result = {"error": "failed"}
         if code:
             try:
@@ -253,18 +277,24 @@ class Registrations:
                 print(f"j5-connect register: registration failed: {type(error).__name__}", flush=True)
         with self.lock:
             item["result"] = result
-        return item["return_url"] + "?" + urlencode({"j5-registration": registration_id, "state": item["state"]})
+            item["finished"] = self.clock()
+        item["done"].set()
+        return back
 
     def claim(self, registration_id, token):
         with self.lock:
             self.tidy()
             item = self.pending.get(registration_id)
-            if item is None or not token or not hmac.compare_digest(item["claim"], claim_hash(token)):
+            if (item is None or item["claimed"] or not token
+                    or not hmac.compare_digest(item["claim"], claim_hash(token))):
                 return HTTPStatus.NOT_FOUND, {"error": "not_found"}
             if item["result"] is None:
                 return HTTPStatus.CONFLICT, {"error": "pending"}
-            del self.pending[registration_id]
-            return HTTPStatus.OK, item["result"]
+            result = item["result"]
+            # Handed over once. The registration stays only to answer its callback again.
+            item["claimed"] = True
+            item["result"] = None
+            return HTTPStatus.OK, result
 
 
 def handler_for(registrations):
