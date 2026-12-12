@@ -14,12 +14,14 @@ Each sample uses the case's fake world and upstream's grader. The difference fro
 
 ```sh
 CLAUDE_TOKEN_FILE=<file> node evals/j5-cli/launch.ts run -- \
-  --case review-round-uses-thread-send --harness claude --model claude-sonnet-5-5 --out evals/runs/check
+  --case review-round-uses-thread-send --harness claude --out evals/runs/check
 ```
 
 - **Choosing what runs:**
   - `--case <id>` (repeatable; default: every case for the harness), `--harness claude|codex`, `--model`, `--effort` (Codex's reasoning effort, or Claude's effort option; Claude's `ultrathink` prompt prefix is not added).
+  - **Models:** evals run on Sonnet-level models and above, the newest generation (N) and the one before it (N−1), read from the server's `model-manifest.json` (`modelTier.ts`). Without `--model` (or with `--tier floor`), a run uses the harness's floor: the N−1 Sonnet on Claude and Sol on Codex, or N where there is no N−1. `node evals/j5-cli/run.ts --list-tier floor|matrix` prints the floor, or every N and N−1 model, one `<harness> <model>` line each, for `--harness` or both. A run takes one model, so run the matrix once per line, each with its own `--out`.
   - `--catalog j5|upstream`: the T3 tools listed. The default `j5` lists what J5's server lists, with J5's own tools. `upstream` lists upstream's set, for comparing with upstream's runner.
+  - `--suite all|j5|core`: which case files run. The default `all` runs every case for the catalog; `j5` runs only J5's `cases/`; `core` runs J5's plus upstream's `orchestration` and `threads-vs-tasks`, the suites J5's standing text touches.
 - **Samples:** `--samples <n>`. Without it, each case runs 2 samples, and a 3rd when the first 2 disagree, as upstream does.
 - **Comparing:** `--baseline <results.jsonl>` adds the earlier pass rates. With `--stop-on-regression`, cases that passed every baseline sample run first, and the run stops at the first one that fails.
 - **Parallel:** `--shards <n>` splits the cases across n containers that run at once. Each has its own checkout and Claude home. The Codex login is shared, as it would be on one machine. The results are merged into `<out>`. Every sample still uses your subscriptions, so n multiplies how fast the run uses up their limits.
@@ -35,6 +37,7 @@ CLAUDE_TOKEN_FILE=<file> node evals/j5-cli/launch.ts run -- \
 - **T3 tools:** `mcp.ts` serves the real tool schemas from source and answers from the case's mocks. Each tool's own visibility rule decides whether it's listed for the case's thread. Device tools answer from upstream's fake device hosts. J5's own tools answer from `j5Results.ts` when the case doesn't mock them.
 - **J5's cases:** `cases/` holds J5's own cases. One whose `source.replaces` names an upstream case runs in its place on the J5 catalog, because the upstream case checks tools J5 replaced (`t3_thread_launch`, `create_threads`, `t3_thread_send`) or grades a call upstream's own instructions no longer ask for. The `upstream` catalog keeps upstream's case.
 - **Artifacts:** a case whose `world.artifacts` maps paths to content gets `j5_list_artifacts` and `j5_read_artifact` answered from it; a read of any other path fails as J5's does. `maxFailedCalls` (`{"j5_read_artifact": 2}`) bounds a tool's failed calls, after upstream's checks.
+- **Crew archive refusals:** a `j5_archive_crew` mock of `{"$confirmationRequired": {"confirmation_token": ..., "members": [...]}}` refuses with J5's own `ArchiveCrewConfirmationRequiredError` until the call carries that token, then archives every member.
 - **Queues:** a case whose `world.queues` maps thread ids to queued messages gets `t3_queue` answered from it; edits and cancels change it, and an edit of a message with a `body` keeps its envelope, as J5 does.
 - **Subscription sharing:** a Codex case with `"subscriptionSharing": true` runs as J5 launches managed Codex under ChatGPT sharing: without native agent tools, and with the turn instructions for that session.
 - **Turns J5's server writes:** a Crew seat's first delivery, another agent's message or closing reply, a Captain's launch report, and the result of an earlier ask are rendered by the server's own functions (`j5Turns.ts`). A case names each under `j5Turns` and places it with `{{j5:<name>}}` in its prompt, an earlier turn's text, an earlier tool result given as a string, its world or a mock's result, giving only the facts: brief, roster, message bodies.

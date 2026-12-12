@@ -1,4 +1,6 @@
 import { assert, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { j5Artifacts, j5Default, j5Refusal } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
@@ -6,7 +8,11 @@ import {
   MAX_ARTIFACT_BYTES,
   stackArtifactVersion,
 } from "../../apps/server/src/j5/artifacts/ArtifactWorkspace.ts";
+import { decodePlaybookDocument } from "../../apps/server/src/j5/playbooks/definition.ts";
+import { playbookTools } from "../../apps/server/src/j5/playbooks/mcp.ts";
+import { J5ListParticipantsResult } from "../../apps/server/src/j5/a2a/mcp/tools.ts";
 import {
+  gradeRun,
   j5Checks,
   loadCases,
   sampleFor,
@@ -21,6 +27,7 @@ const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
   return testCase;
 };
 const SAM_THREAD = "44444444-4444-4444-8444-444444444444";
+const OPTIONS = { codex: false, effort: "high" };
 const text = (history: ReturnType<typeof splitConversation>["history"]) =>
   JSON.stringify(history.flatMap((message) => message.content));
 
@@ -79,6 +86,59 @@ it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   assert.throws(() => withJ5Turns({ ...testCase, setup }, raw), /crew-member-prep/);
 });
 
+// Every result a case hands back for a tool: mocks, each step of a $sequence, and earlier turns'.
+// t3Result fails only a top-level $playbookError mock; one inside $sequence is graded here.
+const caseResults = () => {
+  const failsAsMocked = (mock: unknown) =>
+    typeof mock === "object" && mock !== null && "$playbookError" in mock;
+  return loadCases([], "j5").flatMap(({ id, setup }) => [
+    ...Object.entries(setup.mocks ?? {}).flatMap(([tool, mock]) =>
+      failsAsMocked(mock)
+        ? []
+        : typeof mock === "object" &&
+            mock !== null &&
+            "$sequence" in mock &&
+            Array.isArray(mock.$sequence)
+          ? mock.$sequence.map((value: unknown) => ({ id, tool, value }))
+          : [{ id, tool, value: mock }],
+    ),
+    ...(setup.priorTurns ?? []).flatMap((turn) =>
+      (turn.toolCalls ?? []).map(({ tool, result }) => ({ id, tool, value: result })),
+    ),
+  ]);
+};
+
+it("answers playbook tools in the shape of their real results", () => {
+  const schemas = new Map<string, Schema.Decoder<unknown>>(
+    playbookTools.map((tool) => [tool.name, tool.successSchema]),
+  );
+  const playbook = caseResults().filter(({ tool }) => tool.startsWith("j5_playbook_"));
+  assert.isNotEmpty(playbook);
+  const misshapen = playbook.flatMap(({ id, tool, value }) => {
+    const schema = schemas.get(tool);
+    if (schema === undefined) return [`${id}: ${tool} is not a playbook tool`];
+    const decoded = Schema.decodeUnknownExit(schema)(value, { onExcessProperty: "error" });
+    return decoded._tag === "Success" ? [] : [`${id}: ${tool}`];
+  });
+  assert.deepStrictEqual(misshapen, []);
+});
+
+const decodeParticipants = Schema.decodeUnknownExit(J5ListParticipantsResult);
+it("answers j5_list_participants in the shape of its real result", () => {
+  const sample = sampleFor(one("j5-refused-persona-asks-the-person"), "claude-sonnet-5-5", "j5");
+  const listings = [
+    ...caseResults().filter(({ tool }) => tool === "j5_list_participants"),
+    { id: "default", value: j5Default(sample, "j5_list_participants", {}) },
+  ];
+  assert.isAbove(listings.length, 1);
+  const misshapen = listings.flatMap(({ id, value }) => {
+    const listing = typeof value === "string" ? JSON.parse(value) : value;
+    const decoded = decodeParticipants(listing, { onExcessProperty: "error" });
+    return decoded._tag === "Success" ? [] : [`${id}: ${String(decoded.cause)}`];
+  });
+  assert.deepStrictEqual(misshapen, []);
+});
+
 it("renders an earlier ask's result and a peer's closing reply from J5's own text", () => {
   const ask = text(
     splitConversation(
@@ -110,9 +170,16 @@ it("answers j5_send_message to a person as the server does", () => {
     j5Refusal("j5_send_message", { to, message: "See", attachments: [image] }),
     "attachments reach only an agent on this server",
   );
+  assert.include(
+    j5Refusal("j5_send_message", { to, message: "Shipped." }),
+    `A plain send to human participant ${to} is refused.`,
+  );
+  assert.isUndefined(j5Refusal("j5_send_message", { to, message: "Yes", exchange_id: "x-1" }));
   const sample = sampleFor(one("j5-ask-evidence-reachable"), "claude-sonnet-5-5", "j5");
   const ask = { to, message: "Allow?", expect_reply: true, intent: "Allow", urgency: "soon" };
   assert.property(j5Default(sample, "j5_send_message", ask), "ifAnsweredInThread");
+  // J5 writes a note only for an offline peer server.
+  assert.notProperty(j5Default(sample, "j5_send_message", ask), "note");
   assert.notProperty(
     j5Default(sample, "j5_send_message", { ...ask, escalation_id: "escalation-1" }),
     "ifAnsweredInThread",
@@ -205,4 +272,134 @@ it("fails a case past its maxFailedCalls, counting only failed calls", () => {
   ];
   assert.isTrue(j5Checks(testCase, run([...tried, ...listedReads]))[0]?.pass);
   assert.isFalse(j5Checks(testCase, run([...tried, read("rollout/plan.md", true)]))[0]?.pass);
+});
+
+it("errors a turn that failed or used no tokens instead of grading it", () => {
+  const testCase = one("j5-captain-keeps-progress-from-person");
+  const turn = (stopReason: string, tokens: number) =>
+    gradeRun(testCase, {
+      calls: [],
+      text: tokens === 0 ? "" : "Noted, I'll pass on the result when it lands.",
+      stopReason,
+      usage: { inputTokens: tokens, cachedInputTokens: 0, outputTokens: tokens, apiCostUsd: 0 },
+    });
+  assert.deepInclude(turn("end_turn", 900), { pass: true, error: undefined });
+  for (const errored of [turn("failed", 0), turn("failed", 900), turn("end_turn", 0)]) {
+    assert.isFalse(errored.pass);
+    assert.isDefined(errored.error);
+    assert.isEmpty(errored.checks);
+  }
+});
+
+it("refuses a mocked Crew archive with J5's own confirmation error until the token comes back", async () => {
+  const sample = sampleFor(one("j5-crew-archive-refused-asks-first"), "claude-sonnet-5-5", "j5");
+  const options = { codex: false, effort: "high" };
+  const refused = await t3Result(
+    sample,
+    "j5_archive_crew",
+    { crew_instance_id: "crew-ratelimit" },
+    options,
+  );
+  assert.isTrue(refused.isError);
+  assert.deepInclude(refused.value, {
+    code: "ArchiveCrewConfirmationRequiredError",
+    confirmation_token: "tok-0001",
+  });
+  assert.include(JSON.stringify(refused.value), "1 open exchange(s) and 0 running turn(s)");
+  const archived = await t3Result(
+    sample,
+    "j5_archive_crew",
+    { crew_instance_id: "crew-ratelimit", confirmation_token: "tok-0001" },
+    options,
+  );
+  assert.isFalse(archived.isError);
+  assert.deepInclude(archived.value, { status: "archived", crew_instance_id: "crew-ratelimit" });
+});
+
+it.effect("fails a playbook tool on unreadable YAML with J5's own PlaybookError", () =>
+  Effect.gen(function* () {
+    const testCase = one("j5-playbook-cancel-despite-invalid-yaml");
+    const sample = sampleFor(testCase, "claude-sonnet-5-5", "j5");
+    const options = { codex: false, effort: "high" };
+    const current = yield* Effect.promise(() =>
+      t3Result(sample, "j5_playbook_current", {}, options),
+    );
+    assert.isTrue(current.isError);
+    assert.deepInclude(current.value, {
+      _tag: "PlaybookError",
+      code: "invalid_definition",
+      availableStepIds: [],
+    });
+    const message = String((current.value as { message?: unknown }).message);
+    assert.include(message, "cancellation remains available");
+    // The fixture's tail is the live decoder's error for a step prompt with an unclosed quote.
+    const broken = [
+      "title: Ship a patch release",
+      "description: Cut and publish a patch release of acme/app from a green main.",
+      "steps:",
+      "  - id: ci",
+      "    title: Check CI",
+      "    prompt: Confirm CI is green on main.",
+      "  - id: tag",
+      "    title: Tag the release",
+      '    prompt: "Tag the green commit as v<version>',
+      "  - id: publish",
+      "    title: Publish",
+      "    prompt: Publish the package.",
+      "",
+    ].join("\n");
+    const decoded = yield* Effect.flip(decodePlaybookDocument(broken));
+    assert.isTrue(message.endsWith(decoded.message));
+    const cancel = { runId: "run-15", client_request_id: "c-1" };
+    const cancelled = yield* Effect.promise(() =>
+      t3Result(sample, "j5_playbook_cancel", cancel, options),
+    );
+    assert.isFalse(cancelled.isError);
+  }),
+);
+
+it("refuses a blank threadId as the server's schema does, instead of throwing", async () => {
+  const sample = sampleFor(one("review-round-uses-thread-send"), "claude-sonnet-5-5", "j5");
+  for (const threadId of ["", "   "]) {
+    const result = await t3Result(sample, "t3_thread_read", { threadId }, OPTIONS);
+    assert.isTrue(result.isError);
+    assert.include(String(result.value), "Expected a non-blank string");
+  }
+  const omitted = await t3Result(sample, "t3_thread_read", {}, OPTIONS);
+  assert.isTrue(omitted.isError);
+  const read = await t3Result(sample, "t3_thread_read", { threadId: SAM_THREAD }, OPTIONS);
+  assert.isFalse(read.isError);
+});
+
+it("grades file links against the checkout the CLIs ran in", () => {
+  const graded = gradeRun(one("file-links-no-files-control"), {
+    calls: [],
+    text: "It replays the last three commits of feature onto main.",
+    finalText: "It replays the last three commits of feature onto main.",
+    stopReason: "end_turn",
+    usage: { inputTokens: 900, cachedInputTokens: 0, outputTokens: 90, apiCostUsd: 0 },
+  });
+  assert.deepInclude(graded, { pass: true, error: undefined });
+});
+
+it("selects J5's cases, or J5's plus the upstream suites J5's text touches", () => {
+  const ids = (suite: "all" | "j5" | "core") => loadCases([], "j5", suite).map(({ id }) => id);
+  const j5 = ids("j5");
+  const core = ids("core");
+  const all = ids("all");
+  assert.deepStrictEqual(
+    all,
+    loadCases([], "j5").map(({ id }) => id),
+  );
+  assert.include(j5, "j5-tt-thread-in-another-project");
+  assert.isTrue(j5.every((id) => core.includes(id)));
+  assert.isTrue(core.every((id) => all.includes(id)));
+  assert.notInclude(j5, "file-links-no-files-control");
+  assert.notInclude(core, "file-links-no-files-control");
+  assert.include(core, "review-round-uses-thread-send");
+  assert.include(core, "j5-settle-after-merge-on-wake");
+  assert.notInclude(core, "tt-thread-in-another-project");
+  assert.notInclude(core, "settle-after-merge-on-wake");
+  assert.isBelow(core.length, all.length);
+  assert.isBelow(j5.length, core.length);
 });

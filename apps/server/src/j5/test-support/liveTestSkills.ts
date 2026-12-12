@@ -12,13 +12,13 @@ export const seedLiveTestSkills = Effect.fn("liveTest.seedSkills")(function* (ho
     yield* fs.makeDirectory(directory, { recursive: true });
     yield* fs.writeFileString(
       path.join(directory, "SKILL.md"),
-      "---\nname: live-test-sample\ndescription: A disposable live-test skill\n---\nReply with a short greeting.\n",
+      `---\nname: ${path.basename(directory)}\ndescription: A disposable live-test skill\n---\nReply with a short greeting.\n`,
     );
   });
-  yield* writeSkill(path.join(catalog, "skills", "live-test-sample"));
+  yield* writeSkill(path.join(catalog, "skills", "live-test-catalog-sample"));
   yield* fs.writeFileString(
     path.join(catalog, "catalog.yaml"),
-    "groups:\n  test:\n    description: Disposable test skills\n    skills: [live-test-sample]\n",
+    "groups:\n  test:\n    description: Disposable test skills\n    skills: [live-test-catalog-sample]\n",
   );
   const instances = Object.fromEntries(
     yield* Effect.forEach(["codex", "claudeAgent"] as const, (driver) =>

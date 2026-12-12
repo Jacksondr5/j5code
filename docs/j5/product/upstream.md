@@ -297,7 +297,7 @@ A steer that interrupts running tools can lose work without anyone seeing it. In
 
 **Why:** Jackson typed `@scout` expecting a persona and got files (2026-09-13); Bryant made the picker list saved personas (2026-09-14). A persona's access is enforced by the server, so its mode controls would only lie. Its model was fixed too until 2026-11-06, when people became able to switch it, with the server checking each switch ([#783](https://github.com/Jacksondr5/j5code/issues/783)). No reason is recorded for listing personas ahead of threads.
 
-**Consequences:** the `@` menu and the controls row are edits to upstream's composer, one small addition per client. Each advance checks upstream's mention ordering and its composer controls, and personas route only to Codex and Claude.
+**Consequences:** the `@` menu and the controls row are edits to upstream's composer, one small addition per client. Each advance checks upstream's mention ordering and its composer controls, and a persona's instructions reach only Codex, Claude, Antigravity and Cursor.
 
 **Decided:** the persona picker is Bryant's request (2026-09-08) and fix (2026-09-14). The persona model lock comes from Bryant's persona stack, whose scope was approved on 2026-09-08. The ordering against threads arrived in the 2026-09-24 advance (PR #262). Jackson approved it on 2026-09-28. Recorded in fork cases `agent-mention-trigger`, `persona-composer-controls` and `draft-as-agent`.
 
@@ -835,3 +835,4 @@ J5 kept a run from resuming after a usage-limit reset when the person had presse
 - 2026-12-10 — D29 retired: nobody runs a J5 server or client older than 0.0.49 (Jackson, 2026-12-09; [#1496](https://github.com/Jacksondr5/j5code/issues/1496)).
 - 2026-12-10 — D19: SSH launch records move from `~/.t3/ssh-launch` to `~/.j5code/ssh-launch`; D20: `j5 service install` no longer hands over from the npm-era service (Jackson, 2026-12-09; [#1496](https://github.com/Jacksondr5/j5code/issues/1496)).
 - 2026-12-11 — D3: Antigravity pre-approves J5's tools as Codex and Claude do, for calls agy makes as MCP tools (Jackson, 2026-12-11; [#1573](https://github.com/Jacksondr5/j5code/issues/1573)).
+- 2026-12-11 — D18: a persona's instructions reach Antigravity and Cursor as well as Codex and Claude ([#1562](https://github.com/Jacksondr5/j5code/issues/1562), [#1563](https://github.com/Jacksondr5/j5code/issues/1563)).
