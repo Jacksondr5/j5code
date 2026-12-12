@@ -57,8 +57,7 @@ Some J5 Code features work differently on some of the four providers:
   Antigravity keep their own skill discovery. See [Skills](./skills.md).
 - **Approving J5 Code's tools.** J5 Code approves its own tools in advance on Codex and Claude.
   On Antigravity, J5 Code approves its own tools in advance when Antigravity calls them as MCP
-  tools. A J5 Code tool that Antigravity reaches through a shell command still asks for approval.
-  J5 Code can't approve its tools in advance on Cursor. See
+  tools. J5 Code can't approve its tools in advance on Cursor. See
   [divergence D3](../product/upstream.md#d3-j5s-tools-are-pre-approved-on-codex-claude-and-antigravity-only).
 - **Crews on Cursor.** A Cursor conversation proposes a crew only when it runs in Full access. In
   other modes, a Cursor team admin can add the t3-code tools to the team's MCP tool allowlist. See
