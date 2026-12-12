@@ -94,6 +94,8 @@ export interface FakeConnectShape {
   readonly currentRefreshToken: (subject: string) => string | null;
   /** A refresh answers 200 with no ID token. */
   refreshWithoutIdToken: boolean;
+  /** The next request for J5 Connect's keys has its connection dropped. */
+  dropNextKeys: boolean;
   /** A sign-in comes back with no refresh token, as when the connector lacks `offline_access`. */
   withoutOfflineAccess: boolean;
   /** Discovery names its token endpoint over plain HTTP: to an outside name, or to loopback. */
@@ -169,6 +171,7 @@ const make = Effect.promise(async () => {
     loseRefreshReplies: [],
     currentRefreshToken: (subject) => grants.get(grantKey(CLIENT_ID, subject))?.token ?? null,
     refreshWithoutIdToken: false,
+    dropNextKeys: false,
     withoutOfflineAccess: false,
     plainHttpEndpoint: null,
     discoveryStatus: null,
@@ -412,6 +415,12 @@ const make = Effect.promise(async () => {
     if (fake.down) {
       return yield* new HttpClientError.HttpClientError({
         reason: new HttpClientError.TransportError({ request, description: "connect refused" }),
+      });
+    }
+    if (fake.dropNextKeys && new URL(request.url).pathname === "/keys") {
+      fake.dropNextKeys = false;
+      return yield* new HttpClientError.HttpClientError({
+        reason: new HttpClientError.TransportError({ request, description: "connection reset" }),
       });
     }
     const body =
