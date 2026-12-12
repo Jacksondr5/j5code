@@ -26,6 +26,7 @@ import { ServerConfig } from "../../config.ts";
 import * as ProcessRunner from "../../processRunner.ts";
 import { deriveProviderInstanceConfigMap } from "../../provider/ProviderInstanceRegistryHydration.ts";
 import {
+  hasSkillRoot,
   normalizePath,
   skillDiscoveryState,
   skillOrigin,
@@ -277,7 +278,7 @@ export const makeSkillLinkRpcHandlers = Effect.fn("j5.makeSkillLinkRpcHandlers")
     }> = [];
     for (const provider of snapshots) {
       const instance = instances[provider.instanceId];
-      if (!instance || (instance.driver !== "codex" && instance.driver !== "claudeAgent")) continue;
+      if (!instance || !hasSkillRoot(instance.driver)) continue;
       const candidates: Array<{ root: string; scope: "user" | "project" }> = [
         { root: yield* rootFor(instance, "user", cwd), scope: "user" },
       ];

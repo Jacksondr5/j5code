@@ -625,7 +625,7 @@ describe("skill link RPCs", () => {
     ),
   );
   it.effect(
-    "reports a destination shared by Codex and Claude and rejects unsupported destination providers",
+    "reports a destination shared by Codex and Claude, links Cursor into its own folder, and rejects unsupported destination providers",
     () =>
       run(
         Effect.gen(function* () {
@@ -641,7 +641,11 @@ describe("skill link RPCs", () => {
                 driver: ProviderDriverKind.make("claudeAgent"),
                 config: { homePath: f.path.join(f.root, ".agents") },
               },
-              [ProviderInstanceId.make("other")]: { driver: ProviderDriverKind.make("cursor") },
+              [ProviderInstanceId.make("other")]: {
+                driver: ProviderDriverKind.make("cursor"),
+                environment: [{ name: homeVar, value: f.root, sensitive: false }],
+              },
+              [ProviderInstanceId.make("unsupported")]: { driver: ProviderDriverKind.make("grok") },
             },
           });
           const checked = yield* f.handlers["j5.skills.links.preview"](f.request);
@@ -649,13 +653,18 @@ describe("skill link RPCs", () => {
             checked.sharedWith.map((entry) => entry.instanceId).sort(),
             [sourceId, targetId].sort(),
           );
+          const cursor = yield* f.handlers["j5.skills.links.preview"]({
+            ...f.request,
+            targetInstanceId: ProviderInstanceId.make("other"),
+          });
+          assert.equal(cursor.destinationPath, f.path.join(f.root, ".cursor", "skills", "example"));
           const error = yield* Effect.flip(
             f.handlers["j5.skills.links.preview"]({
               ...f.request,
-              targetInstanceId: ProviderInstanceId.make("other"),
+              targetInstanceId: ProviderInstanceId.make("unsupported"),
             }),
           );
-          assert.match(error.message, /only for Codex and Claude/);
+          assert.match(error.message, /not supported for this provider/);
         }),
       ),
   );

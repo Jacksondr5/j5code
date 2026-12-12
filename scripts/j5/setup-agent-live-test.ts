@@ -918,7 +918,7 @@ Project to add when the wizard or a test asks for one: a small TODO app (\`pnpm 
 
 ${
   manifest.mode === "skills"
-    ? `Skills-only mode: both Codex and Claude instances use disposable homes.
+    ? `Skills-only mode: the Codex, Claude and Cursor instances use disposable homes.
 Sample skills and catalog: ${paths.home}/test-skills.
 Inventory only: sample credentials and loopback endpoints cannot run real agent turns.`
     : `Agent-turn mode uses real provider credentials and skill folders. Skills writes are prohibited.

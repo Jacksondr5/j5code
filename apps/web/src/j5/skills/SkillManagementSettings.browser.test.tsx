@@ -769,7 +769,7 @@ it("keeps collapsed categories across filters and refresh, and resets them on re
   expect(inventoryText()).toContain("review");
 });
 
-it("offers only Codex and Claude instances in the inventory filter and link destination picker", async () => {
+it("offers only Codex, Claude and Cursor instances in the inventory filter and link destination picker", async () => {
   setup();
   linkableSkill();
   state.providers = [
@@ -788,12 +788,14 @@ it("offers only Codex and Claude instances in the inventory filter and link dest
     "codex (codex-work)",
     "claudeAgent",
     "codex (codex-home)",
+    "cursor",
   ]);
   await rowAction("Make available to…");
   expect(await optionsOf("Link destination provider")).toEqual([
     "codex-work (codex-work)",
     "claude-work (claude-work)",
     "codex-home (codex-home)",
+    "cursor (cursor)",
   ]);
   await choose("Link destination provider", "codex-home (codex-home)");
   expect(state.preview.mock.lastCall![0].input.targetInstanceId).toBe("codex-home");

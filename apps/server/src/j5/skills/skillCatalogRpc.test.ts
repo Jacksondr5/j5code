@@ -216,13 +216,16 @@ describe("skill catalog RPC handlers", () => {
           yield* f.fs.realPath(
             f.path.join(f.homeDir, "test-skills", "claudeAgent", ".claude", "skills"),
           ),
+          yield* f.fs.realPath(
+            f.path.join(f.homeDir, "test-skills", "cursor", ".cursor", "skills"),
+          ),
         ];
         assert.deepEqual([...status.targets].sort(), expected.sort());
         const result = yield* f.handlers["j5.skills.apply"]({
           expectedSource: seeded.skillCatalogSource,
           groups: ["test"],
         });
-        assert.equal(result.installed, 2);
+        assert.equal(result.installed, 3);
         for (const target of expected)
           assert.isTrue(yield* f.fs.exists(f.path.join(target, "live-test-sample", "SKILL.md")));
         for (const target of expected)
