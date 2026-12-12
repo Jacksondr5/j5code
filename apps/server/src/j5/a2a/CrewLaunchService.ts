@@ -569,7 +569,6 @@ export const layer = Layer.effect(
       );
     });
 
-    // Resolve every seat before creating anything: a Crew launches whole or not at all.
     /** Whether the seat's adapter can stop for the person's approval; undefined when it can't say. */
     const seatAsksForApprovals = (instanceId: ProviderInstanceId) =>
       adapters.getMetadata === undefined
@@ -584,6 +583,7 @@ export const layer = Layer.effect(
             ),
             Effect.orElseSucceed(() => undefined),
           );
+    // Resolve every seat before creating anything: a Crew launches whole or not at all.
     const resolveSeatsWithPick = Effect.fn("j5.a2a.crewLaunch.resolveSeats")(function* (
       origin: CrewSeatOrigin,
       seats: ReadonlyArray<CrewLaunchSeat>,
