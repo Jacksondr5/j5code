@@ -26,13 +26,16 @@ import { emptyUsage, shellUsage, type Usage } from "./usage.ts";
 import { type Harness, isTier, resolveTier, TIERS } from "./modelTier.ts";
 import { type McpSample, startMcpServer } from "./mcp.ts";
 import {
+  CWD,
   DATE_DEPENDENT,
   gradeRun,
   isCatalog,
+  isSuite,
   type J5Case,
   loadCases,
   sampleFor,
   splitConversation,
+  SUITES,
   UNSUPPORTED_DATE,
 } from "./upstream.ts";
 
@@ -50,6 +53,7 @@ const { values } = NodeUtil.parseArgs({
     "max-turns": { type: "string", default: "8" },
     "timeout-minutes": { type: "string", default: "10" },
     catalog: { type: "string", default: "j5" },
+    suite: { type: "string", default: "all" },
     shard: { type: "string" },
     merge: { type: "boolean", default: false },
     "dry-run": { type: "boolean", default: false },
@@ -82,8 +86,9 @@ const model = values.model ?? resolveTier("floor", harness)[0]!;
 if (values.out === undefined && !values["dry-run"]) throw new Error("Pass --out <dir>.");
 const catalog = values.catalog;
 if (!isCatalog(catalog)) throw new Error("--catalog is j5 or upstream.");
+const suite = values.suite;
+if (!isSuite(suite)) throw new Error(`--suite is ${SUITES.join(", ")}.`);
 const out = NodePath.resolve(values.out ?? ".");
-const CWD = "/home/user/app";
 const MAIN_COMMITS = [
   "chore: update dependencies",
   "fix(server): retry provider start once on ENOENT",
@@ -118,10 +123,10 @@ const makeCheckout = (testCase: McpToolUseCase) => {
 // Codex has no native subagents; like upstream, its native-subagent cases run as top-level threads.
 // `--shard i/n` runs every n-th case from i, so launch.ts can split a run across containers.
 const [shardIndex = 0, shardCount = 1] = (values.shard ?? "0/1").split("/").map(Number);
-const cases = loadCases(values.case ?? [], catalog)
+const cases = loadCases(values.case ?? [], catalog, suite)
   .filter((testCase) => (testCase.setup.harness ?? harness) === harness)
   .filter((_, index) => index % shardCount === shardIndex);
-if (cases.length === 0 && !values.merge) throw new Error("No case matches --case.");
+if (cases.length === 0 && !values.merge) throw new Error("No case matches --case and --suite.");
 // Prints the conversation each case hands the harness, without starting a CLI or a container.
 if (values["dry-run"]) {
   for (const testCase of cases) {
