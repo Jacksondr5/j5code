@@ -166,6 +166,8 @@ const GATING_WINDOW_IDS = new Map<string, (model: string) => ReadonlyArray<strin
           ? ["3p-5h", "3p-weekly"]
           : [],
   ],
+  // Cursor is absent on purpose: its usage data can't show on-demand billing, so an
+  // account at 100% may keep working. A truly exhausted one fails its turn with Cursor's own error.
 ]);
 
 export function agentPersonaTargetUnavailableReason(
