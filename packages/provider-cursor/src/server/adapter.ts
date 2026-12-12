@@ -2644,6 +2644,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
             hasDeviceTools,
             orchestrationDelivered: delivered.orchestration,
             deviceInstructionsDelivered: delivered.device,
+            agentPersonaInstructions: turnInput.runtimePolicy.agentPersonaInstructions,
           });
           const userText =
             interrupted === undefined

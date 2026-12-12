@@ -5680,7 +5680,7 @@
   "7b20dfcb288b08e9": "Ambiente, {environment}",
   "009e2ca841fdc1ef": "este ambiente",
   "3c02313f80890f3d": "Use Configurações → Configuração de agentes no app web para importar arquivos.",
-  "c525453aa6bfa409": "Em uma conversa com {codex} ou {claude}, digite {mention} ou {at} e o início do nome de uma Persona para executá-la como subagente.",
+  "5d092e04ee372d8e": "Em uma conversa, digite {mention} ou {at} e o início do nome de uma Persona para executá-la como subagente.",
   "a9655558858d33ff": "{environment} está desconectado. As Personas e os Roteiros serão carregados quando voltar.",
   "3d625b42a8ab4135": "Nenhum ambiente conectado",
   "8474b37ad1389faf": "Nenhuma Persona nesta biblioteca",

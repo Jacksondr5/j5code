@@ -218,8 +218,6 @@ describe("skill catalog RPC handlers", () => {
           ),
         ];
         assert.deepEqual([...status.targets].sort(), expected.sort());
-        for (const target of expected)
-          yield* f.fs.remove(f.path.join(target, "live-test-sample"), { recursive: true });
         const result = yield* f.handlers["j5.skills.apply"]({
           expectedSource: seeded.skillCatalogSource,
           groups: ["test"],
@@ -227,6 +225,10 @@ describe("skill catalog RPC handlers", () => {
         assert.equal(result.installed, 2);
         for (const target of expected)
           assert.isTrue(yield* f.fs.exists(f.path.join(target, "live-test-sample", "SKILL.md")));
+        for (const target of expected)
+          assert.isTrue(
+            yield* f.fs.exists(f.path.join(target, "live-test-catalog-sample", "SKILL.md")),
+          );
       }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
   );
 

@@ -14,13 +14,18 @@ import type { ExchangeId } from "../../apps/server/src/j5/a2a/contracts.ts";
 import { formatAskWithdrawInstruction } from "../../apps/server/src/j5/a2a/EnvelopeFormatter.ts";
 import { J5ArchiveCrewMemberFacts } from "../../apps/server/src/j5/a2a/mcp/tools.ts";
 import {
+  A2AHumanAskOrReplyRequiredError,
   A2AIntentRequiredError,
   A2AUrgencyRequiredError,
 } from "../../apps/server/src/j5/a2a/SendService.ts";
+import { playbookError } from "../../apps/server/src/j5/playbooks/definition.ts";
+import { PlaybookError } from "@t3tools/contracts/j5";
 import type { Sample } from "./upstream.ts";
 
 const EVAL_ENVIRONMENT_ID = EnvironmentId.make("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee");
 const SELF = "participant-self";
+/** The person in a case whose world lists none of its own. */
+const PERSON = "human:7e3d9c2a-4b1f-4e6a-9d8c-2f5a1b0c3e7d";
 export const PROJECT = { project_id: "11111111-1111-4111-8111-aaaaaaaaaaaa", project_title: "app" };
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const linkTo = (threadId: string) =>
@@ -28,31 +33,10 @@ const linkTo = (threadId: string) =>
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const participantRow = (row: {
-  readonly id: string;
-  readonly kind: "agent" | "person";
-  readonly name: string;
-  readonly threadId: string | null;
-  readonly self?: boolean;
-}) => ({
-  ...PROJECT,
-  participant_id: row.id,
-  participant: { kind: row.kind, display_name: row.name },
-  self: row.self === true,
-  archived: false,
-  can_receive_message: true,
-  can_open_exchange: true,
-  accepts_urgency: row.kind === "person",
-  thread_id: row.threadId,
-  link: row.threadId === null ? null : linkTo(row.threadId),
-  provenance: { kind: "not-applicable" },
-  placement_parent_id: null,
-  display_name: row.name,
-});
-
 /**
  * J5's refusal of a call it would refuse whatever the case mocks, or undefined: attachments reach
- * only an agent on this server, and a new ask to a person needs an intent and an urgency.
+ * only an agent on this server, a person gets only asks and replies, and a new ask to a person
+ * needs an intent and an urgency.
  */
 export const j5Refusal = (
   name: string,
@@ -66,9 +50,10 @@ export const j5Refusal = (
       `attachments reach only an agent on this server, and ${input.to} is not one.`,
       `Call j5_list_participants to see what ${input.to} accepts; if it takes messages, retry j5_send_message without attachments.`,
     ).message;
-  if (input.expect_reply !== true) return undefined;
   // As J5's handler reads them, a null field is an absent one.
   if (input.exchange_id != null || input.regarding != null) return undefined;
+  if (input.expect_reply !== true)
+    return new A2AHumanAskOrReplyRequiredError({ participantId: input.to }).message;
   if (input.intent == null) return new A2AIntentRequiredError().message;
   if (input.urgency == null) return new A2AUrgencyRequiredError().message;
   return undefined;
@@ -76,7 +61,8 @@ export const j5Refusal = (
 
 /**
  * j5_send_message's result. A new ask to a person carries the server's withdraw instruction,
- * which is often the only place an agent reads about j5_clear_own_ask.
+ * which is often the only place an agent reads about j5_clear_own_ask. J5 adds a `note` only for
+ * a peer server that is offline, which no case has.
  */
 export const sendResult = (input: {
   readonly seq: number;
@@ -89,7 +75,6 @@ export const sendResult = (input: {
   exchangeState: input.exchangeId === null ? "none" : "open",
   joinedExistingExchange: false,
   durableAtSeq: input.seq,
-  note: `Delivered to ${input.to}.${input.exchangeId === null ? "" : " Its reply will arrive as a message."}`,
   ...(input.newAsk && input.exchangeId !== null && input.to.startsWith("human:")
     ? {
         ifAnsweredInThread: formatAskWithdrawInstruction({
@@ -245,6 +230,29 @@ export const j5MockedArchive = (
   };
 };
 
+const encodePlaybookError = Schema.encodeSync(PlaybookError);
+const MockedPlaybookError = Schema.Struct({
+  code: Schema.String,
+  message: Schema.String,
+  availableStepIds: Schema.optional(Schema.Array(Schema.String)),
+});
+const decodeMockedPlaybookError = Schema.decodeUnknownSync(MockedPlaybookError);
+
+/**
+ * A `j5_playbook_*` mock of `{"$playbookError": {code, message, availableStepIds?}}` fails as J5's
+ * playbook tools do, with its own PlaybookError.
+ */
+export const j5MockedPlaybookError = (
+  name: string,
+  mock: unknown,
+): { readonly value: unknown; readonly isError: boolean } | undefined => {
+  if (!name.startsWith("j5_playbook_") || !isRecord(mock) || !("$playbookError" in mock))
+    return undefined;
+  const { code, message, availableStepIds } = decodeMockedPlaybookError(mock.$playbookError);
+  const error = playbookError(code, message, availableStepIds);
+  return { value: encodePlaybookError(error), isError: true };
+};
+
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (
   sample: Sample,
@@ -288,20 +296,35 @@ export const j5Default = (
       });
     }
     case "j5_list_participants": {
+      // As J5 lists them: your own row first and not messageable, then people, who take asks only.
+      const row = { ...PROJECT, archived: false, placement_parent_id: null };
       const participants = [
-        participantRow({
-          id: SELF,
-          kind: "agent",
-          name: "This agent",
-          threadId: uuid(0),
+        {
+          ...row,
+          participant_id: SELF,
+          participant: { kind: "agent", id: SELF, thread_id: uuid(0) },
           self: true,
-        }),
-        participantRow({
-          id: "participant-user",
-          kind: "person",
-          name: "Acme Dev",
-          threadId: null,
-        }),
+          can_receive_message: false,
+          can_open_exchange: false,
+          accepts_urgency: false,
+          thread_id: uuid(0),
+          link: linkTo(uuid(0)),
+          provenance: { kind: "unrecorded" },
+          display_name: "This agent",
+        },
+        {
+          ...row,
+          participant_id: PERSON,
+          participant: { kind: "human", id: PERSON },
+          self: false,
+          can_receive_message: false,
+          can_open_exchange: true,
+          accepts_urgency: true,
+          thread_id: null,
+          link: null,
+          provenance: { kind: "not-applicable" },
+          display_name: "Acme Dev",
+        },
       ];
       return {
         participants,

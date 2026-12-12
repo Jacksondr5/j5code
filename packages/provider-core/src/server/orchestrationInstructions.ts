@@ -4,6 +4,8 @@ import {
   J5_ACP_MCP_FALLBACK_INSTRUCTIONS,
   j5OrchestrationSections,
 } from "../j5/orchestrationInstructions.ts";
+import { agentPersonaPromptSuffix, personaWithoutT3Mcp } from "../j5/agentPersonaPrompts.ts";
+export { agentPersonaPromptSuffix };
 
 // J5: every consumer of these sections, and of the instructions joined from them below, gets J5's
 // text (FORK.md case 8). Upstream's literal is removed, so an upstream edit to it conflicts here;
@@ -106,12 +108,14 @@ export function t3OrchestrationPrompt(input: {
   readonly hasDeviceTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
+  readonly agentPersonaInstructions?: string | undefined;
 }): string {
-  if (!input.hasT3Mcp) return input.prompt;
+  if (!input.hasT3Mcp) return personaWithoutT3Mcp(input, prependT3OrchestrationInstructions);
   if (!input.orchestrationDelivered) {
     return prependT3OrchestrationInstructions(
       input.prompt,
-      orchestrationInstructions(input.hasDeviceTools),
+      orchestrationInstructions(input.hasDeviceTools) +
+        agentPersonaPromptSuffix(input.agentPersonaInstructions),
     );
   }
   return input.hasDeviceTools && !input.deviceInstructionsDelivered

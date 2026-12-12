@@ -211,7 +211,6 @@ export function useComposerMenuItems({
     ...j5,
     composerTrigger,
     environmentId,
-    selectedProvider,
     activeThreadId,
   });
 

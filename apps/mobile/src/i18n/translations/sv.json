@@ -5684,7 +5684,7 @@
   "7b20dfcb288b08e9": "Miljö, {environment}",
   "009e2ca841fdc1ef": "den här miljön",
   "3c02313f80890f3d": "Använd Inställningar → Agentkonfiguration i webbappen för att importera filer.",
-  "c525453aa6bfa409": "Skriv {mention}, eller {at} följt av början på en Personas namn, i en konversation med {codex} eller {claude} för att köra en Persona som subagent.",
+  "5d092e04ee372d8e": "Skriv {mention}, eller {at} följt av början på en Personas namn, i en konversation för att köra en Persona som subagent.",
   "a9655558858d33ff": "{environment} är inte ansluten. Personor och Körscheman läses in när miljön är tillbaka.",
   "3d625b42a8ab4135": "Inga anslutna miljöer",
   "8474b37ad1389faf": "Inga Personor i det här biblioteket",

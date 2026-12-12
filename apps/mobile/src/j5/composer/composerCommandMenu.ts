@@ -58,7 +58,6 @@ export function j5ComposerItemReplacement(
 export function useJ5ComposerCommandMenu(input: {
   readonly environmentId: EnvironmentId | null;
   readonly scope: J5ComposerMenuScope | undefined;
-  readonly provider: string | undefined;
   readonly trigger: ComposerTrigger | null;
   readonly draftMessage: string;
 }) {
@@ -74,7 +73,7 @@ export function useJ5ComposerCommandMenu(input: {
         })
       : null,
   );
-  const agentPicker = useAgentMentionPicker(environmentId, input.provider, trigger);
+  const agentPicker = useAgentMentionPicker(environmentId, trigger);
   return {
     items:
       trigger?.kind === "agent"
