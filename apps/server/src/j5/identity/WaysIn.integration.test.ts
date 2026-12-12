@@ -3,6 +3,7 @@ import { AuthAccessWriteScope, AuthOrchestrationReadScope } from "@t3tools/contr
 import {
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_READ_WS_METHODS,
+  J5_IDENTITY_SIGN_IN_PATH,
   J5_IDENTITY_WS_METHODS,
   J5_PEOPLE_WS_METHODS,
   LEVEL_PERMISSIONS,
@@ -18,6 +19,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import { type Device, makeDevice } from "../test-support/deviceClient.ts";
 import { startServer, type TestServer } from "../test-support/serverHarness.ts";
+import { CALLBACK_REPEAT_WINDOW } from "./callbackReplay.ts";
 import { SUSPENDED_DIAGNOSTIC } from "./suspension.ts";
 import * as FakeConnect from "./test-support/fakeConnect.ts";
 
@@ -276,6 +278,55 @@ describe("J5 Connect S32: an Owner joins J5 Connect by signing in", () => {
         ]);
         // AC55: the account's name never leaves the server either.
         assert.notInclude(JSON.stringify(server.connectEvents()), "Lovelace");
+      }),
+  );
+
+  it.effect(
+    "the ways back to the server answer a repeat load for a minute, as a link-scanning proxy makes",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* startServer;
+        const owner = yield* firstOwnerDevice(server);
+        server.addAccount("ada", "Ada Lovelace");
+        const { authorizationUrl } = yield* owner.call((rpc) =>
+          rpc[J5_IDENTITY_WS_METHODS.startJoin]({
+            issuer: FakeConnect.ISSUER,
+            returnAddress: server.origin,
+          }),
+        );
+        // The return from registering, then the join's sign-in, each loaded twice.
+        const registered = server.connect.register(authorizationUrl, "ada");
+        const toSignIn = yield* owner.load(registered);
+        if (toSignIn.kind !== "elsewhere") return assert.fail(JSON.stringify(toSignIn));
+        assert.deepStrictEqual(yield* owner.load(registered), toSignIn);
+        const joinSignedIn = yield* owner.callbackFrom(toSignIn.location, "ada");
+        const joined = { kind: "join", outcome: "joined" } as const;
+        assert.deepStrictEqual(yield* owner.load(joinSignedIn), joined);
+        assert.deepStrictEqual(yield* owner.load(joinSignedIn), joined);
+
+        // A new browser's sign-in: both loads carry the same credential, and it pairs.
+        const browser = makeDevice(server);
+        const toConnect = yield* browser.load(`${server.origin}${J5_IDENTITY_SIGN_IN_PATH}`);
+        if (toConnect.kind !== "elsewhere") return assert.fail(JSON.stringify(toConnect));
+        const signedIn = yield* browser.callbackFrom(toConnect.location, "ada");
+        const landing = yield* browser.load(signedIn);
+        if (landing.kind !== "credential") return assert.fail(JSON.stringify(landing));
+        assert.deepStrictEqual(yield* browser.load(signedIn), landing);
+        yield* browser.pair(landing.credential);
+
+        // A minute on, each is spent.
+        yield* TestClock.adjust(CALLBACK_REPEAT_WINDOW);
+        assert.deepStrictEqual(yield* browser.load(signedIn), {
+          kind: "sign-in",
+          outcome: "failed",
+          ticket: null,
+        });
+        assert.deepStrictEqual(yield* owner.load(joinSignedIn), {
+          kind: "sign-in",
+          outcome: "failed",
+          ticket: null,
+        });
+        assert.deepStrictEqual(yield* owner.load(registered), { kind: "join", outcome: "failed" });
       }),
   );
 });
