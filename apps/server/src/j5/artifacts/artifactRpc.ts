@@ -14,7 +14,7 @@ import * as Stream from "effect/Stream";
 import type * as ProjectService from "../../project/ProjectService.ts";
 import { failAsJ5ActionError } from "../rpcActionError.ts";
 import { ArtifactProjectUnavailableError, type ArtifactDeletion } from "./ArtifactDeletion.ts";
-import type { ArtifactWorkspace } from "./ArtifactWorkspace.ts";
+import { MAX_ARTIFACT_COUNT, type ArtifactWorkspace } from "./ArtifactWorkspace.ts";
 
 const METHODS = J5_ARTIFACT_WS_METHODS;
 
@@ -45,7 +45,8 @@ export function makeArtifactRpcHandlers(input: {
           () => new ArtifactProjectUnavailableError({ projectId: request.projectId }),
         ),
         Effect.andThen(input.artifacts.list(request.projectId)),
-        Effect.map((entries) => ({ entries })),
+        // The Artifacts panel shows the first entries by path; agents page the whole list.
+        Effect.map((entries) => ({ entries: entries.slice(0, MAX_ARTIFACT_COUNT) })),
         Effect.catch(
           failAsJ5ActionError({
             refusals: [
