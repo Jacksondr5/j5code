@@ -11,10 +11,12 @@ import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient } from "effect/http";
 import { Tool } from "effect/ai";
 import * as McpSchema from "effect/ai/McpSchema";
+import { ThreadId } from "@t3tools/contracts";
 
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
@@ -74,6 +76,8 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const upstreamDir = NodePath.join(import.meta.dirname, "../mcp-tool-use");
+/** The throwaway checkout each sample's CLI runs in. */
+export const CWD = "/home/user/app";
 const decodeCase = Schema.decodeUnknownSync(Schema.fromJsonString(McpToolUseCase));
 
 /** A case plus J5's own setup fields, which upstream's schema leaves out. */
@@ -103,15 +107,20 @@ export const gradeRun = (testCase: J5Case, run: SampleRun & { readonly usage: Us
     return { checks: [], error, pass: false };
   }
   const checks = [
-    ...gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase)),
+    ...gradeSample(
+      testCase.expect,
+      { ...run, cwd: CWD },
+      pastedText(testCase),
+      worldFilePaths(testCase),
+    ),
     ...j5Checks(testCase, run),
   ];
   return { checks, error: undefined, pass: checks.every((check) => check.pass) };
 };
 
-const readCases = (dir: string): Array<J5Case> =>
+const readCases = (dir: string, keep: (file: string) => boolean = () => true): Array<J5Case> =>
   NodeFS.readdirSync(dir)
-    .filter((name) => name.endsWith(".ndjson"))
+    .filter((name) => name.endsWith(".ndjson") && keep(name))
     .flatMap((name) =>
       NodeFS.readFileSync(NodePath.join(dir, name), "utf8")
         .split("\n")
@@ -126,19 +135,30 @@ const readCases = (dir: string): Array<J5Case> =>
         }),
     );
 
+export const SUITES = ["all", "j5", "core"] as const;
+export type Suite = (typeof SUITES)[number];
+export const isSuite = (value: string): value is Suite => SUITES.some((suite) => suite === value);
+/** Upstream's case files J5's standing text touches, which `core` runs beside J5's own. */
+const CORE_FILES = new Set(["orchestration.ndjson", "threads-vs-tasks.ndjson"]);
+
 /**
  * Upstream's cases, plus J5's on the J5 catalog. A J5 case that names `source.replaces` takes the
  * place of that upstream case, whose tools J5 replaced or whose grading upstream's text outdated.
+ * `suite` keeps J5's cases only (`j5`), or those and upstream's `CORE_FILES` (`core`).
  */
-export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog) => {
+export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog, suite: Suite = "all") => {
   const j5 = catalog === "j5" ? readCases(NodePath.join(import.meta.dirname, "cases")) : [];
   const replaced = new Set(
     j5.flatMap(({ source }) => (typeof source?.replaces === "string" ? [source.replaces] : [])),
   );
-  const all = [
-    ...readCases(NodePath.join(upstreamDir, "cases")).filter(({ id }) => !replaced.has(id)),
-    ...j5,
-  ];
+  const upstream =
+    suite === "j5"
+      ? []
+      : readCases(
+          NodePath.join(upstreamDir, "cases"),
+          (file) => suite === "all" || CORE_FILES.has(file),
+        );
+  const all = [...upstream.filter(({ id }) => !replaced.has(id)), ...j5];
   return ids.length === 0 ? all : all.filter((testCase) => ids.includes(testCase.id));
 };
 
@@ -376,17 +396,47 @@ const capabilities = (sample: Sample, value: unknown, codex: boolean, effort: st
       }
     : value;
 
+const decodeThreadIds = Schema.decodeUnknownResult(Schema.Record(Schema.String, ThreadId));
+/**
+ * The server's schema refuses a blank thread id. Upstream's answer would throw on one while
+ * linking the thread, and the throw ended the whole shard.
+ */
+const blankThreadId = (input: Readonly<Record<string, unknown>>) => {
+  const ids = Object.fromEntries(
+    Object.entries(input).filter(
+      ([key, value]) => /^(?:threadId|\w+ThreadId)$/.test(key) && typeof value === "string",
+    ),
+  );
+  const decoded = decodeThreadIds(ids);
+  return Result.isFailure(decoded) ? decoded.failure.message : undefined;
+};
+
 let nextToolUseId = 0;
+type T3Options = { readonly codex: boolean; readonly effort: string };
+type T3Answer = { readonly value: unknown; readonly isError: boolean };
+
 /**
  * T3's result for one call, as upstream answers it: device tools from the sample's device world,
- * J5's defaults for J5 tools, then upstream's own answer from the case's mocks and world.
+ * J5's defaults for J5 tools, then upstream's own answer from the case's mocks and world. A throw
+ * in that answer, such as a thread id upstream can't link, fails the call instead of the shard.
  */
-export const t3Result = async (
+export const t3Result = (
   sample: Sample,
   name: string,
   input: Readonly<Record<string, unknown>>,
-  options: { readonly codex: boolean; readonly effort: string },
-): Promise<{ readonly value: unknown; readonly isError: boolean }> => {
+  options: T3Options,
+): Promise<T3Answer> =>
+  answer(sample, name, input, options).catch((cause: unknown) => ({
+    value: cause instanceof Error ? cause.message : String(cause),
+    isError: true,
+  }));
+
+const answer = async (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+  options: T3Options,
+): Promise<T3Answer> => {
   const mock = sample.testCase.setup.mocks?.[name];
   // A mock that is a T3 device error fails inside T3's device tools, as upstream does.
   const failure = deviceFailure(mock);
@@ -395,6 +445,8 @@ export const t3Result = async (
     const result = await Effect.runPromise(sample.devices.call(name, input, failure));
     return { value: result.text, isError: result.isError };
   }
+  const invalidThreadId = blankThreadId(input);
+  if (invalidThreadId !== undefined) return { value: invalidThreadId, isError: true };
   const refusal = j5Refusal(name, input);
   if (refusal !== undefined) return { value: refusal, isError: true };
   const archive = j5MockedArchive(name, input, mock);

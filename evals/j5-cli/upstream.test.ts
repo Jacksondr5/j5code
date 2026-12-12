@@ -27,6 +27,7 @@ const one = (id: string, catalog: "j5" | "upstream" = "j5") => {
   return testCase;
 };
 const SAM_THREAD = "44444444-4444-4444-8444-444444444444";
+const OPTIONS = { codex: false, effort: "high" };
 const text = (history: ReturnType<typeof splitConversation>["history"]) =>
   JSON.stringify(history.flatMap((message) => message.content));
 
@@ -356,3 +357,49 @@ it.effect("fails a playbook tool on unreadable YAML with J5's own PlaybookError"
     assert.isFalse(cancelled.isError);
   }),
 );
+
+it("refuses a blank threadId as the server's schema does, instead of throwing", async () => {
+  const sample = sampleFor(one("review-round-uses-thread-send"), "claude-sonnet-5-5", "j5");
+  for (const threadId of ["", "   "]) {
+    const result = await t3Result(sample, "t3_thread_read", { threadId }, OPTIONS);
+    assert.isTrue(result.isError);
+    assert.include(String(result.value), "Expected a non-blank string");
+  }
+  const omitted = await t3Result(sample, "t3_thread_read", {}, OPTIONS);
+  assert.isTrue(omitted.isError);
+  const read = await t3Result(sample, "t3_thread_read", { threadId: SAM_THREAD }, OPTIONS);
+  assert.isFalse(read.isError);
+});
+
+it("grades file links against the checkout the CLIs ran in", () => {
+  const graded = gradeRun(one("file-links-no-files-control"), {
+    calls: [],
+    text: "It replays the last three commits of feature onto main.",
+    finalText: "It replays the last three commits of feature onto main.",
+    stopReason: "end_turn",
+    usage: { inputTokens: 900, cachedInputTokens: 0, outputTokens: 90, apiCostUsd: 0 },
+  });
+  assert.deepInclude(graded, { pass: true, error: undefined });
+});
+
+it("selects J5's cases, or J5's plus the upstream suites J5's text touches", () => {
+  const ids = (suite: "all" | "j5" | "core") => loadCases([], "j5", suite).map(({ id }) => id);
+  const j5 = ids("j5");
+  const core = ids("core");
+  const all = ids("all");
+  assert.deepStrictEqual(
+    all,
+    loadCases([], "j5").map(({ id }) => id),
+  );
+  assert.include(j5, "j5-tt-thread-in-another-project");
+  assert.isTrue(j5.every((id) => core.includes(id)));
+  assert.isTrue(core.every((id) => all.includes(id)));
+  assert.notInclude(j5, "file-links-no-files-control");
+  assert.notInclude(core, "file-links-no-files-control");
+  assert.include(core, "review-round-uses-thread-send");
+  assert.include(core, "j5-settle-after-merge-on-wake");
+  assert.notInclude(core, "tt-thread-in-another-project");
+  assert.notInclude(core, "settle-after-merge-on-wake");
+  assert.isBelow(core.length, all.length);
+  assert.isBelow(j5.length, core.length);
+});
