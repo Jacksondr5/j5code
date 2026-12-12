@@ -76,7 +76,7 @@ These examples document historical assignments and are not selectable unless a u
 
 1. Evaluate entries in declared order against the selected environment's provider snapshots, and select the first eligible entry. A new entry binds its exact provider instance; legacy driver entries prefer the canonical default instance, then configured order.
 2. Require enforceable runtime permissions, an available/enabled/installed provider, an authenticated provider when authentication is reported, and the exact advertised model and supported declared options.
-3. Skip observed quota exhaustion with a future reset. Only known account-wide windows count; model-scoped windows do not block unrelated model entries. Missing/no-reset/unsupported telemetry is unknown; retained exhausted observations from a failed probe still apply until their reset.
+3. Skip observed quota exhaustion with a future reset. Only known gating windows count: Claude's and Codex's account-wide windows, and Antigravity's quota bucket for the entry's model (Gemini, or Claude & GPT shared); other model-scoped windows do not block an entry. Missing/no-reset/unsupported telemetry is unknown; retained exhausted observations from a failed probe still apply until their reset.
 4. Report each entry with its rejection codes and effective selection when available. Exhaustion fails visibly with per-entry reasons. Each new assignment records the selected entry index; legacy route labels remain on the wire for older clients.
 
 Declared option values must match. Options left unspecified may use provider defaults or an explicit spawn or human-approved Crew choice; the assignment retains the effective selection.
@@ -193,3 +193,4 @@ Follow-up work: in-app git commit/push/pull (status nudges and open-in-editor sh
 - 2026-12-02 — a block on another machine is allowed by whoever can write to the launch's project there, or to the whole server there, only for a launch into that project, and never past the link's level or the asking agent's mode, a Crew seat's Captain included (Jackson, 2026-12-02; [#1285](https://github.com/Jacksondr5/j5code/issues/1285)).
 - 2026-11-28 — anyone who can write to the asking thread can allow a refused persona once, not only an Owner (Jackson; [#1284](https://github.com/Jacksondr5/j5code/issues/1284)).
 - 2026-11-28 — the same people can answer **Don't allow**, a fixed reply that keeps the persona blocked and grants nothing (Jackson; [#1292](https://github.com/Jacksondr5/j5code/issues/1292)).
+- 2026-12-12 — Antigravity's quota bucket for an entry's model (Gemini, or Claude & GPT shared) is a gating window alongside Claude's and Codex's account-wide windows (Jackson; [#1586](https://github.com/Jacksondr5/j5code/issues/1586)).
