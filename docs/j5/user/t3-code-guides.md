@@ -47,29 +47,33 @@ as T3 Code ships them. J5 Code's features may be partial on those providers.
 
 ### Limits on the four providers
 
-Some J5 Code features work differently on one of the four providers:
+Some J5 Code features work differently on some of the four providers:
 
-- **Persona access.** A persona runs only on a provider that enforces its access level. Cursor and
-  Antigravity enforce only Full access, so a Read-only or Workspace-write persona shows as
-  **Blocked** on Cursor and Antigravity. See the access table in
+- **Persona access.** A Read-only persona runs only on Codex or Claude. A Workspace-write persona
+  runs only on Codex. A persona's model entries on other providers are skipped. When none of a
+  persona's entries can run, the persona shows as **Blocked**. See the access table in
   [Personas](./personas.md#persona-library).
 - **Skill catalog.** J5 Code's skill catalog installs skills for Codex and Claude only. Cursor and
   Antigravity keep their own skill discovery. See [Skills](./skills.md).
-- **Approving J5 Code's tools.** J5 Code approves its own tools in advance on Codex, Claude and
-  Antigravity. J5 Code can't approve its tools in advance on Cursor. See
+- **Approving J5 Code's tools.** J5 Code approves its own tools in advance on Codex and Claude.
+  On Antigravity, J5 Code approves its own tools in advance when Antigravity calls them as MCP
+  tools. A J5 Code tool that Antigravity reaches through a shell command still asks for approval.
+  J5 Code can't approve its tools in advance on Cursor. See
   [divergence D3](../product/upstream.md#d3-j5s-tools-are-pre-approved-on-codex-claude-and-antigravity-only).
-- **Crews on Cursor.** A Cursor conversation proposes a crew only when it runs in Full access. See
+- **Crews on Cursor.** A Cursor conversation proposes a crew only when it runs in Full access. In
+  other modes, a Cursor team admin can add the t3-code tools to the team's MCP tool allowlist. See
   [Crews](./personas.md#crews).
-- **Messages to a busy Cursor agent.** When a Cursor agent is busy, a message to it waits until
-  its turn ends. When the sender sets `mode: steer`, the message reaches the running turn. See
-  [Messages and steering](../product/features/crews.md#messages-and-steering).
-- **Native subagents.** Codex, Claude and Cursor start their own subagents on a model of their own
-  choosing. **Models for custom members** doesn't cover those subagents. See
-  [Crews](./personas.md#crews).
-- **J5 Code's tools on Antigravity below Full access.** Antigravity reaches six J5 Code tools only
-  through a shell command: `delegate_task`, `j5_send_message`, `j5_spawn_agent`,
-  `j5_propose_crew`, `j5_request_crew_member` and `schedule_task`. Those calls show as **Ran
-  command**. Below Full access, those calls ask for approval. Tracked in
+- **Messages to a busy Cursor agent.** When a Cursor agent is busy, a message from another agent
+  waits until the Cursor agent's turn ends, because a message mid-turn can cancel the Cursor
+  agent's running tool calls. When the sending agent asks to steer, the message reaches the running
+  turn and may cancel the Cursor agent's running tool calls. Your own messages follow the
+  **Follow-up behavior** setting. See [Peer messages in J5](./j5-peer-messages.md).
+- **Native subagents.** A provider's own subagents run on a model the provider chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
+- **Six J5 Code tools on Antigravity.** Antigravity reaches six J5 Code tools only through a shell
+  command: `delegate_task`, `j5_send_message`, `j5_spawn_agent`, `j5_propose_crew`,
+  `j5_request_crew_member` and `schedule_task`. Those calls show as **Ran command**. Below Full
+  access, those calls ask for approval. Tracked in
   [#1571](https://github.com/Jacksondr5/j5code/issues/1571).
 - **Cursor below Full access.** Cursor below Full access needs a machine where Cursor's sandbox
   runs. When Cursor's sandbox can't run, such as on some Linux virtual machines, every Cursor turn
