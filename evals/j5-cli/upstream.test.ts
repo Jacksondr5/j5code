@@ -365,6 +365,8 @@ it("refuses a blank threadId as the server's schema does, instead of throwing", 
     assert.isTrue(result.isError);
     assert.include(String(result.value), "Expected a non-blank string");
   }
+  const omitted = await t3Result(sample, "t3_thread_read", {}, OPTIONS);
+  assert.isTrue(omitted.isError);
   const read = await t3Result(sample, "t3_thread_read", { threadId: SAM_THREAD }, OPTIONS);
   assert.isFalse(read.isError);
 });

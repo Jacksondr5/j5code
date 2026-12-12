@@ -412,16 +412,31 @@ const blankThreadId = (input: Readonly<Record<string, unknown>>) => {
 };
 
 let nextToolUseId = 0;
+type T3Options = { readonly codex: boolean; readonly effort: string };
+type T3Answer = { readonly value: unknown; readonly isError: boolean };
+
 /**
  * T3's result for one call, as upstream answers it: device tools from the sample's device world,
- * J5's defaults for J5 tools, then upstream's own answer from the case's mocks and world.
+ * J5's defaults for J5 tools, then upstream's own answer from the case's mocks and world. A throw
+ * in that answer, such as a thread id upstream can't link, fails the call instead of the shard.
  */
-export const t3Result = async (
+export const t3Result = (
   sample: Sample,
   name: string,
   input: Readonly<Record<string, unknown>>,
-  options: { readonly codex: boolean; readonly effort: string },
-): Promise<{ readonly value: unknown; readonly isError: boolean }> => {
+  options: T3Options,
+): Promise<T3Answer> =>
+  answer(sample, name, input, options).catch((cause: unknown) => ({
+    value: cause instanceof Error ? cause.message : String(cause),
+    isError: true,
+  }));
+
+const answer = async (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+  options: T3Options,
+): Promise<T3Answer> => {
   const mock = sample.testCase.setup.mocks?.[name];
   // A mock that is a T3 device error fails inside T3's device tools, as upstream does.
   const failure = deviceFailure(mock);
