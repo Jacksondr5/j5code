@@ -76,7 +76,7 @@ These examples document historical assignments and are not selectable unless a u
 
 1. Evaluate entries in declared order against the selected environment's provider snapshots, and select the first eligible entry. A new entry binds its exact provider instance; legacy driver entries prefer the canonical default instance, then configured order.
 2. Require enforceable runtime permissions, an available/enabled/installed provider, an authenticated provider when authentication is reported, and the exact advertised model and supported declared options.
-3. Skip observed quota exhaustion with a future reset. Only known account-wide windows count; model-scoped windows do not block unrelated model entries. Missing/no-reset/unsupported telemetry is unknown; retained exhausted observations from a failed probe still apply until their reset.
+3. Skip observed quota exhaustion with a future reset. Only known gating windows count: Claude's and Codex's account-wide windows, and Antigravity's quota bucket for the entry's model (Gemini, or Claude & GPT shared); other model-scoped windows do not block an entry. Missing/no-reset/unsupported telemetry is unknown; retained exhausted observations from a failed probe still apply until their reset.
 4. Report each entry with its rejection codes and effective selection when available. Exhaustion fails visibly with per-entry reasons. Each new assignment records the selected entry index; legacy route labels remain on the wire for older clients.
 
 Declared option values must match. Options left unspecified may use provider defaults or an explicit spawn or human-approved Crew choice; the assignment retains the effective selection.
