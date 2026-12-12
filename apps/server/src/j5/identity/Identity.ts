@@ -1105,7 +1105,21 @@ const make = Effect.gen(function* () {
       });
       return Oidc.answered(refreshed.failure);
     }
-    const { refreshToken, identity } = refreshed.success;
+    const { refreshToken, identity: checked } = refreshed.success;
+    if (checked._tag === "Failure") {
+      yield* Effect.logWarning("J5 Connect did not confirm an account", {
+        accountId: account.account_id,
+        cause: checked.failure,
+      });
+      // J5 Connect spent the token sent, so the one it gave back is kept, though it confirms
+      // nothing; only over the token it refreshed, as a confirmation is.
+      yield* sql`
+        UPDATE j5_identity_account SET refresh_token = ${refreshToken}
+        WHERE account_id = ${account.account_id} AND refresh_token = ${account.refresh_token}
+      `.pipe(Effect.mapError(storage("keep a refreshed token")));
+      return Oidc.answered(checked.failure);
+    }
+    const identity = checked.success;
     const name = accountName(identity);
     const at = yield* nowIso;
     // Only over the token it refreshed: a sign-in meanwhile keeps the newer one it brought, and

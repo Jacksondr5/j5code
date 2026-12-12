@@ -1175,12 +1175,45 @@ it.effect("a refresh that carries no ID token confirms nothing", () =>
     const { token } = yield* pairedBrowser("ada");
     connect.refreshWithoutIdToken = true;
     yield* passes(23);
-    // The first refresh spent the token without confirming; later ones meet J5 Connect's
-    // refusal of a spent token, an answer, so a day with no confirmation suspends.
+    // Each refresh rotates the token, kept, without confirming: an answer each time, so a day
+    // with no confirmation suspends.
     assert.isTrue(yield* admitted(token));
     yield* passes(1);
     assert.isFalse(yield* admitted(token));
   }).pipe(Effect.provide(makeLayer())),
+);
+
+// J5 Connect rotates the token, and a check after its reply fails; the token it spent is gone.
+it.effect(
+  "a refresh whose ID token does not check out keeps the new token, and confirms nothing",
+  () =>
+    Effect.gen(function* () {
+      const connect = yield* FakeConnect.FakeConnect;
+      yield* joined;
+      yield* grantAda;
+      yield* pairedBrowser("ada");
+      const cases = [
+        { name: "keys dropped", answered: false, fail: () => (connect.dropNextKeys = true) },
+        { name: "expired", answered: true, fail: () => (connect.nextClaims = { exp: 1 }) },
+        { name: "no ID token", answered: true, fail: () => (connect.refreshWithoutIdToken = true) },
+      ];
+      for (const { name, answered, fail } of cases) {
+        const before = yield* storedAccount("ada");
+        fail();
+        yield* passes(1);
+        connect.refreshWithoutIdToken = false;
+        const kept = yield* storedAccount("ada");
+        assert.notStrictEqual(kept.refresh_token, before.refresh_token, name);
+        assert.strictEqual(kept.refresh_token, connect.currentRefreshToken("ada"), name);
+        assert.strictEqual(kept.last_confirmed_at, before.last_confirmed_at, name);
+        assert.strictEqual(yield* unansweredPasses, answered ? 0 : 1, name);
+        // The next pass presents the token kept, and confirms.
+        yield* passes(1);
+        const confirmed = yield* storedAccount("ada");
+        assert.strictEqual(confirmed.refresh_token, connect.currentRefreshToken("ada"), name);
+        assert.notStrictEqual(confirmed.last_confirmed_at, before.last_confirmed_at, name);
+      }
+    }).pipe(Effect.provide(makeLayer())),
 );
 
 // J5 Connect rotates the token, and the reply carrying the new one never arrives.
