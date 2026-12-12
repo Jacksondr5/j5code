@@ -5,16 +5,17 @@
  * Twenty-second loop, transform and opacity only, gated by --motion-state.
  */
 const personas = [
-  { name: "Researcher", provider: "Antigravity", icon: "/harnesses/antigravity.png", model: "Gemini 3.8 Flash", reasoning: "medium" },
+  { name: "Researcher", provider: "Antigravity", icon: "/harnesses/antigravity.png", fullBleed: true, model: "Gemini 3.8 Flash", reasoning: "medium" },
   { name: "Designer", provider: "Claude Code", icon: "/harnesses/claude-ai-icon.svg", model: "Fable 5.2", reasoning: "high" },
   { name: "Builder", provider: "Codex", icon: "/harnesses/openai_dark.svg", model: "Astra", reasoning: "high" },
-  { name: "Reviewer", provider: "Cursor", icon: "/harnesses/cursor_light.svg", model: "Composer 2", reasoning: "high" },
-  { name: "Tester", provider: "Antigravity", icon: "/harnesses/antigravity.png", model: "Gemini 3.8 Flash", reasoning: "high" },
+  { name: "Reviewer", provider: "Cursor", icon: "/harnesses/cursor_light.svg", model: "Composer 2" },
+  { name: "Tester", provider: "Antigravity", icon: "/harnesses/antigravity.png", fullBleed: true, model: "Gemini 3.8 Flash", reasoning: "high" },
 ];
 ---
 
 <svg class="ps" viewBox="0 0 320 196" role="img" aria-label="One agent refolding through five personas: Researcher, Designer, Builder, Reviewer and Tester" data-motion>
   <defs>
+    <clipPath id="ps-tile-clip"><rect width="28" height="28" rx="7" /></clipPath>
     <g id="ps-skiff">
       <polygon class="ps-paper" points="6,34 58,34 50,44 14,44" />
       <polygon class="ps-shade" points="28,26 44,26 48,34 24,34" />
@@ -97,11 +98,13 @@ const personas = [
   {personas.map((p, i) => (
     <g class:list={["ps-label", `ps-l${i + 1}`]}>
       <text class="ps-name" x="160" y="148">{p.name}</text>
-      <g class="ps-route" transform={`translate(${160 - (36 + Math.max(p.model.length, p.reasoning.length) * 5.4) / 2} 156)`}>
+      <g class="ps-route" transform={`translate(${160 - (36 + Math.max(p.model.length, p.reasoning?.length ?? 0) * 5.4) / 2} 156)`}>
         <rect class="ps-tile" x="0" y="0" width="28" height="28" rx="7" />
-        <image href={p.icon} x="4" y="4" width="20" height="20" />
-        <text class="ps-model" x="36" y="12">{p.model}</text>
-        <text class="ps-note" x="36" y="25">{p.reasoning}</text>
+        {p.fullBleed
+          ? <image href={p.icon} x="0" y="0" width="28" height="28" clip-path="url(#ps-tile-clip)" />
+          : <image href={p.icon} x="4" y="4" width="20" height="20" />}
+        <text class="ps-model" x="36" y={p.reasoning ? 12 : 17.5}>{p.model}</text>
+        {p.reasoning && <text class="ps-note" x="36" y="25">{p.reasoning}</text>}
       </g>
     </g>
   ))}
