@@ -303,6 +303,8 @@ export const CrewProposalSeatRuntime = Schema.Struct({
   access: Schema.String,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
+  /** False when the seat's provider never stops for the person's approval; absent when unknown. */
+  asksForApprovals: Schema.optionalKey(Schema.Boolean),
   /** Always sent by a current server; absent only from servers that predate seat workspaces. */
   workspace: CrewSeatWorkspaceField,
   /** The seat's persona swaps as the edited roster would record them. */

@@ -49,6 +49,8 @@ import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
 import { ProjectSetupScriptRunner } from "../../project/ProjectSetupScriptRunner.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
+import { ModelManifest } from "../../provider/ModelManifest.ts";
+import { ProviderInstanceRegistry } from "../../provider/ProviderInstanceRegistry.ts";
 import { ScheduledTaskService } from "../../scheduledTasks/ScheduledTaskService.ts";
 import { GitWorkflowService } from "../../git/GitWorkflowService.ts";
 import { VcsStatusBroadcaster } from "../../vcs/VcsStatusBroadcaster.ts";
@@ -92,6 +94,9 @@ const archiveDependencies = Layer.mergeAll(
   // j5_spawn_agent and Crew seats prepare worktrees through upstream's launch and receipts.
   Layer.mock(ThreadLaunchService)({}),
   Layer.mock(OrchestrationCommandReceiptRepository)({}),
+  // Crew seat previews read approval capabilities from the provider adapters.
+  Layer.mock(ProviderInstanceRegistry)({}),
+  Layer.mock(ModelManifest)({}),
   Layer.mock(ServerSecretStore)({
     getOrCreateRandom: () => Effect.succeed(new Uint8Array(32).fill(7)),
   }),

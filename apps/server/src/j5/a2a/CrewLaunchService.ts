@@ -14,6 +14,7 @@ import type {
   OrchestrationV2AgentPersonaCommandAssignment,
   OrchestrationV2AppThread,
   ProjectId,
+  ProviderInstanceId,
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
@@ -30,6 +31,7 @@ import * as Result from "effect/Result";
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
+import { ProviderAdapterRegistryV2 } from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import {
   AgentPersonaEscalations,
   allowOnceTooOldThere,
@@ -512,6 +514,7 @@ export const layer = Layer.effect(
     const crews = yield* AgentCrewInstanceService;
     const recordAnalytics = yield* j5AnalyticsRecorder;
     const registry = yield* ProviderRegistry;
+    const adapters = yield* ProviderAdapterRegistryV2;
     const agents = yield* makeAgentPersonaLibrary;
     const spawnWorkspace = yield* SpawnWorkspaceService;
     const memberModels = yield* CrewMemberModels;
@@ -567,6 +570,20 @@ export const layer = Layer.effect(
     });
 
     // Resolve every seat before creating anything: a Crew launches whole or not at all.
+    /** Whether the seat's adapter can stop for the person's approval; undefined when it can't say. */
+    const seatAsksForApprovals = (instanceId: ProviderInstanceId) =>
+      adapters.getMetadata === undefined
+        ? Effect.undefined
+        : adapters.getMetadata(instanceId).pipe(
+            Effect.map(
+              ({ capabilities: { approvals } }) =>
+                approvals.supportsCommandApproval ||
+                approvals.supportsFileReadApproval ||
+                approvals.supportsFileChangeApproval ||
+                approvals.supportsApplyPatchApproval,
+            ),
+            Effect.orElseSucceed(() => undefined),
+          );
     const resolveSeatsWithPick = Effect.fn("j5.a2a.crewLaunch.resolveSeats")(function* (
       origin: CrewSeatOrigin,
       seats: ReadonlyArray<CrewLaunchSeat>,
@@ -774,13 +791,21 @@ export const layer = Layer.effect(
             });
           // Custom seats carry the selected access mode, without a persona sandbox assignment.
           const workspace = yield* resolveWorkspace(seat);
+          const asksForApprovals = yield* seatAsksForApprovals(modelSelection.instanceId);
           resolved.set(seat.name, {
             seat,
             assignment: null,
             modelSelection,
             workspace,
             runtime: {
-              ...describeCrewSeatRuntime(seat.name, modelSelection, provider!, runtimeMode, null),
+              ...describeCrewSeatRuntime(
+                seat.name,
+                modelSelection,
+                provider!,
+                runtimeMode,
+                null,
+                asksForApprovals,
+              ),
               workspace,
             },
             runtimeMode,
@@ -996,6 +1021,9 @@ export const layer = Layer.effect(
           ),
         );
         const workspace = yield* resolveWorkspace(seat);
+        const asksForApprovals = yield* seatAsksForApprovals(
+          assignment.resolvedModelSelection.instanceId,
+        );
         resolved.set(seat.name, {
           seat,
           assignment,
@@ -1010,6 +1038,7 @@ export const layer = Layer.effect(
               )!,
               runtimeMode,
               assignment,
+              asksForApprovals,
             ),
             workspace,
           },

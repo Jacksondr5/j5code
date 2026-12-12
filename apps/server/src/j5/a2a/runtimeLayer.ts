@@ -27,6 +27,7 @@ import { layer as captainArchiveCascadeLayer } from "./CrewCaptainArchiveCascade
 import { layer as crewStopLayer } from "./CrewStopService.ts";
 import { layer as crewWorktreesLayer } from "./CrewWorktrees.ts";
 import { layer as projectionStoreLayer } from "../../orchestration-v2/ProjectionStore.ts";
+import { layerFromProviderInstanceRegistry as providerAdapterRegistryLayer } from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import { layer as crewRuntimeRequestLayer } from "./CrewRuntimeRequestService.ts";
 import { layer as deliveryWorkerLayer } from "./DeliveryWorker.ts";
 import { live as deliveryTransportLayer } from "./DeliveryTransport.ts";
@@ -183,6 +184,8 @@ const makeJ5A2AAuxiliaryLayer = (
     Layer.provideMerge(agentPersonaEscalationsLayer.pipe(Layer.provide(agentCrewInstanceLayer))),
     // Agents' persona drafts wait here for the Owner's "Save persona".
     Layer.provideMerge(agentPersonaDraftsLayer.pipe(Layer.provide(agentCrewInstanceLayer))),
+    // The roster card reads each seat's approval capabilities from its adapter.
+    Layer.provide(providerAdapterRegistryLayer),
   );
   // The report watches the seats an approval launched and tells the Captain how they started; the
   // finish notifier's stream feeds it, so one stream serves every Crew reaction.
