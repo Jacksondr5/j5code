@@ -23,5 +23,4 @@ export const withAgentPersonaInstructions = (
 ): string | undefined =>
   persona === undefined ? base : base === undefined ? persona : `${base}\n\n${persona}`;
 
-export const agentPersonaPromptSuffix = (persona: string | undefined): string =>
-  persona === undefined ? "" : `\n\n${persona}`;
+export { agentPersonaPromptSuffix } from "@t3tools/provider-core/server/orchestrationInstructions";

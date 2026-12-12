@@ -11,11 +11,11 @@ const callerScope = McpInvocationContext.pipe(
 );
 
 const handlers = {
-  j5_list_artifacts: McpToolAccess.readsAsCaller(() =>
+  j5_list_artifacts: McpToolAccess.readsAsCaller((input) =>
     Effect.gen(function* () {
       const scope = yield* callerScope;
       const service = yield* ArtifactMcpService;
-      return yield* service.list(scope);
+      return yield* service.list(scope, input);
     }),
   ),
   j5_read_artifact: McpToolAccess.readsAsCaller(({ path }) =>

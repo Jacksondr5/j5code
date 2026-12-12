@@ -578,8 +578,8 @@ function OwnerAgentLibrarySettingsScreen() {
             Platform.OS === "web"
               ? gt("Use Settings → Agent Setup in the web app to import files.")
               : gt(
-                  "In a {codex} or {claude} conversation, type {mention}, or {at} and the start of a persona’s name, to run a persona as a subagent.",
-                  { codex: "Codex", claude: "Claude", mention: "@persona:id", at: "@" },
+                  "In a conversation, type {mention}, or {at} and the start of a persona’s name, to run a persona as a subagent.",
+                  { mention: "@persona:id", at: "@" },
                 )
           }
         >

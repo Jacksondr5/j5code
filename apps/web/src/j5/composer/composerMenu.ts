@@ -2,7 +2,7 @@ import {
   isPlaybookSlashCommandVisible,
   playbookMenuItems,
 } from "@t3tools/client-runtime/j5/playbooks";
-import type { EnvironmentId, ProjectId, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 
 import type { ComposerTrigger } from "../../composer-logic";
@@ -28,7 +28,6 @@ export function useJ5ComposerMenu(
   input: Partial<J5ComposerMenuOptions> & {
     readonly composerTrigger: ComposerTrigger | null;
     readonly environmentId: EnvironmentId;
-    readonly selectedProvider: ProviderDriverKind;
     readonly activeThreadId: ThreadId | null;
   },
 ) {
@@ -47,7 +46,7 @@ export function useJ5ComposerMenu(
         })
       : null,
   );
-  const agentPicker = useAgentMentionPicker(environmentId, input.selectedProvider, composerTrigger);
+  const agentPicker = useAgentMentionPicker(environmentId, composerTrigger);
 
   const items: ComposerCommandItem[] | null =
     composerTrigger?.kind === "agent"

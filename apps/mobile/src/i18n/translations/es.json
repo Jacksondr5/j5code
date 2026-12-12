@@ -5678,7 +5678,7 @@
   "7b20dfcb288b08e9": "Entorno, {environment}",
   "009e2ca841fdc1ef": "este entorno",
   "3c02313f80890f3d": "Usa Ajustes → Configuración de agentes en la app web para importar archivos.",
-  "c525453aa6bfa409": "En una conversación de {codex} o {claude}, escribe {mention}, o {at} y el comienzo del nombre de un Perfil de agente, para ejecutarlo como subagente.",
+  "5d092e04ee372d8e": "En una conversación, escribe {mention}, o {at} y el comienzo del nombre de un Perfil de agente, para ejecutarlo como subagente.",
   "a9655558858d33ff": "{environment} no está conectado. Los Perfiles de agente y los Guiones se cargarán cuando vuelva.",
   "3d625b42a8ab4135": "No hay entornos conectados",
   "8474b37ad1389faf": "No hay Perfiles de agente en esta biblioteca",
