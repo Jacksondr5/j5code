@@ -33,6 +33,104 @@ Every J5 Code screen follows your language setting, as T3 Code's guides describe
 screens only J5 Code has, such as the Fleet page and the Inbox. Text a server or an agent writes,
 such as an error's details or an agent's message, stays in the language it was written in.
 
+## Providers
+
+J5 Code works with every provider T3 Code supports. T3 Code's provider guides in
+[`docs/user/`](../../user) cover each provider's setup.
+
+J5 Code's own features are built and tested on four providers: Claude Code, Codex, Cursor and
+Antigravity. J5 Code's own features include Crews, personas, Playbooks, messages between agents,
+and skills.
+
+The other providers, such as Grok, OpenCode, Kiro, Pi, Muse Code, fx and ACP Registry agents, work
+as T3 Code ships them. J5 Code's features may be partial on those providers.
+
+### Limits on the four providers
+
+Each provider below lists what works only in part, then what isn't supported.
+
+A persona runs only on a provider that enforces the persona's access level. You can still choose
+a provider that can't enforce the persona's access level for a model entry, and save the persona.
+The persona editor marks that entry. A launch skips that entry and uses the next entry that can
+run. Nothing at launch says that an entry was skipped; the thread shows the model the persona runs
+on. When no entry can run, the persona shows as **Blocked**, with the reason for each entry. See
+the access table in [Personas](./personas.md#persona-library).
+
+#### Claude Code
+
+**Partial functionality**
+
+- **Persona access.** A Read-only persona runs on Claude. A Workspace-write persona doesn't run on
+  Claude. See [Personas](./personas.md#persona-library).
+
+**Not supported**
+
+- **Models for subagents.** Claude starts its own subagents on a model Claude chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
+
+#### Codex
+
+**Not supported**
+
+- **Models for subagents.** Codex starts its own subagents on a model Codex chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
+
+#### Cursor
+
+**Partial functionality**
+
+- **Crews.** A Cursor conversation proposes a crew only when it runs in Full access. In other
+  modes, a Cursor team admin can add the t3-code tools to the team's MCP tool allowlist. See
+  [Crews](./personas.md#crews).
+- **Messages from other agents.** When a Cursor agent is busy, a message from another agent waits
+  until the Cursor agent's turn ends, because a message mid-turn can cancel the Cursor agent's
+  running tool calls. When the sending agent asks to steer, the message reaches the running turn
+  and may cancel the Cursor agent's running tool calls. Your own messages follow the
+  **Follow-up behavior** setting. See [Peer messages in J5](./j5-peer-messages.md).
+- **Modes below Full access.** Cursor below Full access needs a machine where Cursor's sandbox
+  runs. When Cursor's sandbox can't run, such as on some Linux virtual machines, every Cursor turn
+  outside Full access fails with a generic provider error. Tracked in
+  [#1628](https://github.com/Jacksondr5/j5code/issues/1628).
+
+**Not supported**
+
+- **Read-only and Workspace-write personas.** J5 Code runs only Full access personas on Cursor, so
+  a Read-only or Workspace-write persona doesn't run on Cursor. See
+  [Personas](./personas.md#persona-library) and
+  [#1591](https://github.com/Jacksondr5/j5code/issues/1591).
+- **Supervised mode.** Cursor exposes no approvals. In Supervised and Auto, Cursor's own
+  Auto-review decides each tool call, and no approval reaches you.
+  Supervised on Cursor is not supported, and J5 Code can't approve its tools in advance on Cursor.
+  See [Crews](./personas.md#crews) and
+  [divergence D3](../product/upstream.md#d3-j5s-tools-are-pre-approved-on-codex-claude-and-antigravity-only).
+- **Skill catalog.** J5 Code's skill catalog doesn't install skills for Cursor. Cursor keeps its
+  own skill discovery. See [Skills](./skills.md).
+- **Models for subagents.** Cursor starts its own subagents on a model Cursor chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
+
+#### Antigravity
+
+**Partial functionality**
+
+- **Approving J5 Code's tools in advance.** J5 Code approves its own tools in advance on
+  Antigravity only when Antigravity calls them as MCP tools. See
+  [divergence D3](../product/upstream.md#d3-j5s-tools-are-pre-approved-on-codex-claude-and-antigravity-only).
+- **Six J5 Code tools.** Antigravity reaches six J5 Code tools only through a shell command:
+  `delegate_task`, `j5_send_message`, `j5_spawn_agent`, `j5_propose_crew`,
+  `j5_request_crew_member` and `schedule_task`. Those calls show as **Ran command**. Below Full
+  access, those calls ask for approval. Tracked in
+  [#1571](https://github.com/Jacksondr5/j5code/issues/1571).
+
+**Not supported**
+
+- **Read-only and Workspace-write personas.** Antigravity enforces only Full access, so a Read-only
+  or Workspace-write persona doesn't run on Antigravity. See
+  [Personas](./personas.md#persona-library).
+- **Skill catalog.** J5 Code's skill catalog doesn't install skills for Antigravity. Antigravity
+  keeps its own skill discovery. See [Skills](./skills.md).
+- **Models for subagents.** Antigravity starts its own subagents on a model Antigravity chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
+
 ## Features that need T3 Connect
 
 J5 Code doesn't offer T3 Connect, so the features that work only through it are left out, and
