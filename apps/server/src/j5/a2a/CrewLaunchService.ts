@@ -793,11 +793,11 @@ export const layer = Layer.effect(
             return yield* new CrewLaunchSeatUnavailableError({
               seatName: seat.name,
               agentId: "custom seat",
-              // Without the card, Auto and Full access are broader than an Auto-accept edits Captain.
+              // Without the card, only Supervised is narrower than an Auto-accept edits Captain.
               detail:
                 limit?.runtimeMode === "auto-accept-edits"
-                  ? `${J5_TOOLS_REFUSED} Set runtime_mode to approval-required (Supervised).`
-                  : `${J5_TOOLS_REFUSED} Choose Supervised, Auto or Full access.`,
+                  ? `${J5_TOOLS_REFUSED} Set runtime_mode to approval-required; on Cursor it runs like Auto.`
+                  : `${J5_TOOLS_REFUSED} Choose Full access or Auto.`,
             });
           // Custom seats carry the selected access mode, without a persona sandbox assignment.
           const workspace = yield* resolveWorkspace(seat);
@@ -1023,7 +1023,7 @@ export const layer = Layer.effect(
           return yield* new CrewLaunchSeatUnavailableError({
             seatName: seat.name,
             agentId,
-            detail: `${J5_TOOLS_REFUSED} Choose Supervised, Auto or Full access.`,
+            detail: `${J5_TOOLS_REFUSED} Choose Full access or Auto.`,
           });
         // A snapshot that cannot be read fails the seat here, before it launches.
         yield* agents.readSnapshot(assignment).pipe(

@@ -119,7 +119,7 @@ If you remove the link, it runs out after 30 days without use, you set it below 
 
 A conversation on any harness can propose a crew. On **Codex** and **Claude**, the roster is the only Crew approval when auto-approval is off. With auto-approval on, it launches directly. Other harnesses may show their own approval prompt once before the roster, and a conversation running as a saved persona with read-only access can't propose a crew on them. Two cases differ:
 
-- **Cursor** can't use J5's tools in **Auto-accept edits**, so it can't propose a crew in that mode, and J5 won't start a Cursor member or Peer Agent in it. **Full access**, **Supervised** and **Auto** work; in Supervised and Auto, Cursor's own Auto-review decides each tool call.
+- **Cursor** can't use J5's tools in **Auto-accept edits**, so it can't propose a crew in that mode, and J5 won't start a Cursor member or Peer Agent in it. Use **Full access** or **Auto**; in Supervised and Auto, Cursor's own Auto-review decides each tool call.
 - An OpenCode conversation on an external server cannot propose a crew.
 
 Members can talk directly to each other and their Captain, and Captains can coordinate with other Captains. They share findings, questions, blockers, and results as messages while work continues; creating a report is not a prerequisite for communication. An active run whose provider can take messages mid-turn takes peer messages during work; other providers queue them for the next safe turn boundary.

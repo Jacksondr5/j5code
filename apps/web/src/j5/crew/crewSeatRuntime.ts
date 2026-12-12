@@ -151,16 +151,24 @@ export const crewModelSelection = (
   return { instanceId: provider.instanceId, model: model.slug, ...(options ? { options } : {}) };
 };
 
-/** ACP cannot enforce Auto or Auto-accept edits, and Cursor loses J5's tools in Auto-accept edits. */
-const crewSeatModeRefused = (driver: string | undefined, mode: RuntimeMode): boolean =>
-  driver !== undefined &&
-  ((driver === "acpRegistry" && (mode === "auto" || mode === "auto-accept-edits")) ||
-    refusesJ5Tools(driver, mode));
+/**
+ * The mode a seat moves to when its harness refuses the one chosen: ACP cannot enforce Auto or
+ * Auto-accept edits, and Cursor loses J5's tools in Auto-accept edits, where Supervised runs like Auto.
+ */
+const crewSeatFallbackMode = (
+  driver: string | undefined,
+  mode: RuntimeMode,
+): RuntimeMode | undefined =>
+  driver === "acpRegistry" && (mode === "auto" || mode === "auto-accept-edits")
+    ? "approval-required"
+    : driver !== undefined && refusesJ5Tools(driver, mode)
+      ? "auto"
+      : undefined;
 
 export const crewSeatAccessOptions = (driver: string | undefined) =>
-  CREW_ACCESS_OPTIONS.filter(({ value }) => !crewSeatModeRefused(driver, value));
+  CREW_ACCESS_OPTIONS.filter(({ value }) => crewSeatFallbackMode(driver, value) === undefined);
 
-/** A harness switch away from a mode the harness refuses visibly chooses its supervised mode. */
+/** A harness switch away from a mode the harness refuses visibly chooses another. */
 export const chooseCrewHarness = (
   draft: CrewSeatDraft,
   provider: Pick<ServerProvider, "instanceId" | "driver">,
@@ -168,9 +176,11 @@ export const chooseCrewHarness = (
 ): CrewSeatDraft => ({
   ...draft,
   modelSelection: crewModelSelection(provider, model),
-  ...(draft.runtimeMode !== undefined && crewSeatModeRefused(provider.driver, draft.runtimeMode)
-    ? { runtimeMode: "approval-required" }
-    : {}),
+  ...(draft.runtimeMode === undefined
+    ? {}
+    : {
+        runtimeMode: crewSeatFallbackMode(provider.driver, draft.runtimeMode) ?? draft.runtimeMode,
+      }),
 });
 
 export const crewReasoningDescriptor = (

@@ -140,15 +140,13 @@ describe("crew member edits", () => {
     },
   );
 
-  it("switches Cursor's Auto-accept edits, where it refuses J5's tools, to explicit Supervised", () => {
+  it("switches Cursor's Auto-accept edits, where it refuses J5's tools, to explicit Auto", () => {
     const cursor = {
       instanceId: ProviderInstanceId.make("cursor-work"),
       driver: ProviderDriverKind.make("cursor"),
     };
     const draft = (runtimeMode: RuntimeMode) => ({ ...crewSeatDraft(seat), runtimeMode });
-    expect(chooseCrewHarness(draft("auto-accept-edits"), cursor, model).runtimeMode).toBe(
-      "approval-required",
-    );
+    expect(chooseCrewHarness(draft("auto-accept-edits"), cursor, model).runtimeMode).toBe("auto");
     for (const runtimeMode of ["approval-required", "auto", "full-access"] as const)
       expect(chooseCrewHarness(draft(runtimeMode), cursor, model).runtimeMode).toBe(runtimeMode);
     expect(crewSeatAccessOptions("cursor").map(({ value }) => value)).toEqual([

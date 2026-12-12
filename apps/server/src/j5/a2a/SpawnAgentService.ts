@@ -959,7 +959,7 @@ const spawn = Effect.fn("j5.a2a.spawnAgent")(function* (
   if (driver !== undefined && refusesJ5Tools(driver, runtimeMode))
     return yield* stateError(
       J5_TOOLS_REFUSED,
-      "Retry j5_spawn_agent with runtime_mode approval-required, auto or full-access, no broader than your own.",
+      "Retry j5_spawn_agent with runtime_mode auto or full-access where your own mode allows it, or approval-required, which on Cursor runs like Auto.",
     );
   // A plain agent runs on a model and level the project's lists allow; a persona's pick has
   // already applied them when an agent picked it.

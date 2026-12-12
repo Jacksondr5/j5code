@@ -1667,7 +1667,10 @@ it.effect("refuses Cursor seats in Auto-accept edits, where Cursor refuses J5's 
         )
         .pipe(Effect.flip);
       assert.include(inherited.message, "Cursor can't use J5's tools in Auto-accept edits");
-      assert.include(inherited.message, "Set runtime_mode to approval-required (Supervised).");
+      assert.include(
+        inherited.message,
+        "Set runtime_mode to approval-required; on Cursor it runs like Auto.",
+      );
       const allowed = yield* launcher.resolveSeats(
         captain,
         [
