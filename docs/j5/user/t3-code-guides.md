@@ -79,9 +79,6 @@ the access table in [Personas](./personas.md#persona-library).
 
 **Partial functionality**
 
-- **Crews.** A Cursor conversation proposes a crew only when it runs in Full access. In other
-  modes, a Cursor team admin can add the t3-code tools to the team's MCP tool allowlist. See
-  [Crews](./personas.md#crews).
 - **Messages from other agents.** When a Cursor agent is busy, a message from another agent waits
   until the Cursor agent's turn ends, because a message mid-turn can cancel the Cursor agent's
   running tool calls. When the sending agent asks to steer, the message reaches the running turn
@@ -94,6 +91,10 @@ the access table in [Personas](./personas.md#persona-library).
 
 **Not supported**
 
+- **Auto-accept edits.** Cursor refuses J5 Code's tools in Auto-accept edits, without asking. A
+  Cursor agent in Auto-accept edits can't message other agents, join a crew's work, or use other
+  J5 Code tools. The refused tool call looks like a success until you expand it. Use Full access
+  or Auto instead. Tracked in [#1595](https://github.com/Jacksondr5/j5code/issues/1595).
 - **Read-only and Workspace-write personas.** J5 Code runs only Full access personas on Cursor, so
   a Read-only or Workspace-write persona doesn't run on Cursor. See
   [Personas](./personas.md#persona-library) and
