@@ -49,12 +49,12 @@ as T3 Code ships them. J5 Code's features may be partial on those providers.
 
 Each provider below lists what works only in part, then what isn't supported.
 
-A persona runs only on a provider that enforces the persona's access level. When a persona's model
-list includes a provider that can't enforce the persona's access level, the persona editor marks
-that entry. A launch skips that entry and uses the next entry that can run. Nothing at launch says
-that an entry was skipped; the thread shows the model the persona runs on. When no entry can run,
-the persona shows as **Blocked**, with the reason for each entry. See the access table in
-[Personas](./personas.md#persona-library).
+A persona runs only on a provider that enforces the persona's access level. You can still choose
+a provider that can't enforce the persona's access level for a model entry, and save the persona.
+The persona editor marks that entry. A launch skips that entry and uses the next entry that can
+run. Nothing at launch says that an entry was skipped; the thread shows the model the persona runs
+on. When no entry can run, the persona shows as **Blocked**, with the reason for each entry. See
+the access table in [Personas](./personas.md#persona-library).
 
 #### Claude Code
 
@@ -124,6 +124,8 @@ the persona shows as **Blocked**, with the reason for each entry. See the access
   [Personas](./personas.md#persona-library).
 - **Skill catalog.** J5 Code's skill catalog doesn't install skills for Antigravity. Antigravity
   keeps its own skill discovery. See [Skills](./skills.md).
+- **Models for subagents.** Antigravity starts its own subagents on a model Antigravity chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
 
 ## Features that need T3 Connect
 
