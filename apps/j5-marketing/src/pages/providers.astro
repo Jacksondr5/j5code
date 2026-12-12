@@ -1,0 +1,336 @@
+---
+import Boat from "../components/Boat.astro";
+import Layout from "../layouts/Layout.astro";
+import { GITHUB_REPOSITORY_URL } from "../lib/site";
+
+const providers = [
+  { name: "Claude Code", icon: "claude-ai-icon.svg" },
+  { name: "Codex", icon: "openai_dark.svg" },
+  { name: "Cursor", icon: "cursor_light.svg" },
+  { name: "Antigravity", icon: "antigravity.png" },
+] as const;
+
+const key = {
+  yes: "Supported",
+  partial: "Partial",
+  no: "Not supported",
+  pending: "Not yet verified",
+};
+
+type Support = keyof typeof key;
+const yes = { status: "yes" } as const;
+const no = { status: "no" } as const;
+const pending = { status: "pending" } as const;
+const partial = (note: string) => ({ status: "partial", note } as const);
+const shell = partial("Via shell");
+type Cell = { status: Support; note?: string };
+type Row = [feature: string, claude: Cell, codex: Cell, cursor: Cell, antigravity: Cell];
+
+const sections: { title: string; rows: Row[]; notes: string[] }[] = [
+  {
+    title: "Crews and delegation",
+    rows: [
+      ["Propose a Crew as Captain", yes, yes, partial("Full access or allowlist"), shell],
+      ["Add a Crew member", yes, yes, yes, shell],
+      ["Work as a Crew member", yes, yes, yes, yes],
+      ["Direct questions to the Captain", yes, yes, partial("By instruction"), partial("By instruction")],
+      ["Delegate a task", yes, yes, yes, shell],
+      ["Take a delegated task", yes, yes, partial("Fast may be blocked"), yes],
+      ["Start a Peer Agent in its own thread", yes, yes, yes, shell],
+    ],
+    notes: [
+      "Cursor needs Full access to propose a Crew unless a team admin allows the t3-code tools. If your team blocks Fast, a delegate you start with Fast will fail.",
+      "Antigravity uses shell commands to propose a Crew, add a member, delegate, start a Peer Agent, send a message or schedule a task. These show as “Ran command” and ask for approval below Full access.",
+      "J5 tells members to ask their Captain first. On Claude Code and Codex, J5 turns off the provider’s own question tool, too.",
+    ],
+  },
+  {
+    title: "Messages and Exchanges",
+    rows: [
+      ["Send a message or reply", yes, yes, yes, shell],
+      ["Receive updates mid-turn", yes, yes, partial("Queues by default"), yes],
+      ["Track replies with Exchanges", yes, yes, yes, yes],
+      ["Answer agents in your Inbox", yes, yes, yes, yes],
+    ],
+    notes: [
+      "A busy Cursor agent gets messages from other agents after its turn. The sender can steer a message into the turn, but that can cancel tool calls in progress.",
+    ],
+  },
+  {
+    title: "Personas and routing",
+    rows: [
+      ["Pick a persona with @", yes, yes, yes, yes],
+      ["Run with saved instructions", yes, yes, yes, yes],
+      ["Set models and reasoning levels", yes, yes, yes, yes],
+      ["Limit models for custom members", yes, yes, yes, yes],
+      ["Apply those limits to native subagents", no, no, no, no],
+      ["Skip a model that’s out of quota", yes, yes, no, yes],
+      ["Prefer a different model for review", yes, yes, partial("Auto can hide the model"), pending],
+      ["See token usage by persona", yes, yes, partial("Includes cache reads"), pending],
+    ],
+    notes: [
+      "When a persona starts, J5 skips models that are out of quota and have a known reset time. It checks the account on Claude Code and Codex, and the model’s quota group on Antigravity. A running task keeps its model.",
+      "J5 can’t always tell which model wrote the code when you use Cursor’s Auto model or a Cursor delegate. Cursor counts cached input differently, so its token totals aren’t directly comparable.",
+    ],
+  },
+  {
+    title: "Access and approvals",
+    rows: [
+      ["Full access persona", yes, yes, yes, yes],
+      ["Read-only persona", yes, yes, no, no],
+      ["Workspace-write persona", no, yes, no, no],
+      ["Supervised mode", yes, yes, no, yes],
+      ["Use J5 tools below Full access", yes, yes, pending, partial("Shell calls ask first")],
+      ["Pre-approve J5 coordination tools", yes, yes, no, partial("MCP calls only")],
+    ],
+    notes: [
+      "You can save a model that can’t enforce a persona’s access level. J5 skips it at launch and tries the next one. If none can run, the persona shows as Blocked.",
+      "Below Full access, Cursor needs a machine that can run its sandbox. We’re still checking J5 tool calls in those modes, including replies from Peer Agents.",
+      "On Cursor, Auto-review decides each tool call even if you pick Supervised. You won’t get an approval request.",
+    ],
+  },
+  {
+    title: "Playbooks and skills",
+    rows: [
+      ["Run a Playbook with a Crew", yes, yes, yes, yes],
+      ["Run a Playbook solo", yes, yes, yes, pending],
+      ["Create one with Playbook Author", no, yes, no, no],
+      ["Install skills from J5’s catalog", yes, yes, no, no],
+    ],
+    notes: [
+      "Playbook Author needs a Workspace-write persona. You can still import a Playbook as YAML. Cursor and Antigravity find skills in their own folders.",
+    ],
+  },
+  {
+    title: "Project tools",
+    rows: [
+      ["Schedule a task", yes, yes, yes, shell],
+      ["Share project artifacts", yes, yes, yes, yes],
+      ["Link issues and pull requests", yes, yes, yes, yes],
+      ["Wake a thread on a PR event", yes, yes, pending, pending],
+      ["Use a simulator or emulator", yes, yes, pending, pending],
+    ],
+    notes: [],
+  },
+];
+---
+
+<Layout
+  title="Provider support — J5 Code"
+  description="Compare Crews, personas, Playbooks, skills, tool approvals and more across Claude Code, Codex, Cursor and Antigravity."
+>
+  <div class="container guide">
+    <header>
+      <div>
+        <h1 class="display">Provider support</h1>
+        <p class="lead">
+          Mix providers in one Crew. A Claude Code Captain can hand a fix to Codex and ask Cursor and Antigravity to review it.
+        </p>
+        <p>
+          We build and test J5 Code’s features on these four providers. Other providers work as T3 Code ships them. Some J5 features may be missing there.
+        </p>
+      </div>
+      <div class="fleet" aria-hidden="true">
+        <svg viewBox="0 0 340 180" fill="none">
+          <path d="M137 52 Q54 54 43 110 M170 71 V122 M203 52 Q286 54 297 110" stroke="var(--brass)" stroke-dasharray="4 5" />
+          <path d="M122 62 H218 M140 68 H200 M5 162 H81 M23 168 H63 M132 174 H208 M259 162 H335 M277 168 H317" stroke="var(--sea)" />
+        </svg>
+        {providers.map((provider, index) => (
+          <div class="vessel">
+            <Boat tone="dark" captain={index === 0} size={index === 0 ? 68 : 48} />
+            <img src={`/harnesses/${provider.icon}`} alt="" width="20" height="20" />
+          </div>
+        ))}
+      </div>
+    </header>
+
+    <ul class="key">
+      {Object.entries(key).map(([status, label]) => (
+        <li><span class:list={["mark", status]} aria-hidden="true"></span>{label}</li>
+      ))}
+    </ul>
+
+    {sections.map(({ title, rows, notes }) => (
+      <section>
+        <h2 class="display">{title}</h2>
+        <table aria-label={title}>
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              {providers.map(({ name, icon }) => (
+                <th scope="col">
+                  <div class="provider"><img src={`/harnesses/${icon}`} width="20" height="20" alt="" />{name}</div>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([feature, ...cells]) => (
+              <tr>
+                <th scope="row">{feature}</th>
+                {cells.map(({ status, note }) => (
+                  <td>
+                    <span class:list={["mark", status]} role="img" aria-label={key[status]}></span>
+                    {note && <span class="note">{note}</span>}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {notes.map((note) => <p>{note}</p>)}
+      </section>
+    ))}
+    <p class="source">
+      Based on <a href={`${GITHUB_REPOSITORY_URL}/tree/j5/main`}>j5/main</a> as of December 12, 2026. Your installed version may differ.
+    </p>
+  </div>
+</Layout>
+
+<style>
+  .guide {
+    max-width: 1100px;
+    padding-block: clamp(36px, 6vw, 84px);
+  }
+
+  header {
+    display: grid;
+    grid-template-columns: 1fr 34%;
+    gap: 7%;
+    align-items: center;
+  }
+
+  h1 {
+    font-size: clamp(40px, 6vw, 72px);
+  }
+
+  p {
+    max-width: 84ch;
+    font-size: 15px;
+    color: var(--foam-muted);
+    line-height: 1.55;
+    margin-top: 10px;
+  }
+
+  .lead {
+    color: var(--foam);
+    font-size: clamp(18px, 2vw, 21px);
+    margin: 20px 0 14px;
+  }
+
+  .fleet {
+    position: relative;
+    background-image: radial-gradient(var(--line) 1px, transparent 1px);
+    background-size: 17px 17px;
+  }
+
+  .vessel {
+    position: absolute;
+    bottom: 11%;
+    width: 14%;
+    translate: -50% 0;
+  }
+
+  .vessel:nth-of-type(1) { left: 50%; bottom: 66%; width: 20%; }
+  .vessel:nth-of-type(2) { left: 13%; }
+  .vessel:nth-of-type(3) { left: 50%; bottom: 4%; }
+  .vessel:nth-of-type(4) { left: 87%; }
+  .vessel :global(.boat) { width: 100%; height: auto; }
+  .vessel img { position: absolute; top: 0; left: 92%; }
+  img { object-fit: contain; }
+  img[src$="antigravity.png"] { border-radius: 25%; scale: 1.4; }
+
+  .key, li, .provider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .key {
+    flex-wrap: wrap;
+    gap: 10px 28px;
+    margin-top: 32px;
+    padding-block: 18px;
+    border-block: 1px solid var(--line);
+    color: var(--foam-muted);
+    font-size: 14px;
+  }
+
+  .mark {
+    display: inline-grid;
+    place-items: center;
+    vertical-align: middle;
+    width: 18px;
+    height: 18px;
+    line-height: 1;
+  }
+
+  .yes::before {
+    content: "";
+    width: 6px;
+    height: 12px;
+    border: solid var(--msg-reply);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+
+  .partial::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1.5px solid var(--brass);
+    background: linear-gradient(to right, var(--brass) 50%, transparent 50%);
+  }
+
+  .no::before { content: ""; width: 13px; height: 2px; background: var(--foam-dim); }
+  .pending::before { content: "?"; font-size: 17px; color: var(--foam-muted); }
+
+  section, .source { margin-top: 48px; }
+  h2 { font-size: clamp(28px, 3vw, 36px); margin-bottom: 20px; }
+
+  table {
+    table-layout: fixed;
+    border-spacing: 0;
+    width: 100%;
+    font-size: 15px;
+    margin-bottom: 16px;
+  }
+
+  th, td {
+    padding: 12px 8px;
+    font-weight: 500;
+    text-align: center;
+    border-bottom: 1px solid var(--line);
+  }
+
+  th:first-child { width: 32%; text-align: left; padding-left: 16px; }
+  thead th { background: var(--navy-900); font-size: 14px; }
+  thead th:first-child { border-top-left-radius: var(--radius-sm); color: var(--foam-muted); }
+  thead th:last-child { border-top-right-radius: var(--radius-sm); }
+  .provider { justify-content: center; }
+  .note { display: block; color: var(--brass); font-size: 13px; margin-top: 3px; }
+  .source { font-size: 14px; color: var(--foam-dim); }
+  .source a { text-decoration: underline; text-underline-offset: 3px; }
+
+  @media (max-width: 820px) {
+    .guide { padding-inline: 20px; }
+    .provider { flex-direction: column; }
+    th:first-child { padding-left: 8px; }
+  }
+
+  @media (max-width: 640px) {
+    header { display: block; }
+    .fleet { display: none; }
+    thead th:first-child { position: absolute; clip-path: inset(50%); }
+    .key { display: grid; grid-template-columns: 1fr 1fr; margin-top: 22px; gap: 12px; }
+    section, .source { margin-top: 36px; }
+    tr { display: grid; grid-template-columns: repeat(4, 1fr); }
+    th:first-child { width: auto; grid-column: 1 / -1; text-align: center; }
+    thead th { font-size: clamp(11px, 3.2vw, 14px); padding: 12px 0; }
+    thead th:nth-child(2) { border-top-left-radius: var(--radius-sm); }
+    tbody th { border: 0; padding: 14px 0 0; }
+    td { padding: 8px 3px 14px; }
+    .note { font-size: 12px; line-height: 1.3; }
+  }
+</style>
