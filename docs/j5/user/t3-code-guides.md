@@ -94,10 +94,9 @@ the access table in [Personas](./personas.md#persona-library).
 
 **Not supported**
 
-- **Read-only and Workspace-write personas.** Only Full access personas run on Cursor, because
-  Cursor's sandbox can't enforce Read-only or Workspace-write. A launch skips a Read-only or
-  Workspace-write persona's Cursor entries. When all of that persona's entries are on Cursor, the
-  persona shows as **Blocked**. See [Personas](./personas.md#persona-library) and
+- **Read-only and Workspace-write personas.** J5 Code runs only Full access personas on Cursor, so
+  a Read-only or Workspace-write persona doesn't run on Cursor. See
+  [Personas](./personas.md#persona-library) and
   [#1591](https://github.com/Jacksondr5/j5code/issues/1591).
 - **Supervised mode.** Cursor exposes no approvals. In Supervised and Auto, Cursor's own
   Auto-review decides each tool call, J5 Code's tools included, and no approval reaches you.
