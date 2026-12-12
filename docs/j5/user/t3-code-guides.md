@@ -92,9 +92,11 @@ the access table in [Personas](./personas.md#persona-library).
 **Not supported**
 
 - **Auto-accept edits.** Cursor refuses J5 Code's tools in Auto-accept edits, without asking. A
-  Cursor agent in Auto-accept edits can't message other agents, propose a crew, or use other J5
-  Code tools. The refused tool call looks like a success until you expand it. Use Full access
-  or Auto instead. Tracked in [#1595](https://github.com/Jacksondr5/j5code/issues/1595).
+  Cursor conversation you start in Auto-accept edits can't message other agents, propose a crew,
+  or use other J5 Code tools, and the refused tool call looks like a success until you expand it.
+  A Cursor crew member or Peer Agent would be cut off the same way, so J5 Code won't start a
+  Cursor crew member or Peer Agent in that mode
+  ([#1595](https://github.com/Jacksondr5/j5code/issues/1595)). Use Full access or Auto.
 - **Read-only and Workspace-write personas.** J5 Code runs only Full access personas on Cursor, so
   a Read-only or Workspace-write persona doesn't run on Cursor. See
   [Personas](./personas.md#persona-library) and
