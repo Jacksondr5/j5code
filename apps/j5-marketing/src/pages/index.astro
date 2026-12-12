@@ -136,6 +136,11 @@ const harnesses = [
               </span>
             ))}
           </div>
+          <p class="foundation-j5">
+            J5's agent features (Crews, personas, Playbooks, agent-to-agent messaging, skills) are built
+            and tested on Claude Code, Codex, Cursor and Antigravity. The rest run as T3 Code ships them,
+            and J5's features may be partial there.
+          </p>
           <p class="foundation-t3">
             Want normal T3 Code? It is excellent.
             <a href={T3_SITE_URL} target="_blank" rel="noopener noreferrer">Get it at t3.codes<span aria-hidden="true"> &#8599;</span></a>
@@ -739,6 +744,13 @@ const harnesses = [
   @media (prefers-reduced-motion: reduce) {
     .hf-card { animation: none; transform: rotate(var(--rot)); }
     .hf-mark { translate: none; transition: none; }
+  }
+
+  .foundation-j5 {
+    margin-top: 24px;
+    color: var(--fg-muted);
+    font-size: 14px;
+    line-height: 1.6;
   }
 
   .foundation-t3 {
