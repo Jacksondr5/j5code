@@ -516,6 +516,15 @@ const spawnHarness = (input: {
                 canRunCrossProviderChildTask: true,
                 constraints: [],
               },
+              {
+                providerInstanceId: ProviderInstanceId.make("cursor"),
+                driverKind: ProviderDriverKind.make("cursor"),
+                displayName: "Cursor",
+                models: [{ id: "composer-2.5", label: "Composer 2.5" }],
+                canRunChildTask: true,
+                canRunCrossProviderChildTask: true,
+                constraints: [],
+              },
             ],
             features: {
               appOwnedSubagents: true,
@@ -1197,6 +1206,52 @@ it.effect("gives the agent the caller's modes, or narrower ones the caller chose
         ],
       );
     }).pipe(Effect.provide(narrow.layer));
+  }),
+);
+
+it.effect("refuses a Cursor agent in Auto-accept edits, where Cursor refuses J5's tools", () =>
+  Effect.gen(function* () {
+    const { reasoning: _reasoning, ...plain } = spawnArgs;
+    const cursorArgs = {
+      ...plain,
+      provider: ProviderInstanceId.make("cursor"),
+      model: "composer-2.5",
+      workspace: { type: "shared" },
+    } satisfies J5SpawnAgentInput;
+    const narrow = yield* spawnHarness({
+      checkout: { isRepo: true, refName: "j5/main" },
+      callerRuntimeMode: "auto-accept-edits",
+    });
+    yield* Effect.gen(function* () {
+      // The caller's own mode is inherited when none is chosen.
+      for (const args of [cursorArgs, { ...cursorArgs, runtime_mode: "auto-accept-edits" }]) {
+        const refused = yield* narrow.call(args);
+        assert.isTrue(refused.isFailure);
+        assert.include(message(refused), "Cursor can't use J5's tools in Auto-accept edits");
+      }
+      assert.lengthOf(yield* Ref.get(narrow.commands), 0);
+    }).pipe(Effect.provide(narrow.layer));
+
+    const full = yield* spawnHarness({ checkout: { isRepo: true, refName: "j5/main" } });
+    yield* Effect.gen(function* () {
+      for (const runtime_mode of ["approval-required", "auto", "full-access"] as const) {
+        const started = yield* full.call({ ...cursorArgs, runtime_mode });
+        assert.isFalse(started.isFailure, message(started));
+      }
+      const claude = yield* full.call({
+        ...cursorArgs,
+        provider: ProviderInstanceId.make("claudeAgent"),
+        model: "claude-haiku-4-5",
+        runtime_mode: "auto-accept-edits",
+      });
+      assert.isFalse(claude.isFailure, message(claude));
+      assert.deepStrictEqual(
+        (yield* Ref.get(full.commands)).flatMap((command) =>
+          command.type === "thread.create" ? [command.runtimeMode] : [],
+        ),
+        ["approval-required", "auto", "full-access", "auto-accept-edits"],
+      );
+    }).pipe(Effect.provide(full.layer));
   }),
 );
 

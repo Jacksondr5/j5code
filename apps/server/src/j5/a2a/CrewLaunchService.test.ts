@@ -1620,6 +1620,89 @@ it.effect("refuses persona seats whose effective ACP access the harness cannot e
   }).pipe(Effect.scoped),
 );
 
+it.effect("refuses Cursor seats in Auto-accept edits, where Cursor refuses J5's tools", () =>
+  Effect.gen(function* () {
+    const { context, commands, captain } = yield* fixture;
+    const layer = crewLaunchLayer.pipe(
+      Layer.provideMerge(
+        dependencies(commands, [
+          provider("cursor", "cursor", [{ slug: "composer", options: [] }]),
+          provider("claude", "claudeAgent", [{ slug: "claude-haiku", options: ["low"] }]),
+        ]),
+      ),
+      Layer.provideMerge(Layer.succeedContext(context)),
+      Layer.provideMerge(personaLibraryLayer("j5-cursor-modes-", launchablePersonas)),
+      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    );
+    yield* Effect.gen(function* () {
+      const launcher = yield* CrewLaunchService;
+      const cursor = {
+        workspace: { type: "shared" as const },
+        name: "cursor-reviewer",
+        agentId: null,
+        reason: "Review",
+        instructions: "Review",
+        modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model: "composer" },
+      };
+      const persona = {
+        workspace: { type: "shared" as const },
+        name: "builder",
+        agentId: "builder",
+        reason: "Build",
+        modelSelection: cursor.modelSelection,
+      };
+      for (const seat of [cursor, persona]) {
+        const failure = yield* launcher
+          .resolveSeats(captain, [{ ...seat, runtimeMode: "auto-accept-edits" }], "person")
+          .pipe(Effect.flip);
+        assert.equal(failure._tag, "CrewLaunchSeatUnavailableError");
+        assert.include(failure.message, "Cursor can't use J5's tools in Auto-accept edits");
+      }
+      // Approved automatically, or added by the Captain, an unset seat inherits the Captain's mode.
+      const inherited = yield* launcher
+        .resolveSeats(
+          { ...captain, thread: { ...captain.thread, runtimeMode: "auto-accept-edits" } },
+          [cursor],
+          "agent",
+        )
+        .pipe(Effect.flip);
+      assert.include(inherited.message, "Cursor can't use J5's tools in Auto-accept edits");
+      assert.include(inherited.message, "Set runtime_mode to approval-required (Supervised).");
+      const allowed = yield* launcher.resolveSeats(
+        captain,
+        [
+          ...(["approval-required", "auto", "full-access"] as const).map((runtimeMode) => ({
+            ...cursor,
+            name: `cursor-${runtimeMode}`,
+            runtimeMode,
+          })),
+          {
+            ...cursor,
+            name: "claude-reviewer",
+            modelSelection: {
+              instanceId: ProviderInstanceId.make("claude"),
+              model: "claude-haiku",
+              options: [{ id: "effort", value: "low" }],
+            },
+            runtimeMode: "auto-accept-edits" as const,
+          },
+        ],
+        "person",
+      );
+      assert.deepStrictEqual(
+        allowed.map((seat) => [seat.seat.name, seat.runtimeMode]),
+        [
+          ["cursor-approval-required", "approval-required"],
+          ["cursor-auto", "auto"],
+          ["cursor-full-access", "full-access"],
+          ["claude-reviewer", "auto-accept-edits"],
+        ],
+      );
+      assert.lengthOf(yield* Ref.get(commands), 0);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped),
+);
+
 it.effect("pins non-reasoning provider defaults for persona seats without overrides", () =>
   Effect.gen(function* () {
     const { context, commands, captain } = yield* fixture;

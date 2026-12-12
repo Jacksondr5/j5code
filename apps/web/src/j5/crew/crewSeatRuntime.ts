@@ -6,6 +6,7 @@ import type {
   ServerProviderModel,
 } from "@t3tools/contracts";
 import { isAgentPersonaReasoningOptionId } from "@t3tools/contracts";
+import { refusesJ5Tools } from "@t3tools/contracts/j5";
 import type {
   CrewProposalSeat,
   CrewProposalSeatRuntime,
@@ -150,7 +151,16 @@ export const crewModelSelection = (
   return { instanceId: provider.instanceId, model: model.slug, ...(options ? { options } : {}) };
 };
 
-/** ACP cannot enforce Auto or Auto-accept edits; a harness switch visibly chooses its supervised mode. */
+/** ACP cannot enforce Auto or Auto-accept edits, and Cursor loses J5's tools in Auto-accept edits. */
+const crewSeatModeRefused = (driver: string | undefined, mode: RuntimeMode): boolean =>
+  driver !== undefined &&
+  ((driver === "acpRegistry" && (mode === "auto" || mode === "auto-accept-edits")) ||
+    refusesJ5Tools(driver, mode));
+
+export const crewSeatAccessOptions = (driver: string | undefined) =>
+  CREW_ACCESS_OPTIONS.filter(({ value }) => !crewSeatModeRefused(driver, value));
+
+/** A harness switch away from a mode the harness refuses visibly chooses its supervised mode. */
 export const chooseCrewHarness = (
   draft: CrewSeatDraft,
   provider: Pick<ServerProvider, "instanceId" | "driver">,
@@ -158,8 +168,7 @@ export const chooseCrewHarness = (
 ): CrewSeatDraft => ({
   ...draft,
   modelSelection: crewModelSelection(provider, model),
-  ...(provider.driver === "acpRegistry" &&
-  (draft.runtimeMode === "auto" || draft.runtimeMode === "auto-accept-edits")
+  ...(draft.runtimeMode !== undefined && crewSeatModeRefused(provider.driver, draft.runtimeMode)
     ? { runtimeMode: "approval-required" }
     : {}),
 });

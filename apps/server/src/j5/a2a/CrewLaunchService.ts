@@ -1,5 +1,5 @@
 import { agentPersonaPolicy, type AgentPersonaDefinition } from "../agents/agentPersonas.ts";
-import { CrewSeatWorkspace } from "@t3tools/contracts/j5";
+import { CrewSeatWorkspace, J5_TOOLS_REFUSED, refusesJ5Tools } from "@t3tools/contracts/j5";
 import {
   agentPersonaEntryMatches,
   agentPersonaTargetUnavailableReason,
@@ -789,6 +789,16 @@ export const layer = Layer.effect(
                   ? "This ACP harness cannot enforce the selected access mode. Choose Supervised or Full access."
                   : "This ACP harness cannot enforce the selected access mode, and Full access is broader than the Captain's. Set runtime_mode to approval-required (Supervised).",
             });
+          if (refusesJ5Tools(provider!.driver, runtimeMode))
+            return yield* new CrewLaunchSeatUnavailableError({
+              seatName: seat.name,
+              agentId: "custom seat",
+              // Without the card, Auto and Full access are broader than an Auto-accept edits Captain.
+              detail:
+                limit?.runtimeMode === "auto-accept-edits"
+                  ? `${J5_TOOLS_REFUSED} Set runtime_mode to approval-required (Supervised).`
+                  : `${J5_TOOLS_REFUSED} Choose Supervised, Auto or Full access.`,
+            });
           // Custom seats carry the selected access mode, without a persona sandbox assignment.
           const workspace = yield* resolveWorkspace(seat);
           const asksForApprovals = yield* seatAsksForApprovals(modelSelection.instanceId);
@@ -1008,6 +1018,12 @@ export const layer = Layer.effect(
             agentId,
             detail:
               "This ACP harness cannot enforce the selected access mode. Choose Supervised or Full access.",
+          });
+        if (refusesJ5Tools(assignment.resolvedDriver, runtimeMode))
+          return yield* new CrewLaunchSeatUnavailableError({
+            seatName: seat.name,
+            agentId,
+            detail: `${J5_TOOLS_REFUSED} Choose Supervised, Auto or Full access.`,
           });
         // A snapshot that cannot be read fails the seat here, before it launches.
         yield* agents.readSnapshot(assignment).pipe(

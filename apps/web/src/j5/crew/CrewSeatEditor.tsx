@@ -26,6 +26,7 @@ import { serverEnvironment } from "../../state/server";
 import { CUSTOM_AGENT, describeSeatAgent } from "./crewProposalDraft";
 import {
   CREW_ACCESS_OPTIONS,
+  crewSeatAccessOptions,
   CREW_WORKSPACE_OPTIONS,
   chooseCrewSeatWorkspace,
   setCrewSeatBaseRef,
@@ -291,12 +292,7 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
     getProviderOptionCurrentValue(reasoning);
   const reasoningChoices = crewReasoningChoicesFor(reasoning, provider, memberReasoning, messages);
   const mode = CREW_ACCESS_OPTIONS.find(({ value: mode }) => mode === value.runtimeMode);
-  const accessOptions =
-    provider?.driver === "acpRegistry"
-      ? CREW_ACCESS_OPTIONS.filter(
-          ({ value }) => value === "approval-required" || value === "full-access",
-        )
-      : CREW_ACCESS_OPTIONS;
+  const accessOptions = crewSeatAccessOptions(provider?.driver);
   const seat = props.value.seat;
   const activeProvider = selection?.instanceId ?? choices[0]?.instanceId;
   const providerEntry = entries.find((entry) => entry.instanceId === activeProvider);
