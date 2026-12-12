@@ -8,6 +8,7 @@ export * from "./j5/fleet.ts";
 export * from "./j5/peerPoll.ts";
 export * from "./j5/playbook.ts";
 export * from "./j5/access.ts";
+export * from "./j5/agentRuntimeMode.ts";
 export * from "./j5/crewMemberModels.ts";
 export * from "./j5/crewMemberReasoning.ts";
 export * from "./j5/identity.ts";
