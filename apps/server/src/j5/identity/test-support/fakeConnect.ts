@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - the fake signs ID tokens and checks PKCE with Node's crypto.
 import * as NodeCrypto from "node:crypto";
 
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -11,10 +12,9 @@ import type * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 /**
- * A J5 Connect in-process, behind an `HttpClient`: discovery, keys, an authorization endpoint that
- * knows its client's return addresses, and a token endpoint for codes and refreshes. Its refusal
- * of a disabled account and its outage answer alike, HTTP 500 `invalid_request`, as Dex's do.
- * Everything in it is invented.
+ * A J5 Connect in-process, behind an `HttpClient`, that answers as Dex does: a disabled account
+ * and an outage alike (HTTP 500 `invalid_request`), one rotating refresh token per account and
+ * client, and a spent one refused (HTTP 400 `invalid_grant`). Everything in it is invented.
  */
 
 export const ISSUER = "https://connect.example.test";
@@ -33,6 +33,15 @@ interface User {
   active: boolean;
   /** Whether J5 Connect says the email is verified; it does unless told otherwise. */
   readonly emailVerified?: boolean;
+}
+
+/** An account's one refresh token at a client, and the one it replaced, as Dex's offline session keeps. */
+interface Grant {
+  readonly client: string;
+  readonly subject: string;
+  token: string;
+  obsolete: string | null;
+  lastUsedMillis: number;
 }
 
 interface Code {
@@ -66,6 +75,23 @@ export interface FakeConnectShape {
   /** Refreshes of these accounts never answer; `stalled` completes when one starts. */
   readonly stall: Set<string>;
   stalled: Deferred.Deferred<void> | null;
+  /** Refresh token requests that reached the token endpoint. */
+  refreshRequests: number;
+  /**
+   * How long a token just rotated away still refreshes, answered with the current one (Dex's
+   * `reuseInterval`); zero for never.
+   */
+  reuseWindowMillis: number;
+  /**
+   * The next refreshes, one each, are answered and then their replies lost: the connection drops,
+   * or the reply never comes back. Each `lost` completes once its reply has been.
+   */
+  readonly loseRefreshReplies: Array<{
+    readonly how: "drop" | "timeout";
+    readonly lost: Deferred.Deferred<void>;
+  }>;
+  /** The refresh token J5 Connect holds now for `subject` at the server's client. */
+  readonly currentRefreshToken: (subject: string) => string | null;
   /** A refresh answers 200 with no ID token. */
   refreshWithoutIdToken: boolean;
   /** A sign-in comes back with no refresh token, as when the connector lacks `offline_access`. */
@@ -115,7 +141,8 @@ const make = Effect.promise(async () => {
   );
   const publicJwk = await NodeCrypto.webcrypto.subtle.exportKey("jwk", keys.publicKey);
   const codes = new Map<string, Code>();
-  const refreshTokens = new Map<string, string>();
+  const grants = new Map<string, Grant>();
+  const grantKey = (client: string, subject: string) => `${client} ${subject}`;
   const registrations = new Map<
     string,
     {
@@ -137,6 +164,10 @@ const make = Effect.promise(async () => {
     outage: false,
     stall: new Set(),
     stalled: null,
+    refreshRequests: 0,
+    reuseWindowMillis: 0,
+    loseRefreshReplies: [],
+    currentRefreshToken: (subject) => grants.get(grantKey(CLIENT_ID, subject))?.token ?? null,
     refreshWithoutIdToken: false,
     withoutOfflineAccess: false,
     plainHttpEndpoint: null,
@@ -214,16 +245,14 @@ const make = Effect.promise(async () => {
     audience: string,
     subject: string,
     nonce: string | undefined,
+    refreshToken: string | null,
     withIdToken = true,
-    withRefreshToken = true,
   ) => {
-    const refreshToken = random();
-    refreshTokens.set(refreshToken, subject);
     return json({
       access_token: random(),
       token_type: "bearer",
       ...(withIdToken ? { id_token: await idToken(subject, nonce, audience) } : {}),
-      ...(withRefreshToken ? { refresh_token: refreshToken } : {}),
+      ...(refreshToken === null ? {} : { refresh_token: refreshToken }),
     });
   };
 
@@ -231,7 +260,9 @@ const make = Effect.promise(async () => {
   const token = async (
     headers: Record<string, string>,
     body: URLSearchParams,
+    nowMillis: number,
   ): Promise<Response | "stall"> => {
+    if (body.get("grant_type") === "refresh_token") fake.refreshRequests += 1;
     const basic = Buffer.from((headers.authorization ?? "").replace(/^Basic /, ""), "base64")
       .toString("utf8")
       .split(":")
@@ -254,25 +285,47 @@ const make = Effect.promise(async () => {
       if (code.returnUrl !== body.get("redirect_uri") || challenge !== code.challenge) {
         return json({ error: "invalid_grant" }, 400);
       }
-      return tokens(basic[0]!, code.subject, code.nonce, true, !fake.withoutOfflineAccess);
+      if (fake.withoutOfflineAccess) return tokens(basic[0]!, code.subject, code.nonce, null);
+      // A new sign-in replaces the account's refresh token at this client, the old one with it.
+      const refreshToken = random();
+      grants.set(grantKey(basic[0]!, code.subject), {
+        client: basic[0]!,
+        subject: code.subject,
+        token: refreshToken,
+        obsolete: null,
+        lastUsedMillis: nowMillis,
+      });
+      return tokens(basic[0]!, code.subject, code.nonce, refreshToken);
     }
     if (body.get("grant_type") === "refresh_token") {
       const presented = body.get("refresh_token") ?? "";
-      const subject = refreshTokens.get(presented);
-      if (subject !== undefined && fake.stall.has(subject)) return "stall";
+      const grant = [...grants.values()].find(
+        (held) =>
+          held.client === basic[0] && (held.token === presented || held.obsolete === presented),
+      );
+      if (grant !== undefined && fake.stall.has(grant.subject)) return "stall";
       if (fake.refreshStatus !== null) {
         return new Response(null, {
           status: fake.refreshStatus,
           headers: { location: `${ISSUER}/elsewhere` },
         });
       }
+      if (grant === undefined) return json({ error: "invalid_grant" }, 400);
+      const reusable =
+        fake.reuseWindowMillis > 0 && nowMillis <= grant.lastUsedMillis + fake.reuseWindowMillis;
+      if (grant.token !== presented && !reusable) return json({ error: "invalid_grant" }, 400);
       // Dex refuses a disabled account's refresh with the same answer as an outage, and keeps
       // its token, which works again once the account is enabled; only a success rotates it.
-      if (subject === undefined || fake.users.get(subject)?.active !== true) {
+      if (fake.users.get(grant.subject)?.active !== true) {
         return json({ error: "invalid_request" }, 500);
       }
-      refreshTokens.delete(presented);
-      return tokens(basic[0]!, subject, undefined, !fake.refreshWithoutIdToken);
+      // Inside the reuse window the current token comes back unchanged, for either token.
+      if (!reusable) {
+        grant.obsolete = grant.token;
+        grant.token = random();
+        grant.lastUsedMillis = nowMillis;
+      }
+      return tokens(basic[0]!, grant.subject, undefined, grant.token, !fake.refreshWithoutIdToken);
     }
     return json({ error: "unsupported_grant_type" }, 400);
   };
@@ -282,6 +335,7 @@ const make = Effect.promise(async () => {
     url: URL,
     headers: Record<string, string>,
     body: string,
+    nowMillis: number,
   ): Promise<Response | "stall"> => {
     if (url.origin !== ISSUER) return new Response("not found", { status: 404 });
     if (method === "GET" && url.pathname === "/.well-known/openid-configuration") {
@@ -320,7 +374,7 @@ const make = Effect.promise(async () => {
         : new Response("Unregistered redirect_uri.", { status: 400 });
     }
     if (method === "POST" && url.pathname === "/token") {
-      return token(headers, new URLSearchParams(body));
+      return token(headers, new URLSearchParams(body), nowMillis);
     }
     if (method === "POST" && url.pathname === "/j5/registrations") {
       const request = JSON.parse(body) as {
@@ -375,12 +429,22 @@ const make = Effect.promise(async () => {
       yield* Deferred.succeed(claimGate.entered, undefined);
       yield* Deferred.await(claimGate.release);
     }
+    const nowMillis = yield* Clock.currentTimeMillis;
     const response = yield* Effect.promise(() =>
-      route(request.method, new URL(request.url), request.headers, body),
+      route(request.method, new URL(request.url), request.headers, body, nowMillis),
     );
     if (response === "stall") {
       if (fake.stalled !== null) yield* Deferred.succeed(fake.stalled, undefined);
       return yield* Effect.never;
+    }
+    const lose =
+      params.get("grant_type") === "refresh_token" ? fake.loseRefreshReplies.shift() : undefined;
+    if (lose !== undefined) {
+      yield* Deferred.succeed(lose.lost, undefined);
+      if (lose.how === "timeout") return yield* Effect.never;
+      return yield* new HttpClientError.HttpClientError({
+        reason: new HttpClientError.TransportError({ request, description: "connection reset" }),
+      });
     }
     return HttpClientResponse.fromWeb(request, response);
   });
