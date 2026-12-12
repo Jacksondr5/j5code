@@ -1,0 +1,882 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { readForkFacts } from "../lib/forkFacts";
+import {
+  CHECKED_ON,
+  FEATURE_AREAS,
+  NIGHTLY_SINCE,
+  PROVIDERS,
+  PROVIDER_SUMMARY,
+  SUPPORT_LABEL,
+  isLaterRelease,
+  tallyProvider,
+  type Support,
+} from "../lib/providerSupport";
+import { DIVERGENCES_URL, T3_SITE_URL } from "../lib/site";
+
+// Once a stable release later than NIGHTLY_SINCE ships, the fixes are in it and the marks go.
+const stable = readForkFacts()?.releaseVersion;
+const showNightly = !stable || !isLaterRelease(stable, NIGHTLY_SINCE);
+
+const supports: ReadonlyArray<Support> = ["yes", "partial", "no"];
+const summaries = PROVIDERS.map((provider) => ({
+  provider,
+  summary: PROVIDER_SUMMARY[provider.id],
+  tally: tallyProvider(provider.id),
+}));
+---
+
+<Layout
+  title="Providers — J5 Code"
+  description="How J5 Code's features, from Crews and personas to Playbooks, messages and skills, are supported on Claude Code, Codex, Cursor and Antigravity."
+>
+  <svg class="flag-sprite" aria-hidden="true" focusable="false">
+    <symbol id="flag-yes" viewBox="0 0 14 10">
+      <path d="M0 0h14L9.5 5 14 10H0z" fill="currentColor" />
+    </symbol>
+    <symbol id="flag-partial" viewBox="0 0 14 10">
+      <path d="M.6.6h12.1L8.7 5l4 4.4H.6z" fill="none" stroke="currentColor" stroke-width="1.2" />
+      <path d="M.6.6h5v8.8h-5z" fill="currentColor" />
+    </symbol>
+    <symbol id="flag-no" viewBox="0 0 14 10">
+      <path d="M.6.6h12.1L8.7 5l4 4.4H.6z" fill="none" stroke="currentColor" stroke-width="1.2" />
+    </symbol>
+  </svg>
+
+  <div class="providers">
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">Providers</p>
+          <h1 class="display">What J5 supports on each provider.</h1>
+          <p class="lead">
+            J5's features are built and tested on four providers: Claude Code, Codex, Cursor and
+            Antigravity. These tables show what works on each one, what works in part, and what
+            doesn't.
+          </p>
+          <p class="checked">Checked {CHECKED_ON}.</p>
+        </div>
+
+        <figure class="key">
+          <figcaption>How to read the flags</figcaption>
+          <dl class="key-body">
+            {supports.map((support) => (
+              <div>
+                <dt class:list={["status", `status--${support}`]}>
+                  <svg class="flag" aria-hidden="true"><use href={`#flag-${support}`} /></svg>
+                  {SUPPORT_LABEL[support]}
+                </dt>
+                <dd>
+                  {support === "yes" && "It works. A note says so when there's something to know."}
+                  {support === "partial" && "It works, with the limit the cell names."}
+                  {support === "no" && "It doesn't work on this provider."}
+                </dd>
+              </div>
+            ))}
+            {showNightly && (
+              <div>
+                <dt><span class="chip chip--nightly">Nightly</span></dt>
+                <dd>New since {NIGHTLY_SINCE}. In nightly builds now, and in the next stable release.</dd>
+              </div>
+            )}
+            <div>
+              <dt><span class="chip chip--pending">Test pending</span></dt>
+              <dd>What the code says. A live test hasn't confirmed it yet.</dd>
+            </div>
+          </dl>
+        </figure>
+      </div>
+    </section>
+
+    <section class="deep">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="display">By provider.</h2>
+          <p>The short version. Each limit links to its table below.</p>
+        </div>
+
+        <div class="summaries">
+          {summaries.map(({ provider, summary, tally }) => (
+            <article class="summary">
+              <header class="summary-head">
+                <span class:list={["mark", `mark--${provider.id}`]}>
+                  <img src={provider.icon} alt="" loading="lazy" decoding="async" />
+                </span>
+                <h3>{provider.name}</h3>
+              </header>
+              <p class="summary-line">{summary}</p>
+              <ul class="tally" aria-label={`${provider.name} totals`}>
+                {supports.map((support) => (
+                  <li class:list={["status", `status--${support}`]}>
+                    <svg class="flag" aria-hidden="true"><use href={`#flag-${support}`} /></svg>
+                    <b>{tally.counts[support]}</b>
+                    <span>{SUPPORT_LABEL[support].toLowerCase()}</span>
+                  </li>
+                ))}
+              </ul>
+              {tally.partial.length > 0 && (
+                <div class="limits">
+                  <h4 class="status status--partial">Partial</h4>
+                  <ul>
+                    {tally.partial.map((limit) => (
+                      <li><a href={`#${limit.areaId}`}>{limit.name}</a></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {tally.unsupported.length > 0 && (
+                <div class="limits">
+                  <h4 class="status status--no">Not supported</h4>
+                  <ul>
+                    {tally.unsupported.map((limit) => (
+                      <li><a href={`#${limit.areaId}`}>{limit.name}</a></li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <section class="tables">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="display">Feature by feature.</h2>
+        </div>
+
+        <nav class="jump" aria-label="Feature areas">
+          {FEATURE_AREAS.map((area) => (
+            <a href={`#${area.id}`}>{area.title}</a>
+          ))}
+        </nav>
+
+        {FEATURE_AREAS.map((area) => (
+          <div class="area" id={area.id}>
+            <div class="area-head">
+              <h3>{area.title}</h3>
+              <p>{area.intro}</p>
+            </div>
+            <table class="matrix">
+              <caption class="sr-only">{area.title}: support on each provider</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="col-feature"><span class="sr-only">Feature</span></th>
+                  {PROVIDERS.map((provider) => (
+                    <th scope="col">
+                      <span class="prov">
+                        <span class:list={["mark", "mark--sm", `mark--${provider.id}`]}>
+                          <img src={provider.icon} alt="" loading="lazy" decoding="async" />
+                        </span>
+                        {provider.name}
+                      </span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {area.rows.map((row) => (
+                  <tr>
+                    <th scope="row">
+                      <span class="row-name">{row.name}</span>
+                      <span class="row-detail">{row.detail}</span>
+                    </th>
+                    {PROVIDERS.map((provider) => {
+                      const cell = row.cells[provider.id];
+                      const chips = [
+                        ...(showNightly && cell.nightly ? [{ kind: "nightly", label: "Nightly" }] : []),
+                        ...(cell.pending ? [{ kind: "pending", label: "Test pending" }] : []),
+                      ];
+                      return (
+                        <td>
+                          <span class="cell-head">
+                            <span class="cell-prov" aria-hidden="true">{provider.short}</span>
+                            <span class:list={["status", `status--${cell.support}`]}>
+                              <svg class="flag" aria-hidden="true"><use href={`#flag-${cell.support}`} /></svg>
+                              {SUPPORT_LABEL[cell.support]}
+                            </span>
+                          </span>
+                          {(cell.note || chips.length > 0) && (
+                            <span class="cell-more">
+                              <b class="more-prov" aria-hidden="true">{provider.name}</b>
+                              {cell.note && <span class="cell-note">{cell.note}</span>}
+                              {chips.length > 0 && (
+                                <span class="chips">
+                                  {chips.map((chip) => (
+                                    <span class:list={["chip", `chip--${chip.kind}`]}>{chip.label}</span>
+                                  ))}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {area.footnote && <p class="footnote">{area.footnote}</p>}
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="others">
+      <div class="container others-inner">
+        <div class="section-head others-head">
+          <h2 class="display">Every other provider.</h2>
+          <p>
+            Grok, OpenCode, Kiro, Pi, Muse Code, fx and ACP Registry agents work as
+            <a href={T3_SITE_URL} target="_blank" rel="noopener noreferrer">T3 Code</a> ships them.
+            J5's own features aren't built or tested there, so they may work only in part.
+          </p>
+        </div>
+        <p class="others-note">
+          Where J5 chose to differ from T3 Code, the reason is in the
+          <a href={DIVERGENCES_URL} target="_blank" rel="noopener noreferrer">register of divergences</a>.
+          Ready to try it? <a href="/download">Download J5 Code</a>.
+        </p>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<style>
+  .providers {
+    /* Flag colors for navy water: a full, half and empty flag never rely on color alone. */
+    --flag-yes: var(--msg-reply);
+    --flag-partial: var(--brass);
+    --flag-no: #e8836f;
+    --nav-h: 59px;
+  }
+
+  .flag-sprite {
+    position: absolute;
+    width: 0;
+    height: 0;
+    overflow: hidden;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  section {
+    position: relative;
+    padding: 88px 0;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--fg);
+  }
+
+  .hero {
+    padding: 96px 0 88px;
+    border-top: 0;
+    background:
+      radial-gradient(ellipse 70% 55% at 30% -10%, rgba(59, 143, 174, 0.22), transparent 70%),
+      linear-gradient(180deg, var(--navy-900) 0%, var(--navy-950) 70%);
+  }
+
+  .hero-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 64px;
+    align-items: center;
+  }
+
+  .eyebrow,
+  .key figcaption {
+    font: 600 11px var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  .eyebrow {
+    color: var(--brass);
+    margin-bottom: 20px;
+  }
+
+  h1 {
+    font-size: clamp(34px, 4.4vw, 58px);
+    max-width: 16ch;
+    margin-bottom: 24px;
+    text-wrap: balance;
+  }
+
+  .lead {
+    color: var(--fg-muted);
+    font-size: clamp(16px, 1.4vw, 19px);
+    line-height: 1.6;
+    max-width: 560px;
+  }
+
+  .checked {
+    margin-top: 20px;
+    font-size: 14px;
+    color: var(--fg-dim);
+  }
+
+  /* The key, as the Linking page's note card. */
+  .key {
+    overflow: hidden;
+    border: 1px solid var(--navy-700);
+    border-radius: var(--radius);
+    background: var(--navy-900);
+    box-shadow: 0 18px 40px -22px rgba(6, 18, 32, 0.6);
+  }
+
+  .key figcaption {
+    padding: 12px 20px;
+    border-bottom: 1px solid var(--line);
+    color: var(--foam-dim);
+  }
+
+  .key-body {
+    display: grid;
+    gap: 14px;
+    padding: 20px 20px 22px;
+  }
+
+  .key-body div {
+    display: grid;
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 14px;
+    align-items: baseline;
+  }
+
+  .key-body dd {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--foam-muted);
+  }
+
+  /* A signal flag and its word, set as the site's status pennants are. */
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font: 500 11px/1 var(--font-mono);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .flag {
+    width: 14px;
+    height: 10px;
+    flex-shrink: 0;
+  }
+
+  .status--yes {
+    color: var(--foam-muted);
+  }
+  .status--yes .flag {
+    color: var(--flag-yes);
+  }
+  .status--partial {
+    color: var(--flag-partial);
+  }
+  .status--no {
+    color: var(--flag-no);
+  }
+
+  .chip {
+    display: inline-block;
+    font: 600 10px/1 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    border-radius: 999px;
+    padding: 4px 8px;
+  }
+
+  .chip--nightly {
+    color: #7fc4de;
+    border: 1px solid rgba(127, 196, 222, 0.55);
+  }
+
+  .chip--pending {
+    color: var(--foam-muted);
+    border: 1px dashed var(--line-strong);
+  }
+
+  /* Open water, as the homepage's horizon section. */
+  .deep {
+    background: linear-gradient(180deg, var(--navy-950) 0%, var(--navy-900) 60%, #14283f 100%);
+  }
+
+  .section-head {
+    max-width: 760px;
+    margin-bottom: 40px;
+  }
+
+  .section-head h2 {
+    font-size: clamp(30px, 3.6vw, 44px);
+    line-height: 1.08;
+  }
+
+  .section-head p {
+    color: var(--fg-muted);
+    font-size: 18px;
+    line-height: 1.55;
+    max-width: 640px;
+    margin-top: 16px;
+  }
+
+  .summaries {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+  }
+
+  .summary {
+    padding: 22px 20px 24px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(6, 18, 32, 0.45);
+  }
+
+  .summary-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .summary-head h3 {
+    font-family: var(--font-display);
+    font-size: 22px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+
+  /* A harness mark on its dark tile, as the homepage floats them. */
+  .mark {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 25%;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: #121216;
+  }
+
+  .mark img {
+    width: 58%;
+    height: 58%;
+    object-fit: contain;
+  }
+
+  .mark--antigravity img {
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    object-fit: cover;
+  }
+
+  .mark--sm {
+    width: 24px;
+    height: 24px;
+  }
+
+  .summary-line {
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--foam-muted);
+  }
+
+  .tally {
+    list-style: none;
+    display: grid;
+    gap: 9px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  .tally b {
+    min-width: 2ch;
+    font-weight: 600;
+    color: var(--foam);
+    text-align: right;
+  }
+
+  .limits {
+    margin-top: 18px;
+  }
+
+  .limits ul {
+    list-style: none;
+    display: grid;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .limits a {
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--foam-muted);
+    text-decoration: underline;
+    text-decoration-color: rgba(223, 233, 238, 0.25);
+    text-underline-offset: 3px;
+  }
+
+  .limits a:hover {
+    color: var(--foam);
+  }
+
+  .jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 56px;
+  }
+
+  .jump a {
+    font-size: 13.5px;
+    color: var(--foam-muted);
+    padding: 7px 13px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(223, 233, 238, 0.03);
+    transition:
+      color 0.18s ease,
+      border-color 0.18s ease;
+  }
+
+  .jump a:hover {
+    color: var(--foam);
+    border-color: var(--line-strong);
+  }
+
+  .area {
+    scroll-margin-top: calc(var(--nav-h) + 20px);
+  }
+
+  .area + .area {
+    margin-top: 72px;
+  }
+
+  .area-head {
+    margin-bottom: 20px;
+  }
+
+  .area-head h3 {
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+
+  .area-head p {
+    margin-top: 8px;
+    max-width: 640px;
+    font-size: 16px;
+    line-height: 1.55;
+    color: var(--fg-muted);
+  }
+
+  .matrix {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(10, 28, 48, 0.55);
+    text-align: left;
+  }
+
+  .matrix .col-feature {
+    width: 27%;
+  }
+
+  /* Provider names stay under the nav while their table scrolls by. */
+  .matrix thead th {
+    position: sticky;
+    top: var(--nav-h);
+    z-index: 2;
+    padding: 14px 16px;
+    vertical-align: middle;
+    background: var(--navy-900);
+    border-bottom: 1px solid var(--line-strong);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--foam);
+  }
+
+  .matrix thead th:first-child {
+    border-top-left-radius: var(--radius);
+  }
+
+  .matrix thead th:last-child {
+    border-top-right-radius: var(--radius);
+  }
+
+  .prov {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .cell-prov,
+  .more-prov {
+    display: none;
+  }
+
+  .cell-more {
+    display: block;
+    margin-top: 9px;
+  }
+
+  .matrix tbody th,
+  .matrix td {
+    padding: 16px 16px 18px;
+    vertical-align: top;
+    font-weight: 400;
+  }
+
+  .matrix tbody tr + tr th,
+  .matrix tbody tr + tr td {
+    border-top: 1px solid var(--line);
+  }
+
+  .matrix td {
+    border-left: 1px solid rgba(223, 233, 238, 0.07);
+  }
+
+  .row-name {
+    display: block;
+    font-size: 15.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    color: var(--foam);
+  }
+
+  .row-detail {
+    display: block;
+    margin-top: 5px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--foam-dim);
+  }
+
+  .cell-note {
+    display: block;
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: var(--foam-muted);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cell-note + .chips {
+    margin-top: 10px;
+  }
+
+  .footnote {
+    margin-top: 14px;
+    max-width: 760px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--foam-dim);
+  }
+
+  .others {
+    padding: 96px 0 104px;
+    background:
+      radial-gradient(ellipse 60% 50% at 50% 100%, rgba(201, 162, 77, 0.12), transparent 70%),
+      var(--navy-950);
+  }
+
+  .others-inner {
+    display: grid;
+    gap: 28px;
+  }
+
+  .others-head {
+    margin-bottom: 0;
+  }
+
+  .others-note {
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--fg-dim);
+  }
+
+  .others a {
+    color: var(--fg-muted);
+    text-decoration: underline;
+    text-decoration-color: rgba(223, 233, 238, 0.3);
+    text-underline-offset: 3px;
+  }
+
+  .others a:hover {
+    color: var(--fg);
+  }
+
+  @media (max-width: 1080px) {
+    .summaries {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 820px) {
+    section {
+      padding: 64px 0;
+    }
+
+    .hero {
+      padding: 64px 0 56px;
+    }
+
+    .hero-inner {
+      grid-template-columns: 1fr;
+      gap: 40px;
+    }
+
+    .others {
+      padding: 64px 0 72px;
+    }
+
+    .container {
+      padding: 0 20px;
+    }
+
+    .jump {
+      margin-bottom: 44px;
+    }
+
+    .area + .area {
+      margin-top: 56px;
+    }
+
+    /*
+     * A five-column table can't fit a phone. Each feature becomes a card: a strip of the four
+     * providers' flags, then the cells that have something to say, each under its provider's name.
+     */
+    .matrix,
+    .matrix tbody,
+    .matrix tbody th {
+      display: block;
+    }
+
+    .matrix {
+      border: 0;
+      border-radius: 0;
+      background: none;
+    }
+
+    .matrix thead {
+      display: none;
+    }
+
+    .matrix tbody tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.1fr);
+      padding: 0 16px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(10, 28, 48, 0.55);
+    }
+
+    .matrix tbody tr + tr {
+      margin-top: 14px;
+    }
+
+    .matrix tbody th,
+    .matrix tbody tr + tr th {
+      grid-column: 1 / -1;
+      padding: 16px 0 14px;
+      border-top: 0;
+    }
+
+    .matrix td {
+      display: contents;
+    }
+
+    .cell-head {
+      grid-row: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 12px 4px 0 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .matrix td:nth-of-type(1) .cell-head { grid-column: 1; }
+    .matrix td:nth-of-type(2) .cell-head { grid-column: 2; }
+    .matrix td:nth-of-type(3) .cell-head { grid-column: 3; }
+    .matrix td:nth-of-type(4) .cell-head { grid-column: 4; }
+
+    .cell-prov {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.2;
+      color: var(--foam);
+    }
+
+    /* The word wraps under its flag, since four of them share the width. */
+    .cell-head .status {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      font-size: 9.5px;
+      line-height: 1.25;
+      letter-spacing: 0.06em;
+      white-space: normal;
+    }
+
+    .cell-more {
+      grid-column: 1 / -1;
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+    }
+
+    .more-prov {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--foam);
+    }
+
+    .more-prov + .chips {
+      margin-top: 6px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .summaries {
+      grid-template-columns: 1fr;
+    }
+
+    .tally {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+    }
+
+    .key-body div {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+  }
+</style>
