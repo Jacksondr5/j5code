@@ -99,7 +99,7 @@ the access table in [Personas](./personas.md#persona-library).
   [Personas](./personas.md#persona-library) and
   [#1591](https://github.com/Jacksondr5/j5code/issues/1591).
 - **Supervised mode.** Cursor exposes no approvals. In Supervised and Auto, Cursor's own
-  Auto-review decides each tool call, J5 Code's tools included, and no approval reaches you.
+  Auto-review decides each tool call, and no approval reaches you.
   Supervised on Cursor is not supported, and J5 Code can't approve its tools in advance on Cursor.
   See [Crews](./personas.md#crews) and
   [divergence D3](../product/upstream.md#d3-j5s-tools-are-pre-approved-on-codex-claude-and-antigravity-only).
