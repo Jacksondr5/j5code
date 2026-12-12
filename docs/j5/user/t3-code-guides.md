@@ -33,6 +33,49 @@ Every J5 Code screen follows your language setting, as T3 Code's guides describe
 screens only J5 Code has, such as the Fleet page and the Inbox. Text a server or an agent writes,
 such as an error's details or an agent's message, stays in the language it was written in.
 
+## Providers
+
+J5 Code works with every provider T3 Code supports. T3 Code's provider guides in
+[`docs/user/`](../../user) cover each provider's setup.
+
+J5 Code's own features are built and tested on four providers: Claude Code, Codex, Cursor and
+Antigravity. J5 Code's own features include Crews, personas, Playbooks, messages between agents,
+and skills.
+
+The other providers, such as Grok, OpenCode, Kiro, Pi, Muse Code, fx and ACP Registry agents, work
+as T3 Code ships them. J5 Code's features may be partial on those providers.
+
+### Limits on the four providers
+
+Some J5 Code features work differently on one of the four providers:
+
+- **Persona access.** A persona runs only on a provider that enforces its access level. Cursor and
+  Antigravity enforce only Full access, so a Read-only or Workspace-write persona shows as
+  **Blocked** on Cursor and Antigravity. See the access table in
+  [Personas](./personas.md#persona-library).
+- **Skill catalog.** J5 Code's skill catalog installs skills for Codex and Claude only. Cursor and
+  Antigravity keep their own skill discovery. See [Skills](./skills.md).
+- **Approving J5 Code's tools.** J5 Code approves its own tools in advance on Codex, Claude and
+  Antigravity. J5 Code can't approve its tools in advance on Cursor. See
+  [divergence D3](../product/upstream.md#d3-j5s-tools-are-pre-approved-on-codex-claude-and-antigravity-only).
+- **Crews on Cursor.** A Cursor conversation proposes a crew only when it runs in Full access. See
+  [Crews](./personas.md#crews).
+- **Messages to a busy Cursor agent.** When a Cursor agent is busy, a message to it waits until
+  its turn ends. When the sender sets `mode: steer`, the message reaches the running turn. See
+  [Messages and steering](../product/features/crews.md#messages-and-steering).
+- **Native subagents.** Codex, Claude and Cursor start their own subagents on a model of their own
+  choosing. **Models for custom members** doesn't cover those subagents. See
+  [Crews](./personas.md#crews).
+- **J5 Code's tools on Antigravity below Full access.** Antigravity reaches six J5 Code tools only
+  through a shell command: `delegate_task`, `j5_send_message`, `j5_spawn_agent`,
+  `j5_propose_crew`, `j5_request_crew_member` and `schedule_task`. Those calls show as **Ran
+  command**. Below Full access, those calls ask for approval. Tracked in
+  [#1571](https://github.com/Jacksondr5/j5code/issues/1571).
+- **Cursor below Full access.** Cursor below Full access needs a machine where Cursor's sandbox
+  runs. When Cursor's sandbox can't run, such as on some Linux virtual machines, every Cursor turn
+  outside Full access fails with a generic provider error. Tracked in
+  [#1628](https://github.com/Jacksondr5/j5code/issues/1628).
+
 ## Features that need T3 Connect
 
 J5 Code doesn't offer T3 Connect, so the features that work only through it are left out, and
