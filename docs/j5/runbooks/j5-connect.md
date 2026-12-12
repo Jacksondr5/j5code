@@ -159,7 +159,9 @@ J5 Connect refuses to start without the Dex settings that let J5 servers notice 
 
 - Dex's own sessions are off. With them on, Dex keeps answering refreshes for a user who was deleted upstream.
 - Only the authorization-code and refresh-token grants are allowed.
-- Refresh tokens rotate on every use, with a reuse interval of zero.
+- Refresh tokens rotate on every use, with a reuse interval of 30 seconds. The image refuses an interval of zero, and an interval over 60 seconds.
+- Within the reuse interval, Dex answers a refresh token it has just replaced with the current one. So a server whose reply from Dex was lost gets its token back when it retries. Without the interval, that server would keep a dead token, and the account's person would be suspended 24 hours later.
+- Within the reuse interval, Dex doesn't ask the identity provider. A server checks each account every hour, so only the server's immediate retry falls inside the interval.
 - With `oidc`, the scopes must include `offline_access`, so the provider issues refresh tokens. Without it, every refresh fails, and everyone is suspended once their account has gone 24 hours unconfirmed.
 - Dex's management API listens only inside the container, with reflection off.
 

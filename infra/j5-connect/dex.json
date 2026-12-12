@@ -20,5 +20,5 @@
     "logoURL": "theme/logo.svg"
   },
   "oauth2": { "skipApprovalScreen": true, "grantTypes": ["authorization_code", "refresh_token"] },
-  "expiry": { "refreshTokens": { "reuseInterval": "0s" } }
+  "expiry": { "refreshTokens": { "reuseInterval": "30s" } }
 }
