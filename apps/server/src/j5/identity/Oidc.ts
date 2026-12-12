@@ -439,7 +439,8 @@ export const refresh = Effect.fn("j5.identity.oidc.refresh")(function* (input: {
   readonly nowMillis: number;
 }) {
   // J5 Connect rotates the token on every use, so a lost reply leaves the new one only there. The
-  // same token sent again at once lands inside its reuse window, which hands back the new one.
+  // same token sent again at once lands inside its reuse window, when it has one, which hands back
+  // the new one.
   const tokens = yield* postToken("refresh", {
     discovery: input.discovery,
     clientId: input.clientId,
