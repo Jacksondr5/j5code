@@ -689,6 +689,8 @@ export const layerGatedEnvironmentAuth = Layer.effect(
           );
         },
       ),
+      // Upstream's `revokeMcpClientToken` ends an MCP client's session without passing here, and
+      // needs nothing from it: such a session is no person's and carries no renewal mark.
       revokeSession: Effect.fn("EnvironmentAuth.EnvironmentAuth.revokeSession")(
         function (sessionId) {
           return thenUnbind(
