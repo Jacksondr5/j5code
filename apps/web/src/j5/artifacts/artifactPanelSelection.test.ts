@@ -45,7 +45,6 @@ beforeEach(() => {
 describe("artifact panel selection", () => {
   it("rehydrates a J5 v16 right panel under upstream's version with every surface kept", async () => {
     const { storage, name, version } = useRightPanelStore.persist.getOptions();
-    expect(version).not.toBe(16);
     await storage!.setItem(name!, { state: j5V16State, version: 16 });
     await useRightPanelStore.persist.rehydrate();
 

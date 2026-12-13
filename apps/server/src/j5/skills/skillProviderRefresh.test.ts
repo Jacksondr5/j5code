@@ -124,7 +124,9 @@ it.effect("records a failed discovery without hiding it from a post-update refre
       Layer.provide(ProviderLatestVersions.layer),
       Layer.provide(ModelManifest.layerTest),
       Layer.provide(
-        Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({}),
+        Layer.mock(ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator)({
+          rebuild: () => Effect.void,
+        }),
       ),
       Layer.provide(NodeServices.layer),
     );
