@@ -207,10 +207,7 @@ const make = Effect.gen(function* () {
   const claimContext = yield* Effect.context<FileSystem.FileSystem | ServerConfig | DocumentText>();
   // Only fresh uploads: an attachment id that names a thread would let an answer hand the agent
   // a file from a thread the person may not read.
-  const claimAnswerAttachments = (
-    threadId: ThreadId,
-    attachments: ReadonlyArray<ChatAttachment>,
-  ) =>
+  const claimAnswerAttachments = (threadId: ThreadId, attachments: ReadonlyArray<ChatAttachment>) =>
     attachments.every(attachmentIsPendingUpload)
       ? claimPendingAttachments({ threadId, attachments }).pipe(
           Effect.map((claimed) => claimed.attachments),

@@ -226,7 +226,8 @@ export const make = Effect.gen(function* () {
               $process_person_profile: false,
               t3CodeVersion: packageJson.version,
               telemetryChannel: ServerConfig.telemetryChannel,
-              telemetryTag: Option.getOrUndefined(telemetryConfig.telemetryTag)?.trim() || undefined,
+              telemetryTag:
+                Option.getOrUndefined(telemetryConfig.telemetryTag)?.trim() || undefined,
             }
           : {
               ...event.properties,
@@ -243,7 +244,8 @@ export const make = Effect.gen(function* () {
               serverWslDistro: Option.getOrUndefined(telemetryConfig.wslDistroName),
               serverAppVersion: packageJson.version,
               serverMode: serverConfig.mode,
-              telemetryTag: Option.getOrUndefined(telemetryConfig.telemetryTag)?.trim() || undefined,
+              telemetryTag:
+                Option.getOrUndefined(telemetryConfig.telemetryTag)?.trim() || undefined,
             },
         timestamp: event.capturedAt,
       })),
