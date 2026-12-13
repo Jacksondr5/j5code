@@ -14,6 +14,14 @@ export function provideSharingThreadOperability(read: (thread: ScopedThreadRef) 
   sharingAllowsOperate = read;
 }
 
+/**
+ * The level alone, beside upstream's own check for settle, snooze and their undo. Those queue while
+ * a server is offline, so upstream asks only that the server has not denied the permission.
+ */
+export function readThreadLevelOperates(thread: ScopedThreadRef): boolean {
+  return sharingAllowsOperate(thread);
+}
+
 export function readCanOperateThread(thread: ScopedThreadRef): boolean {
   return (
     readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope) &&
