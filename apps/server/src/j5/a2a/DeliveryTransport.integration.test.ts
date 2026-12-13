@@ -4349,7 +4349,8 @@ const registrationFixture = Effect.fn("A2AIntegration.registrationFixture")(func
       rootThreadId: threadId("web"),
     },
   });
-  // Neither registers, as a subagent does not: a side chat, and a task another environment sent.
+  // None registers, as a subagent does not: a side chat, a workflow's agent step, and a task
+  // another environment sent.
   yield* write("side-chat", {
     ...template,
     id: threadId("side-chat"),
@@ -4358,6 +4359,16 @@ const registrationFixture = Effect.fn("A2AIntegration.registrationFixture")(func
       relationshipToParent: "fork",
       rootThreadId: threadId("web"),
       sideChat: true,
+    },
+  });
+  yield* write("workflow-step", {
+    ...template,
+    id: threadId("workflow-step"),
+    lineage: {
+      parentThreadId: null,
+      relationshipToParent: null,
+      rootThreadId: threadId("workflow-step"),
+      workflowStep: true,
     },
   });
   yield* write("delegated-from", {
