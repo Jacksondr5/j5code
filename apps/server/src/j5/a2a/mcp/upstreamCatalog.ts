@@ -117,7 +117,7 @@ export const J5ThreadToolkit = Toolkit.make(
  * refuses a link session's writes and answers its reads; J5 offers a link session neither
  * `t3_workflow` nor the `workflow.*` event types (register D2).
  */
-export const workflowToolCallers = (): boolean => hiddenFromThreads() && !linkSessionsOnly();
+const workflowToolCallers = (): boolean => hiddenFromThreads() && !linkSessionsOnly();
 export const workflowEventCallers = (): boolean =>
   hiddenUnlessWorkflowEvents() && !linkSessionsOnly();
 
