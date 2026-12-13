@@ -328,7 +328,7 @@ function InboxThreadPanel(props: {
         );
       // The terminal and side chats are not mirrored in the Inbox; their tabs stay the thread's.
       case "terminal":
-      case "side-chat":
+      case "thread":
         return (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
             <p className="max-w-sm text-sm text-muted-foreground">
@@ -353,12 +353,13 @@ function InboxThreadPanel(props: {
             keybindings={keybindings}
             configuredPreviewUrls={[]}
             workspaceMutationId={null}
+            workspaceRevision={null}
             artifactsProjectId={sender.projectId}
             issuesSupported={serverConfig?.environment.capabilities.issues === true}
             getShortcutContext={shortcutContext}
             onSendAnnotation={NOOP}
             onCloseSurface={closeSurface}
-            sideChatParentPanel={{ openToolDiff: NOOP, runShellCommand: NOOP }}
+            sideChatParentPanel={{ hostRef: ref, openToolDiff: NOOP, runShellCommand: NOOP }}
             terminal={{
               launchContext: null,
               keybindings,
