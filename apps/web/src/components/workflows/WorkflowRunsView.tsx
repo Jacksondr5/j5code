@@ -38,7 +38,9 @@ import {
   workflowRunInvolves,
 } from "@t3tools/client-runtime/workflows";
 
-const WORKFLOWS_GUIDE_URL = "https://github.com/pingdotgg/t3code/blob/main/docs/user/workflows.md";
+// J5: the page that gives J5's paths and command, and leads on to T3 Code's guide.
+const WORKFLOWS_GUIDE_URL =
+  "https://github.com/Jacksondr5/j5code/blob/j5/main/docs/j5/user/t3-code-guides.md#workflows";
 const EVERY_WORKFLOW = "";
 // Never a kind: the questions of no kind are filtered by the empty kind.
 const EVERY_KIND = "*";

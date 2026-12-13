@@ -209,6 +209,7 @@ paths:
   - apps/web/src/components/settings/BranchNamingSettings.tsx
   - apps/web/src/components/settings/SettingsFontPreviews.tsx
   - apps/web/src/components/sidebar/SidebarFolderDrop.tsx
+  - apps/web/src/components/workflows/WorkflowRunsView.tsx
   - apps/web/src/hooks/useStartTriage.ts
   - apps/web/src/state/desktopCliCommand.ts
   - apps/web/src/versionSkew.test.ts
