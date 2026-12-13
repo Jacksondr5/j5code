@@ -18,6 +18,8 @@ Fork-owned values live in `scripts/lib/j5-branding.ts`:
 | URL scheme              | `j5code`                                                                                                                                               | `j5code-dev`, `j5code-preview`                                                                                                                       |
 | Default desktop state   | `~/.j5code/userdata`                                                                                                                                   | `~/.j5code/dev`                                                                                                                                      |
 | Default server state    | `~/.j5code/userdata`                                                                                                                                   | `~/.j5code/dev`                                                                                                                                      |
+| Durable Workflows dir   | `~/.j5code/workflows/` (`j5 workflow`, `j5 feedback` CLI subcommands; script API `T3.workflow(...)` stays upstream's)                                  | same (overridden by `T3CODE_WORKFLOWS`)                                                                                                              |
+| WSL runtime state       | `$J5CODE_HOME` / `$HOME/.j5code/wsl-runtime` (probes `J5CODE_HOME` only, never `T3CODE_HOME`)                                                          | same                                                                                                                                                 |
 | Desktop App Support     | `j5code`                                                                                                                                               | `j5code-dev`                                                                                                                                         |
 | Linux executable        | `j5code`                                                                                                                                               | `j5code-dev`                                                                                                                                         |
 | Desktop artifact prefix | `J5-Code-`                                                                                                                                             | same                                                                                                                                                 |
@@ -63,7 +65,8 @@ unchanged. For new copy in files upstream already had, use the `git grep` step i
 
 ## Deliberately unchanged upstream internals
 
-- The `T3CODE_*` environment variables other than the base-directory override, which is `J5CODE_HOME`. An ambient `T3CODE_HOME` is ignored, and a linked worktree's dev state lives in `<worktree>/.j5code`, so J5 never shares state with an installed T3 Code (FORK.md case 25).
+- The `T3CODE_*` environment variables other than the base-directory override, which is `J5CODE_HOME` — including `T3CODE_WORKFLOWS`, `T3CODE_ENVIRONMENT_LABEL` (which replaced the retired `J5CODE_SERVER_NAME` in v0.1.12), `T3CODE_FEATURE_FLAGS`, `T3CODE_MCP_WEBHOOK_ALLOWED_HOSTS`, and `T3CODE_TANSTACK_SOURCE`. An ambient `T3CODE_HOME` is ignored (including in desktop WSL home probing), and a linked worktree's dev state lives in `<worktree>/.j5code`, so J5 never shares state with an installed T3 Code (FORK.md case 25).
+- The `T3.workflow(...)` TypeScript workflow authoring API: user-facing paths (`~/.j5code/workflows/`) and CLI commands (`j5 workflow`, `j5 feedback`) are rebranded, while the `T3.workflow(...)` script API stays upstream's so workflow files remain compatible with upstream T3 Code.
 - Internal workspace/package names such as `@t3tools/*`, `t3`, and upstream lint rule names. The
   release archive keeps its `t3-<version>-<platform>` file name (its executable is `j5`, FORK.md
   case 50); the installer's other environment names (`T3CODE_CHANNEL`, `T3CODE_VERSION`,
@@ -132,6 +135,8 @@ unchanged. For new copy in files upstream already had, use the `git grep` step i
   points auditors at them is not ported (Jackson's decision A3 of 2026-11-22): they send reports to
   T3 Tools' address, J5 has no private reporting channel yet, and GitHub would show either file as
   J5's security policy. Keep both deleted when an advance changes them.
+- Upstream's root `TRADEMARK.md` is kept verbatim as upstream shipped it (Jackson, 2026-12-12,
+  [#1697](https://github.com/Jacksondr5/j5code/issues/1697)).
 - The device tools' state on a remote simulator host, `~/.t3/device`
   (`apps/server/src/device/sshDeviceScript.ts`, `SshDeviceHost.ts`).
 - The web app's install icons (`apps/web/public/icon-*.png`, `assets/*/…-web-icon-*`), which are
