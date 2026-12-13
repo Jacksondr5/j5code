@@ -22,10 +22,8 @@ import {
 const asBytes = (contents: Uint8Array) => Buffer.from(contents).toString("latin1");
 
 /**
- * The other folders the desktop app's "j5 command" install can link into
- * (`unixCandidates` in `apps/desktop/src/app/DesktopCliCommand.ts`, which also
- * lists `~/.local/bin`, handled by the installer's link below). Keep the two in
- * step.
+ * Keep in step with `knownLocations` in `apps/desktop/src/app/DesktopCliCommand.ts`,
+ * including older macOS links. The installer handles `~/.local/bin` below.
  */
 const appLinkFolders = (home: string) => ["/opt/homebrew/bin", "/usr/local/bin", `${home}/bin`];
 

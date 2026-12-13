@@ -836,6 +836,8 @@ it.effect("shell snapshots omit idle children and older settled threads only on 
 
 // Build the production RPC layer; unrelated capabilities fail if this test calls them.
 const layerUnusedConfigRpcServices = Layer.mergeAll(
+  // J5: a service session gets upstream's own answers (FORK.md case 69).
+  layerJ5ConnectionServices,
   Layer.mock(DocumentText.DocumentText)({}),
   Layer.mock(ServerSecretStore.ServerSecretStore)({}),
   Layer.mock(SecretCheck.SecretCheck)({}),
@@ -1126,8 +1128,6 @@ it.effect.each([
           scratchRoot: Effect.succeedNone,
           namedProjectsRoot: process.cwd(),
         }),
-        // J5: a service session gets upstream's own answers (FORK.md case 69).
-        layerJ5ConnectionServices,
         Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
         Layer.mock(ServerEnvironment.ServerEnvironment)({
           getDescriptor: Effect.succeed({
@@ -1345,8 +1345,6 @@ it.effect("access changes made while the snapshot loads reach the client after i
           Layer.provide(
             Layer.mergeAll(
               layerUnusedConfigRpcServices,
-              // J5: a service session gets upstream's own answers (FORK.md case 69).
-              layerJ5ConnectionServices,
               Layer.mock(ExternalLauncher.ExternalLauncher)({}),
               Layer.mock(ProviderRegistry.ProviderRegistry)({}),
               Layer.mock(UsageLimitSources.UsageLimitSources)({}),
@@ -1515,8 +1513,6 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
         scratchRoot: Effect.succeedNone,
         namedProjectsRoot: process.cwd(),
       }),
-      // J5: a service session gets upstream's own answers (FORK.md case 69).
-      layerJ5ConnectionServices,
       Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
       Layer.mock(ServerEnvironment.ServerEnvironment)({
         getDescriptor: Effect.succeed({
@@ -1847,8 +1843,6 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
     const responses = yield* Queue.unbounded<unknown>();
     const services = Layer.mergeAll(
       layerUnusedConfigRpcServices,
-      // J5: a service session gets upstream's own answers (FORK.md case 69).
-      layerJ5ConnectionServices,
       Layer.mock(ProviderRegistry.ProviderRegistry)({
         getProviders: Effect.succeed([provider]),
         refreshWorkspaceSnapshot: (input) =>
@@ -1990,7 +1984,7 @@ it.effect(
           Layer.mock(ServerEnvironment.ServerEnvironment)({}),
           Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
         );
-        const server = yield* RpcServer.makeNoSerialization(WsRpcGroup, {
+        const server = yield* RpcServer.makeNoSerialization(WsRpcGroup.omit(...J5_WS_RPC_METHODS), {
           ...WS_RPC_SERVER_OPTIONS,
           onFromServer: (response) =>
             response._tag === "Exit" ? Queue.offer(exits, response.exit._tag) : Effect.void,
@@ -2081,7 +2075,7 @@ it.effect(
           Layer.mock(ServerEnvironment.ServerEnvironment)({}),
           Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
         );
-        const server = yield* RpcServer.makeNoSerialization(WsRpcGroup, {
+        const server = yield* RpcServer.makeNoSerialization(WsRpcGroup.omit(...J5_WS_RPC_METHODS), {
           ...WS_RPC_SERVER_OPTIONS,
           onFromServer: (response) =>
             response._tag === "Exit" ? Queue.offer(exits, response.exit._tag) : Effect.void,
@@ -2149,8 +2143,6 @@ it.effect("a git action that fails partway still refreshes the repository status
     const exits = yield* Queue.unbounded<Exit.Exit<unknown, unknown>>();
     const services = Layer.mergeAll(
       layerUnusedConfigRpcServices,
-      // J5: a service session gets upstream's own answers (FORK.md case 69).
-      layerJ5ConnectionServices,
       Layer.mock(GitWorkflowService.GitWorkflowService)({
         runStackedAction: () => Effect.fail(failure),
       }),
@@ -2219,8 +2211,6 @@ it.effect("a publish whose push fails still refreshes the new remote", () =>
     const exits = yield* Queue.unbounded<string>();
     const services = Layer.mergeAll(
       layerUnusedConfigRpcServices,
-      // J5: a service session gets upstream's own answers (FORK.md case 69).
-      layerJ5ConnectionServices,
       Layer.mock(SourceControlRepositoryService.SourceControlRepositoryService)({
         publishRepository: (input) =>
           Effect.fail(
@@ -2799,8 +2789,6 @@ it.effect("ACP session RPCs list a thread missing its history and repair it on i
     } as unknown as ProviderInstance;
     const dependencies = Layer.mergeAll(
       layerUnusedConfigRpcServices,
-      // J5: a service session gets upstream's own answers (FORK.md case 69).
-      layerJ5ConnectionServices,
       Layer.fresh(layerConfigSources),
       Layer.mock(ExternalLauncher.ExternalLauncher)({}),
       Layer.mock(ProviderRegistry.ProviderRegistry)({}),

@@ -31,22 +31,20 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
   - **New upstream features that need T3 Connect,** which J5 hides (divergence D40).
   - **New ways to archive a thread**, which must run the archive preflight.
   - **Upstream behavior** that crosses a J5 policy, such as resume, Stop, settle, queues or delivery.
-  - **Codex fixtures and generated protocol:** take upstream's files whole.
-  - **Muse and Kiro fixtures:** take upstream's `muse_transcript.ndjson` and `kiro_transcript.ndjson` files, then change "running in T3 Code" to "running in J5 Code" and "T3 Code's files viewer" to "J5 Code's files viewer" in each, to match J5's runtime instructions (FORK.md, "Advancing"). Their replays compare that text; other providers' fixtures don't, and stay as upstream wrote them.
+  - **Provider replays and generated protocol.** Take upstream's generated protocol whole. Reapply the Muse, Kiro, Codex and Claude replay changes in [FORK.md](../../../FORK.md#advancing), including on new transcripts.
   - **Upstream's workflows.** List the workflow files upstream added or changed since the old pin (`git diff --name-status <pin> <candidate> -- .github/workflows`), and keep each as upstream wrote it. GitHub can disable a workflow only once an event has run it or its file is on `j5/main`, so a new file with a `push` or `pull_request` trigger runs once, with J5's secrets in reach, when the advance branch is pushed or its PR opens. Read each of those before pushing the branch, so you know what that run will do; then disable it with `gh workflow disable -R Jacksondr5/j5code <file>` and cancel the run. Disable a new file that nothing runs before the merge right after it. J5 CI fails while any of them is active and does not rerun on its own, so rerun its failed jobs afterwards, on the advance PR or on the merge commit's push run. Read each change and decide whether J5's own `j5-*` workflows should take it, and record the decisions in the advance PR.
   - **Upstream code J5 doesn't use.** When J5 drops, replaces or rebrands away the only caller of upstream code, leave that code as upstream wrote it and list it in the J5 ignores in `knip.jsonc` (FORK.md case 95). Deleting it, or adding `export` to it, makes another conflict in every advance.
   - **What J5 hooks into upstream.** These merge cleanly and break silently. Each names the case that holds the seam (`vp run fork:why <case>`).
     - **Upstream adds a door, a sender or a page.** A new way to:
       - start a thread, fork or project gets J5's level check (`090-start-doors-follow-level`);
       - reach the Welcome page is gated on `useFirstRunSetupOffered` (`073-thread-people-client-fit`);
-      - share by guest link is gated on `useCanShareWithGuest` (`092-hide-t3-connect-doors`);
+      - share by guest link is gated on `canShareWithGuestAtom` on web and `useCanShareWithGuest` on mobile (`092-hide-t3-connect-doors`);
       - send a `ServerConfig`, a lifecycle event, a shell item or a list of scheduled tasks goes through `GuestView`, and a new asset kind goes through `messageAssetLevel` (`069-narrowed-connection-scope`);
       - turn a pairing grant into a session goes through `j5TiedToPerson`, and a new way to issue, renew or end a session is recorded or wrapped the same way (`070-device-person-pairing`); a change to how a typed code is read changes `hashCredential` with it (`134-pairing-credential-person`);
       - build the CLI's auth, make a pairing link, or tell a person to run `pair` takes `cliEnvironmentAuth`, `--person` and `--email` (`079-cli-pairing-person`);
       - add a Settings page needs nothing, because J5 shows a new page to Owners only. A renamed General, Appearance, SnapShots or Voice path is updated in `PAGES_FOR_EVERYONE` or `PAGES_FOR_WRITERS`. A mobile page drawn without `SettingsScreen` is registered through `ownerOnlySettingsRoute`. A server setting moved onto General is shown to everyone, so bring it to the maintainer (`072-settings-people-owners`);
       - write `onboardingCompletedAt` needs J5's call before it (`075-highlights-whats-new`);
       - submit a new command type needs a decision in J5's admission (`078-command-admission`);
-      - write `"agent"` with `"mcp"` for something that is not an agent speaking to a thread breaks settlement (`062-settlement-agent-messages`);
       - ask a native question, or a rename of the Codex switches, needs J5's Crew spreads re-checked (`047-crew-seat-question-tools`).
     - **Upstream moves the code a J5 call sits beside.** The call goes with the work:
       - the timeline's entries and queue rows (`080-shared-conversation-timeline`, `104-hidden-crew-notices`, `109-platform-messages-queue`, `136-mcp-app-display`);
@@ -56,9 +54,9 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
       - mobile linking's filter (`135-mobile-connect-sign-in`);
       - Metro's `.t3` ignore entry (`113-metro-ignores-test-home`);
       - `fixPath` and the update's launcher (`053-agent-cli-on-path`);
-      - the folders in `unixCandidates` (`057-desktop-cli-launcher`);
+      - the folders in `userCandidates` and `knownLocations` in `DesktopCliCommand.ts` and their counterparts in `shellProfile.ts` (`057-desktop-cli-launcher`);
       - every use of `pinnedRuntimePaths`, `runtimePaths`, `repointLaunchers` and the archive's executable name (`050-release-executable-name`);
-      - provider turn start and turn control: every layer that builds them still receives `CrewTurnContext` (today only the effect executor), and the `CrewTurnContext.seatSession` call stays in `ProviderTurnStartService.ts`, which no test drives (`106-crew-turn-context`).
+      - provider turn start and turn control: every layer that builds them still receives `CrewTurnContext` (today only the effect executor), and the `CrewTurnContext.seatSession` call stays in `ProviderTurnStartService.ts` (`106-crew-turn-context`).
 
       If upstream renames a thread menu item, "Share thread…" moves to the end and `sharingMenu.test.ts` still passes, so check both menus in a browser (`071-share-menu-entries`).
 
@@ -81,7 +79,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
 - **Adopt new upstream features as shipped.** Recommend a divergence only when the feature breaks a J5 feature or a standing ruling, never as a precaution. When an upstream feature contradicts a J5 rule, relax the rule instead of adding a fork case.
 - **Walk every case in `fork/cases/`.** For each temporary patch (a case with `upstream:`), decide keep, retire (upstream fixed it) or narrow, and delete each case whose `drop_when` has passed. `vp run fork:check` passes on the advance.
 - **Walk the [register of divergences](../product/upstream.md).** For each entry, check whether upstream's change makes it unnecessary, harder to carry, or wrong. Bring any change to the maintainer; retiring a divergence is the default when upstream now does the job.
-- **Port upstream's edits to the files J5 owns outright** (`AGENTS.md`, `README.md`, the PR template; see FORK.md) and to J5's standing agent instructions, `packages/provider-core/src/j5/orchestrationInstructions.ts` (FORK.md case 8). Keep J5's version and apply what fits. Upstream's changes to its own instruction text show up as a merge conflict in `packages/provider-core/src/server/orchestrationInstructions.ts`, where J5 deleted that text.
+- **Port upstream's edits to the files J5 owns outright** (`AGENTS.md`, `README.md`, `apps/server/README.md`, the PR template; see FORK.md) and to J5's standing agent instructions, `packages/provider-core/src/j5/orchestrationInstructions.ts` (FORK.md case 8). Keep J5's version and apply what fits. Upstream's changes to its own instruction text show up as a merge conflict in `packages/provider-core/src/server/orchestrationInstructions.ts`, where J5 deleted that text.
 - **Rewrite** the [upstream convergence watchlist](../product/upstream-convergence.md).
 - **Brief the maintainer, then bring the decisions.** First, what J5 picks up: the upstream features and behavior changes a person or an agent would notice, in a few lines each, including those that need no decision. Then the decisions, one at a time with a recommendation: watch-list hits, divergences, and upstream behavior that crosses a J5 policy. Default to adopting upstream and adjusting later if it proves bad.
 - **Propose highlights.** From the briefing, pick what deserves a [highlight](../product/features/highlights.md): a J5 feature the advance visibly changes, and upstream features worth introducing. Smaller upstream changes can share one roundup entry. Bring the candidates with the briefing; the agreed entries are committed in the advance PR.

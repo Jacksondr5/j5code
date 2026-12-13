@@ -194,7 +194,7 @@ const j5Layer = J5A2ARuntimeLayer.pipe(
   Layer.provide(threadLifecycleLayer),
   Layer.provide(secretStoreLayer),
   Layer.provide(Layer.mock(PeerLinks)({})),
-  Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
+  Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.succeed(false) })),
   // The peer registry checks which peer sessions are live; this test has no peers.
   Layer.provide(Layer.mock(EnvironmentAuth)({ listSessions: () => Effect.succeed([]) })),
   Layer.provide(

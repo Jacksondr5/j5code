@@ -25,6 +25,7 @@ import { TestClock } from "effect/testing";
 
 import { ASSET_ROUTE_PREFIX, issueAssetUrl } from "../../assets/AssetAccess.ts";
 import * as AssetSigner from "../../assets/AssetSigner.ts";
+import * as WorkspacePreviewRevisions from "../../assets/WorkspacePreviewRevisions.ts";
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as RpcAuthorization from "../../auth/RpcAuthorization.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -76,6 +77,7 @@ const testLayer = Layer.mergeAll(
   NodeHttpPlatform.layer,
   layerConfig,
   WorkspacePaths.layer,
+  WorkspacePreviewRevisions.layer,
   ProjectFaviconResolver.layer.pipe(
     Layer.provide(WorkspacePaths.layer),
     Layer.provide(T3ProjectFileLoader.layer),

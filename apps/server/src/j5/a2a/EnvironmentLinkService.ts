@@ -10,7 +10,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 
@@ -47,15 +46,14 @@ const makeServices = Effect.gen(function* () {
     function* (environmentId: EnvironmentId) {
       const resolved = yield* links.resolve(environmentId);
       const self = yield* environment.getEnvironmentId;
+      const request = yield* HttpClientRequest.put(
+        `${resolved.url}${J5_LINK_SESSION_API_PATH}`,
+      ).pipe(
+        HttpClientRequest.setHeader("authorization", `Bearer ${resolved.token}`),
+        HttpClientRequest.bodyJson({ environmentId: self }),
+      );
       const response = yield* httpClient
-        .execute(
-          HttpClientRequest.put(`${resolved.url}${J5_LINK_SESSION_API_PATH}`).pipe(
-            HttpClientRequest.setHeader("authorization", `Bearer ${resolved.token}`),
-            HttpClientRequest.setBody(
-              HttpBody.text(JSON.stringify({ environmentId: self }), "application/json"),
-            ),
-          ),
-        )
+        .execute(request)
         .pipe(Effect.timeout(LINK_SESSION_TIMEOUT));
       if (response.status !== 204) {
         yield* Effect.logWarning("A linked environment did not record this link's session", {

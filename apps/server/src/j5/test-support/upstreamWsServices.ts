@@ -100,6 +100,7 @@ import * as VcsProvisioningService from "../../vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "../../vcs/VcsStatusBroadcaster.ts";
 import * as WorkflowRuntime from "../../workflows/WorkflowRuntime.ts";
 import * as Workflows from "../../workflows/Workflows.ts";
+// oxlint-disable-next-line t3code/no-layout-command-approval-writes -- The test socket needs the service tag for a mock that cannot grant approvals.
 import * as LayoutCommandApprovalWrites from "../../workspace/LayoutCommandApprovalWrites.ts";
 import * as TaskFolders from "../../workspace/TaskFolders.ts";
 import * as WorkspaceFolders from "../../workspace/WorkspaceFolders.ts";

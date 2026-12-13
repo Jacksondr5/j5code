@@ -196,7 +196,6 @@ import * as ProviderInstanceRegistry from "./provider/ProviderInstanceRegistry.t
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import { refreshSkillProviders } from "./j5/skills/skillProviderRefresh.ts";
-import { PlaybookStore } from "./j5/playbooks/PlaybookStore.ts";
 import { layerRpcAuthorization as j5LayerRpcAuthorization } from "./j5/sharing/AccessGate.ts";
 import { socketCommandAdmission as j5CommandAdmission } from "./j5/sharing/CommandAdmission.ts";
 import { connectionView as j5ConnectionView } from "./j5/sharing/GuestView.ts";
@@ -3861,7 +3860,6 @@ export const layer = Layer.unwrap(
     const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
     const peerClientPairing = yield* PeerClientPairing.PeerClientPairing;
     const sql = yield* SqlClient.SqlClient;
-    const playbooks = yield* PlaybookStore;
     const j5RpcServices = yield* j5WsRpcServices;
     return HttpRouter.add(
       "GET",
@@ -3960,7 +3958,6 @@ export const layer = Layer.unwrap(
               Layer.provide(Layer.succeed(ServerSelfUpdate.ServerSelfUpdate, serverSelfUpdate)),
               // Share server-lifetime PR caches so WS mutations invalidate every client's HTTP diffs.
               Layer.provide(Layer.succeed(PullRequestService.PullRequestService, pullRequests)),
-              Layer.provide(Layer.succeed(PlaybookStore, playbooks)),
               // J5: the server's J5 services, for command admission (FORK.md case 78).
               Layer.provide(Layer.succeedContext(j5RpcServices)),
               Layer.provide(Layer.succeed(IssueService.IssueService, issues)),

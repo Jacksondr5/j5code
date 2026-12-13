@@ -92,7 +92,13 @@ const makeLayer = (input: {
           }),
         linkUnlessLinked: () =>
           Effect.succeed({ link: workLink, alreadyLinked: input.alreadyLinked === true }),
-        resolve: () => Effect.succeed({ link: workLink, url: workUrl, token: "work-token" }),
+        resolve: () =>
+          Effect.succeed({
+            link: workLink,
+            url: workUrl,
+            token: "work-token",
+            capabilities: { repositoryIdentity: false },
+          }),
         unlink: (environmentId) =>
           Effect.sync(() => {
             input.unlinked.push(environmentId);

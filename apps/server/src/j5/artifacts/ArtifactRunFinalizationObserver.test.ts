@@ -58,6 +58,7 @@ it.effect("exports a completed plan into shared project application storage", ()
         Layer.succeed(RunFinalization.RunFinalizationObserver, {
           refresh,
           refreshAfterTurn: () => Effect.void,
+          refreshRepositories: () => Effect.void,
         }),
         Layer.mock(ArtifactWorkspace)({ exportPlan }),
       ),
@@ -96,6 +97,7 @@ it.effect("exports the finished run's plan from the store, not a later run's", (
           Layer.succeed(RunFinalization.RunFinalizationObserver, {
             refresh: () => Effect.void,
             refreshAfterTurn: () => Effect.void,
+            refreshRepositories: () => Effect.void,
           }),
           Layer.mock(ArtifactWorkspace)({ exportPlan }),
         ),

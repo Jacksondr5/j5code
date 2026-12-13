@@ -17,5 +17,7 @@ export const layer = Layer.succeed(PeerClientPairing, {
 });
 
 export const layerIssuer = Layer.succeed(PeerClientPairingIssuer, {
-  issue: () => Effect.fail(new PeerClientPairingRefused({ reason: "disabled", message })),
+  issue: Effect.fn("PeerClientPairingIssuer.issue")(() =>
+    Effect.fail(new PeerClientPairingRefused({ reason: "disabled", message })),
+  ),
 });

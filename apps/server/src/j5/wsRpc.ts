@@ -49,6 +49,7 @@ type J5ServerServices =
   | ClientActionsService
   | ClientReadsService
   | PeerAdminService
+  | PlaybookStore
   | EnvironmentLinkService
   | ReadChanges
   | ArtifactDeletion
@@ -72,6 +73,7 @@ export const j5WsRpcServices = Effect.context<J5ServerServices>().pipe(
       ClientActionsService,
       ClientReadsService,
       PeerAdminService,
+      PlaybookStore,
       EnvironmentLinkService,
       ReadChanges,
       ArtifactDeletion,

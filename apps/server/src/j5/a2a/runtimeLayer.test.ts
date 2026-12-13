@@ -150,7 +150,7 @@ const measureNestedRuntimeBuilds = (nested: "http" | "mcp") =>
           Layer.provide(Layer.mock(OrchestratorV2)({})),
           Layer.provide(Layer.mock(EffectOutboxV2)({ listByCommandId: () => Effect.succeed([]) })),
           Layer.provide(archiveDependencies),
-          Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
+          Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.succeed(false) })),
           Layer.provide(Layer.mock(ProjectService)({})),
           Layer.provide(Layer.mock(GitWorkflowService)({})),
           Layer.provide(Layer.mock(GitVcsDriver)({})),
@@ -330,7 +330,7 @@ it.effect("shares one runtime and outbox across the production HTTP and MCP regi
               ),
             ),
             Layer.provide(archiveDependencies),
-            Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
+            Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.succeed(false) })),
             Layer.provide(
               ServerConfig.layerTest(process.cwd(), {
                 prefix: "j5-a2a-production-runtime-",
