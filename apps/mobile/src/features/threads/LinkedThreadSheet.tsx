@@ -43,6 +43,7 @@ import type { LinkedThreadRouteParams } from "./linkedThreadRoute";
 import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar";
 import { ThreadInspectorHeader, type ThreadInspectorPresentation } from "./thread-inspector-header";
 import { useOpenLinkedThread } from "./useOpenLinkedThread";
+import { LINK_PAIRING_OFFERED } from "../../j5/connection/linkPairing";
 
 function ActivityRow(props: {
   readonly activity: ThreadFeedActivity;
@@ -231,7 +232,7 @@ function LinkedThreadComposer(props: {
               : gt("On {label} via {via}", { label, via })}
           </Text>
         </View>
-        {props.action}
+        {LINK_PAIRING_OFFERED ? props.action : null}
       </ReadOnlyComposerBar>
     </>
   );

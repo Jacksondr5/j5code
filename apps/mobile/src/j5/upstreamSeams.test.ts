@@ -389,6 +389,18 @@ const SEAMS: ReadonlyArray<Seam> = [
     reaches: ["{T3_CONNECT_OFFERED ? <ConnectDeviceApprovalCoordinator /> : null}"],
   },
   {
+    file: "features/observability/ConnectionTracesSwitch.tsx",
+    record: "case 92: no Connect, so no connection traces switch",
+    from: "../cloud/publicConfig",
+    reaches: ["resolveTracingConfig() !== null && hasCloudPublicConfig();"],
+  },
+  {
+    file: "features/threads/LinkedThreadSheet.tsx",
+    record: "link-pairing-not-supported: no Connect shortcut on a read-only linked thread",
+    from: "../../j5/connection/linkPairing",
+    reaches: ["{LINK_PAIRING_OFFERED ? props.action : null}"],
+  },
+  {
     file: "features/threads/ThreadHeader.tsx",
     record: "case 90: the split-view compose button follows the person's level",
     from: "../../j5/sharing/startAccess",
