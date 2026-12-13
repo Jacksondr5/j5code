@@ -23,6 +23,7 @@ import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationCo
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
+import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
@@ -180,6 +181,10 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
     nativeSubagent: role === "native-subagent",
     links: testCase.setup.linkedEnvironments === true,
     deviceAccess: testCase.setup.world?.deviceAgentAccess !== false,
+    browserAccess: testCase.setup.world?.browserAgentAccess !== false,
+    ...(testCase.setup.world?.agentFeedback === undefined
+      ? {}
+      : { agentFeedback: testCase.setup.world.agentFeedback }),
   });
   // Upstream's list lacks J5's tools; earlier turns that call one load it from the catalog.
   const missing = t3McpTools(testCase, catalog)
@@ -220,6 +225,7 @@ const textOf = (block: Message["content"][number]) =>
  * harness adds its own; the case's notes stay. `prompt` is undefined for an empty-prompt case.
  */
 export const splitConversation = (sample: Sample) => {
+  if (sample.testCase.prompt === "") return { history: [], prompt: undefined };
   const template = new Set(sample.base.reminders.flatMap((block) => textOf(block) ?? []));
   const kept = (block: Message["content"][number]) => {
     const text = textOf(block);
@@ -261,6 +267,7 @@ const CATALOGS = {
     ProjectToolkit,
     EnvironmentToolkit,
     ThemeToolkit,
+    FeedbackToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
     PullRequestsToolkit,
@@ -282,6 +289,7 @@ const CATALOGS = {
     J5EnvironmentToolkit,
     J5ArtifactToolkit,
     ThemeToolkit,
+    FeedbackToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
     PullRequestsToolkit,
@@ -305,6 +313,9 @@ export const t3McpTools = (testCase: McpToolUseCase, catalog: Catalog) => {
     thread: { subagent: testCase.setup.role === "delegated-child" },
     linkedEnvironments: testCase.setup.linkedEnvironments === true,
     forge: testCase.setup.forge !== false,
+    ...(testCase.setup.world?.agentFeedback === undefined
+      ? {}
+      : { agentFeedback: testCase.setup.world.agentFeedback }),
   } as unknown as McpInvocationContext.McpInvocationContext["Service"];
   const client = { protocolVersion: "2025-06-18", capabilities: {} };
   const enabled = (tool: Tool.Any) => {

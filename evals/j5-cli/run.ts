@@ -19,7 +19,12 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 
-import { type McpToolUseCase, type SampleRun, withDevices } from "../mcp-tool-use/run.ts";
+import {
+  type McpToolUseCase,
+  type SampleRun,
+  withBackgroundWait,
+  withDevices,
+} from "../mcp-tool-use/run.ts";
 import { runClaude } from "./claude.ts";
 import { runCodex } from "./codex.ts";
 import { emptyUsage, shellUsage, type Usage } from "./usage.ts";
@@ -130,7 +135,13 @@ if (cases.length === 0 && !values.merge) throw new Error("No case matches --case
 // Prints the conversation each case hands the harness, without starting a CLI or a container.
 if (values["dry-run"]) {
   for (const testCase of cases) {
-    const { history, prompt } = splitConversation(sampleFor(testCase, model, catalog));
+    const sample = sampleFor(testCase, model, catalog);
+    await Effect.runPromise(
+      Effect.scoped(Effect.andThen(withDevices(sample), withBackgroundWait(sample))).pipe(
+        Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    );
+    const { history, prompt } = splitConversation(sample);
     console.log(JSON.stringify({ id: testCase.id, history, prompt }, null, 2));
   }
   process.exit(0);
@@ -224,7 +235,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
     try {
       if (DATE_DEPENDENT.has(testCase.id)) throw new Error(UNSUPPORTED_DATE);
       await Effect.runPromise(
-        withDevices(sample).pipe(
+        Effect.andThen(withDevices(sample), withBackgroundWait(sample)).pipe(
           Scope.provide(deviceScope),
           Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
         ),

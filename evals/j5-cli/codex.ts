@@ -210,8 +210,11 @@ export const runCodex = async (
         },
         hasT3Mcp: true,
         subscriptionSharing: options.subscriptionSharing,
-        browserToolsAvailable: true,
+        browserToolsAvailable: testCase.setup.world?.browserAgentAccess !== false,
         deviceToolsAvailable: testCase.setup.world?.deviceAgentAccess !== false,
+        ...(testCase.setup.world?.agentFeedback === undefined
+          ? {}
+          : { agentFeedback: testCase.setup.world.agentFeedback }),
       }),
     );
     const messages: Array<string> = [];
