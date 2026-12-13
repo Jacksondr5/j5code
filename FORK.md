@@ -89,7 +89,7 @@ Released pin: `59651c1761f6c63e9b6056839067066968e6a406`, from `main` (in J5 Cod
 
 The released pin is the one the latest stable release is built on, and it is what j5.codes shows. It changes in the pull request that brings a stable release's version bump into `j5/main`, never in the advance itself.
 
-Since the 2026-10-08 pin, `j5/main` descends from upstream `main`, which upstream does not rewrite; the 2026-10-17, 2026-10-24 and 2026-11-07 advances were ordinary merges. The 2026-11-22 advance was built as one but landed as a squash (#1205), so its pin, `59651c1761`, is not an ancestor of `j5/main` (#1460). The 2026-09-24 pin (`67a2be0fdb`) is not an ancestor of the 2026-10-08 one, because upstream merged V2 into `main` as a squash (pingdotgg/t3code#2829).
+Since the 2026-10-08 pin, `j5/main` descends from upstream `main`, which upstream does not rewrite, and every pin is an ancestor of `j5/main`. The v0.1.11 advance landed as a squash (#1205); a later merge with the `ours` strategy, which changed no files, recorded its pin (#1460). Earlier pins are not ancestors of the 2026-10-08 one: they sat on upstream branches that were later rewritten, or squashed into `main` as V2 was (pingdotgg/t3code#2829).
 
 Every advance follows [Merging upstream](docs/j5/process/upstream-merge.md) and rewrites the [upstream convergence watchlist](docs/j5/product/upstream-convergence.md).
 
