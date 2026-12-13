@@ -83,7 +83,7 @@ migrations after upstream migrations.
 
 ## Pin and upstream advance runbook
 
-Current pin: `59651c1761f6c63e9b6056839067066968e6a406`, upstream's stable release tag `v0.1.11` on `main` (released 2026-11-19, frozen 2026-11-22). The previous pin was `322f6544dfad0a3c8a0c8cbecf2c7f7874b14268`, upstream's stable release tag `v0.1.7`.
+Current pin: `ca81b7b97a1c4b91e5ac25768d0f6629f37732fd`, upstream's stable release tag `v0.1.12` on `main` (released 2026-11-25, frozen 2026-12-12). The previous pin was `59651c1761f6c63e9b6056839067066968e6a406`, upstream's stable release tag `v0.1.11`.
 
 Released pin: `59651c1761f6c63e9b6056839067066968e6a406`, from `main` (in J5 Code 0.0.55, frozen 2026-11-22).
 
@@ -107,7 +107,7 @@ Never insert high J5 IDs into upstream's migration tracker. Snapshot live SQLite
 
 On every advance, grep the files upstream added since the old pin, not only the files the `branding` case lists, for `t3code`, `T3 Code`, `.t3`, `T3CODE_HOME`, `pingdotgg`, `t3.codes/install` and `npx t3`, and classify each hit against `BRANDING.md` (identity site or user-visible copy to rebrand, or deliberately unchanged internal). Likewise disable every new upstream workflow with `gh workflow disable -R Jacksondr5/j5code`, leaving its file as upstream wrote it; J5 CI fails while one is active.
 
-Upstream's lint rules apply to J5 code, `t3code/no-low-value-comments` included. Upstream compiles the web files listed in `apps/web/reactCompiledFiles.ts` with the React Compiler, and its strict rules apply to J5 lines in those files: J5 code there is plain functions and values, with `useStableCallback` where a callback is passed down and no `useMemo` or `useCallback`.
+Upstream's lint rules apply to J5 code, `t3code/no-low-value-comments` included. Upstream compiles every file under `apps/web/src` with the React Compiler, J5's included: its strict React rules cover the whole folder, and `reactCompilerCoverage.test.ts` fails on a file the compiler skips. So J5's web code is plain functions and values, with `useStableCallback` where a callback is passed down and no `useMemo`, `useCallback` or memo directive (`t3code/no-manual-memo`).
 
 The Muse and Kiro replay fixtures carry two D25 substitutions. Their replays compare outbound frames exactly, and J5's runtime instructions (`packages/provider-core/src/server/runtimeInstructions.ts`) say "running in J5 Code through the Muse Code harness" and "J5 Code's files viewer". So every `muse_transcript.ndjson` and `kiro_transcript.ndjson` under `apps/server/src/orchestration-v2/testkit/fixtures` that carries that text has "running in T3 Code" changed to "running in J5 Code" and "T3 Code's files viewer" changed to "J5 Code's files viewer". Other providers' replays don't compare it, and their fixtures stay upstream's. At each advance take upstream's transcripts, new ones included, and reapply both substitutions. The Codex replay of `delegated_task_status` (`codex_transcript.ndjson`) records upstream's sender note (case 130), so its frames carry the rebranded note, "J5 Code: the agent in J5 thread"; reapply that too. The read-only Claude replays (`claude_transcript.ndjson`) list `"ToolSearch"` among their allowed tools (case 139); reapply it to them and to any new upstream read-only Claude transcript.
 
