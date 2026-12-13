@@ -171,9 +171,6 @@ A client reaches a server in one of three ways: on the same machine; over a netw
 46. A pair that has upstream's link and no peering is a row in the same list that says actions work and messaging is not set up, with setting it up offered when the client manages both servers and the other runs J5. That is how a link looks when it was made with `j5 environment link`, with a server that runs T3 Code, or, for now, in the mobile client. A server that runs T3 Code can be picked when linking: it is linked for actions only, as upstream links it, and its row says messaging needs J5 Code there. `j5 a2a peer` still peers two servers from the command line, and that pair is a row with both directions at Messages only.
 47. Pairs that were peered, linked or both before the link flow existed are rows in the state their records are in. Nothing is migrated, issued again or asked on first run, and such a row is changed like any other: a pair that was only peered gains actions when a level is raised on its row (AC42).
 48. An agent's `t3_environment_unlink` forgets this server's link to the other, as upstream does, ending its session there when the other server answers. Messages are unaffected, and the pair's row shows that direction at Messages only.
-49. Settings → Environments lists environments and links as rows on every screen size; upstream's map is not offered, and neither are its link-back or linking through a linked machine.
-50. A request that arrives through a link for a pairing, for a client or for another machine's link, is refused by the server it arrives at, and no J5 client offers to connect to a linked machine from one of its threads ([People and access](features/people-and-access.md) AC92).
-51. A thread on a linked machine opens read-only in a client of the server that links to it, for an Owner of that server only ([People and access](features/people-and-access.md) AC97).
 
 ### Personas on another machine
 
@@ -183,6 +180,12 @@ A client reaches a server in one of three ways: on the same machine; over a netw
 ### Reaching a server
 
 51. A server has a gateway address only while its Owner has its J5 Connect gateway turned on ([J5 Connect](features/j5-connect.md) AC35); peering, links and lines work the same with the gateway on or off, and none of them needs it.
+
+### What a link does not offer
+
+52. Settings → Environments lists environments and links as rows on every screen size; upstream's map is not offered, and neither are its link-back or linking through a linked machine.
+53. A request that arrives through a link for a pairing, for a client or for another machine's link, is refused by the server it arrives at, and no J5 client offers to connect to a linked machine from one of its threads ([People and access](features/people-and-access.md) AC92).
+54. A thread on a linked machine opens read-only in a client of the server that links to it, for an Owner of that server only ([People and access](features/people-and-access.md) AC97).
 
 ## Scenarios
 
