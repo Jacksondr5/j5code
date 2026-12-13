@@ -1,0 +1,1018 @@
+---
+import Layout from "../layouts/Layout.astro";
+import {
+  FEATURE_SECTIONS,
+  PROVIDERS,
+  STATUS_META,
+  hasProviderDifference,
+  type SupportStatus,
+} from "../lib/providerSupport";
+import { DIVERGENCES_URL, GITHUB_REPOSITORY_URL, T3_SITE_URL } from "../lib/site";
+
+const PROVIDER_DOCS_URL = `${GITHUB_REPOSITORY_URL}/blob/j5/main/docs/j5/user/t3-code-guides.md#providers`;
+const ISSUE_BASE_URL = `${GITHUB_REPOSITORY_URL}/issues`;
+
+const STATUS_ORDER: ReadonlyArray<SupportStatus> = [
+  "supported",
+  "partial",
+  "unsupported",
+  "unverified",
+];
+
+const totalRows = FEATURE_SECTIONS.reduce((sum, section) => sum + section.rows.length, 0);
+const differingRows = FEATURE_SECTIONS.reduce(
+  (sum, section) => sum + section.rows.filter(hasProviderDifference).length,
+  0,
+);
+---
+
+<Layout
+  title="Provider support — J5 Code"
+  description="How J5 Code's Crews, personas, Playbooks, messages, skills, access levels, and quota routing work across Claude Code, Codex, Cursor, and Antigravity."
+>
+  <div class="providers-page">
+    <!-- ── Hero ─────────────────────────────────────────────────── -->
+    <section class="hero">
+      <svg
+        class="hero-chart"
+        viewBox="0 0 1440 460"
+        preserveAspectRatio="xMidYMid slice"
+        aria-hidden="true"
+      >
+        <g fill="none" stroke="currentColor" stroke-width="1">
+          <path d="M-40 340C200 290 360 380 600 320S980 220 1200 280s200 30 280 0" opacity="0.55" />
+          <path d="M-40 400C220 355 380 430 620 380S1000 290 1220 340s180 40 260 18" opacity="0.35" />
+          <path d="M-40 90C180 125 320 65 560 105S960 190 1180 145s200-50 300-20" opacity="0.3" />
+        </g>
+        <g class="hero-rose" transform="translate(1235 128)" fill="none" stroke="currentColor" stroke-width="1">
+          <circle r="86" opacity="0.45" />
+          <circle r="64" stroke-dasharray="2 6" opacity="0.55" />
+          <circle r="4.5" fill="currentColor" stroke="none" opacity="0.65" />
+          <path d="M0-86V-28M0 28v58M-86 0h58M28 0h58" opacity="0.5" />
+          <path d="M0-50 10 0 0 50-10 0Z" fill="currentColor" opacity="0.2" stroke="none" />
+        </g>
+      </svg>
+
+      <div class="container hero-inner">
+        <p class="eyebrow" data-rise>Provider support</p>
+        <h1 class="display" data-rise style="--d:60ms">How J5 works on each provider.</h1>
+        <p class="lead" data-rise style="--d:130ms">
+          J5 Code runs on every provider T3 Code supports. J5's own fleet features—Crews, personas,
+          Playbooks, messages, and skills—are built and tested on four: Claude Code, Codex, Cursor,
+          and Antigravity.
+        </p>
+
+        <div class="summary-grid" data-rise style="--d:200ms">
+          {PROVIDERS.map((provider) => (
+            <article class="summary-card">
+              <div class="summary-head">
+                <span class:list={["provider-tile", provider.fullBleed && "provider-tile--bleed"]}>
+                  <img src={provider.icon} alt="" width="24" height="24" decoding="async" />
+                </span>
+                <div>
+                  <h2 class="summary-name">{provider.name}</h2>
+                  <p class="summary-badge">{provider.badge}</p>
+                </div>
+              </div>
+              <p class="summary-copy">{provider.summary}</p>
+            </article>
+          ))}
+        </div>
+
+        <p class="other-providers" data-rise style="--d:250ms">
+          <strong>Other T3 Code providers</strong>—Grok, OpenCode, Kiro, Pi, Muse Code, fx, and ACP
+          Registry agents—work as{" "}
+          <a href={T3_SITE_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>{" "}
+          ships them. J5's own features aren't built or tested on them and may be partial.
+        </p>
+      </div>
+    </section>
+
+    <!-- ── Legend & Controls ────────────────────────────────────── -->
+    <section class="controls-band" aria-label="Table key and filters">
+      <div class="container">
+        <div class="controls-bar">
+          <div class="legend" role="list" aria-label="Support status key">
+            {STATUS_ORDER.map((status) => (
+              <div class="legend-item" role="listitem">
+                <span class:list={["status-pill", `status-pill--${status}`]}>
+                  {status === "supported" && (
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M3.5 8.5 6.5 11.5 12.5 4.8" />
+                    </svg>
+                  )}
+                  {status === "partial" && (
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <circle cx="8" cy="8" r="5.2" />
+                      <path d="M8 2.8A5.2 5.2 0 0 0 8 13.2Z" fill="currentColor" stroke="none" />
+                    </svg>
+                  )}
+                  {status === "unsupported" && (
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" />
+                    </svg>
+                  )}
+                  {status === "unverified" && (
+                    <svg viewBox="0 0 16 16" aria-hidden="true">
+                      <circle cx="8" cy="8" r="5.2" stroke-dasharray="2.4 2.2" />
+                      <circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none" />
+                    </svg>
+                  )}
+                  <span>{STATUS_META[status].label}</span>
+                </span>
+                <span class="legend-note">{STATUS_META[status].legend}</span>
+              </div>
+            ))}
+          </div>
+
+          <div class="filter-toggle" role="group" aria-label="Filter feature rows">
+            <button type="button" class="filter-btn is-active" data-filter="all" aria-pressed="true">
+              All ({totalRows})
+            </button>
+            <button type="button" class="filter-btn" data-filter="diff" aria-pressed="false">
+              Differences ({differingRows})
+            </button>
+          </div>
+        </div>
+
+        <nav class="jump-nav" aria-label="Feature areas">
+          {FEATURE_SECTIONS.map((section) => (
+            <a class="jump-link" href={`#${section.id}`}>{section.shortLabel}</a>
+          ))}
+        </nav>
+      </div>
+    </section>
+
+    <!-- ── Feature Tables ───────────────────────────────────────── -->
+    <div class="tables-wrap">
+      <div class="container">
+        {FEATURE_SECTIONS.map((section) => {
+          const sectionHasDiff = section.rows.some(hasProviderDifference);
+          return (
+            <section
+              id={section.id}
+              class="feature-section"
+              data-section-has-diff={sectionHasDiff ? "true" : "false"}
+            >
+              <header class="section-head">
+                <h2 class="display">{section.title}</h2>
+                <p>{section.summary}</p>
+              </header>
+
+              <div class="table-frame">
+                <table class="matrix">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="col-feature">Feature</th>
+                      {PROVIDERS.map((provider) => (
+                        <th scope="col" class="col-provider">
+                          <span class="th-provider">
+                            <span
+                              class:list={[
+                                "provider-tile",
+                                "provider-tile--sm",
+                                provider.fullBleed && "provider-tile--bleed",
+                              ]}
+                            >
+                              <img src={provider.icon} alt="" width="16" height="16" decoding="async" />
+                            </span>
+                            <span>{provider.name}</span>
+                          </span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {section.rows.map((row) => {
+                      const differs = hasProviderDifference(row);
+                      return (
+                        <tr data-diff={differs ? "true" : "false"}>
+                          <th scope="row" class="cell-feature">
+                            <span class="feature-name">{row.feature}</span>
+                            {row.description && <span class="feature-desc">{row.description}</span>}
+                          </th>
+                          {PROVIDERS.map((provider) => {
+                            const cell = row.cells[provider.key];
+                            return (
+                              <td class:list={["cell-status", `cell-status--${cell.status}`]}>
+                                <div class="cell-head">
+                                  <div class="cell-mobile-provider" aria-hidden="true">
+                                    <span
+                                      class:list={[
+                                        "provider-tile",
+                                        "provider-tile--xs",
+                                        provider.fullBleed && "provider-tile--bleed",
+                                      ]}
+                                    >
+                                      <img
+                                        src={provider.icon}
+                                        alt=""
+                                        width="14"
+                                        height="14"
+                                        decoding="async"
+                                      />
+                                    </span>
+                                    <span>{provider.name}</span>
+                                  </div>
+                                  <span class:list={["status-pill", `status-pill--${cell.status}`]}>
+                                    {cell.status === "supported" && (
+                                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M3.5 8.5 6.5 11.5 12.5 4.8" />
+                                      </svg>
+                                    )}
+                                    {cell.status === "partial" && (
+                                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                                        <circle cx="8" cy="8" r="5.2" />
+                                        <path
+                                          d="M8 2.8A5.2 5.2 0 0 0 8 13.2Z"
+                                          fill="currentColor"
+                                          stroke="none"
+                                        />
+                                      </svg>
+                                    )}
+                                    {cell.status === "unsupported" && (
+                                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5" />
+                                      </svg>
+                                    )}
+                                    {cell.status === "unverified" && (
+                                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                                        <circle cx="8" cy="8" r="5.2" stroke-dasharray="2.4 2.2" />
+                                        <circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none" />
+                                      </svg>
+                                    )}
+                                    <span>{STATUS_META[cell.status].label}</span>
+                                  </span>
+                                </div>
+                                {(cell.note || cell.issue) && (
+                                  <p class="cell-note">
+                                    {cell.note}
+                                    {cell.issue && (
+                                      <>
+                                        {cell.note ? " " : ""}
+                                        <a
+                                          class="issue-link"
+                                          href={`${ISSUE_BASE_URL}/${cell.issue}`}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                        >
+                                          #{cell.issue}
+                                        </a>
+                                      </>
+                                    )}
+                                  </p>
+                                )}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          );
+        })}
+      </div>
+    </div>
+
+    <!-- ── Closing notes & links ────────────────────────────────── -->
+    <section class="closing">
+      <div class="container closing-inner">
+        <div class="closing-copy">
+          <h2 class="display">Why some cells aren't supported.</h2>
+          <p>
+            J5 Code tracks T3 Code closely and keeps edits to provider adapters small. Where a
+            provider can't enforce a sandbox, expose tool approvals, or report billing state, J5
+            fails visibly instead of papering over it.
+          </p>
+          <p class="closing-sub">
+            Open gaps and pending live tests are linked directly to their GitHub issues in the
+            tables above.
+          </p>
+        </div>
+        <div class="closing-actions">
+          <a href="/download" class="btn btn-primary">Download J5 Code</a>
+          <a
+            href={PROVIDER_DOCS_URL}
+            class="btn btn-ghost"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Provider docs<span aria-hidden="true"> &#8599;</span>
+          </a>
+          <a
+            href={DIVERGENCES_URL}
+            class="btn btn-ghost"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Divergences<span aria-hidden="true"> &#8599;</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<script>
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>(".filter-btn"));
+  const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>("tbody tr[data-diff]"));
+  const sections = Array.from(
+    document.querySelectorAll<HTMLElement>(".feature-section[data-section-has-diff]"),
+  );
+
+  const applyFilter = (mode: "all" | "diff") => {
+    for (const btn of buttons) {
+      const active = btn.dataset.filter === mode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    }
+    for (const row of rows) {
+      row.hidden = mode === "diff" && row.dataset.diff !== "true";
+    }
+    for (const section of sections) {
+      section.hidden = mode === "diff" && section.dataset.sectionHasDiff !== "true";
+    }
+  };
+
+  for (const btn of buttons) {
+    btn.addEventListener("click", () => {
+      applyFilter(btn.dataset.filter === "diff" ? "diff" : "all");
+    });
+  }
+</script>
+
+<style>
+  .providers-page {
+    --status-ok: var(--msg-reply);
+    --status-ok-bg: rgba(111, 207, 154, 0.12);
+    --status-ok-border: rgba(111, 207, 154, 0.28);
+    --status-partial: var(--msg-ask);
+    --status-partial-bg: rgba(224, 138, 60, 0.13);
+    --status-partial-border: rgba(224, 138, 60, 0.32);
+    --status-no: #f07a67;
+    --status-no-bg: rgba(240, 122, 103, 0.12);
+    --status-no-border: rgba(240, 122, 103, 0.3);
+    --status-unverified: #63bce0;
+    --status-unverified-bg: rgba(99, 188, 224, 0.12);
+    --status-unverified-border: rgba(99, 188, 224, 0.32);
+
+    background: var(--navy-950);
+    color: var(--foam);
+  }
+
+  /* ── Hero ──────────────────────────────────────────────────── */
+  .hero {
+    position: relative;
+    overflow: hidden;
+    padding: 88px 0 64px;
+    background:
+      radial-gradient(ellipse 72% 58% at 50% -12%, rgba(59, 143, 174, 0.2), transparent 70%),
+      linear-gradient(180deg, var(--navy-900) 0%, var(--navy-950) 78%);
+  }
+
+  .hero-chart {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    color: var(--sea);
+    opacity: 0.2;
+    pointer-events: none;
+  }
+
+  .hero-inner {
+    position: relative;
+  }
+
+  .eyebrow {
+    font: 600 11px var(--font-mono);
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--brass);
+    margin-bottom: 16px;
+  }
+
+  .hero h1 {
+    font-size: clamp(36px, 4.6vw, 58px);
+    max-width: 18ch;
+    margin-bottom: 20px;
+    text-wrap: balance;
+  }
+
+  .lead {
+    color: var(--foam-muted);
+    font-size: clamp(16px, 1.35vw, 18.5px);
+    line-height: 1.62;
+    max-width: 660px;
+    margin-bottom: 40px;
+  }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .summary-card {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 18px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(10, 28, 48, 0.72);
+    backdrop-filter: blur(8px);
+  }
+
+  .summary-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .summary-name {
+    font-family: var(--font-display);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--foam);
+  }
+
+  .summary-badge {
+    margin-top: 2px;
+    font: 500 11px var(--font-mono);
+    color: var(--brass);
+    letter-spacing: 0.02em;
+  }
+
+  .summary-copy {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--foam-muted);
+  }
+
+  .provider-tile {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    border: 1px solid rgba(223, 233, 238, 0.14);
+    background: rgba(6, 18, 32, 0.9);
+    overflow: hidden;
+  }
+
+  .provider-tile img {
+    width: 22px;
+    height: 22px;
+    object-fit: contain;
+  }
+
+  .provider-tile--sm {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+  }
+
+  .provider-tile--sm img {
+    width: 15px;
+    height: 15px;
+  }
+
+  .provider-tile--xs {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+  }
+
+  .provider-tile--xs img {
+    width: 13px;
+    height: 13px;
+  }
+
+  .provider-tile--bleed {
+    background: #0d0d10;
+  }
+
+  .provider-tile--bleed img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .other-providers {
+    margin-top: 20px;
+    padding: 13px 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: rgba(223, 233, 238, 0.025);
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--foam-dim);
+  }
+
+  .other-providers strong {
+    color: var(--foam-muted);
+    font-weight: 600;
+  }
+
+  .other-providers a {
+    color: var(--foam-muted);
+    text-decoration: underline;
+    text-decoration-color: rgba(223, 233, 238, 0.3);
+    text-underline-offset: 3px;
+  }
+
+  .other-providers a:hover {
+    color: var(--foam);
+  }
+
+  /* ── Controls & Legend ─────────────────────────────────────── */
+  .controls-band {
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    padding: 20px 0;
+    background: rgba(10, 28, 48, 0.45);
+  }
+
+  .controls-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 24px;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 18px;
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .legend-note {
+    font-size: 12px;
+    color: var(--foam-dim);
+  }
+
+  .filter-toggle {
+    display: inline-flex;
+    padding: 3px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--navy-950);
+  }
+
+  .filter-btn {
+    padding: 6px 12px;
+    border-radius: 6px;
+    font: 500 12.5px var(--font-sans);
+    color: var(--foam-dim);
+    transition:
+      background 0.16s ease,
+      color 0.16s ease;
+  }
+
+  .filter-btn:hover {
+    color: var(--foam);
+  }
+
+  .filter-btn.is-active {
+    background: var(--navy-800);
+    color: var(--foam);
+  }
+
+  .jump-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(223, 233, 238, 0.08);
+  }
+
+  .jump-link {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 12.5px;
+    color: var(--foam-muted);
+    background: rgba(6, 18, 32, 0.55);
+    transition:
+      border-color 0.16s ease,
+      color 0.16s ease,
+      background 0.16s ease;
+  }
+
+  .jump-link:hover {
+    border-color: var(--line-strong);
+    color: var(--foam);
+    background: rgba(16, 42, 71, 0.7);
+  }
+
+  /* ── Status Pills ──────────────────────────────────────────── */
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px 3px 7px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font: 600 11.5px/1.2 var(--font-sans);
+    letter-spacing: 0.01em;
+    white-space: nowrap;
+  }
+
+  .status-pill svg {
+    width: 13px;
+    height: 13px;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .status-pill--supported {
+    color: var(--status-ok);
+    background: var(--status-ok-bg);
+    border-color: var(--status-ok-border);
+  }
+
+  .status-pill--partial {
+    color: var(--status-partial);
+    background: var(--status-partial-bg);
+    border-color: var(--status-partial-border);
+  }
+
+  .status-pill--unsupported {
+    color: var(--status-no);
+    background: var(--status-no-bg);
+    border-color: var(--status-no-border);
+  }
+
+  .status-pill--unverified {
+    color: var(--status-unverified);
+    background: var(--status-unverified-bg);
+    border-color: var(--status-unverified-border);
+  }
+
+  /* ── Feature Tables ────────────────────────────────────────── */
+  .tables-wrap {
+    padding: 56px 0 72px;
+  }
+
+  .feature-section {
+    scroll-margin-top: 76px;
+  }
+
+  .feature-section + .feature-section {
+    margin-top: 60px;
+  }
+
+  .section-head {
+    max-width: 680px;
+    margin-bottom: 20px;
+  }
+
+  .section-head h2 {
+    font-size: clamp(25px, 2.8vw, 33px);
+    line-height: 1.12;
+    color: var(--foam);
+  }
+
+  .section-head p {
+    margin-top: 8px;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--foam-muted);
+  }
+
+  .table-frame {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: rgba(10, 28, 48, 0.56);
+    overflow: hidden;
+  }
+
+  .matrix {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    text-align: left;
+  }
+
+  .matrix thead th {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line-strong);
+    background: rgba(16, 42, 71, 0.58);
+    font: 600 12.5px var(--font-sans);
+    color: var(--foam);
+    vertical-align: middle;
+  }
+
+  .col-feature {
+    width: 24%;
+    font-family: var(--font-mono);
+    font-size: 11px !important;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--foam-dim) !important;
+  }
+
+  .col-provider {
+    width: 19%;
+  }
+
+  .th-provider {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .matrix tbody tr {
+    border-bottom: 1px solid var(--line);
+    transition: background 0.14s ease;
+  }
+
+  .matrix tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .matrix tbody tr:hover {
+    background: rgba(223, 233, 238, 0.025);
+  }
+
+  .cell-feature {
+    padding: 16px;
+    vertical-align: top;
+    font-weight: 500;
+    font-size: 14px;
+    line-height: 1.45;
+    color: var(--foam);
+  }
+
+  .feature-name {
+    display: block;
+  }
+
+  .feature-desc {
+    display: block;
+    margin-top: 4px;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--foam-dim);
+  }
+
+  .cell-status {
+    padding: 16px;
+    vertical-align: top;
+    border-left: 1px solid rgba(223, 233, 238, 0.07);
+  }
+
+  .cell-head {
+    display: flex;
+    align-items: center;
+  }
+
+  .cell-mobile-provider {
+    display: none;
+  }
+
+  .cell-note {
+    margin-top: 7px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--foam-muted);
+  }
+
+  .issue-link {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--brass);
+    text-decoration: underline;
+    text-decoration-color: rgba(201, 162, 77, 0.4);
+    text-underline-offset: 2px;
+    white-space: nowrap;
+  }
+
+  .issue-link:hover {
+    color: #e2be6c;
+    text-decoration-color: currentColor;
+  }
+
+  /* ── Closing strip ─────────────────────────────────────────── */
+  .closing {
+    border-top: 1px solid var(--line);
+    padding: 72px 0 88px;
+    background:
+      radial-gradient(ellipse 55% 60% at 50% 100%, rgba(201, 162, 77, 0.1), transparent 72%),
+      var(--navy-950);
+  }
+
+  .closing-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 28px 40px;
+  }
+
+  .closing-copy {
+    max-width: 600px;
+  }
+
+  .closing-copy h2 {
+    font-size: clamp(26px, 3vw, 36px);
+    line-height: 1.1;
+    margin-bottom: 12px;
+  }
+
+  .closing-copy p {
+    font-size: 15px;
+    line-height: 1.62;
+    color: var(--foam-muted);
+  }
+
+  .closing-sub {
+    margin-top: 10px;
+    font-size: 13.5px !important;
+    color: var(--foam-dim) !important;
+  }
+
+  .closing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  /* ── Tablet ────────────────────────────────────────────────── */
+  @media (max-width: 1060px) {
+    .summary-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  /* ── Mobile (390px and narrow screens) ─────────────────────── */
+  @media (max-width: 859px) {
+    .container {
+      padding: 0 20px;
+    }
+
+    .hero {
+      padding: 56px 0 44px;
+    }
+
+    .lead {
+      margin-bottom: 28px;
+    }
+
+    .summary-grid {
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    .controls-band {
+      padding: 18px 0;
+    }
+
+    .legend {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .filter-toggle {
+      width: 100%;
+    }
+
+    .filter-btn {
+      flex: 1;
+      text-align: center;
+    }
+
+    .jump-nav {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+
+    .jump-nav::-webkit-scrollbar {
+      display: none;
+    }
+
+    .jump-link {
+      flex-shrink: 0;
+    }
+
+    .tables-wrap {
+      padding: 40px 0 56px;
+    }
+
+    .feature-section + .feature-section {
+      margin-top: 44px;
+    }
+
+    .table-frame {
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      overflow: visible;
+    }
+
+    .matrix,
+    .matrix tbody {
+      display: block;
+    }
+
+    .matrix thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .matrix tbody tr {
+      display: block;
+      margin-bottom: 12px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: rgba(10, 28, 48, 0.62);
+      overflow: hidden;
+    }
+
+    .matrix tbody tr:last-child {
+      margin-bottom: 0;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .matrix tbody tr:hover {
+      background: rgba(10, 28, 48, 0.62);
+    }
+
+    .cell-feature {
+      display: block;
+      padding: 13px 14px;
+      border-bottom: 1px solid var(--line-strong);
+      background: rgba(16, 42, 71, 0.52);
+      font-size: 14.5px;
+    }
+
+    .cell-status {
+      display: block;
+      padding: 11px 14px;
+      border-left: 0;
+      border-bottom: 1px solid rgba(223, 233, 238, 0.08);
+    }
+
+    .cell-status:last-child {
+      border-bottom: 0;
+    }
+
+    .cell-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .cell-mobile-provider {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--foam);
+    }
+
+    .cell-note {
+      margin-top: 7px;
+      padding-left: 30px;
+    }
+
+    .closing {
+      padding: 52px 0 64px;
+    }
+
+    .closing-actions {
+      width: 100%;
+    }
+  }
+</style>
