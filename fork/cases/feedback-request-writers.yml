@@ -1,0 +1,9 @@
+what: A feedback request's card tells someone who can't answer it that the thread's writers can, as J5 lets a thread's writers answer one.
+seam: The card's refusal sentence is J5's wording in place, on web and mobile.
+home: apps/server/src/j5/sharing/AccessGate.ts
+decision: D33
+issue: none
+drop_when: never
+paths:
+  - apps/mobile/src/features/threads/FeedbackRequestCard.tsx
+  - apps/web/src/components/chat/FeedbackRequestCard.tsx

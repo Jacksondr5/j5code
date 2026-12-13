@@ -134,6 +134,7 @@ paths:
   - packages/contracts/src/orchestratorMcp.ts
   - packages/contracts/src/settings.ts
   - packages/provider-core/src/server/orchestrationInstructions.ts
+  - packages/provider-core/src/server/runtimeInstructions.ts
   - packages/shared/src/codexAuthHandoff.ts
   - packages/shared/src/git.ts
   - packages/shared/src/managedPolicyFile.ts
@@ -202,6 +203,7 @@ paths:
   - apps/server/src/preview/PreviewBrowserHost.ts
   - apps/server/src/process/agentScope.test.ts
   - apps/server/src/project/ManagedProjectFolders.ts
+  - apps/server/src/mcp/toolkits/feedback/tools.ts
   - apps/server/src/workflows/Workflows.ts
   - apps/web/package.json
   - apps/web/src/components/HostedEmptyState.tsx
