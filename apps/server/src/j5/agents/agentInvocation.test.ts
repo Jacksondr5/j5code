@@ -783,6 +783,32 @@ describe("independent reviewer subagents", () => {
     }).pipe(Effect.provide(testLayer)),
   );
 
+  it.effect("treats a Cursor Auto author as unknown, and a named Cursor model by id", () =>
+    Effect.gen(function* () {
+      const { thread, child, calls, invoke } = yield* reviewerFixture;
+      const cursor = (model: string) => ({
+        modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model },
+      });
+      thread("parent", "claude-opus-5-5", { subagents: [child("builder", "app_owned")] });
+      for (const model of ["auto", "auto-smart", "default", "gpt-6.1-sol"]) {
+        thread("builder", model, cursor(model));
+        yield* invoke(reviewer.id);
+      }
+      assert.deepEqual(
+        calls.map(({ agentPersonaAssignment }) => [
+          agentPersonaAssignment!.reviewIndependence?.outcome,
+          agentPersonaAssignment!.reviewIndependence?.partlyUnknown,
+        ]),
+        [
+          ["unknown-authors", true],
+          ["unknown-authors", true],
+          ["unknown-authors", true],
+          ["different-model", false],
+        ],
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
   it.effect("reviews only the named author threads, and refuses a missing or foreign one", () =>
     Effect.gen(function* () {
       const { thread, calls, invoke, library } = yield* reviewerFixture;
