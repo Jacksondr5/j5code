@@ -80,6 +80,8 @@ import { ThreadIssueService } from "../../../orchestration-v2/ThreadIssueService
 import { AssetSigner } from "../../../assets/AssetSigner.ts";
 import { GitManager } from "../../../git/GitManager.ts";
 import { PullRequestService } from "../../../pullRequest/PullRequestService.ts";
+import { FeedbackStore } from "../../../feedback/FeedbackStore.ts";
+import { Workflows } from "../../../workflows/Workflows.ts";
 
 const layerStubServices = Layer.mergeAll(
   noDocumentTextLayer,
@@ -127,6 +129,9 @@ const layerStubServices = Layer.mergeAll(
   Layer.mock(IssueService)({}),
   Layer.mock(ThreadIssueService)({}),
   Layer.mock(EnvironmentThemeService)({}),
+  // Upstream's feedback and workflow tools; listing tools never calls them.
+  Layer.mock(FeedbackStore)({}),
+  Layer.mock(Workflows)({}),
   // J5 tools declare these at registration; listing tools never calls them.
   Layer.mock(A2ADeliveryWorker)({}),
   Layer.mock(A2AHomeRegistrar)({}),
@@ -246,6 +251,8 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         headers: { accept: "application/json, text/event-stream" },
         body: HttpBody.text(
           `{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"unauthorized","version":"1.0.0"}}}`,
+        // As a Claude thread gets them: its provider can hold for background work.
+        capabilities: new Set(["preview", "background-wait"] as const),
           "application/json",
         ),
       });
@@ -333,6 +340,9 @@ it.effect("production mcp layer lists worktree tools over http", () =>
       // that later J5 milestones extend inside the fork-owned toolkit.
       expect(toolNames).toContain("j5_send_message");
       expect(toolNames).toContain("j5_list_participants");
+        // Upstream's own rules: outside clients and the CLI only, and only while feedback is on.
+        "t3_workflow",
+        "t3_feedback",
       expect(tools.find((tool) => tool.name === "j5_send_message")?.description).toBe(
         A2A_SEND_TOOL_DESCRIPTION,
       );
@@ -462,7 +472,10 @@ it.effect("production mcp layer lists worktree tools over http", () =>
             method: "tools/call",
             params: {
               name: "tool_search",
-              arguments: { query: "t3_thread_launch t3_thread_send create_threads t3_thread_list" },
+              arguments: {
+                query:
+                  "t3_thread_launch t3_thread_send create_threads t3_thread_list t3_workflow t3_feedback",
+              },
             },
           }),
           "application/json",
@@ -487,6 +500,8 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         threadId: ThreadId.make("thread-without-browser"),
         providerInstanceId: ProviderInstanceId.make("codex"),
         browserToolsAvailable: false,
+        "t3_workflow",
+        "t3_feedback",
       });
       const restrictedInit = yield* httpClient.post("/mcp", {
         headers: {
@@ -649,6 +664,8 @@ it.effect("production mcp layer lists worktree tools over http", () =>
       expect(handoff?.annotations?.readOnlyHint).toBe(false);
       expect(handoff?.annotations?.destructiveHint).toBe(true);
       expect(handoff?.annotations?.openWorldHint).toBe(true);
+        // Not a child's rule: this child's provider cannot hold for background work.
+        "t3_background_wait",
       const status = tools.find((tool) => tool.name === "t3_worktree_status");
       expect(status?.annotations?.readOnlyHint).toBe(true);
       expect(status?.annotations?.destructiveHint).toBe(false);
