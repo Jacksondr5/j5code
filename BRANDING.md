@@ -11,19 +11,20 @@ display name alone needs none.
 
 Fork-owned values live in `scripts/lib/j5-branding.ts`:
 
-| Surface                 | Production                                                                                                                                             | Development / preview                                                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Display name            | `J5 Code`                                                                                                                                              | `J5 Code (Dev)`, `J5 Code (Nightly)`, `J5 Code Preview`                                                                                              |
-| Desktop / mobile app ID | `codes.jackson.j5code`                                                                                                                                 | `.dev` and `.preview` suffixes                                                                                                                       |
-| URL scheme              | `j5code`                                                                                                                                               | `j5code-dev`, `j5code-preview`                                                                                                                       |
-| Default desktop state   | `~/.j5code/userdata`                                                                                                                                   | `~/.j5code/dev`                                                                                                                                      |
-| Default server state    | `~/.j5code/userdata`                                                                                                                                   | `~/.j5code/dev`                                                                                                                                      |
-| Desktop App Support     | `j5code`                                                                                                                                               | `j5code-dev`                                                                                                                                         |
-| Linux executable        | `j5code`                                                                                                                                               | `j5code-dev`                                                                                                                                         |
-| Desktop artifact prefix | `J5-Code-`                                                                                                                                             | same                                                                                                                                                 |
-| CLI command on PATH     | `j5` (`J5_BRANDING.cli.command`; web `CLI_COMMAND` reads it for the hosted empty state and triage copy; `packageName` is the historical npm name only) | launcher script `~/.local/bin/j5` running `<home>/runtime/versions/<v>/j5` (a symlink before v0.1.11); the desktop app's launcher is `<home>/bin/j5` |
-| Background service      | `j5code.service` (systemd), `codes.jackson.j5code.service` (launchd)                                                                                   | same                                                                                                                                                 |
-| CLI release repository  | `Jacksondr5/j5code`                                                                                                                                    | archives `t3-<v>-<platform>.tar.gz` (`.zip` on win32), `SHA256SUMS`, `install.sh`                                                                    |
+| Surface                  | Production                                                                                                                                                                   | Development / preview                                                                                                                                |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Display name             | `J5 Code`                                                                                                                                                                    | `J5 Code (Dev)`, `J5 Code (Nightly)`, `J5 Code Preview`                                                                                              |
+| Desktop / mobile app ID  | `codes.jackson.j5code`                                                                                                                                                       | `.dev` and `.preview` suffixes                                                                                                                       |
+| URL scheme               | `j5code`                                                                                                                                                                     | `j5code-dev`, `j5code-preview`                                                                                                                       |
+| Default desktop state    | `~/.j5code/userdata`                                                                                                                                                         | `~/.j5code/dev`                                                                                                                                      |
+| Default server state     | `~/.j5code/userdata`                                                                                                                                                         | `~/.j5code/dev`                                                                                                                                      |
+| Desktop backend recovery | `j5code-backend-recovery`, a folder beside the App Support one that holds the records a relaunch reads to stop a frozen backend (`DesktopBackendRecovery.ts`, since v0.1.12) | same                                                                                                                                                 |
+| Desktop App Support      | `j5code`                                                                                                                                                                     | `j5code-dev`                                                                                                                                         |
+| Linux executable         | `j5code`                                                                                                                                                                     | `j5code-dev`                                                                                                                                         |
+| Desktop artifact prefix  | `J5-Code-`                                                                                                                                                                   | same                                                                                                                                                 |
+| CLI command on PATH      | `j5` (`J5_BRANDING.cli.command`; web `CLI_COMMAND` reads it for the hosted empty state and triage copy; `packageName` is the historical npm name only)                       | launcher script `~/.local/bin/j5` running `<home>/runtime/versions/<v>/j5` (a symlink before v0.1.11); the desktop app's launcher is `<home>/bin/j5` |
+| Background service       | `j5code.service` (systemd), `codes.jackson.j5code.service` (launchd)                                                                                                         | same                                                                                                                                                 |
+| CLI release repository   | `Jacksondr5/j5code`                                                                                                                                                          | archives `t3-<v>-<platform>.tar.gz` (`.zip` on win32), `SHA256SUMS`, `install.sh`                                                                    |
 
 The macOS development launcher adds a checkout-derived suffix to the development bundle ID so
 multiple J5 checkouts can coexist. Production remains exactly `codes.jackson.j5code`.
@@ -82,8 +83,9 @@ unchanged. For new copy in files upstream already had, use the `git grep` step i
   account linked through it, named as upstream names them wherever they appear, along with
   `infra/relay` and the relay's `T3-Mode-Limit` header.
 - "T3 Code for GitHub" (`packages/source-control-github/src/shared/definition.ts` `appName`):
-  upstream's GitHub App sign-in, which is off in J5. It turns on only when a server is given
-  `T3CODE_GITHUB_APP_CLIENT_ID` (`GitHubAppSignIn.ts`), and no J5 build or workflow sets it, so
+  upstream's GitHub App sign-in, which is off in J5. It turns on only when a server's
+  `T3CODE_FEATURE_FLAGS` carries `github_app_client_id` (`GitHubAppSignIn.ts`; before v0.1.12 the
+  variable was `T3CODE_GITHUB_APP_CLIENT_ID`), and no J5 build or workflow sets it, so
   web's and mobile's source control settings show no row for it. A server pointed at upstream's
   app has the person authorize upstream's app under that name, so the name stays.
 - The Windows installer's running-app check (`apps/desktop/resources/installer.nsh`
@@ -95,6 +97,15 @@ unchanged. For new copy in files upstream already had, use the `git grep` step i
   and the Muse client info (`t3_code` / "T3 Code", `packages/provider-muse`): protocol identity
   that tool names, aliases (`t3McpToolPresentation.ts`) and recorded provider fixtures depend on.
 - Telemetry service names (`t3code-server`, `t3code-desktop`, `t3code-mobile`).
+- The helper programs inside the desktop app's resources: `t3-resource-monitor` and, since v0.1.12,
+  `t3-apple-speech`, which dictation on macOS 26 runs (`scripts/build-desktop-artifact.ts`,
+  `apps/desktop/src/speech/AppleSpeech.ts`). The app starts each by its path inside the bundle, and
+  no person, installer or other app looks one up by name. The two macOS usage strings that arrived
+  with the speech helper (`NSSpeechRecognitionUsageDescription` and
+  `NSAppleEventsUsageDescription`) are shown to the person, so they say J5 Code.
+- The `T3` global that upstream's workflow files read (`T3.workflow(…)`,
+  `apps/server/src/workflows/WorkflowRuntime.ts`): an API name that upstream's guide, skill and
+  every workflow file use, like the `t3_*` tool names.
 - Strings inside native modules under `apps/mobile/modules/` (for example "T3 Code" in the
   composer editor's Kotlin). J5 adds no native code (FORK.md, mobile seams), so they are left
   as upstream's.
