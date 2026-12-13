@@ -920,6 +920,14 @@ it.effect.each(["gpt-6-astra", "gpt-6.1-sol", "gpt-5.6-sol", "gpt-5.4"])(
         assert.lengthOf(yield* Ref.get(harness.steerInputs), 2);
         const withNotices = yield* threads.getThreadProjection(target.threadId);
         assert.equal(withNotices.runs.filter((run) => run.status === "queued").length, 2);
+        // Upstream holds a merged thread open for an agent's tool send; a notice is the platform's.
+        for (const channel of ["silence_notice", "lifecycle_notice"]) {
+          const noticeId = deliveryMessageId(LedgerMessageId.make(`message:${model}:${channel}`));
+          assert.equal(
+            withNotices.messages.find((message) => message.id === noticeId)?.createdBy,
+            "system",
+          );
+        }
         // A provider turn can finish between the eligibility read and dispatch.
         // Keep the stale eligibility snapshot while the real projection moves on.
         const ended = yield* sink.stream({ threadId: target.threadId }).pipe(
