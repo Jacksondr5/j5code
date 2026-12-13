@@ -91,8 +91,10 @@ Start the test script with `J5_LIVE_TEST_SERVER_NAME="Acme build"` or another pl
 Follow what it prints. It builds a test home and a small test repository under
 your worktree's ignored `.j5code/live-test`, starts the server, and prints the
 ports, the pairing URL, the project to use, and its commands. Nothing in that
-home points at a real repository or at the developer's data. Then use
-[test-t3-app](../test-t3-app/SKILL.md) for the browser steps.
+home points at a real repository or at the developer's data. Cursor still loads
+the machine user's own `~/.cursor` (plugins, skills and sandbox settings), so
+its results can depend on that machine, and a test must never write there. Then
+use [test-t3-app](../test-t3-app/SKILL.md) for the browser steps.
 
 Upstream offers threads in "No project" only to a home outside a Git checkout,
 so a home in your worktree has none. When the machine's personal
