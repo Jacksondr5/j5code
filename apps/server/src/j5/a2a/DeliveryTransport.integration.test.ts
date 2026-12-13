@@ -47,6 +47,7 @@ import {
   ProviderInstanceId,
   ProviderThreadId,
   ProviderTurnId,
+  type RunId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
@@ -2353,11 +2354,12 @@ it.effect.each([
 
 const startPendingTestTurn = Effect.fn("A2AIntegration.startPendingTestTurn")(function* (
   threadId: ThreadId,
+  pendingRunId?: RunId,
 ) {
   const sink = yield* EventSinkV2;
   const worker = yield* OrchestrationEffectWorkerV2;
   const projection = yield* (yield* ThreadManagementService).getThreadProjection(threadId);
-  const runId = projection.runs.at(-1)!.id;
+  const runId = pendingRunId ?? projection.runs.at(-1)!.id;
   const running = yield* sink.stream({ threadId }).pipe(
     Stream.filter(
       (stored) =>
@@ -2670,7 +2672,7 @@ it.effect.each(["archive", "delete"] as const)(
           ),
           0,
         );
-        assert.lengthOf(after.runs, 1);
+        assert.lengthOf(after.runs, terminal === "archive" ? 1 : 0);
         assert.lengthOf(yield* Ref.get(harness.startedInputs), 1);
       }).pipe(
         Effect.provide(
@@ -3835,9 +3837,9 @@ it.effect.each(["upstream", "a person"] as const)(
           continued.runs.find((run) => run.id === earlierRunId)!.queuePosition!,
         );
         yield* finishTestTurn(harness, target.threadId);
-        yield* (yield* OrchestrationEffectWorkerV2).drain();
+        yield* startPendingTestTurn(target.threadId, earlier!.id);
         const after = yield* threads.getThreadProjection(target.threadId);
-        assert.notEqual(after.runs.find((run) => run.id === earlierRunId)?.status, "queued");
+        assert.equal(after.runs.find((run) => run.id === earlierRunId)?.status, "running");
         assert.equal(
           after.runs.find((run) => run.userMessageId === deliveryMessageId(target.messageId))
             ?.status,
@@ -4064,6 +4066,7 @@ const idleAfterFailedWorktreeSetup = Effect.fn("A2AIntegration.idleAfterFailedWo
           occurredAt: yield* DateTime.now,
           payload: {
             ...failed,
+            startedAt: null,
             workspacePreparation: { type: "worktree", baseRef: "main", startFromOrigin: false },
           },
         },

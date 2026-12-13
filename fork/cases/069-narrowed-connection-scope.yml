@@ -30,5 +30,6 @@ paths:
   - apps/mobile/src/features/threads/ThreadDetailScreen.tsx
   - apps/mobile/src/features/threads/git/ThreadRepositoryRows.tsx
   - apps/mobile/src/features/workflows/WorkflowsScreen.tsx
+  - apps/mobile/src/lib/filePreview.test.ts
   - apps/mobile/src/state/linkedThread.ts
   - apps/mobile/src/state/peerLinks.ts

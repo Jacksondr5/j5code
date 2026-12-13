@@ -32,12 +32,11 @@ export function useLinkedThreadAccess(environmentId: EnvironmentId | null) {
   const allowed = useAtomValue(linkedThreadAccess(environmentId));
   return {
     allowed: allowed === true,
-    get error() {
-      return allowed === false
+    error:
+      allowed === false
         ? new Error(
             gt("You need Owner access and Linked environments turned on to read through a link."),
           )
-        : null;
-    },
+        : null,
   };
 }
