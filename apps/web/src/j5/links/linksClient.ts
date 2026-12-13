@@ -59,7 +59,7 @@ export const linkOps: LinkOps = {
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
   },
   forget: async (holder, other) => {
-    // A server that runs T3 Code has upstream's forget alone, which leaves the session it held.
+    // A server that runs T3 Code has upstream's forget alone; warn only when it could not end the session there.
     if (!runsJ5(holder)) {
       const result = await runJ5Command(peerLinkEnvironment.unlink, {
         environmentId: holder,
@@ -67,14 +67,14 @@ export const linkOps: LinkOps = {
       });
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
       return {
-        detail: result.value.removed
-          ? m(
-              msg(
-                "That server runs {product}, which forgets a link without ending its session on the other server. Revoke it in the other server's Settings → Sharing & access.",
-                { product: "T3 Code" },
-              ),
-            )
-          : null,
+        detail:
+          result.value.removed && result.value.endedThere !== true
+            ? m(
+                msg(
+                  'Revoke "J5 Code · …" in the other server\'s Settings → Sharing & access to end the session there too.',
+                ),
+              )
+            : null,
       };
     }
     const result = await runJ5Command(j5Environment.forgetEnvironmentLink, {

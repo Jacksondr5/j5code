@@ -71,6 +71,35 @@ export function withSharingMenuItems<Id extends string>(
   });
 }
 
+/**
+ * Removes items the person's level cannot reach and disables "New thread on <branch>" when the
+ * person cannot start in the project, without adding J5's own entries. Used where the command
+ * palette reads thread actions while `useSharingPaletteItems` owns Share.
+ */
+export function filterSharingMenuItems<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  thread: ScopedThreadRef,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  return filterSharingMenuItemsForAccess(items, accessOn(thread));
+}
+
+function filterSharingMenuItemsForAccess<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  access: SharingMenuAccess | null,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  const removed = (item: ContextMenuItem<Id>) =>
+    access !== null &&
+    ((!access.owner && OWNERS_ONLY.has(item.id)) ||
+      (access.level === "viewer" && NOT_A_VIEWERS.has(item.id)));
+  return items
+    .filter((item) => !removed(item))
+    .map((item) =>
+      access !== null && !access.startsInProject && STARTS_A_THREAD.has(item.id)
+        ? { ...item, disabled: true }
+        : item,
+    );
+}
+
 /** `withSharingMenuItems` with what it reads given; see there. */
 export function sharingMenuItems<Id extends string>(
   items: ReadonlyArray<ContextMenuItem<Id>>,
@@ -84,17 +113,7 @@ export function sharingMenuItems<Id extends string>(
     icon: "users",
     disabled: !device.canShare,
   };
-  const removed = (item: ContextMenuItem<Id>) =>
-    access !== null &&
-    ((!access.owner && OWNERS_ONLY.has(item.id)) ||
-      (access.level === "viewer" && NOT_A_VIEWERS.has(item.id)));
-  const kept = items
-    .filter((item) => !removed(item))
-    .map((item) =>
-      access !== null && !access.startsInProject && STARTS_A_THREAD.has(item.id)
-        ? { ...item, disabled: true }
-        : item,
-    );
+  const kept = filterSharingMenuItemsForAccess(items, access);
   const copy = kept.findIndex((item) => item.id === "copy");
   const withShare: ReadonlyArray<ContextMenuItem<Id | SharingMenuActionId>> =
     copy === -1 ? [...kept, share] : [...kept.slice(0, copy + 1), share, ...kept.slice(copy + 1)];

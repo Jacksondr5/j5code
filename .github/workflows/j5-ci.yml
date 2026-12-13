@@ -70,6 +70,12 @@ jobs:
       - name: Check unused code
         run: pnpm exec vp run knip:check
 
+      # Release-only otherwise; build-exe rejects imports a single-executable cannot resolve.
+      - name: Build CLI single-executable
+        run: |
+          node apps/server/scripts/cli.ts build-exe
+          apps/server/dist-exe/t3 --version
+
       # These gitlinks belong to vendored manifests, not this repository.
       # Remove them only from the disposable index before checkout's cleanup.
       - name: Exclude vendored gitlinks from checkout cleanup

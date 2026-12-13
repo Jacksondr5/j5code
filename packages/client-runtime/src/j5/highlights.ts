@@ -28,6 +28,14 @@ export interface Highlight {
 /** Newest first. Add an entry at the top. */
 export const HIGHLIGHTS: ReadonlyArray<Highlight> = [
   {
+    id: "2026-12-t3-code-0-1-12",
+    title: msg("Also new, from {product}", { product: "T3 Code 0.1.12" }),
+    description: msg(
+      "Multi-repo workspaces, read-only views of linked threads, on-device Mac dictation, plus Durable Workflows and Agent Feedback in Labs.",
+    ),
+    clients: ["web", "desktop"],
+  },
+  {
     id: "2026-12-j5-connect",
     title: msg("A better login for your team"),
     description: msg("People you invite to a shared server now sign in through J5 Connect."),

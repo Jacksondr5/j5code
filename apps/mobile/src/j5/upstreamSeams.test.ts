@@ -589,6 +589,21 @@ const SEAMS: ReadonlyArray<Seam> = [
     from: "../../j5/mcpApps/searchTerms",
     reaches: ["...J5_MCP_APP_SEARCH_TERMS,"],
   },
+  {
+    file: "features/threads/LinkedThreadSheet.tsx",
+    record: "unsupported-auto-link-pairing: hide automatic link pairing",
+    from: "@t3tools/client-runtime/j5/linkFeatures",
+    reaches: ["J5_AUTO_LINK_PAIRING_SUPPORTED ? ("],
+  },
+  {
+    file: "features/observability/ConnectionTracesSwitch.tsx",
+    record: "case 92: hide T3 Connect doors",
+    from: "../../j5/sharing/t3Connect",
+    reaches: [
+      "T3_CONNECT_OFFERED && resolveTracingConfig() !== null",
+      "if (!T3_CONNECT_OFFERED) return null;",
+    ],
+  },
 ];
 
 const readUpstream = (file: string) =>

@@ -83,7 +83,7 @@ migrations after upstream migrations.
 
 ## Pin and upstream advance runbook
 
-Current pin: `59651c1761f6c63e9b6056839067066968e6a406`, upstream's stable release tag `v0.1.11` on `main` (released 2026-11-19, frozen 2026-11-22). The previous pin was `322f6544dfad0a3c8a0c8cbecf2c7f7874b14268`, upstream's stable release tag `v0.1.7`.
+Current pin: `ca81b7b97a1c4b91e5ac25768d0f6629f37732fd`, upstream's stable release tag `v0.1.12` on `main` (released 2026-12-10, frozen 2026-12-13). The previous pin was `59651c1761f6c63e9b6056839067066968e6a406`, upstream's stable release tag `v0.1.11`.
 
 Released pin: `59651c1761f6c63e9b6056839067066968e6a406`, from `main` (in J5 Code 0.0.55, frozen 2026-11-22).
 

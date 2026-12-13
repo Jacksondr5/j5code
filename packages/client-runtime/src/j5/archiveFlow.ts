@@ -207,6 +207,7 @@ export const worktreeReasonLabel: Record<CrewWorktreeReason, string> = {
   unmerged_commits: msg("has commits that aren't merged"),
   shared: msg("another thread or project uses it"),
   in_use: msg("a session or terminal is open in it"),
+  multi_repo_task_folder: msg("multi-repo task folder (removed later by storage cleanup)"),
   unverified: msg("couldn't be checked"),
   failed: msg("couldn't be removed"),
 };

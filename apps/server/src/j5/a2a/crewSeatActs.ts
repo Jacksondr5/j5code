@@ -1,6 +1,7 @@
 import type { CommandId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import {
@@ -8,6 +9,7 @@ import {
   ThreadManagementService,
 } from "../../orchestration-v2/ThreadManagementService.ts";
 import { isAutoSettlementCandidate } from "../../orchestration-v2/ThreadSettlementService.ts";
+import * as TerminalManager from "../../terminal/Manager.ts";
 import { ArchiveAgentService } from "./ArchiveAgentService.ts";
 import { A2AArchiveFacts } from "./ArchiveFactsService.ts";
 import type { LedgerProjectId, ParticipantId } from "./contracts.ts";
@@ -112,6 +114,15 @@ export const moveSeat = Effect.fn("j5.a2a.crewSeatActs.moveSeat")(function* (
     to === "settle" ? !seatFollowsCaptainSettle(shell, nowMs) : shell.settledOverride !== "settled"
   )
     return false;
+  if (to === "settle") {
+    const terminals = yield* Effect.serviceOption(TerminalManager.TerminalManager);
+    if (
+      Option.isSome(terminals) &&
+      (yield* terminals.value.hasActiveSubprocess({ threadId: seat.threadId }))
+    ) {
+      return false;
+    }
+  }
   yield* threads.dispatch(
     to === "settle"
       ? { type: "thread.settle", commandId, threadId: seat.threadId }

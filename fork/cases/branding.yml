@@ -53,8 +53,11 @@ paths:
   - apps/mobile/src/features/connection/pairing.ts
   - apps/mobile/src/widgets/AgentActivity.tsx
   - apps/server/package.json
+  - apps/server/src/auth/McpOAuth.ts
   - apps/server/src/binCli.ts
   - apps/server/src/cli/browser.ts
+  - apps/server/src/cli/feedback.test.ts
+  - apps/server/src/cli/feedback.ts
   - apps/server/src/cli/install.ts
   - apps/server/src/cli/policy.ts
   - apps/server/src/cli/server.ts
@@ -62,12 +65,17 @@ paths:
   - apps/server/src/cli/thread.ts
   - apps/server/src/cli/up.test.ts
   - apps/server/src/cli/up.ts
+  - apps/server/src/cli/workflow.test.ts
+  - apps/server/src/cli/workflow.ts
   - apps/server/src/cliCompileCache.ts
   - apps/server/src/cloud/selfUpdate.ts
   - apps/server/src/cloud/servicePreflight.ts
   - apps/server/src/cloud/serviceProtection.ts
+  - apps/server/src/feedback/FeedbackReport.ts
+  - apps/server/src/feedback/FeedbackService.test.ts
   - apps/server/src/httpCors.ts
   - apps/server/src/mcp/McpInvocationContext.ts
+  - apps/server/src/mcp/toolkits/feedback/tools.ts
   - apps/server/src/policy/policyTemplates.ts
   - apps/server/src/preview/ServerBrowser.ts
   - apps/server/src/provider/providerCompatibility.ts
@@ -75,6 +83,7 @@ paths:
   - apps/server/src/telemetry/AnalyticsService.ts
   - apps/server/src/triage/TriageService.ts
   - apps/server/src/triage/triagePrompt.ts
+  - apps/server/src/workflows/Workflows.ts
   - apps/web/index.html
   - apps/web/public/.well-known/apple-app-site-association.json
   - apps/web/public/.well-known/assetlinks.json
@@ -134,6 +143,8 @@ paths:
   - packages/contracts/src/orchestratorMcp.ts
   - packages/contracts/src/settings.ts
   - packages/provider-core/src/server/orchestrationInstructions.ts
+  - packages/provider-core/src/server/runtimeInstructions.ts
+  - packages/provider-cursor/src/server/adapter.ts
   - packages/shared/src/codexAuthHandoff.ts
   - packages/shared/src/git.ts
   - packages/shared/src/managedPolicyFile.ts

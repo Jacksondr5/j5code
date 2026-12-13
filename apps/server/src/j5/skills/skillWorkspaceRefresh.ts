@@ -215,6 +215,7 @@ export const makeSkillWorkspaceRefresh = Effect.fn("j5.skills.makeWorkspaceRefre
                 return input.rescan &&
                   !(
                     Equal.equals(rescanned?.skills, held?.skills) &&
+                    Equal.equals(rescanned?.models, held?.models) &&
                     Equal.equals(rescanned?.slashCommands, held?.slashCommands)
                   )
                   ? { ...scanned, workspaceRescannedAt: scannedAt }

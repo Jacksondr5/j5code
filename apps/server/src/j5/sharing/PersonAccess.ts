@@ -233,6 +233,11 @@ export interface PersonAccessShape {
     personId: ParticipantId,
     asset: MessageAsset,
   ) => Effect.Effect<PersonLevel | null, PersonAccessStorageError>;
+  /** The highest level a person holds on any thread whose worktree is `worktreePath`, or null. */
+  readonly worktreePathLevel: (
+    personId: ParticipantId,
+    worktreePath: string,
+  ) => Effect.Effect<PersonLevel | null, PersonAccessStorageError>;
   /**
    * Whether a person may be told a participant's name. An agent's name is its thread's title, so
    * it is told when its own thread is one they reach, or when it sent a message to an agent whose
@@ -793,6 +798,19 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
           return highestLevel(levels.flat().map((row) => row.level));
         },
         Effect.mapError(storage("read a person's level on an attachment")),
+      ),
+      worktreePathLevel: Effect.fn("j5.sharing.personAccess.worktreePathLevel")(
+        function* (personId, worktreePath) {
+          const holders = yield* sql<{ readonly thread_id: string }>`
+            SELECT thread_id FROM orchestration_v2_projection_threads
+            WHERE json_extract(payload_json, '$.worktreePath') = ${worktreePath}
+          `;
+          const levels = yield* Effect.forEach(holders, (holder) =>
+            coveringThread(holder.thread_id as ThreadId, personId),
+          );
+          return highestLevel(levels.flat().map((row) => row.level));
+        },
+        Effect.mapError(storage("read a person's level on a worktree path")),
       ),
 
       participantVisible: Effect.fn("j5.sharing.personAccess.participantVisible")(

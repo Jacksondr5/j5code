@@ -10,5 +10,7 @@ paths:
   - apps/web/src/components/settings/settingsSearch.ts
   - apps/web/src/components/CommandPalette.tsx
   - apps/web/src/components/settings/AuthorizedClientsSettings.tsx
+  - apps/web/src/routes/__root.tsx
+  - apps/mobile/src/features/observability/ConnectionTracesSwitch.tsx
   - apps/mobile/src/features/threads/useCanShareWithGuest.ts
   - apps/mobile/src/App.tsx

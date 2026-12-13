@@ -653,6 +653,40 @@ const makeLayer = (daemon: boolean) =>
           Effect.result,
         );
 
+      /**
+       * Multi-repo task folders hold companion repos a single-repo check cannot verify; Crew
+       * archive retains them so upstream's storage cleanup (`taskFolders.remove`) handles them.
+       */
+      const isMultiRepoTaskFolder = Effect.fnUntraced(function* (worktreePath: string) {
+        const ancestorsOf = (target: string) => {
+          const result = [target];
+          for (
+            let parent = path.dirname(target);
+            parent !== result.at(-1);
+            parent = path.dirname(parent)
+          ) {
+            result.push(parent);
+          }
+          return result;
+        };
+        const resolved = yield* fs
+          .realPath(worktreePath)
+          .pipe(Effect.orElseSucceed(() => worktreePath));
+        const candidates = [...new Set([...ancestorsOf(worktreePath), ...ancestorsOf(resolved)])];
+        const rows = yield* sql<{ readonly found: number }>`
+          SELECT 1 AS found FROM task_folders
+          WHERE ${sql.in("root", candidates)} OR ${sql.in("real_root", candidates)}
+          LIMIT 1
+        `.pipe(
+          Effect.catch((error) =>
+            String(error).includes("no such table: task_folders")
+              ? Effect.succeed([] as ReadonlyArray<{ readonly found: number }>)
+              : Effect.fail(error),
+          ),
+        );
+        return rows.length > 0;
+      });
+
       /** Everything that can keep a worktree, cheapest first. Throws nothing: a failed check keeps it. */
       const check = Effect.fnUntraced(function* (
         record: RecordedWorktree,
@@ -662,6 +696,8 @@ const makeLayer = (daemon: boolean) =>
       ) {
         const worktreePath = path.resolve(record.path);
         if (!(yield* fs.exists(worktreePath))) return { kind: "gone" } satisfies Verdict;
+        if (yield* isMultiRepoTaskFolder(worktreePath))
+          return { kind: "keep", reason: "multi_repo_task_folder" } satisfies Verdict;
         // A linked worktree's `.git` is a file; a directory is a whole checkout, never ours to remove.
         if ((yield* fs.stat(path.join(worktreePath, ".git"))).type !== "File")
           return { kind: "keep", reason: "unverified" } satisfies Verdict;

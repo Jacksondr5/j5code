@@ -574,8 +574,9 @@ function portInUse(port: number): boolean {
 
 /**
  * The console port of slot `j5-tester-<n>`'s emulator: 5554 + 2n, so it comes with the slot's
- * atomic claim and two setups can never pick the same one. Its adb port is the one above. 5554
- * stays free: the Device panel boots every AVD there.
+ * atomic claim and two setups can never pick the same one. Its adb port is the one above.
+ * `agent-device` 0.21.41 + `expo-device-hub` 0.26.1 landed; keeping per-slot ports avoids
+ * colliding with port 5554 when the Device panel boots an AVD on its default port.
  */
 export function emulatorPortForSlot(slot: string): number {
   const number = Number(/^j5-tester-(\d+)$/.exec(slot)?.[1]);

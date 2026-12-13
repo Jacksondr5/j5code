@@ -31,6 +31,7 @@ import {
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { layerMemory as sqliteMemory } from "../../persistence/Sqlite.ts";
+import * as TerminalManager from "../../terminal/Manager.ts";
 import { AgentCrewInstanceService, type AgentCrewInstance } from "./AgentCrewInstanceService.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
 import { ArchiveCrewService, type ArchiveCrewInput } from "./ArchiveCrewService.ts";
@@ -739,6 +740,7 @@ it.effect("a Captain's settle decides each seat from the SQL shell and skips a d
       waiting: ThreadId.make("thread:store-waiting"),
       queued: ThreadId.make("thread:store-queued"),
       archived: ThreadId.make("thread:store-archived"),
+      terminal: ThreadId.make("thread:store-terminal"),
       idle: ThreadId.make("thread:store-idle"),
     };
     const member = crew("x", null).members[0]!;
@@ -759,6 +761,9 @@ it.effect("a Captain's settle decides each seat from the SQL shell and skips a d
             listInvolving: () => Effect.succeed([instance]),
           }),
           Layer.mock(ArchiveCrewService)({}),
+          Layer.mock(TerminalManager.TerminalManager)({
+            hasActiveSubprocess: ({ threadId }) => Effect.succeed(threadId === seats.terminal),
+          }),
           Layer.effect(
             ThreadManagementService,
             Effect.map(ProjectionStoreV2, (store) =>

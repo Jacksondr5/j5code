@@ -301,3 +301,10 @@ your own server. `app.t3.codes` links are T3 Code's and open in T3 Code.
 
 When J5 Code is your [default browser](../../user/default-browser.md), choose **J5 Code** in System
 Settings, and j5.codes prompt links open in the app as a draft.
+
+## Workflows
+
+Durable Workflows are available behind **Settings → Labs** (off by default). In J5 Code, global
+workflow definitions live in `~/.j5code/workflows` (in J5 home) instead of `~/.t3/workflows`, and
+the CLI command is `j5 workflow` instead of `t3 workflow`. Workflow scripts keep the `T3.workflow(...)`
+API unchanged. Continuing a remote thread on a linked environment from a Workflow is not supported.

@@ -7,6 +7,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -57,6 +58,10 @@ const makeLayer = (input: {
   readonly answer: number | null;
   readonly seen: Array<Seen>;
   readonly unlinked: Array<string>;
+  /** What upstream's unlink returns. */
+  readonly unlinkOutcome?: { readonly removed: boolean; readonly endedThere: boolean };
+  /** What upstream's get returns. */
+  readonly storedLink?: Option.Option<PeerLink>;
   /** The addresses upstream's link was asked to link at, in order. */
   readonly linkedAt?: Array<string>;
   /** What upstream's linkUnlessLinked finds. */
@@ -92,14 +97,24 @@ const makeLayer = (input: {
           }),
         linkUnlessLinked: () =>
           Effect.succeed({ link: workLink, alreadyLinked: input.alreadyLinked === true }),
+        get: () => Effect.succeed(input.storedLink ?? Option.some(workLink)),
         resolve: () =>
           input.resolve === "linked"
-            ? Effect.succeed({ link: workLink, url: workUrl, token: "work-token" })
+            ? Effect.succeed({
+                link: workLink,
+                url: workUrl,
+                token: "work-token",
+                capabilities: {
+                  repositoryIdentity: true,
+                  mcpModeLimitHeader: true,
+                  linkFence: true,
+                },
+              })
             : Effect.fail(input.resolve),
         unlink: (environmentId) =>
           Effect.sync(() => {
             input.unlinked.push(environmentId);
-            return true;
+            return input.unlinkOutcome ?? { removed: true, endedThere: true };
           }),
       }),
     ),
@@ -200,33 +215,25 @@ it.effect("waits for a poller's line before linking through it, and no longer th
   }),
 );
 
-it.effect("forgets a link after asking the other server to end its session", () =>
+it.effect("forgets a link through upstream unlink and maps endedThere", () =>
   Effect.gen(function* () {
     const cases = [
-      { name: "ended there", resolve: "linked", answer: 204, asked: true, revoked: true },
-      { name: "already ended there", resolve: "linked", answer: 401, asked: true, revoked: true },
-      { name: "an older server", resolve: "linked", answer: 404, asked: true, revoked: false },
-      { name: "no answer", resolve: "linked", answer: null, asked: true, revoked: false },
       {
-        name: "unreachable",
-        resolve: new PeerLinkError({ reason: "unreachable", message: "Work did not answer." }),
-        answer: 204,
-        asked: false,
-        revoked: false,
+        name: "ended there",
+        unlinkOutcome: { removed: true, endedThere: true },
+        storedLink: Option.some(workLink),
+        revoked: true,
       },
       {
-        // Work renews the session while it is used, so a link out of date here proves nothing.
-        name: "expired here, its session unknown there",
-        resolve: new PeerLinkError({ reason: "expired", message: "The link to Work expired." }),
-        answer: 204,
-        asked: false,
+        name: "not confirmed there",
+        unlinkOutcome: { removed: true, endedThere: false },
+        storedLink: Option.some(workLink),
         revoked: false,
       },
       {
         name: "unknown here, so it holds no session",
-        resolve: new PeerLinkError({ reason: "unknown_link", message: "No link to Work." }),
-        answer: 204,
-        asked: false,
+        unlinkOutcome: { removed: false, endedThere: false },
+        storedLink: Option.none(),
         revoked: true,
       },
     ] as const;
@@ -235,19 +242,20 @@ it.effect("forgets a link after asking the other server to end its session", () 
       const unlinked: Array<string> = [];
       const outcome = yield* EnvironmentLinkService.pipe(
         Effect.flatMap((links) => links.forget({ environmentId: work })),
-        Effect.provide(makeLayer({ resolve: row.resolve, answer: row.answer, seen, unlinked })),
+        Effect.provide(
+          makeLayer({
+            resolve: "linked",
+            answer: 204,
+            seen,
+            unlinked,
+            unlinkOutcome: row.unlinkOutcome,
+            storedLink: row.storedLink,
+          }),
+        ),
       );
-      assert.deepStrictEqual(
-        seen.map((request) => `${request.method} ${request.url} ${request.authorization}`),
-        row.asked ? [`DELETE ${sessionUrl} Bearer work-token`] : [],
-        row.name,
-      );
-      assert.deepStrictEqual(
-        unlinked,
-        [work],
-        `${row.name}: the link is forgotten here either way`,
-      );
-      assert.equal(outcome.removed, true, row.name);
+      assert.deepStrictEqual(seen, [], `${row.name}: revocation goes through upstream unlink`);
+      assert.deepStrictEqual(unlinked, [work], `${row.name}: the link is forgotten here`);
+      assert.equal(outcome.removed, row.unlinkOutcome.removed, row.name);
       assert.equal(outcome.sessionRevoked, row.revoked, row.name);
       assert.equal(outcome.detail === null, row.revoked, `${row.name}: a session left says why`);
     }

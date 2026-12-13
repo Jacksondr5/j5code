@@ -1,5 +1,6 @@
 import {
   ARTIFACT_READ_PATH,
+  AuthAccessWriteScope,
   J5_AGENT_PERSONA_WS_METHODS,
   J5_SKILL_CATALOG_WS_METHODS,
   J5_SKILL_LINK_WS_METHODS,
@@ -100,6 +101,11 @@ type AccessRpcRule = (
       readonly kind: "project";
       readonly level: PersonLevel;
       readonly projectId: (payload: unknown) => string | undefined;
+    }
+  | {
+      /** A thread's worktree path: Collaborators anywhere, or a Viewer on a thread at that path. */
+      readonly kind: "worktreePath";
+      readonly level: PersonLevel;
     }
   | {
       /** For the project or thread a `scope` field names, at the level given or higher. */
@@ -231,6 +237,10 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [WS_METHODS.worktreeSetupCancel]: onThread("collaborator"),
   [WS_METHODS.assetsPersistChatAttachments]: onThread("collaborator"),
   [WS_METHODS.secretsAnswerRequest]: onThread("collaborator"),
+  [WS_METHODS.agentFeedbackAnswerRequest]: onThread("collaborator"),
+  [WS_METHODS.workspaceListFolders]: onProject("viewer"),
+  [WS_METHODS.workspaceTaskFolder]: { kind: "worktreePath", level: "viewer" },
+  [WS_METHODS.workspaceAddTaskFolderRepository]: onThread("collaborator"),
   // The scheduled tasks bound to a thread or project the person reaches (`GuestView`), and a
   // Collaborator's changes to them there (AC20).
   [WS_METHODS.scheduledTasksSubscribe]: narrowed,
@@ -868,11 +878,39 @@ const notSharedError = () =>
     ...authScopeRequiredResponse(AuthOrchestrationReadScope),
   });
 
+/** Upstream RPCs J5 does not support for any caller, wide or narrowed. */
+const REFUSED_WS_METHODS: ReadonlySet<WsRpcMethod> = new Set([
+  WS_METHODS.peerLinksPairClient,
+  WS_METHODS.peerLinksPairLink,
+]);
+
+/** Upstream RPCs restricted to Owners even on wide connections (whole-server Collaborators stay out). */
+const OWNER_ONLY_WS_METHODS: ReadonlySet<WsRpcMethod> = new Set([
+  WS_METHODS.workspaceApproveLayoutCommands,
+  WS_METHODS.peerLinksNames,
+  WS_METHODS.peerLinksSubscribeThread,
+  WS_METHODS.peerLinksThreadHistoryPage,
+  WS_METHODS.peerLinksThreadItem,
+]);
+
+const unsupportedRpcError = () =>
+  new EnvironmentAuthorizationError({
+    message: "Automatic pairing through a linked environment is not supported in J5 Code.",
+    ...authScopeRequiredResponse(AuthAccessWriteScope),
+  });
+
+const ownerOnlyRpcError = () =>
+  new EnvironmentAuthorizationError({
+    message: "Only an Owner of this server can perform this action.",
+    ...authScopeRequiredResponse(AuthAccessWriteScope),
+  });
+
 /**
- * Per-connection RPC authorization for `ws.ts`. A wide session gets upstream's layer untouched; a
- * narrowed one must match `ACCESS_RPC_RULES` before upstream's check runs, and a running request
- * ends if the person's reach stops meeting its rule. Wideness is read at socket open; a change
- * that would flip it renews their sessions, closing this socket (`Access`).
+ * Per-connection RPC authorization for `ws.ts`. A wide session gets upstream's layer wrapped only
+ * for J5's refused and Owner-only RPCs; a narrowed one must match `ACCESS_RPC_RULES` before
+ * upstream's check runs, and a running request ends if the person's reach stops meeting its rule.
+ * Wideness is read at socket open; a change that would flip it renews their sessions, closing this
+ * socket (`Access`).
  */
 export const layerRpcAuthorization = (
   session: SessionIdentity,
@@ -888,7 +926,25 @@ export const layerRpcAuthorization = (
           }).pipe(Effect.as({ kind: "unknown" } as SessionReach)),
         ),
       );
-      if (isWide(reach)) return upstream;
+      const owner =
+        reach.kind === "service" ||
+        (reach.kind === "person" && levelReaches(reach.serverLevel, "owner"));
+      if (isWide(reach)) {
+        return Layer.effect(
+          RpcScopeAuthorization,
+          Effect.gen(function* () {
+            const inner = yield* RpcScopeAuthorization;
+            return RpcScopeAuthorization.of((effect, options) => {
+              const method = options.rpc._tag as WsRpcMethod;
+              if (REFUSED_WS_METHODS.has(method)) return Effect.fail(unsupportedRpcError());
+              if (!owner && OWNER_ONLY_WS_METHODS.has(method)) {
+                return Effect.fail(ownerOnlyRpcError());
+              }
+              return inner(effect, options);
+            });
+          }),
+        ).pipe(Layer.provide(upstream));
+      }
       return Layer.effect(
         RpcScopeAuthorization,
         Effect.gen(function* () {
@@ -1001,6 +1057,20 @@ export const layerRpcAuthorization = (
                 if (projectId === undefined) return Effect.succeed(false);
                 return access.projectLevel(personId, ProjectId.make(projectId)).pipe(
                   Effect.map((held) => levelReaches(held, rule.level)),
+                  Effect.catch(refuseUnreadable),
+                );
+              }
+              case "worktreePath": {
+                const worktreePath = stringField("worktreePath")(payload);
+                if (worktreePath === undefined) return Effect.succeed(false);
+                return access.listLevels(personId).pipe(
+                  Effect.flatMap((levels) =>
+                    levels.some((held) => levelReaches(held.level, "collaborator"))
+                      ? Effect.succeed(true)
+                      : access
+                          .worktreePathLevel(personId, worktreePath)
+                          .pipe(Effect.map((held) => levelReaches(held, rule.level))),
+                  ),
                   Effect.catch(refuseUnreadable),
                 );
               }

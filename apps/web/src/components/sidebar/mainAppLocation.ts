@@ -17,7 +17,8 @@ export function isSidebarUtilityPage(pathname: string) {
     // J5: Inbox, Fleet and Artifacts are utility pages too.
     pathname === "/inbox" ||
     pathname === "/fleet" ||
-    pathname === "/artifacts"
+    pathname === "/artifacts" ||
+    pathname === "/workflows"
   );
 }
 

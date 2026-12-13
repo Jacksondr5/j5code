@@ -617,6 +617,7 @@ export const CrewWorktreeReason = Schema.Literals([
   "unmerged_commits",
   "shared",
   "in_use",
+  "multi_repo_task_folder",
   "unverified",
   "failed",
 ]);

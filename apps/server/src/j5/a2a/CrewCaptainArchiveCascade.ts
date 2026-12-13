@@ -9,6 +9,7 @@ import * as Result from "effect/Result";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
+import * as TerminalManager from "../../terminal/Manager.ts";
 import {
   AgentCrewInstanceService,
   crewArchiveThreads,
@@ -60,9 +61,19 @@ export const layer = Layer.effect(
     const archives = yield* ArchiveCrewService;
     const worktrees = yield* CrewWorktrees;
     const threads = yield* ThreadManagementService;
+    const terminals = yield* Effect.serviceOption(TerminalManager.TerminalManager);
     const peerClient = yield* Effect.serviceOption(PeerMcpClient.PeerMcpClient);
     const environment = yield* Effect.serviceOption(ServerEnvironment.ServerEnvironment);
     const provideThreads = Effect.provideService(ThreadManagementService, threads);
+    const provideSeatServices = <A, E, R>(
+      effect: Effect.Effect<A, E, R | ThreadManagementService>,
+    ) =>
+      Option.isSome(terminals)
+        ? effect.pipe(
+            Effect.provideService(TerminalManager.TerminalManager, terminals.value),
+            provideThreads,
+          )
+        : effect.pipe(provideThreads);
 
     /**
      * A settle or restore of a seat on another machine runs there by the same code. One its host
@@ -194,7 +205,7 @@ export const layer = Layer.effect(
           });
           continue;
         }
-        if (yield* moveSeat(member, to, commandId).pipe(provideThreads)) moved = true;
+        if (yield* moveSeat(member, to, commandId).pipe(provideSeatServices)) moved = true;
       }
       if (moved)
         yield* Effect.logInfo(`J5 Captain ${to}d; its Crew's seats followed`, {

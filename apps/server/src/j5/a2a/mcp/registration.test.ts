@@ -415,6 +415,7 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "t3_project_read",
         "t3_project_update",
         "t3_queue",
+        "t3_submit_output",
         "t3_theme_read",
         "t3_theme_set",
         "t3_thread_configure",

@@ -1,0 +1,10 @@
+what: Automatic pairing through a linked environment (pairClient and pairLink) is not supported in J5 Code.
+seam: server.ts wires J5's refusing PeerClientPairingIssuer, AccessGate refuses pairClient/pairLink RPCs, and LinkedThreadPane/LinkedThreadSheet hide the Connect to interact action.
+home: apps/server/src/j5/links/unsupportedLinkPairing.ts
+decision: D47
+issue: 1694
+drop_when: never
+paths:
+  - apps/server/src/server.ts
+  - apps/web/src/components/chat/LinkedThreadPane.tsx
+  - apps/mobile/src/features/threads/LinkedThreadSheet.tsx

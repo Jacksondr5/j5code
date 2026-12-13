@@ -551,6 +551,9 @@ export const restoreRejectedQueuedMessage = Effect.fn("ThreadOutbox.restoreRejec
                 ...(queuedMessage.creation.startFromOrigin !== undefined
                   ? { startFromOrigin: queuedMessage.creation.startFromOrigin }
                   : {}),
+                ...(queuedMessage.creation.repositories !== undefined
+                  ? { repositories: queuedMessage.creation.repositories }
+                  : {}),
               },
             }
           : {}),
@@ -1219,6 +1222,9 @@ export function createThreadOutboxDelivery(): {
         ...(creation.agentPersonaId === undefined
           ? {}
           : { agentPersonaId: creation.agentPersonaId }),
+        ...(workspace.repositories === undefined
+          ? {}
+          : { worktreeRepositories: workspace.repositories }),
         worktreeBranchName: buildTemporaryWorktreeBranchName(randomHex),
       }),
     });

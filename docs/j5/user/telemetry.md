@@ -42,6 +42,10 @@ When an event arrives, PostHog looks up an approximate location (country, region
 and coordinates) from the IP address of the machine running the server, which is often your own
 computer, and stores it with the event. The IP address itself is not stored.
 
+Agent feedback (off by default in **Settings → Labs**) is separate from product usage events. When
+you enable it and an agent files a report (or you approve one), the report is sent anonymously
+through the server's telemetry pipeline to J5 Code's own PostHog project, not T3 Code's.
+
 Builds that set a relay trace destination also send relay connection traces to Axiom to diagnose
 T3 Connect connectivity. J5 Code's releases set none.
 

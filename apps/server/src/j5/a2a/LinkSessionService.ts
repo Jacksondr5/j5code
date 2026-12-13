@@ -27,8 +27,6 @@ export class LinkSessionService extends Context.Service<
       readonly sessionId: AuthSessionId;
       readonly environmentId: string;
     }) => Effect.Effect<void, LinkSessionError>;
-    /** Revoke a link's own session, at its holder's request. */
-    readonly release: (sessionId: AuthSessionId) => Effect.Effect<void, LinkSessionError>;
     /** Revoke every session the named server's links hold here; the count of those still live. */
     readonly revokeFor: (environmentId: string) => Effect.Effect<number, LinkSessionError>;
     /** The server a link's session claimed to be held by; null for one that never said. */
@@ -74,9 +72,6 @@ const make = Effect.gen(function* () {
           WHERE environment_id = ${input.environmentId} AND session_id <> ${input.sessionId}
         `,
       );
-    }, serial.withPermit),
-    release: Effect.fn("j5.a2a.linkSessions.release")(function* (sessionId) {
-      yield* revokeAndForget(sessionId);
     }, serial.withPermit),
     revokeFor: Effect.fn("j5.a2a.linkSessions.revokeFor")(function* (environmentId) {
       return yield* revokeEach(

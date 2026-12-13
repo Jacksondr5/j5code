@@ -57,13 +57,16 @@ import { scrollToSettingsTarget } from "./settingsLayout";
 import {
   searchSettings,
   revealSettingsSearchTarget,
-  SETTINGS_NAV_GROUPS,
+  settingsNavGroups,
   SETTINGS_NAV_LABELS,
   SETTINGS_SECTION_LABELS,
   type SettingsPath,
   type SettingsSearchItem,
 } from "./settingsSearch";
-import { useAvailableSettingsSearchItems } from "./useAvailableSettingsSearchItems";
+import {
+  useAvailableSettingsSearchItems,
+  useHasSecretProvidersEnvironment,
+} from "./useAvailableSettingsSearchItems";
 import { handleSettingsSectionKeyDown } from "./settingsSectionNavigation";
 import { useSettingsNavGroups } from "../../j5/sharing/settingsAccess";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
@@ -147,7 +150,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
   const currentHash = useLocation({ select: (location) => location.hash });
   // J5 (case 72): someone who owns no connected server is shown only the pages for everyone,
   // with Licenses as an entry of its own that highlights itself.
-  const navGroups = useSettingsNavGroups(SETTINGS_NAV_GROUPS);
+  const navGroups = useSettingsNavGroups(settingsNavGroups(useHasSecretProvidersEnvironment()));
   const activePath = navGroups.some((group) => group.paths.some((path) => path === pathname))
     ? pathname
     : (SETTINGS_DETAIL_PAGE_PARENTS[pathname] ?? pathname);
@@ -244,7 +247,7 @@ export function SettingsSidebarNav({ pathname }: { pathname: string }) {
 
   const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Escape" && isSearching) {
+    if (event.key === "Escape" && (query || event.repeat)) {
       event.preventDefault();
       event.stopPropagation();
       clearSearch();
