@@ -34,7 +34,7 @@ Personas have one access level:
 | Workspace-write | Codex                     |
 | Full-access     | All supported providers   |
 
-Turn on **Independent reviewer** for a persona that reviews other agents' work. It then prefers a model that didn't write the work it reviews. If only the author's model can run, the reviewer still starts on it, and its first message says it runs on the same model as the author. If some of the work was done by a provider's own subagents, whose models J5 can't see, it says the authors are partly unknown. It's a preference, never a block: no task waits or fails because of it. A model you choose yourself on a crew's roster card is used as is.
+Turn on **Independent reviewer** for a persona that reviews other agents' work. It then prefers a model that didn't write the work it reviews. If only the author's model can run, the reviewer still starts on it, and its first message says it runs on the same model as the author. If some of the work was done by a provider's own subagents or on an Auto model, whose models J5 can't see, it says the authors are partly unknown. It's a preference, never a block: no task waits or fails because of it. A model you choose yourself on a crew's roster card is used as is.
 
 Restricted personas run on Codex, or on Claude when read-only. Model entries on other providers are marked in the editor and skipped at launch. Full-access adds no J5 sandbox restriction; provider instruction support still applies.
 
