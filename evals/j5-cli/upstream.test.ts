@@ -57,6 +57,10 @@ it("runs J5's version of a case in place of the upstream one it replaces", () =>
   assert.notInclude(ids("upstream"), "j5-tt-thread-in-another-project");
   assert.include(ids("j5"), "j5-settle-after-merge-on-wake");
   assert.notInclude(ids("j5"), "settle-after-merge-on-wake");
+  assert.include(ids("j5"), "j5-feedback-auto-user-corrects");
+  assert.notInclude(ids("j5"), "feedback-auto-user-corrects");
+  assert.include(ids("upstream"), "feedback-auto-user-corrects");
+  assert.notInclude(ids("upstream"), "j5-feedback-auto-user-corrects");
 });
 
 it("lists each catalog's tools by their own visibility rules", () => {
@@ -68,7 +72,10 @@ it("lists each catalog's tools by their own visibility rules", () => {
   assert.notInclude(top, "t3_workflow");
   assert.include(top, "t3_background_wait");
   const codex = t3McpTools(one("review-round-uses-thread-send"), "j5", true);
-  assert.notInclude(codex.map(({ name }) => name), "t3_background_wait");
+  assert.notInclude(
+    codex.map(({ name }) => name),
+    "t3_background_wait",
+  );
   for (const catalog of ["j5", "upstream"] as const) {
     assert.notInclude(names("review-round-uses-thread-send", catalog), "t3_feedback");
     assert.include(names("feedback-on-reports-workaround", catalog), "t3_feedback");
