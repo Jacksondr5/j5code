@@ -42,6 +42,7 @@ import { CrewLaunchService } from "../CrewLaunchService.ts";
 import { CrewWorktrees } from "../CrewWorktrees.ts";
 import { CrewStopService } from "../CrewStopService.ts";
 import { LinkSessionService } from "../LinkSessionService.ts";
+import * as TerminalManager from "../../../terminal/Manager.ts";
 import { PeerRegistryService } from "../PeerRegistryService.ts";
 import { PlaybookCrewRelay } from "../../playbooks/PlaybookCrewRelay.ts";
 import { PlaybookStore } from "../../playbooks/PlaybookStore.ts";
@@ -141,6 +142,7 @@ const layerStubServices = Layer.mergeAll(
   Layer.mock(CrewLaunchService)({}),
   Layer.mock(CrewWorktrees)({}),
   Layer.mock(LinkSessionService)({}),
+  Layer.mock(TerminalManager.TerminalManager)({}),
   Layer.mock(PeerRegistryService)({}),
   Layer.mock(PlaybookCrewRelay)({}),
   Layer.mock(PlaybookStore)({}),

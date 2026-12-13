@@ -23,6 +23,7 @@ import { SpawnAgentService } from "../a2a/SpawnAgentService.ts";
 import { SpawnCompositionService } from "../a2a/SpawnCompositionService.ts";
 import { SpawnWorkspaceService } from "../a2a/spawnWorkspace.ts";
 import { ThreadRegistration } from "../a2a/ThreadRegistration.ts";
+import * as TerminalManager from "../../terminal/Manager.ts";
 import { AgentPersonaDrafts } from "../agents/agentPersonaDrafts.ts";
 import { AgentPersonaEscalations } from "../agents/agentPersonaEscalation.ts";
 import { CrewMemberModels } from "../agents/crewMemberModels.ts";
@@ -57,6 +58,7 @@ export const j5ToolHandlerMocks = Layer.mergeAll(
   Layer.mock(SpawnAgentService)({}),
   Layer.mock(SpawnCompositionService)({}),
   Layer.mock(SpawnWorkspaceService)({}),
+  Layer.mock(TerminalManager.TerminalManager)({}),
   Layer.mock(ThreadRegistration)({}),
   NodeSqliteClient.layer({ filename: ":memory:" }),
 );

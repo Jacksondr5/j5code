@@ -13,6 +13,7 @@ import { PLAYBOOK_MAX_STEPS } from "@t3tools/contracts/j5";
 import { PlaybookStore } from "../../playbooks/PlaybookStore.ts";
 import { ManagedProjectFolders } from "../../../project/ManagedProjectFolders.ts";
 import { ProjectService } from "../../../project/ProjectService.ts";
+import * as TerminalManager from "../../../terminal/Manager.ts";
 
 import {
   AgentPersonaId,
@@ -1052,6 +1053,8 @@ const J5CrewSeatTool = Tool.make(CREW_SEAT_TOOL, {
     LinkSessionService,
     ProjectService,
     ThreadManagementService,
+    // A seat with a program running in its Terminal panel does not settle with its Captain.
+    TerminalManager.TerminalManager,
     // The routes to a seat's crewmates.
     SqlClient.SqlClient,
   ],
