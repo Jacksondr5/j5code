@@ -88,6 +88,7 @@ import {
   layer as UpstreamOrchestrationV2LayerLive,
   layerProjectService as ProjectServiceLayerLive,
 } from "../../orchestration-v2/runtimeLayer.ts";
+import * as ProviderTurnStartServiceTestkit from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import { ProjectEnrichmentService } from "../../project/ProjectEnrichmentService.ts";
 import { SourceControlProviderRegistry } from "../../sourceControl/SourceControlProviderRegistry.ts";
 import { WorkspacePaths } from "../../workspace/WorkspacePaths.ts";
@@ -460,6 +461,7 @@ const makeTestLayer = (
         getById: () => Effect.succeedNone,
       }),
     ),
+    Layer.provide(ProviderTurnStartServiceTestkit.layer),
     Layer.provide(mcpSessionRegistryTestLayer),
     Layer.provide(McpProviderSessions.layer),
     Layer.provide(checkpointStoreTestLayer),
@@ -2444,8 +2446,14 @@ it.effect(
               listShells: () => Effect.succeed([]),
             }),
             Layer.mock(GitManager)({}),
-            Layer.mock(PullRequestService)({ subscribeMerges: Effect.succeed(Stream.never) }),
-            Layer.mock(TerminalManager.TerminalManager)({ closeIdle: () => Effect.void }),
+            Layer.mock(PullRequestService)({
+              subscribeMerges: Effect.succeed(Stream.never),
+              subscribeRefreshes: Stream.never,
+            }),
+            Layer.mock(TerminalManager.TerminalManager)({
+              closeOnSettle: () => Effect.void,
+              hasActiveSubprocess: () => Effect.succeed(false),
+            }),
             Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
               runForThread: () => Effect.succeed({ status: "no-script" } as const),
             }),
@@ -2671,7 +2679,8 @@ it.effect.each(["archive", "delete"] as const)(
           ),
           0,
         );
-        assert.lengthOf(after.runs, 1);
+        // Upstream removes a deleted thread's history.
+        assert.lengthOf(after.runs, terminal === "delete" ? 0 : 1);
         assert.lengthOf(yield* Ref.get(harness.startedInputs), 1);
       }).pipe(
         Effect.provide(
@@ -3835,8 +3844,21 @@ it.effect.each(["upstream", "a person"] as const)(
           delivered!.queuePosition!,
           continued.runs.find((run) => run.id === earlierRunId)!.queuePosition!,
         );
+        // Upstream ends a run before its checkpoint capture; the queue moves once that commits.
+        const earlierLeftQueue = yield* (yield* EventSinkV2)
+          .stream({ threadId: target.threadId })
+          .pipe(
+            Stream.filter(
+              (stored) =>
+                stored.event.type === "run.updated" &&
+                stored.event.runId === earlierRunId &&
+                stored.event.payload.status !== "queued",
+            ),
+            Stream.runHead,
+            Effect.forkChild({ startImmediately: true }),
+          );
         yield* finishTestTurn(harness, target.threadId);
-        yield* (yield* OrchestrationEffectWorkerV2).drain();
+        yield* runWorkerUntil(yield* OrchestrationEffectWorkerV2, earlierLeftQueue);
         const after = yield* threads.getThreadProjection(target.threadId);
         assert.notEqual(after.runs.find((run) => run.id === earlierRunId)?.status, "queued");
         assert.equal(
@@ -4065,6 +4087,8 @@ const idleAfterFailedWorktreeSetup = Effect.fn("A2AIntegration.idleAfterFailedWo
           occurredAt: yield* DateTime.now,
           payload: {
             ...failed,
+            // Upstream holds the queue only for a run whose worktree was never made.
+            startedAt: null,
             workspacePreparation: { type: "worktree", baseRef: "main", startFromOrigin: false },
           },
         },

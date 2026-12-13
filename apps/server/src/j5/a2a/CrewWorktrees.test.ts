@@ -43,6 +43,9 @@ import * as ProviderAuthService from "../../provider/ProviderAuthService.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
 import * as ProviderTurnStart from "../../orchestration-v2/ProviderTurnStartService.ts";
+import { layerNoTaskFolders } from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
+import { ProjectSetupScriptRunner } from "../../project/ProjectSetupScriptRunner.ts";
+import { ThreadWorktreeRestore } from "../../workspace/restoreMissingWorktree.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { runMigrations } from "../../persistence/Migrations.ts";
 import * as ServerSettings from "../../serverSettings.ts";
@@ -1155,6 +1158,11 @@ it.effect(
               Layer.mock(RunExecutionService.RunExecutionServiceV2)({}),
               Layer.mock(RuntimePolicy.RuntimePolicyV2)({}),
               Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
+              Layer.mock(ProjectSetupScriptRunner)({
+                runForThread: () => Effect.succeed({ status: "no-script" }),
+              }),
+              Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+              layerNoTaskFolders,
             ),
           ),
         );

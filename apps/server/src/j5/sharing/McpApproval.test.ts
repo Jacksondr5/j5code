@@ -47,6 +47,7 @@ const signIn = Effect.gen(function* () {
         yield* hooks.beforeCodeSpent;
         return access;
       }),
+    otherSessionRevocationCount: Effect.succeed(0),
     authenticateHttpRequest: () =>
       hooks.browser === undefined
         ? Effect.fail(new EnvironmentAuth.ServerAuthMissingCredentialError({}))

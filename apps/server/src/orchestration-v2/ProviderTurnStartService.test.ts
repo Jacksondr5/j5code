@@ -3695,6 +3695,11 @@ function makeNativeResumeHarness(input: {
         Layer.mock(RuntimePolicy.RuntimePolicyV2)({
           resolve: input.persona.resolve,
         }),
+        Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
+          runForThread: () => Effect.succeed({ status: "no-script" }),
+        }),
+        Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+        layerNoTaskFolders,
       ),
     ),
   );
