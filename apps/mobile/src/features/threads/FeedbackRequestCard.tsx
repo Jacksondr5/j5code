@@ -149,7 +149,7 @@ function PendingFeedbackRequest(props: {
         </Text>
       ) : !canAnswer ? (
         <Text className="font-sans text-xs text-foreground-muted">
-          <T>Only someone who can run agents on this machine can send or decline it.</T>
+          <T>Only someone who can write to this thread can send or decline it.</T>
         </Text>
       ) : null}
       <Button
