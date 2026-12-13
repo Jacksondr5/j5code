@@ -34,7 +34,6 @@ import { PreviewControlsToolkit } from "../../apps/server/src/mcp/toolkits/previ
 import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools.ts";
 import { PullRequestsToolkit } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
-import { WorkflowToolkit } from "../../apps/server/src/mcp/toolkits/workflow/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import { J5AttachmentUploadToolkit } from "../../apps/server/src/j5/a2a/mcp/attachments.ts";
 import { J5OrchestratorSurface } from "../../apps/server/src/j5/a2a/mcp/orchestratorSurface.ts";
@@ -46,6 +45,7 @@ import {
   J5OrchestratorToolkit,
   J5ProjectToolkit,
   J5ThreadToolkit,
+  J5WorkflowToolkit,
 } from "../../apps/server/src/j5/a2a/mcp/upstreamCatalog.ts";
 import {
   answerToolCall,
@@ -285,7 +285,7 @@ const CATALOGS = {
     J5ProjectToolkit,
     J5EnvironmentToolkit,
     J5ArtifactToolkit,
-    WorkflowToolkit,
+    J5WorkflowToolkit,
     FeedbackToolkit,
     ThemeToolkit,
     PreviewControlsToolkit,
