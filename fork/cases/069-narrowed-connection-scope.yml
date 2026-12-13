@@ -12,4 +12,5 @@ paths:
   - apps/server/src/orchestration-v2/ThreadSearch.test.ts
   - apps/web/src/components/ChatView.tsx
   - apps/web/src/hooks/useThreadActionMenu.ts
+  - apps/web/src/components/chat/useThreadLifecycle.tsx
   - apps/mobile/src/features/threads/ThreadRouteScreen.tsx

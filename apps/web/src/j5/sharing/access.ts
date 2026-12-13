@@ -91,6 +91,18 @@ export function useCanOperateThread(
   threadId: ThreadId | null,
 ): boolean {
   const permitted = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  return useThreadLevelOperates(environmentId, threadId) && permitted;
+}
+
+/**
+ * The level half of `useCanOperateThread`, beside upstream's own check for settle, snooze and
+ * their undo: those queue while a server is offline, so upstream asks only that the server has
+ * not denied the permission.
+ */
+export function useThreadLevelOperates(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+): boolean {
   const access = useConnectionAccess(environmentId);
   const threadLevel = useThreadLevel(environmentId, threadId);
   // The thread's project, from the thread or, for a draft the server does not know yet, from the
@@ -106,7 +118,7 @@ export function useCanOperateThread(
     threadLevel,
     projectId: shellProjectId ?? draftProjectId,
   });
-  return permitted && sharingAllowsOperate({ access, level });
+  return sharingAllowsOperate({ access, level });
 }
 
 // Where this connection may start something, read across every server at once so that a list of
