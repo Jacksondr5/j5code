@@ -42,5 +42,49 @@
         "j5": "如果 `j5` 缺失或过旧，请运行 J5 Code 的安装程序"
       }
     }
+  },
+  {
+    "english": {
+      "upstream": "Only someone who can run agents on this machine can send or decline it.",
+      "j5": "Only someone who can write to this thread can send or decline it."
+    },
+    "locales": {
+      "de": {
+        "upstream": "Nur wer auf diesem Rechner Agenten ausführen kann, kann den Bericht senden oder ablehnen.",
+        "j5": "Nur wer in diesem Thread schreiben darf, kann den Bericht senden oder ablehnen."
+      },
+      "es": {
+        "upstream": "Solo quien pueda ejecutar agentes en esta máquina puede enviarlo o rechazarlo.",
+        "j5": "Solo quien pueda escribir en este hilo puede enviarlo o rechazarlo."
+      },
+      "fr": {
+        "upstream": "Seule une personne autorisée à exécuter des agents sur cette machine peut l'envoyer ou le refuser.",
+        "j5": "Seule une personne autorisée à écrire dans ce fil peut l'envoyer ou le refuser."
+      },
+      "ja": {
+        "upstream": "このマシンでエージェントを実行できる人だけが、送信または拒否できます。",
+        "j5": "このスレッドに書き込める人だけが、送信または拒否できます。"
+      },
+      "ko": {
+        "upstream": "이 컴퓨터에서 에이전트를 실행할 수 있는 사람만 보고서를 보내거나 거절할 수 있습니다.",
+        "j5": "이 스레드에 쓸 수 있는 사람만 보고서를 보내거나 거절할 수 있습니다."
+      },
+      "pt-BR": {
+        "upstream": "Somente quem pode executar agentes nesta máquina pode enviar ou recusar o relatório.",
+        "j5": "Somente quem pode escrever nesta thread pode enviar ou recusar o relatório."
+      },
+      "ru": {
+        "upstream": "Отправить отчёт или отклонить его может только тот, кто может запускать агентов на этом компьютере.",
+        "j5": "Отправить отчёт или отклонить его может только тот, кто может писать в этот тред."
+      },
+      "sv": {
+        "upstream": "Bara den som kan köra agenter på den här datorn kan skicka eller avböja rapporten.",
+        "j5": "Bara den som kan skriva i den här tråden kan skicka eller avböja rapporten."
+      },
+      "zh": {
+        "upstream": "只有能在这台机器上运行智能体的人，才能发送或拒绝这份报告。",
+        "j5": "只有能写入此会话的人，才能发送或拒绝这份报告。"
+      }
+    }
   }
 ]
