@@ -30,7 +30,7 @@ A case records how J5 code is wired into upstream code. It is not permission to 
 
 ## Fork cases
 
-Every edit J5 makes to an upstream-owned file is listed by a case in `fork/cases/`, in the same PR that makes it. A case is one small file: `<NNN>-<slug>.yml` for the numbered cases that code comments and the register cite as "FORK.md case N", and `<slug>.yml` for new ones. Case numbers 1–139 and 15b are used and never reused; the retired ones (4, 10–14, 15b, 16–18, 20, 27–30, 32, 36, 39, 46, 51, 54–56, 61, 66, 89, 124 and 125) have no file.
+Every edit J5 makes to an upstream-owned file is listed by a case in `fork/cases/`, in the same PR that makes it. A case is one small file: `<NNN>-<slug>.yml` for the numbered cases that code comments and the register cite as "FORK.md case N", and `<slug>.yml` for new ones. Case numbers 1–139 and 15b are used and never reused; the retired ones (4, 10–14, 15b, 16–18, 20, 27–30, 32, 36, 39, 46, 51, 54–56, 61, 62, 66, 67, 89, 124, 125 and 138) have no file.
 
 ```yaml
 what: One sentence on what J5 needs from upstream's files here. # max 200 chars
@@ -83,7 +83,7 @@ migrations after upstream migrations.
 
 ## Pin and upstream advance runbook
 
-Current pin: `59651c1761f6c63e9b6056839067066968e6a406`, upstream's stable release tag `v0.1.11` on `main` (released 2026-11-19, frozen 2026-11-22). The previous pin was `322f6544dfad0a3c8a0c8cbecf2c7f7874b14268`, upstream's stable release tag `v0.1.7`.
+Current pin: `ca81b7b97a1c4b91e5ac25768d0f6629f37732fd`, upstream's stable release tag `v0.1.12` on `main` (released 2026-11-25, frozen 2026-12-12). The previous pin was `59651c1761f6c63e9b6056839067066968e6a406`, upstream's stable release tag `v0.1.11`.
 
 Released pin: `59651c1761f6c63e9b6056839067066968e6a406`, from `main` (in J5 Code 0.0.55, frozen 2026-11-22).
 

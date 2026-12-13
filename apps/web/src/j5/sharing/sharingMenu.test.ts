@@ -5,10 +5,12 @@ vi.mock("../../state/session", () => ({ readEnvironmentScope: () => true }));
 
 import { closeSharingDialog, sharingDialogStore } from "./sharingDialogs";
 import {
+  provideSharingMenuAccess,
   provideSharingServerOwner,
   runSharingMenuAction,
   sharingMenuItems,
   showWithBulkSharingMenuItems,
+  threadActionMenus,
 } from "./sharingMenu";
 
 type UpstreamId = "rename" | "mark-unread" | "copy" | "project-settings" | "archive" | "delete";
@@ -92,15 +94,27 @@ describe("the thread menu for someone who is not an Owner", () => {
   });
 
   it("gives a Viewer no Mark unread, since the read marker is everyone's", () => {
-    expect(
-      labels(
-        sharingMenuItems(
-          upstream,
-          { owner: false, level: "viewer", holdsThread: true, startsInProject: false },
-          { canShare: false },
-        ),
-      ),
-    ).toEqual(["Rename thread", "Copy", "Share thread…", "Leave thread"]);
+    provideSharingMenuAccess(() => ({
+      owner: false,
+      level: "viewer",
+      holdsThread: true,
+      startsInProject: false,
+    }));
+    try {
+      const menu = threadActionMenus(upstream, {
+        environmentId: "env-1",
+        threadId: "thread-1",
+      } as ScopedThreadRef);
+      expect(labels(menu.items)).toEqual(["Rename thread", "Copy"]);
+      expect(labels(menu.contextItems())).toEqual([
+        "Rename thread",
+        "Copy",
+        "Share thread…",
+        "Leave thread",
+      ]);
+    } finally {
+      provideSharingMenuAccess(() => null);
+    }
   });
 
   it("offers no Leave to someone who reaches the thread only through a wider scope", () => {

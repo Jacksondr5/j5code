@@ -1,5 +1,5 @@
-what: A link's session on the other server can be found and ended, and link messages never show a line's address.
-seam: server.ts builds PeerForwarding over J5's EnvironmentLinkService layer around upstream's PeerLinks; PeerLinks names addresses through lineAddress helpers.
+what: A server can end a peer's claimed sessions here when a new claim replaces one or the peer is removed. Link messages never show a line's address.
+seam: server.ts provides J5's EnvironmentLinkService over PeerLinks to claim new sessions and wait for a line; PeerLinks names addresses through lineAddress helpers. Unlink uses upstream's OAuth revocation.
 home: apps/server/src/j5/a2a/EnvironmentLinkService.ts
 decision: D47
 issue: 1004
@@ -7,4 +7,3 @@ drop_when: never
 paths:
   - apps/server/src/server.ts
   - apps/server/src/peer/PeerLinks.ts
-  - apps/server/src/cli/environment.ts

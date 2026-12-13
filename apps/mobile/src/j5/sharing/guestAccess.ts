@@ -22,6 +22,15 @@ export const j5Sharing = createSharingEnvironmentAtoms(connectionAtomRuntime, {
 
 const NOTHING_WITHHELD = Atom.make(true);
 
+export function useThreadWriteLevel(
+  environmentId: EnvironmentId | null,
+  threadId: ThreadId | null,
+): boolean {
+  return useAtomValue(
+    environmentId === null ? NOTHING_WITHHELD : j5Sharing.threadOperable(environmentId, threadId),
+  );
+}
+
 /**
  * Whether this connection may write to a thread: upstream's server-wide "Operate tasks"
  * permission, and for a guest's connection also a Collaborate level on that thread. The chat
@@ -33,10 +42,7 @@ export function useCanOperateThread(
   threadId: ThreadId | null,
 ): boolean {
   const permitted = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const shared = useAtomValue(
-    environmentId === null ? NOTHING_WITHHELD : j5Sharing.threadOperable(environmentId, threadId),
-  );
-  return permitted && shared;
+  return useThreadWriteLevel(environmentId, threadId) && permitted;
 }
 
 const ownership = createSharingOwnershipAtoms({
@@ -50,6 +56,7 @@ const ownership = createSharingOwnershipAtoms({
  * does not flicker.
  */
 export const ownedEnvironmentIdsAtom = ownership.ownedEnvironmentIds;
+export const workflowEnvironmentIdsAtom = ownership.workflowEnvironmentIds;
 
 export function useOwnedEnvironmentIds(): ReadonlySet<EnvironmentId> {
   return useAtomValue(ownedEnvironmentIdsAtom);

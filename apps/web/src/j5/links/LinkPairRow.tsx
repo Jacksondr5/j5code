@@ -151,7 +151,7 @@ export function LinkPairRow({
     if (outcome.ok && outcome.note !== null) {
       toastManager.add({
         type: "warning",
-        title: gt("A session was left on the other server"),
+        title: gt("A session may still be active on the other server"),
         description: outcome.note,
       });
     }
@@ -315,7 +315,7 @@ export function LinkPairRow({
     for (const note of outcome.notes) {
       toastManager.add({
         type: "warning",
-        title: gt("A session was left on the other server"),
+        title: gt("A session may still be active on the other server"),
         description: note,
       });
     }

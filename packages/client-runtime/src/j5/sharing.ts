@@ -58,6 +58,11 @@ export const reachesServer = (access: KnownConnectionAccess): boolean =>
 export const isOwnerAccess = (access: KnownConnectionAccess): boolean =>
   access === null || access.kind === "service" || (access.kind === "person" && access.owner);
 
+export const sharingAllowsServerRead = (
+  access: KnownConnectionAccess,
+  feature: "workflows" | "linkedThreads",
+): boolean => access?.kind === "person" && (feature === "workflows" ? access.wide : access.owner);
+
 /**
  * The level a connection holds over one thread. A person who writes to the whole server holds
  * their server level everywhere, so only someone else's level is asked of the server, which works
@@ -732,6 +737,9 @@ export function createSharingOwnershipAtoms(input: {
     ),
     /** Owned, or not yet answered: a server is not taken from its Owner while it answers. */
     ownedEnvironmentIds: environmentIdsWhere("j5:access:owned-environments", isOwnerAccess),
+    workflowEnvironmentIds: environmentIdsWhere("j5:access:workflow-environments", (access) =>
+      sharingAllowsServerRead(access, "workflows"),
+    ),
     /** Whether the person owns a connected server, or `"loading"`; see `ownerSomewhereState`. */
     ownerSomewhere: Atom.make((get) => {
       const catalog = get(catalogValueAtom);

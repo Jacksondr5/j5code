@@ -64,7 +64,7 @@ export const startMcpServer = async () => {
             serverInfo: { name: "t3-code", version: "eval" },
           });
         case "tools/list":
-          return reply({ tools: t3McpTools(entry.sample.testCase, entry.catalog) });
+          return reply({ tools: t3McpTools(entry.sample.testCase, entry.catalog, entry.codex) });
         case "tools/call": {
           const name = String(message.params?.name ?? "");
           const input = isRecord(message.params?.arguments) ? message.params.arguments : {};

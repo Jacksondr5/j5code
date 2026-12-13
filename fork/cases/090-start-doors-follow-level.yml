@@ -30,6 +30,7 @@ paths:
   - apps/web/src/components/chat/ChatHeader.tsx
   - apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx
   - apps/web/src/components/chat/ThreadRelationshipsControl.tsx
+  - apps/web/src/components/chat/ThreadRepositorySections.tsx
   - apps/web/src/components/chat/TimelineAssistantRows.tsx
   - apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
   - apps/web/src/hooks/useScratchProject.ts

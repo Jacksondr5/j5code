@@ -43,12 +43,16 @@ import * as ProviderAuthService from "../../provider/ProviderAuthService.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
 import * as ProviderTurnStart from "../../orchestration-v2/ProviderTurnStartService.ts";
+import { layerNoTaskFolders } from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { runMigrations } from "../../persistence/Migrations.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
+import { ProjectSetupScriptRunner } from "../../project/ProjectSetupScriptRunner.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
+import * as TaskFolderStore from "../../workspace/TaskFolderStore.ts";
+import { ThreadWorktreeRestore } from "../../workspace/restoreMissingWorktree.ts";
 import { CrewWorktrees, manualLayer } from "./CrewWorktrees.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
 import { ReadChanges } from "./ReadChanges.ts";
@@ -1122,6 +1126,11 @@ it.effect(
               Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({}),
               Layer.mock(EventSink.EventSinkV2)({}),
               IdAllocator.layer,
+              layerNoTaskFolders,
+              Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+              Layer.mock(ProjectSetupScriptRunner)({
+                runForThread: () => Effect.succeed({ status: "no-script" }),
+              }),
               Layer.succeed(Path.Path, f.path),
               Layer.succeed(FileSystem.FileSystem, f.fs),
               Layer.mock(GitWorkflowService)({
@@ -1160,7 +1169,9 @@ it.effect(
         );
         const stopped = yield* Effect.gen(function* () {
           const starter = yield* ProviderTurnStart.ProviderTurnStartServiceV2;
-          return yield* starter.start({ threadId: returning.threadId, runId }).pipe(Effect.flip);
+          return yield* starter
+            .start({ threadId: returning.threadId, runId, willRetry: true })
+            .pipe(Effect.flip);
         }).pipe(Effect.provide(startLayer));
         assert.equal(stopped._tag, "ProviderTurnStartError");
         assert.isTrue(yield* f.fs.exists(returning.worktree));
@@ -1181,6 +1192,46 @@ const crew = {
 };
 
 type Fixture = Effect.Success<typeof fixture>;
+
+it.effect("keeps the whole task folder even when its primary worktree is clean and merged", () =>
+  run(
+    Effect.gen(function* () {
+      const fixtureState = yield* fixture;
+      const primary = yield* fixtureState.seat("primary");
+      const companion = yield* fixtureState.seat("companion", { record: false });
+      const store = yield* Effect.service(TaskFolderStore.TaskFolderStore).pipe(
+        Effect.provide(TaskFolderStore.layer),
+      );
+      yield* store.put({
+        root: fixtureState.path.dirname(primary.worktree),
+        projectId,
+        projectRoot: fixtureState.repo,
+        anchor: fixtureState.root,
+        projectPath: primary.worktree,
+        projectIsWorktree: true,
+        repositories: [
+          {
+            repositoryPath: fixtureState.path.join(fixtureState.root, "companion"),
+            name: "companion",
+            worktreePath: companion.worktree,
+          },
+        ],
+      });
+      const seats = [primary];
+      const [estimate] = yield* fixtureState.service.estimate({
+        crews: [{ crewInstanceId: crew.crewInstanceId, seats }],
+      });
+      assert.equal(estimate?.verdict, "keep");
+      assert.equal(estimate?.reason, "task_folder");
+      const [result] = yield* fixtureState.service.cleanup({ seats, crew });
+      assert.equal(result?.outcome, "kept");
+      assert.equal(result?.reason, "task_folder");
+      assert.isTrue(yield* fixtureState.fs.exists(primary.worktree));
+      assert.isTrue(yield* fixtureState.fs.exists(companion.worktree));
+      assert.isEmpty(yield* fixtureState.service.listCleanups("open"));
+    }),
+  ),
+);
 
 /** An archive that keeps two worktrees for unfinished work: two uncommitted files, one commit. */
 const archiveKeepingTwo = Effect.fn("test.archiveKeepingTwo")(function* (f: Fixture) {

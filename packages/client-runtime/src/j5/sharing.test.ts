@@ -50,6 +50,7 @@ import {
   refusalWords,
   serverToAskNameFor,
   sharingAllowsOperate,
+  sharingAllowsServerRead,
   sharingAllowsStart,
   sharingAllowsStartAnywhere,
   someServerAllowsStart,
@@ -108,6 +109,30 @@ describe("what a connection may do with a thread", () => {
       ),
     ).toBe(false);
     expect(reachesServer({ kind: "service" })).toBe(true);
+  });
+
+  it("reserves linked reads for Owners and Workflows for whole-server writers", () => {
+    const collaborator = person([{ scope: { kind: "server" }, level: "collaborator" }], {
+      wide: true,
+    });
+    const project = person([
+      { scope: { kind: "project", projectId: ProjectId.make("p") }, level: "collaborator" },
+    ]);
+    const denied: KnownConnectionAccess[] = [
+      null,
+      { kind: "unknown" },
+      { kind: "service" },
+      project,
+      SERVER_VIEWER,
+    ];
+    for (const access of denied) {
+      expect(sharingAllowsServerRead(access, "workflows")).toBe(false);
+      expect(sharingAllowsServerRead(access, "linkedThreads")).toBe(false);
+    }
+    expect(sharingAllowsServerRead(collaborator, "workflows")).toBe(true);
+    expect(sharingAllowsServerRead(collaborator, "linkedThreads")).toBe(false);
+    expect(sharingAllowsServerRead(OWNER, "workflows")).toBe(true);
+    expect(sharingAllowsServerRead(OWNER, "linkedThreads")).toBe(true);
   });
 });
 

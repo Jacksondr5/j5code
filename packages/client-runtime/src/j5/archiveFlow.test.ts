@@ -46,6 +46,7 @@ describe("archive worktree estimate", () => {
       estimate({ seat: "builder" }),
       estimate({ seat: "critic", verdict: "keep", reason: "unmerged_commits" }),
       estimate({ seat: "tester", verdict: "keep", reason: "in_use" }),
+      estimate({ seat: "designer", verdict: "keep", reason: "task_folder" }),
     ]);
     expect(grouped.removed.map((worktree) => worktree.seat)).toEqual(["builder"]);
     expect(
@@ -56,6 +57,7 @@ describe("archive worktree estimate", () => {
     ).toEqual([
       ["critic", "has commits that aren't merged"],
       ["tester", "a session or terminal is open in it"],
+      ["designer", "part of a multi-repo task folder, checked as a whole by storage cleanup"],
     ]);
   });
 

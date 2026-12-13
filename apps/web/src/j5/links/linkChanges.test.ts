@@ -8,6 +8,7 @@ import {
   planLevelChange,
   removalOf,
   removePair,
+  unlinkDetail,
   type LinkOps,
 } from "./linkChanges";
 import { linkPairs, type LinkPair, type ManagedLinkList } from "./linkPairs";
@@ -238,6 +239,13 @@ describe("applyLevelChange", () => {
 });
 
 describe("removePair", () => {
+  it("warns only when a removed link's remote session may still be active", () => {
+    expect(unlinkDetail({ removed: false })).toBeNull();
+    expect(unlinkDetail({ removed: true, endedThere: true })).toBeNull();
+    expect(unlinkDetail({ removed: true, endedThere: false })).not.toBeNull();
+    expect(unlinkDetail({ removed: true })).not.toBeNull();
+  });
+
   it("forgets every link before it removes any peer, on each side this client manages", async () => {
     const pair = pairOf(
       home({ links: [link(WORK, "Work")] }),

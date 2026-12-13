@@ -1,0 +1,11 @@
+what: A link does not authorize pairing a device or creating another link.
+seam: server.ts supplies J5's refusal layers for HTTP issuance and both WebSocket requests. ServerEnvironment omits both capabilities and clients hide Connect to interact.
+home: apps/server/src/j5/sharing/PeerPairing.ts
+decision: D47
+issue: none
+drop_when: never
+paths:
+  - apps/mobile/src/features/threads/LinkedThreadSheet.tsx
+  - apps/server/src/environment/ServerEnvironment.ts
+  - apps/server/src/server.ts
+  - apps/web/src/components/chat/LinkedThreadPane.tsx

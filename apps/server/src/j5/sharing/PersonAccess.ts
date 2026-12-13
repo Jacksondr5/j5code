@@ -3,7 +3,7 @@ import * as NodeCrypto from "node:crypto";
 
 import type { AuthSessionId, ProjectId, ThreadId } from "@t3tools/contracts";
 import {
-  type PersonLevel,
+  PersonLevel,
   type PersonScope,
   highestLevel,
   levelReaches,
@@ -224,6 +224,7 @@ export interface PersonAccessShape {
   readonly projectInFeed: (
     personId: ParticipantId,
     projectId: ProjectId,
+    minimum?: PersonLevel,
   ) => Effect.Effect<boolean, PersonAccessStorageError>;
   /**
    * The highest level a person holds over a thread that carries an attachment or a tool's image:
@@ -618,12 +619,14 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
     const projectInFeed: PersonAccessShape["projectInFeed"] = Effect.fn(
       "j5.sharing.personAccess.projectInFeed",
     )(
-      function* (personId, projectId) {
+      function* (personId, projectId, minimum: PersonLevel = "viewer") {
+        const levels = PersonLevel.literals.filter((level) => levelReaches(level, minimum));
         // The cheap answers first: the server, the project, or a thread that lives in it.
         const direct = yield* sql<{ readonly found: number }>`
           SELECT 1 AS found
           FROM j5_a2a_person_level AS held
           WHERE held.person_id = ${personId}
+            AND held.level IN ${sql.in(levels)}
             AND (
               held.scope_kind = 'server'
               OR (held.scope_kind = 'project' AND held.scope_id = ${projectId})
@@ -644,9 +647,8 @@ const make: Layer.Layer<PersonAccess, never, SqlClient.SqlClient | ReadChanges> 
           WHERE project_id = ${projectId} AND deleted_at IS NULL
         `;
         for (const thread of threads) {
-          if ((yield* coveringThread(thread.thread_id as ThreadId, personId)).length > 0) {
-            return true;
-          }
+          const held = yield* coveringThread(thread.thread_id as ThreadId, personId);
+          if (held.some((row) => levelReaches(row.level, minimum))) return true;
         }
         return false;
       },

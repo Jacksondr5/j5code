@@ -46,7 +46,7 @@ function ArchiveWarningWorktreeList({
               <TooltipPopup className="max-w-96 break-words">{worktree.path}</TooltipPopup>
             </Tooltip>
             {worktree.reason === null ? null : (
-              <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+              <span className="ml-auto max-w-[60%] shrink-0 text-xs text-muted-foreground">
                 {messages(worktreeReasonLabel[worktree.reason])}
               </span>
             )}

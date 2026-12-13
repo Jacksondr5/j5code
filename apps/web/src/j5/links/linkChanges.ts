@@ -1,4 +1,9 @@
-import type { AuthMcpClientAccess, EnvironmentId, PeerLinkCreateInput } from "@t3tools/contracts";
+import type {
+  AuthMcpClientAccess,
+  EnvironmentId,
+  PeerLinkCreateInput,
+  PeerLinkRemoveResult,
+} from "@t3tools/contracts";
 import { isPeerCredentialRejected } from "@t3tools/contracts/j5";
 import { removalConfirmation } from "@t3tools/client-runtime/j5/peering";
 import { msg } from "gt-react";
@@ -214,6 +219,16 @@ export function removalOf(pair: LinkPair): {
     holder,
     other,
   };
+}
+
+export function unlinkDetail(result: PeerLinkRemoveResult) {
+  return result.removed && !result.endedThere
+    ? m(
+        msg(
+          "The link was removed, but its session may still be active on the other server. Revoke it there in Settings → Sharing & access.",
+        ),
+      )
+    : null;
 }
 
 export interface RemovalOutcome {

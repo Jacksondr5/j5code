@@ -168,7 +168,7 @@ describe("crew seat workspace line", () => {
         baseRef: "main",
         baseCommit: "3f9c2ab1".repeat(5),
       }),
-    ).toBe("New worktree from main @ 3f9c2ab1");
+    ).toBe("New worktree from main @ 3f9c2ab1. Only the primary repository is pinned.");
     expect(describeCrewSeatWorkspace({ type: "shared" })).toBe("Captain's checkout");
     expect(describeCrewSeatWorkspace({ type: "worktree", baseRef: "release" })).toBe(
       "New worktree from release",

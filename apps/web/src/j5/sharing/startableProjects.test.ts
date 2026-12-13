@@ -137,6 +137,15 @@ describe("a plain New thread click the open project refuses", () => {
       environmentId: REMOTE,
       projectId: "shared-remote",
     });
+    expect(
+      readStartableProjectRef(groups, {
+        environmentId: LOCAL,
+        projectId: ProjectId.make("shared-local"),
+      }),
+    ).toEqual({ environmentId: REMOTE, projectId: "shared-remote" });
+    provideSharingStart(() => true);
+    const preferred = { environmentId: REMOTE, projectId: ProjectId.make("shared-remote") };
+    expect(readStartableProjectRef(groups, preferred)).toEqual(preferred);
   });
 
   it("goes nowhere when no checkout can take a thread", () => {

@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { EnvironmentId, type PeerLink, PeerLinkError } from "@t3tools/contracts";
+import { EnvironmentId, type PeerLink } from "@t3tools/contracts";
 import { J5_LINK_SESSION_API_PATH } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -52,7 +52,7 @@ interface Seen {
 
 /** Work as the link reaches it: how its link exists here, and what its session route answers. */
 const makeLayer = (input: {
-  readonly resolve: "linked" | PeerLinkError;
+  readonly unlinkResult?: { readonly removed: boolean; readonly endedThere: boolean };
   /** The session route's status, or null when Work does not answer. */
   readonly answer: number | null;
   readonly seen: Array<Seen>;
@@ -92,14 +92,11 @@ const makeLayer = (input: {
           }),
         linkUnlessLinked: () =>
           Effect.succeed({ link: workLink, alreadyLinked: input.alreadyLinked === true }),
-        resolve: () =>
-          input.resolve === "linked"
-            ? Effect.succeed({ link: workLink, url: workUrl, token: "work-token" })
-            : Effect.fail(input.resolve),
+        resolve: () => Effect.succeed({ link: workLink, url: workUrl, token: "work-token" }),
         unlink: (environmentId) =>
           Effect.sync(() => {
             input.unlinked.push(environmentId);
-            return true;
+            return input.unlinkResult ?? { removed: true, endedThere: true };
           }),
       }),
     ),
@@ -144,7 +141,7 @@ it.effect("tells the other server which server holds a new link, whatever it ans
         Effect.flatMap((links) =>
           links.link({ url: workUrl, pairingCode: "code", access: "approval-required" }),
         ),
-        Effect.provide(makeLayer({ resolve: "linked", answer, seen, unlinked: [] })),
+        Effect.provide(makeLayer({ answer, seen, unlinked: [] })),
       );
       assert.equal(linked.environmentId, work, `the link stands when Work answers ${answer}`);
       assert.deepStrictEqual(seen, [
@@ -169,7 +166,7 @@ it.effect("waits for a poller's line before linking through it, and no longer th
         waiting: yield* Deferred.make<void>(),
       };
       const context = yield* Layer.build(
-        makeLayer({ resolve: "linked", answer: 204, seen: [], unlinked: [], linkedAt, lines }),
+        makeLayer({ answer: 204, seen: [], unlinked: [], linkedAt, lines }),
       );
       const linking = yield* Effect.forkChild(
         Context.get(context, PeerLinks.PeerLinks).link({
@@ -200,56 +197,25 @@ it.effect("waits for a poller's line before linking through it, and no longer th
   }),
 );
 
-it.effect("forgets a link after asking the other server to end its session", () =>
+it.effect("reports upstream's unlink result without asking the other server twice", () =>
   Effect.gen(function* () {
     const cases = [
-      { name: "ended there", resolve: "linked", answer: 204, asked: true, revoked: true },
-      { name: "already ended there", resolve: "linked", answer: 401, asked: true, revoked: true },
-      { name: "an older server", resolve: "linked", answer: 404, asked: true, revoked: false },
-      { name: "no answer", resolve: "linked", answer: null, asked: true, revoked: false },
-      {
-        name: "unreachable",
-        resolve: new PeerLinkError({ reason: "unreachable", message: "Work did not answer." }),
-        answer: 204,
-        asked: false,
-        revoked: false,
-      },
-      {
-        // Work renews the session while it is used, so a link out of date here proves nothing.
-        name: "expired here, its session unknown there",
-        resolve: new PeerLinkError({ reason: "expired", message: "The link to Work expired." }),
-        answer: 204,
-        asked: false,
-        revoked: false,
-      },
-      {
-        name: "unknown here, so it holds no session",
-        resolve: new PeerLinkError({ reason: "unknown_link", message: "No link to Work." }),
-        answer: 204,
-        asked: false,
-        revoked: true,
-      },
+      { removed: true, endedThere: true, warn: false },
+      { removed: true, endedThere: false, warn: true },
+      { removed: false, endedThere: false, warn: false },
     ] as const;
     for (const row of cases) {
       const seen: Array<Seen> = [];
       const unlinked: Array<string> = [];
       const outcome = yield* EnvironmentLinkService.pipe(
         Effect.flatMap((links) => links.forget({ environmentId: work })),
-        Effect.provide(makeLayer({ resolve: row.resolve, answer: row.answer, seen, unlinked })),
+        Effect.provide(makeLayer({ unlinkResult: row, answer: 204, seen, unlinked })),
       );
-      assert.deepStrictEqual(
-        seen.map((request) => `${request.method} ${request.url} ${request.authorization}`),
-        row.asked ? [`DELETE ${sessionUrl} Bearer work-token`] : [],
-        row.name,
-      );
-      assert.deepStrictEqual(
-        unlinked,
-        [work],
-        `${row.name}: the link is forgotten here either way`,
-      );
-      assert.equal(outcome.removed, true, row.name);
-      assert.equal(outcome.sessionRevoked, row.revoked, row.name);
-      assert.equal(outcome.detail === null, row.revoked, `${row.name}: a session left says why`);
+      assert.deepStrictEqual(seen, []);
+      assert.deepStrictEqual(unlinked, [work]);
+      assert.equal(outcome.removed, row.removed);
+      assert.equal(outcome.sessionRevoked, row.endedThere);
+      assert.equal(outcome.detail !== null, row.warn);
     }
   }),
 );
@@ -266,9 +232,7 @@ it.effect("claims a link linkUnlessLinked makes, and leaves one it finds alone",
             access: "approval-required",
           }),
         ),
-        Effect.provide(
-          makeLayer({ resolve: "linked", answer: 204, seen, unlinked: [], alreadyLinked }),
-        ),
+        Effect.provide(makeLayer({ answer: 204, seen, unlinked: [], alreadyLinked })),
       );
       assert.equal(result.alreadyLinked, alreadyLinked);
       assert.deepStrictEqual(

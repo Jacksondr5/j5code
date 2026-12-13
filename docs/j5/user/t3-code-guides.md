@@ -166,6 +166,11 @@ the guides that describe them don't apply:
   server keeps running its current version until you do, and later updates work from the app
   again.
 
+### Updating to the release based on T3 Code 0.1.12
+
+If you named a server with `J5CODE_SERVER_NAME`, set `T3CODE_ENVIRONMENT_LABEL` instead and
+restart the server. The old variable no longer sets its name.
+
 ### Updating to the release based on T3 Code 0.1.11
 
 - Owners gain one more permission. Their devices keep their sessions through the update and pick
@@ -195,6 +200,14 @@ In [Remote access](../../user/remote-access.md), the desktop app's first SSH lau
 J5 Code server release for the desktop app's version to `~/.j5code/runtime` on the host. The host
 must be Linux x64 or an Apple Silicon Mac.
 
+## Workflows
+
+An Owner can turn on [Workflows](../../user/workflows.md) in **Settings → Labs**. Use
+`~/.j5code/workflows` by default and `j5 workflow` on the command line. Keep `T3.workflow(...)`
+in your scripts. Collaborators with access to the whole server can run and edit workflows.
+Find questions under **Needs you**, not in the Inbox. [Playbooks](./playbooks.md) are separate.
+A workflow can start a thread on a linked server but can't continue an existing thread there.
+
 ## Linked environments
 
 In [Remote access](../../user/remote-access.md), a linked environment lets agents on one machine
@@ -213,6 +226,10 @@ use tools on another. In J5 Code on web and desktop, a link does more, and you s
   to be Off. You also don't need to visit
   **Settings → Labs**: choosing a level turns on the Linked environments beta on the servers
   involved, and says which.
+
+Use the list in **Environments**; J5 Code doesn't offer the map. Only Owners can watch a
+linked thread through another server. To interact with it, add its server to your app directly.
+You can't use a link to pair a device or create another link.
 
 ### Link servers
 
@@ -244,6 +261,8 @@ Every pair is one row under **Linked environments**.
 - **Remove…**, in the row's menu, ends the link on both servers. To stop only what one server's
   agents may do on the other, set that direction to **Off**. If this app can manage only one of
   the two servers, it warns that the other keeps its side until you remove the link there too.
+  If the other server doesn't confirm that it ended a Tools session, revoke it there in
+  **Settings → Sharing & access**.
 
 ### When an agent asks for a link
 

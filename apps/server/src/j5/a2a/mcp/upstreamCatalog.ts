@@ -2,7 +2,7 @@ import * as Context from "effect/Context";
 import * as Fiber from "effect/Fiber";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
-import { McpInvocationContext } from "../../../mcp/McpInvocationContext.ts";
+import { McpInvocationContext, hiddenFromThreads } from "../../../mcp/McpInvocationContext.ts";
 
 import type { HandlersLayer } from "../../../mcp/McpToolAccess.ts";
 import { ArtifactToolkit } from "../../../mcp/toolkits/artifacts/tools.ts";
@@ -10,6 +10,7 @@ import { EnvironmentToolkit } from "../../../mcp/toolkits/environment/tools.ts";
 import { OrchestratorToolkit } from "../../../mcp/toolkits/orchestrator/tools.ts";
 import { ProjectToolkit } from "../../../mcp/toolkits/project/tools.ts";
 import { ThreadToolkit } from "../../../mcp/toolkits/thread/tools.ts";
+import { WorkflowToolkit } from "../../../mcp/toolkits/workflow/tools.ts";
 import { AgentPersonaEscalations } from "../../agents/agentPersonaEscalation.ts";
 
 // Original tool objects reuse upstream's handlers, and with them upstream's access
@@ -97,12 +98,20 @@ export const J5OrchestratorToolkit = Toolkit.make(
 
 // `t3_thread_transfer`, `t3_thread_organize` and `t3_queue` are J5's own (see threadTools.ts).
 export const J5ThreadToolkit = Toolkit.make(
+  ThreadToolkit.tools.t3_submit_output.annotate(Tool.OpenWorld, false),
   ThreadToolkit.tools.t3_pending_request,
   ThreadToolkit.tools.t3_thread_configure,
   ThreadToolkit.tools.t3_thread_search
     .annotate(Tool.Destructive, false)
     .annotate(Tool.OpenWorld, false),
   ThreadToolkit.tools.run_scheduled_task_now,
+);
+
+export const J5WorkflowToolkit = Toolkit.make(
+  WorkflowToolkit.tools.t3_workflow.annotate(
+    McpSchema.EnabledWhen,
+    () => hiddenFromThreads() && !linkSessionsOnly(),
+  ),
 );
 
 // Artifact verbs are J5-owned even though their original toolkit lives in the MCP tree.

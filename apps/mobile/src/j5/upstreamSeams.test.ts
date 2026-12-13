@@ -83,6 +83,58 @@ const SEAMS: ReadonlyArray<Seam> = [
     reaches: ["useCanOperateThread("],
   },
   {
+    file: "features/threads/ThreadDetailScreen.tsx",
+    record: "case 69: wake and unsettle follow the thread level",
+    from: "../../j5/sharing/guestAccess",
+    reaches: ["useThreadWriteLevel(props.environmentId, props.selectedThread.id)"],
+  },
+  {
+    file: "features/threads/git/ThreadRepositoryRows.tsx",
+    record: "case 69: adding a repository worktree follows the thread level",
+    from: "../../../j5/sharing/guestAccess",
+    reaches: ["useThreadWriteLevel(threadRef.environmentId, threadRef.threadId)"],
+  },
+  {
+    file: "features/threads/FeedbackRequestCard.tsx",
+    record: "D33: only thread writers may answer feedback requests",
+    from: "../../j5/sharing/guestAccess",
+    reaches: ["useThreadWriteLevel(props.environmentId, props.item.threadId) && permitted"],
+  },
+  {
+    file: "Stack.tsx",
+    record: "D33: Workflow run and step routes require whole-server access",
+    from: "./j5/sharing/workflowAccess",
+    reaches: ["workflowRoute(WorkflowRunRouteScreen)", "workflowRoute(WorkflowStepSheet)"],
+  },
+  {
+    file: "features/workflows/WorkflowsScreen.tsx",
+    record: "D33: subscribe only to accessible Workflow environments",
+    from: "../../j5/sharing/workflowAccess",
+    reaches: ["const { environments, isReady } = useWorkflowEnvironments();"],
+  },
+  {
+    file: "state/peerLinks.ts",
+    record: "D33: only Owners can open threads through links",
+    from: "../j5/sharing/linkedThreadAccess",
+    reaches: ["const { allowed: offered } = useLinkedThreadAccess(environmentId);"],
+  },
+  {
+    file: "state/linkedThread.ts",
+    record: "D33: gate the linked stream and its retained view",
+    from: "../j5/sharing/linkedThreadAccess",
+    reaches: [
+      "useLinkedThreadAccess(target.viaEnvironmentId)",
+      "active && access.allowed ? peerLinkEnvironment.threadView(viewTarget) : null",
+      "if (!access.allowed) return { view: null",
+    ],
+  },
+  {
+    file: "features/threads/LinkedThreadSheet.tsx",
+    record: "D47: no automatic pairing through a link",
+    from: "../../j5/sharing/linkPairing",
+    reaches: ["LINK_PAIRING_OFFERED && ("],
+  },
+  {
     file: "state/use-thread-composer-state.ts",
     record: "case 45: playbook text expansion",
     from: "@t3tools/client-runtime/j5/playbooks",
@@ -387,6 +439,12 @@ const SEAMS: ReadonlyArray<Seam> = [
     record: "case 92: no Connect, so no device approval coordinator",
     from: "./j5/sharing/t3Connect",
     reaches: ["{T3_CONNECT_OFFERED ? <ConnectDeviceApprovalCoordinator /> : null}"],
+  },
+  {
+    file: "features/observability/tracing.ts",
+    record: "case 92: no Connect traces in onboarding or Diagnostics",
+    from: "../../j5/sharing/t3Connect",
+    reaches: ["!T3_CONNECT_OFFERED || !hasTracingPublicConfig(config)"],
   },
   {
     file: "features/threads/ThreadHeader.tsx",

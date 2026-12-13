@@ -107,6 +107,7 @@ type AccessRpcRule = (
       readonly level: PersonLevel;
     }
   | { readonly kind: "collaborator" }
+  | { readonly kind: "workspaceFolders" }
   | { readonly kind: "anyone" }
   /** Participants' names, each told only when the person may know that one (`participantVisible`). */
   | { readonly kind: "identities" }
@@ -121,6 +122,7 @@ type AccessRpcRule = (
    */
   | { readonly kind: "scheduledTask" }
   | { readonly kind: "server" }
+  | { readonly kind: "owner" }
   | { readonly kind: "narrowed" }
   | {
       readonly kind: "messageAsset";
@@ -189,14 +191,13 @@ const onProject = (level: PersonLevel): AccessRpcRule => ({
 const collaborator: AccessRpcRule = { kind: "collaborator" };
 const anyone: AccessRpcRule = { kind: "anyone" };
 const serverHome: AccessRpcRule = { kind: "server" };
+const owner: AccessRpcRule = { kind: "owner" };
 const narrowed: AccessRpcRule = { kind: "narrowed" };
 const narrowedForAll: AccessRpcRule = { kind: "narrowed", unknownToo: true };
 
 /**
- * Every WebSocket request a narrowed connection may make, keyed by method so an upstream rename
- * fails to compile; absent means refused. Upstream's permission check still runs on each. Left
- * out on purpose: whole-server lists and changes (projects, archive, usage, diagnostics,
- * PR lists, peers, relay) and Persona and skill writes.
+ * A narrowed connection is refused anything not listed here. Owner-only rules apply even to a
+ * wide connection. Upstream's permission check still runs on each admitted request.
  */
 const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   // A connection cannot start without these; each answers in a reduced form (`GuestView`).
@@ -229,6 +230,13 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [ORCHESTRATION_V2_WS_METHODS.forceStopThread]: onThread("collaborator"),
   [WS_METHODS.subscribeWorktreeSetup]: onThread("viewer"),
   [WS_METHODS.worktreeSetupCancel]: onThread("collaborator"),
+  [WS_METHODS.workspaceAddTaskFolderRepository]: onThread("collaborator"),
+  [WS_METHODS.agentFeedbackAnswerRequest]: onThread("collaborator"),
+  [WS_METHODS.workspaceApproveLayoutCommands]: owner,
+  [WS_METHODS.peerLinksNames]: owner,
+  [WS_METHODS.peerLinksSubscribeThread]: owner,
+  [WS_METHODS.peerLinksThreadHistoryPage]: owner,
+  [WS_METHODS.peerLinksThreadItem]: owner,
   [WS_METHODS.assetsPersistChatAttachments]: onThread("collaborator"),
   [WS_METHODS.secretsAnswerRequest]: onThread("collaborator"),
   // The scheduled tasks bound to a thread or project the person reaches (`GuestView`), and a
@@ -263,6 +271,7 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [WS_METHODS.terminalClose]: onThread("collaborator"),
   [WS_METHODS.deviceOpen]: onThread("collaborator"),
   [WS_METHODS.deviceClose]: onThread("collaborator"),
+  [WS_METHODS.workspaceListFolders]: { kind: "workspaceFolders" },
 
   // Files, git and the host's devices, keyed by a folder the client names: a Collaborator's.
   [WS_METHODS.projectsListEntries]: collaborator,
@@ -274,6 +283,7 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [WS_METHODS.shellOpenInEditor]: collaborator,
   [WS_METHODS.filesystemBrowse]: collaborator,
   [WS_METHODS.filesystemGetMetadata]: collaborator,
+  [WS_METHODS.workspaceTaskFolder]: collaborator,
   [WS_METHODS.attachmentsCreateUploadUrl]: collaborator,
   [WS_METHODS.attachmentsDelete]: collaborator,
   [WS_METHODS.subscribeVcsStatus]: collaborator,
@@ -451,8 +461,6 @@ export const accessHttpRule = (method: string, target: string): AccessHttpRule =
     "viewer",
   );
 };
-
-const isServerAuthInternalError = Schema.is(EnvironmentAuth.ServerAuthInternalError);
 
 /**
  * Wraps upstream's `EnvironmentAuth`, which signs in every route and upgrade and ends every
@@ -770,15 +778,18 @@ export const layerGatedEnvironmentAuth = Layer.effect(
           return Effect.serviceOption(McpExchangeApproval).pipe(
             Effect.flatMap(
               Option.match({
-                onNone: () => Effect.fail(new StaleMcpApprovalError({})),
+                onNone: () =>
+                  Effect.fail(
+                    new EnvironmentAuth.ServerAuthSessionTokenIssueError({
+                      cause: new StaleMcpApprovalError({}),
+                    }),
+                  ),
                 onSome: (approval) =>
-                  changes.issueMcpClient(approval, inner.issueMcpClientSession(input)),
+                  inner.issueMcpClientSession({
+                    ...input,
+                    j5Bind: (issue) => changes.issueMcpClient(approval, issue),
+                  }),
               }),
-            ),
-            Effect.mapError((cause) =>
-              isServerAuthInternalError(cause)
-                ? cause
-                : new EnvironmentAuth.ServerAuthSessionTokenIssueError({ cause }),
             ),
           );
         },
@@ -869,10 +880,8 @@ const notSharedError = () =>
   });
 
 /**
- * Per-connection RPC authorization for `ws.ts`. A wide session gets upstream's layer untouched; a
- * narrowed one must match `ACCESS_RPC_RULES` before upstream's check runs, and a running request
- * ends if the person's reach stops meeting its rule. Wideness is read at socket open; a change
- * that would flip it renews their sessions, closing this socket (`Access`).
+ * A running request ends if the person's reach stops meeting its rule. Wideness is read at
+ * socket open; a change that would flip it renews their sessions, closing this socket (`Access`).
  */
 export const layerRpcAuthorization = (
   session: SessionIdentity,
@@ -888,7 +897,7 @@ export const layerRpcAuthorization = (
           }).pipe(Effect.as({ kind: "unknown" } as SessionReach)),
         ),
       );
-      if (isWide(reach)) return upstream;
+      const wide = isWide(reach);
       return Layer.effect(
         RpcScopeAuthorization,
         Effect.gen(function* () {
@@ -909,6 +918,13 @@ export const layerRpcAuthorization = (
                 return Effect.succeed(true);
               case "messageAsset":
                 return Effect.succeed(true);
+              case "workspaceFolders": {
+                const projectId = payloadProjectId(payload);
+                if (projectId === undefined) return Effect.succeed(false);
+                return access
+                  .projectInFeed(personId, ProjectId.make(projectId), "collaborator")
+                  .pipe(Effect.catch(refuseUnreadable));
+              }
               case "collaborator":
                 return access.listLevels(personId).pipe(
                   Effect.map((levels) =>
@@ -917,8 +933,15 @@ export const layerRpcAuthorization = (
                   Effect.catch(refuseUnreadable),
                 );
               case "server":
+              case "owner":
                 return access.listLevels(personId).pipe(
-                  Effect.map((levels) => levels.some((held) => held.scope.kind === "server")),
+                  Effect.map((levels) =>
+                    levels.some(
+                      (held) =>
+                        held.scope.kind === "server" &&
+                        (rule.kind === "server" || held.level === "owner"),
+                    ),
+                  ),
                   Effect.catch(refuseUnreadable),
                 );
               case "thread": {
@@ -1009,6 +1032,7 @@ export const layerRpcAuthorization = (
 
           return RpcScopeAuthorization.of((effect, options) => {
             const rule = ACCESS_RPC_RULES[options.rpc._tag as WsRpcMethod];
+            if (wide && rule?.kind !== "owner") return inner(effect, options);
             if (rule === undefined) return Effect.fail(notSharedError());
             if (rule.kind === "identities") {
               if (reach.kind !== "person") return Effect.fail(notSharedError());

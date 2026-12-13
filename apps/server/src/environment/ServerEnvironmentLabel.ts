@@ -1,10 +1,10 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { configuredServerName } from "../j5/serverName.ts";
 import * as ProcessRunner from "../processRunner.ts";
 
 interface ResolveServerEnvironmentLabelInput {
@@ -193,12 +193,18 @@ const isWsl = Effect.fn("isWsl")(function* () {
   return kernelRelease.toLowerCase().includes("microsoft");
 });
 
+// Names this environment instead of the machine, e.g. for staged demos and scenario captures.
+const labelOverride = Config.String("T3CODE_ENVIRONMENT_LABEL").pipe(
+  Config.option,
+  Config.map(Option.flatMap((label) => Option.fromNullishOr(normalizeLabel(label)))),
+);
+
 export const resolveServerEnvironmentLabel = Effect.fn("resolveServerEnvironmentLabel")(function* (
   input: ResolveServerEnvironmentLabelInput,
 ) {
-  const configuredName = normalizeLabel(yield* configuredServerName);
-  if (configuredName) {
-    return configuredName;
+  const override = yield* labelOverride.pipe(Effect.orElseSucceed(() => Option.none<string>()));
+  if (Option.isSome(override)) {
+    return override.value;
   }
 
   const friendlyHostLabel = yield* resolveFriendlyHostLabel();
@@ -216,5 +222,5 @@ export const resolveServerEnvironmentLabel = Effect.fn("resolveServerEnvironment
     return hostname;
   }
 
-  return normalizeLabel(input.cwdBaseName) ?? "J5 environment";
+  return normalizeLabel(input.cwdBaseName) ?? "T3 environment";
 });

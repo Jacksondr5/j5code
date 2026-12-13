@@ -10,7 +10,6 @@ import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runt
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Result from "effect/Result";
-import { msg } from "gt-react";
 
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -20,7 +19,7 @@ import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
 import { addPeer, issuePeerCredential, removePeer } from "../peering/peeringClient";
 import { j5Environment, peersQueryAtom } from "../state";
-import type { LinkOps } from "./linkChanges";
+import { type LinkOps, unlinkDetail } from "./linkChanges";
 import type { PairLinkOps } from "./linkSetup";
 import { runJ5Command } from "../runCommand";
 
@@ -59,23 +58,13 @@ export const linkOps: LinkOps = {
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
   },
   forget: async (holder, other) => {
-    // A server that runs T3 Code has upstream's forget alone, which leaves the session it held.
     if (!runsJ5(holder)) {
       const result = await runJ5Command(peerLinkEnvironment.unlink, {
         environmentId: holder,
         input: { environmentId: other },
       });
       if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-      return {
-        detail: result.value.removed
-          ? m(
-              msg(
-                "That server runs {product}, which forgets a link without ending its session on the other server. Revoke it in the other server's Settings → Sharing & access.",
-                { product: "T3 Code" },
-              ),
-            )
-          : null,
-      };
+      return { detail: unlinkDetail(result.value) };
     }
     const result = await runJ5Command(j5Environment.forgetEnvironmentLink, {
       environmentId: holder,

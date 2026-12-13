@@ -98,10 +98,11 @@ export function openableFromSearch(input: {
  */
 export function readStartableProjectRef(
   groups: ReadonlyArray<SidebarProjectSnapshot>,
+  preferredProjectRef: ScopedProjectRef | null = null,
 ): ScopedProjectRef | null {
   const target = startableProjectPicker({
     groups,
-    preferredProjectRef: null,
+    preferredProjectRef,
     canStartIn: (environmentId, projectId) => readCanStartThreadIn({ environmentId, projectId }),
   }).projects[0];
   return target ? { environmentId: target.environmentId, projectId: target.id } : null;

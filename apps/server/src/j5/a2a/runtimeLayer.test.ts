@@ -25,7 +25,11 @@ import { HttpRouter } from "effect/http";
 import * as McpHttpServer from "../../mcp/McpHttpServer.ts";
 import * as McpSessionRegistry from "../../mcp/McpSessionRegistry.ts";
 import * as PreviewAutomationBroker from "../../mcp/PreviewAutomationBroker.ts";
+import { FeedbackStore } from "../../feedback/FeedbackStore.ts";
+import * as MilestoneHub from "../../milestones/MilestoneHub.ts";
 import * as PreviewBrowser from "../../preview/PreviewBrowser.ts";
+import * as Workflows from "../../workflows/Workflows.ts";
+import { TaskFolders } from "../../workspace/TaskFolders.ts";
 import { GitVcsDriver } from "../../vcs/GitVcsDriver.ts";
 import { GitManager } from "../../git/GitManager.ts";
 import { ProviderSessionManagerV2 } from "../../orchestration-v2/ProviderSessionManager.ts";
@@ -279,6 +283,7 @@ it.effect("shares one runtime and outbox across the production HTTP and MCP regi
             ),
             Layer.provide(McpSessionRegistry.layer),
             Layer.provide(McpProviderSessions.layer),
+            Layer.provide(MilestoneHub.layer),
             Layer.provide(PreviewAutomationBroker.layer),
             Layer.provide(
               Layer.mock(ServerEnvironment)({
@@ -296,6 +301,9 @@ it.effect("shares one runtime and outbox across the production HTTP and MCP regi
                 }),
                 Layer.mock(ProjectService)({}),
                 Layer.mock(ProjectSetupScriptRunner)({}),
+                Layer.mock(TaskFolders)({}),
+                Layer.mock(FeedbackStore)({}),
+                Layer.succeed(Workflows.Workflows, Workflows.off),
                 Layer.mock(ProviderRegistry)({}),
                 Layer.mock(ProviderAdapterRegistryV2)({}),
                 Layer.mock(ScheduledTaskService)({}),

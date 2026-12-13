@@ -1,5 +1,5 @@
-what: Settings lists links in one J5 section, one row per pair of servers, in place of upstream's Linked environments.
-seam: ConnectionsSettings renders LinkedEnvironmentsSection where it rendered upstream's LinkedEnvironmentsSettings for each link host.
+what: Settings lists links in one J5 section, one row per pair of servers, without upstream's Map or automatic pairing through a link.
+seam: ConnectionsSettings uses the list with J5's LinkedEnvironmentsSection in place of upstream's per-host link controls.
 home: apps/web/src/j5/links/
 decision: D47
 issue: 1004

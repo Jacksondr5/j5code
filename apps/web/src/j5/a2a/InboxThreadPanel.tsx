@@ -328,13 +328,14 @@ function InboxThreadPanel(props: {
         );
       // The terminal and side chats are not mirrored in the Inbox; their tabs stay the thread's.
       case "terminal":
-      case "side-chat":
+      case "thread":
+      case "linked-thread":
         return (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
             <p className="max-w-sm text-sm text-muted-foreground">
               {surface.kind === "terminal"
                 ? gt("The terminal opens in the agent's thread.")
-                : gt("Side chats open in the agent's thread.")}
+                : gt("Thread tabs open in the agent's thread.")}
             </p>
             <Button onClick={openThread} size="sm" type="button" variant="outline">
               <T>Open thread</T>
@@ -353,12 +354,13 @@ function InboxThreadPanel(props: {
             keybindings={keybindings}
             configuredPreviewUrls={[]}
             workspaceMutationId={null}
+            workspaceRevision={null}
             artifactsProjectId={sender.projectId}
             issuesSupported={serverConfig?.environment.capabilities.issues === true}
             getShortcutContext={shortcutContext}
             onSendAnnotation={NOOP}
             onCloseSurface={closeSurface}
-            sideChatParentPanel={{ openToolDiff: NOOP, runShellCommand: NOOP }}
+            sideChatParentPanel={{ hostRef: ref, openToolDiff: NOOP, runShellCommand: NOOP }}
             terminal={{
               launchContext: null,
               keybindings,
@@ -448,7 +450,7 @@ function InboxThreadPanel(props: {
         onAddDevice={NOOP}
         browserAvailable={browserAvailable}
         terminalAvailable={false}
-        diffAvailable={sender.known && isGitRepo}
+        diffAvailable={sender.known && (isGitRepo || (project?.trackedFolders?.length ?? 0) > 0)}
         filesAvailable={project !== null}
         artifactsAvailable={project !== null}
         pullRequestAvailable={pullRequestTarget !== null}

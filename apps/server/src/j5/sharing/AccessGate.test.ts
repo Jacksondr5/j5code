@@ -311,6 +311,10 @@ it.layer(testLayer)("access gate", (it) => {
       for (const method of [
         WS_METHODS.previewOpen,
         WS_METHODS.terminalOpen,
+        WS_METHODS.workspaceAddTaskFolderRepository,
+        WS_METHODS.agentFeedbackAnswerRequest,
+        WS_METHODS.workspaceScanFolders,
+        WS_METHODS.workspaceTaskFolder,
         WS_METHODS.projectsReadFile,
         WS_METHODS.projectsListIgnoredFiles,
         WS_METHODS.filesystemBrowse,
@@ -353,6 +357,7 @@ it.layer(testLayer)("access gate", (it) => {
         WS_METHODS.projectsListIgnoredFiles,
         WS_METHODS.vcsPull,
         WS_METHODS.filesystemBrowse,
+        WS_METHODS.workspaceTaskFolder,
       ]) {
         assert.strictEqual(yield* call(session, method, { cwd: "/anywhere" }), "ran", method);
       }
@@ -361,11 +366,31 @@ it.layer(testLayer)("access gate", (it) => {
         WS_METHODS.pullRequestsFilterOptions,
         WS_METHODS.pullRequestsChangeBreakdown,
         WS_METHODS.deviceEasAccount,
+        WS_METHODS.workspaceScanFolders,
+        WS_METHODS.workspaceApproveLayoutCommands,
+        WS_METHODS.peerLinksSubscribeThread,
+        WS_METHODS.workflowsSubscribe,
+        WS_METHODS.workflowsGetDefinition,
+        WS_METHODS.workflowsSaveDefinition,
+        WS_METHODS.workflowsAnswer,
       ]) {
         assert.match(yield* call(session, method, { threadId: mine }), /^refused/, method);
       }
-      assert.strictEqual(yield* call(session, WS_METHODS.terminalOpen, { threadId: mine }), "ran");
-      assert.match(yield* call(session, WS_METHODS.terminalOpen, { threadId: other }), /^refused/);
+      for (const method of [
+        WS_METHODS.terminalOpen,
+        WS_METHODS.workspaceAddTaskFolderRepository,
+        WS_METHODS.agentFeedbackAnswerRequest,
+      ]) {
+        assert.strictEqual(yield* call(session, method, { threadId: mine }), "ran", method);
+        assert.match(yield* call(session, method, { threadId: other }), /^refused/, method);
+      }
+      const list = WS_METHODS.workspaceListFolders;
+      assert.strictEqual(yield* call(session, list, { projectId: PROJECT }), "ran");
+      assert.match(yield* call(session, list, { projectId: OTHER_PROJECT }), /^refused/);
+      assert.match(
+        yield* call(session, WS_METHODS.projectsMutate, { projectId: PROJECT }),
+        /^refused/,
+      );
       // The server's own surfaces are not theirs.
       assert.match(yield* call(session, J5_CLIENT_READ_WS_METHODS.readFleet, {}), /^refused/);
       // Allowing their agent's persona once, or not, reaches its handler, which checks the
@@ -385,6 +410,33 @@ it.layer(testLayer)("access gate", (it) => {
     }),
   );
 
+  it.effect("lists folders with device read and current project or thread write access", () =>
+    Effect.gen(function* () {
+      const people = yield* PersonAccess.PersonAccess;
+      const parent = yield* thread("thread:folders-parent");
+      const projectId = ProjectId.make("project:folders-child");
+      yield* thread("thread:folders-child", projectId, { parent, relationship: "subagent" });
+      const scope = { kind: "thread", threadId: parent } as const;
+      const { session, person: writer } = yield* signed("Folder picker", [
+        { scope, level: "collaborator" },
+        { scope: { kind: "project", projectId }, level: "viewer" },
+        { scope: { kind: "project", projectId: OTHER_PROJECT }, level: "collaborator" },
+      ]);
+      const list = WS_METHODS.workspaceListFolders;
+      assert.strictEqual(yield* call(session, list, { projectId: OTHER_PROJECT }), "ran");
+      assert.strictEqual(yield* call(session, list, { projectId }), "ran");
+      const capped = { ...session, scopes: LEVEL_PERMISSIONS.viewer };
+      assert.match(yield* call(capped, list, { projectId }), /^refused/);
+      yield* people.removeLevel({ personId: writer.personId, scope });
+      assert.isTrue(yield* people.projectInFeed(writer.personId, projectId));
+      assert.match(yield* call(session, list, { projectId }), /^refused/);
+      const { session: wide } = yield* signed("Folder administrator", [
+        { scope: { kind: "server" }, level: "collaborator" },
+      ]);
+      assert.strictEqual(yield* call(wide, list, { projectId }), "ran");
+    }),
+  );
+
   it.effect("gives a server-scope Viewer the server's surfaces to read and no folders", () =>
     Effect.gen(function* () {
       const anywhere = yield* thread("thread:rpc-server-viewer");
@@ -399,6 +451,10 @@ it.layer(testLayer)("access gate", (it) => {
         "ran",
       );
       assert.match(yield* call(session, WS_METHODS.projectsReadFile, {}), /^refused/);
+      assert.match(
+        yield* call(session, WS_METHODS.workspaceListFolders, { projectId: PROJECT }),
+        /^refused/,
+      );
     }),
   );
 
@@ -804,6 +860,56 @@ it.layer(testLayer)("access gate", (it) => {
           assert.strictEqual(yield* call(owner, method, payload), "ran", method);
         }
       }),
+  );
+
+  it.effect("keeps linked thread reads and layout approvals with Owners even on wide sessions", () =>
+    Effect.gen(function* () {
+      const { session: owner, person: holder } = yield* signed(
+        "Server settings owner",
+        [{ scope: { kind: "server" }, level: "owner" }],
+        LEVEL_PERMISSIONS.owner,
+      );
+      const { session: writer } = yield* signed("Server workflow writer", [
+        { scope: { kind: "server" }, level: "collaborator" },
+      ]);
+      for (const method of [
+        WS_METHODS.workflowsSubscribe,
+        WS_METHODS.workflowsGetDefinition,
+        WS_METHODS.workflowsSaveDefinition,
+        WS_METHODS.workflowsAnswer,
+      ]) {
+        assert.strictEqual(yield* call(writer, method, {}), "ran", method);
+      }
+      const service = { ...owner, subject: "mcp-client" };
+      for (const method of [
+        WS_METHODS.workspaceApproveLayoutCommands,
+        WS_METHODS.peerLinksNames,
+        WS_METHODS.peerLinksSubscribeThread,
+        WS_METHODS.peerLinksThreadHistoryPage,
+        WS_METHODS.peerLinksThreadItem,
+      ]) {
+        assert.match(yield* call(writer, method, {}), /^refused/, method);
+        assert.match(yield* call(service, method, {}), /^refused/, method);
+        assert.match(yield* call({ ...owner, scopes: [] }, method, {}), /^refused/, method);
+        assert.strictEqual(yield* call(owner, method, {}), "ran", method);
+      }
+      const opened = yield* Deferred.make<void>();
+      const relay = yield* Effect.forkChild(
+        call(
+          owner,
+          WS_METHODS.peerLinksSubscribeThread,
+          {},
+          Deferred.succeed(opened, undefined).pipe(Effect.andThen(Effect.never)),
+        ),
+      );
+      yield* Deferred.await(opened);
+      yield* (yield* PersonAccess.PersonAccess).setLevel({
+        personId: holder.personId,
+        scope: { kind: "server" },
+        level: "collaborator",
+      });
+      assert.match(yield* Fiber.join(relay), /^refused/);
+    }),
   );
 
   it.effect("leaves changing Personas to Owners, a server-scope Collaborator included", () =>

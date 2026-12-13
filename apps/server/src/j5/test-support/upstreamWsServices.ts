@@ -2,12 +2,14 @@ import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/s
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
+import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as RelayClient from "@t3tools/shared/relayClient";
 import { VcsProcessSpawnError } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import * as AssetSigner from "../../assets/AssetSigner.ts";
+import * as WorkspacePreviewRevisions from "../../assets/WorkspacePreviewRevisions.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import * as CheckpointDiffQuery from "../../checkpointing/CheckpointDiffQuery.ts";
@@ -20,12 +22,14 @@ import * as TraceDiagnostics from "../../diagnostics/TraceDiagnostics.ts";
 import * as DirectEndpoints from "../../environment/DirectEndpoints.ts";
 import * as RemoteOpenTargets from "../../environment/RemoteOpenTargets.ts";
 import * as EnvironmentTheme from "../../environmentTheme.ts";
+import * as FeedbackStore from "../../feedback/FeedbackStore.ts";
 import * as GitWorkflowService from "../../git/GitWorkflowService.ts";
 import * as GuestShareService from "../../guest/GuestShareService.ts";
 import * as IssueService from "../../issue/IssueService.ts";
 import * as IssueTrackerConnections from "../../issue/IssueTrackerConnections.ts";
 import * as Keybindings from "../../keybindings.ts";
 import * as McpAppRequests from "../../mcpApps/McpAppRequests.ts";
+import * as McpSignIn from "../../mcpApps/McpSignIn.ts";
 import * as OtlpEndpointCheck from "../../observability/OtlpEndpointCheck.ts";
 import * as CommandOutputHub from "../../orchestration-v2/CommandOutputHub.ts";
 import * as NativeChildWorkQuery from "../../orchestration-v2/NativeChildWorkQuery.ts";
@@ -38,6 +42,8 @@ import * as ThreadLaunchService from "../../orchestration-v2/ThreadLaunchService
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
 import * as ThreadSearch from "../../orchestration-v2/ThreadSearch.ts";
 import * as ThreadViewers from "../../orchestration-v2/ThreadViewers.ts";
+import * as PeerClientPairing from "../../peer/PeerClientPairing.ts";
+import * as PeerThreadRelay from "../../peer/PeerThreadRelay.ts";
 import * as PeerLinkRequests from "../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
 import * as DatabaseStorage from "../../persistence/DatabaseStorage.ts";
@@ -92,6 +98,11 @@ import * as UsageService from "../../usage/UsageService.ts";
 import * as VcsProcess from "../../vcs/VcsProcess.ts";
 import * as VcsProvisioningService from "../../vcs/VcsProvisioningService.ts";
 import * as VcsStatusBroadcaster from "../../vcs/VcsStatusBroadcaster.ts";
+import * as WorkflowRuntime from "../../workflows/WorkflowRuntime.ts";
+import * as Workflows from "../../workflows/Workflows.ts";
+import * as LayoutCommandApprovalWrites from "../../workspace/LayoutCommandApprovalWrites.ts";
+import * as TaskFolders from "../../workspace/TaskFolders.ts";
+import * as WorkspaceFolders from "../../workspace/WorkspaceFolders.ts";
 import * as WorkspaceEntries from "../../workspace/WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "../../workspace/WorkspaceFileSystem.ts";
 import * as WorkspacePaths from "../../workspace/WorkspacePaths.ts";
@@ -137,12 +148,15 @@ const unused = Layer.mergeAll(
   Layer.mock(GitWorkflowService.GitWorkflowService)({}),
   Layer.mock(HostResources.HostResources)({}),
   Layer.mock(McpAppRequests.McpAppRequests)({}),
+  Layer.mock(McpSignIn.McpSignIn)({}),
   Layer.mock(ModelManifest.ModelManifest)({}),
   Layer.mock(OrchestrationEventStore.OrchestrationEventStore)({}),
   Layer.mock(Orchestrator.OrchestratorV2)({}),
   Layer.mock(OtlpEndpointCheck.OtlpEndpointCheck)({}),
   Layer.mock(PeerLinks.PeerLinks)({}),
   Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
+  Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
+  Layer.mock(PeerClientPairing.PeerClientPairing)({}),
   Layer.mock(PortScanner.PortDiscovery)({ trackAgent: () => () => undefined }),
   Layer.mock(PreviewManager.PreviewManager)({}),
   Layer.mock(ProcessDiagnostics.ProcessDiagnostics)({}),
@@ -168,6 +182,9 @@ const unused = Layer.mergeAll(
   Layer.mock(ResourceTelemetry.ResourceTelemetry)({}),
   Layer.mock(ReviewService.ReviewService)({}),
   Layer.mock(ScheduledTasks.ScheduledTaskService)({}),
+  Workflows.layerDisabled,
+  Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
+  Layer.mock(FeedbackStore.FeedbackStore)({}),
   Layer.mock(SecretRequests.SecretRequests)({}),
   Layer.mock(SecretResolver.SecretResolver)({}),
   Layer.mock(GuestShareService.GuestShareService)({}),
@@ -188,12 +205,16 @@ const unused = Layer.mergeAll(
   Layer.mock(VcsProvisioningService.VcsProvisioningService)({}),
   Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({}),
   Layer.mock(WorkspaceEntries.WorkspaceEntries)({}),
+  Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
+  Layer.mock(TaskFolders.TaskFolders)({}),
+  Layer.mock(LayoutCommandApprovalWrites.LayoutCommandApprovalWrites)({}),
+  FeatureFlags.layerTest(),
   Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),
   Layer.mock(WorktreeSetupTracker.WorktreeSetupTracker)({}),
   Layer.mock(ServerBrowser.ServerBrowser)({ profileReporter: Effect.succeed(() => Effect.void) }),
   Layer.mock(AnalyticsService.AnalyticsService)({
     recordOwners: () => Effect.void,
-    record: () => Effect.void,
+    record: () => Effect.succeed(false),
   }),
   Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
   Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),
@@ -234,6 +255,7 @@ const unusedJ5 = Layer.mergeAll(
 const configSources = Layer.mergeAll(
   Keybindings.layer,
   AssetSigner.layer,
+  WorkspacePreviewRevisions.layer,
   ServerSettings.layer,
 ).pipe(Layer.provide(ServerSecretStore.layer));
 

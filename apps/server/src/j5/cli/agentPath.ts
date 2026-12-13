@@ -51,13 +51,17 @@ export const withoutAgentCliOnPath = Effect.fn("j5.cli.withoutAgentCliOnPath")(f
   const environment = yield* HostProcess.Environment;
   const delimiter = (yield* HostProcess.Platform) === "win32" ? ";" : ":";
   const directory = agentCliDirectory(path, baseDir);
+  const cwd = yield* HostProcess.WorkingDirectory;
+  const searchPath = environment["PATH"] ?? "";
+  const entries = searchPath.split(delimiter);
+  const candidates =
+    delimiter === ":" && searchPath.length > 0
+      ? entries.map((entry) => path.resolve(cwd, entry))
+      : entries;
   return yield* lookup.pipe(
     Effect.provideService(HostProcess.Environment, {
       ...environment,
-      PATH: (environment["PATH"] ?? "")
-        .split(delimiter)
-        .filter((entry) => entry !== directory)
-        .join(delimiter),
+      PATH: candidates.filter((entry) => entry !== directory).join(delimiter),
     }),
   );
 });

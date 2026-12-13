@@ -8,7 +8,6 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpBody from "effect/http/HttpBody";
@@ -25,15 +24,9 @@ const LINK_SESSION_TIMEOUT = Duration.seconds(10);
 /** How long a link through a line waits for that line: a poller opens it within seconds. */
 export const LINE_WAIT = Duration.seconds(15);
 
-/**
- * What J5 adds to a link this server holds: the other server is told which server holds the
- * link's session, and forgetting the link revokes that session there. Upstream's own forget
- * leaves the session live on the other server until someone revokes it.
- */
 export class EnvironmentLinkService extends Context.Service<
   EnvironmentLinkService,
   {
-    /** Revoke the session this server's link holds on the other, then forget the link here. */
     readonly forget: (
       input: ForgetEnvironmentLinkRequest,
     ) => Effect.Effect<ForgetEnvironmentLinkResponse, PeerLinkError>;
@@ -49,28 +42,21 @@ const makeServices = Effect.gen(function* () {
   const environment = yield* ServerEnvironment.ServerEnvironment;
   const lines = yield* LineRegistry;
 
-  const sessionRequest = (
-    method: "PUT" | "DELETE",
-    resolved: PeerLinks.ResolvedPeerLink,
-    body?: unknown,
-  ) =>
-    httpClient
-      .execute(
-        HttpClientRequest.make(method)(`${resolved.url}${J5_LINK_SESSION_API_PATH}`).pipe(
-          HttpClientRequest.setHeader("authorization", `Bearer ${resolved.token}`),
-          body === undefined
-            ? (request) => request
-            : HttpClientRequest.setBody(HttpBody.text(JSON.stringify(body), "application/json")),
-        ),
-      )
-      .pipe(Effect.timeout(LINK_SESSION_TIMEOUT));
-
   /** Best effort: a link whose session was never claimed still works, and still expires. */
   const claim = Effect.fn("j5.a2a.environmentLinks.claim")(
     function* (environmentId: EnvironmentId) {
       const resolved = yield* links.resolve(environmentId);
       const self = yield* environment.getEnvironmentId;
-      const response = yield* sessionRequest("PUT", resolved, { environmentId: self });
+      const response = yield* httpClient
+        .execute(
+          HttpClientRequest.put(`${resolved.url}${J5_LINK_SESSION_API_PATH}`).pipe(
+            HttpClientRequest.setHeader("authorization", `Bearer ${resolved.token}`),
+            HttpClientRequest.setBody(
+              HttpBody.text(JSON.stringify({ environmentId: self }), "application/json"),
+            ),
+          ),
+        )
+        .pipe(Effect.timeout(LINK_SESSION_TIMEOUT));
       if (response.status !== 204) {
         yield* Effect.logWarning("A linked environment did not record this link's session", {
           environmentId,
@@ -84,39 +70,14 @@ const makeServices = Effect.gen(function* () {
   const forget: EnvironmentLinkService["Service"]["forget"] = Effect.fn(
     "j5.a2a.environmentLinks.forget",
   )(function* (input) {
-    const environmentId = EnvironmentId.make(input.environmentId);
-    const resolved = yield* Effect.result(links.resolve(environmentId));
-    let sessionRevoked = false;
-    let detail: string | null = null;
-    if (Result.isFailure(resolved)) {
-      // An unknown link holds none. An expired one may not have: the other server renews a
-      // session each time it is used, and a renewal whose answer never came back is not seen here.
-      sessionRevoked = resolved.failure.reason === "unknown_link";
-      detail = sessionRevoked
-        ? null
-        : resolved.failure.reason === "expired"
-          ? "The link ran out here, so this server cannot ask the other to end its session."
-          : resolved.failure.message;
-    } else {
-      const label = resolved.success.link.label;
-      const released = yield* Effect.result(sessionRequest("DELETE", resolved.success));
-      // A 401 means the token is dead already: revoked there by hand, or with that server's side.
-      if (Result.isSuccess(released) && [204, 401].includes(released.success.status)) {
-        sessionRevoked = true;
-      } else if (Result.isSuccess(released) && released.success.status === 404) {
-        detail = `${label} runs a version that cannot end a link's session when asked.`;
-      } else {
-        detail = `${label} did not confirm that it ended the link's session.`;
-      }
-    }
-    const removed = yield* links.unlink(environmentId);
+    const { removed, endedThere } = yield* links.unlink(EnvironmentId.make(input.environmentId));
     return {
       removed,
-      sessionRevoked,
+      sessionRevoked: endedThere,
       detail:
-        detail === null
-          ? null
-          : `${detail} The session stays there until it runs out or is revoked in that server's Settings → Sharing & access.`,
+        removed && !endedThere
+          ? "The other server did not confirm that it ended the link's session. Revoke it in that server's Settings → Sharing & access or wait for it to expire."
+          : null,
     };
   });
 

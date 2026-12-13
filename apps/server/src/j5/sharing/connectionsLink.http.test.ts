@@ -1,6 +1,12 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { AuthOrchestrationReadScope, EnvironmentHttpApi } from "@t3tools/contracts";
+import {
+  AuthOrchestrationReadScope,
+  AuthSessionId,
+  EnvironmentHttpApi,
+  EnvironmentId,
+  mcpClientScopes,
+} from "@t3tools/contracts";
 import { LEVEL_PERMISSIONS } from "@t3tools/contracts/j5";
 import { expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
@@ -21,11 +27,16 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import { PeerClientPairing } from "../../peer/PeerClientPairing.ts";
+import * as PeerHttp from "../../peer/http.ts";
 import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import { gateEnvironmentAuth } from "./AccessGate.ts";
+import * as PeerPairing from "./PeerPairing.ts";
 import { peopleLayer } from "./test-support/accessHarness.ts";
 
-class AuthTestApi extends HttpApi.make("environment").add(EnvironmentHttpApi.groups.auth) {}
+class AuthTestApi extends HttpApi.make("environment")
+  .add(EnvironmentHttpApi.groups.auth)
+  .add(EnvironmentHttpApi.groups.peerLink) {}
 
 // The server's auth as it composes it: upstream's, behind J5's gate, over J5's people.
 const services = gateEnvironmentAuth(
@@ -41,6 +52,7 @@ const services = gateEnvironmentAuth(
 );
 
 const routes = HttpApiBuilder.layer(AuthTestApi).pipe(
+  Layer.provide(PeerHttp.layer.pipe(Layer.provide(PeerPairing.layerIssuer))),
   Layer.provide(AuthHttp.layer),
   Layer.provide(AuthHttp.layerAuthenticatedAuth),
   Layer.provideMerge(services),
@@ -61,7 +73,7 @@ it.live(
         const memoMap = yield* Layer.makeMemoMap;
         const context = yield* Layer.buildWithMemoMap(services, memoMap, yield* Effect.scope);
         // The CLI's own session holds Manage access, and the gate leaves a service session whole.
-        const { token, before } = yield* Effect.gen(function* () {
+        const { token, link, before } = yield* Effect.gen(function* () {
           const sessions = yield* SessionStore.SessionStore;
           const grants = yield* PairingGrantStore.PairingGrantStore;
           const issued = yield* sessions.issue({
@@ -69,7 +81,14 @@ it.live(
             subject: "cli-issued-session",
             scopes: LEVEL_PERMISSIONS.owner,
           });
-          return { token: issued.token, before: (yield* grants.listActive()).length };
+          const link = yield* sessions.issue({
+            method: "bearer-access-token",
+            subject: "mcp-client",
+            scopes: mcpClientScopes("full-access"),
+            runtimeModeCeiling: "full-access",
+            peerLink: true,
+          });
+          return { token: issued.token, link, before: (yield* grants.listActive()).length };
         }).pipe(Effect.provideContext(context));
 
         const random = yield* SecureRandom.SecureRandom;
@@ -77,6 +96,25 @@ it.live(
           Effect.sync(() => HttpRouter.toWebHandler(routes, { memoMap, disableLogger: true })),
           (environment) =>
             Effect.promise(async () => {
+              for (const target of [{}, { link: { access: "full-access" } }]) {
+                const pairing = await environment.handler(
+                  new Request("http://127.0.0.1/api/peer-link/client-pairing", {
+                    method: "POST",
+                    headers: {
+                      authorization: `Bearer ${link.token}`,
+                      "content-type": "application/json",
+                    },
+                    body: JSON.stringify({
+                      clientLabel: "Device",
+                      scopes: LEVEL_PERMISSIONS.owner,
+                      ...target,
+                    }),
+                  }),
+                  Context.make(SecureRandom.SecureRandom, random),
+                );
+                expect(pairing.status).toBe(403);
+                expect(await pairing.text()).toContain("J5 Code does not pair");
+              }
               const answer = await environment.handler(
                 new Request("http://127.0.0.1/api/auth/pairing-token", {
                   method: "POST",
@@ -102,4 +140,21 @@ it.live(
         expect(after.length).toBe(before);
       }),
     ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("refuses both outgoing pairings through a link before contacting a peer", () =>
+  Effect.gen(function* () {
+    const pairing = yield* PeerClientPairing;
+    const environmentId = EnvironmentId.make("environment:peer");
+    const client = {
+      sessionId: AuthSessionId.make("session:owner"),
+      scopes: LEVEL_PERMISSIONS.owner,
+    };
+    const device = yield* pairing.request({ environmentId }, client).pipe(Effect.flip);
+    const link = yield* pairing
+      .requestForLink({ environmentId, access: "full-access" }, client)
+      .pipe(Effect.flip);
+    expect(device.reason).toBe("disabled");
+    expect(link.reason).toBe("disabled");
+  }).pipe(Effect.provide(PeerPairing.layer)),
 );

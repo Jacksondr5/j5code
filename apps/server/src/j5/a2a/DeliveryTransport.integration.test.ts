@@ -68,6 +68,7 @@ import * as CheckpointStore from "../../checkpointing/CheckpointStore.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { ServerConfig } from "../../config.ts";
 import { layer as mcpSessionRegistryTestLayer } from "../../mcp/McpSessionRegistry.testkit.ts";
+import { layer as providerTurnStartTestLayer } from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import {
   OrchestrationEffectWorkerV2,
   type OrchestrationEffectWorkerV2Shape,
@@ -449,15 +450,10 @@ const makeTestLayer = (
     OrchestrationV2LayerLive,
     OrchestrationV2EventSinkLayerLive,
   ).pipe(
-    Layer.provide(Layer.mock(GitWorkflow.GitWorkflowService)({})),
+    Layer.provide(providerTurnStartTestLayer),
     Layer.provide(
       Layer.mock(SourceControlProviderRegistry)({
         resolveLink: () => Effect.die("unused title link"),
-      }),
-    ),
-    Layer.provide(
-      Layer.mock(ProjectService.ProjectService)({
-        getById: () => Effect.succeedNone,
       }),
     ),
     Layer.provide(mcpSessionRegistryTestLayer),
@@ -2445,7 +2441,10 @@ it.effect(
             }),
             Layer.mock(GitManager)({}),
             Layer.mock(PullRequestService)({ subscribeMerges: Effect.succeed(Stream.never) }),
-            Layer.mock(TerminalManager.TerminalManager)({ closeIdle: () => Effect.void }),
+            Layer.mock(TerminalManager.TerminalManager)({
+              hasActiveSubprocess: () => Effect.succeed(false),
+              closeOnSettle: () => Effect.void,
+            }),
             Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
               runForThread: () => Effect.succeed({ status: "no-script" } as const),
             }),

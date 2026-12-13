@@ -1,0 +1,8 @@
+what: Workflows can launch a new thread over a link but cannot bypass J5 messaging to continue an existing one.
+seam: WorkflowAgentLinks refuses a linked continuation instead of calling the raw t3_thread_send tool that J5 excludes.
+home: apps/server/src/j5/a2a/mcp/upstreamCatalog.ts
+decision: D2
+issue: 1692
+drop_when: J5 can continue remote threads through an automation actor on its own messaging path.
+paths:
+  - apps/server/src/workflows/WorkflowAgentLinks.ts

@@ -8,6 +8,7 @@ import {
   ThreadManagementService,
 } from "../../orchestration-v2/ThreadManagementService.ts";
 import { isAutoSettlementCandidate } from "../../orchestration-v2/ThreadSettlementService.ts";
+import { TerminalManager } from "../../terminal/Manager.ts";
 import { ArchiveAgentService } from "./ArchiveAgentService.ts";
 import { A2AArchiveFacts } from "./ArchiveFactsService.ts";
 import type { LedgerProjectId, ParticipantId } from "./contracts.ts";
@@ -107,11 +108,11 @@ export const moveSeat = Effect.fn("j5.a2a.crewSeatActs.moveSeat")(function* (
   const threads = yield* ThreadManagementService;
   const shell = yield* threads.getThreadShell(seat.threadId);
   if (shell === null || shell.archivedAt !== null) return false;
-  const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
-  if (
-    to === "settle" ? !seatFollowsCaptainSettle(shell, nowMs) : shell.settledOverride !== "settled"
-  )
-    return false;
+  if (to === "settle") {
+    if (!seatFollowsCaptainSettle(shell, DateTime.toEpochMillis(yield* DateTime.now))) return false;
+    const terminals = yield* TerminalManager;
+    if (yield* terminals.hasActiveSubprocess({ threadId: seat.threadId })) return false;
+  } else if (shell.settledOverride !== "settled") return false;
   yield* threads.dispatch(
     to === "settle"
       ? { type: "thread.settle", commandId, threadId: seat.threadId }

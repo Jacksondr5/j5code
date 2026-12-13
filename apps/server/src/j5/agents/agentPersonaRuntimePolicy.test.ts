@@ -16,6 +16,7 @@ import * as Stream from "effect/Stream";
 import { layerFromProjectStore, RuntimePolicyV2 } from "../../orchestration-v2/RuntimePolicy.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
+import * as WorkspaceFolders from "../../workspace/WorkspaceFolders.ts";
 import { BUILDER_AGENT_PERSONA_INSTRUCTIONS_V1 } from "./agentPersonaPrompts.ts";
 
 // Mirrors the fixtures in orchestration-v2/RuntimePolicy.test.ts (FORK.md).
@@ -60,7 +61,16 @@ function makeThread(input: {
   };
 }
 
+const workspace = {
+  folders: [{ name: "api", path: "/task/api", isGitRepository: true }],
+  extraRoots: ["/task/api"],
+};
 const TestLayer = layerFromProjectStore.pipe(
+  Layer.provide(
+    Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+      forThread: () => Effect.succeed(workspace),
+    }),
+  ),
   Layer.provide(
     Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
       getInstance: () => Effect.undefined,
@@ -77,6 +87,7 @@ const TestLayer = layerFromProjectStore.pipe(
           projectId,
           title: "Project",
           workspaceRoot: "/project-root",
+          trackedFolders: [],
           defaultModelSelection: null,
           defaultThreadEnvMode: null,
           hasCustomTitle: false,
@@ -117,6 +128,7 @@ it.layer(TestLayer)("agent persona runtime policy", (it) => {
         runtimeMode: "approval-required",
         interactionMode: "default",
         cwd: "/project-worktree",
+        workspace,
         approvalPolicy: "never",
         sandboxPolicy: {
           type: "readOnly",
@@ -195,6 +207,7 @@ it.layer(TestLayer)("agent persona runtime policy", (it) => {
       const resolved = yield* policy.resolve({ thread, modelSelection });
 
       assert.equal(resolved.agentPersonaInstructions, BUILDER_AGENT_PERSONA_INSTRUCTIONS_V1);
+      assert.deepEqual(resolved.workspace, workspace);
     }),
   );
 

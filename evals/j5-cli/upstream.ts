@@ -23,6 +23,7 @@ import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationCo
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
+import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
@@ -162,6 +163,12 @@ export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog, suite: S
   return ids.length === 0 ? all : all.filter((testCase) => ids.includes(testCase.id));
 };
 
+export const agentToolOptions = ({ setup }: McpToolUseCase) => ({
+  agentFeedback: setup.world?.agentFeedback ?? "off",
+  browserToolsAvailable: setup.world?.browserAgentAccess !== false,
+  deviceToolsAvailable: setup.world?.deviceAgentAccess !== false,
+});
+
 /**
  * Upstream's sample state, built on its Claude template. Only the state is used here (the fake
  * world, linked PRs, task numbers); the real harness supplies its own prompt and tools.
@@ -173,13 +180,17 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
     ).toString("utf8"),
   ).request.provider_native;
   const { role } = testCase.setup;
+  const access = agentToolOptions(testCase);
   const base = buildBase(template, {
     model: "claude-sonnet-5-5",
     keepUserInstructions: false,
     subagent: role === "delegated-child",
     nativeSubagent: role === "native-subagent",
     links: testCase.setup.linkedEnvironments === true,
-    deviceAccess: testCase.setup.world?.deviceAgentAccess !== false,
+    forge: testCase.setup.forge !== false,
+    agentFeedback: access.agentFeedback,
+    browserAccess: access.browserToolsAvailable,
+    deviceAccess: access.deviceToolsAvailable,
   });
   // Upstream's list lacks J5's tools; earlier turns that call one load it from the catalog.
   const missing = t3McpTools(testCase, catalog)
@@ -261,6 +272,7 @@ const CATALOGS = {
     ProjectToolkit,
     EnvironmentToolkit,
     ThemeToolkit,
+    FeedbackToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
     PullRequestsToolkit,
@@ -282,6 +294,7 @@ const CATALOGS = {
     J5EnvironmentToolkit,
     J5ArtifactToolkit,
     ThemeToolkit,
+    FeedbackToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
     PullRequestsToolkit,
@@ -299,8 +312,20 @@ export const isCatalog = (value: string): value is Catalog => value in CATALOGS;
  * the invocation context T3 would give the thread (child or not, links beta off unless the case
  * turns it on, not a link session).
  */
-export const t3McpTools = (testCase: McpToolUseCase, catalog: Catalog) => {
+export const t3McpTools = (testCase: McpToolUseCase, catalog: Catalog, codex = false) => {
+  const access = agentToolOptions(testCase);
+  const capabilities = new Set<McpInvocationContext.McpCapability>([
+    "orchestration",
+    "worktree",
+    "pull-requests",
+    "issues",
+  ]);
+  if (access.browserToolsAvailable) capabilities.add("preview");
+  if (access.deviceToolsAvailable) capabilities.add("device");
+  if (!codex) capabilities.add("background-wait");
   const scope = {
+    capabilities,
+    agentFeedback: access.agentFeedback,
     thread: { subagent: testCase.setup.role === "delegated-child" },
     linkedEnvironments: testCase.setup.linkedEnvironments === true,
     forge: testCase.setup.forge !== false,
@@ -437,6 +462,9 @@ const answer = async (
   input: Readonly<Record<string, unknown>>,
   options: T3Options,
 ): Promise<T3Answer> => {
+  if (name === "t3_feedback" && agentToolOptions(sample.testCase).agentFeedback === "off") {
+    return { value: "Tool 't3_feedback' not found", isError: true };
+  }
   const mock = sample.testCase.setup.mocks?.[name];
   // A mock that is a T3 device error fails inside T3's device tools, as upstream does.
   const failure = deviceFailure(mock);

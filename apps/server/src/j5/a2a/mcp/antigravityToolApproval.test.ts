@@ -64,6 +64,16 @@ it("allows J5's tools where upstream's read-only sandbox denies them", () => {
   } as const;
   assert.equal(antigravityPermissionDisposition(policy, native("j5_send_message")), "deny");
   assert.equal(disposition(policy, native("j5_send_message")), "allow");
+  const unrestricted = { ...policy, sandboxPolicy: undefined };
+  const never = { ...policy, approvalPolicy: "never" };
+  for (const tool of ["delegate_task", "task_status", "task_cancel", "t3_thread_interrupt"]) {
+    assert.equal(disposition(policy, native(tool)), "deny", tool);
+    assert.equal(disposition(unrestricted, native(tool)), "allow", tool);
+    assert.equal(antigravityPermissionDisposition(never, native(tool)), "deny", tool);
+    assert.equal(disposition(never, native(tool)), "allow", tool);
+  }
+  assert.equal(disposition(never, native("t3_thread_read")), "deny");
+  assert.equal(disposition(unrestricted, native("t3_thread_read")), "allow");
 });
 
 it("keeps upstream's verdict for other servers and fallbacks", () => {

@@ -79,6 +79,8 @@ There are three **levels**:
 
 A person can hold different levels at different scopes; where two cover the same thing, the higher applies.
 
+Only an Owner can approve worktree layout commands or view a linked server's threads through this server. A link never authorizes pairing. An Owner turns on Workflows; a Collaborator on the whole server may then operate runs and edit definitions. A narrower connection cannot use Workflows.
+
 ### What each scope shows
 
 Upstream is built for one person who sees everything, and each of its surfaces would need its own work to be cut down to a project or a thread, and more again to be made read-only. Making every surface work at every scope and level would be a maintenance burden out of all proportion to its use. So everything a person sees has a **home scope**: the smallest scope it can be cut down to cheaply. A person's scope shows everything whose home scope is at or inside it, and a surface that is hard to narrow is shown only to people whose scope is wide enough.
@@ -235,8 +237,8 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 ### What each level can do
 
 13. A Viewer reads what their scope shows and can change nothing; every request from a Viewer for anything outside their scope, or for a change, is refused by the server.
-14. A Collaborator can do within their scope everything an Owner can, except configure the server, share it, for now archive or delete a thread, and, at thread scope, start a thread, fork one or merge one back; the one thread they may delete is a side chat of a thread they can write to, including when closing an unused side chat deletes it.
-15. An Owner configures the server and shares it.
+14. A Collaborator can work within their scope but cannot configure or share the server, approve layout commands, view linked threads, or archive or delete a thread. They may delete a side chat of a thread they can write to, including by closing an unused side chat. At thread scope they cannot start a thread, fork one or merge one back. Workflows require at least Collaborator on the whole server.
+15. An Owner configures the server and shares it. Neither a linked device pairing nor a new link can be issued through an existing link.
 16. Each level's upstream permissions are listed by name in one place, and a device never holds more than its person's highest level's set: a Viewer "View environment"; a Collaborator "View environment", "Operate tasks", "Control previews", "View diagnostics and usage", "View terminals", "Use terminals", "Change source control", "Read files", "Write files" and "View relay"; an Owner every permission upstream lets a client be given. J5 never gives upstream more permissions for a request than its device holds. When the server starts, a device holding a permission its level no longer gives loses its session and takes a new one, as AC17 says; a device that only lacks a permission newly added to its level keeps its session and gains it with its next new session, at a change of its person's level or when it pairs again.
 17. When a person's level changes, each device paired as them loses its session at once, on open connections too, so a lowered level takes effect at once. Each device, the mobile app and a server added to web or desktop from a link included, takes by itself a new session holding the new level's permissions in place of the old one, and reconnects once; one that is offline gets its new session when it next connects, while its old one is within its lifetime, and after that it is paired again by hand.
 18. A device paired from upstream's Connections settings with permissions chosen there keeps, in any new session, only the chosen permissions its person's level allows.
@@ -249,7 +251,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 22. A project's scope adds every thread in the project, the project's artifacts, the skills in its workspace and its other scheduled tasks; a person whose scope is a thread sees a link to an artifact and cannot open it.
 23. The server's scope adds every project, the Fleet page, Personas and the skills installed for the server's providers.
 24. A Viewer is shown no files, file contents, terminals, settings, providers or connections at any scope.
-25. A person whose scope is narrower than the server is listed only the projects and threads their scope covers, and the server refuses their request for any other, whatever client sent it.
+25. A person whose scope is narrower than the server is listed only the projects and threads their scope covers, and the server refuses their request for any other, whatever client sent it. A Collaborator can list folders for a project they reach as a Collaborator, including through a live thread or a descendant, and read task folders. Adding a repository and answering an Agent feedback request each require write access to the thread.
 26. Anyone who reaches a thread or a project sees the names and levels of everyone who reaches it; only an Owner sees a person's devices, their invitations and what they reach elsewhere.
 
 ### Settings and the first screen
@@ -406,3 +408,4 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-12-05 — Jackson's evening review ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). An invitation never changes the access of someone already on the server, and an Owner changes access directly (AC32 and AC33 rewritten; AC48 says coming back takes a level from an Owner). A name refreshes at the next successful check, normally within the hour, and a token with no name falls back to the verified email's local part (AC56). A local name kept from a lost account stays exactly as sent (AC45).
 - 2026-12-05 — a person with an account is named by the account's name, then the local part of its verified email, then its username; an account with none of the three is refused at sign-in, and a refresh with none of them keeps the current name (AC55 and AC56 rewritten, AC81 added; [record](../../worklog/2026-12-05-j5-connect-names-and-push.md)).
 - 2026-12-05 — a council's review, with Jackson's approval ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). AC4 split into AC82 to AC91. AC33, AC35, AC58, AC61, AC65, AC67 and AC76 rewritten. People and devices, Invitations, Names and What it is not rewritten for people who came in by a link before links for people retired.
+- 2026-12-13 — scope task folders and feedback answers, keep layout approval and linked viewing for Owners, and require whole-server access for Workflows (Jackson, at the advance onto T3 Code v0.1.12).

@@ -1,5 +1,4 @@
 import { assert, it } from "@effect/vitest";
-import { mcpClientScopes } from "@t3tools/contracts";
 import { LEVEL_PERMISSIONS } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -8,10 +7,14 @@ import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
+import * as EnvironmentAuthPolicy from "../../auth/EnvironmentAuthPolicy.ts";
 import * as McpOAuth from "../../auth/McpOAuth.ts";
 import * as PairingGrantStore from "../../auth/PairingGrantStore.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as SessionStore from "../../auth/SessionStore.ts";
+import * as ServerConfig from "../../config.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as ManagedPolicy from "../../policy/ManagedPolicy.ts";
 import { ServerSettingsService } from "../../serverSettings.ts";
 import { Access } from "./Access.ts";
 import * as AccessGate from "./AccessGate.ts";
@@ -26,49 +29,42 @@ const verifier = `${"a".repeat(43)}-verifier-for-tests`;
 const challenge = "DeB41nTVkPwpbbYecrnqtVq7VXLezustdHAK4SWt13c";
 const request = HttpServerRequest.fromWeb(new Request("https://j5.test/oauth/mcp/token"));
 
+const approvalLayer = Layer.mergeAll(
+  EnvironmentAuthPolicy.layer,
+  ServerSecretStore.layer,
+  ManagedPolicy.layerTest(),
+).pipe(
+  Layer.provide(ServerEnvironment.layerIdentity),
+  Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "j5-mcp-approval-" })),
+  Layer.provideMerge(accessLayer),
+);
+
 /**
  * Upstream's own MCP sign-in behind J5's gate, over the real stores, with upstream's
  * `EnvironmentAuth` checks as the two approval paths run them. `beforeCodeSpent` runs once the
  * pairing-code path has passed its checks.
  */
 const signIn = Effect.gen(function* () {
-  const sessions = yield* SessionStore.SessionStore;
+  const auth = yield* EnvironmentAuth.make;
   const grants = yield* PairingGrantStore.PairingGrantStore;
   const intents = yield* PairingIntents;
   const hooks = {
     beforeCodeSpent: Effect.void as Effect.Effect<void>,
     browser: undefined as EnvironmentAuth.AuthenticatedSession | undefined,
   };
-  const upstreamAuth = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
-    consumeMcpApprovalCode: (code, access) =>
-      Effect.gen(function* () {
-        const grant = yield* grants.consume(code).pipe(Effect.orDie);
-        assert.isTrue(yield* intents.approvesMcpClient(grant, code).pipe(Effect.orDie));
-        yield* hooks.beforeCodeSpent;
-        return access;
-      }),
+  const upstreamAuth = Layer.succeed(EnvironmentAuth.EnvironmentAuth, {
+    ...auth,
+    consumeMcpApprovalCode: (...args) =>
+      auth.consumeMcpApprovalCode(...args).pipe(Effect.tap(() => hooks.beforeCodeSpent)),
     authenticateHttpRequest: () =>
       hooks.browser === undefined
         ? Effect.fail(new EnvironmentAuth.ServerAuthMissingCredentialError({}))
         : Effect.succeed(hooks.browser),
-    issueMcpClientSession: (input) =>
-      sessions
-        .issue({
-          subject: "mcp-client",
-          method: "bearer-access-token",
-          scopes: mcpClientScopes(input.access),
-        })
-        .pipe(Effect.orDie),
   });
   const oauth = yield* McpOAuth.McpOAuth.pipe(
     Effect.provide(
       gateMcpOAuth(McpOAuth.layer).pipe(
         Layer.provide(AccessGate.layerGatedEnvironmentAuth.pipe(Layer.provide(upstreamAuth))),
-        Layer.provide(
-          Layer.mock(ServerSecretStore.ServerSecretStore)({
-            getOrCreateRandom: () => Effect.succeed(new Uint8Array(32).fill(1)),
-          }),
-        ),
         Layer.provide(ServerSettingsService.layerTest()),
       ),
     ),
@@ -141,7 +137,7 @@ const signIn = Effect.gen(function* () {
         resource: urls.resource,
       },
     });
-  return { hooks, approveWithCode, approveWithBrowser, exchange };
+  return { auth, hooks, approveWithCode, approveWithBrowser, exchange };
 });
 
 const isRevoked = (token: string) =>
@@ -154,7 +150,22 @@ const isRevoked = (token: string) =>
       ),
   );
 
-it.layer(accessLayer)("MCP approval", (it) => {
+it.layer(approvalLayer)("MCP approval", (it) => {
+  it.effect("refuses a pending Owner approval after revoke others and accepts a new one", () =>
+    Effect.gen(function* () {
+      const { auth, approveWithCode, exchange } = yield* signIn;
+      const owner = yield* person("Owner ending other sessions", [
+        { scope: { kind: "server" }, level: "owner" },
+      ]);
+      const current = yield* device(owner.personId, LEVEL_PERMISSIONS.owner);
+      const pending = yield* approveWithCode(owner);
+      yield* auth.revokeOtherClientSessions(current.sessionId);
+      assert.strictEqual((yield* exchange(pending).pipe(Effect.flip)).error, "invalid_grant");
+      const fresh = yield* exchange(yield* approveWithCode(owner));
+      assert.isFalse(yield* isRevoked(fresh.access_token));
+    }),
+  );
+
   it.effect("refuses a code an Owner approved just before they were lowered", () =>
     Effect.gen(function* () {
       const access = yield* Access;

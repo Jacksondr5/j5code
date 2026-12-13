@@ -33,7 +33,10 @@ import { PlaybookRunsSection } from "../playbooks/PlaybookRunsSection";
 import { fleetDetailSourcesAtom, j5Environment } from "../state";
 import { useLogicalProjects } from "../logicalProjects";
 import { requestConfirmDialog } from "../../confirmDialog";
-import type { ArchiveWarningCrew } from "@t3tools/client-runtime/j5/archiveFlow";
+import {
+  type ArchiveWarningCrew,
+  worktreeReasonLabel,
+} from "@t3tools/client-runtime/j5/archiveFlow";
 import {
   ArchiveWarningCrewSeats,
   ArchiveWarningWorktreeSection,
@@ -463,7 +466,14 @@ function FleetNodeRows(
     if (!confirmed) return;
     setBusy(crew.crewInstanceId);
     try {
-      await archiveCrew(environmentId, crew.crewInstanceId);
+      const result = await archiveCrew(environmentId, crew.crewInstanceId);
+      if (result.worktrees.some((worktree) => worktree.reason === "task_folder")) {
+        toastManager.add({
+          type: "info",
+          title: gt("Worktrees kept for {crewName}", { crewName: crew.crewName }),
+          description: messages(worktreeReasonLabel.task_folder),
+        });
+      }
       refreshFleet();
     } catch (error) {
       toastManager.add({

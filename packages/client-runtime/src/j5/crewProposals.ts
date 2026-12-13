@@ -59,7 +59,7 @@ export const describeCrewSeatWorkspace = (
       ? workspace.baseCommit === undefined
         ? resolve(msg("New worktree from {ref}", { ref: workspace.baseRef }))
         : resolve(
-            msg("New worktree from {ref} @ {commit}", {
+            msg("New worktree from {ref} @ {commit}. Only the primary repository is pinned.", {
               ref: workspace.baseRef,
               commit: workspace.baseCommit.slice(0, 8),
             }),

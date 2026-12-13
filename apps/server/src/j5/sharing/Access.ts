@@ -97,6 +97,13 @@ export interface McpClientApproval {
   readonly approver: ParticipantId | null;
 }
 
+export type BindMcpClient = (
+  issue: ReturnType<SessionStore.SessionStore["Service"]["issue"]>,
+) => Effect.Effect<
+  SessionStore.IssuedSession,
+  SessionStore.SessionCredentialInternalError | StaleMcpApprovalError | PersonAccessStorageError
+>;
+
 /** What changed for a person, told after it commits. */
 export interface AccessChange {
   readonly personId: ParticipantId;

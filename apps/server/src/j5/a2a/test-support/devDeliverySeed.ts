@@ -1,8 +1,7 @@
 import { J5ThreadRegistrationLayer } from "../runtimeLayer.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import { SourceControlProviderRegistry } from "../../../sourceControl/SourceControlProviderRegistry.ts";
-import * as GitWorkflow from "../../../git/GitWorkflowService.ts";
-import * as ProjectService from "../../../project/ProjectService.ts";
+import { layer as providerTurnStartTestLayer } from "../../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 /**
  * Dev-only disposable A2A delivery seed. State is written by production services, never raw
  * multi-statement SQL. A scenario is not one transaction: the terminal-run reactor takes a thread's
@@ -356,15 +355,10 @@ const makeRuntimeLayer = (databasePath: string, baseDir: string, cwd: string) =>
     OrchestrationV2LayerLive,
     OrchestrationV2EventSinkLayerLive,
   ).pipe(
-    Layer.provide(Layer.mock(GitWorkflow.GitWorkflowService)({})),
+    Layer.provide(providerTurnStartTestLayer),
     Layer.provide(
       Layer.mock(SourceControlProviderRegistry)({
         resolveLink: () => Effect.die("The delivery seed does not resolve title links."),
-      }),
-    ),
-    Layer.provide(
-      Layer.mock(ProjectService.ProjectService)({
-        getById: () => Effect.succeedNone,
       }),
     ),
     Layer.provide(mcpSessionRegistryTestLayer),

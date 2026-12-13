@@ -37,7 +37,6 @@ import * as CheckpointStore from "../../../checkpointing/CheckpointStore.ts";
 import { ServerConfig } from "../../../config.ts";
 import * as ServerEnvironment from "../../../environment/ServerEnvironment.ts";
 import { AnalyticsService } from "../../../telemetry/AnalyticsService.ts";
-import * as GitWorkflow from "../../../git/GitWorkflowService.ts";
 import {
   McpInvocationContext,
   type McpInvocationScope,
@@ -47,6 +46,7 @@ import * as OrchestratorMcpService from "../../../mcp/OrchestratorMcpService.ts"
 import { runDaemonWithOptions as runEffectWorkerDaemonWithOptions } from "../../../orchestration-v2/EffectWorker.ts";
 import { OrchestratorV2 } from "../../../orchestration-v2/Orchestrator.ts";
 import { layerFromProviderInstanceRegistry as providerAdapterRegistryFromInstances } from "../../../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ProviderTurnStartTest from "../../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import * as RuntimeLayer from "../../../orchestration-v2/runtimeLayer.ts";
 import { ThreadLaunchService } from "../../../orchestration-v2/ThreadLaunchService.ts";
 import { layer as threadLifecycleServiceLayer } from "../../test-support/threadLifecycle.ts";
@@ -255,18 +255,13 @@ const liveLayer = Layer.mergeAll(
       NodeCrypto.layer,
     ),
   ),
-  Layer.provide(Layer.mock(GitWorkflow.GitWorkflowService)({})),
+  Layer.provide(ProviderTurnStartTest.layer),
   // The project is unreadable here, so every spawn shares the caller's checkout.
   Layer.provide(Layer.mock(ThreadLaunchService)({})),
   Layer.provide(OrchestrationCommandReceipts.layer),
   Layer.provide(
     Layer.mock(SourceControlProviderRegistry)({
       resolveLink: () => Effect.die("unused title link"),
-    }),
-  ),
-  Layer.provide(
-    Layer.mock(ProjectService.ProjectService)({
-      getById: () => Effect.succeedNone,
     }),
   ),
   Layer.provide(mcpSessionRegistryTestLayer),

@@ -9,7 +9,7 @@ import * as RequestReplayService from "../RequestReplayService.ts";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 import { playbookTools } from "../../playbooks/mcp.ts";
 import * as Schema from "effect/Schema";
-import { PLAYBOOK_MAX_STEPS } from "@t3tools/contracts/j5";
+import { CrewArchiveWorktree, PLAYBOOK_MAX_STEPS } from "@t3tools/contracts/j5";
 import { PlaybookStore } from "../../playbooks/PlaybookStore.ts";
 import { ManagedProjectFolders } from "../../../project/ManagedProjectFolders.ts";
 import { ProjectService } from "../../../project/ProjectService.ts";
@@ -37,6 +37,7 @@ import { OrchestratorV2 } from "../../../orchestration-v2/Orchestrator.ts";
 import { ThreadManagementService } from "../../../orchestration-v2/ThreadManagementService.ts";
 import { DocumentText } from "../../../provider/DocumentText.ts";
 import { ProviderRegistry } from "../../../provider/ProviderRegistry.ts";
+import { TerminalManager } from "../../../terminal/Manager.ts";
 import {
   AgentPersonaEscalations,
   AllowOnceInput,
@@ -289,7 +290,8 @@ export const J5SpawnWorkspace = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("worktree"),
     base_ref: GitRefName.annotate({
-      description: "Branch, tag, or commit the new worktree starts from; it must already exist.",
+      description:
+        "Existing branch, tag, or commit in the project's primary Git repository. A new worktree requires a Git project root.",
     }),
     branch: Schema.optional(
       GitRefName.annotate({
@@ -510,7 +512,7 @@ const CrewPlaybookName = NonEmptyString.annotate({
 });
 const CrewSeatWorkspace = J5SpawnWorkspace.annotate({
   description:
-    'Where the seat works, chosen for every seat, with the same three choices as j5_spawn_agent: {"type":"shared"} (your checkout), {"type":"worktree","base_ref":...}, or {"type":"existing_worktree","worktree_path":...}. A new worktree\'s base_ref is resolved to a commit when the proposal is accepted and the worktree starts from that commit, so renaming or moving the branch later changes nothing; a base_ref that does not resolve is refused. Name your own branch to start from your checkout\'s current commit; uncommitted changes are not included.',
+    'Where the seat works, chosen for every seat, with the same three choices as j5_spawn_agent: {"type":"shared"} (your checkout), {"type":"worktree","base_ref":...}, or {"type":"existing_worktree","worktree_path":...}. For a new worktree, acceptance pins base_ref to a commit in the primary Git repository and refuses a ref that does not resolve. Companion repositories resolve when the worktree is prepared, not at approval. Name your own branch to start from your checkout\'s current commit; uncommitted changes are not included.',
 });
 const CrewSeatReviews = Schema.Array(CrewSeatName)
   .check(Schema.isMinLength(1), Schema.isMaxLength(CREW_SEAT_CAP))
@@ -684,23 +686,7 @@ export const J5ArchiveCrewResult = Schema.Struct({
   ),
   // The worktrees J5 created for the Crew's seats on a new worktree, and what the archive did
   // with each: removed (clean and merged), kept with a reason, or a removal that failed.
-  worktrees: Schema.Array(
-    Schema.Struct({
-      path: Schema.String,
-      branch: Schema.NullOr(Schema.String),
-      outcome: Schema.Literals(["removed", "kept", "failed"]),
-      reason: Schema.NullOr(
-        Schema.Literals([
-          "uncommitted_changes",
-          "unmerged_commits",
-          "shared",
-          "in_use",
-          "unverified",
-          "failed",
-        ]),
-      ),
-    }),
-  ),
+  worktrees: Schema.Array(CrewArchiveWorktree),
 });
 
 export const J5ArchiveCrewMemberFacts = Schema.Struct({
@@ -746,7 +732,7 @@ export const J5_REQUEST_CREW_MEMBER_DESCRIPTION =
   " A persona marked independent_reviewer prefers a model none of the members it reviews runs on: every member that is not a reviewer, unless reviews names some. Optionally give a brief; otherwise the seat gets the Crew's brief. On a playbook Crew, steps may claim only unowned step ids from j5_playbook_read. To put a member's work on a different model, such as a reviewer whose model just wrote the work it will review, set replaces to that member's seat: the new member may reuse the seat name, and once it launches it takes over the seat's unfinished steps, gets any current step already handed to the old member, and is told where the old member's thread is. The replaced member is stopped and leaves the Crew, and its thread stays readable. If the new member fails to launch, nothing changes, except that an allow_once it used is spent. The result returns the updated roster or refuses the seat with its name and reason; creation is reported separately here. The new member waits for its first assignment; send it with j5_send_message when the work is ready. Each member's configured access still controls tool approvals. Captain-only: a member sends the concern to its Captain with j5_send_message. Reuse client_request_id to retry safely; a changed request is refused, so use a fresh one for new work. Works under every approval policy, including approval policy never.";
 
 const J5_ARCHIVE_CREW_DESCRIPTION =
-  "Retire a whole Crew you command. Crews archive only as a unit; members are never retired one by one. Archiving cancels the Crew's active playbook run, so complete it with j5_playbook_complete first. A clean archive completes immediately; otherwise the call refuses with the facts and a confirmation_token. Before retrying with that token, check with the user through j5_send_message with expect_reply=true. Archiving removes the worktrees J5 created for the Crew's seats when they are clean, committed, merged, used by no other thread or project, and have no open session or terminal, and keeps every branch and pull request. Anything else stays and is listed in the result's worktrees with its reason: uncommitted_changes, unmerged_commits, shared, in_use, unverified (a check could not run), or failed (the removal itself failed). Worktrees from before this existed, the Captain's checkout, and existing worktrees a seat was pointed at are never removed. A member on another machine is archived there; its worktrees there aren't in this result. If that machine doesn't answer, its result is archive_owed and the archive is retried until it lands. If this machine no longer follows it, its result is not_followed: it may still be running there. Only someone on that machine can archive it; linking the machines again doesn't change that. Ledgers stay readable. Reuse client_request_id to retry safely.";
+  "Retire a whole Crew you command. Crews archive only as a unit; members are never retired one by one. Archiving cancels the Crew's active playbook run, so complete it with j5_playbook_complete first. A clean archive completes immediately; otherwise the call refuses with the facts and a confirmation_token. Before retrying with that token, check with the user through j5_send_message with expect_reply=true. Archiving removes the ordinary Git worktrees J5 created for the Crew's seats when they are clean, committed, merged, used by no other thread or project, and have no open session or terminal, and keeps every branch and pull request. Task folders stay for storage cleanup (task_folder); checking one repository cannot clear the whole folder. Anything else stays and is listed in the result's worktrees with its reason: uncommitted_changes, unmerged_commits, shared, in_use, unverified (a check could not run), or failed (the removal itself failed). Worktrees from before this existed, the Captain's checkout, and existing worktrees a seat was pointed at are never removed. A member on another machine is archived there; its worktrees there aren't in this result. If that machine doesn't answer, its result is archive_owed and the archive is retried until it lands. If this machine no longer follows it, its result is not_followed: it may still be running there. Only someone on that machine can archive it; linking the machines again doesn't change that. Ledgers stay readable. Reuse client_request_id to retry safely.";
 
 // McpToolAccess reads the calling thread before any tool that needs one, so each of those
 // tools depends on ThreadManagementService whether or not its handler does.
@@ -1051,6 +1037,7 @@ const J5CrewSeatTool = Tool.make(CREW_SEAT_TOOL, {
     AgentCrewInstanceService,
     LinkSessionService,
     ProjectService,
+    TerminalManager,
     ThreadManagementService,
     // The routes to a seat's crewmates.
     SqlClient.SqlClient,

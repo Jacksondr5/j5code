@@ -12,10 +12,6 @@ import { LinkSessionService } from "./LinkSessionService.ts";
 
 const decodeClaim = Schema.decodeUnknownEffect(ClaimLinkSessionRequest);
 
-/**
- * A server that linked to this one speaks for that link's session, presenting the link's own
- * token: nothing else can name the session, and a token can only claim or revoke itself.
- */
 export const linkSessionHttpRouteLayer = Layer.unwrap(
   Effect.gen(function* () {
     const linkSessions = yield* LinkSessionService;
@@ -38,12 +34,7 @@ export const linkSessionHttpRouteLayer = Layer.unwrap(
           );
     });
 
-    const failed = (operation: string) => (cause: unknown) =>
-      Effect.logError(`J5 link session ${operation} failed`, { cause }).pipe(
-        Effect.as(jsonError(500, "internal_error", `The link session ${operation} failed.`)),
-      );
-
-    const claimRoute = HttpRouter.add(
+    return HttpRouter.add(
       "PUT",
       J5_LINK_SESSION_API_PATH,
       Effect.gen(function* () {
@@ -58,27 +49,13 @@ export const linkSessionHttpRouteLayer = Layer.unwrap(
           .claim({ sessionId: session.success, environmentId: decoded.success.environmentId })
           .pipe(
             Effect.as(HttpServerResponse.empty({ status: 204 })),
-            Effect.catch(failed("claim")),
+            Effect.catch((cause) =>
+              Effect.logError("J5 link session claim failed", { cause }).pipe(
+                Effect.as(jsonError(500, "internal_error", "The link session claim failed.")),
+              ),
+            ),
           );
       }),
     );
-
-    const releaseRoute = HttpRouter.add(
-      "DELETE",
-      J5_LINK_SESSION_API_PATH,
-      Effect.gen(function* () {
-        yield* annotateEnvironmentRequest("j5.links.session.release");
-        const session = yield* linkSession;
-        if (Result.isFailure(session)) return session.failure;
-        return yield* linkSessions
-          .release(session.success)
-          .pipe(
-            Effect.as(HttpServerResponse.empty({ status: 204 })),
-            Effect.catch(failed("release")),
-          );
-      }),
-    );
-
-    return Layer.mergeAll(claimRoute, releaseRoute);
   }),
 );

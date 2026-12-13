@@ -365,7 +365,7 @@ export function liveTestEnvironment(
     T3CODE_PORT: _port,
     T3CODE_HOST: _host,
     J5CODE_HOME: _home,
-    J5CODE_SERVER_NAME: _name,
+    T3CODE_ENVIRONMENT_LABEL: _name,
     J5_LIVE_TEST_SERVER_NAME: chosenName,
     J5_LIVE_TEST_LIVE_HOME: _liveHome,
     ...rest
@@ -380,7 +380,7 @@ export function liveTestEnvironment(
     // Every server on a host otherwise names itself after the host, so a person paired to several
     // test servers can't tell them apart. No host name: it shows in PR evidence. PR captures pass a
     // plain name in J5_LIVE_TEST_SERVER_NAME, since the worktree suffix reads badly in UI copy.
-    J5CODE_SERVER_NAME: chosenName?.trim() || `Test (${NodePath.basename(worktree)})`,
+    T3CODE_ENVIRONMENT_LABEL: chosenName?.trim() || `Test (${NodePath.basename(worktree)})`,
     // Upstream reads this for every Codex launch, in place of the provider's own launch args.
     T3CODE_CODEX_LAUNCH_ARGS: [rest.T3CODE_CODEX_LAUNCH_ARGS, CODEX_CONNECTORS_OFF]
       .filter((args) => args !== undefined && args.trim() !== "")
@@ -2126,7 +2126,7 @@ async function start(
   const local = await startServer(
     paths,
     "dev",
-    { J5CODE_SERVER_NAME: "Local" },
+    { T3CODE_ENVIRONMENT_LABEL: "Local" },
     deadline,
     runnerArgs,
   );
@@ -2134,7 +2134,7 @@ async function start(
     paths.remote,
     "dev:server",
     {
-      J5CODE_SERVER_NAME: "Remote",
+      T3CODE_ENVIRONMENT_LABEL: "Remote",
       // Without an instance of its own, Remote would derive Local's ports from the worktree path.
       T3CODE_DEV_INSTANCE: `${paths.worktree}#remote`,
       // The browser reaches Remote from Local's web origin.
@@ -2197,7 +2197,6 @@ export function baseEnvironment(
     ...liveTestEnvironment(environment, worktree),
     [HOME_INSIDE_ENV]: "1",
     ...(manifest.baseClock === undefined ? {} : { J5_LIVE_TEST_NOW: String(manifest.baseClock) }),
-    // The base's own script drops the inherited J5CODE_SERVER_NAME and names its server from this.
     ...(environment.J5_LIVE_TEST_SERVER_NAME === undefined
       ? {}
       : { J5_LIVE_TEST_SERVER_NAME: environment.J5_LIVE_TEST_SERVER_NAME }),

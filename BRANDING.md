@@ -64,6 +64,8 @@ unchanged. For new copy in files upstream already had, use the `git grep` step i
 ## Deliberately unchanged upstream internals
 
 - The `T3CODE_*` environment variables other than the base-directory override, which is `J5CODE_HOME`. An ambient `T3CODE_HOME` is ignored, and a linked worktree's dev state lives in `<worktree>/.j5code`, so J5 never shares state with an installed T3 Code (FORK.md case 25).
+- Workflow definitions live in `~/.j5code/workflows` by default and the command is `j5 workflow`.
+  Keep the script API (`T3.workflow`) and MCP names such as `t3_workflow` and `t3_submit_output`.
 - Internal workspace/package names such as `@t3tools/*`, `t3`, and upstream lint rule names. The
   release archive keeps its `t3-<version>-<platform>` file name (its executable is `j5`, FORK.md
   case 50); the installer's other environment names (`T3CODE_CHANNEL`, `T3CODE_VERSION`,
@@ -162,7 +164,9 @@ unchanged. For new copy in files upstream already had, use the `git grep` step i
   `T3CODE_POSTHOG_KEY` in `apps/server/src/telemetry/AnalyticsService.ts` is J5's project token,
   not upstream's, and the default `T3CODE_POSTHOG_HOST` is PostHog's US host, `https://us.i.posthog.com`,
   where upstream's is its own relay, `https://ingest.t3.codes` (FORK.md case 86; a test pins it). Events,
-  identifiers and the `T3CODE_TELEMETRY_ENABLED=false` opt-out are upstream's, unchanged. J5's release
+  identifiers and the `T3CODE_TELEMETRY_ENABLED=false` opt-out are upstream's, unchanged. Anonymous
+  Agent feedback reports go to the J5 team through the same project, separately from usage events,
+  without an installation identifier or telemetry tag. The command is `j5 feedback`. J5's release
   workflows stamp each build's `T3CODE_TELEMETRY_CHANNEL`, which upstream's set only in its own
   repository. Keep J5's token and host when an upstream advance touches those defaults.
   Dev servers started by `scripts/dev-runner.ts` send nothing unless started with

@@ -120,10 +120,10 @@ it.layer(NodeServices.layer)("j5 for the server's agents", (it) => {
       // Typed as `j5` in a J5 terminal, where the agents' directory is first.
       const found = yield* withoutAgentCliOnPath(baseDir, resolveLauncherPath).pipe(
         Effect.provideService(HostProcess.Environment, {
-          PATH: `${path.dirname(agents)}:${path.dirname(installer)}`,
+          PATH: `${path.dirname(agents)}::${path.dirname(installer)}`,
         }),
         Effect.provideService(HostProcess.InvokedAs, "j5"),
-        Effect.provideService(HostProcess.WorkingDirectory, baseDir),
+        Effect.provideService(HostProcess.WorkingDirectory, path.dirname(agents)),
         Effect.provideService(HostProcess.Platform, "linux"),
       );
 

@@ -10,6 +10,7 @@ import {
 } from "@t3tools/client-runtime/j5/sharing";
 import {
   AuthOrchestrationOperateScope,
+  AuthOrchestrationReadScope,
   type EnvironmentId,
   type ProjectId,
   type ScopedThreadRef,
@@ -24,7 +25,7 @@ import { useComposerDraftStore } from "../../composerDraftStore";
 import { environmentCatalog } from "../../connection/catalog";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readThreadShell, useThreadShell } from "../../state/entities";
-import { useEnvironmentScope } from "../../state/session";
+import { useEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
 import { j5Sharing } from "../state";
 import { provideSharingMenuAccess, provideSharingServerOwner } from "./sharingMenu";
 import { provideSharingStart } from "./startAccess";
@@ -42,6 +43,18 @@ export function useConnectionAccess(environmentId: EnvironmentId | null): KnownC
   return useAtomValue(
     environmentId === null ? NOT_ANSWERED : j5Sharing.connectionAccess(environmentId),
   );
+}
+
+function confirmedOwner(access: KnownConnectionAccess) {
+  return access?.kind === "person" && access.owner;
+}
+
+export function useIsServerOwner(environmentId: EnvironmentId) {
+  return confirmedOwner(useConnectionAccess(environmentId));
+}
+
+export function readIsServerOwner(environmentId: EnvironmentId) {
+  return confirmedOwner(appAtomRegistry.get(j5Sharing.connectionAccess(environmentId)));
 }
 
 const NEVER_ASKED = Atom.make(AsyncResult.initial(false)) as ReturnType<
@@ -172,6 +185,16 @@ export function useCanAddProject(environmentId: EnvironmentId | null): boolean {
   return permitted && environmentId !== null && sharingAllowsStart(access, null);
 }
 
+export function useCanAddProjectSomewhere(
+  environments: ReadonlyArray<{ readonly environmentId: EnvironmentId }>,
+): boolean {
+  const permitted = useEnvironmentsWithScope(environments, AuthOrchestrationOperateScope);
+  const canStartIn = useCanStartIn();
+  return environments.some(
+    ({ environmentId }) => permitted.has(environmentId) && canStartIn(environmentId, null),
+  );
+}
+
 /**
  * Whether this connection may fork a thread: a fork is a new thread in the thread's project, so
  * the project's level decides, not the thread's. A thread this client has no shell for is asked
@@ -251,6 +274,14 @@ const ownership = createSharingOwnershipAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   sharing: j5Sharing,
 });
+
+export function useWorkflowServers(): ReadonlySet<EnvironmentId> {
+  const ids = useAtomValue(ownership.workflowEnvironmentIds);
+  return useEnvironmentsWithScope(
+    Array.from(ids, (environmentId) => ({ environmentId })),
+    AuthOrchestrationReadScope,
+  );
+}
 
 /**
  * The servers whose own pages (the Fleet page, Personas, Playbooks, skills) are not this person's

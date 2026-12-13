@@ -1,0 +1,11 @@
+what: Agent feedback goes to the J5 team and reports only recognized J5 command names.
+seam: FeedbackReport maps the upstream command list through feedbackCommands; the CLI, command inventory test and feedback service test use J5 command names.
+home: apps/server/src/j5/cli/feedbackCommands.ts
+decision: D27
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/cli/feedback.test.ts
+  - apps/server/src/cli/feedback.ts
+  - apps/server/src/feedback/FeedbackReport.ts
+  - apps/server/src/feedback/FeedbackService.test.ts

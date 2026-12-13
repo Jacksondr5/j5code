@@ -23,9 +23,8 @@ import * as NodePath from "node:path";
 
 import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import { ServerConfig } from "../config.ts";
-import { GitWorkflowService } from "../git/GitWorkflowService.ts";
-import { ProjectService } from "../project/ProjectService.ts";
 import { layer as mcpSessionRegistryTestLayer } from "../mcp/McpSessionRegistry.testkit.ts";
+import { layer as providerTurnStartTestLayer } from "../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import {
   layerEventSink as OrchestrationV2EventSinkLayerLive,
   layer as UpstreamOrchestrationV2LayerLive,
@@ -110,13 +109,12 @@ const SqlitePersistenceLive = makeSqlitePersistenceLive(dbPath).pipe(
 );
 
 const HarnessLayer = Layer.merge(OrchestrationV2LayerLive, OrchestrationV2EventSinkLayerLive).pipe(
-  Layer.provide(Layer.mock(GitWorkflowService)({})),
+  Layer.provide(providerTurnStartTestLayer),
   Layer.provide(
     Layer.mock(SourceControlProviderRegistry)({
       resolveLink: () => Effect.die("The J5 load harness does not resolve title links."),
     }),
   ),
-  Layer.provide(Layer.mock(ProjectService)({ getById: () => Effect.succeedNone })),
   Layer.provide(mcpSessionRegistryTestLayer),
   Layer.provide(McpProviderSessions.layer),
   Layer.provideMerge(SqlitePersistenceLive),

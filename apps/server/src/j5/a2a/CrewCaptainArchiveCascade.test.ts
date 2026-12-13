@@ -31,6 +31,7 @@ import {
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { layerMemory as sqliteMemory } from "../../persistence/Sqlite.ts";
+import { TerminalManager } from "../../terminal/Manager.ts";
 import { AgentCrewInstanceService, type AgentCrewInstance } from "./AgentCrewInstanceService.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
 import { ArchiveCrewService, type ArchiveCrewInput } from "./ArchiveCrewService.ts";
@@ -77,7 +78,13 @@ const captainProjection = (archivedAt: string | null, deletedAt: string | null =
     },
   }) as unknown as OrchestrationV2ThreadProjection;
 const noThreads = Layer.mock(ThreadManagementService)({});
-const noWorktrees = Layer.mock(CrewWorktrees)({ withdrawCleanup: () => Effect.void });
+const idleTerminals = Layer.mock(TerminalManager)({
+  hasActiveSubprocess: () => Effect.succeed(false),
+});
+const noWorktrees = Layer.merge(
+  Layer.mock(CrewWorktrees)({ withdrawCleanup: () => Effect.void }),
+  idleTerminals,
+);
 
 it.effect("retires the live Crews a Captain commanded when the person archives its thread", () =>
   Effect.gen(function* () {
@@ -410,6 +417,7 @@ it.effect("unarchiving a Captain brings back the Crews that retired with it", ()
     const layer = cascadeLayer.pipe(
       Layer.provide(
         Layer.mergeAll(
+          idleTerminals,
           Layer.mock(CrewWorktrees)({
             withdrawCleanup: (id) => Ref.update(withdrawn, (items) => [...items, id]),
           }),
@@ -664,6 +672,7 @@ it.effect(
         pinned: ThreadId.make("thread:pinned"),
         snoozed: ThreadId.make("thread:snoozed"),
         queued: ThreadId.make("thread:queued"),
+        terminal: ThreadId.make("thread:terminal"),
         optedOut: ThreadId.make("thread:opted-out"),
         unsettled: ThreadId.make("thread:unsettled"),
       };
@@ -680,7 +689,10 @@ it.effect(
       const layer = cascadeLayer.pipe(
         Layer.provide(
           Layer.mergeAll(
-            noWorktrees,
+            Layer.mock(CrewWorktrees)({}),
+            Layer.mock(TerminalManager)({
+              hasActiveSubprocess: ({ threadId }) => Effect.succeed(threadId === seats.terminal),
+            }),
             Layer.mock(AgentCrewInstanceService)({
               listInvolving: () => Effect.succeed([instance]),
             }),

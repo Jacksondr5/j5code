@@ -36,6 +36,7 @@ describe("Settings for someone who owns no connected server", () => {
 
   it("does not show a page upstream adds later", () => {
     expect(settingsPageShown("/settings/brand-new", COLLABORATOR)).toBe(false);
+    expect(settingsPageShown("/settings/labs", COLLABORATOR)).toBe(false);
     expect(settingsPageShown("/settings/appearance", VIEWER)).toBe(true);
   });
 
@@ -49,5 +50,6 @@ describe("Settings for an Owner", () => {
   it("lists every page upstream lists, and shows every page", () => {
     expect(settingsNavGroups(UPSTREAM, OWNER, LICENSES)).toBe(UPSTREAM);
     expect(settingsPageShown("/settings/brand-new", OWNER)).toBe(true);
+    expect(settingsPageShown("/settings/labs", OWNER)).toBe(true);
   });
 });

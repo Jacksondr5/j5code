@@ -613,6 +613,7 @@ export type CrewArchiveRequest = typeof CrewArchiveRequest.Type;
  * could not check one of those, or `git worktree remove` failed.
  */
 export const CrewWorktreeReason = Schema.Literals([
+  "task_folder",
   "uncommitted_changes",
   "unmerged_commits",
   "shared",
@@ -1005,11 +1006,7 @@ export type ChangePeerOriginRequest = typeof ChangePeerOriginRequest.Type;
 export const ChangePeerOriginResponse = Schema.Struct({ peer: PeerRecord });
 export type ChangePeerOriginResponse = typeof ChangePeerOriginResponse.Type;
 
-/**
- * Where a server that holds upstream's link to this one speaks for that link's own session, with
- * the link's token: PUT says which server holds it, DELETE revokes it. Upstream's session names
- * no environment, so this is how the session a link holds here is found and ended.
- */
+/** A PUT with the link's token names the holder so removing it can end its sessions here. */
 export const J5_LINK_SESSION_API_PATH = "/api/j5/links/session";
 
 export const ClaimLinkSessionRequest = Schema.Struct({
@@ -1017,7 +1014,7 @@ export const ClaimLinkSessionRequest = Schema.Struct({
 });
 export type ClaimLinkSessionRequest = typeof ClaimLinkSessionRequest.Type;
 
-/** Forget this server's link to the named one, revoking the session the link held there first. */
+/** Forget this server's link, then ask the other server to end the session it held there. */
 export const ForgetEnvironmentLinkRequest = Schema.Struct({
   environmentId: Schema.String.check(Schema.isNonEmpty()),
 });
@@ -1025,7 +1022,7 @@ export type ForgetEnvironmentLinkRequest = typeof ForgetEnvironmentLinkRequest.T
 export const ForgetEnvironmentLinkResponse = Schema.Struct({
   /** Whether this server held a link to forget. */
   removed: Schema.Boolean,
-  /** Whether the other server revoked the link's session; when not, `detail` says why. */
+  /** Whether the other server confirmed revocation. Only `removed && !sessionRevoked` has `detail`. */
   sessionRevoked: Schema.Boolean,
   detail: Schema.NullOr(Schema.String),
 });

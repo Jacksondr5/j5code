@@ -1,5 +1,5 @@
-what: A connection whose person's scope is narrower than the server is refused all but an allow-list, checked against that scope, and given reduced answers.
-seam: server.ts wraps upstream's EnvironmentAuth in gateEnvironmentAuth; ws.ts wraps RpcAuthorization and passes nine handlers' answers through connectionView.
+what: A narrowed connection gets scoped requests and reduced answers, including feedback for thread writers but no Workflows. Only Owners approve layout commands and read linked threads.
+seam: server.ts wraps EnvironmentAuth in gateEnvironmentAuth; ws.ts wraps RpcAuthorization and filters answers through connectionView. Clients follow the same level checks.
 home: apps/server/src/j5/sharing/
 decision: D33
 issue: 532
@@ -11,5 +11,24 @@ paths:
   - apps/server/src/orchestration-v2/ThreadSearch.ts
   - apps/server/src/orchestration-v2/ThreadSearch.test.ts
   - apps/web/src/components/ChatView.tsx
+  - apps/web/src/components/WorktreeLayoutApprovalDialogHost.browser.test.tsx
+  - apps/web/src/components/chat/FeedbackRequestCard.tsx
+  - apps/web/src/components/chat/LinkedThreadPane.tsx
+  - apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx
+  - apps/web/src/components/chat/ThreadRelationshipsControl.tsx
+  - apps/web/src/components/settings/ProjectWorktreeLayoutSettings.tsx
+  - apps/web/src/components/workflows/WorkflowsPage.tsx
+  - apps/web/src/components/workflows/useWorkflowEnvironmentIds.ts
+  - apps/web/src/state/linkedThreadView.ts
+  - apps/web/src/state/peerLinks.ts
+  - apps/web/src/worktreeLayoutApproval.test.ts
+  - apps/web/src/worktreeLayoutApproval.ts
   - apps/web/src/hooks/useThreadActionMenu.ts
+  - apps/mobile/src/Stack.tsx
+  - apps/mobile/src/features/threads/FeedbackRequestCard.tsx
   - apps/mobile/src/features/threads/ThreadRouteScreen.tsx
+  - apps/mobile/src/features/threads/ThreadDetailScreen.tsx
+  - apps/mobile/src/features/threads/git/ThreadRepositoryRows.tsx
+  - apps/mobile/src/features/workflows/WorkflowsScreen.tsx
+  - apps/mobile/src/state/linkedThread.ts
+  - apps/mobile/src/state/peerLinks.ts

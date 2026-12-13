@@ -61,7 +61,7 @@ const call = (method: "PUT" | "DELETE", token: string, body?: unknown) =>
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
-it("lets a link's own token say which server holds it and revoke itself, and nothing else", async () => {
+it("lets only a link's own token say which server holds it", async () => {
   const revoked: Array<string> = [];
   const failOnce = new Set(["auth-session:home-first"]);
   const { dispose, handler } = makeHandler(revoked, failOnce);
@@ -93,8 +93,7 @@ it("lets a link's own token say which server holds it and revoke itself, and not
       "a server holds one link here, so the session of the link it replaced is revoked",
     );
 
-    assert.equal((await handler(call("DELETE", "mac"))).status, 204);
-    assert.deepStrictEqual(revoked, ["auth-session:home-first", "auth-session:mac"]);
+    assert.equal((await handler(call("DELETE", "mac"))).status, 404);
 
     assert.equal((await handler(call("PUT", "home-renewed", {}))).status, 400);
     assert.equal(
@@ -102,10 +101,13 @@ it("lets a link's own token say which server holds it and revoke itself, and not
       403,
       "an outside agent's session is not a link's",
     );
-    assert.equal((await handler(call("DELETE", "outside-agent"))).status, 403);
-    assert.equal((await handler(call("DELETE", "mac"))).status, 401, "a revoked token is refused");
-    assert.equal((await handler(call("DELETE", "unknown"))).status, 401);
-    assert.deepStrictEqual(revoked, ["auth-session:home-first", "auth-session:mac"]);
+    assert.equal(
+      (await handler(call("PUT", "home-first", {}))).status,
+      401,
+      "a revoked token is refused",
+    );
+    assert.equal((await handler(call("PUT", "unknown", {}))).status, 401);
+    assert.deepStrictEqual(revoked, ["auth-session:home-first"]);
   } finally {
     await dispose();
   }

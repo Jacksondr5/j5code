@@ -1,6 +1,7 @@
 import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 
 import { readEnvironmentScope } from "../../state/session";
+import { threadTriagePermitted } from "../../state/use-orchestration-command";
 
 /**
  * `useCanOperateThread` outside a render, for upstream's thread menu. Kept apart from the hook so
@@ -14,9 +15,9 @@ export function provideSharingThreadOperability(read: (thread: ScopedThreadRef) 
   sharingAllowsOperate = read;
 }
 
-export function readCanOperateThread(thread: ScopedThreadRef): boolean {
-  return (
-    readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope) &&
-    sharingAllowsOperate(thread)
-  );
+export function readCanOperateThread(thread: ScopedThreadRef, triage = false): boolean {
+  const permitted = triage
+    ? threadTriagePermitted(thread.environmentId)
+    : readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope);
+  return permitted && sharingAllowsOperate(thread);
 }

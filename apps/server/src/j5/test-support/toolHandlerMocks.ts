@@ -16,6 +16,7 @@ import { CrewStopService } from "../a2a/CrewStopService.ts";
 import { LinkSessionService } from "../a2a/LinkSessionService.ts";
 import { ParticipantPlacementService } from "../a2a/PlacementService.ts";
 import { PeerMcpClient } from "../../peer/PeerMcpClient.ts";
+import { TerminalManager } from "../../terminal/Manager.ts";
 import { PeerDirectory } from "../a2a/PeerDirectory.ts";
 import { PeerRegistryService } from "../a2a/PeerRegistryService.ts";
 import { RequestReplayService } from "../a2a/RequestReplayService.ts";
@@ -57,6 +58,7 @@ export const j5ToolHandlerMocks = Layer.mergeAll(
   Layer.mock(SpawnAgentService)({}),
   Layer.mock(SpawnCompositionService)({}),
   Layer.mock(SpawnWorkspaceService)({}),
+  Layer.mock(TerminalManager)({}),
   Layer.mock(ThreadRegistration)({}),
   NodeSqliteClient.layer({ filename: ":memory:" }),
 );

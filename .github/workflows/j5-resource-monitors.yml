@@ -40,13 +40,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref }}
-          sparse-checkout: native/resource-monitor
+          sparse-checkout: |
+            .cargo
+            native/resource-monitor
 
       - uses: actions/cache@v6
         id: cache
         with:
           path: native/resource-monitor/target/${{ matrix.target }}/release/${{ matrix.binary }}
-          key: j5-monitor-${{ matrix.target }}-${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/src/**') }}
+          key: j5-monitor-${{ matrix.target }}-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/src/**') }}
 
       - name: Install Rust
         if: steps.cache.outputs.cache-hit != 'true'

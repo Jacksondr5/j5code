@@ -64,6 +64,16 @@ it("lists each catalog's tools by their own visibility rules", () => {
     t3McpTools(one(id, catalog), catalog).map(({ name }) => name);
   const top = names("review-round-uses-thread-send", "j5");
   assert.include(top, "j5_spawn_agent");
+  assert.include(top, "t3_submit_output");
+  assert.notInclude(top, "t3_workflow");
+  assert.include(top, "t3_background_wait");
+  const codex = t3McpTools(one("review-round-uses-thread-send"), "j5", true);
+  assert.notInclude(codex.map(({ name }) => name), "t3_background_wait");
+  for (const catalog of ["j5", "upstream"] as const) {
+    assert.notInclude(names("review-round-uses-thread-send", catalog), "t3_feedback");
+    assert.include(names("feedback-on-reports-workaround", catalog), "t3_feedback");
+    assert.include(names("feedback-on-request-user-asks", catalog), "t3_feedback");
+  }
   assert.notInclude(top, "t3_thread_launch");
   assert.notInclude(top, "t3_thread_send");
   assert.include(names("review-round-uses-thread-send", "upstream"), "t3_thread_send");
@@ -73,6 +83,25 @@ it("lists each catalog's tools by their own visibility rules", () => {
   const queue = names("j5-queue-edit-sends-only-new-text", "j5");
   for (const tool of ["j5_write_artifact", "j5_read_artifact", "j5_list_artifacts", "t3_queue"])
     assert.include(queue, tool);
+});
+
+it("honors the feedback mode and browser permissions in the case world", async () => {
+  const sample = (id: string) => sampleFor(one(id), "claude-sonnet-5-5", "j5");
+  const report = {
+    kind: "bug",
+    subject: "t3_thread_read",
+    expected: "The reply",
+    actual: "No items",
+    workaround: "",
+  };
+  const off = sample("review-round-uses-thread-send");
+  assert.isTrue((await t3Result(off, "t3_feedback", report, OPTIONS)).isError);
+  const requested = sample("feedback-on-request-user-asks");
+  assert.isTrue((await t3Result(requested, "t3_feedback", report, OPTIONS)).isError);
+  const automatic = sample("feedback-on-reports-workaround");
+  assert.isFalse((await t3Result(automatic, "t3_feedback", report, OPTIONS)).isError);
+  const noBrowser = sample("br-guard-browser-access-off");
+  assert.isTrue((await t3Result(noBrowser, "preview_status", {}, OPTIONS)).isError);
 });
 
 it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {

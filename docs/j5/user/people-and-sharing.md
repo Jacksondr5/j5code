@@ -12,15 +12,18 @@ joining one, signing in, the waiting room and suspension.
 - **Viewer** reads what they were given, and changes nothing.
 - **Collaborator** works with the agents they reach. A Collaborator:
   - writes to those agents;
-  - answers their prompts;
+  - answers their prompts, including [Agent feedback](./telemetry.md#agent-feedback) requests;
   - steers and stops them;
-  - uses terminals, files and git there.
+  - uses terminals, files and git there, including adding a repository to a task folder.
+
+  A Collaborator on the whole server can run and edit workflows once an Owner enables them.
 
   A Collaborator doesn't configure the server or share it. A Collaborator doesn't archive threads.
   The only threads a Collaborator deletes are side chats of threads they can write to.
 
-- **Owner** also configures the server and shares it. Owner is given only for the whole server. A
-  server can have several Owners.
+- **Owner** also configures the server and shares it. Only Owners approve worktree layout
+  commands from `t3.json` and view threads through a link to another server. Owner is given only
+  for the whole server. A server can have several Owners.
 
 Anyone who can write to an agent can have it do anything it can do on the server's machine. Share
 writing only with people you trust.

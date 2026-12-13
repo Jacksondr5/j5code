@@ -56,6 +56,31 @@ const NOT_A_VIEWERS: ReadonlySet<string> = new Set(["mark-unread"]);
 // connection lacks (AC14).
 const STARTS_A_THREAD: ReadonlySet<string> = new Set(["new-thread-on-branch"]);
 
+function permittedItems<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  access: SharingMenuAccess | null,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  if (access === null) return items;
+  const removed = (item: ContextMenuItem<Id>) =>
+    (!access.owner && OWNERS_ONLY.has(item.id)) ||
+    (access.level === "viewer" && NOT_A_VIEWERS.has(item.id));
+  return items
+    .filter((item) => !removed(item))
+    .map((item) =>
+      !access.startsInProject && STARTS_A_THREAD.has(item.id) ? { ...item, disabled: true } : item,
+    );
+}
+
+export function threadActionMenus<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  thread: ScopedThreadRef,
+) {
+  return {
+    items: permittedItems(items, accessOn(thread)),
+    contextItems: () => withSharingMenuItems(items, thread),
+  };
+}
+
 /**
  * "Share thread…" follows "Copy" (AC34), disabled without "Manage access" as upstream shows actions
  * a device lacks. Non-Owners lose Owners' items, and "Leave thread" takes Archive's place when they
@@ -84,17 +109,7 @@ export function sharingMenuItems<Id extends string>(
     icon: "users",
     disabled: !device.canShare,
   };
-  const removed = (item: ContextMenuItem<Id>) =>
-    access !== null &&
-    ((!access.owner && OWNERS_ONLY.has(item.id)) ||
-      (access.level === "viewer" && NOT_A_VIEWERS.has(item.id)));
-  const kept = items
-    .filter((item) => !removed(item))
-    .map((item) =>
-      access !== null && !access.startsInProject && STARTS_A_THREAD.has(item.id)
-        ? { ...item, disabled: true }
-        : item,
-    );
+  const kept = permittedItems(items, access);
   const copy = kept.findIndex((item) => item.id === "copy");
   const withShare: ReadonlyArray<ContextMenuItem<Id | SharingMenuActionId>> =
     copy === -1 ? [...kept, share] : [...kept.slice(0, copy + 1), share, ...kept.slice(copy + 1)];
