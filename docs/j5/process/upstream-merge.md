@@ -38,15 +38,19 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
   - **What J5 hooks into upstream.** These merge cleanly and break silently. Each names the case that holds the seam (`vp run fork:why <case>`).
     - **Upstream adds a door, a sender or a page.** A new way to:
       - start a thread, fork or project gets J5's level check (`090-start-doors-follow-level`);
+      - list or run a thread's menu actions, as Cmd+K's thread actions do through `readMenu`, takes J5's menu seam there: the items narrowed by the person's level, and `archiveGate` before an archive (`021-archive-door-preflight`, `071-share-menu-entries`);
+      - decide in the client whether a thread may be settled, snoozed or woken carries J5's level read beside upstream's permission, as `useThreadLifecycle.tsx` does since it computes its own (`069-narrowed-connection-scope`);
       - reach the Welcome page is gated on `useFirstRunSetupOffered` (`073-thread-people-client-fit`);
       - share by guest link is gated on `useCanShareWithGuest` (`092-hide-t3-connect-doors`);
       - send a `ServerConfig`, a lifecycle event, a shell item or a list of scheduled tasks goes through `GuestView`, and a new asset kind goes through `messageAssetLevel` (`069-narrowed-connection-scope`);
       - turn a pairing grant into a session goes through `j5TiedToPerson`, and a new way to issue, renew or end a session is recorded or wrapped the same way (`070-device-person-pairing`); a change to how a typed code is read changes `hashCredential` with it (`134-pairing-credential-person`);
+      - mint a pairing credential, as `PeerClientPairing.layerIssuer` does for a client of a linked machine, records whose device it is or is refused: a credential with no person pairs a device that reaches nothing (`070-device-person-pairing`);
+      - advertise a capability in `ServerEnvironment.ts` is checked against what J5 offers. Upstream's entries come after J5's spread and win, so one J5 withholds is withheld after them (`034-j5-ledger-capabilities`);
       - build the CLI's auth, make a pairing link, or tell a person to run `pair` takes `cliEnvironmentAuth`, `--person` and `--email` (`079-cli-pairing-person`);
       - add a Settings page needs nothing, because J5 shows a new page to Owners only. A renamed General, Appearance, SnapShots or Voice path is updated in `PAGES_FOR_EVERYONE` or `PAGES_FOR_WRITERS`. A mobile page drawn without `SettingsScreen` is registered through `ownerOnlySettingsRoute`. A server setting moved onto General is shown to everyone, so bring it to the maintainer (`072-settings-people-owners`);
       - write `onboardingCompletedAt` needs J5's call before it (`075-highlights-whats-new`);
       - submit a new command type needs a decision in J5's admission (`078-command-admission`);
-      - write `"agent"` with `"mcp"` for something that is not an agent speaking to a thread breaks settlement (`062-settlement-agent-messages`);
+      - write `"agent"` with `"mcp"` for something that is not an agent speaking to a thread breaks settlement: the settle rule counts such a message like a person's, so it holds a merged thread open. J5's own notices must never be written that way either;
       - ask a native question, or a rename of the Codex switches, needs J5's Crew spreads re-checked (`047-crew-seat-question-tools`).
     - **Upstream moves the code a J5 call sits beside.** The call goes with the work:
       - the timeline's entries and queue rows (`080-shared-conversation-timeline`, `104-hidden-crew-notices`, `109-platform-messages-queue`, `136-mcp-app-display`);
@@ -55,6 +59,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
       - the diff panel's thread (`127-diff-panel-thread-ref`);
       - mobile linking's filter (`135-mobile-connect-sign-in`);
       - Metro's `.t3` ignore entry (`113-metro-ignores-test-home`);
+      - the `trailing` slot of `WorkspaceAppBar.android.tsx`, which draws the Inbox bell and which `upstreamSeams.test.ts` does not cover, so look at the bar on Android (`102-mobile-inbox-bell`);
       - `fixPath` and the update's launcher (`053-agent-cli-on-path`);
       - the folders in `userCandidates` (`057-desktop-cli-launcher`);
       - every use of `pinnedRuntimePaths`, `runtimePaths`, `repointLaunchers` and the archive's executable name (`050-release-executable-name`);
