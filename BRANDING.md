@@ -84,8 +84,8 @@ unchanged. For new copy in files upstream already had, use the `git grep` step i
   `infra/relay` and the relay's `T3-Mode-Limit` header.
 - "T3 Code for GitHub" (`packages/source-control-github/src/shared/definition.ts` `appName`):
   upstream's GitHub App sign-in, which is off in J5. It turns on only when a server's
-  `T3CODE_FEATURE_FLAGS` carries `github_app_client_id` (`GitHubAppSignIn.ts`; before v0.1.12 the
-  variable was `T3CODE_GITHUB_APP_CLIENT_ID`), and no J5 build or workflow sets it, so
+  `T3CODE_FEATURE_FLAGS` carries `github_app_client_id` (`packages/shared/src/FeatureFlags.ts`,
+  read by `GitHubAppSignIn.ts`), and no J5 build or workflow sets it, so
   web's and mobile's source control settings show no row for it. A server pointed at upstream's
   app has the person authorize upstream's app under that name, so the name stays.
 - The Windows installer's running-app check (`apps/desktop/resources/installer.nsh`
