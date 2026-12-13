@@ -135,6 +135,7 @@ export const runClaude = async (
     cwd: options.cwd,
     mcpServers: { "t3-code": { type: "http", url: options.mcpUrl } },
     deviceToolsAvailable: testCase.setup.world?.deviceAgentAccess !== false,
+    agentFeedback: testCase.setup.world?.agentFeedback ?? "off",
     permissionMode: "bypassPermissions",
     allowDangerouslySkipPermissions: true,
   });

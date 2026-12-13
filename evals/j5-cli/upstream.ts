@@ -23,6 +23,7 @@ import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationCo
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
+import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
@@ -33,6 +34,7 @@ import { PreviewControlsToolkit } from "../../apps/server/src/mcp/toolkits/previ
 import { ProjectToolkit } from "../../apps/server/src/mcp/toolkits/project/tools.ts";
 import { PullRequestsToolkit } from "../../apps/server/src/mcp/toolkits/pullRequests/tools.ts";
 import { ThreadToolkit } from "../../apps/server/src/mcp/toolkits/thread/tools.ts";
+import { WorkflowToolkit } from "../../apps/server/src/mcp/toolkits/workflow/tools.ts";
 import { WorktreeToolkit } from "../../apps/server/src/mcp/toolkits/worktree/tools.ts";
 import { J5AttachmentUploadToolkit } from "../../apps/server/src/j5/a2a/mcp/attachments.ts";
 import { J5OrchestratorSurface } from "../../apps/server/src/j5/a2a/mcp/orchestratorSurface.ts";
@@ -180,9 +182,10 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
     nativeSubagent: role === "native-subagent",
     links: testCase.setup.linkedEnvironments === true,
     deviceAccess: testCase.setup.world?.deviceAgentAccess !== false,
+    agentFeedback: testCase.setup.world?.agentFeedback ?? "off",
   });
   // Upstream's list lacks J5's tools; earlier turns that call one load it from the catalog.
-  const missing = t3McpTools(testCase, catalog)
+  const missing = t3McpTools(testCase, catalog, { codex: false })
     .map((tool) => ({
       name: `mcp__t3-code__${tool.name}`,
       description: tool.description,
@@ -261,6 +264,7 @@ const CATALOGS = {
     ProjectToolkit,
     EnvironmentToolkit,
     ThemeToolkit,
+    FeedbackToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
     PullRequestsToolkit,
@@ -281,6 +285,8 @@ const CATALOGS = {
     J5ProjectToolkit,
     J5EnvironmentToolkit,
     J5ArtifactToolkit,
+    WorkflowToolkit,
+    FeedbackToolkit,
     ThemeToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
@@ -297,13 +303,20 @@ export const isCatalog = (value: string): value is Catalog => value in CATALOGS;
 /**
  * The tools the server lists for this case's thread: each tool's own EnabledWhen rule, run with
  * the invocation context T3 would give the thread (child or not, links beta off unless the case
- * turns it on, not a link session).
+ * turns it on, not a link session, agent feedback as the case's world sets it). Claude Code can
+ * hold for background work and Codex cannot, which decides `t3_background_wait`.
  */
-export const t3McpTools = (testCase: McpToolUseCase, catalog: Catalog) => {
+export const t3McpTools = (
+  testCase: McpToolUseCase,
+  catalog: Catalog,
+  harness: { readonly codex: boolean },
+) => {
   const scope = {
     thread: { subagent: testCase.setup.role === "delegated-child" },
+    capabilities: new Set(harness.codex ? [] : ["background-wait"]),
     linkedEnvironments: testCase.setup.linkedEnvironments === true,
     forge: testCase.setup.forge !== false,
+    agentFeedback: testCase.setup.world?.agentFeedback ?? "off",
   } as unknown as McpInvocationContext.McpInvocationContext["Service"];
   const client = { protocolVersion: "2025-06-18", capabilities: {} };
   const enabled = (tool: Tool.Any) => {

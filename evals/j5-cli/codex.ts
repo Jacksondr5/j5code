@@ -212,6 +212,7 @@ export const runCodex = async (
         subscriptionSharing: options.subscriptionSharing,
         browserToolsAvailable: true,
         deviceToolsAvailable: testCase.setup.world?.deviceAgentAccess !== false,
+        agentFeedback: testCase.setup.world?.agentFeedback ?? "off",
       }),
     );
     const messages: Array<string> = [];

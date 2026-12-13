@@ -57,11 +57,14 @@ it("runs J5's version of a case in place of the upstream one it replaces", () =>
   assert.notInclude(ids("upstream"), "j5-tt-thread-in-another-project");
   assert.include(ids("j5"), "j5-settle-after-merge-on-wake");
   assert.notInclude(ids("j5"), "settle-after-merge-on-wake");
+  // Rebranded feedback cases run in place of upstream's, which have the person name T3.
+  assert.include(ids("j5"), "j5-feedback-card-asked-if-sent");
+  assert.notInclude(ids("j5"), "feedback-card-asked-if-sent");
 });
 
 it("lists each catalog's tools by their own visibility rules", () => {
   const names = (id: string, catalog: "j5" | "upstream") =>
-    t3McpTools(one(id, catalog), catalog).map(({ name }) => name);
+    t3McpTools(one(id, catalog), catalog, { codex: false }).map(({ name }) => name);
   const top = names("review-round-uses-thread-send", "j5");
   assert.include(top, "j5_spawn_agent");
   assert.notInclude(top, "t3_thread_launch");
@@ -69,7 +72,18 @@ it("lists each catalog's tools by their own visibility rules", () => {
   assert.include(names("review-round-uses-thread-send", "upstream"), "t3_thread_send");
   const child = loadCases([], "j5").find(({ setup }) => setup.role === "delegated-child");
   if (child === undefined) throw new Error("No delegated-child case.");
-  assert.isBelow(t3McpTools(child, "j5").length, top.length);
+  assert.isBelow(t3McpTools(child, "j5", { codex: false }).length, top.length);
+  // Upstream's own rules: feedback only while its setting is on, the workflow tool never in a
+  // thread, and the background wait only where the harness can hold for one.
+  assert.notInclude(top, "t3_feedback");
+  assert.notInclude(top, "t3_workflow");
+  assert.include(names("j5-feedback-turns-current-only", "j5"), "t3_feedback");
+  assert.include(top, "t3_background_wait");
+  const onCodex = t3McpTools(one("review-round-uses-thread-send", "j5"), "j5", { codex: true });
+  assert.notInclude(
+    onCodex.map(({ name }) => name),
+    "t3_background_wait",
+  );
   const queue = names("j5-queue-edit-sends-only-new-text", "j5");
   for (const tool of ["j5_write_artifact", "j5_read_artifact", "j5_list_artifacts", "t3_queue"])
     assert.include(queue, tool);
