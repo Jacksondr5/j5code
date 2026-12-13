@@ -19,6 +19,7 @@ import {
 } from "./linkedThreadSurface";
 import type { ThreadPanelPresentation } from "./rightPanelLayout";
 import type { ChatFileAttachment } from "./types";
+import { mergeJ5V16RightPanel } from "./j5/artifacts/rightPanelV16";
 
 const RIGHT_PANEL_KINDS = [
   "artifacts",
@@ -1410,6 +1411,8 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
         ),
       }),
       migrate: migratePersistedRightPanelState,
+      // J5 (shim): a J5 0.0.55 save shares upstream's version number and would skip `migrate`.
+      merge: mergeJ5V16RightPanel(migratePersistedRightPanelState),
     },
   ),
 );
