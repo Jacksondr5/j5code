@@ -148,6 +148,23 @@ const agentPersonaSwitchRefusal = (
   return `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}. ${stays}`;
 };
 
+/**
+ * Why a queued edit that names `selection` may not reach a persona thread, or undefined when it
+ * may. Upstream's queued edit takes a model without asking the guards below, so J5's command
+ * admission asks. `providers` is undefined when the caller is not a person.
+ */
+export const agentPersonaQueuedEditRefusal = (
+  assignment: OrchestrationV2AgentPersonaAssignment,
+  selection: ModelSelection,
+  providers: ReadonlyArray<ServerProvider> | undefined,
+  now: number,
+): string | undefined =>
+  modelSelectionsEqual(selection, assignment.resolvedModelSelection)
+    ? undefined
+    : providers === undefined
+      ? AGENT_MODEL_SWITCH_REFUSAL
+      : agentPersonaSwitchRefusal(assignment, selection, providers, now);
+
 /** The assignment after a switch: the model fields follow; the snapshot, access and pick stay. */
 const switchedAgentPersonaAssignment = (
   assignment: OrchestrationV2AgentPersonaAssignment,
