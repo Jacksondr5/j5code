@@ -20,6 +20,7 @@ import { useEnvironment } from "./environments";
 import { peerLinkEnvironment, useLinkedEnvironments } from "./peerLinks";
 import { useEnvironmentQuery } from "./query";
 import { useAtomCommand } from "./use-atom-command";
+import { useOwnedEnvironmentIds } from "../j5/sharing/access";
 
 /**
  * How a click opens a thread `panelRef` says is on a linked environment: in place when this client
@@ -48,6 +49,7 @@ export function useLinkedThreadOpener(
     thread === undefined || connected ? null : viaEnvironmentId,
     thread?.environmentId,
   );
+  const j5OwnsVia = useOwnedEnvironmentIds().has(viaEnvironmentId);
   if (thread === undefined) return null;
   const resolved = resolveLinkedThreadOpen({
     environmentId: thread.environmentId,
@@ -56,6 +58,8 @@ export function useLinkedThreadOpener(
     linked: links.has(thread.environmentId),
   });
   const mode = resolved === "direct" ? "direct" : "linked";
+  // J5: only an Owner reads a linked machine's thread, which the server enforces.
+  if (mode === "linked" && !j5OwnsVia) return null;
   return {
     mode,
     open: (intent) => {

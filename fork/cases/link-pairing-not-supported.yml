@@ -1,8 +1,10 @@
-what: Pairing a client with a linked machine through the link is not supported, so mobile's read-only linked thread offers no Connect shortcut.
-seam: LinkedThreadSheet's composer bar renders its action only when J5's LINK_PAIRING_OFFERED is true.
+what: Pairing a client through a link is not supported and only an Owner reads a linked machine's thread, so its read-only view offers no Connect shortcut and web hides its door from everyone else.
+seam: LinkedThreadSheet's and LinkedThreadPane's composer bars render their action only when J5's LINK_PAIRING_OFFERED is true; web's useLinkedThreadOpener reads useOwnedEnvironmentIds.
 home: apps/mobile/src/j5/connection/linkPairing.ts
 decision: D33
 issue: none
 drop_when: J5 supports pairing through a link
 paths:
   - apps/mobile/src/features/threads/LinkedThreadSheet.tsx
+  - apps/web/src/components/chat/LinkedThreadPane.tsx
+  - apps/web/src/state/linkedThreadView.ts

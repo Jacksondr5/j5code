@@ -7,6 +7,7 @@ import { useState, type ReactNode } from "react";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { type LinkedThreadSurface, linkedThreadTitle } from "../../linkedThreadSurface";
 import { useEnvironment } from "../../state/environments";
+import { LINK_PAIRING_OFFERED } from "../../j5/links/linkPairing";
 import {
   linkedThreadItemSource,
   useConnectLinkedEnvironment,
@@ -47,7 +48,7 @@ function LinkedThreadComposer(props: {
       <ComposerSurface.Shell>
         <ComposerSurface.Host>
           <div className="relative z-10">
-            <ReadOnlyComposerBar actions={props.action}>
+            <ReadOnlyComposerBar actions={LINK_PAIRING_OFFERED ? props.action : undefined}>
               <ReadOnlyComposerLead>
                 <EyeIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                 <span className="min-w-0 truncate font-medium text-foreground">
