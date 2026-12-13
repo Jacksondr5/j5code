@@ -40,6 +40,7 @@ const signIn = Effect.gen(function* () {
     browser: undefined as EnvironmentAuth.AuthenticatedSession | undefined,
   };
   const upstreamAuth = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+    otherSessionRevocationCount: Effect.succeed(0),
     consumeMcpApprovalCode: (code, access) =>
       Effect.gen(function* () {
         const grant = yield* grants.consume(code).pipe(Effect.orDie);

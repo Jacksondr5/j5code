@@ -100,7 +100,7 @@ export const J5OrchestratorToolkit = Toolkit.make(
  * `McpSchema.EnabledWhen` for workflows: outside clients and the CLI drive them, while live
  * threads and peer-link sessions stay out.
  */
-export const hiddenFromThreadsAndLinks = (): boolean => {
+const hiddenFromThreadsAndLinks = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.thread === undefined && scope?.client?.linked !== true;

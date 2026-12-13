@@ -1037,7 +1037,7 @@ export const a2aCommand = Command.make("a2a").pipe(
   ]),
 );
 
-/** Listed `a2a` CLI command paths, spread into upstream's feedback subject table. */
+/** Listed J5 CLI command paths (`a2a` and `auth connect`), spread into upstream's feedback subject table. */
 export const J5_A2A_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 a2a",
   "t3 a2a send",
@@ -1054,4 +1054,8 @@ export const J5_A2A_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 a2a peer list",
   "t3 a2a peer move",
   "t3 a2a peer remove",
+  "t3 auth connect",
+  "t3 auth connect join",
+  "t3 auth connect leave",
+  "t3 auth connect redirect-uris",
 ];

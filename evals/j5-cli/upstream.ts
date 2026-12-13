@@ -301,6 +301,7 @@ export const isCatalog = (value: string): value is Catalog => value in CATALOGS;
  */
 export const t3McpTools = (testCase: McpToolUseCase, catalog: Catalog) => {
   const scope = {
+    capabilities: new Set(["orchestration", "backgroundWait"]),
     thread: { subagent: testCase.setup.role === "delegated-child" },
     linkedEnvironments: testCase.setup.linkedEnvironments === true,
     forge: testCase.setup.forge !== false,

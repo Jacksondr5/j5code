@@ -59,6 +59,7 @@ paths:
   - apps/server/src/cli/feedback.test.ts
   - apps/server/src/cli/feedback.ts
   - apps/server/src/cli/install.ts
+  - apps/server/src/cli/policy.test.ts
   - apps/server/src/cli/policy.ts
   - apps/server/src/cli/server.ts
   - apps/server/src/cli/theme.ts

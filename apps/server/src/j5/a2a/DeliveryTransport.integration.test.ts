@@ -2448,7 +2448,10 @@ it.effect(
             }),
             Layer.mock(GitManager)({}),
             Layer.mock(PullRequestService)({ subscribeMerges: Effect.succeed(Stream.never) }),
-            Layer.mock(TerminalManager.TerminalManager)({ closeIdle: () => Effect.void }),
+            Layer.mock(TerminalManager.TerminalManager)({
+              closeIdle: () => Effect.void,
+              hasActiveSubprocess: () => Effect.succeed(false),
+            }),
             Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
               runForThread: () => Effect.succeed({ status: "no-script" } as const),
             }),
@@ -2674,7 +2677,7 @@ it.effect.each(["archive", "delete"] as const)(
           ),
           0,
         );
-        assert.lengthOf(after.runs, 1);
+        assert.lengthOf(after.runs, terminal === "archive" ? 1 : 0);
         assert.lengthOf(yield* Ref.get(harness.startedInputs), 1);
       }).pipe(
         Effect.provide(
@@ -3838,8 +3841,20 @@ it.effect.each(["upstream", "a person"] as const)(
           delivered!.queuePosition!,
           continued.runs.find((run) => run.id === earlierRunId)!.queuePosition!,
         );
+        const earlierStarted = yield* (yield* EventSinkV2)
+          .stream({ threadId: target.threadId })
+          .pipe(
+            Stream.filter(
+              (stored) =>
+                stored.event.type === "run.updated" &&
+                stored.event.runId === earlierRunId &&
+                stored.event.payload.status !== "queued",
+            ),
+            Stream.runHead,
+            Effect.forkChild({ startImmediately: true }),
+          );
         yield* finishTestTurn(harness, target.threadId);
-        yield* (yield* OrchestrationEffectWorkerV2).drain();
+        yield* runWorkerUntil(yield* OrchestrationEffectWorkerV2, earlierStarted);
         const after = yield* threads.getThreadProjection(target.threadId);
         assert.notEqual(after.runs.find((run) => run.id === earlierRunId)?.status, "queued");
         assert.equal(
@@ -4068,6 +4083,7 @@ const idleAfterFailedWorktreeSetup = Effect.fn("A2AIntegration.idleAfterFailedWo
           occurredAt: yield* DateTime.now,
           payload: {
             ...failed,
+            startedAt: null,
             workspacePreparation: { type: "worktree", baseRef: "main", startFromOrigin: false },
           },
         },

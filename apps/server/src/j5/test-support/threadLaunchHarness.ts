@@ -212,7 +212,7 @@ export function makeHarness(options: HarnessOptions = {}) {
       folderForThread: () => Effect.succeedNone,
       isScratchProject: () => Effect.succeed(false),
     }),
-    Layer.mock(TaskFolders.TaskFolders)({}),
+    Layer.mock(TaskFolders.TaskFolders)({ plan: () => Effect.succeed(null) }),
   );
   const launch = ThreadLaunch.layer.pipe(
     Layer.provide(
