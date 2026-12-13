@@ -1,5 +1,5 @@
 what: Agents get J5's tools and only the admitted part of upstream's orchestrator, thread, attachment, project and environment toolkits.
-seam: layerTools calls layerJ5Toolkits(toolkitRegistration) in place of those five registrations; tool_search filters through visibleToCaller.
+seam: layerTools calls layerJ5Toolkits(toolkitRegistration) in place of those five registrations.
 home: apps/server/src/j5/a2a/mcp/
 decision: D2
 issue: 519
