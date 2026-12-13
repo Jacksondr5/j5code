@@ -73,8 +73,6 @@ import * as ProjectHandlers from "./toolkits/project/handlers.ts";
 import { AttachmentToolkit } from "./toolkits/attachment/tools.ts";
 import * as AttachmentHandlers from "./toolkits/attachment/handlers.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
-import { WorkflowToolkit } from "./toolkits/workflow/tools.ts";
-import * as WorkflowHandlers from "./toolkits/workflow/handlers.ts";
 import * as ThreadHandlers from "./toolkits/thread/handlers.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
@@ -104,6 +102,7 @@ import {
 } from "./toolkits/device/tools.ts";
 import * as HtmlHandlers from "./toolkits/html/handlers.ts";
 import { layerJ5Toolkits } from "../j5/a2a/mcp/registration.ts";
+import { workflowEventCallers } from "../j5/a2a/mcp/upstreamCatalog.ts";
 import { MessageToolkit } from "./toolkits/message/tools.ts";
 import * as MessageHandlers from "./toolkits/message/handlers.ts";
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.ts";
@@ -1413,7 +1412,6 @@ export const layerOrchestratorToolkit = toolkitRegistration(
 ).pipe(Layer.provide(OrchestratorMcpService.layer), Layer.provide(ThreadMetadataMcpService.layer));
 
 export const layerThreadToolkit = toolkitRegistration(ThreadToolkit, ThreadHandlers.layer);
-const layerWorkflowToolkit = toolkitRegistration(WorkflowToolkit, WorkflowHandlers.layer);
 
 export const layerMessageToolkit = toolkitRegistration(MessageToolkit, MessageHandlers.layer);
 
@@ -1503,10 +1501,9 @@ export const layerMcpTransport = <RA, RE, RR>(registrations: Layer.Layer<RA, RE,
 /** Every tool the T3 MCP server advertises. AgentContextBudget.test.ts measures this set. */
 export const layerTools = Layer.mergeAll(
   layerPreviewToolkit,
-  // J5: the admitted part of upstream's orchestrator, thread, attachment, project and
-  // environment toolkits, with J5's own tools (FORK.md case 2).
+  // J5: the admitted part of upstream's orchestrator, thread, workflow, attachment, project
+  // and environment toolkits, with J5's own tools (FORK.md case 2).
   layerJ5Toolkits(toolkitRegistration),
-  layerWorkflowToolkit,
   layerFeedbackToolkit,
   layerThemeToolkit,
   layerPreviewControlsRegistration,
@@ -1616,7 +1613,8 @@ export const layerMilestoneEvents = Layer.effectDiscard(
     // Listed only while Labs → Workflows is on, since no run can reach them otherwise.
     const workflowAnnotations = Context.make(
       McpSchema.EnabledWhen,
-      McpInvocationContext.hiddenUnlessWorkflowEvents,
+      // J5: a link session gets no workflow events (FORK.md case 2).
+      workflowEventCallers,
     );
     for (const options of events.workflows) {
       yield* McpServer.registerEvent({ ...options, annotations: workflowAnnotations });
