@@ -56,7 +56,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
       - mobile linking's filter (`135-mobile-connect-sign-in`);
       - Metro's `.t3` ignore entry (`113-metro-ignores-test-home`);
       - `fixPath` and the update's launcher (`053-agent-cli-on-path`);
-      - the folders in `unixCandidates` (`057-desktop-cli-launcher`);
+      - the folders in `userCandidates` (`057-desktop-cli-launcher`);
       - every use of `pinnedRuntimePaths`, `runtimePaths`, `repointLaunchers` and the archive's executable name (`050-release-executable-name`);
       - provider turn start and turn control: every layer that builds them still receives `CrewTurnContext` (today only the effect executor), and the `CrewTurnContext.seatSession` call stays in `ProviderTurnStartService.ts`, which no test drives (`106-crew-turn-context`).
 
