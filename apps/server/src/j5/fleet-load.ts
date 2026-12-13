@@ -25,6 +25,8 @@ import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import { ServerConfig } from "../config.ts";
 import { GitWorkflowService } from "../git/GitWorkflowService.ts";
 import { ProjectService } from "../project/ProjectService.ts";
+import { ProjectSetupScriptRunner } from "../project/ProjectSetupScriptRunner.ts";
+import { TaskFolders } from "../workspace/TaskFolders.ts";
 import { layer as mcpSessionRegistryTestLayer } from "../mcp/McpSessionRegistry.testkit.ts";
 import {
   layerEventSink as OrchestrationV2EventSinkLayerLive,
@@ -117,6 +119,8 @@ const HarnessLayer = Layer.merge(OrchestrationV2LayerLive, OrchestrationV2EventS
     }),
   ),
   Layer.provide(Layer.mock(ProjectService)({ getById: () => Effect.succeedNone })),
+  Layer.provide(Layer.mock(ProjectSetupScriptRunner)({})),
+  Layer.provide(Layer.mock(TaskFolders)({})),
   Layer.provide(mcpSessionRegistryTestLayer),
   Layer.provide(McpProviderSessions.layer),
   Layer.provideMerge(SqlitePersistenceLive),

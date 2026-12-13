@@ -38,6 +38,10 @@ import { AssetSigner } from "../../assets/AssetSigner.ts";
 import { IssueService } from "../../issue/IssueService.ts";
 import { ThreadIssueService } from "../../orchestration-v2/ThreadIssueService.ts";
 import { EnvironmentThemeService } from "../../environmentTheme.ts";
+import { FeedbackStore } from "../../feedback/FeedbackStore.ts";
+import * as MilestoneHub from "../../milestones/MilestoneHub.ts";
+import { TaskFolders } from "../../workspace/TaskFolders.ts";
+import { Workflows } from "../../workflows/Workflows.ts";
 import { SourceControlRepositoryService } from "../../sourceControl/SourceControlRepositoryService.ts";
 import { ThreadSearch } from "../../orchestration-v2/ThreadSearch.ts";
 import * as SecretRequests from "../../secrets/SecretRequests.ts";
@@ -146,7 +150,7 @@ const measureNestedRuntimeBuilds = (nested: "http" | "mcp") =>
           Layer.provide(Layer.mock(OrchestratorV2)({})),
           Layer.provide(Layer.mock(EffectOutboxV2)({ listByCommandId: () => Effect.succeed([]) })),
           Layer.provide(archiveDependencies),
-          Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
+          Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.succeed(true) })),
           Layer.provide(Layer.mock(ProjectService)({})),
           Layer.provide(Layer.mock(GitWorkflowService)({})),
           Layer.provide(Layer.mock(GitVcsDriver)({})),
@@ -316,13 +320,17 @@ it.effect("shares one runtime and outbox across the production HTTP and MCP regi
                 Layer.mock(IssueService)({}),
                 Layer.mock(ThreadIssueService)({}),
                 Layer.mock(EnvironmentThemeService)({}),
+                Layer.mock(FeedbackStore)({}),
+                MilestoneHub.layer,
+                Layer.mock(TaskFolders)({}),
+                Layer.mock(Workflows)({}),
                 Layer.mock(SourceControlRepositoryService)({}),
                 Layer.mock(ThreadSearch)({}),
                 ServerSettingsService.layerTest(),
               ),
             ),
             Layer.provide(archiveDependencies),
-            Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
+            Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.succeed(true) })),
             Layer.provide(
               ServerConfig.layerTest(process.cwd(), {
                 prefix: "j5-a2a-production-runtime-",

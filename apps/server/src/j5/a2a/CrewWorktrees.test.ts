@@ -47,8 +47,11 @@ import { ThreadManagementService } from "../../orchestration-v2/ThreadManagement
 import { runMigrations } from "../../persistence/Migrations.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
+import * as ProjectSetupScriptRunner from "../../project/ProjectSetupScriptRunner.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
+import { layerThreadWorktreeRestore } from "../../workspace/restoreMissingWorktree.ts";
+import { layerNoTaskFolders } from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import { CrewWorktrees, manualLayer } from "./CrewWorktrees.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
 import { ReadChanges } from "./ReadChanges.ts";
@@ -1155,6 +1158,34 @@ it.effect(
               Layer.mock(RunExecutionService.RunExecutionServiceV2)({}),
               Layer.mock(RuntimePolicy.RuntimePolicyV2)({}),
               Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
+              Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
+                runForThread: () => Effect.succeed({ status: "no-script" }),
+              }),
+              layerNoTaskFolders,
+              layerThreadWorktreeRestore.pipe(
+                Layer.provide(
+                  Layer.mergeAll(
+                    Layer.succeed(Path.Path, f.path),
+                    Layer.succeed(FileSystem.FileSystem, f.fs),
+                    Layer.mock(GitWorkflowService)({
+                      pruneWorktrees: (input) => f.git.pruneWorktrees(input),
+                      listLocalBranchNames: (cwd) => f.git.listLocalBranchNames(cwd),
+                      createWorktree: (input) => f.git.createWorktree(input),
+                    }),
+                    Layer.mock(ProjectService)({
+                      getById: () => Effect.succeedSome({ workspaceRoot: f.repo } as never),
+                    }),
+                    Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
+                      runForThread: () => Effect.succeed({ status: "no-script" }),
+                    }),
+                    layerNoTaskFolders,
+                    ServerSettings.layerTest(),
+                    Layer.mock(ServerConfig.ServerConfig)({
+                      worktreesDir: f.worktreesDir,
+                    } as ServerConfig.ServerConfig["Service"]),
+                  ),
+                ),
+              ),
             ),
           ),
         );

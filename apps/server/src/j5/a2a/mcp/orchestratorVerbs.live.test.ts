@@ -56,6 +56,8 @@ import * as OrchestrationCommandReceipts from "../../../persistence/Orchestratio
 import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
 import { ManagedProjectFolders } from "../../../project/ManagedProjectFolders.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as ProjectSetupScriptRunner from "../../../project/ProjectSetupScriptRunner.ts";
+import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 import { AntigravityInstallation } from "../../../provider/AntigravityInstallation.ts";
 import * as CodexInstallation from "../../../provider/CodexInstallation.ts";
 import * as CodexManagedTokenBroker from "../../../provider/CodexManagedTokenBroker.ts";
@@ -87,7 +89,11 @@ import { J5SpawnAgentResult } from "./spawnContracts.ts";
 import { J5Toolkit } from "./tools.ts";
 import { noDocumentTextLayer } from "../../test-support/documentText.ts";
 
-const orchestrationLayer = RuntimeLayer.layer.pipe(Layer.provideMerge(J5ThreadRegistrationLayer));
+const orchestrationLayer = RuntimeLayer.layer.pipe(
+  Layer.provideMerge(J5ThreadRegistrationLayer),
+  Layer.provide(Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({})),
+  Layer.provide(Layer.mock(TaskFolders.TaskFolders)({})),
+);
 
 const codexInstanceId = ProviderInstanceId.make("codex");
 const lunaSelection = {
@@ -194,7 +200,9 @@ const j5Layer = J5A2ARuntimeLayer.pipe(
   Layer.provide(threadLifecycleLayer),
   Layer.provide(secretStoreLayer),
   Layer.provide(Layer.mock(PeerLinks)({})),
-  Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
+  Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.succeed(true) })),
+  Layer.provide(Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({})),
+  Layer.provide(Layer.mock(TaskFolders.TaskFolders)({})),
   // The peer registry checks which peer sessions are live; this test has no peers.
   Layer.provide(Layer.mock(EnvironmentAuth)({ listSessions: () => Effect.succeed([]) })),
   Layer.provide(

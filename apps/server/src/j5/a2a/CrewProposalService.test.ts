@@ -559,7 +559,10 @@ it.effect(
         AnalyticsService,
         AnalyticsService.of({
           record: (event, properties = {}) =>
-            Effect.sync(() => void recorded.push({ event, ...properties })),
+            Effect.sync(() => {
+              recorded.push({ event, ...properties });
+              return true;
+            }),
           flush: Effect.void,
           recordOwners: () => Effect.void,
         }),

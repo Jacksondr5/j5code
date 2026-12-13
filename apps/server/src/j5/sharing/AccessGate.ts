@@ -906,11 +906,9 @@ const ownerOnlyRpcError = () =>
   });
 
 /**
- * Per-connection RPC authorization for `ws.ts`. A wide session gets upstream's layer wrapped only
- * for J5's refused and Owner-only RPCs; a narrowed one must match `ACCESS_RPC_RULES` before
- * upstream's check runs, and a running request ends if the person's reach stops meeting its rule.
- * Wideness is read at socket open; a change that would flip it renews their sessions, closing this
- * socket (`Access`).
+ * Per-connection RPC authorization for `ws.ts`. Wide sessions enforce J5 refused/Owner-only rules;
+ * narrowed sessions must match `ACCESS_RPC_RULES` and stop if reach drops. Wideness is read at
+ * socket open (`Access` renews sessions when it flips).
  */
 export const layerRpcAuthorization = (
   session: SessionIdentity,

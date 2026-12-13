@@ -76,7 +76,11 @@ import { IssueService } from "../../../issue/IssueService.ts";
 import { ThreadIssueService } from "../../../orchestration-v2/ThreadIssueService.ts";
 import { AssetSigner } from "../../../assets/AssetSigner.ts";
 import { GitManager } from "../../../git/GitManager.ts";
+import { FeedbackStore } from "../../../feedback/FeedbackStore.ts";
+import * as MilestoneHub from "../../../milestones/MilestoneHub.ts";
 import { PullRequestService } from "../../../pullRequest/PullRequestService.ts";
+import { TaskFolders } from "../../../workspace/TaskFolders.ts";
+import { Workflows } from "../../../workflows/Workflows.ts";
 
 const layerStubServices = Layer.mergeAll(
   noDocumentTextLayer,
@@ -122,6 +126,10 @@ const layerStubServices = Layer.mergeAll(
   Layer.mock(IssueService)({}),
   Layer.mock(ThreadIssueService)({}),
   Layer.mock(EnvironmentThemeService)({}),
+  Layer.mock(FeedbackStore)({}),
+  MilestoneHub.layer,
+  Layer.mock(TaskFolders)({}),
+  Layer.mock(Workflows)({}),
   // J5 tools declare these at registration; listing tools never calls them.
   Layer.mock(A2ADeliveryWorker)({}),
   Layer.mock(A2AHomeRegistrar)({}),
@@ -318,6 +326,9 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "t3_thread_send",
         // An agent attaches files with j5_send_message.
         "t3_thread_send_attachments",
+        // Hidden while Agent Feedback is off in Labs, and workflow orchestration is CLI/outside-client only.
+        "t3_feedback",
+        "t3_workflow",
         // Listed only to a session that defers its tools.
         "tool_search",
       ]) {
@@ -403,7 +414,6 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "set_issue_state",
         "t3_attachment_discard",
         "t3_attachment_prepare_upload",
-        "t3_background_wait",
         "t3_environment_preferences_update",
         "t3_environment_read",
         "t3_pending_request",
@@ -457,7 +467,10 @@ it.effect("production mcp layer lists worktree tools over http", () =>
             method: "tools/call",
             params: {
               name: "tool_search",
-              arguments: { query: "t3_thread_launch t3_thread_send create_threads t3_thread_list" },
+              arguments: {
+                query:
+                  "t3_thread_launch t3_thread_send create_threads t3_workflow t3_feedback t3_thread_list",
+              },
             },
           }),
           "application/json",
@@ -473,6 +486,8 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "t3_thread_launch",
         "t3_thread_send",
         "create_threads",
+        "t3_workflow",
+        "t3_feedback",
         "tool_search",
       ]) {
         expect(found).not.toContain(hidden);
@@ -780,6 +795,8 @@ it.effect("offers t3_thread_launch to another environment's link and lets it cal
         "j5_playbook_start",
         "j5_playbook_list",
         "send_to_user",
+        "t3_workflow",
+        "t3_feedback",
         "tool_search",
       ]) {
         expect(linkTools).not.toContain(threadOnly);

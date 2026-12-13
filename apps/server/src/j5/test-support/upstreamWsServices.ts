@@ -5,7 +5,20 @@ import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretReso
 import * as RelayClient from "@t3tools/shared/relayClient";
 import { VcsProcessSpawnError } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as WorkspacePreviewRevisions from "../../assets/WorkspacePreviewRevisions.ts";
+import * as FeedbackStore from "../../feedback/FeedbackStore.ts";
+import * as McpSignIn from "../../mcpApps/McpSignIn.ts";
+import * as PeerClientPairing from "../../peer/PeerClientPairing.ts";
+import * as PeerThreadRelay from "../../peer/PeerThreadRelay.ts";
+import * as WorkflowRuntime from "../../workflows/WorkflowRuntime.ts";
+import * as Workflows from "../../workflows/Workflows.ts";
+// oxlint-disable-next-line t3code/no-layout-command-approval-writes -- test-only mock layer supplying ws.ts RPC dependencies
+import * as LayoutCommandApprovalWrites from "../../workspace/LayoutCommandApprovalWrites.ts";
+import * as TaskFolders from "../../workspace/TaskFolders.ts";
+import * as WorkspaceFolders from "../../workspace/WorkspaceFolders.ts";
 
 import * as AssetSigner from "../../assets/AssetSigner.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
@@ -189,11 +202,26 @@ const unused = Layer.mergeAll(
   Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({}),
   Layer.mock(WorkspaceEntries.WorkspaceEntries)({}),
   Layer.mock(WorkspaceFileSystem.WorkspaceFileSystem)({}),
+  Layer.mock(WorkspaceFolders.WorkspaceFolders)({}),
+  Layer.mock(TaskFolders.TaskFolders)({}),
+  Layer.mock(LayoutCommandApprovalWrites.LayoutCommandApprovalWrites)({}),
+  Layer.mock(WorkspacePreviewRevisions.WorkspacePreviewRevisions)({}),
+  Layer.mock(FeatureFlags.FeatureFlags)({
+    secretProviders: false,
+    tanstackSource: false,
+    githubAppClientId: Option.none(),
+  }),
+  Layer.mock(FeedbackStore.FeedbackStore)({}),
+  Layer.mock(McpSignIn.McpSignIn)({}),
+  Layer.mock(PeerClientPairing.PeerClientPairing)({}),
+  Layer.mock(PeerThreadRelay.PeerThreadRelay)({}),
+  Layer.mock(Workflows.Workflows)({}),
+  Layer.mock(WorkflowRuntime.WorkflowDefinitions)({}),
   Layer.mock(WorktreeSetupTracker.WorktreeSetupTracker)({}),
   Layer.mock(ServerBrowser.ServerBrowser)({ profileReporter: Effect.succeed(() => Effect.void) }),
   Layer.mock(AnalyticsService.AnalyticsService)({
     recordOwners: () => Effect.void,
-    record: () => Effect.void,
+    record: () => Effect.succeed(true),
   }),
   Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
   Layer.mock(ScratchThreadPromotion.ScratchThreadPromotion)({}),

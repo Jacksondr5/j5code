@@ -3,6 +3,8 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import { SourceControlProviderRegistry } from "../../../sourceControl/SourceControlProviderRegistry.ts";
 import * as GitWorkflow from "../../../git/GitWorkflowService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";
+import * as ProjectSetupScriptRunner from "../../../project/ProjectSetupScriptRunner.ts";
+import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 /**
  * Dev-only disposable A2A delivery seed. State is written by production services, never raw
  * multi-statement SQL. A scenario is not one transaction: the terminal-run reactor takes a thread's
@@ -367,6 +369,8 @@ const makeRuntimeLayer = (databasePath: string, baseDir: string, cwd: string) =>
         getById: () => Effect.succeedNone,
       }),
     ),
+    Layer.provide(Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({})),
+    Layer.provide(Layer.mock(TaskFolders.TaskFolders)({})),
     Layer.provide(mcpSessionRegistryTestLayer),
     Layer.provide(McpProviderSessions.layer),
     Layer.provide(checkpoint),

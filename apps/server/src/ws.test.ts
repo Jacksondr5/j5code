@@ -1969,6 +1969,7 @@ it.effect(
         const exits = yield* Queue.unbounded<string>();
         const services = Layer.mergeAll(
           layerUnusedConfigRpcServices,
+          layerJ5ConnectionServices,
           Layer.mock(TaskFolders.TaskFolders)({
             createForProjectFolder: (_input, options) =>
               Effect.sync(() => seen.push(options.projectCommands)).pipe(
@@ -1990,7 +1991,8 @@ it.effect(
           Layer.mock(ServerEnvironment.ServerEnvironment)({}),
           Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
         );
-        const server = yield* RpcServer.makeNoSerialization(WsRpcGroup, {
+        // J5: J5's RPCs are served by their own handler layer (j5/wsRpc.ts).
+        const server = yield* RpcServer.makeNoSerialization(WsRpcGroup.omit(...J5_WS_RPC_METHODS), {
           ...WS_RPC_SERVER_OPTIONS,
           onFromServer: (response) =>
             response._tag === "Exit" ? Queue.offer(exits, response.exit._tag) : Effect.void,
@@ -2064,6 +2066,7 @@ it.effect(
         const exits = yield* Queue.unbounded<string>();
         const services = Layer.mergeAll(
           layerUnusedConfigRpcServices,
+          layerJ5ConnectionServices,
           Layer.mock(TaskFolders.TaskFolders)({
             layoutCommands: () => Effect.succeed({ commands: [{ ...approval, approved: true }] }),
           }),
@@ -2081,7 +2084,8 @@ it.effect(
           Layer.mock(ServerEnvironment.ServerEnvironment)({}),
           Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
         );
-        const server = yield* RpcServer.makeNoSerialization(WsRpcGroup, {
+        // J5: J5's RPCs are served by their own handler layer (j5/wsRpc.ts).
+        const server = yield* RpcServer.makeNoSerialization(WsRpcGroup.omit(...J5_WS_RPC_METHODS), {
           ...WS_RPC_SERVER_OPTIONS,
           onFromServer: (response) =>
             response._tag === "Exit" ? Queue.offer(exits, response.exit._tag) : Effect.void,
@@ -2976,6 +2980,7 @@ const makeWorkflowClient = Effect.fn("test.makeWorkflowClient")(function* (
 ) {
   const services = Layer.mergeAll(
     layerUnusedConfigRpcServices,
+    layerJ5ConnectionServices,
     Layer.mock(ExternalLauncher.ExternalLauncher)({}),
     Layer.mock(ProviderRegistry.ProviderRegistry)({}),
     Layer.mock(UsageLimitSources.UsageLimitSources)({}),
@@ -3041,6 +3046,7 @@ const makeAcpRegistryClient = Effect.fn("test.makeAcpRegistryClient")(function* 
   } as unknown as ProviderInstance;
   const services = Layer.mergeAll(
     layerUnusedConfigRpcServices,
+    layerJ5ConnectionServices,
     Layer.mock(ExternalLauncher.ExternalLauncher)({}),
     Layer.mock(ProviderRegistry.ProviderRegistry)({}),
     Layer.mock(UsageLimitSources.UsageLimitSources)({}),

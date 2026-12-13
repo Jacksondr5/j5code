@@ -14,13 +14,10 @@ import { ServerSettingsService } from "../../serverSettings.ts";
 import * as Stream from "effect/Stream";
 
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import {
-  layer as runtimePolicyLayer,
-  layerFromProjectStore,
-  RuntimePolicyV2,
-} from "../../orchestration-v2/RuntimePolicy.ts";
+import { layerFromProjectStore, RuntimePolicyV2 } from "../../orchestration-v2/RuntimePolicy.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
+import * as WorkspaceFolders from "../../workspace/WorkspaceFolders.ts";
 import { AgentCrewInstanceService, layer as crewLayer } from "./AgentCrewInstanceService.ts";
 import { CREW_SEAT_QUESTION_INSTRUCTIONS } from "./crewSeatQuestions.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
@@ -86,6 +83,11 @@ const testLayer = Layer.mergeAll(
   // Production resolves the policy over the server's SQL client; so does this layer.
   layerFromProjectStore.pipe(
     Layer.provide(projects),
+    Layer.provide(
+      Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+        forThread: () => Effect.succeed({ folders: [], extraRoots: [] }),
+      }),
+    ),
     Layer.provide(providerInstances),
     Layer.provide(database),
     Layer.provide(ServerSettingsService.layerTest()),
@@ -203,5 +205,18 @@ it.effect("treats nothing as a seat without a SQL client", () =>
       modelSelection,
     });
     assert.notProperty(resolved, "crewSeat");
-  }).pipe(Effect.provide(runtimePolicyLayer)),
+  }).pipe(
+    Effect.provide(
+      layerFromProjectStore.pipe(
+        Layer.provide(projects),
+        Layer.provide(
+          Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+            forThread: () => Effect.succeed({ folders: [], extraRoots: [] }),
+          }),
+        ),
+        Layer.provide(providerInstances),
+        Layer.provide(ServerSettingsService.layerTest()),
+      ),
+    ),
+  ),
 );

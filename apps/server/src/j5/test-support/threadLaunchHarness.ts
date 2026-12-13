@@ -30,6 +30,7 @@ import * as ThreadTitleRegeneration from "../../orchestration-v2/ThreadTitleRege
 import { layerMemory as SqlitePersistenceMemory } from "../../persistence/Sqlite.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ManagedProjectFolders from "../../project/ManagedProjectFolders.ts";
+import * as TaskFolders from "../../workspace/TaskFolders.ts";
 import * as ProjectService from "../../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../../project/ProjectSetupScriptRunner.ts";
 import * as ProviderRegistryMock from "../../provider/testUtils/providerRegistryMock.ts";
@@ -211,6 +212,7 @@ export function makeHarness(options: HarnessOptions = {}) {
       folderForThread: () => Effect.succeedNone,
       isScratchProject: () => Effect.succeed(false),
     }),
+    Layer.mock(TaskFolders.TaskFolders)({}),
   );
   const launch = ThreadLaunch.layer.pipe(
     Layer.provide(
@@ -232,6 +234,7 @@ export function makeHarness(options: HarnessOptions = {}) {
               faviconPath: null,
               projectIcon: null,
               scripts: project.scripts,
+              trackedFolders: [],
               createdAt: project.createdAt,
               updatedAt: project.updatedAt,
               pinnedAt: null,

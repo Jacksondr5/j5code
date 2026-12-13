@@ -3,6 +3,7 @@ import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
+import { J5_A2A_CLI_COMMANDS } from "../j5/cli/a2a.ts";
 
 // Code points, as the scrubber caps them, so a valid input stays a valid report after redaction.
 const FeedbackText = Schema.String.check(Schema.isMaxCodePoints(300));
@@ -198,21 +199,7 @@ export const T3_CLI_COMMANDS: ReadonlyArray<string> = [
   "t3 policy templates",
   "t3 policy settings",
   "t3 triage",
-  "t3 a2a",
-  "t3 a2a send",
-  "t3 a2a list",
-  "t3 a2a whoami",
-  "t3 a2a participant",
-  "t3 a2a participant create",
-  "t3 a2a token",
-  "t3 a2a token issue",
-  "t3 a2a peer",
-  "t3 a2a peer identity",
-  "t3 a2a peer credential",
-  "t3 a2a peer add",
-  "t3 a2a peer list",
-  "t3 a2a peer move",
-  "t3 a2a peer remove",
+  ...J5_A2A_CLI_COMMANDS,
   "t3 connect",
   "t3 connect link",
   "t3 connect login",

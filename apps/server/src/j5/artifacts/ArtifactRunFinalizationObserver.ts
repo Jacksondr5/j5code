@@ -38,6 +38,7 @@ export const layer = Layer.effect(
     const upstream = yield* RunFinalization.RunFinalizationObserver;
     return RunFinalization.RunFinalizationObserver.of({
       refreshAfterTurn: upstream.refreshAfterTurn,
+      refreshRepositories: upstream.refreshRepositories,
       refresh: Effect.fn("RunFinalization.RunFinalizationObserver.refresh")(function (input) {
         return upstream.refresh(input).pipe(
           Effect.andThen(

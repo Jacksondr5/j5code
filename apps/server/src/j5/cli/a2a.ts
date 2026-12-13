@@ -1036,3 +1036,22 @@ export const a2aCommand = Command.make("a2a").pipe(
     peerCommand,
   ]),
 );
+
+/** Listed `a2a` CLI command paths, spread into upstream's feedback subject table. */
+export const J5_A2A_CLI_COMMANDS: ReadonlyArray<string> = [
+  "t3 a2a",
+  "t3 a2a send",
+  "t3 a2a list",
+  "t3 a2a whoami",
+  "t3 a2a participant",
+  "t3 a2a participant create",
+  "t3 a2a token",
+  "t3 a2a token issue",
+  "t3 a2a peer",
+  "t3 a2a peer identity",
+  "t3 a2a peer credential",
+  "t3 a2a peer add",
+  "t3 a2a peer list",
+  "t3 a2a peer move",
+  "t3 a2a peer remove",
+];

@@ -10,12 +10,11 @@ import * as PeerClientPairing from "../../peer/PeerClientPairing.ts";
 export const layerUnsupportedPeerClientPairingIssuer = Layer.succeed(
   PeerClientPairing.PeerClientPairingIssuer,
   PeerClientPairing.PeerClientPairingIssuer.of({
-    issue: () =>
-      Effect.fail(
-        new PeerClientPairing.PeerClientPairingRefused({
-          reason: "disabled",
-          message: "Automatic pairing through a linked environment is not supported in J5 Code.",
-        }),
-      ),
+    issue: Effect.fn("PeerClientPairing.PeerClientPairingIssuer.issue")(function* () {
+      return yield* new PeerClientPairing.PeerClientPairingRefused({
+        reason: "disabled",
+        message: "Automatic pairing through a linked environment is not supported in J5 Code.",
+      });
+    }),
   }),
 );

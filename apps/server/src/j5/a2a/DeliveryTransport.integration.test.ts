@@ -141,6 +141,7 @@ import * as ThreadSettlement from "../../orchestration-v2/ThreadSettlementServic
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import { GitManager } from "../../git/GitManager.ts";
 import * as ProjectSetupScriptRunner from "../../project/ProjectSetupScriptRunner.ts";
+import * as TaskFolders from "../../workspace/TaskFolders.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
 import { PullRequestService } from "../../pullRequest/PullRequestService.ts";
 import {
@@ -460,6 +461,8 @@ const makeTestLayer = (
         getById: () => Effect.succeedNone,
       }),
     ),
+    Layer.provide(Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({})),
+    Layer.provide(Layer.mock(TaskFolders.TaskFolders)({})),
     Layer.provide(mcpSessionRegistryTestLayer),
     Layer.provide(McpProviderSessions.layer),
     Layer.provide(checkpointStoreTestLayer),
