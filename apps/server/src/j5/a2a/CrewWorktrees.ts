@@ -38,6 +38,7 @@ import { ThreadManagementService } from "../../orchestration-v2/ThreadManagement
 import { ProjectService } from "../../project/ProjectService.ts";
 import { sourceControlDefinitions } from "../../sourceControl/sourceControlDefinitions.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
+import * as TaskFolderStore from "../../workspace/TaskFolderStore.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { withWorkspaceLease } from "../../workspace/workspaceLease.ts";
 import { isSeatWorktreeCreation } from "./CrewSeatPreparation.ts";
@@ -215,6 +216,7 @@ const makeLayer = (daemon: boolean) =>
       const git = yield* GitVcsDriver.GitVcsDriver;
       const gitManager = yield* GitManager.GitManager;
       const terminals = yield* TerminalManager.TerminalManager;
+      const taskFolders = yield* TaskFolderStore.TaskFolderStore;
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const isWindows = yield* HostProcess.isWindows;
@@ -662,6 +664,10 @@ const makeLayer = (daemon: boolean) =>
       ) {
         const worktreePath = path.resolve(record.path);
         if (!(yield* fs.exists(worktreePath))) return { kind: "gone" } satisfies Verdict;
+        // Upstream's task folder holds several repositories' worktrees under one root, and its own
+        // storage cleanup removes it whole. One repository's state says nothing of the others.
+        if ((yield* taskFolders.findContaining(worktreePath)) !== null)
+          return { kind: "keep", reason: "task_folder" } satisfies Verdict;
         // A linked worktree's `.git` is a file; a directory is a whole checkout, never ours to remove.
         if ((yield* fs.stat(path.join(worktreePath, ".git"))).type !== "File")
           return { kind: "keep", reason: "unverified" } satisfies Verdict;

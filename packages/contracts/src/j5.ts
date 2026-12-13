@@ -607,16 +607,16 @@ export const CrewArchiveRequest = Schema.Struct({ crewInstanceId: Schema.String 
 export type CrewArchiveRequest = typeof CrewArchiveRequest.Type;
 
 /**
- * Why a Crew seat's worktree stays after the Crew is archived: it has uncommitted or untracked
- * changes, commits the default branch does not have (and no merged pull request for that exact
- * commit), another unarchived thread works in it, a provider session is still open in it, J5
- * could not check one of those, or `git worktree remove` failed.
+ * Why a Crew seat's worktree stays after the Crew is archived. `unmerged_commits` allows for a
+ * merged pull request of that exact commit; `task_folder` is one that holds several
+ * repositories, which upstream's storage cleanup removes whole; `unverified` is a failed check.
  */
 export const CrewWorktreeReason = Schema.Literals([
   "uncommitted_changes",
   "unmerged_commits",
   "shared",
   "in_use",
+  "task_folder",
   "unverified",
   "failed",
 ]);

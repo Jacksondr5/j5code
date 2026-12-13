@@ -51,6 +51,7 @@ import { runMigrations } from "../../persistence/Migrations.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
+import * as TaskFolderStore from "../../workspace/TaskFolderStore.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { CrewWorktrees, manualLayer } from "./CrewWorktrees.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
@@ -125,6 +126,11 @@ const fixture = Effect.gen(function* () {
     Layer.provide(
       Layer.mergeAll(
         Layer.succeed(SqlClient.SqlClient, sql),
+        TaskFolderStore.layer.pipe(
+          Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+          Layer.provide(Layer.succeed(FileSystem.FileSystem, fs)),
+          Layer.provide(Layer.succeed(Path.Path, path)),
+        ),
         Layer.mock(ThreadManagementService)({
           getThreadRecords: ((threadId: ThreadId) => {
             const seat = threads.get(threadId);
@@ -383,6 +389,37 @@ it.effect(
         yield* f.run(f.repo, ["rev-parse", "--verify", `refs/heads/${merged.branch}`]);
         assert.lengthOf(yield* f.sql`SELECT * FROM j5_crew_worktree`, 1);
         assert.deepStrictEqual(f.invalidated, [f.repo]);
+      }),
+    ),
+);
+
+it.effect(
+  "keeps a clean, merged worktree that is part of a task folder of several repositories",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const f = yield* fixture;
+        const inside = yield* f.seat("inside-task-folder");
+        // Upstream's record of a folder that holds this worktree beside other repositories'.
+        const root = f.path.dirname(inside.worktree);
+        yield* f.sql`
+        INSERT INTO task_folders
+          (root, real_root, project_id, project_root, anchor, project_path, project_is_worktree, created_at)
+        VALUES (${root}, ${root}, ${projectId}, ${f.repo}, ${f.repo}, ${inside.worktree}, 1, '2026-12-01T00:00:00.000Z')
+      `;
+        const kept = {
+          path: inside.worktree,
+          branch: inside.branch,
+          reason: "task_folder",
+        } as const;
+        assert.deepStrictEqual(
+          (yield* f.service.estimate({
+            crews: [{ crewInstanceId: "crew:task-folder", seats: [inside] }],
+          })).map((entry) => [entry.verdict, entry.reason]),
+          [["keep", "task_folder"]],
+        );
+        assert.deepStrictEqual(yield* cleanup(f, [inside]), [{ ...kept, outcome: "kept" }]);
+        assert.isTrue(yield* f.fs.exists(inside.worktree));
       }),
     ),
 );

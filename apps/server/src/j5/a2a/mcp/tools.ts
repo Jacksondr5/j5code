@@ -696,6 +696,7 @@ export const J5ArchiveCrewResult = Schema.Struct({
           "unmerged_commits",
           "shared",
           "in_use",
+          "task_folder",
           "unverified",
           "failed",
         ]),

@@ -26,6 +26,7 @@ import * as NativeQuestionNotifier from "./NativeQuestionNotifier.ts";
 import { layer as captainArchiveCascadeLayer } from "./CrewCaptainArchiveCascade.ts";
 import { layer as crewStopLayer } from "./CrewStopService.ts";
 import { layer as crewWorktreesLayer } from "./CrewWorktrees.ts";
+import * as TaskFolderStore from "../../workspace/TaskFolderStore.ts";
 import { layer as projectionStoreLayer } from "../../orchestration-v2/ProjectionStore.ts";
 import { layerFromProviderInstanceRegistry as providerAdapterRegistryLayer } from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import { layer as crewRuntimeRequestLayer } from "./CrewRuntimeRequestService.ts";
@@ -157,6 +158,7 @@ const makeJ5A2AAuxiliaryLayer = (
   const crewWorktreesProvided = crewWorktreesLayer.pipe(
     Layer.provide(projectionStoreLayer),
     Layer.provide(readChangesLayer),
+    Layer.provide(TaskFolderStore.layer),
   );
   const archiveAgentProvided = archiveAgentLayer.pipe(
     Layer.provideMerge(lifecycleServiceProvided),
