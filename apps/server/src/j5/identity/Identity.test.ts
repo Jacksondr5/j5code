@@ -1357,6 +1357,8 @@ it.effect(
         const request = yield* requestWith(mcp.token, "bearer");
         return Exit.isSuccess(yield* Effect.exit(auth.authenticateMcpClient(request)));
       });
+      // What an MCP client's open event stream waits on, as a device's socket does.
+      const stream = yield* Effect.forkChild(sessions.awaitInvalidation(mcp.sessionId));
       // Confirmed from adding it on, though Bea never signs in again.
       yield* passes(30);
       assert.isTrue(yield* mcpAdmitted);
@@ -1369,6 +1371,7 @@ it.effect(
       yield* disable("bea");
       yield* passes(24);
       assert.isFalse(yield* mcpAdmitted);
+      assert.isTrue(Exit.isSuccess(yield* Fiber.await(stream)));
       assert.isTrue(yield* isLive(mcp.sessionId));
       (yield* FakeConnect.FakeConnect).users.get("bea")!.active = true;
       yield* passes(1);
