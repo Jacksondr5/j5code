@@ -12,3 +12,4 @@ paths:
   - apps/web/src/components/settings/AuthorizedClientsSettings.tsx
   - apps/mobile/src/features/threads/useCanShareWithGuest.ts
   - apps/mobile/src/App.tsx
+  - apps/mobile/src/features/observability/ConnectionTracesSwitch.tsx
