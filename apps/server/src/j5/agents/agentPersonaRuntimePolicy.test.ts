@@ -61,7 +61,23 @@ function makeThread(input: {
   };
 }
 
+const trackedWorkspace = {
+  folders: [
+    { name: "api", path: "/project-root/api", isGitRepository: true },
+    { name: "docs", path: "/elsewhere/docs", isGitRepository: false },
+  ],
+  extraRoots: ["/elsewhere/docs"],
+};
+
 const TestLayer = layerFromProjectStore.pipe(
+  Layer.provide(
+    Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+      forThread: (input) =>
+        Effect.succeed(
+          input.worktreePath === null ? trackedWorkspace : { folders: [], extraRoots: [] },
+        ),
+    }),
+  ),
   Layer.provide(
     Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
       getInstance: () => Effect.undefined,
@@ -131,6 +147,29 @@ it.layer(TestLayer)("agent persona runtime policy", (it) => {
           networkAccess: false,
         },
       });
+    }),
+  );
+
+  it.effect("keeps a multi-folder project's folders on a persona thread", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicyV2;
+      const now = yield* DateTime.now;
+      const thread = {
+        ...makeThread({ now, worktreePath: null }),
+        agentPersonaAssignment: {
+          personaId: "critic",
+          definitionVersion: 1,
+          authorityPolicy: "critic-review",
+          resolvedRoute: "primary",
+          resolvedDriver: ProviderDriverKind.make("codex"),
+          resolvedModelSelection: modelSelection,
+        },
+      } satisfies OrchestrationV2AppThread;
+
+      const resolved = yield* policy.resolve({ thread, modelSelection });
+
+      assert.deepEqual(resolved.workspace, trackedWorkspace);
+      assert.equal(resolved.approvalPolicy, "never");
     }),
   );
 
