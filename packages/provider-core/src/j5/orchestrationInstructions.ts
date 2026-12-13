@@ -72,7 +72,7 @@ export const J5_ORCHESTRATION_SECTIONS = j5OrchestrationSections();
  * Upstream sends this to ACP harnesses only, after the sections; J5's version names the J5 tools
  * and keeps the Peer Agent and Exchange rules in force over this transport.
  */
-export const J5_ACP_MCP_FALLBACK_INSTRUCTIONS = `ACP fallback: if the J5 tools are absent and \`T3_ACP_MCP_NODE\` is present, call them through the terminal: \`ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" \${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call orchestrator_capabilities '{}'\` (\`T3_ACP_MCP_ENTRYPOINT\` is unset for a standalone executable). Use the same tools and arguments through it; the rules above still apply.`;
+export const J5_ACP_MCP_FALLBACK_INSTRUCTIONS = `ACP fallback: if the J5 tools are absent and \`T3_ACP_MCP_NODE\` is present, call them through the terminal: \`ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" \${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call orchestrator_capabilities '{}'\` (\`T3_ACP_MCP_ENTRYPOINT\` is unset for a standalone executable). Use the same tools and arguments through it; the rules above still apply. On Windows, run \`T3_ACP_MCP_CALL\` instead and pipe the JSON to stdin, as in PowerShell \`'{}' | & $env:T3_ACP_MCP_CALL orchestrator_capabilities -\`, writing non-ASCII characters as \`\\uXXXX\` escapes.`;
 
 export const J5_ORCHESTRATION_INSTRUCTIONS = `
 
