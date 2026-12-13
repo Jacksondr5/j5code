@@ -179,6 +179,10 @@ the guides that describe them don't apply:
   database. The desktop app shows the progress.
 - J5's mobile app needs a new build for this release.
 - No level gains a permission, so no device reconnects or pairs again for this update.
+- Update both servers of a link before you remove it, or change a direction's tools to **Off**.
+  If only one of the two has this release, the link is still removed, but the session it held on
+  the other server stays until it runs out, and J5 Code says so. Revoke it in that server's
+  **Settings → Sharing & access**.
 
 ### Updating to the release based on T3 Code 0.1.11
 
@@ -313,8 +317,9 @@ Three things work differently from the guide:
   It doesn't appear in the J5 Code Inbox.
 - **A workflow's agents aren't participants.** Other agents can't message the thread an `agent`
   step runs in. Open it from its run.
-- **A step can't continue a thread on a linked machine.** Continuing an earlier step's thread
-  works only on the server that runs the workflow.
+- **A step can't continue a thread on a linked J5 Code server.** A step can start a thread there.
+  Continuing that thread from a later step fails at once, with a message that the tool was not
+  found.
 
 ## Projects with several repositories
 
