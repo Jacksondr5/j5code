@@ -87,7 +87,7 @@ export function threadActionMenus<Id extends string>(
  * hold a level on the thread itself (AC48). "New thread on <branch>" is disabled for someone who
  * cannot start a thread in the project. Upstream's own items are left as built.
  */
-export function withSharingMenuItems<Id extends string>(
+function withSharingMenuItems<Id extends string>(
   items: ReadonlyArray<ContextMenuItem<Id>>,
   thread: ScopedThreadRef,
 ): ReadonlyArray<ContextMenuItem<Id | SharingMenuActionId>> {
