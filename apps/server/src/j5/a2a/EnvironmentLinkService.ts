@@ -109,7 +109,7 @@ const makeServices = Effect.gen(function* () {
         detail = `${label} did not confirm that it ended the link's session.`;
       }
     }
-    const removed = yield* links.unlink(environmentId);
+    const { removed } = yield* links.unlink(environmentId);
     return {
       removed,
       sessionRevoked,

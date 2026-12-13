@@ -94,12 +94,17 @@ const makeLayer = (input: {
           Effect.succeed({ link: workLink, alreadyLinked: input.alreadyLinked === true }),
         resolve: () =>
           input.resolve === "linked"
-            ? Effect.succeed({ link: workLink, url: workUrl, token: "work-token" })
+            ? Effect.succeed({
+                link: workLink,
+                url: workUrl,
+                token: "work-token",
+                capabilities: { repositoryIdentity: true },
+              })
             : Effect.fail(input.resolve),
         unlink: (environmentId) =>
           Effect.sync(() => {
             input.unlinked.push(environmentId);
-            return true;
+            return { removed: true, endedThere: false };
           }),
       }),
     ),
