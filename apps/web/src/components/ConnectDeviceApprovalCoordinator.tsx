@@ -19,6 +19,7 @@ import { useEnvironments } from "../state/environments";
 import { useEnvironmentQuery } from "../state/query";
 import { useEnvironmentScope } from "../state/session";
 import { useAtomCommand } from "../state/use-atom-command";
+import { T3_CONNECT_OFFERED } from "../j5/sharing/t3Connect";
 import { describeConnectDeviceClient } from "./settings/ConnectionsSettings.logic";
 import { toastManager } from "./ui/toast";
 import { stackedThreadToast } from "./ui/toastHelpers";
@@ -54,7 +55,9 @@ function EnvironmentConnectDevices({
   return (
     <>
       {approvalRequired ? <ConnectDeviceRequestToasts {...props} /> : null}
-      <NewConnectDeviceToast {...props} announce={!approvalRequired} />
+      {T3_CONNECT_OFFERED ? (
+        <NewConnectDeviceToast {...props} announce={!approvalRequired} />
+      ) : null}
     </>
   );
 }
