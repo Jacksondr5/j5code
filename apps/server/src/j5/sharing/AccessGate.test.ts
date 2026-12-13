@@ -366,6 +366,38 @@ it.layer(testLayer)("access gate", (it) => {
       }
       assert.strictEqual(yield* call(session, WS_METHODS.terminalOpen, { threadId: mine }), "ran");
       assert.match(yield* call(session, WS_METHODS.terminalOpen, { threadId: other }), /^refused/);
+      // A project's tracked folders and a worktree's task folder are folders too.
+      for (const method of [WS_METHODS.workspaceListFolders, WS_METHODS.workspaceTaskFolder]) {
+        assert.strictEqual(yield* call(session, method, {}), "ran", method);
+      }
+      // Adding a repository to a thread's task folder, and answering its agent's feedback report,
+      // are writes to that thread.
+      for (const method of [
+        WS_METHODS.workspaceAddTaskFolderRepository,
+        WS_METHODS.agentFeedbackAnswerRequest,
+      ]) {
+        assert.strictEqual(yield* call(session, method, { threadId: mine }), "ran", method);
+        assert.match(yield* call(session, method, { threadId: other }), /^refused/, method);
+      }
+      // Upstream's workflows are the whole server's, and its layout commands an Owner's.
+      for (const method of [
+        WS_METHODS.workflowsSubscribe,
+        WS_METHODS.workflowsCounts,
+        WS_METHODS.workflowsGet,
+        WS_METHODS.workflowsAnswer,
+        WS_METHODS.workflowsResume,
+        WS_METHODS.workflowsCancel,
+        WS_METHODS.workflowsGetDefinition,
+        WS_METHODS.workflowsSaveDefinition,
+        WS_METHODS.workflowsDeleteDefinition,
+        WS_METHODS.workspaceScanFolders,
+        WS_METHODS.workspaceLayoutCommands,
+        WS_METHODS.workspaceApproveLayoutCommands,
+        WS_METHODS.peerLinksSubscribeThread,
+        WS_METHODS.peerLinksPairClient,
+      ]) {
+        assert.match(yield* call(session, method, { threadId: mine }), /^refused/, method);
+      }
       // The server's own surfaces are not theirs.
       assert.match(yield* call(session, J5_CLIENT_READ_WS_METHODS.readFleet, {}), /^refused/);
       // Allowing their agent's persona once, or not, reaches its handler, which checks the
@@ -802,6 +834,44 @@ it.layer(testLayer)("access gate", (it) => {
         );
         for (const [method, payload] of changes) {
           assert.strictEqual(yield* call(owner, method, payload), "ran", method);
+        }
+      }),
+  );
+
+  it.effect(
+    "keeps a linked server's threads and layout approvals to Owners, and pairs no one through a link",
+    () =>
+      Effect.gen(function* () {
+        const { session: wide } = yield* signed("Linked-thread collaborator", [
+          { scope: { kind: "server" }, level: "collaborator" },
+        ]);
+        const { session: owner } = yield* signed(
+          "Linked-thread owner",
+          [{ scope: { kind: "server" }, level: "owner" }],
+          LEVEL_PERMISSIONS.owner,
+        );
+        for (const method of [
+          WS_METHODS.peerLinksNames,
+          WS_METHODS.peerLinksSubscribeThread,
+          WS_METHODS.peerLinksThreadHistoryPage,
+          WS_METHODS.peerLinksThreadItem,
+          WS_METHODS.workspaceApproveLayoutCommands,
+        ]) {
+          assert.match(yield* call(wide, method, {}), /^refused: Only an Owner/, method);
+          assert.strictEqual(yield* call(owner, method, {}), "ran", method);
+        }
+        // A whole-server Collaborator follows upstream for workflows.
+        for (const method of [WS_METHODS.workflowsGet, WS_METHODS.workflowsSaveDefinition]) {
+          assert.strictEqual(yield* call(wide, method, {}), "ran", method);
+        }
+        for (const method of [WS_METHODS.peerLinksPairClient, WS_METHODS.peerLinksPairLink]) {
+          for (const session of [wide, owner]) {
+            assert.match(
+              yield* call(session, method, {}),
+              /^refused: J5 Code does not pair a device or a link through a link/,
+              method,
+            );
+          }
         }
       }),
   );
