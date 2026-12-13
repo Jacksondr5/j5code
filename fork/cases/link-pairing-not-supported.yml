@@ -1,7 +1,7 @@
 what: Pairing a client with a linked machine through the link is not supported, so mobile's read-only linked thread offers no Connect shortcut.
 seam: LinkedThreadSheet's composer bar renders its action only when J5's LINK_PAIRING_OFFERED is true.
 home: apps/mobile/src/j5/connection/linkPairing.ts
-decision: D47
+decision: D33
 issue: none
 drop_when: J5 supports pairing through a link
 paths:
