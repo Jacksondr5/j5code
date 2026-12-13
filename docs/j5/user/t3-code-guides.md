@@ -106,8 +106,6 @@ the access table in [Personas](./personas.md#persona-library).
   Supervised on Cursor is not supported, and J5 Code can't approve its tools in advance on Cursor.
   See [Crews](./personas.md#crews) and
   [divergence D3](../product/upstream.md#d3-j5s-tools-are-pre-approved-on-codex-claude-and-antigravity-only).
-- **Skill catalog.** J5 Code's skill catalog doesn't install skills for Cursor. Cursor keeps its
-  own skill discovery. See [Skills](./skills.md).
 - **Models for subagents.** Cursor starts its own subagents on a model Cursor chooses.
   **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
 
@@ -129,8 +127,8 @@ the access table in [Personas](./personas.md#persona-library).
 - **Read-only and Workspace-write personas.** Antigravity enforces only Full access, so a Read-only
   or Workspace-write persona doesn't run on Antigravity. See
   [Personas](./personas.md#persona-library).
-- **Skill catalog.** J5 Code's skill catalog doesn't install skills for Antigravity. Antigravity
-  keeps its own skill discovery. See [Skills](./skills.md).
+- **Skill catalog.** J5 Code's skill catalog installs skills for Codex, Claude and Cursor, not
+  Antigravity. Antigravity keeps its own skill discovery for now. See [Skills](./skills.md).
 - **Models for subagents.** Antigravity starts its own subagents on a model Antigravity chooses.
   **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
 
