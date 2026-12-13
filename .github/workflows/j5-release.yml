@@ -66,7 +66,7 @@ on:
         type: boolean
         default: false
       self_hosted_macos:
-        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-15
+        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-26
         type: boolean
         default: false
     outputs:
@@ -509,7 +509,7 @@ jobs:
             arch: arm64
             key: darwin-arm64
     name: CLI archive ${{ matrix.key }}
-    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-15' }}
+    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-26' }}
     timeout-minutes: 45
     env:
       RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
