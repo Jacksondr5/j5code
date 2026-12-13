@@ -103,6 +103,8 @@ export const J5ThreadToolkit = Toolkit.make(
     .annotate(Tool.Destructive, false)
     .annotate(Tool.OpenWorld, false),
   ThreadToolkit.tools.run_scheduled_task_now,
+  // A turn asked for data answers with it; upstream's turn start names this tool (register D2).
+  ThreadToolkit.tools.t3_submit_output.annotate(Tool.OpenWorld, false),
 );
 
 // Artifact verbs are J5-owned even though their original toolkit lives in the MCP tree.
