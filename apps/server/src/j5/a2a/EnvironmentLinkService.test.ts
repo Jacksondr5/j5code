@@ -57,6 +57,8 @@ const makeLayer = (input: {
   readonly answer: number | null;
   readonly seen: Array<Seen>;
   readonly unlinked: Array<string>;
+  /** What upstream's unlink answers. */
+  readonly unlink?: { readonly removed: boolean; readonly endedThere: boolean };
   /** The addresses upstream's link was asked to link at, in order. */
   readonly linkedAt?: Array<string>;
   /** What upstream's linkUnlessLinked finds. */
@@ -101,10 +103,11 @@ const makeLayer = (input: {
                 capabilities: { repositoryIdentity: true },
               })
             : Effect.fail(input.resolve),
+        get: () => Effect.succeedSome(workLink),
         unlink: (environmentId) =>
           Effect.sync(() => {
             input.unlinked.push(environmentId);
-            return { removed: true, endedThere: false };
+            return input.unlink ?? { removed: true, endedThere: false };
           }),
       }),
     ),
@@ -205,33 +208,14 @@ it.effect("waits for a poller's line before linking through it, and no longer th
   }),
 );
 
-it.effect("forgets a link after asking the other server to end its session", () =>
+it.effect("forgets a link and says whether the other server ended its session", () =>
   Effect.gen(function* () {
     const cases = [
-      { name: "ended there", resolve: "linked", answer: 204, asked: true, revoked: true },
-      { name: "already ended there", resolve: "linked", answer: 401, asked: true, revoked: true },
-      { name: "an older server", resolve: "linked", answer: 404, asked: true, revoked: false },
-      { name: "no answer", resolve: "linked", answer: null, asked: true, revoked: false },
-      {
-        name: "unreachable",
-        resolve: new PeerLinkError({ reason: "unreachable", message: "Work did not answer." }),
-        answer: 204,
-        asked: false,
-        revoked: false,
-      },
-      {
-        // Work renews the session while it is used, so a link out of date here proves nothing.
-        name: "expired here, its session unknown there",
-        resolve: new PeerLinkError({ reason: "expired", message: "The link to Work expired." }),
-        answer: 204,
-        asked: false,
-        revoked: false,
-      },
+      { name: "ended there", unlink: { removed: true, endedThere: true }, revoked: true },
+      { name: "not confirmed there", unlink: { removed: true, endedThere: false }, revoked: false },
       {
         name: "unknown here, so it holds no session",
-        resolve: new PeerLinkError({ reason: "unknown_link", message: "No link to Work." }),
-        answer: 204,
-        asked: false,
+        unlink: { removed: false, endedThere: false },
         revoked: true,
       },
     ] as const;
@@ -240,21 +224,22 @@ it.effect("forgets a link after asking the other server to end its session", () 
       const unlinked: Array<string> = [];
       const outcome = yield* EnvironmentLinkService.pipe(
         Effect.flatMap((links) => links.forget({ environmentId: work })),
-        Effect.provide(makeLayer({ resolve: row.resolve, answer: row.answer, seen, unlinked })),
+        Effect.provide(
+          makeLayer({ resolve: "linked", answer: 204, seen, unlinked, unlink: row.unlink }),
+        ),
       );
-      assert.deepStrictEqual(
-        seen.map((request) => `${request.method} ${request.url} ${request.authorization}`),
-        row.asked ? [`DELETE ${sessionUrl} Bearer work-token`] : [],
+      // Upstream's unlink asks the other server itself; J5 sends nothing of its own.
+      assert.deepStrictEqual(seen, [], row.name);
+      assert.deepStrictEqual(unlinked, [work], row.name);
+      assert.equal(outcome.removed, row.unlink.removed, row.name);
+      assert.equal(outcome.sessionRevoked, row.revoked, row.name);
+      assert.equal(
+        outcome.detail,
+        row.revoked
+          ? null
+          : "Work did not confirm that it ended the link's session. The session stays there until it runs out or is revoked in that server's Settings → Sharing & access.",
         row.name,
       );
-      assert.deepStrictEqual(
-        unlinked,
-        [work],
-        `${row.name}: the link is forgotten here either way`,
-      );
-      assert.equal(outcome.removed, true, row.name);
-      assert.equal(outcome.sessionRevoked, row.revoked, row.name);
-      assert.equal(outcome.detail === null, row.revoked, `${row.name}: a session left says why`);
     }
   }),
 );
