@@ -36,8 +36,9 @@ export const peerLinkListsAtom = environmentAtomList("peer-links:lists", (enviro
 export const offersLinkedEnvironmentsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make(
     (get) =>
-      offersLinkedEnvironments(get(environmentPresentations.serverConfigsAtom).get(environmentId)) &&
-      get(linkedThreadAccessAtom(environmentId)),
+      offersLinkedEnvironments(
+        get(environmentPresentations.serverConfigsAtom).get(environmentId),
+      ) && get(linkedThreadAccessAtom(environmentId)),
   ).pipe(Atom.withLabel(`peer-links:offered:${environmentId}`)),
 );
 

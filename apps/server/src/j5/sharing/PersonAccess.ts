@@ -2,12 +2,7 @@
 import * as NodeCrypto from "node:crypto";
 
 import type { AuthSessionId, ProjectId, ThreadId } from "@t3tools/contracts";
-import {
-  PersonLevel,
-  type PersonScope,
-  highestLevel,
-  levelReaches,
-} from "@t3tools/contracts/j5";
+import { PersonLevel, type PersonScope, highestLevel, levelReaches } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";

@@ -816,7 +816,8 @@ it.effect("offers t3_thread_launch to another environment's link and lets it cal
       const rpc = yield* connect(linkToken);
       const outside = yield* connect(outsideToken);
       const outsideList = yield* outside(2, "tools/list", {});
-      const outsideTools = (yield* decodeToolsListPayload(lastRpcMessage(outsideList))).result.tools;
+      const outsideTools = (yield* decodeToolsListPayload(lastRpcMessage(outsideList))).result
+        .tools;
       const outsideNames = outsideTools.map((tool) => tool.name);
       expect(outsideNames).toContain("t3_thread_read");
       expect(outsideNames).toContain("t3_workflow");

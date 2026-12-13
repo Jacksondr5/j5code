@@ -56,7 +56,8 @@ function CheckoutWorktreeLayout({
   const access = useFilesystemReadAccess(environmentId);
   const owner = useIsServerOwner(environmentId);
   const canApprove =
-    useAtomValue(filesystemEnvironment.approveLayoutCommands.permissionAtom(environmentId)) && owner;
+    useAtomValue(filesystemEnvironment.approveLayoutCommands.permissionAtom(environmentId)) &&
+    owner;
   const policyDenial = managedCapabilityDenial(
     useManagedPolicy(environmentId),
     "worktreeLayoutCommands",

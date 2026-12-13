@@ -862,54 +862,56 @@ it.layer(testLayer)("access gate", (it) => {
       }),
   );
 
-  it.effect("keeps linked thread reads and layout approvals with Owners even on wide sessions", () =>
-    Effect.gen(function* () {
-      const { session: owner, person: holder } = yield* signed(
-        "Server settings owner",
-        [{ scope: { kind: "server" }, level: "owner" }],
-        LEVEL_PERMISSIONS.owner,
-      );
-      const { session: writer } = yield* signed("Server workflow writer", [
-        { scope: { kind: "server" }, level: "collaborator" },
-      ]);
-      for (const method of [
-        WS_METHODS.workflowsSubscribe,
-        WS_METHODS.workflowsGetDefinition,
-        WS_METHODS.workflowsSaveDefinition,
-        WS_METHODS.workflowsAnswer,
-      ]) {
-        assert.strictEqual(yield* call(writer, method, {}), "ran", method);
-      }
-      const service = { ...owner, subject: "mcp-client" };
-      for (const method of [
-        WS_METHODS.workspaceApproveLayoutCommands,
-        WS_METHODS.peerLinksNames,
-        WS_METHODS.peerLinksSubscribeThread,
-        WS_METHODS.peerLinksThreadHistoryPage,
-        WS_METHODS.peerLinksThreadItem,
-      ]) {
-        assert.match(yield* call(writer, method, {}), /^refused/, method);
-        assert.match(yield* call(service, method, {}), /^refused/, method);
-        assert.match(yield* call({ ...owner, scopes: [] }, method, {}), /^refused/, method);
-        assert.strictEqual(yield* call(owner, method, {}), "ran", method);
-      }
-      const opened = yield* Deferred.make<void>();
-      const relay = yield* Effect.forkChild(
-        call(
-          owner,
+  it.effect(
+    "keeps linked thread reads and layout approvals with Owners even on wide sessions",
+    () =>
+      Effect.gen(function* () {
+        const { session: owner, person: holder } = yield* signed(
+          "Server settings owner",
+          [{ scope: { kind: "server" }, level: "owner" }],
+          LEVEL_PERMISSIONS.owner,
+        );
+        const { session: writer } = yield* signed("Server workflow writer", [
+          { scope: { kind: "server" }, level: "collaborator" },
+        ]);
+        for (const method of [
+          WS_METHODS.workflowsSubscribe,
+          WS_METHODS.workflowsGetDefinition,
+          WS_METHODS.workflowsSaveDefinition,
+          WS_METHODS.workflowsAnswer,
+        ]) {
+          assert.strictEqual(yield* call(writer, method, {}), "ran", method);
+        }
+        const service = { ...owner, subject: "mcp-client" };
+        for (const method of [
+          WS_METHODS.workspaceApproveLayoutCommands,
+          WS_METHODS.peerLinksNames,
           WS_METHODS.peerLinksSubscribeThread,
-          {},
-          Deferred.succeed(opened, undefined).pipe(Effect.andThen(Effect.never)),
-        ),
-      );
-      yield* Deferred.await(opened);
-      yield* (yield* PersonAccess.PersonAccess).setLevel({
-        personId: holder.personId,
-        scope: { kind: "server" },
-        level: "collaborator",
-      });
-      assert.match(yield* Fiber.join(relay), /^refused/);
-    }),
+          WS_METHODS.peerLinksThreadHistoryPage,
+          WS_METHODS.peerLinksThreadItem,
+        ]) {
+          assert.match(yield* call(writer, method, {}), /^refused/, method);
+          assert.match(yield* call(service, method, {}), /^refused/, method);
+          assert.match(yield* call({ ...owner, scopes: [] }, method, {}), /^refused/, method);
+          assert.strictEqual(yield* call(owner, method, {}), "ran", method);
+        }
+        const opened = yield* Deferred.make<void>();
+        const relay = yield* Effect.forkChild(
+          call(
+            owner,
+            WS_METHODS.peerLinksSubscribeThread,
+            {},
+            Deferred.succeed(opened, undefined).pipe(Effect.andThen(Effect.never)),
+          ),
+        );
+        yield* Deferred.await(opened);
+        yield* (yield* PersonAccess.PersonAccess).setLevel({
+          personId: holder.personId,
+          scope: { kind: "server" },
+          level: "collaborator",
+        });
+        assert.match(yield* Fiber.join(relay), /^refused/);
+      }),
   );
 
   it.effect("leaves changing Personas to Owners, a server-scope Collaborator included", () =>

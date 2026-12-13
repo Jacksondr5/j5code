@@ -195,8 +195,8 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
       <p className="text-xs text-muted-foreground">
         {workspace?.type === "worktree" ? (
           <T>
-            Only the primary repository is pinned. Any companion repositories are resolved when
-            the worktree is prepared.
+            Only the primary repository is pinned. Any companion repositories are resolved when the
+            worktree is prepared.
           </T>
         ) : (
           <T>Where this member will work.</T>
