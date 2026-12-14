@@ -73,7 +73,7 @@ jobs:
       # Release-only otherwise; build-exe rejects imports a single-executable cannot resolve.
       - name: Build CLI single-executable
         run: |
-          node apps/server/scripts/cli.ts build-exe
+          pnpm exec node apps/server/scripts/cli.ts build-exe
           apps/server/dist-exe/t3 --version
 
       # These gitlinks belong to vendored manifests, not this repository.
