@@ -163,7 +163,6 @@ export const SETTINGS_NAV_GROUPS: ReadonlyArray<{
     heading: msg("Agents"),
     paths: [
       "/settings/personas",
-      "/settings/memory-vaults",
       "/settings/skills",
       "/settings/providers",
       "/settings/threads",

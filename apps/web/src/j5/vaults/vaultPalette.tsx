@@ -17,8 +17,9 @@ export function useMemoryVaultPaletteItems(): ReadonlyArray<CommandPaletteAction
   const owned = useOwnedEnvironmentIds();
   const enabledSomewhere = environments.some(
     (environment) =>
-      owned.has(environment.environmentId) &&
-      environment.serverConfig?.settings.memoryVaultsEnabled === true,
+      environment.serverConfig?.settings.memoryVaultsEnabled === true &&
+      owned instanceof Set &&
+      owned.has(environment.environmentId),
   );
   if (!enabledSomewhere) return [];
 

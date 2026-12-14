@@ -51,16 +51,22 @@ describe("Settings for an Owner", () => {
     expect(settingsPageShown("/settings/brand-new", OWNER)).toBe(true);
   });
 
-  it("hides /settings/memory-vaults until the Memory Vaults Labs flag is enabled", () => {
-    const withVaults = [
+  it("inserts /settings/memory-vaults after /settings/personas only when the Labs flag is enabled", () => {
+    const withPersonas = [
       ...UPSTREAM,
-      { heading: "Agents", paths: ["/settings/providers", "/settings/memory-vaults"] },
+      { heading: "Agents", paths: ["/settings/personas", "/settings/providers"] },
     ];
     expect(
-      settingsNavGroups(withVaults, { ...OWNER, memoryVaultsEnabled: false }, LICENSES),
-    ).toEqual([...UPSTREAM, { heading: "Agents", paths: ["/settings/providers"] }]);
-    expect(settingsNavGroups(withVaults, { ...OWNER, memoryVaultsEnabled: true }, LICENSES)).toBe(
-      withVaults,
-    );
+      settingsNavGroups(withPersonas, { ...OWNER, memoryVaultsEnabled: false }, LICENSES),
+    ).toBe(withPersonas);
+    expect(
+      settingsNavGroups(withPersonas, { ...OWNER, memoryVaultsEnabled: true }, LICENSES),
+    ).toEqual([
+      ...UPSTREAM,
+      {
+        heading: "Agents",
+        paths: ["/settings/personas", "/settings/memory-vaults", "/settings/providers"],
+      },
+    ]);
   });
 });

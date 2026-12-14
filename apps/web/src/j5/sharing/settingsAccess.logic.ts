@@ -21,6 +21,7 @@ const PAGES_FOR_WRITERS: ReadonlySet<string> = new Set(["/settings/voice"]);
 export const LICENSES_PATH = "/settings/open-source-licenses";
 
 export const MEMORY_VAULTS_PATH = "/settings/memory-vaults";
+const PERSONAS_PATH = "/settings/personas";
 
 export interface SettingsAccess {
   readonly ownerSomewhere: boolean;
@@ -43,10 +44,10 @@ export interface SettingsNavGroup<Path extends string> {
 }
 
 /**
- * Settings' navigation as a person sees it. An Owner sees upstream's groups (with opt-in J5 Labs
- * pages shown only when enabled on at least one owned server). Anyone else sees the pages they are
- * shown, in upstream's groups, and Open-source licenses, which upstream reaches only from About,
- * as a group of its own.
+ * Settings' navigation as a person sees it. An Owner sees upstream's groups, with opt-in J5 Labs
+ * pages (such as Memory Vaults) inserted only when enabled on at least one owned server. Anyone
+ * else sees the pages they are shown, in upstream's groups, and Open-source licenses, which
+ * upstream reaches only from About, as a group of its own.
  */
 export function settingsNavGroups<Path extends string>(
   groups: ReadonlyArray<SettingsNavGroup<Path>>,
@@ -54,16 +55,25 @@ export function settingsNavGroups<Path extends string>(
   licenses: SettingsNavGroup<Path>,
 ): ReadonlyArray<SettingsNavGroup<Path>> {
   if (access.ownerSomewhere) {
-    if (access.memoryVaultsEnabled !== false) return groups;
-    if (!groups.some((group) => group.paths.some((path) => path === MEMORY_VAULTS_PATH))) {
+    if (access.memoryVaultsEnabled !== true) return groups;
+    if (
+      groups.some((group) => group.paths.some((path) => path === MEMORY_VAULTS_PATH)) ||
+      !groups.some((group) => group.paths.some((path) => path === PERSONAS_PATH))
+    ) {
       return groups;
     }
-    return groups
-      .map((group) => ({
+    return groups.map((group) => {
+      const personasIndex = group.paths.findIndex((path) => path === PERSONAS_PATH);
+      if (personasIndex === -1) return group;
+      return {
         ...group,
-        paths: group.paths.filter((path) => path !== MEMORY_VAULTS_PATH),
-      }))
-      .filter((group) => group.paths.length > 0);
+        paths: [
+          ...group.paths.slice(0, personasIndex + 1),
+          MEMORY_VAULTS_PATH as Path,
+          ...group.paths.slice(personasIndex + 1),
+        ],
+      };
+    });
   }
   return [
     ...groups
