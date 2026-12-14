@@ -574,8 +574,7 @@ function portInUse(port: number): boolean {
 
 /**
  * The console port of slot `j5-tester-<n>`'s emulator: 5554 + 2n, so it comes with the slot's
- * atomic claim and two setups can never pick the same one. Its adb port is the one above. 5554
- * stays free: the Device panel boots every AVD there.
+ * atomic claim and two setups can never pick the same one. Its adb port is the one above.
  */
 export function emulatorPortForSlot(slot: string): number {
   const number = Number(/^j5-tester-(\d+)$/.exec(slot)?.[1]);
@@ -587,8 +586,7 @@ export function emulatorPortForSlot(slot: string): number {
 
 /**
  * Boots the slot's AVD here, on the slot's own console port, headless. The Device panel attaches to a
- * running emulator by its serial; asked to boot an AVD while another emulator runs, it opens
- * the running one instead.
+ * running emulator by its serial.
  */
 async function startEmulator(
   paths: LiveTestPaths,
