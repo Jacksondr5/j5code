@@ -14,7 +14,7 @@ const DEFAULT_REPO = "Jacksondr5/j5code";
 const DEFAULT_JOBS = 2;
 /** The Default runner group, the only one a repository-level runner can join. */
 const DEFAULT_RUNNER_GROUP = 1;
-/** mac-runner-host.sh's exit status for a job it refused before touching the Mac. */
+/** mac-runner-host.sh's exit status for a job it refused before touching the Mac, or one `stop` took over. */
 const JOB_REFUSED = 3;
 
 export class MacRunnerRefusal extends Error {}

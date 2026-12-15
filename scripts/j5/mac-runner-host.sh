@@ -36,7 +36,8 @@ fail() {
   echo "mac-runner: $*" >&2
   exit 1
 }
-# A job refused before it touched anything; the controller then leaves the Mac alone.
+# A job refused before it touched anything, or one that lost its lock to stop;
+# the controller then leaves the Mac alone.
 REFUSED=3
 refuse() {
   echo "mac-runner: $*" >&2
@@ -242,7 +243,7 @@ finish_job() {
     say "cleaned up"
   else
     say "stopped from elsewhere"
-    status=1
+    status=$REFUSED
   fi
   exit "$status"
 }
@@ -304,7 +305,8 @@ case "${1:-}" in
     wait "$writer" || fail "could not hand the runner its config."
     writer=""
     say "listening for one job labelled j5-mac"
-    while agent_running; do sleep 5; done
+    # Stop following the agent once stop takes the lock: a newer job may share its label.
+    while agent_running && [[ "$(cat "$state/lock/owner" 2>/dev/null || true)" == "$$" ]]; do sleep 5; done
     say "the runner exited"
     ;;
 
@@ -318,6 +320,8 @@ case "${1:-}" in
     ;;
 
   stop)
+    # First, so a polling job sees it lost the lock; the lock itself stays until cleanup ends.
+    rm -f "$state/lock/owner"
     boot_out
     status=0
     cleanup || status=1
