@@ -366,10 +366,6 @@ it.layer(testLayer)("access gate", (it) => {
       }
       assert.strictEqual(yield* call(session, WS_METHODS.terminalOpen, { threadId: mine }), "ran");
       assert.match(yield* call(session, WS_METHODS.terminalOpen, { threadId: other }), /^refused/);
-      // A project's tracked folders and a worktree's task folder are folders too.
-      for (const method of [WS_METHODS.workspaceListFolders, WS_METHODS.workspaceTaskFolder]) {
-        assert.strictEqual(yield* call(session, method, {}), "ran", method);
-      }
       // Adding a repository to a thread's task folder, and answering its agent's feedback report,
       // are writes to that thread.
       for (const method of [
@@ -415,6 +411,86 @@ it.layer(testLayer)("access gate", (it) => {
       // Upstream's own check still runs: a Collaborator holds no access management.
       assert.match(yield* call(session, WS_METHODS.subscribeAuthAccess, {}), /^refused/);
     }),
+  );
+
+  it.effect(
+    "holds a project's tracked folders and a worktree's repositories to where a person writes",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const at = Effect.fn("test.at")(function* (
+          id: string,
+          worktreePath: string,
+          project = PROJECT,
+        ) {
+          const threadId = yield* thread(id, project);
+          yield* sql`
+            UPDATE orchestration_v2_projection_threads
+            SET payload_json = json_set(payload_json, '$.worktreePath', ${worktreePath})
+            WHERE thread_id = ${threadId}
+          `;
+          return threadId;
+        });
+        const mine = yield* at("thread:folders-mine", "/worktrees/mine");
+        yield* at("thread:folders-other", "/worktrees/other");
+        yield* at("thread:folders-elsewhere", "/worktrees/elsewhere", OTHER_PROJECT);
+        const gone = yield* at("thread:folders-gone", "/worktrees/gone");
+        const folders = (who: Signed, projectId: ProjectId) =>
+          call(who, WS_METHODS.workspaceListFolders, { projectId });
+        const taskFolder = (who: Signed, worktreePath: string) =>
+          call(who, WS_METHODS.workspaceTaskFolder, { worktreePath });
+
+        // A thread's Collaborator: their thread's worktree, and the folders of its project.
+        const onThread = yield* signed("Folder Builder", [
+          { scope: { kind: "thread", threadId: mine }, level: "collaborator" },
+          { scope: { kind: "thread", threadId: gone }, level: "collaborator" },
+        ]);
+        yield* sql`
+          UPDATE orchestration_v2_projection_threads SET deleted_at = updated_at
+          WHERE thread_id = ${gone}
+        `;
+        assert.strictEqual(yield* taskFolder(onThread.session, "/worktrees/mine"), "ran");
+        for (const path of [
+          "/worktrees/other",
+          "/worktrees/elsewhere",
+          "/worktrees/gone",
+          "/worktrees/Mine",
+          "/worktrees/mine/packages/app",
+          "/anywhere",
+        ]) {
+          assert.match(yield* taskFolder(onThread.session, path), /^refused/, path);
+        }
+        assert.match(yield* call(onThread.session, WS_METHODS.workspaceTaskFolder, {}), /^refused/);
+        assert.strictEqual(yield* folders(onThread.session, PROJECT), "ran");
+        assert.match(yield* folders(onThread.session, OTHER_PROJECT), /^refused/);
+        assert.match(
+          yield* call(onThread.session, WS_METHODS.workspaceListFolders, {}),
+          /^refused/,
+        );
+
+        // A project's Collaborator: that project's folders and its threads' worktrees.
+        const onProject = yield* signed("Folder Lead", [
+          { scope: { kind: "project", projectId: PROJECT }, level: "collaborator" },
+        ]);
+        assert.strictEqual(yield* folders(onProject.session, PROJECT), "ran");
+        assert.match(yield* folders(onProject.session, OTHER_PROJECT), /^refused/);
+        assert.strictEqual(yield* taskFolder(onProject.session, "/worktrees/other"), "ran");
+        assert.match(yield* taskFolder(onProject.session, "/worktrees/elsewhere"), /^refused/);
+
+        // A Viewer reads neither, where they read or anywhere else.
+        const reader = yield* signed(
+          "Folder Reader",
+          [
+            { scope: { kind: "thread", threadId: mine }, level: "viewer" },
+            { scope: { kind: "project", projectId: OTHER_PROJECT }, level: "viewer" },
+          ],
+          LEVEL_PERMISSIONS.viewer,
+        );
+        assert.match(yield* taskFolder(reader.session, "/worktrees/mine"), /^refused/);
+        assert.match(yield* taskFolder(reader.session, "/worktrees/elsewhere"), /^refused/);
+        assert.match(yield* folders(reader.session, PROJECT), /^refused/);
+        assert.match(yield* folders(reader.session, OTHER_PROJECT), /^refused/);
+      }),
   );
 
   it.effect("gives a server-scope Viewer the server's surfaces to read and no folders", () =>

@@ -108,6 +108,10 @@ type AccessRpcRule = (
       readonly level: PersonLevel;
     }
   | { readonly kind: "collaborator" }
+  /** The folders a project tracks, to a Collaborator on the project `projectId` names or a thread in it. */
+  | { readonly kind: "projectFolders" }
+  /** A worktree's repositories, to a Collaborator on a thread working at the `worktreePath` named. */
+  | { readonly kind: "taskFolder" }
   | { readonly kind: "anyone" }
   /** Participants' names, each told only when the person may know that one (`participantVisible`). */
   | { readonly kind: "identities" }
@@ -277,9 +281,10 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [WS_METHODS.shellOpenInEditor]: collaborator,
   [WS_METHODS.filesystemBrowse]: collaborator,
   [WS_METHODS.filesystemGetMetadata]: collaborator,
-  // A project's tracked folders and a worktree's task folder, as folders are read above.
-  [WS_METHODS.workspaceListFolders]: collaborator,
-  [WS_METHODS.workspaceTaskFolder]: collaborator,
+  // What a project tracks and what a worktree holds are read where the person writes, not by
+  // any folder: the answers name other projects' folders.
+  [WS_METHODS.workspaceListFolders]: { kind: "projectFolders" },
+  [WS_METHODS.workspaceTaskFolder]: { kind: "taskFolder" },
   [WS_METHODS.attachmentsCreateUploadUrl]: collaborator,
   [WS_METHODS.attachmentsDelete]: collaborator,
   [WS_METHODS.subscribeVcsStatus]: collaborator,
@@ -978,6 +983,21 @@ export const layerRpcAuthorization = (
                   ),
                   Effect.catch(refuseUnreadable),
                 );
+              case "projectFolders": {
+                const projectId = payloadProjectId(payload);
+                if (projectId === undefined) return Effect.succeed(false);
+                return access
+                  .projectInFeed(personId, ProjectId.make(projectId), "collaborator")
+                  .pipe(Effect.catch(refuseUnreadable));
+              }
+              case "taskFolder": {
+                const worktreePath = stringField("worktreePath")(payload);
+                if (worktreePath === undefined) return Effect.succeed(false);
+                return access.worktreePathLevel(personId, worktreePath).pipe(
+                  Effect.map((held) => levelReaches(held, "collaborator")),
+                  Effect.catch(refuseUnreadable),
+                );
+              }
               case "server":
                 return access.listLevels(personId).pipe(
                   Effect.map((levels) => levels.some((held) => held.scope.kind === "server")),
