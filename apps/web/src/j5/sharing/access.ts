@@ -29,6 +29,7 @@ import { j5Sharing } from "../state";
 import { provideSharingMenuAccess, provideSharingServerOwner } from "./sharingMenu";
 import { provideSharingStart } from "./startAccess";
 import { provideSharingThreadOperability } from "./threadOperability";
+import { addProjectOffered } from "./upstreamDoors.logic";
 
 export { j5Sharing };
 
@@ -258,6 +259,19 @@ provideSharingMenuAccess((thread) => {
 provideSharingServerOwner((environmentId) =>
   isOwnerAccess(appAtomRegistry.get(j5Sharing.connectionAccess(environmentId))),
 );
+
+const addProjectOfferedAtom = Atom.make((get) =>
+  addProjectOffered(
+    [...get(environmentCatalog.catalogValueAtom).entries.keys()].map((id) =>
+      get(j5Sharing.connectionAccess(id)),
+    ),
+  ),
+).pipe(Atom.withLabel("j5:access:add-project-offered"));
+
+/** Whether upstream's "Add project" in the Projects picker is shown; see `addProjectOffered`. */
+export function useAddProjectOffered(): boolean {
+  return useAtomValue(addProjectOfferedAtom);
+}
 
 const ownership = createSharingOwnershipAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,

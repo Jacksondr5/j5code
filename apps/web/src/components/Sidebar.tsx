@@ -175,7 +175,11 @@ import type { SidebarThreadSummary } from "../types";
 import { cn } from "~/lib/utils";
 import { ProjectEnvironmentBadge } from "./ProjectEnvironmentBadge";
 import { ProjectRowActions } from "./ProjectComboboxRow";
-import { useCanStartInAny, useIsNarrowEverywhere } from "../j5/sharing/access";
+import {
+  useAddProjectOffered,
+  useCanStartInAny,
+  useIsNarrowEverywhere,
+} from "../j5/sharing/access";
 import {
   buildWithSharingMenuItems,
   runSharingMenuAction,
@@ -877,8 +881,12 @@ function useSidebarLookups() {
   const projectGroupByScopeKey = new Map(
     projectGroups.map((project) => [project.projectKey, project] as const),
   );
+  // J5 (case 90): no "Add project" for someone every connected server lets add none.
+  const addProjectOffered = useAddProjectOffered();
   const projectScopeItems = [
-    { value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt("Add project") },
+    ...(addProjectOffered
+      ? [{ value: ADD_PROJECT_SCOPE_ITEM_VALUE, label: gt("Add project") }]
+      : []),
     { value: "all", label: gt("All projects") },
     ...pickableProjectGroups(projectGroups).map((project) => ({
       value: project.projectKey,
