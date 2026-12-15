@@ -83,7 +83,8 @@ const sh = (cwd: string, ...args: ReadonlyArray<string>) =>
 const scenario = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "spawn-pin-repo-" });
+  // Real, since git lists worktrees by real path and macOS temp dirs sit under a /var symlink.
+  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: "spawn-pin-repo-" }));
   const origin = path.join(root, "origin.git");
   const work = path.join(root, "work");
   const other = path.join(root, "other");
