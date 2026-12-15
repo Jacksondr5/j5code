@@ -259,7 +259,16 @@ it.layer(conversationLayer)("CommandAdmission", (it) => {
       const viewer = yield* deviceOf("Narrow viewer", [
         { scope: { kind: "thread", threadId: mine }, level: "viewer" },
       ]);
-      for (const type of ["message.dispatch", "run.interrupt", "thread.stop", "thread.visit"]) {
+      for (const type of [
+        "message.dispatch",
+        "run.interrupt",
+        "thread.stop",
+        "thread.visit",
+        "thread.settle",
+        "thread.unsettle",
+        "thread.snooze",
+        "thread.unsnooze",
+      ]) {
         assert.match(yield* admitted(viewer, command({ type, threadId: mine })), /^refused/, type);
       }
     }),
