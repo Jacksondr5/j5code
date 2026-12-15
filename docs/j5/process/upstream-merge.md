@@ -37,7 +37,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
   - **Upstream code J5 doesn't use.** When J5 drops, replaces or rebrands away the only caller of upstream code, leave that code as upstream wrote it and list it in the J5 ignores in `knip.jsonc` (FORK.md case 95). Deleting it, or adding `export` to it, makes another conflict in every advance.
   - **What J5 hooks into upstream.** These merge cleanly and break silently. Each names the case that holds the seam (`vp run fork:why <case>`).
     - **Upstream adds a door, a sender or a page.** A new way to:
-      - start a thread, fork or project gets J5's level check (`090-start-doors-follow-level`);
+      - start a thread, fork or project gets J5's level check (`090-start-doors-follow-level`). That includes a door upstream moves: the sidebar's "Add project" went into its Projects picker at v0.1.12 and lost J5's check until it was put back;
       - list or run a thread's menu actions, as Cmd+K's thread actions do through `readMenu`, takes J5's menu seam there: the items narrowed by the person's level, and `archiveGate` before an archive (`021-archive-door-preflight`, `071-share-menu-entries`);
       - decide in the client whether a thread may be settled, snoozed or woken carries J5's level read beside upstream's permission, as `useThreadLifecycle.tsx` does since it computes its own (`069-narrowed-connection-scope`);
       - reach the Welcome page is gated on `useFirstRunSetupOffered` (`073-thread-people-client-fit`);
