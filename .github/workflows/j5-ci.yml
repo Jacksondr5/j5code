@@ -275,6 +275,51 @@ jobs:
               subprocess.run(["git", "update-index", "--force-remove", "-z", "--stdin"], input=b"\0".join(paths) + b"\0", check=True)
           PYTHON
 
+  # J5 ships this executable as its CLI and otherwise builds it only in J5 Release, and build-exe
+  # rejects imports a single-executable cannot resolve. `pnpm exec` puts the repo's `vp` on PATH,
+  # which build-exe starts; a bare `node` fails with `spawn vp ENOENT`. The Node is engines.node's,
+  # which .nvmrc names too.
+  cli_executable:
+    name: Build CLI single-executable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 12.14.0
+          run_install: false
+
+      - name: Install Node from .nvmrc
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build CLI single-executable
+        run: |
+          VP_NODE_VERSION="$(cat .nvmrc)" pnpm exec node apps/server/scripts/cli.ts build-exe
+          apps/server/dist-exe/t3 --version
+
+      # These gitlinks belong to vendored manifests, not this repository.
+      # Remove them only from the disposable index before checkout's cleanup.
+      - name: Exclude vendored gitlinks from checkout cleanup
+        if: always()
+        run: |
+          python3 - <<'PYTHON'
+          import subprocess
+          entries = subprocess.check_output(["git", "ls-files", "--stage", "-z", ".repos"])
+          paths = [entry.split(b"\t", 1)[1] for entry in entries.split(b"\0") if entry.startswith(b"160000 ")]
+          if paths:
+              subprocess.run(["git", "update-index", "--force-remove", "-z", "--stdin"], input=b"\0".join(paths) + b"\0", check=True)
+          PYTHON
+
   workflow_state:
     name: Only J5 workflows are active
     runs-on: ubuntu-24.04
@@ -372,7 +417,7 @@ jobs:
   quality:
     name: Format, lint, typecheck, and unit tests
     if: always()
-    needs: [checks, test, test_web, test_server, workflow_state, fork_surface]
+    needs: [checks, test, test_web, test_server, cli_executable, workflow_state, fork_surface]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
