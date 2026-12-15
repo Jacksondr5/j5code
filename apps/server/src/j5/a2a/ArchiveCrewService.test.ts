@@ -3,6 +3,7 @@ import {
   CommandId,
   EnvironmentId,
   OrchestratorMcpFailure,
+  type OrchestrationV2ServerCommand,
   ProjectId,
   ProviderSessionId,
   RunId,
@@ -139,6 +140,9 @@ const fixture = Effect.gen(function* () {
   >({});
   const hostCalls = yield* Ref.make<ReadonlyArray<string>>([]);
   const owed = yield* Ref.make<ReadonlyArray<string>>([]);
+  // The Crew's active playbook run, cancelled once like the store's; and the notes posted.
+  const playbookRuns = yield* Ref.make<ReadonlyArray<string>>([]);
+  const notes = yield* Ref.make<ReadonlyArray<OrchestrationV2ServerCommand>>([]);
   const step = (name: string) => Ref.update(sessionSteps, (items) => [...items, name]);
   const layer = archiveCrewLayer.pipe(
     Layer.provide(
@@ -256,10 +260,15 @@ const fixture = Effect.gen(function* () {
         Layer.mock(ServerEnvironment.ServerEnvironment)({
           getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
         }),
-        Layer.mock(ThreadManagementService)({ getThreadShell: () => Effect.succeed(null) }),
+        Layer.mock(ThreadManagementService)({
+          getThreadShell: () => Effect.succeed(null),
+          dispatch: (command) => Ref.update(notes, (items) => [...items, command]) as never,
+        }),
         Layer.mock(PlaybookStore)({
           cancelForCrew: (id) =>
-            Ref.update(lifecycle, (items) => [...items, `cancelled:${id}`]).pipe(Effect.as([])),
+            Ref.update(lifecycle, (items) => [...items, `cancelled:${id}`]).pipe(
+              Effect.andThen(Ref.getAndSet(playbookRuns, [])),
+            ) as never,
         }),
         Layer.mock(ServerSecretStore)({
           getOrCreateRandom: () => Effect.succeed(new Uint8Array(32).fill(7)),
@@ -301,12 +310,14 @@ const fixture = Effect.gen(function* () {
     hostAnswers,
     hostCalls,
     owed,
+    playbookRuns,
+    notes,
   };
 });
 
 it.effect("refuses until the captain confirms every member's facts, then retires the unit", () =>
   Effect.gen(function* () {
-    const { layer, input, archived, marked } = yield* fixture;
+    const { layer, input, archived, marked, notes } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       const refusal = yield* service.archive(input()).pipe(Effect.flip);
@@ -361,6 +372,8 @@ it.effect("refuses until the captain confirms every member's facts, then retires
         ],
       );
       assert.deepStrictEqual(yield* Ref.get(marked), [instance.id]);
+      // The Captain made this archive itself, so it is told nothing.
+      assert.lengthOf(yield* Ref.get(notes), 0);
 
       const replay = yield* service.archive(
         input({ confirmationToken: refusal.confirmationToken }),
@@ -395,15 +408,19 @@ it.effect("cancels the Crew's playbook run before the retired stamp, and again o
 
 it.effect("the Captain cascade's archive cancels the Crew's playbook run too", () =>
   Effect.gen(function* () {
-    const { layer, input, lifecycle } = yield* fixture;
+    const { layer, input, lifecycle, notes } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       // CrewCaptainArchiveCascade.retire archives each Crew through this door with withCaptain.
-      yield* service.archive(input({ confirmationSatisfied: true, withCaptain: true }));
+      yield* service.archive(
+        input({ callerParticipantId: null, confirmationSatisfied: true, withCaptain: true }),
+      );
       assert.deepStrictEqual(yield* Ref.get(lifecycle), [
         `cancelled:${instance.id}`,
         `marked:${instance.id}`,
       ]);
+      // The Captain is archived with its Crew, so there is no one to tell.
+      assert.lengthOf(yield* Ref.get(notes), 0);
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -497,7 +514,8 @@ it.effect("treats a token as stale when a member gains new work after confirmati
 
 it.effect("retires the unit for a person whose dialog already listed every seat's facts", () =>
   Effect.gen(function* () {
-    const { layer, input, archived, marked } = yield* fixture;
+    const { layer, input, archived, marked, playbookRuns, notes } = yield* fixture;
+    yield* Ref.set(playbookRuns, ["run:playbook"]);
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       // The person's archive dialog reads the same seat facts the Captain's refusal would carry.
@@ -543,6 +561,25 @@ it.effect("retires the unit for a person whose dialog already listed every seat'
         ],
       );
       assert.deepStrictEqual(yield* Ref.get(marked), [instance.id]);
+      // The Captain didn't archive it, so it is told, once, behind any running turn.
+      const told = (yield* Ref.get(notes)).flatMap((command) =>
+        command.type === "message.dispatch"
+          ? [[command.threadId, command.text, command.dispatchMode.type, command.createdBy]]
+          : [],
+      );
+      assert.deepStrictEqual(told, [
+        [
+          instance.captainThreadId,
+          `The person archived your Crew Review Pair (${instance.id}) and all its seats; its playbook run was cancelled.`,
+          "queue_after_active",
+          "system",
+        ],
+      ]);
+      const replay = yield* service.archive(
+        input({ callerParticipantId: null, projectId: null, confirmationSatisfied: true }),
+      );
+      assert.equal(replay.status, "already_archived");
+      assert.lengthOf(yield* Ref.get(notes), 1);
       // Once retired, the Captain commands no live Crew and may be archived on its own.
       assert.deepStrictEqual(
         yield* service.readCaptainFacts({ projectId, captainParticipantId: captain }),
