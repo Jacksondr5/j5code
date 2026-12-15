@@ -75,6 +75,18 @@ it("names the few routes a narrowed connection keeps permissions on", () => {
   }
 });
 
+const WORKFLOW_RPCS = [
+  WS_METHODS.workflowsSubscribe,
+  WS_METHODS.workflowsCounts,
+  WS_METHODS.workflowsGet,
+  WS_METHODS.workflowsAnswer,
+  WS_METHODS.workflowsResume,
+  WS_METHODS.workflowsCancel,
+  WS_METHODS.workflowsGetDefinition,
+  WS_METHODS.workflowsSaveDefinition,
+  WS_METHODS.workflowsDeleteDefinition,
+];
+
 /** A session as upstream signs one in, carried by a header the stub reads. */
 type Signed = EnvironmentAuth.AuthenticatedSession;
 const signedIn = new Map<string, Signed>();
@@ -377,15 +389,7 @@ it.layer(testLayer)("access gate", (it) => {
       }
       // Upstream's workflows are the whole server's, and its layout commands an Owner's.
       for (const method of [
-        WS_METHODS.workflowsSubscribe,
-        WS_METHODS.workflowsCounts,
-        WS_METHODS.workflowsGet,
-        WS_METHODS.workflowsAnswer,
-        WS_METHODS.workflowsResume,
-        WS_METHODS.workflowsCancel,
-        WS_METHODS.workflowsGetDefinition,
-        WS_METHODS.workflowsSaveDefinition,
-        WS_METHODS.workflowsDeleteDefinition,
+        ...WORKFLOW_RPCS,
         WS_METHODS.workspaceScanFolders,
         WS_METHODS.workspaceLayoutCommands,
         WS_METHODS.workspaceApproveLayoutCommands,
@@ -507,6 +511,17 @@ it.layer(testLayer)("access gate", (it) => {
         "ran",
       );
       assert.match(yield* call(session, WS_METHODS.projectsReadFile, {}), /^refused/);
+      // Upstream's workflows are for whoever writes to the whole server (AC96), though upstream
+      // asks only a read permission for three of them. Writing to one project changes nothing.
+      const { session: builder } = yield* signed("Auditor who builds", [
+        { scope: { kind: "server" }, level: "viewer" },
+        { scope: { kind: "project", projectId: PROJECT }, level: "collaborator" },
+      ]);
+      for (const method of WORKFLOW_RPCS) {
+        for (const viewer of [session, builder]) {
+          assert.match(yield* call(viewer, method, {}), /^refused: This is not shared/, method);
+        }
+      }
     }),
   );
 
