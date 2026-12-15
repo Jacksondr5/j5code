@@ -19,6 +19,7 @@ import type { SampleRun } from "../mcp-tool-use/run.ts";
 import { printCommand, simulate } from "./shell.ts";
 import { emptyUsage, type Usage } from "./usage.ts";
 import {
+  agentToolOptions,
   codexMessages,
   type Sample,
   splitConversation,
@@ -210,9 +211,7 @@ export const runCodex = async (
         },
         hasT3Mcp: true,
         subscriptionSharing: options.subscriptionSharing,
-        browserToolsAvailable: true,
-        deviceToolsAvailable: testCase.setup.world?.deviceAgentAccess !== false,
-        agentFeedback: testCase.setup.world?.agentFeedback ?? "off",
+        ...agentToolOptions(testCase),
       }),
     );
     const messages: Array<string> = [];

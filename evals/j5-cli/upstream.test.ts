@@ -12,9 +12,11 @@ import { decodePlaybookDocument } from "../../apps/server/src/j5/playbooks/defin
 import { playbookTools } from "../../apps/server/src/j5/playbooks/mcp.ts";
 import { J5ListParticipantsResult } from "../../apps/server/src/j5/a2a/mcp/tools.ts";
 import {
+  agentToolOptions,
   gradeRun,
   j5Checks,
   loadCases,
+  prepareWorld,
   sampleFor,
   splitConversation,
   t3McpTools,
@@ -88,6 +90,22 @@ it("lists each catalog's tools by their own visibility rules", () => {
   for (const tool of ["j5_write_artifact", "j5_read_artifact", "j5_list_artifacts", "t3_queue"])
     assert.include(queue, tool);
 });
+
+it.effect("builds the case's world before a run, as upstream's runner does", () =>
+  Effect.gen(function* () {
+    // An earlier turn's t3_background_wait has no result until the world's background tasks exist.
+    const waited = sampleFor(one("background-wait-matched-id"), "claude-sonnet-5-5", "j5");
+    assert.throws(() => splitConversation(waited), /withBackgroundWait/);
+    yield* prepareWorld(waited);
+    const { history } = splitConversation(waited);
+    assert.include(JSON.stringify(history), "bq7m2x9k");
+
+    // A world that turns agent browser access off reaches the harness's own options.
+    const noBrowser = one("br-guard-browser-access-off");
+    assert.isFalse(agentToolOptions(noBrowser).browserToolsAvailable);
+    assert.isTrue(agentToolOptions(one("background-wait-matched-id")).browserToolsAvailable);
+  }),
+);
 
 it("refuses a case with a {{j5:...}} placeholder left unfilled", () => {
   const testCase = one("crew-member-prep");
