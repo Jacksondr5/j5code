@@ -156,6 +156,12 @@ suspended in two cases:
 Only checks while the server runs count toward the 24 in a row, so time the server spends asleep
 or stopped adds none.
 
+Sometimes the J5 Connect stops accepting the sign-in the server keeps for an account, and only a
+new sign-in fixes it. The person then gets an Inbox item that says when their access ends, with
+**Sign in again**. Every Owner gets one item listing who needs to sign in again; nothing in it needs
+them. If the person doesn't sign in again, they're suspended 24 hours after their account was last
+confirmed, as above.
+
 A suspended person has no access, apart from the first owner's devices described below. Each
 device the suspension blocks shows a page that says the account couldn't be confirmed, with a way
 to sign in again. The outside agents and other MCP clients they approved are refused too. Nothing

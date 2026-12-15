@@ -29,6 +29,7 @@ is used. It reports on:
 - invitations that are made or used.
 - a person adding a sign-in to themselves.
 - people being suspended, or having a suspension lifted.
+- accounts whose sign-in the J5 Connect stopped accepting, so that only a new sign-in fixes them.
 
 For now, while servers move their people onto J5 Connect, every server with usage data on reports
 how many people it has. It also reports how many of them have a J5 Connect account, and how many
