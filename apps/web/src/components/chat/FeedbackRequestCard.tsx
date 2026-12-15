@@ -24,6 +24,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { useRef, useState } from "react";
 
 import { serverEnvironment } from "../../state/server";
+import { useThreadLevelOperates } from "../../j5/sharing/access";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -82,9 +83,11 @@ function PendingFeedbackRequest(props: {
     label: "answer feedback request",
     reportFailure: false,
   });
-  const canAnswer = useAtomValue(
-    serverEnvironment.answerFeedbackRequest.permissionAtom(props.environmentId),
-  );
+  // J5 (case 69): a Viewer of the thread answers nothing in it.
+  const j5LevelOperates = useThreadLevelOperates(props.environmentId, props.item.threadId);
+  const canAnswer =
+    useAtomValue(serverEnvironment.answerFeedbackRequest.permissionAtom(props.environmentId)) &&
+    j5LevelOperates;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [includeConversation, setIncludeConversation] = useState(false);

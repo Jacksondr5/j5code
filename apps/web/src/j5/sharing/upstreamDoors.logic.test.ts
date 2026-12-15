@@ -2,6 +2,8 @@ import {
   isOwnerAccess,
   type KnownConnectionAccess,
   reachesServer,
+  sharingAllowsOperate,
+  threadLevelFor,
 } from "@t3tools/client-runtime/j5/sharing";
 import { ThreadId } from "@t3tools/contracts";
 import type { HeldPersonLevel } from "@t3tools/contracts/j5";
@@ -53,6 +55,13 @@ describe("upstream's doors on a server that has no people, or a session that is 
     expect(isOwnerAccess(NOT_ANSWERED)).toBe(true);
     expect(isOwnerAccess(SERVICE)).toBe(true);
   });
+
+  it("lets them write to a thread, for the feedback card and a thread's repositories", () => {
+    expect(sharingAllowsOperate({ access: NOT_ANSWERED, level: null })).toBe(true);
+    expect(sharingAllowsOperate({ access: SERVICE, level: threadLevelFor(SERVICE, null) })).toBe(
+      true,
+    );
+  });
 });
 
 describe("upstream's doors for a person the server has placed", () => {
@@ -76,5 +85,10 @@ describe("upstream's doors for a person the server has placed", () => {
   it("takes worktree layout approval and linked threads from anyone but an Owner", () => {
     expect(isOwnerAccess(OWNER)).toBe(true);
     expect(isOwnerAccess(SERVER_COLLABORATOR)).toBe(false);
+  });
+
+  it("keeps a Viewer of a thread from answering in it", () => {
+    expect(sharingAllowsOperate({ access: THREAD_COLLABORATOR, level: "viewer" })).toBe(false);
+    expect(sharingAllowsOperate({ access: THREAD_COLLABORATOR, level: "collaborator" })).toBe(true);
   });
 });

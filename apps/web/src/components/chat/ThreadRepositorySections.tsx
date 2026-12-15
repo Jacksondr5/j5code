@@ -37,6 +37,7 @@ import { useQuietThreadProjection } from "~/state/entities";
 import { filesystemEnvironment, useFilesystemReadAccess } from "~/state/filesystem";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAtomCommand } from "~/state/use-atom-command";
+import { useThreadLevelOperates } from "~/j5/sharing/access";
 import { vcsEnvironment } from "~/state/vcs";
 import { useThreadRepositoryPins, useThreadRepositoryPinsStore } from "~/threadRepositoryPinsStore";
 
@@ -237,9 +238,12 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
   const [showAll, setShowAll] = useState(false);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
-  const canAddWorktree = useAtomValue(
-    filesystemEnvironment.addTaskFolderRepository.permissionAtom(props.environmentId),
-  );
+  // J5 (case 69): a Viewer of the thread adds no repository to it.
+  const j5LevelOperates = useThreadLevelOperates(props.environmentId, props.threadId);
+  const canAddWorktree =
+    useAtomValue(
+      filesystemEnvironment.addTaskFolderRepository.permissionAtom(props.environmentId),
+    ) && j5LevelOperates;
   const addTaskFolderRepository = useAtomCommand(filesystemEnvironment.addTaskFolderRepository, {
     label: "task folder add repository",
     reportFailure: false,
