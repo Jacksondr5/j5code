@@ -53,6 +53,7 @@ paths:
   - apps/mobile/src/features/connection/pairing.ts
   - apps/mobile/src/widgets/AgentActivity.tsx
   - apps/server/package.json
+  - apps/server/src/auth/McpOAuth.ts
   - apps/server/src/binCli.ts
   - apps/server/src/cli/browser.ts
   - apps/server/src/cli/install.ts
