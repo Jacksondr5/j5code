@@ -1,9 +1,9 @@
-import { type KnownConnectionAccess } from "@t3tools/client-runtime/j5/sharing";
+import { type KnownConnectionAccess, reachesServer } from "@t3tools/client-runtime/j5/sharing";
 import { ThreadId } from "@t3tools/contracts";
 import type { HeldPersonLevel } from "@t3tools/contracts/j5";
 import { describe, expect, it } from "vite-plus/test";
 
-import { addProjectOffered } from "./upstreamDoors.logic";
+import { addProjectOffered, workflowsWithheldOn } from "./upstreamDoors.logic";
 
 const person = (
   levels: ReadonlyArray<HeldPersonLevel>,
@@ -35,6 +35,14 @@ describe("upstream's doors on a server that has no people, or a session that is 
     expect(addProjectOffered([SERVICE])).toBe(true);
     expect(addProjectOffered([])).toBe(true);
   });
+
+  it("never counts such a server among those that keep their workflows back", () => {
+    // `narrowEnvironmentIds` holds a server only when it is known and not reached whole.
+    expect(reachesServer(NOT_ANSWERED)).toBe(true);
+    expect(reachesServer(SERVICE)).toBe(true);
+    expect(workflowsWithheldOn({ asked: "a", connected: ["a"], narrow: new Set() })).toBeNull();
+    expect(workflowsWithheldOn({ asked: null, connected: ["a"], narrow: new Set() })).toBeNull();
+  });
 });
 
 describe("upstream's doors for a person the server has placed", () => {
@@ -42,5 +50,16 @@ describe("upstream's doors for a person the server has placed", () => {
     expect(addProjectOffered([THREAD_COLLABORATOR])).toBe(false);
     expect(addProjectOffered([THREAD_COLLABORATOR, SERVER_COLLABORATOR])).toBe(true);
     expect(addProjectOffered([THREAD_COLLABORATOR, NOT_ANSWERED])).toBe(true);
+  });
+
+  it("names the server whose workflows they are kept from", () => {
+    const narrow = new Set(["a"]);
+    expect(reachesServer(THREAD_COLLABORATOR)).toBe(false);
+    expect(workflowsWithheldOn({ asked: "a", connected: ["a", "b"], narrow })).toBe("a");
+    expect(workflowsWithheldOn({ asked: "b", connected: ["a", "b"], narrow })).toBeNull();
+    // With none named, only when every connected server keeps them out.
+    expect(workflowsWithheldOn({ asked: null, connected: ["a", "b"], narrow })).toBeNull();
+    expect(workflowsWithheldOn({ asked: null, connected: ["a"], narrow })).toBe("a");
+    expect(workflowsWithheldOn({ asked: null, connected: [], narrow })).toBeNull();
   });
 });

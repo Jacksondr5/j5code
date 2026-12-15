@@ -17,3 +17,5 @@ paths:
   - apps/web/src/components/Sidebar.tsx
   - apps/web/src/components/PermissionUpdateNotice.ts
   - apps/mobile/src/features/connection/permissionUpdateNotice.ts
+  - apps/web/src/components/workflows/useWorkflowEnvironmentIds.ts
+  - apps/web/src/components/workflows/WorkflowsPage.tsx

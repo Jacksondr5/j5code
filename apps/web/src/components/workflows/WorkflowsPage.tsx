@@ -8,6 +8,7 @@ import { isElectron } from "~/env";
 import { type FileContextMenuAction, useFileContextMenu } from "../../fileContextMenu";
 import { cn } from "../../lib/utils";
 import { readLocalApi } from "../../localApi";
+import { useWorkflowsWithheldNotice } from "../../j5/sharing/workflowsWithheld";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import {
@@ -64,6 +65,7 @@ export function WorkflowsPage() {
     asked === null
       ? workflowIds.length === 0 && connectedIds.length > 0
       : connectedIds.includes(asked) && !workflowIds.includes(asked);
+  const j5Withheld = useWorkflowsWithheldNotice(asked, connectedIds);
   // An environment the address names is kept while it is away: its run and file mean nothing on
   // another server.
   const environmentId =
@@ -270,6 +272,8 @@ export function WorkflowsPage() {
                 "Its workflows show again when it reconnects. Pick another environment to see its runs.",
               )}
             />
+          ) : j5Withheld !== null ? (
+            <WorkflowsEmpty {...j5Withheld} />
           ) : turnedOff ? (
             <WorkflowsEmpty
               title={gt("Workflows are off")}
