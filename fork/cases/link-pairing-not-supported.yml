@@ -10,3 +10,4 @@ paths:
   - apps/server/src/server.ts
   - apps/web/src/components/chat/LinkedThreadPane.tsx
   - apps/web/src/state/linkedThreadView.ts
+  - apps/web/src/components/chat/ThreadRelationshipsControl.tsx

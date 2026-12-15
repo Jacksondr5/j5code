@@ -372,9 +372,13 @@ function RemoteSubagentRow(props: {
           <LineageTooltipContent
             title={title}
             hint={
-              opener?.mode === "linked"
-                ? gt("Read the thread on {label}", { label: remoteChild.label })
-                : gt("Open on {label}", { label: remoteChild.label })
+              opener === null
+                ? gt("Connect directly to {label} to open this thread.", {
+                    label: remoteChild.label,
+                  })
+                : opener.mode === "linked"
+                  ? gt("Read the thread on {label}", { label: remoteChild.label })
+                  : gt("Open on {label}", { label: remoteChild.label })
             }
           />
         </TooltipPopup>
