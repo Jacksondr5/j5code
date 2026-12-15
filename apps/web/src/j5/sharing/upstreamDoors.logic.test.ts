@@ -1,4 +1,8 @@
-import { type KnownConnectionAccess, reachesServer } from "@t3tools/client-runtime/j5/sharing";
+import {
+  isOwnerAccess,
+  type KnownConnectionAccess,
+  reachesServer,
+} from "@t3tools/client-runtime/j5/sharing";
 import { ThreadId } from "@t3tools/contracts";
 import type { HeldPersonLevel } from "@t3tools/contracts/j5";
 import { describe, expect, it } from "vite-plus/test";
@@ -22,6 +26,7 @@ const person = (
 // A server that runs T3 Code, or has not answered yet, reports no access at all.
 const NOT_ANSWERED: KnownConnectionAccess = null;
 const SERVICE: KnownConnectionAccess = { kind: "service" };
+const OWNER = person([{ scope: { kind: "server" }, level: "owner" }], { wide: true, owner: true });
 const SERVER_COLLABORATOR = person([{ scope: { kind: "server" }, level: "collaborator" }], {
   wide: true,
 });
@@ -43,6 +48,11 @@ describe("upstream's doors on a server that has no people, or a session that is 
     expect(workflowsWithheldOn({ asked: "a", connected: ["a"], narrow: new Set() })).toBeNull();
     expect(workflowsWithheldOn({ asked: null, connected: ["a"], narrow: new Set() })).toBeNull();
   });
+
+  it("reads the person as an Owner, for worktree layout approval and a linked machine's thread", () => {
+    expect(isOwnerAccess(NOT_ANSWERED)).toBe(true);
+    expect(isOwnerAccess(SERVICE)).toBe(true);
+  });
 });
 
 describe("upstream's doors for a person the server has placed", () => {
@@ -61,5 +71,10 @@ describe("upstream's doors for a person the server has placed", () => {
     expect(workflowsWithheldOn({ asked: null, connected: ["a", "b"], narrow })).toBeNull();
     expect(workflowsWithheldOn({ asked: null, connected: ["a"], narrow })).toBe("a");
     expect(workflowsWithheldOn({ asked: null, connected: [], narrow })).toBeNull();
+  });
+
+  it("takes worktree layout approval and linked threads from anyone but an Owner", () => {
+    expect(isOwnerAccess(OWNER)).toBe(true);
+    expect(isOwnerAccess(SERVER_COLLABORATOR)).toBe(false);
   });
 });

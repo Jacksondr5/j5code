@@ -10,6 +10,7 @@ import {
 import { msg } from "gt-react";
 
 import { m } from "./i18n/messages";
+import { readOwnsServer } from "./j5/sharing/serverOwner";
 import { appAtomRegistry } from "./rpc/atomRegistry";
 import { filesystemEnvironment } from "./state/filesystem";
 import { environmentPresentations } from "./state/presentation";
@@ -107,6 +108,17 @@ export async function ensureWorktreeLayoutApproved(input: {
     .get(environmentId)?.managedPolicy;
   if (managedCapabilityDenial(policy, "worktreeLayoutCommands", m) !== undefined)
     return { status: "proceed" };
+  // J5: only an Owner's approval is taken by the server, whatever the device may do.
+  if (!readOwnsServer(environmentId)) {
+    return {
+      status: "blocked",
+      message: m(
+        msg(
+          "This project sets up worktrees with its own command, which nobody has approved as it is written now. Ask an Owner of this server to approve it.",
+        ),
+      ),
+    };
+  }
   if (!readEnvironmentScope(environmentId, AuthTerminalOperateScope)) {
     return {
       status: "blocked",

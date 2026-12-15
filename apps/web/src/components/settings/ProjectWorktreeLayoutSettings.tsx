@@ -10,6 +10,7 @@ import { useState } from "react";
 
 import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";
 import { useEnvironments } from "../../state/environments";
+import { useOwnedEnvironmentIds } from "../../j5/sharing/access";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../../state/filesystem";
 import { useManagedPolicy } from "../../state/managedPolicy";
 import { useEnvironmentQuery } from "../../state/query";
@@ -57,7 +58,9 @@ function CheckoutWorktreeLayout({
     environments.find((entry) => entry.environmentId === environmentId)?.connection.phase ===
     "connected";
   const access = useFilesystemReadAccess(environmentId);
-  const canApprove = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
+  // J5: only an Owner's approval is taken by the server, whatever the device may do.
+  const j5Owner = useOwnedEnvironmentIds().has(environmentId);
+  const canApprove = useEnvironmentScope(environmentId, AuthTerminalOperateScope) && j5Owner;
   const policyDenial = managedCapabilityDenial(
     useManagedPolicy(environmentId),
     "worktreeLayoutCommands",
@@ -179,7 +182,11 @@ function CheckoutWorktreeLayout({
           </pre>
         </SettingsRow>
       ))}
-      {!canApprove ? (
+      {!j5Owner ? (
+        <p className="px-3 py-2 text-xs text-muted-foreground sm:px-4">
+          <T>Only an Owner of this server can approve commands.</T>
+        </p>
+      ) : !canApprove ? (
         <p className="px-3 py-2 text-xs text-muted-foreground sm:px-4">
           <T>This connection cannot approve commands. Use a client that can use the terminal.</T>
         </p>

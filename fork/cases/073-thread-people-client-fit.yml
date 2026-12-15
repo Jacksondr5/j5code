@@ -19,3 +19,5 @@ paths:
   - apps/mobile/src/features/connection/permissionUpdateNotice.ts
   - apps/web/src/components/workflows/useWorkflowEnvironmentIds.ts
   - apps/web/src/components/workflows/WorkflowsPage.tsx
+  - apps/web/src/components/settings/ProjectWorktreeLayoutSettings.tsx
+  - apps/web/src/worktreeLayoutApproval.ts

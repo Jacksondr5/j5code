@@ -28,6 +28,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { j5Sharing } from "../state";
 import { provideSharingMenuAccess, provideSharingServerOwner } from "./sharingMenu";
 import { provideSharingStart } from "./startAccess";
+import { provideServerOwner } from "./serverOwner";
 import { provideSharingThreadOperability } from "./threadOperability";
 import { addProjectOffered } from "./upstreamDoors.logic";
 
@@ -257,6 +258,10 @@ provideSharingMenuAccess((thread) => {
 });
 
 provideSharingServerOwner((environmentId) =>
+  isOwnerAccess(appAtomRegistry.get(j5Sharing.connectionAccess(environmentId))),
+);
+
+provideServerOwner((environmentId) =>
   isOwnerAccess(appAtomRegistry.get(j5Sharing.connectionAccess(environmentId))),
 );
 
