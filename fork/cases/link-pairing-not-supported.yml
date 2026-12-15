@@ -6,6 +6,7 @@ issue: none
 drop_when: J5 supports pairing through a link
 paths:
   - apps/mobile/src/features/threads/LinkedThreadSheet.tsx
+  - apps/server/src/environment/ServerEnvironment.ts
   - apps/server/src/server.ts
   - apps/web/src/components/chat/LinkedThreadPane.tsx
   - apps/web/src/state/linkedThreadView.ts
