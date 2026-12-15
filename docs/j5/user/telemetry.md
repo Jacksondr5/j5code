@@ -64,9 +64,11 @@ an Owner chooses a mode in **Settings → Labs → Agent feedback**:
 A report goes to the same PostHog project as J5 Code's other events, and nowhere else. It is
 anonymous: it carries no installation or device identifier and no thread or project ID, and each
 report goes out under its own random ID, so reports cannot be tied to your installation or to each
-other. It names the provider and the model, J5 Code's version and release channel, and your
-`J5CODE_TELEMETRY_TAG` label if you set one. Nothing is sent while product events are turned off:
-the report stays on your machine.
+other. The one exception is a `J5CODE_TELEMETRY_TAG` label: if you set one, it is sent with every
+report as with every other event, so reports that carry your label can be tied to each other and
+to your server's other events. A report also names the provider and the model, and J5 Code's
+version and release channel. Nothing is sent while product events are turned off: the report
+stays on your machine.
 
 When you ask your agent for a report, J5 Code shows it in the thread as a card with exactly what
 would leave your machine, and sends it only if someone who can write to the thread presses
