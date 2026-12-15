@@ -34,6 +34,7 @@ import type { MessageResolver } from "../../../i18n/messages";
 import { filesystemEnvironment } from "../../../state/filesystem";
 import { useEnvironmentQuery } from "../../../state/query";
 import { useEnvironmentScope } from "../../../state/session";
+import { useThreadLevelWrites } from "../../../j5/sharing/guestAccess";
 import {
   pinRepositoryToThread,
   useThreadRepositoryPins,
@@ -171,9 +172,12 @@ export function ThreadRepositoryRows(props: {
   const canReadFiles = useEnvironmentScope(threadRef.environmentId, AuthFilesystemReadScope);
   const [showAll, setShowAll] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
-  const canAddWorktree = useAtomValue(
+  const permitted = useAtomValue(
     filesystemEnvironment.addTaskFolderRepository.permissionAtom(threadRef.environmentId),
   );
+  // J5 (FORK.md case 73): a Viewer of the thread adds no repository to it.
+  const canAddWorktree =
+    useThreadLevelWrites(threadRef.environmentId, threadRef.threadId) && permitted;
   const addTaskFolderRepository = useAtomCommand(filesystemEnvironment.addTaskFolderRepository, {
     reportFailure: false,
   });

@@ -423,6 +423,12 @@ const SEAMS: ReadonlyArray<Seam> = [
     ],
   },
   {
+    file: "features/threads/git/ThreadRepositoryRows.tsx",
+    record: "case 73: a Viewer of the thread is not offered adding a repository to it",
+    from: "../../../j5/sharing/guestAccess",
+    reaches: ["useThreadLevelWrites(threadRef.environmentId, threadRef.threadId) && permitted;"],
+  },
+  {
     file: "features/threads/FeedbackRequestCard.tsx",
     record: "feedback-request-writers: a Viewer of the thread does not answer its feedback request",
     from: "../../j5/sharing/guestAccess",
