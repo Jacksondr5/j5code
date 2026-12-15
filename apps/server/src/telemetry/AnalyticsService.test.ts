@@ -496,6 +496,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
           Layer.mergeAll(
             Layer.succeed(HostProcess.Platform, "linux"),
             Layer.succeed(HostProcess.Architecture, "x64"),
+            // The default on a person's machine: upstream sends nothing by default on a CI runner.
+            Layer.succeed(HostProcess.Environment, {}),
             Layer.succeed(HttpClient.HttpClient, client),
             ManagedPolicy.layerTest(),
           ),
