@@ -185,8 +185,15 @@ const fakeWorkspaceOptions = {
  * The launcher is exercised by its own test; here it records members so the gate can be proven.
  * Like the real one it records the Crew before any seat spawns and reports it through
  * `onRecorded`; a display name of "Boom" fails before recording, "Boom after record" fails after.
+ * "Slow spawn" signals `slowSpawn.recorded` once recorded and spawns when `slowSpawn.release` is set.
  */
-const fakeLauncher = (crews: AgentCrewInstanceService["Service"]) =>
+const fakeLauncher = (
+  crews: AgentCrewInstanceService["Service"],
+  slowSpawn: {
+    readonly recorded: Deferred.Deferred<void>;
+    readonly release: Deferred.Deferred<void>;
+  },
+) =>
   Layer.mock(CrewLaunchService)({
     workspaceOptions: () => Effect.succeed(fakeWorkspaceOptions),
     pinWorkspaces: (_captain, seats) =>
@@ -263,6 +270,13 @@ const fakeLauncher = (crews: AgentCrewInstanceService["Service"]) =>
             .pipe(
               Effect.mapError(launchFailure),
               Effect.tap((instance) => input.onRecorded?.(instance) ?? Effect.void),
+              Effect.tap(() =>
+                input.displayName === "Slow spawn"
+                  ? Deferred.succeed(slowSpawn.recorded, undefined).pipe(
+                      Effect.andThen(Deferred.await(slowSpawn.release)),
+                    )
+                  : Effect.void,
+              ),
               // Launch once: a seat that fails to spawn is an outcome, not an error. "Boom after
               // record" loses its second seat, which the real launcher drops from the record.
               Effect.flatMap((instance) =>
@@ -441,6 +455,10 @@ const fixtureWithDatabase = Effect.fn("test.crewProposal.fixture")(function* (
   const resolveFailure = yield* Ref.make(false);
   // While set, the proposal-to-Crew link write fails with a database error.
   const attachFailure = yield* Ref.make(false);
+  const slowSpawn = {
+    recorded: yield* Deferred.make<void>(),
+    release: yield* Deferred.make<void>(),
+  };
   const store = Context.get(context, AgentCrewProposalService);
   const flakyStore = Layer.succeed(AgentCrewProposalService, {
     ...store,
@@ -475,7 +493,7 @@ const fixtureWithDatabase = Effect.fn("test.crewProposal.fixture")(function* (
     Layer.provideMerge(agentPersonaEscalationsTestLayer()),
     Layer.provideMerge(ServerSettings.layerTest(options.settings)),
     Layer.provideMerge(flakyStore),
-    Layer.provideMerge(fakeLauncher(crews)),
+    Layer.provideMerge(fakeLauncher(crews, slowSpawn)),
     Layer.provideMerge(
       Layer.mock(CrewLaunchReporter)({
         watch: (proposalId) => Ref.update(watched, (items) => [...items, proposalId]),
@@ -542,6 +560,7 @@ const fixtureWithDatabase = Effect.fn("test.crewProposal.fixture")(function* (
     resolveFailure,
     attachFailure,
     captainModel,
+    slowSpawn,
   };
 });
 const fixtureWithSettings = (settings: Parameters<typeof ServerSettings.layerTest>[0] = {}) =>
@@ -1689,6 +1708,52 @@ it.effect(
         assert.notEqual(after.status, "approved");
         assert.isNull(after.crewInstanceId);
         assert.deepStrictEqual(yield* Ref.get(watched), []);
+      }).pipe(Effect.provide(layer));
+    }).pipe(Effect.scoped),
+);
+
+it.effect(
+  "an approval whose request is interrupted after the Crew is recorded still launches and reports",
+  () =>
+    Effect.gen(function* () {
+      const { layer, slowSpawn, watched } = yield* fixture;
+      yield* Effect.gen(function* () {
+        const gate = withPreview(yield* CrewProposalService);
+        const proposals = yield* AgentCrewProposalService;
+        const crews = yield* AgentCrewInstanceService;
+        const opened = yield* gate.propose({
+          requestKey: "client-left",
+          captain,
+          displayName: "Slow spawn",
+          brief: "Build it.",
+          seats: [
+            {
+              workspace: { type: "shared" as const },
+              seat: "maker",
+              agentId: "builder",
+              reason: "Builds",
+            },
+          ],
+        });
+        const approving = yield* gate
+          .resolve({ proposalId: opened.proposal.id, decision: "approve" })
+          .pipe(Effect.forkChild);
+        yield* Deferred.await(slowSpawn.recorded);
+        // The client disconnects while seats spawn: the RPC server interrupts its request fiber.
+        const leaving = yield* Fiber.interrupt(approving).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* Deferred.succeed(slowSpawn.release, undefined);
+        yield* Fiber.join(leaving);
+        const after = (yield* proposals.read(opened.proposal.id))!;
+        assert.equal(after.status, "approved");
+        const crew = (yield* crews.read(after.crewInstanceId!))!;
+        assert.deepStrictEqual(
+          crew.members.map(({ seatName }) => seatName),
+          ["maker"],
+        );
+        // The approved launch ran to its report rather than stopping with the request.
+        assert.deepStrictEqual(yield* Ref.get(watched), [opened.proposal.id]);
       }).pipe(Effect.provide(layer));
     }).pipe(Effect.scoped),
 );
@@ -4397,7 +4462,7 @@ it.effect(
   "a Captain replaces a seat: its unfinished steps, its current step and its turn move to the new member",
   () =>
     Effect.gen(function* () {
-      const { layer, workspaceRoot, commands, factsFault, captainRuntimeMode } =
+      const { layer, workspaceRoot, commands, factsFault, captainRuntimeMode, lockHook } =
         yield* playbookFixture;
       yield* Effect.gen(function* () {
         const gate = withPreview(yield* CrewProposalService);
@@ -4519,11 +4584,29 @@ it.effect(
         assert.include(again.message, "Seat planner was already replaced.");
 
         // A replacement may keep the name; the step builder already held is handed to it again.
-        const swapped = yield* request("replace-builder", {
+        // Its caller is interrupted while it waits for the Crew, and the swap, stop and hand-off
+        // still all happen: the stop and hand-off are what make the swap whole.
+        const asked = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        yield* Ref.set(lockHook, (id) =>
+          id === crewId
+            ? Ref.set(lockHook, () => Effect.void).pipe(
+                Effect.andThen(Deferred.succeed(asked, undefined)),
+                Effect.andThen(Deferred.await(release)),
+              )
+            : Effect.void,
+        );
+        const replacing = yield* request("replace-builder", {
           ...custom("builder"),
           replaces: "builder",
-        });
-        const newBuilder = seatOf("builder", swapped.instance!);
+        }).pipe(Effect.forkChild);
+        yield* Deferred.await(asked);
+        const leaving = yield* Fiber.interrupt(replacing).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(leaving);
+        const newBuilder = seatOf("builder", (yield* crews.read(crewId))!);
         assert.notEqual(newBuilder.participantId, oldBuilder.participantId);
         assert.deepStrictEqual(newBuilder.playbookStepIds, ["build"]);
         assert.equal(yield* sentTo(oldBuilder.threadId, "thread.stop"), 1);
