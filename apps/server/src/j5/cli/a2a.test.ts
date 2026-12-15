@@ -10,6 +10,7 @@ import * as NetService from "@t3tools/shared/Net";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import { Command } from "effect/cli";
 import { afterEach, beforeEach, vi } from "vite-plus/test";
@@ -657,5 +658,144 @@ it.live("maps peer-add refusals: unreachable origin exits 6, a foreign credentia
     ]);
     assert.equal(process.exitCode, A2A_EXIT_CODES.usage, "a missing credential is a usage error");
     assert.equal(lastJson().error, "usage");
+  }),
+);
+
+it.live("registers a machine participant, and a taken name exits as refused", () => {
+  const participant = {
+    participantId: "machine:watchdog",
+    projectId: "project:ops",
+    projectTitle: "Ops",
+    name: "watchdog",
+    createdAt: "2026-08-16T12:00:00.000Z",
+  };
+  return withStub(
+    (request) =>
+      (request.body as { readonly name?: string } | null)?.name === "taken"
+        ? { status: 409, body: { error: "name_taken", message: "machine:taken exists" } }
+        : { status: 201, body: { participant, created: true } },
+    (stub) =>
+      Effect.gen(function* () {
+        const create = (name: string, extra: ReadonlyArray<string> = []) =>
+          runCli([
+            "a2a",
+            "participant",
+            "create",
+            "--origin",
+            stub.origin,
+            "--token",
+            "admin",
+            "--project",
+            "project:ops",
+            "--name",
+            name,
+            ...extra,
+          ]);
+        yield* create("watchdog");
+        assert.equal(process.exitCode, undefined);
+        assert.deepStrictEqual(stub.requests[0], {
+          method: "POST",
+          url: "/api/j5/a2a/machine-participants",
+          authorization: "Bearer admin",
+          body: { projectId: "project:ops", name: "watchdog" },
+        });
+        assert.equal(
+          lastText(),
+          "Registered machine:watchdog in project Ops. Next: j5 a2a token issue --participant watchdog",
+        );
+
+        yield* create("taken", ["--json"]);
+        assert.equal(process.exitCode, A2A_EXIT_CODES.refused);
+        assert.deepStrictEqual(lastJson(), {
+          ok: false,
+          exit_code: A2A_EXIT_CODES.refused,
+          error: "name_taken",
+          message: "machine:taken exists",
+        });
+      }),
+  );
+});
+
+it.live(
+  "issues a send-only token bound to the machine participant in the local auth database",
+  () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "j5-a2a-token-issue-" });
+      yield* runCli([
+        "a2a",
+        "token",
+        "issue",
+        "--base-dir",
+        baseDir,
+        "--participant",
+        "machine:watchdog",
+        "--ttl",
+        "1h",
+        "--json",
+      ]);
+      assert.equal(process.exitCode, undefined);
+      const issued = lastJson();
+      assert.equal(
+        issued.subject,
+        "machine:watchdog",
+        "machine:<name> and <name> name one subject",
+      );
+      assert.deepStrictEqual(issued.scopes, ["a2a:send"]);
+
+      yield* runCli(["auth", "session", "list", "--base-dir", baseDir, "--json"]);
+      const sessions = JSON.parse(lastText()) as ReadonlyArray<{
+        readonly sessionId: string;
+        readonly subject: string;
+        readonly scopes: ReadonlyArray<string>;
+        readonly issuedAt: string;
+        readonly expiresAt: string;
+      }>;
+      const stored = sessions.find((session) => session.sessionId === issued.sessionId);
+      assert.isDefined(stored);
+      assert.equal(stored!.subject, "machine:watchdog");
+      assert.deepStrictEqual(stored!.scopes, ["a2a:send"]);
+      assert.equal(Date.parse(stored!.expiresAt) - Date.parse(stored!.issuedAt), 3_600_000);
+
+      yield* runCli(["a2a", "token", "issue", "--base-dir", baseDir]);
+      assert.equal(process.exitCode, A2A_EXIT_CODES.usage);
+      assert.equal(errored.at(-1), "usage: --participant is required.");
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+it.live("prints this server's environment id from its public descriptor", () =>
+  Effect.gen(function* () {
+    const descriptor = { environmentId: "environment-work", label: "Work VM" };
+    yield* withStub(
+      () => ({ status: 200, body: descriptor }),
+      (stub) =>
+        Effect.gen(function* () {
+          yield* runCli(["a2a", "peer", "identity", "--origin", stub.origin]);
+          assert.equal(process.exitCode, undefined);
+          assert.equal(lastText(), "environment-work");
+          assert.deepStrictEqual(stub.requests[0], {
+            method: "GET",
+            url: "/.well-known/t3/environment",
+            authorization: undefined,
+            body: null,
+          });
+          yield* runCli(["a2a", "peer", "identity", "--origin", stub.origin, "--json"]);
+          assert.deepStrictEqual(lastJson(), {
+            ok: true,
+            exit_code: 0,
+            ...descriptor,
+            origin: stub.origin,
+          });
+        }),
+    );
+    yield* withStub(
+      () => ({ status: 200, body: { label: "No id" } }),
+      (stub) =>
+        Effect.gen(function* () {
+          yield* runCli(["a2a", "peer", "identity", "--origin", stub.origin, "--json"]);
+          assert.equal(process.exitCode, A2A_EXIT_CODES.failure);
+          assert.equal(lastJson().error, "unexpected_response");
+        }),
+    );
   }),
 );
