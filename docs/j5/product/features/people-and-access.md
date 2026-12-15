@@ -254,8 +254,8 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 #### Layout commands and feedback cards
 
-93. Approving a project's worktree layout commands is an Owner's: a request to approve one from anyone else is refused, whatever permissions that person's device holds.
-94. An agent's feedback card in a thread is sent or declined by anyone who can write to that thread.
+93. Approving a project's worktree layout commands is an Owner's: a request to approve one from anyone else is refused, whatever permissions that person's device holds, and web tells anyone else to ask an Owner.
+94. An agent's feedback card in a thread is sent or declined by anyone who can write to that thread, and web and mobile offer its buttons to no one else.
 
 ### What each scope shows
 
@@ -269,8 +269,8 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 #### Repositories, Workflows and linked threads
 
 95. A Collaborator reads the repositories a project tracks when they can write to that project or to a thread in it, and the repositories a worktree holds when they can write to a thread that works in it and is not deleted; a request that names another project or another folder is refused. A Collaborator who can write to a thread adds a repository to its worktree. A Viewer is shown none of these (AC24).
-96. Upstream's Workflows are shown to Owners and to Collaborators at server scope, once an Owner has turned them on. Every Workflows request from a person whose scope is narrower than the server is refused.
-97. For now, only an Owner reads a thread on a linked machine through this server; the request is refused to everyone else.
+96. Upstream's Workflows are shown to Owners and to Collaborators at server scope, once an Owner has turned them on. Every Workflows request from a person whose scope is narrower than the server is refused, and web and mobile leave that server's workflows out for them and say to ask an Owner.
+97. For now, only an Owner reads a thread on a linked machine through this server; the request is refused to everyone else, and web tells them to connect to that machine directly.
 
 ### Settings and the first screen
 
