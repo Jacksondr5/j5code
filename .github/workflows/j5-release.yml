@@ -336,9 +336,12 @@ jobs:
         run: pnpm exec vp run --filter t3 build
 
       # `cli.ts build` stamps the development icons into dist/client; the
-      # archive serves that directory, so swap in the production J5 icons.
-      - name: Apply production web brand assets to the bundled client
-        run: pnpm exec node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+      # archive serves that directory, so swap in the channel's J5 icons, as
+      # desktop builds do (resolveDesktopWebAssetBrand).
+      - name: Apply the channel's web brand assets to the bundled client
+        env:
+          WEB_ASSET_BRAND: ${{ needs.resolve.outputs.channel == 'nightly' && 'nightly' || 'production' }}
+        run: pnpm exec node scripts/apply-web-brand-assets.ts "$WEB_ASSET_BRAND" apps/server/dist/client
 
       # Node single-executables need a host Node with --build-sea (25.7+).
       # Keep in step with engines.node in package.json, which apps/server/vite.config.ts embeds, and
@@ -527,6 +530,7 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.ref }}
       version: ${{ needs.resolve.outputs.version }}
+      channel: ${{ needs.resolve.outputs.channel }}
 
   # `desktop` is skipped on a manual run, which publishes the build it names.
   release:
