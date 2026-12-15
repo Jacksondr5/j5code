@@ -180,10 +180,10 @@ export const readInboxSources = () =>
     ...readConnectedSources(worktreeCleanupSourcesAtom, worktreeCleanupQueryAtom),
     ...readConnectedSources(decidedWorktreeCleanupSourcesAtom, decidedWorktreeCleanupQueryAtom),
     ...readConnectedSources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom),
+    ...readConnectedSources(signInsNeededSourcesAtom, signInsNeededQueryAtom),
     readCrewRequestSources(),
   ]);
 
-/** Reads one server's suspended people again after a removal, and settles when it has. */
 // The accounts on each server that need a new sign-in: the reader's own at any level, so read on
 // every connection, and for an Owner everyone else's (Inbox AC30, AC32).
 export const signInsNeededQueryAtom = (environmentId: EnvironmentId) =>
@@ -197,6 +197,7 @@ export const signInsNeededSourcesAtom = createJ5ReadSourcesAtom({
   queryAtom: signInsNeededQueryAtom,
 });
 
+/** Reads one server's suspended people again after a removal, and settles when it has. */
 export const readSuspensionSources = (environmentId: EnvironmentId) =>
   Promise.all(
     readConnectedSources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom, [environmentId]),

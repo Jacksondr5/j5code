@@ -160,7 +160,8 @@ Sometimes the J5 Connect stops accepting the sign-in the server keeps for an acc
 new sign-in fixes it. The person then gets an Inbox item that says when their access ends, with
 **Sign in again**. Every Owner gets one item listing who needs to sign in again; nothing in it needs
 them. If the person doesn't sign in again, they're suspended 24 hours after their account was last
-confirmed, as above.
+confirmed, as above. From a device that still reaches the server, such as the server's own machine,
+**Sign in again** stays on their own row in Settings › People until they do.
 
 A suspended person has no access, apart from the first owner's devices described below. Each
 device the suspension blocks shows a page that says the account couldn't be confirmed, with a way

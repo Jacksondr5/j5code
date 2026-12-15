@@ -912,7 +912,7 @@
   "ed7a52ce2482a7cf": "Esto no se comparte contigo en este servidor.",
   "55009ddb0a42e806": "Alguien que aún no tiene nombre",
   "b3820d0e16fbea69": "hoy a las {time}",
-  "d54b94665b443500": "tomorrow at {time}",
+  "d54b94665b443500": "mañana a las {time}",
   "9190ed6576b9ee1c": "Vuelve a iniciar sesión para seguir usando {server}",
   "16dce140c147dd20": "{host} ha dejado de aceptar el inicio de sesión que {server} guarda para ti. No es nada que hayas hecho, y volver a iniciar sesión lo soluciona.",
   "5083b6f884774804": "{host} ha dejado de aceptar el inicio de sesión que {server} guarda para {account}. No es nada que hayas hecho, y volver a iniciar sesión lo soluciona.",

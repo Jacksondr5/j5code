@@ -912,7 +912,7 @@
   "ed7a52ce2482a7cf": "Isto não foi compartilhado com você neste servidor.",
   "55009ddb0a42e806": "Alguém ainda sem nome",
   "b3820d0e16fbea69": "hoje às {time}",
-  "d54b94665b443500": "tomorrow at {time}",
+  "d54b94665b443500": "amanhã às {time}",
   "9190ed6576b9ee1c": "Entre novamente para continuar usando {server}",
   "16dce140c147dd20": "{host} deixou de aceitar o login que {server} guarda para você. Não foi nada que você fez, e entrar novamente resolve.",
   "5083b6f884774804": "{host} deixou de aceitar o login que {server} guarda para {account}. Não foi nada que você fez, e entrar novamente resolve.",

@@ -585,9 +585,9 @@ export function useRemoveSignIn(
 
 /**
  * A People row's Sign-in, between Access and Devices (admin design, sections 4 to 6): the account,
- * through which J5 Connect and when it was confirmed; for the asker with none, Add sign-in; for
- * anyone else with none, only that. A suspended person's says why, with Remove sign-in… and
- * Remove…; anyone else's Remove sign-in… is in the row's menu.
+ * its J5 Connect and when it was confirmed, or Add sign-in for the asker with none. A suspended
+ * person's says why, with Remove sign-in… and Remove…, and on their own row Sign in again when it
+ * was refused for good (J5 Connect AC193); anyone else's Remove sign-in… is in the row's menu.
  */
 export function PersonSignInBlock({
   environmentId,
@@ -663,7 +663,14 @@ export function PersonSignInBlock({
               host,
             })}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {person.you && signIn.signInNeededBy !== undefined ? (
+              <SignInAgainButton
+                environmentId={environmentId}
+                connect={{ host, issuer }}
+                size="xs"
+              />
+            ) : null}
             <Button size="xs" variant="outline" disabled={!canManage} onClick={() => void remove()}>
               <T context="verb, opens the dialog that removes a sign-in">Remove sign-in…</T>
             </Button>
@@ -783,8 +790,8 @@ function useAddSignIn(
 }
 
 /**
- * An account the J5 Connect stopped accepting, until its person is suspended (J5 Connect AC192):
- * when access ends and, on the asker's own (`name` null), Sign in again (AC193).
+ * An account the J5 Connect stopped accepting (J5 Connect AC192): when access ends, until it has,
+ * and on the asker's own (`name` null) Sign in again (AC193).
  */
 function SignInNeededDetail({
   environmentId,
@@ -806,6 +813,7 @@ function SignInNeededDetail({
   const locale = useLocale();
   const server = useServerLabel(environmentId);
   const time = accessEndsTimeLabel(endsAt, nowMs, messages, locale);
+  const ended = DateTime.toEpochMillis(endsAt) <= nowMs;
   return (
     <div className="flex flex-col gap-2 text-xs @min-[30rem]/person:pt-1.5">
       <p className="[overflow-wrap:anywhere]">
@@ -815,17 +823,19 @@ function SignInNeededDetail({
           {gt("{host} has stopped accepting this sign-in", { host: connect.host })}
         </span>
       </p>
-      <p className="text-muted-foreground">
-        {name === null
-          ? gt(
-              "You have until {time} to sign in again. After that, your devices can't reach {server} until you do.",
-              { time, server },
-            )
-          : gt(
-              "{name} has until {time} to sign in again. After that, they're suspended until they do.",
-              { name, time },
-            )}
-      </p>
+      {ended ? null : (
+        <p className="text-muted-foreground">
+          {name === null
+            ? gt(
+                "You have until {time} to sign in again. After that, your devices can't reach {server} until you do.",
+                { time, server },
+              )
+            : gt(
+                "{name} has until {time} to sign in again. After that, they're suspended until they do.",
+                { name, time },
+              )}
+        </p>
+      )}
       {name === null ? (
         <div className="flex flex-wrap items-center gap-2">
           <SignInAgainButton environmentId={environmentId} connect={connect} size="xs" />
@@ -843,10 +853,13 @@ export function SignInAgainButton({
   environmentId,
   connect,
   size,
+  end = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly connect: { readonly host: string; readonly issuer: string };
   readonly size: "xs" | "sm";
+  /** Right-aligns the button; the sentence shown in its place stays at the start. */
+  readonly end?: boolean;
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
@@ -862,12 +875,13 @@ export function SignInAgainButton({
       </span>
     );
   }
-  return (
+  const button = (
     <Button size={size} disabled={busy} onClick={() => void start()}>
       <LogInIcon className={size === "xs" ? "size-3" : "size-3.5"} />
       <T context="verb, signs the asker in again to the account they already have">Sign in again</T>
     </Button>
   );
+  return end ? <div className="flex justify-end">{button}</div> : button;
 }
 
 /**

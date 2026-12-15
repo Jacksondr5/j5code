@@ -912,7 +912,7 @@
   "ed7a52ce2482a7cf": "Ceci n’est pas partagé avec vous sur ce serveur.",
   "55009ddb0a42e806": "Personne encore sans nom",
   "b3820d0e16fbea69": "aujourd’hui à {time}",
-  "d54b94665b443500": "tomorrow at {time}",
+  "d54b94665b443500": "demain à {time}",
   "9190ed6576b9ee1c": "Reconnectez-vous pour continuer à utiliser {server}",
   "16dce140c147dd20": "{host} n’accepte plus la connexion que {server} conserve pour vous. Vous n’y êtes pour rien, et vous reconnecter règle le problème.",
   "5083b6f884774804": "{host} n’accepte plus la connexion que {server} conserve pour {account}. Vous n’y êtes pour rien, et vous reconnecter règle le problème.",

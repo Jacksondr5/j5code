@@ -38,11 +38,14 @@ import {
   type OthersSignInNeeded,
   type OwnSignInNeeded,
 } from "@t3tools/client-runtime/j5/signInsNeeded";
-import { routeHttpBaseUrl } from "@t3tools/client-runtime/connection";
+import { joinAddresses } from "@t3tools/client-runtime/j5/signIn";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import type { AccessRequest, PersonLevel, PersonScope } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, useGT, useLocale, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -66,9 +69,13 @@ import {
 } from "../sharing/connectAccess";
 import { j5Sharing } from "../sharing/guestAccess";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { environmentCatalog } from "../../connection/catalog";
+import { environmentSession } from "../../state/session";
 import { pairEnvironment } from "../../state/use-remote-environment-registry";
-import { appScheme, signInThroughBrowser } from "../connection/signInThroughBrowser";
+import {
+  appScheme,
+  describeServer,
+  signInThroughBrowser,
+} from "../connection/signInThroughBrowser";
 import {
   readSuspensionSources,
   signInsNeededSourcesAtom,
@@ -550,6 +557,18 @@ function useTimeOf() {
   return (at: DateTime.Utc) => accessEndsTimeLabel(at, nowMs, resolve, locale);
 }
 
+/** Whether the J5 Connect knows a direct address as this server's (AC189); unknown counts as yes. */
+const registeredAt = Atom.family((base: string) =>
+  Atom.make(
+    Effect.promise(() => describeServer(base)).pipe(
+      Effect.map((described) => described?.registered ?? true),
+    ),
+  ).pipe(Atom.withLabel(`mobile-j5:sign-in-registered:${base}`)),
+);
+const ASKED_NOTHING = Atom.make(AsyncResult.success(true)).pipe(
+  Atom.withLabel("mobile-j5:sign-in-registered-not-asked"),
+);
+
 /**
  * The reader's own account the J5 Connect stopped accepting (J5 Connect AC185, AC188): Sign in
  * again is the phone's sign-in of S28, which pairs the phone again as the same person.
@@ -562,14 +581,25 @@ function OwnSignInCard(props: { readonly item: OwnSignInNeeded }) {
   const [expanded, setExpanded] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const entry = useAtomValue(environmentCatalog.catalogValueAtom).entries.get(item.environmentId);
-  // The saved address the phone reaches the server at; a sign-in starts and returns there.
+  const prepared = useAtomValue(environmentSession.preparedConnectionValueAtom(item.environmentId));
+  // The direct address the phone reaches the server at now; a relay or SSH route has none.
   const base =
-    entry === undefined ? null : routeHttpBaseUrl({ target: entry.target, profile: entry.profile });
+    joinAddresses({
+      servesPage: false,
+      pageHref: "",
+      reachedAt: Option.isSome(prepared)
+        ? { route: prepared.value.target._tag, httpBaseUrl: prepared.value.httpBaseUrl }
+        : null,
+    })[0] ?? null;
+  const registered = AsyncResult.getOrElse(
+    useAtomValue(base === null ? ASKED_NOTHING : registeredAt(base)),
+    () => true,
+  );
   const scheme = appScheme();
+  const blocked = base === null || !registered || scheme === null;
 
   const signInAgain = async () => {
-    if (base === null || scheme === null) return;
+    if (blocked) return;
     setBusy(true);
     setNote(null);
     const outcome = await signInThroughBrowser(base, scheme, resolve);
@@ -608,7 +638,7 @@ function OwnSignInCard(props: { readonly item: OwnSignInNeeded }) {
               {note}
             </Text>
           )}
-          {base === null || scheme === null ? (
+          {blocked ? (
             <Text className="text-sm text-foreground-secondary">
               {gt("To sign in again, open {server} at its own address.", {
                 server: item.environmentLabel,

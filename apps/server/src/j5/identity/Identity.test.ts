@@ -39,6 +39,7 @@ import { PairingIntents } from "../sharing/PairingIntents.ts";
 import * as PersonAccess from "../sharing/PersonAccess.ts";
 import { makeSessionRenewal } from "../sharing/SessionRenewal.ts";
 import { People } from "../sharing/People.ts";
+import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import { device, peopleLayer, person, thread } from "../sharing/test-support/accessHarness.ts";
 import * as Identity from "./Identity.ts";
 import { layerSuspensionGate } from "./SuspensionGate.ts";
@@ -1282,8 +1283,18 @@ it.effect(
 
 // J5 Connect AC181 to AC193, S43: a lost reply with no reuse window leaves a token J5 Connect
 // refuses for good.
-it.effect("an account J5 Connect stops accepting asks for a sign-in until its day runs out", () =>
-  Effect.gen(function* () {
+it.effect("an account J5 Connect stops accepting asks for a sign-in until its day runs out", () => {
+  const events: Array<string> = [];
+  const refusals = () => events.filter((event) => event === "j5.connect.refresh_refused").length;
+  const recording = Layer.succeed(
+    AnalyticsService,
+    AnalyticsService.of({
+      record: (event) => Effect.sync(() => void events.push(event)),
+      flush: Effect.void,
+      recordOwners: () => Effect.void,
+    }),
+  );
+  return Effect.gen(function* () {
     const identity = yield* Identity.Identity;
     const connect = yield* FakeConnect.FakeConnect;
     yield* joined;
@@ -1306,8 +1317,11 @@ it.effect("an account J5 Connect stops accepting asks for a sign-in until its da
       return DateTime.add(DateTime.makeUnsafe(before.last_confirmed_at!), { hours: 24 });
     });
 
-    // Ada is asked, with when access ends; an Owner sees Ada; anyone else sees no one.
+    // Ada is asked, with when access ends; an Owner sees Ada; anyone else sees no one. The
+    // refusal is counted once, and the token is not sent again to be refused again (AC194).
     let endsAt = yield* refusedForGood;
+    yield* passes(2);
+    assert.strictEqual(refusals(), 1);
     assert.deepStrictEqual(yield* asAda, {
       host: new URL(FakeConnect.ISSUER).host,
       issuer: FakeConnect.ISSUER,
@@ -1357,8 +1371,16 @@ it.effect("an account J5 Connect stops accepting asks for a sign-in until its da
       (yield* identity.suspended).people.map((entry) => entry.personId),
       [adaId],
     );
-  }).pipe(Effect.provide(makeLayer())),
-);
+    assert.strictEqual(refusals(), 3);
+
+    // Suspended, Ada's own sign-in still offers Sign in again, which lets Ada back in (AC193).
+    assert.deepStrictEqual((yield* identity.ownSignIn(adaLaptop.identity)).signInNeededBy, endsAt);
+    assert.deepStrictEqual((yield* adaEntry).signIn?.signInNeededBy, endsAt);
+    assert.deepStrictEqual(yield* addSignInAs(adaLaptop.identity, "ada"), { kind: "added" });
+    assert.isTrue(yield* admitted(token));
+    assert.deepStrictEqual((yield* identity.suspended).people, []);
+  }).pipe(Effect.provide(makeLayer().pipe(Layer.provideMerge(recording))));
+});
 
 it.effect("a phone paired from a signed-in browser is that sign-in's; a link's device is not", () =>
   Effect.gen(function* () {

@@ -912,7 +912,7 @@
   "ed7a52ce2482a7cf": "Det här delas inte med dig på den här servern.",
   "55009ddb0a42e806": "Någon som ännu saknar namn",
   "b3820d0e16fbea69": "i dag kl. {time}",
-  "d54b94665b443500": "tomorrow at {time}",
+  "d54b94665b443500": "i morgon kl. {time}",
   "9190ed6576b9ee1c": "Logga in igen för att fortsätta använda {server}",
   "16dce140c147dd20": "{host} accepterar inte längre inloggningen som {server} sparar åt dig. Det är inget du har gjort, och det löser sig om du loggar in igen.",
   "5083b6f884774804": "{host} accepterar inte längre inloggningen som {server} sparar för {account}. Det är inget du har gjort, och det löser sig om du loggar in igen.",

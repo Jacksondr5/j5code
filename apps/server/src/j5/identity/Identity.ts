@@ -2239,7 +2239,7 @@ const make = Effect.gen(function* () {
         readonly confirmed_or_bound_at: string | null;
       }>`
         SELECT email, name, username,
-          refresh_token IS NULL AND suspended_at IS NULL AS needs_sign_in,
+          refresh_token IS NULL AS needs_sign_in,
           COALESCE(last_confirmed_at, bound_at) AS confirmed_or_bound_at
         FROM j5_identity_account WHERE person_id = ${personId}
       `.pipe(Effect.mapError(storage("read a person's sign-in")));

@@ -278,8 +278,8 @@ export const OwnSignIn = Schema.Struct({
   connect: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
   account: Schema.NullOr(SignInAccount),
   /**
-   * When the asker's access ends, while their account needs a new sign-in (J5 Connect AC193).
-   * Absent otherwise, and from older servers.
+   * When the asker's access ends, or ended, while their account needs a new sign-in (J5 Connect
+   * AC193). Absent otherwise, and from older servers.
    */
   signInNeededBy: Schema.optionalKey(Schema.DateTimeUtc),
   /** Whether this server has ever left a J5 Connect (AC73). Optional for older servers. */

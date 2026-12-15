@@ -124,11 +124,12 @@ function OwnItem({ item }: { readonly item: OwnSignInNeeded }) {
       title={ownSignInNeededTitle(item, messages)}
     >
       <Lines lines={ownSignInNeededBody(item, timeOf(item.accessEndsAt), messages)} />
-      <div className="mt-3 flex justify-end text-sm">
+      <div className="mt-3 text-sm">
         <SignInAgainButton
           environmentId={item.environmentId}
           connect={{ host: item.host, issuer: item.issuer }}
           size="sm"
+          end
         />
       </div>
     </J5Item>

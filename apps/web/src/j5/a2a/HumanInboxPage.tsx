@@ -122,6 +122,8 @@ import {
   openInboxQueryAtom,
   openInboxSourcesAtom,
   refreshJ5Sources,
+  signInsNeededQueryAtom,
+  signInsNeededSourcesAtom,
   suspendedPeopleQueryAtom,
   suspendedPeopleSourcesAtom,
 } from "../state";
@@ -692,6 +694,7 @@ async function refreshHumanInboxes(environmentId?: EnvironmentId, force = false)
     refreshCrewRuntimeRequests(environmentId),
     refreshWorktreeCleanups(environmentId),
     refreshJ5Sources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom, options),
+    refreshJ5Sources(signInsNeededSourcesAtom, signInsNeededQueryAtom, options),
   ]);
   refreshOwnedIdentities(environmentId);
   const failed = results.flat().find((result) => result._tag === "Failure");

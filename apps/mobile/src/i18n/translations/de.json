@@ -912,7 +912,7 @@
   "ed7a52ce2482a7cf": "Dies ist auf diesem Server nicht für dich freigegeben.",
   "55009ddb0a42e806": "Jemand, der noch keinen Namen hat",
   "b3820d0e16fbea69": "heute um {time}",
-  "d54b94665b443500": "tomorrow at {time}",
+  "d54b94665b443500": "morgen um {time}",
   "9190ed6576b9ee1c": "Melde dich erneut an, um {server} weiter zu nutzen",
   "16dce140c147dd20": "{host} akzeptiert die Anmeldung, die {server} für dich hinterlegt hat, nicht mehr. Das liegt nicht an dir, und eine erneute Anmeldung behebt es.",
   "5083b6f884774804": "{host} akzeptiert die Anmeldung, die {server} für {account} hinterlegt hat, nicht mehr. Das liegt nicht an dir, und eine erneute Anmeldung behebt es.",

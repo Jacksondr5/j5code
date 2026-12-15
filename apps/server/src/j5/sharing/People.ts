@@ -387,10 +387,8 @@ export const layer: Layer.Layer<
               lastConfirmedAt:
                 row.last_confirmed_at === null ? null : DateTime.makeUnsafe(row.last_confirmed_at),
               suspendedAt: row.suspended_at === null ? null : DateTime.makeUnsafe(row.suspended_at),
-              // Until the suspension, which says why on its own (J5 Connect AC192).
-              ...(row.needs_sign_in === 1 &&
-              row.suspended_at === null &&
-              row.confirmed_or_bound_at !== null
+              // Kept through a suspension: the person's own row still offers Sign in again (AC193).
+              ...(row.needs_sign_in === 1 && row.confirmed_or_bound_at !== null
                 ? { signInNeededBy: accessEndsAt(row.confirmed_or_bound_at) }
                 : {}),
             },

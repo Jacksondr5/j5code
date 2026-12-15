@@ -72,6 +72,8 @@ import {
   readInboxSources,
   refreshCrewRequestSources,
   refreshInboxSources,
+  signInsNeededQueryAtom,
+  signInsNeededSourcesAtom,
   suspendedPeopleQueryAtom,
   suspendedPeopleSourcesAtom,
   worktreeCleanupQueryAtom,
@@ -125,6 +127,7 @@ function refreshAll() {
   refreshInboxSources(worktreeCleanupSourcesAtom, worktreeCleanupQueryAtom);
   refreshInboxSources(decidedWorktreeCleanupSourcesAtom, decidedWorktreeCleanupQueryAtom);
   refreshInboxSources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom);
+  refreshInboxSources(signInsNeededSourcesAtom, signInsNeededQueryAtom);
   refreshOwnedIdentities();
   refreshCrewRequestSources();
 }

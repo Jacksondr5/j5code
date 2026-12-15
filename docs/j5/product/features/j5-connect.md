@@ -456,14 +456,14 @@ These items are set aside on purpose. Each item is tracked in the issue it links
 183. An account that needs a sign-in keeps its last confirmation. So the person of that account is suspended as AC27, AC119 and AC121 say, and no sooner.
 184. An account stops needing a sign-in when the account signs in again (AC137), when an Owner removes the person's sign-in (AC97), when an Owner removes the person, or when the server leaves its J5 Connect (AC70).
 185. While a person's account needs a sign-in and the person isn't suspended, the person has one Inbox item for the server, whatever the person's level ([Inbox](inbox.md) AC30).
-186. The person's item says when the person's access ends, and offers Sign in again.
+186. The person's item says when the person's access ends. The person's item offers Sign in again.
 187. On web and desktop, Sign in again adds the sign-in the person already has, as AC50 adds one. So Sign in again confirms the account, lifts any suspension, and pairs no device.
 188. On the mobile app, Sign in again is the phone's sign-in of S28. That sign-in pairs the phone again as the same person.
 189. Over a route with no registered address, the person's item offers no Sign in again. The item says to open the server at the server's own address (AC78).
 190. When the person is the first owner, the item also says that the devices of AC56 keep working.
 191. While anyone else's account on a server needs a sign-in, and that person isn't suspended, every Owner of the server has one Inbox item for the server. The item lists each such person with the time that person's access ends ([Inbox](inbox.md) AC32).
-192. The People page shows an account that needs a sign-in as needing a sign-in, with the time the person's access ends.
-193. The person's own row on the People page offers Sign in again.
+192. While a person isn't suspended, the People page shows the person's account that needs a sign-in as needing a sign-in, with the time the person's access ends.
+193. While a person's account needs a sign-in, the person's own row on the People page offers Sign in again, even while the person is suspended.
 
 ### Guests
 
