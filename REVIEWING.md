@@ -13,7 +13,7 @@ A finding blocks when it plausibly:
 
 Say in one line how it reaches a user. Correctness and edge cases alone aren't enough: a case that needs unlikely conditions, fails visibly and can be repaired doesn't block. "This errors visibly, which is fine" is a complete answer.
 
-An old defect in code the change doesn't touch doesn't block. It's fixed in this PR if the fix is small and in a J5-owned file the change already touches; otherwise it's filed. A bug in upstream's code goes to the give-back list.
+An old defect in code the change doesn't touch doesn't block. It's fixed in this PR only if it meets the small-fix rule under Deciding findings; otherwise it's filed. A bug in upstream's code goes to the give-back list.
 
 **On screens the change touches, these also block:**
 
