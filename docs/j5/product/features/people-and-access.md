@@ -270,7 +270,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 
 95. A Collaborator reads the repositories a project tracks when they can write to that project or to a thread in it, and the repositories a worktree holds when they can write to a thread that works in it and is not deleted; a request that names another project or another folder is refused. A Collaborator who can write to a thread adds a repository to its worktree. A Viewer is shown none of these (AC24).
 96. Upstream's Workflows are shown to Owners and to Collaborators at server scope, once an Owner has turned them on. Every Workflows request from a person whose scope is narrower than the server is refused, and web and mobile leave that server's workflows out for them and say to ask an Owner.
-97. For now, only an Owner reads a thread on a linked machine through this server; the request is refused to everyone else, and web tells them to connect to that machine directly.
+97. For now, only an Owner reads a thread on a linked machine through this server; the request is refused to everyone else. Web tells them to connect to that machine directly, and the mobile app, which is told of no linked machine, offers them nothing to open.
 
 ### Settings and the first screen
 
