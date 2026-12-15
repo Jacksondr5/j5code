@@ -130,7 +130,6 @@ const fixture = Effect.gen(function* () {
   const sessionSteps = yield* Ref.make<ReadonlyArray<string>>([]);
   const openSessions = new Map<ThreadId, ProviderSessionId>([
     [ThreadId.make("t:b"), ProviderSessionId.make("session:b")],
-    [ThreadId.make("t:c"), ProviderSessionId.make("session:c")],
   ]);
   // A seat on another machine, once a test adds one: what its host answers each act, the acts it
   // was sent, and the archives owed to it.
@@ -672,18 +671,18 @@ it.effect(
     }),
 );
 
-it.effect("closes each idle seat's session after its archive and before the worktree cleanup", () =>
+it.effect("closes each seat's session after its archive and before the worktree cleanup", () =>
   Effect.gen(function* () {
     const { layer, input, sessionSteps } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       yield* service.archive(input({ callerParticipantId: null, confirmationSatisfied: true }));
       // The session is read before the seat's archive removes its binding, closed once every
-      // seat is archived, and the cleanup comes last. The critic is mid-turn, so its session is
-      // left to the archive's own detach, which runs after the interrupt ends the run.
+      // seat is archived, and the cleanup comes last.
       assert.deepStrictEqual(yield* Ref.get(sessionSteps), [
         "read:t:b",
         "archive:t:b",
+        "read:t:c",
         "archive:t:c",
         "close:session:b",
         "cleanup",
