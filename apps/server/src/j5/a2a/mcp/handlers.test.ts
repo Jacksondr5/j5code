@@ -2662,6 +2662,8 @@ it.effect(
         const missing = yield* stop("crew:j5:missing");
         const elsewhere = yield* stop("crew:j5:elsewhere");
         const broken = yield* stop("crew:j5:broken");
+        const retried = yield* stop("crew:j5:test");
+        assert.deepStrictEqual(retried.result, stopped.result);
         assert.deepStrictEqual(
           [missing, elsewhere, broken].map((response) => [response.isFailure, message(response)]),
           [
@@ -2687,6 +2689,7 @@ it.effect(
             [callerParticipantId, ledgerProjectId, "crew:j5:missing"],
             [callerParticipantId, ledgerProjectId, "crew:j5:elsewhere"],
             [callerParticipantId, ledgerProjectId, "crew:j5:broken"],
+            [callerParticipantId, ledgerProjectId, "crew:j5:test"],
           ],
         );
         const interrupt = stops[0]!.commandIds("builder").interruptCommandId;
@@ -2694,7 +2697,7 @@ it.effect(
         assert.include(interrupt, encodeURIComponent("stop-crew-1/seat/builder"));
         assert.notEqual(interrupt, stops[0]!.commandIds("critic").interruptCommandId);
         assert.equal(
-          stops[3]!.commandIds("builder").interruptCommandId,
+          stops[4]!.commandIds("builder").interruptCommandId,
           interrupt,
           "a retry with the same client_request_id cannot stop a seat twice",
         );
