@@ -494,6 +494,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({}))),
         Layer.provide(
           Layer.mergeAll(
+            Layer.succeed(HostProcess.Environment, {}),
             Layer.succeed(HostProcess.Platform, "linux"),
             Layer.succeed(HostProcess.Architecture, "x64"),
             Layer.succeed(HttpClient.HttpClient, client),
