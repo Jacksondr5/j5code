@@ -116,7 +116,6 @@ const resolveBase = (choice: Extract<SpawnWorkspaceChoice, { readonly type: "wor
     const workspace = yield* SpawnWorkspaceService;
     const checkout = yield* workspace.inspect({
       projectId,
-      worktreePath: null,
       existingWorktreePaths: [],
       checkBranches: false,
       baseRefs: namedBaseRefs([choice]),
@@ -233,7 +232,6 @@ it.effect("an unreachable origin refuses only the seat that started from it", ()
         ];
         const checkout = yield* workspace.inspect({
           projectId,
-          worktreePath: null,
           existingWorktreePaths: [],
           checkBranches: false,
           baseRefs: namedBaseRefs(choices),
@@ -249,6 +247,38 @@ it.effect("an unreachable origin refuses only the seat that started from it", ()
         const failure = Result.isFailure(fromOrigin!) ? fromOrigin.failure : undefined;
         assert.include(failure?.detail, "Base 'main' was chosen from origin");
         assert.include(failure?.nextStep, "local branch");
+      }).pipe(Effect.provide(layer));
+    }),
+  ),
+);
+
+it.effect("a Captain whose worktree cleanup removed still reads the project from its root", () =>
+  inScratch(
+    Effect.gen(function* () {
+      const { work, root, layer } = yield* scenario;
+      const path = yield* Path.Path;
+      const [removed, kept] = [path.join(root, "removed"), path.join(root, "kept")];
+      yield* sh(work, "worktree", "add", "-b", "removed", removed);
+      yield* sh(work, "worktree", "add", "-b", "kept", kept);
+      yield* sh(work, "worktree", "remove", removed);
+      const mainTip = yield* sh(work, "rev-parse", "main");
+      yield* Effect.gen(function* () {
+        const workspace = yield* SpawnWorkspaceService;
+        const choice = { type: "worktree" as const, baseRef: "main" };
+        const checkout = yield* workspace.inspect({
+          projectId,
+          existingWorktreePaths: [],
+          checkBranches: true,
+          baseRefs: namedBaseRefs([choice]),
+          pinBases: true,
+        });
+        const resolved = Result.getOrThrow(resolveSpawnWorkspace(checkout, choice));
+        assert.equal(resolved.type === "worktree" && resolved.baseCommit, mainTip);
+        // The roster card offers a Captain's own branch while its worktree exists, else the root's.
+        const options = (worktreePath: string) =>
+          workspace.workspaceOptions({ projectId, worktreePath });
+        assert.deepInclude(yield* options(kept), { currentBranch: "kept", cwd: kept });
+        assert.deepInclude(yield* options(removed), { currentBranch: "main", cwd: work });
       }).pipe(Effect.provide(layer));
     }),
   ),
