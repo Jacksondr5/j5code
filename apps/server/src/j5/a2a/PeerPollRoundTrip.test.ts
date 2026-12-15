@@ -98,10 +98,9 @@ import {
 } from "./contracts.ts";
 
 /**
- * Poll mode end to end: a reachable work VM, and a laptop behind a firewall that opens every
- * connection. The laptop sends directly; the VM stores what it has for the laptop until it polls.
- * Both run their real ledger, send, inbound and worker; the laptop's poller calls the VM's real
- * store service in place of HTTP.
+ * Poll mode end to end: a laptop behind a firewall sends to a reachable VM directly and polls it
+ * for what it stores. Both run their real ledger, send, inbound and worker. The laptop calls the
+ * VM's store in place of HTTP, except the round trip, which crosses the VM's real routes.
  */
 
 const timestamp = "2026-10-02T12:00:00.000Z";
@@ -333,16 +332,18 @@ type VmRoutes = (
   request: HttpClientRequest.HttpClientRequest,
 ) => Effect.Effect<HttpClientResponse.HttpClientResponse>;
 
-/** Every request to the VM's routes presents the store credential the VM issued the laptop. */
+/** The VM's routes accept only the store credential the VM issued the laptop. */
 const laptopCredential = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
-  authenticateHttpRequest: () =>
-    Effect.succeed({
-      sessionId: AuthSessionId.make(`auth-session:peer:${laptop.environmentId}`),
-      subject: `peer:${laptop.environmentId}`,
-      method: "bearer-access-token" as const,
-      scopes: [AuthA2APeerScope],
-      expiresAt: DateTime.makeUnsafe("2036-10-02T12:00:00.000Z"),
-    }),
+  authenticateHttpRequest: (request) =>
+    request.headers.authorization === "Bearer vm-issued"
+      ? Effect.succeed({
+          sessionId: AuthSessionId.make(`auth-session:peer:${laptop.environmentId}`),
+          subject: `peer:${laptop.environmentId}`,
+          method: "bearer-access-token" as const,
+          scopes: [AuthA2APeerScope],
+          expiresAt: DateTime.makeUnsafe("2036-10-02T12:00:00.000Z"),
+        })
+      : Effect.die(`the VM issued no credential ${request.headers.authorization ?? "(none)"}`),
 });
 
 /** The VM's peer routes over its own services. */
@@ -807,68 +808,17 @@ it.effect("rolls a removal that fails back whole, publishing nothing", () =>
   ),
 );
 
-it.effect("carries the laptop's ask to the VM directly and polls the VM's reply back", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const pair = yield* pollPair();
-      const { vmServer, laptopServer } = pair;
-
-      // The laptop sends directly; the VM is reachable.
-      const asked = yield* laptopServer.send.send({
-        commandId: CommCommandId.make("command:poll-roundtrip:laptop-ask"),
-        senderThreadId: laptop.agent.threadId,
-        to: vm.agent.id,
-        message: "Is the billing schema migrated?",
-        expectReply: true,
-        intent: "schema status",
-        acceptedAt: timestamp,
-      });
-      assert.equal((yield* laptopServer.worker.runOnce)?.state, "delivered");
-      assert.equal((yield* vmServer.worker.runOnce)?.state, "delivered");
-      const vmTold = (yield* Ref.get(pair.vmDelivered)).at(-1)!;
-      assert.equal(vmTold.senderServerName, laptop.label, "the envelope names the laptop");
-      const exchangeId = ExchangeId.make(asked.exchangeId!);
-
-      // The VM's reply is stored for the laptop, never sent to it.
-      const replied = yield* vmServer.send.send({
-        commandId: CommCommandId.make("command:poll-roundtrip:vm-reply"),
-        senderThreadId: vm.agent.threadId,
-        to: laptop.agent.id,
-        message: "Migrated at 09:41.",
-        exchangeId,
-        acceptedAt: timestamp,
-      });
-      assert.equal(replied.exchangeState, "closed");
-      assert.isNull(yield* vmServer.worker.runOnce);
-      assert.equal((yield* deliveryStatus(vmServer.sql, replied.messageId))?.status, "pending");
-
-      // The laptop polls, records the reply, and its Exchange closes too.
-      assert.deepStrictEqual(yield* pair.poll, { kind: "polled", received: 1, more: false });
-      assert.equal(yield* exchangeStatus(laptopServer.sql, exchangeId), "closed");
-      assert.equal((yield* laptopServer.worker.runOnce)?.state, "delivered");
-      const told = (yield* Ref.get(pair.laptopDelivered)).at(-1)!;
-      assert.equal(told.exchangeRole, "reply");
-      assert.equal(told.message, "Migrated at 09:41.");
-      assert.equal(told.senderServerName, vm.label);
-
-      // The next poll acknowledges it, so the VM records the reply delivered.
-      yield* pair.poll;
-      assert.equal((yield* deliveryStatus(vmServer.sql, replied.messageId))?.status, "delivered");
-    }),
-  ),
-);
-
 it.effect(
-  "carries an ask, its polled reply and a refusal over the VM's real deliver and poll routes",
+  "over the VM's real routes, carries the laptop's ask, polls the reply back, and reads a refusal as final",
   () =>
     Effect.scoped(
       Effect.gen(function* () {
         const pair = yield* pollPair({ overRoutes: true });
         const { vmServer, laptopServer } = pair;
 
-        // The laptop's transport posts to the deliver route; the reply comes back in the poll route's held body.
+        // The laptop sends directly; the VM is reachable.
         const asked = yield* laptopServer.send.send({
-          commandId: CommCommandId.make("command:poll-routes:ask"),
+          commandId: CommCommandId.make("command:poll-roundtrip:laptop-ask"),
           senderThreadId: laptop.agent.threadId,
           to: vm.agent.id,
           message: "Is the billing schema migrated?",
@@ -878,19 +828,33 @@ it.effect(
         });
         assert.equal((yield* laptopServer.worker.runOnce)?.state, "delivered");
         assert.equal((yield* vmServer.worker.runOnce)?.state, "delivered");
+        const vmTold = (yield* Ref.get(pair.vmDelivered)).at(-1)!;
+        assert.equal(vmTold.senderServerName, laptop.label, "the envelope names the laptop");
         const exchangeId = ExchangeId.make(asked.exchangeId!);
+
+        // The VM's reply is stored for the laptop, never sent to it.
         const replied = yield* vmServer.send.send({
-          commandId: CommCommandId.make("command:poll-routes:reply"),
+          commandId: CommCommandId.make("command:poll-roundtrip:vm-reply"),
           senderThreadId: vm.agent.threadId,
           to: laptop.agent.id,
           message: "Migrated at 09:41.",
           exchangeId,
           acceptedAt: timestamp,
         });
+        assert.equal(replied.exchangeState, "closed");
+        assert.isNull(yield* vmServer.worker.runOnce);
+        assert.equal((yield* deliveryStatus(vmServer.sql, replied.messageId))?.status, "pending");
+
+        // The laptop polls, records the reply, and its Exchange closes too.
         assert.deepStrictEqual(yield* pair.poll, { kind: "polled", received: 1, more: false });
         assert.equal(yield* exchangeStatus(laptopServer.sql, exchangeId), "closed");
         assert.equal((yield* laptopServer.worker.runOnce)?.state, "delivered");
-        assert.equal((yield* Ref.get(pair.laptopDelivered)).at(-1)?.message, "Migrated at 09:41.");
+        const told = (yield* Ref.get(pair.laptopDelivered)).at(-1)!;
+        assert.equal(told.exchangeRole, "reply");
+        assert.equal(told.message, "Migrated at 09:41.");
+        assert.equal(told.senderServerName, vm.label);
+
+        // The next poll acknowledges it, so the VM records the reply delivered.
         yield* pair.poll;
         assert.equal((yield* deliveryStatus(vmServer.sql, replied.messageId))?.status, "delivered");
 
@@ -900,7 +864,7 @@ it.effect(
           archivedAt: timestamp,
         });
         const refusedAsk = yield* laptopServer.send.send({
-          commandId: CommCommandId.make("command:poll-routes:refused"),
+          commandId: CommCommandId.make("command:poll-roundtrip:laptop-refused"),
           senderThreadId: laptop.agent.threadId,
           to: vm.agent.id,
           message: "And the invoices table?",
