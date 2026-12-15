@@ -15,7 +15,20 @@ const Workflow = Schema.Struct({
       }),
     ),
   }),
-  jobs: Schema.Record(Schema.String, Schema.Struct({ if: Schema.optional(Schema.String) })),
+  jobs: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      if: Schema.optional(Schema.String),
+      steps: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            name: Schema.optional(Schema.String),
+            env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+          }),
+        ),
+      ),
+    }),
+  ),
 });
 
 const readWorkflow = (name: string) =>
@@ -117,5 +130,19 @@ describe("J5 Stable's version bump", () => {
     expect(releasePublished({ resolvePublished: "true", releasePublished: "", dryRun: true })).toBe(
       "false",
     );
+  });
+});
+
+describe("J5 Release's CLI archives", () => {
+  it("serve the web icons of their release channel", () => {
+    for (const job of ["cli_archive_linux", "cli_archive_mac"]) {
+      const brand = release.jobs[job]?.steps?.find((step) => step.env?.WEB_ASSET_BRAND)?.env
+        ?.WEB_ASSET_BRAND;
+      const brandFor = (channel: string) =>
+        evaluate(brand ?? "", { needs: { resolve: { outputs: { channel } } } });
+      expect(brandFor("nightly")).toBe("nightly");
+      expect(brandFor("preview")).toBe("production");
+      expect(brandFor("stable")).toBe("production");
+    }
   });
 });
