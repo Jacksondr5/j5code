@@ -4462,7 +4462,7 @@ it.effect(
   "a Captain replaces a seat: its unfinished steps, its current step and its turn move to the new member",
   () =>
     Effect.gen(function* () {
-      const { layer, workspaceRoot, commands, factsFault, captainRuntimeMode } =
+      const { layer, workspaceRoot, commands, factsFault, captainRuntimeMode, lockHook } =
         yield* playbookFixture;
       yield* Effect.gen(function* () {
         const gate = withPreview(yield* CrewProposalService);
@@ -4584,11 +4584,29 @@ it.effect(
         assert.include(again.message, "Seat planner was already replaced.");
 
         // A replacement may keep the name; the step builder already held is handed to it again.
-        const swapped = yield* request("replace-builder", {
+        // Its caller is interrupted while it waits for the Crew, and the swap, stop and hand-off
+        // still all happen: the stop and hand-off are what make the swap whole.
+        const asked = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        yield* Ref.set(lockHook, (id) =>
+          id === crewId
+            ? Ref.set(lockHook, () => Effect.void).pipe(
+                Effect.andThen(Deferred.succeed(asked, undefined)),
+                Effect.andThen(Deferred.await(release)),
+              )
+            : Effect.void,
+        );
+        const replacing = yield* request("replace-builder", {
           ...custom("builder"),
           replaces: "builder",
-        });
-        const newBuilder = seatOf("builder", swapped.instance!);
+        }).pipe(Effect.forkChild);
+        yield* Deferred.await(asked);
+        const leaving = yield* Fiber.interrupt(replacing).pipe(
+          Effect.forkChild({ startImmediately: true }),
+        );
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(leaving);
+        const newBuilder = seatOf("builder", (yield* crews.read(crewId))!);
         assert.notEqual(newBuilder.participantId, oldBuilder.participantId);
         assert.deepStrictEqual(newBuilder.playbookStepIds, ["build"]);
         assert.equal(yield* sentTo(oldBuilder.threadId, "thread.stop"), 1);
