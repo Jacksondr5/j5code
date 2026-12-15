@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isLaterRelease } from "./providerSupport";
+import { PROVIDERS, providerGaps } from "./providerSupport";
 
-describe("isLaterRelease", () => {
-  it("compares each part as a number, so the nightly marks drop once a later stable ships", () => {
-    expect(isLaterRelease("0.0.56", "0.0.55")).toBe(true);
-    expect(isLaterRelease("0.1.0", "0.0.55")).toBe(true);
-    expect(isLaterRelease("0.0.100", "0.0.55")).toBe(true);
-    expect(isLaterRelease("0.0.55", "0.0.55")).toBe(false);
-    expect(isLaterRelease("0.0.9", "0.0.55")).toBe(false);
+describe("PROVIDERS", () => {
+  it("gives a provider a hero caveat exactly when the tables show a gap for it", () => {
+    for (const provider of PROVIDERS) {
+      const gaps = providerGaps(provider.id);
+      expect([provider.id, provider.caveat !== undefined]).toEqual([provider.id, gaps.length > 0]);
+      if (provider.tone === "limits") expect(gaps, provider.id).not.toEqual([]);
+    }
   });
 });
