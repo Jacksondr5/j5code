@@ -173,7 +173,7 @@ export const repointLaunchers = Effect.fn("cloud.service_launcher_client.repoint
       // Like the shell, an empty entry of a nonempty PATH is the working directory.
       if (directory.length === 0 && searchPath.length === 0) continue;
       // J5: the agents' own `<home>/bin/j5` is not the person's command (FORK.md case 53).
-      if (directory === agentCliDirectory(path, input.baseDir)) continue;
+      if (path.resolve(cwd, directory) === agentCliDirectory(path, input.baseDir)) continue;
       const candidate = path.join(directory || cwd, "j5");
       if (directory.length === 0) {
         // The shell passes over a working-directory entry it cannot run and keeps searching.
