@@ -40,7 +40,9 @@ const isServiceSubject = (subject: string) =>
   subject.startsWith("peer:") ||
   subject.startsWith("machine:") ||
   subject === "mcp-client" ||
-  subject === "cli-issued-session";
+  subject === "cli-issued-session" ||
+  // Upstream's CLI changing state through a running server (`cli/runningServer.ts`).
+  subject === "cli";
 
 /**
  * Sessions that are the first owner's by how they were issued (AC2): the startup link, the

@@ -53,7 +53,7 @@ it.layer(accessLayer)("PersonAccess", (it) => {
           }
         }
 
-        for (const subject of ["peer:environment-1", "mcp-client", "cli-issued-session"]) {
+        for (const subject of ["peer:environment-1", "mcp-client", "cli-issued-session", "cli"]) {
           const reach = yield* people.sessionReach(sessionOf(`session:${subject}`, subject));
           assert.strictEqual(reach.kind, "service");
         }
