@@ -12,8 +12,10 @@ is configured. GitHub Actions builds use the J5 repository.
 
 ## Prerequisites
 
-- Apple Silicon Mac with Xcode Command Line Tools.
-- `fnm`, Node from `.nvmrc`, and pnpm `11.10.0`.
+- Apple Silicon Mac with Xcode 26 or later. The build compiles the Apple Speech helper, which
+  dictation uses on macOS 26, against the macOS 26 SDK, and stops with "Building the Apple Speech
+  helper requires Xcode 26 or later" when it can't.
+- `fnm`, Node from `.nvmrc`, and pnpm `12.14.0`.
 - `rustup`; entering the repository selects Rust `1.95.0` from `rust-toolchain.toml` without
   changing the machine's default toolchain.
 - A clean J5 checkout on the reviewed `j5/main` pin.
