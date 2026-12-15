@@ -16,18 +16,38 @@ import {
 
 const REPO = "Owner/repo";
 
+const BASH = NodeChildProcess.spawnSync("bash", ["-c", "command -v bash"], {
+  encoding: "utf8",
+}).stdout.trim();
+
+// Runs the guard as the runner does: a child of Runner.Worker, with a fake launchctl on PATH.
 const runGuard = (env: Record<string, string>, allowedRepo: string | null = REPO) => {
   using folder = NodeFS.mkdtempDisposableSync(NodePath.join(NodeOS.tmpdir(), "mac-runner-guard-"));
-  const guard = NodePath.join(folder.path, "mac-runner-guard.sh");
+  const path = (...parts: ReadonlyArray<string>) => NodePath.join(folder.path, ...parts);
+  for (const dir of ["bin", "state", "fakebin"]) NodeFS.mkdirSync(path(dir));
+  const guard = path("bin", "mac-runner-guard.sh");
   NodeFS.copyFileSync(new URL("mac-runner-guard.sh", import.meta.url), guard);
-  if (allowedRepo !== null) {
-    NodeFS.writeFileSync(NodePath.join(folder.path, "allowed-repo"), `${allowedRepo}\n`);
-  }
-  const result = NodeChildProcess.spawnSync("bash", [guard], {
-    env: { PATH: process.env.PATH ?? "", ...env },
-    encoding: "utf8",
-  });
-  return { allowed: result.status === 0, stderr: result.stderr };
+  if (allowedRepo !== null) NodeFS.writeFileSync(path("bin", "allowed-repo"), `${allowedRepo}\n`);
+  NodeFS.writeFileSync(
+    path("fakebin", "launchctl"),
+    `#!/bin/sh\necho "$*" >> '${path("launchctl.log")}'\n`,
+    { mode: 0o755 },
+  );
+  NodeFS.copyFileSync(BASH, path("Runner.Worker"));
+  NodeFS.chmodSync(path("Runner.Worker"), 0o755);
+  const result = NodeChildProcess.spawnSync(
+    path("Runner.Worker"),
+    ["-c", `bash '${guard}'; echo "hook exit $?"`],
+    { env: { PATH: `${path("fakebin")}:${process.env.PATH ?? ""}`, ...env }, encoding: "utf8" },
+  );
+  const read = (file: string) => (NodeFS.existsSync(file) ? NodeFS.readFileSync(file, "utf8") : "");
+  return {
+    allowed: result.stdout.includes("hook exit 0"),
+    workerKilled: result.signal === "SIGKILL",
+    stderr: result.stderr,
+    launchctl: read(path("launchctl.log")),
+    refused: read(path("state", "refused")),
+  };
 };
 
 const dispatch = (ref: string) => ({
@@ -59,14 +79,36 @@ describe("mac-runner-guard.sh", () => {
       false,
     ],
     ["no environment", {}, false],
-  ])("%s: allowed is %s", (_name, env, allowed) => {
-    assert.strictEqual(runGuard(env).allowed, allowed);
+  ])("%s", (_name, env, allowed) => {
+    const result = runGuard(env);
+    assert.strictEqual(result.allowed, allowed);
+    // A refused job's worker dies before it can run always() or post steps, and the runner goes too.
+    assert.strictEqual(result.workerKilled, !allowed);
+    assert.strictEqual(result.launchctl.includes("bootout gui/"), !allowed);
+    assert.strictEqual(result.refused !== "", !allowed);
   });
 
   it("refuses everything when no repository is configured", () => {
     const result = runGuard(dispatch("refs/heads/j5/main"), null);
-    assert.isFalse(result.allowed);
+    assert.isTrue(result.workerKilled);
     assert.include(result.stderr, "no repository is configured");
+  });
+
+  it("kills nothing when its parent is not the runner's worker", () => {
+    using folder = NodeFS.mkdtempDisposableSync(
+      NodePath.join(NodeOS.tmpdir(), "mac-runner-guard-"),
+    );
+    const guard = NodePath.join(folder.path, "mac-runner-guard.sh");
+    NodeFS.copyFileSync(new URL("mac-runner-guard.sh", import.meta.url), guard);
+    const result = NodeChildProcess.spawnSync(
+      "bash",
+      ["-c", `bash '${guard}'; echo "hook exit $?"`],
+      {
+        env: { PATH: process.env.PATH ?? "" },
+        encoding: "utf8",
+      },
+    );
+    assert.include(result.stdout, "hook exit 1");
   });
 });
 

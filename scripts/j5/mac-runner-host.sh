@@ -52,7 +52,12 @@ require_gui_session() {
 }
 
 agent_loaded() { launchctl print "$domain/$LABEL" >/dev/null 2>&1; }
-agent_running() { launchctl print "$domain/$LABEL" 2>/dev/null | grep -q 'state = running'; }
+# Captured first: under pipefail, `grep -q` exiting early can fail a pipe whose writer is still writing.
+agent_running() {
+  local out
+  out="$(launchctl print "$domain/$LABEL" 2>/dev/null || true)"
+  [[ "$out" == *"state = running"* ]]
+}
 
 unquote() { sed -e 's/^[[:space:]]*"//' -e 's/"$//'; }
 
@@ -87,8 +92,14 @@ check_xcode() {
   say "$version"
 }
 
+has_g2() {
+  local out
+  out="$(security find-certificate -a -Z -c "Developer ID Certification Authority" 2>/dev/null || true)"
+  grep -i "SHA-256 hash: $G2_SHA256" >/dev/null <<<"$out"
+}
+
 ensure_g2() {
-  if security find-certificate -a -Z -c "Developer ID Certification Authority" 2>/dev/null | grep -qi "SHA-256 hash: $G2_SHA256"; then
+  if has_g2; then
     say "the Developer ID G2 intermediate is in the keychain search list"
     return
   fi
@@ -99,11 +110,15 @@ ensure_g2() {
     security set-keychain-settings "$keychain"
   fi
   security import "$cert" -k "$keychain" >/dev/null 2>&1 || true
-  local current=()
+  # Read in a checked substitution: an empty list here would replace the user's whole search list.
+  local list current=() keychain_path
+  list="$(security list-keychains -d user | unquote)" || fail "could not read the keychain search list."
+  [[ -n "$list" ]] || fail "the keychain search list is empty."
   while IFS= read -r keychain_path; do
     if [[ -n "$keychain_path" && "$keychain_path" != "$keychain" ]]; then current+=("$keychain_path"); fi
-  done < <(security list-keychains -d user | unquote)
+  done <<<"$list"
   security list-keychains -d user -s ${current[@]+"${current[@]}"} "$keychain"
+  has_g2 || fail "imported the Developer ID G2 intermediate into $keychain, but the keychain search list still lacks it."
   say "imported the Developer ID G2 intermediate into $keychain, appended to the search list"
 }
 
@@ -174,8 +189,12 @@ write_agent() {
 </dict>
 </plist>
 PLIST
-  printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\n' "$bin/mac-runner-guard.sh" >"$runner/.env"
+  write_guard_env
   say "wrote the LaunchAgent to $plist and the job guard to $runner/.env"
+}
+
+write_guard_env() {
+  printf 'ACTIONS_RUNNER_HOOK_JOB_STARTED=%s\n' "$bin/mac-runner-guard.sh" >"$runner/.env"
 }
 
 # Removes what release jobs leave in this user's home and the runner folder.
@@ -189,7 +208,7 @@ cleanup() {
   rm -rf "$HOME/setup-pnpm" "$HOME/.electron-gyp" "$HOME/Library/Caches/electron" \
     "$HOME/Library/Caches/com.apple.notarytool" "$runner/_work"
   # The JIT config's runner credentials; a finished ephemeral runner normally deletes them itself.
-  rm -f "$runner/.runner" "$runner/.credentials" "$runner/.credentials_rsaparams" "$state/jit.fifo"
+  rm -f "$runner/.runner" "$runner/.credentials" "$runner/.credentials_rsaparams" "$state/jit.fifo" "$state/refused"
   if ((status != 0)); then
     say "cleanup could not remove every signing keychain; see above"
   fi
@@ -213,9 +232,17 @@ finish_job() {
   # After stop, this job no longer owns the lock, and a newer job may be running.
   if [[ "$(cat "$state/lock/owner" 2>/dev/null || true)" == "$$" ]]; then
     boot_out
+    if [[ -f "$state/refused" ]]; then
+      say "the job guard refused a job: $(cat "$state/refused")"
+      rm -f "$state/refused"
+      status=1
+    fi
     cleanup || status=1
     rm -rf "$state/lock"
     say "cleaned up"
+  else
+    say "stopped from elsewhere"
+    status=1
   fi
   exit "$status"
 }
@@ -240,6 +267,8 @@ case "${1:-}" in
     [[ -n "$jit" ]] || refuse "no runner config arrived on stdin."
     [[ -f "$plist" && -f "$runner/.j5-version" && "$(cat "$runner/.j5-version")" == "$RUNNER_VERSION" ]] ||
       refuse "the runner is not set up, or is out of date; run setup first."
+    [[ -f "$bin/mac-runner-guard.sh" && -s "$bin/allowed-repo" ]] ||
+      refuse "the job guard or its allowed-repo file is missing; run setup first."
     gui_session_up || refuse "$(id -un) has no logged-in GUI session on this Mac. codesign fails outside one; log in at the Mac (or over Screen Sharing) and try again."
     mkdir -p "$state" "$logs"
     # One signing job at a time: jobs share this user's keychain search list.
@@ -251,6 +280,8 @@ case "${1:-}" in
     fi
     trap finish_job EXIT INT TERM HUP
     cleanup
+    # Rewritten for every job, so no runner starts without its guard.
+    write_guard_env
     # The signing snapshot that cleanup restores, as prepare-macos-signing.sh takes it.
     mkdir -p "$state/signing"
     security list-keychains -d user | unquote >"$state/signing/search-list.tmp"

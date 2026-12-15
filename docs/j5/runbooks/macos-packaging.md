@@ -205,15 +205,17 @@ labelled `j5-mac`. Then run `node scripts/j5/mac-runner.ts start` from a checkou
 - **A GUI session:** `codesign` fails outside one, so the Mac's user must be logged in at the Mac or
   over Screen Sharing. Setup and start refuse without one.
 - **One job at a time:** jobs share the user's keychain search list. `start` registers a single-use
-  runner, waits for it to run one job, cleans up, then repeats, two jobs by default (`--jobs N`).
-  Ctrl-C stops it and cleans up.
+  runner, waits for it to run one job, cleans up, then repeats. The default of two jobs fits J5
+  Nightly and J5 Stable. A manual J5 Release or J5 Signed macOS Build has one macOS job, so use
+  `start --jobs 1`. Ctrl-C stops it and cleans up.
 - **stop and status:** `stop` stops the runner, deletes any leftover `j5-mac` registration and cleans
   up. `status` shows the Mac's state and any registered runner.
 
-The runner refuses any job that isn't a manual dispatch of this repository on `j5/main`, a
+The runner ends any job that isn't a manual dispatch of this repository on `j5/main`, a
 `j5/release-*` or `j5/preview-*` branch, or a `v*` tag, because it signs with the Mac user's
-keychain. Cleanup removes signing keychains a job left behind, `~/setup-pnpm`, `~/.electron-gyp`,
-`~/Library/Caches/electron`, the notarytool cache and the runner's work folder.
+keychain. It stops the runner too, and `start` stops with it. Cleanup removes signing keychains a
+job left behind, `~/setup-pnpm`, `~/.electron-gyp`, `~/Library/Caches/electron`, the notarytool
+cache and the runner's work folder.
 
 ### Going back to an older build
 
