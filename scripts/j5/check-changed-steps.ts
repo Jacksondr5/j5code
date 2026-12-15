@@ -14,10 +14,13 @@ const changedFiles = (base: string) =>
       .filter(Boolean),
   );
 
-// i18n:check scans these apps' sources against their committed catalogs.
+// i18n:check scans these apps' sources, and the shared packages their gt.config.json files
+// include, against their committed catalogs.
 const touchesTranslations = (files: ReadonlyArray<string>) =>
   files.some(
-    (file) => /^apps\/(web|mobile|desktop)\//.test(file) || file === "scripts/i18n-check.ts",
+    (file) =>
+      /^(apps\/(web|mobile|desktop)|packages\/(client-runtime|shared))\//.test(file) ||
+      file === "scripts/i18n-check.ts",
   );
 
 // J5's own steps in check:changed (fork case fork-tools), run against the same merge base.
