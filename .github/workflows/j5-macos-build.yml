@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       self_hosted_macos:
-        description: Run on the self-hosted Mac (labelled j5-mac) instead of macos-15
+        description: Run on the self-hosted Mac (labelled j5-mac) instead of macos-26
         type: boolean
         default: false
   workflow_call:
