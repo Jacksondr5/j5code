@@ -51,6 +51,10 @@ on:
         description: Successful J5 Signed macOS Build run to publish
         required: true
         type: string
+      self_hosted_macos:
+        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-15
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       ref:
