@@ -113,7 +113,7 @@ const harnesses = [
         <p>
           Everything T3 Code does, J5 Code does: every agent harness T3 Code supports, on your own subscriptions,
           desktop, web and mobile clients, remote control over your tailnet, a checkpoint on every
-          turn, and the one-button PR. J5 adds a layer above it and works hard not to fork the hull.
+          turn, and the <span class="nowrap">one-button</span> PR. J5 adds a layer above it and works hard not to fork the hull.
         </p>
       </div>
 
@@ -750,15 +750,18 @@ const harnesses = [
     line-height: 1.6;
   }
 
+  /* The build drops the whitespace before these links, so the margin stands in for it. */
   .foundation-j5 a,
   .foundation-t3 a {
+    margin-left: 6px;
     color: var(--fg);
     text-decoration: underline;
     text-decoration-color: rgba(255, 255, 255, 0.25);
     text-underline-offset: 3px;
   }
 
-  .foundation-j5 a {
+  .foundation-j5 a,
+  .nowrap {
     white-space: nowrap;
   }
 
@@ -768,9 +771,6 @@ const harnesses = [
     font-size: 14px;
   }
 
-  .foundation-t3 a {
-    margin-left: 6px;
-  }
 
   .tile {
     border: 1px solid var(--border);
