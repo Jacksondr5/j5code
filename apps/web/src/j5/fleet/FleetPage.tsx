@@ -463,7 +463,16 @@ function FleetNodeRows(
     if (!confirmed) return;
     setBusy(crew.crewInstanceId);
     try {
-      await archiveCrew(environmentId, crew.crewInstanceId);
+      const result = await archiveCrew(environmentId, crew.crewInstanceId);
+      if (result.worktrees.some((worktree) => worktree.reason === "task_folder")) {
+        toastManager.add({
+          type: "info",
+          title: gt("Some of {crewName}''s worktrees were kept", { crewName: crew.crewName }),
+          description: gt(
+            "A worktree that holds several repositories stays. Storage cleanup removes it later.",
+          ),
+        });
+      }
       refreshFleet();
     } catch (error) {
       toastManager.add({
