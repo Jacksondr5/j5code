@@ -346,6 +346,8 @@ const callSpawn = (input: Schema.Json) =>
     return yield* decodeSpawnResult(response.result);
   });
 
+// Paid live Codex turn, kept out of CI. Run from apps/server with a signed-in `codex` on PATH:
+// T3_J5_LUNA_LIVE_ORCHESTRATOR=1 vp test run src/j5/a2a/mcp/orchestratorVerbs.live.test.ts
 describe.runIf(process.env.T3_J5_LUNA_LIVE_ORCHESTRATOR === "1")(
   "J5 orchestrator verbs with Codex Luna",
   () => {

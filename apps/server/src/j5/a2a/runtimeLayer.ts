@@ -8,6 +8,7 @@ import { playbookStoreLayer } from "../playbooks/PlaybookStore.ts";
 import { FetchHttpClient } from "effect/http";
 
 import { layer as artifactDeletionLayer } from "../artifacts/ArtifactDeletion.ts";
+import { layer as staleServiceUnitLayer } from "../updates/staleServiceUnit.ts";
 import { layer as artifactWorkspaceLayer } from "../artifacts/ArtifactWorkspace.ts";
 import { layerNotifying as agentCrewInstanceNotifyingLayer } from "./AgentCrewInstanceService.ts";
 import { layer as archiveFactsLayer, placementFactsLayer } from "./ArchiveFactsService.ts";
@@ -320,6 +321,8 @@ export const makeJ5A2ARuntimeLayer = (
 export const J5A2ARuntimeLayer = makeJ5A2ARuntimeLayer().pipe(
   Layer.provide(OrchestrationV2EventSinkLayerLive),
 );
-export const J5A2AAuxiliaryLayer = makeJ5A2AAuxiliaryLayer().pipe(
-  Layer.provide(OrchestrationV2EventSinkLayerLive),
+export const J5A2AAuxiliaryLayer = Layer.merge(
+  makeJ5A2AAuxiliaryLayer().pipe(Layer.provide(OrchestrationV2EventSinkLayerLive)),
+  // Not A2A: this is the J5 layer every server builds once, and upstream's files stay untouched.
+  staleServiceUnitLayer,
 );
