@@ -733,12 +733,15 @@ export const layer = Layer.effect(
             continue;
           }
           const ids = input.commandIds(member.seatName);
-          // Before the archive: committing it removes the binding that names the session.
-          sessions.push(
-            ...(yield* worktrees.liveSessions([
-              { seatName: member.seatName, threadId: member.threadId },
-            ])),
-          );
+          // Before the archive: committing it removes the binding that names the session. A seat
+          // mid-turn keeps its session for the archive's own detach, which the effect worker runs
+          // after the interrupt has ended the run; closing it here fails the run instead.
+          if (member.facts.runningTurn === null)
+            sessions.push(
+              ...(yield* worktrees.liveSessions([
+                { seatName: member.seatName, threadId: member.threadId },
+              ])),
+            );
           const result = yield* archiveAgent
             .archive({
               providerSessionId: input.providerSessionId,
