@@ -15,7 +15,20 @@ const Workflow = Schema.Struct({
       }),
     ),
   }),
-  jobs: Schema.Record(Schema.String, Schema.Struct({ if: Schema.optional(Schema.String) })),
+  jobs: Schema.Record(
+    Schema.String,
+    Schema.Struct({
+      if: Schema.optional(Schema.String),
+      steps: Schema.optional(
+        Schema.Array(
+          Schema.Struct({
+            name: Schema.optional(Schema.String),
+            env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+          }),
+        ),
+      ),
+    }),
+  ),
 });
 
 const readWorkflow = (name: string) =>
@@ -36,6 +49,7 @@ const evaluate = (expression: string, context: Record<string, unknown>): unknown
 
 const stable = readWorkflow("j5-stable.yml");
 const release = readWorkflow("j5-release.yml");
+const windowsBuild = readWorkflow("j5-windows-build.yml");
 
 // What J5 Release hands J5 Stable as `needs.release.outputs.published`.
 const releasePublished = (jobs: {
@@ -117,5 +131,28 @@ describe("J5 Stable's version bump", () => {
     expect(releasePublished({ resolvePublished: "true", releasePublished: "", dryRun: true })).toBe(
       "false",
     );
+  });
+});
+
+describe("J5 Release's CLI archives", () => {
+  it("serve the web icons of their release channel", () => {
+    const archives = [
+      { job: release.jobs.cli_archive_linux, context: "needs.resolve.outputs.channel" },
+      { job: release.jobs.cli_archive_mac, context: "needs.resolve.outputs.channel" },
+      // J5 Release passes `channel: needs.resolve.outputs.channel` to J5 Windows Build.
+      { job: windowsBuild.jobs.build, context: "inputs.channel" },
+    ];
+    for (const { job, context } of archives) {
+      const brand = job?.steps?.find((step) => step.env?.WEB_ASSET_BRAND)?.env?.WEB_ASSET_BRAND;
+      expect(brand).toContain(context);
+      const brandFor = (channel: string) =>
+        evaluate(brand ?? "", {
+          needs: { resolve: { outputs: { channel } } },
+          inputs: { channel },
+        });
+      expect(brandFor("nightly")).toBe("nightly");
+      expect(brandFor("preview")).toBe("production");
+      expect(brandFor("stable")).toBe("production");
+    }
   });
 });
