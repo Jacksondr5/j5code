@@ -355,6 +355,7 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   // Crews AC23).
   [J5_CLIENT_READ_WS_METHODS.listHumanInbox]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.readOpenInboxCount]: narrowed,
+  [J5_CLIENT_READ_WS_METHODS.listSuspendedPeople]: narrowed,
   [J5_CLIENT_ACTION_WS_METHODS.answerHumanExchange]: narrowed,
   // Their handlers check the person writes to the asking agent's thread.
   [J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce]: narrowed,
