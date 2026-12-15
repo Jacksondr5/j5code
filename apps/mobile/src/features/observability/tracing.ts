@@ -2,7 +2,11 @@ import Constants from "expo-constants";
 import { type ReleaseChannel, releaseResourceAttributes } from "@t3tools/shared/releaseResource";
 import * as RelayTracing from "@t3tools/shared/relayTracing";
 
-import { hasTracingPublicConfig, resolveCloudPublicConfig } from "../cloud/publicConfig";
+import {
+  hasCloudPublicConfig,
+  hasTracingPublicConfig,
+  resolveCloudPublicConfig,
+} from "../cloud/publicConfig";
 import { connectionTracesEnabled } from "./diagnosticsSetting";
 
 export interface TracingConfig {
@@ -24,6 +28,8 @@ const RELEASE_CHANNEL_BY_VARIANT: Readonly<Record<string, ReleaseChannel | undef
 };
 
 export function resolveTracingConfig(): TracingConfig | null {
+  // J5 (FORK.md case 92): these are T3 Connect's traces, so a build that does not offer it sends none.
+  if (!hasCloudPublicConfig()) return null;
   const config = resolveCloudPublicConfig();
   if (!hasTracingPublicConfig(config)) {
     return null;

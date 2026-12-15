@@ -389,10 +389,12 @@ const SEAMS: ReadonlyArray<Seam> = [
     reaches: ["{T3_CONNECT_OFFERED ? <ConnectDeviceApprovalCoordinator /> : null}"],
   },
   {
-    file: "features/observability/ConnectionTracesSwitch.tsx",
-    record: "case 92: no Connect, so no connection traces switch",
-    from: "../cloud/publicConfig",
-    reaches: ["resolveTracingConfig() !== null && hasCloudPublicConfig();"],
+    file: "features/observability/tracing.ts",
+    record: "case 92: no Connect, so no connection traces and no switch for them",
+    from: "",
+    reaches: [
+      "  if (!hasCloudPublicConfig()) return null;\n  const config = resolveCloudPublicConfig();",
+    ],
   },
   {
     file: "features/threads/LinkedThreadSheet.tsx",

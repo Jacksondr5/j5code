@@ -13,4 +13,4 @@ paths:
   - apps/web/src/components/ConnectDeviceApprovalCoordinator.tsx
   - apps/mobile/src/features/threads/useCanShareWithGuest.ts
   - apps/mobile/src/App.tsx
-  - apps/mobile/src/features/observability/ConnectionTracesSwitch.tsx
+  - apps/mobile/src/features/observability/tracing.ts

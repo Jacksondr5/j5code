@@ -8,11 +8,9 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSwitchRow } from "../settings/components/SettingsSwitchRow";
 import { setConnectionTracesEnabled } from "./diagnosticsSetting";
 import { resolveTracingConfig } from "./tracing";
-import { hasCloudPublicConfig } from "../cloud/publicConfig";
 
 /** False in builds without relay tracing configured, where there is nothing to turn off. */
-// J5 (FORK.md case 92): T3 Connect's traces, so only a build that offers T3 Connect shows them.
-export const connectionTracesAvailable = resolveTracingConfig() !== null && hasCloudPublicConfig();
+export const connectionTracesAvailable = resolveTracingConfig() !== null;
 
 // Shared by every switch, so a save that finishes after a newer change cannot turn sending back on.
 let latestChange = 0;
