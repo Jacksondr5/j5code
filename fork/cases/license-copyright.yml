@@ -2,7 +2,7 @@ what: LICENSE adds a second copyright line for J5 Code's modifications and addit
 seam: One added line in the copyright block; the MIT text is upstream's, unchanged.
 home: LICENSE
 decision: zone-2
-issue: none
+issue: 1748
 drop_when: never
 paths:
   - LICENSE
