@@ -11,6 +11,7 @@ import {
 import { decodePlaybookDocument } from "../../apps/server/src/j5/playbooks/definition.ts";
 import { playbookTools } from "../../apps/server/src/j5/playbooks/mcp.ts";
 import { J5ListParticipantsResult } from "../../apps/server/src/j5/a2a/mcp/tools.ts";
+import { codexMcpCallResult } from "./codex.ts";
 import {
   gradeRun,
   j5Checks,
@@ -272,6 +273,30 @@ it("fails a case past its maxFailedCalls, counting only failed calls", () => {
   ];
   assert.isTrue(j5Checks(testCase, run([...tried, ...listedReads]))[0]?.pass);
   assert.isFalse(j5Checks(testCase, run([...tried, read("rollout/plan.md", true)]))[0]?.pass);
+});
+
+// codex-rs/core/src/mcp_tool_call.rs keeps a result with `isError: true` but drops the flag:
+// the item says `status: "failed"`, with `error: null`.
+it("counts a Codex MCP call as failed when its tool returned an error", () => {
+  const item = (status: string, error: { message: string } | null, text?: string) =>
+    codexMcpCallResult({
+      type: "mcpToolCall",
+      status,
+      result: text === undefined ? null : { content: [{ type: "text", text }] },
+      error,
+    });
+  assert.deepStrictEqual(item("failed", null, "No artifact at rollout/mobile-plan.md."), {
+    failed: true,
+    output: "No artifact at rollout/mobile-plan.md.",
+  });
+  assert.deepStrictEqual(item("failed", { message: "tool call timed out" }), {
+    failed: true,
+    output: "tool call timed out",
+  });
+  assert.deepStrictEqual(item("completed", null, "# Migration plan"), {
+    failed: false,
+    output: "# Migration plan",
+  });
 });
 
 it("errors a turn that failed or used no tokens instead of grading it", () => {
