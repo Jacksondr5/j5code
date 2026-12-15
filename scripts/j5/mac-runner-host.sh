@@ -30,6 +30,11 @@ logs="$dir/logs"
 plist="$dir/$LABEL.plist"
 uid="$(id -u)"
 domain="gui/$uid"
+# What release jobs leave in this user's home. electron-builder ignores ELECTRON_CACHE, so its zip
+# lands in ~/Library/Caches/electron; notarytool keeps its cache under the bundle id com.apple.gke.notary.tool.
+leftovers=("$HOME/setup-pnpm" "$HOME/.electron-gyp" "$HOME/Library/Caches/electron"
+  "$HOME/Library/Caches/com.apple.gke.notary.tool" "$HOME/Library/HTTPStorages/com.apple.gke.notary.tool"
+  "$runner/_work")
 
 say() { echo "mac-runner: $*"; }
 fail() {
@@ -205,9 +210,7 @@ cleanup() {
   if [[ -f "$state/signing/search-list" ]]; then
     J5_SIGNING_DIR="$state/signing" /bin/bash "$bin/remove-macos-signing.sh" || status=1
   fi
-  # electron-builder ignores ELECTRON_CACHE, so its zip lands in ~/Library/Caches/electron.
-  rm -rf "$HOME/setup-pnpm" "$HOME/.electron-gyp" "$HOME/Library/Caches/electron" \
-    "$HOME/Library/Caches/com.apple.notarytool" "$runner/_work"
+  rm -rf "${leftovers[@]}"
   # The JIT config's runner credentials; a finished ephemeral runner normally deletes them itself.
   rm -f "$runner/.runner" "$runner/.credentials" "$runner/.credentials_rsaparams" "$state/jit.fifo" "$state/refused"
   if ((status != 0)); then
@@ -342,8 +345,7 @@ case "${1:-}" in
       say "LaunchAgent: not loaded"
     fi
     if [[ -d "$state/lock" ]]; then say "job lock: held"; fi
-    for leftover in "$HOME/setup-pnpm" "$HOME/.electron-gyp" "$HOME/Library/Caches/electron" \
-      "$HOME/Library/Caches/com.apple.notarytool" "$runner/_work"; do
+    for leftover in "${leftovers[@]}"; do
       if [[ -e "$leftover" ]]; then say "leftover: $(du -sh "$leftover" 2>/dev/null | cut -f1) $leftover"; fi
     done
     if [[ -f "$state/signing/search-list" ]]; then say "leftover: a signing snapshot (run stop)"; fi
