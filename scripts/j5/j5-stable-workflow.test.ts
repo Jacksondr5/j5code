@@ -49,6 +49,7 @@ const evaluate = (expression: string, context: Record<string, unknown>): unknown
 
 const stable = readWorkflow("j5-stable.yml");
 const release = readWorkflow("j5-release.yml");
+const windowsBuild = readWorkflow("j5-windows-build.yml");
 
 // What J5 Release hands J5 Stable as `needs.release.outputs.published`.
 const releasePublished = (jobs: {
@@ -135,11 +136,20 @@ describe("J5 Stable's version bump", () => {
 
 describe("J5 Release's CLI archives", () => {
   it("serve the web icons of their release channel", () => {
-    for (const job of ["cli_archive_linux", "cli_archive_mac"]) {
-      const brand = release.jobs[job]?.steps?.find((step) => step.env?.WEB_ASSET_BRAND)?.env
-        ?.WEB_ASSET_BRAND;
+    const archives = [
+      { job: release.jobs.cli_archive_linux, context: "needs.resolve.outputs.channel" },
+      { job: release.jobs.cli_archive_mac, context: "needs.resolve.outputs.channel" },
+      // J5 Release passes `channel: needs.resolve.outputs.channel` to J5 Windows Build.
+      { job: windowsBuild.jobs.build, context: "inputs.channel" },
+    ];
+    for (const { job, context } of archives) {
+      const brand = job?.steps?.find((step) => step.env?.WEB_ASSET_BRAND)?.env?.WEB_ASSET_BRAND;
+      expect(brand).toContain(context);
       const brandFor = (channel: string) =>
-        evaluate(brand ?? "", { needs: { resolve: { outputs: { channel } } } });
+        evaluate(brand ?? "", {
+          needs: { resolve: { outputs: { channel } } },
+          inputs: { channel },
+        });
       expect(brandFor("nightly")).toBe("nightly");
       expect(brandFor("preview")).toBe("production");
       expect(brandFor("stable")).toBe("production");

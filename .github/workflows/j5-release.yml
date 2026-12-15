@@ -530,6 +530,7 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.ref }}
       version: ${{ needs.resolve.outputs.version }}
+      channel: ${{ needs.resolve.outputs.channel }}
 
   # `desktop` is skipped on a manual run, which publishes the build it names.
   release:
