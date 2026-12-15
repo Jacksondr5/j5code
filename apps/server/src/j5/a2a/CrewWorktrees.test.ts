@@ -113,6 +113,10 @@ const fixture = Effect.gen(function* () {
   let sessionLive = true;
   let closeFails = false;
   const sessionCalls: Array<string> = [];
+  // Threads mid-turn, and the threads the session holds attached; the manager drops an
+  // attachment only when it detaches, which outlives the binding an archive removes.
+  const workingThreads = new Set<ThreadId>();
+  let attached: ReadonlyArray<ThreadId> = [];
   let otherProjectRoots: Array<string> = [];
   let openTerminals: Array<Pick<TerminalSummary, "cwd" | "worktreePath" | "status">> = [];
   let pullRequest: unknown = null;
@@ -136,7 +140,10 @@ const fixture = Effect.gen(function* () {
             const seat = threads.get(threadId);
             return seat === undefined
               ? Effect.die(`unknown thread ${threadId}`)
-              : Effect.succeed({ thread: { id: threadId, projectId, ...seat } });
+              : Effect.succeed({
+                  thread: { id: threadId, projectId, ...seat },
+                  runs: workingThreads.has(threadId) ? [{ status: "running" }] : [],
+                });
           }) as never,
         }),
         Layer.mock(ProjectService)({
@@ -169,7 +176,16 @@ const fixture = Effect.gen(function* () {
           isLive: () => Effect.succeed(sessionLive),
           // A detach alone leaves the session open, as it does for a session shared across threads.
           detach: ({ providerSessionId, threadId }) =>
-            Effect.sync(() => void sessionCalls.push(`detach:${providerSessionId}:${threadId}`)),
+            Effect.sync(() => {
+              sessionCalls.push(`detach:${providerSessionId}:${threadId}`);
+              attached = attached.filter((candidate) => candidate !== threadId);
+            }),
+          otherWorkingThreads: ({ threadId }) =>
+            Effect.sync(() =>
+              attached.filter(
+                (candidate) => candidate !== threadId && workingThreads.has(candidate),
+              ),
+            ),
           close: (providerSessionId) =>
             Effect.suspend(() => {
               sessionCalls.push(`close:${providerSessionId}`);
@@ -317,12 +333,14 @@ const fixture = Effect.gen(function* () {
     failClose: () => {
       closeFails = true;
     },
+    working: (threadId: ThreadId) => void workingThreads.add(threadId),
     /** A live session open in `cwd`, attached to each of these threads. */
     attachSession: Effect.fn("test.attachSession")(function* (
       cwd: string,
       threadIds: ReadonlyArray<ThreadId>,
     ) {
       yield* setSession(cwd);
+      attached = threadIds;
       yield* sql`DELETE FROM orchestration_v2_projection_provider_session_bindings`;
       for (const threadId of threadIds)
         yield* sql`
@@ -861,6 +879,19 @@ it.effect("lets a seat's session go but leaves one another thread is attached to
         (yield* cleanup(f, [archived])).map((entry) => [entry.outcome, entry.reason]),
         [["kept", "in_use"]],
       );
+
+      // Codex shares one session: the other seat's binding went with its archive too, but it is
+      // mid-turn, so the session stays open until its interrupt ends the run.
+      f.sessionCalls.length = 0;
+      const running = yield* f.seat("running-seat");
+      f.working(running.threadId);
+      yield* f.attachSession(archived.worktree, [archived.threadId, running.threadId]);
+      const shared = yield* f.service.liveSessions([archived, running]);
+      yield* f.detachBinding(archived.threadId);
+      yield* f.detachBinding(running.threadId);
+      yield* f.service.closeSessions(shared);
+      // The mid-turn seat's own session is neither detached nor closed here.
+      assert.deepStrictEqual(f.sessionCalls, [`detach:session:one:${archived.threadId}`]);
     }),
   ),
 );

@@ -34,7 +34,10 @@ import type { SqlError } from "effect/sql/SqlError";
 import * as GitManager from "../../git/GitManager.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
-import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import {
+  isActiveRun,
+  ThreadManagementService,
+} from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
 import { sourceControlDefinitions } from "../../sourceControl/sourceControlDefinitions.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
@@ -144,9 +147,9 @@ export interface CrewWorktreesShape {
   ) => Effect.Effect<ReadonlyArray<CrewSeatSession>>;
   /**
    * Closes the sessions `liveSessions` found, after the archive commits and before the cleanup
-   * looks for sessions, so the cleanup need not race the archive's own detach. A session another
-   * thread still uses (Codex shares one) stays open. Never fails: a session that does not close
-   * keeps its worktree as in use.
+   * looks for sessions, so the cleanup need not race the archive's own detach. A seat mid-turn
+   * keeps its session, as does a session another thread still uses or works on (Codex shares one).
+   * Never fails: a session that does not close keeps its worktree as in use.
    */
   readonly closeSessions: (sessions: ReadonlyArray<CrewSeatSession>) => Effect.Effect<void>;
   /**
@@ -290,6 +293,10 @@ const makeLayer = (daemon: boolean) =>
       )(function* (sessions) {
         for (const { threadId, providerSessionId } of sessions) {
           yield* Effect.gen(function* () {
+            // A seat mid-turn keeps its session for the archive's own detach, which the effect
+            // worker runs only after the interrupt effect has waited for the run to end.
+            const { runs } = yield* threads.getThreadRecords(threadId, ["runs"]);
+            if (runs.some(isActiveRun)) return;
             // Revokes the thread's MCP credential, which the archive's own detach does too and,
             // finding the thread already detached, would then not.
             yield* providerSessions.detach({
@@ -303,6 +310,11 @@ const makeLayer = (daemon: boolean) =>
               WHERE provider_session_id = ${providerSessionId}
             `;
             if (others !== undefined && others.count > 0) return;
+            // A shared session (Codex) whose other seat is mid-turn: its binding is already gone.
+            if (
+              (yield* providerSessions.otherWorkingThreads({ providerSessionId, threadId })).length
+            )
+              return;
             yield* providerSessions.close(providerSessionId);
           }).pipe(
             Effect.catchCause((cause) =>
