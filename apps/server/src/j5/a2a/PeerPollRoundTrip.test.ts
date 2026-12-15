@@ -36,13 +36,24 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { readFleetLedgerFacts } from "./fleetFacts.ts";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import * as Scope from "effect/Scope";
+import {
+  HttpClient,
+  HttpClientRequest,
+  HttpClientResponse,
+  HttpRouter,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as EnvironmentAuth from "../../auth/EnvironmentAuth.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as SessionStore from "../../auth/SessionStore.ts";
+import { EffectOutboxV2 } from "../../orchestration-v2/EffectOutbox.ts";
 import { EventSinkV2 } from "../../orchestration-v2/EventSink.ts";
+import { OrchestratorV2 } from "../../orchestration-v2/Orchestrator.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { runMigrations } from "../../persistence/Migrations.ts";
 import { layer as crewInstanceLayer } from "./AgentCrewInstanceService.ts";
@@ -51,12 +62,16 @@ import {
   A2ADeliveryTransportError,
   type AgentDeliveryInput,
   deliveryMessageId,
+  live as deliveryTransportLive,
 } from "./DeliveryTransport.ts";
 import { A2ADeliveryWorker, manualLayer as deliveryWorkerLayer } from "./DeliveryWorker.ts";
 import { A2ALedger, layer as ledgerLayer } from "./LedgerService.ts";
 import { A2ALifecycleService, manualLayer as lifecycleLayer } from "./LifecycleService.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
+import { layer as lineRegistryLayer } from "./line/LineRegistry.ts";
+import { PeerAdminService } from "./PeerAdminService.ts";
 import { PeerDirectory, layer as peerDirectoryLayer } from "./PeerDirectory.ts";
+import { peerHttpRouteLayer } from "./PeerHttp.ts";
 import {
   PeerInboundService,
   layer as peerInboundLayer,
@@ -249,6 +264,8 @@ const recordingTransport = (
 
 interface VmOptions {
   readonly removing?: Effect.Effect<void>;
+  /** The laptop's real transport and poller reach the VM's real deliver and poll routes. */
+  readonly overRoutes?: boolean;
   /** A database file instead of memory, so a test can read it from a second connection. */
   readonly filename?: string;
 }
@@ -307,8 +324,40 @@ const makeVm = (delivered: Ref.Ref<Array<AgentDeliveryInput>>, options: VmOption
     store,
     directory,
     removal,
+    registry,
   );
 };
+
+/** One request to the VM's real routes, answered as its HTTP server would answer it. */
+type VmRoutes = (
+  request: HttpClientRequest.HttpClientRequest,
+) => Effect.Effect<HttpClientResponse.HttpClientResponse>;
+
+/** Every request to the VM's routes presents the store credential the VM issued the laptop. */
+const laptopCredential = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
+  authenticateHttpRequest: () =>
+    Effect.succeed({
+      sessionId: AuthSessionId.make(`auth-session:peer:${laptop.environmentId}`),
+      subject: `peer:${laptop.environmentId}`,
+      method: "bearer-access-token" as const,
+      scopes: [AuthA2APeerScope],
+      expiresAt: DateTime.makeUnsafe("2036-10-02T12:00:00.000Z"),
+    }),
+});
+
+/** The VM's peer routes over its own services. */
+const vmRouteLayer = peerHttpRouteLayer.pipe(
+  Layer.provide(Layer.mock(PeerAdminService)({})),
+  Layer.provide(Layer.mock(RosterService)({})),
+  Layer.provide(lineRegistryLayer),
+  Layer.provide(
+    Layer.mock(SessionStore.SessionStore)({
+      cookieName: "poll-roundtrip",
+      legacyCookieName: undefined,
+      awaitInvalidation: () => Effect.never,
+    }),
+  ),
+);
 
 /** The laptop: it sends to the VM directly and polls the VM for what the VM stores for it. */
 const makeLaptop = (input: {
@@ -316,6 +365,7 @@ const makeLaptop = (input: {
   readonly vmDoor: Ref.Ref<PeerInboundServiceShape | null>;
   readonly vmStore: Ref.Ref<PeerStoreServiceShape | null>;
   readonly roster: Ref.Ref<ReadonlyArray<A2ARosterEntry>>;
+  readonly vmRoutes: Ref.Ref<VmRoutes | null>;
 }) => {
   const database = NodeSqliteClient.layer({ filename: ":memory:" });
   // The poll is handed to the VM's store service as its HTTP route would hand
@@ -333,6 +383,8 @@ const makeLaptop = (input: {
             ),
           );
         }
+        const routes = yield* Ref.get(input.vmRoutes);
+        if (routes !== null) return yield* routes(request);
         assert.equal(request.url, `${vmOrigin}${J5_PEER_API_PATHS.poll}`);
         const store = yield* Ref.get(input.vmStore);
         if (store === null) return yield* Effect.die("the VM is not up");
@@ -366,22 +418,36 @@ const makeLaptop = (input: {
     Layer.provide(authHolding([])),
   );
   const directory = peerDirectoryLayer.pipe(Layer.provide(registry), Layer.provide(http));
+  const realTransport = deliveryTransportLive.pipe(
+    Layer.provide(database),
+    Layer.provide(http),
+    Layer.provide(registry),
+    Layer.provide(Layer.mock(ThreadManagementService)({})),
+    Layer.provide(Layer.mock(OrchestratorV2)({})),
+    Layer.provide(Layer.mock(EffectOutboxV2)({})),
+  );
+  const transport = Layer.unwrap(
+    Effect.map(A2ADeliveryTransport, (real) =>
+      recordingTransport(input.delivered, (delivery) =>
+        Effect.gen(function* () {
+          if ((yield* Ref.get(input.vmRoutes)) !== null) return yield* real.deliverPeer(delivery);
+          const door = yield* Ref.get(input.vmDoor);
+          if (door === null) return yield* Effect.die("the VM is not up");
+          yield* door
+            .receive({ ...delivery.body, originEnvironmentId: laptop.environmentId })
+            .pipe(
+              Effect.mapError(
+                (cause) => new A2ADeliveryTransportError({ operation: "deliver to peer", cause }),
+              ),
+            );
+        }),
+      ),
+    ),
+  ).pipe(Layer.provide(realTransport), Layer.orDie);
   const core = makeCore({
     database,
     delivered: input.delivered,
-    transport: recordingTransport(input.delivered, (delivery) =>
-      Effect.gen(function* () {
-        const door = yield* Ref.get(input.vmDoor);
-        if (door === null) return yield* Effect.die("the VM is not up");
-        yield* door
-          .receive({ ...delivery.body, originEnvironmentId: laptop.environmentId })
-          .pipe(
-            Effect.mapError(
-              (cause) => new A2ADeliveryTransportError({ operation: "deliver to peer", cause }),
-            ),
-          );
-      }),
-    ),
+    transport,
     // The real directory: the laptop polls the VM, so it reads the VM's roster
     // live though the VM issued it no session to hold here.
     directory,
@@ -469,10 +535,11 @@ const pollPair = Effect.fn("test.j5.a2a.peer.pollRoundTrip.pair")(function* (
   const vmDelivered = yield* Ref.make<Array<AgentDeliveryInput>>([]);
   const laptopDelivered = yield* Ref.make<Array<AgentDeliveryInput>>([]);
   const roster = yield* Ref.make<ReadonlyArray<A2ARosterEntry>>([laptopRosterEntry(false)]);
+  const vmRoutes = yield* Ref.make<VmRoutes | null>(null);
 
   const vmContext = yield* Layer.build(makeVm(vmDelivered, options));
   const laptopContext = yield* Layer.build(
-    makeLaptop({ delivered: laptopDelivered, vmDoor, vmStore: vmStoreRef, roster }),
+    makeLaptop({ delivered: laptopDelivered, vmDoor, vmStore: vmStoreRef, roster, vmRoutes }),
   );
   const vmServer = yield* seed(vm).pipe(Effect.provide(vmContext));
   const laptopServer = yield* seed(laptop).pipe(Effect.provide(laptopContext));
@@ -488,6 +555,23 @@ const pollPair = Effect.fn("test.j5.a2a.peer.pollRoundTrip.pair")(function* (
   yield* Ref.set(vmDoor, vmServer.inbound);
   yield* Ref.set(vmStoreRef, yield* PeerStoreService.pipe(Effect.provide(vmContext)));
   const poller = yield* PeerPoller.pipe(Effect.provide(laptopContext));
+  if (options.overRoutes === true) {
+    // In this fiber and without a web Request or Response, so the poll's hold follows the TestClock.
+    const scope = yield* Scope.Scope;
+    const app = yield* HttpRouter.toHttpEffect(vmRouteLayer).pipe(Effect.provide(vmContext));
+    yield* Ref.set(vmRoutes, (request) =>
+      app.pipe(
+        Effect.provideService(
+          HttpServerRequest.HttpServerRequest,
+          HttpServerRequest.fromClientRequest(request),
+        ),
+        Effect.map((response) => HttpServerResponse.toClientResponse(response, { request })),
+        Effect.provide(laptopCredential),
+        Scope.provide(scope),
+        Effect.orDie,
+      ),
+    );
+  }
 
   /** One laptop poll, answered now, or when the VM's hold ends with nothing waiting. */
   const poll = Effect.gen(function* () {
@@ -772,6 +856,69 @@ it.effect("carries the laptop's ask to the VM directly and polls the VM's reply 
       assert.equal((yield* deliveryStatus(vmServer.sql, replied.messageId))?.status, "delivered");
     }),
   ),
+);
+
+it.effect(
+  "carries an ask, its polled reply and a refusal over the VM's real deliver and poll routes",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const pair = yield* pollPair({ overRoutes: true });
+        const { vmServer, laptopServer } = pair;
+
+        // The laptop's transport posts to the deliver route; the reply comes back in the poll route's held body.
+        const asked = yield* laptopServer.send.send({
+          commandId: CommCommandId.make("command:poll-routes:ask"),
+          senderThreadId: laptop.agent.threadId,
+          to: vm.agent.id,
+          message: "Is the billing schema migrated?",
+          expectReply: true,
+          intent: "schema status",
+          acceptedAt: timestamp,
+        });
+        assert.equal((yield* laptopServer.worker.runOnce)?.state, "delivered");
+        assert.equal((yield* vmServer.worker.runOnce)?.state, "delivered");
+        const exchangeId = ExchangeId.make(asked.exchangeId!);
+        const replied = yield* vmServer.send.send({
+          commandId: CommCommandId.make("command:poll-routes:reply"),
+          senderThreadId: vm.agent.threadId,
+          to: laptop.agent.id,
+          message: "Migrated at 09:41.",
+          exchangeId,
+          acceptedAt: timestamp,
+        });
+        assert.deepStrictEqual(yield* pair.poll, { kind: "polled", received: 1, more: false });
+        assert.equal(yield* exchangeStatus(laptopServer.sql, exchangeId), "closed");
+        assert.equal((yield* laptopServer.worker.runOnce)?.state, "delivered");
+        assert.equal((yield* Ref.get(pair.laptopDelivered)).at(-1)?.message, "Migrated at 09:41.");
+        yield* pair.poll;
+        assert.equal((yield* deliveryStatus(vmServer.sql, replied.messageId))?.status, "delivered");
+
+        // The route encodes the VM's refusal; the transport reads it as final, not as a failure to retry.
+        yield* vmServer.lifecycle.archiveParticipant({
+          participantId: vm.agent.id,
+          archivedAt: timestamp,
+        });
+        const refusedAsk = yield* laptopServer.send.send({
+          commandId: CommCommandId.make("command:poll-routes:refused"),
+          senderThreadId: laptop.agent.threadId,
+          to: vm.agent.id,
+          message: "And the invoices table?",
+          expectReply: true,
+          intent: "invoices status",
+          acceptedAt: timestamp,
+        });
+        yield* laptopServer.worker.runOnce;
+        const refused = yield* deliveryStatus(laptopServer.sql, refusedAsk.messageId);
+        assert.equal(refused?.status, "alarmed");
+        // Only the transport's decoded refusal records the route's code and message so.
+        assert.isTrue(
+          (refused?.last_error ?? "").startsWith(`policy_refused: ${vm.agent.id}`),
+          refused?.last_error ?? "no error recorded",
+        );
+        assert.equal(yield* exchangeStatus(laptopServer.sql, refusedAsk.exchangeId!), "dropped");
+      }),
+    ),
 );
 
 it.effect("refuses the VM's ask when the laptop archived its receiver before polling", () =>
