@@ -52,7 +52,7 @@ const crewArchivedNoteText = (input: {
   readonly crewInstanceId: string;
   readonly playbookRunCancelled: boolean;
 }) =>
-  `The person archived your Crew ${input.crewName} (${input.crewInstanceId}) and all its seats${input.playbookRunCancelled ? "; its playbook run was cancelled" : ""}.`;
+  `The person archived your Crew ${input.crewName} (${input.crewInstanceId})${input.playbookRunCancelled ? "; its playbook run was cancelled" : ""}.`;
 
 /** One member's consequences, keyed by seat so the Captain can see who is waiting on whom. */
 const ArchiveCrewMemberFacts = Schema.Struct({
@@ -801,9 +801,6 @@ export const layer = Layer.effect(
       (unit, input) => crews.serialize(input.crewInstanceId, unit),
     );
 
-    // After the unit's step commits and its lock is released, so a slow check or removal holds
-    // nothing. Also on the already-archived replay: a worktree kept because a session was still
-    // open, or because a check failed, gets another look when the archive is asked for again.
     /**
      * The Captain didn't make this archive, so it would otherwise plan around seats that are gone.
      * Queued behind its running turn like J5's other notices; ids derive from the archive stamp.
@@ -845,6 +842,9 @@ export const layer = Layer.effect(
         );
     });
 
+    // After the unit's step commits and its lock is released, so a slow check or removal holds
+    // nothing. Also on the already-archived replay: a worktree kept because a session was still
+    // open, or because a check failed, gets another look when the archive is asked for again.
     const archive: ArchiveCrewServiceShape["archive"] = Effect.fn("j5.a2a.archiveCrew.archive")(
       function* (input) {
         const { seats, sessions, crew, cancelledRuns, ...outcome } = yield* archiveUnit(input);

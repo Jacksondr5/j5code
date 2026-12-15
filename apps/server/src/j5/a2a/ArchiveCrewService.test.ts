@@ -569,7 +569,7 @@ it.effect("retires the unit for a person whose dialog already listed every seat'
       assert.deepStrictEqual(told, [
         [
           instance.captainThreadId,
-          `The person archived your Crew Review Pair (${instance.id}) and all its seats; its playbook run was cancelled.`,
+          `The person archived your Crew Review Pair (${instance.id}); its playbook run was cancelled.`,
           "queue_after_active",
           "system",
         ],
