@@ -70,6 +70,9 @@ jobs:
       - name: Check unused code
         run: pnpm exec vp run knip:check
 
+      - name: Check translation catalogs
+        run: pnpm exec vp run i18n:check
+
       # These gitlinks belong to vendored manifests, not this repository.
       # Remove them only from the disposable index before checkout's cleanup.
       - name: Exclude vendored gitlinks from checkout cleanup

@@ -151,7 +151,6 @@ export interface CrewLaunchSeat {
 export interface CrewSeatOrigin {
   /** The project the seats join here: its lists and its repository. */
   readonly projectId: ProjectId;
-  readonly worktreePath: string | null;
   /** What a custom seat runs on when it names no model. */
   readonly modelSelection: ModelSelection;
   /** Whose access an agent's pick is held to. */
@@ -170,7 +169,6 @@ export interface CrewSeatOrigin {
 
 const originOf = (captain: CrewCaptain): CrewSeatOrigin => ({
   projectId: captain.thread.projectId,
-  worktreePath: captain.thread.worktreePath,
   modelSelection: captain.thread.modelSelection,
   caller: { thread: captain.thread },
   escalateFor: captain.participantId,
@@ -526,7 +524,6 @@ export const layer = Layer.effect(
         ? Effect.succeed(null)
         : spawnWorkspace.inspect({
             projectId: origin.projectId,
-            worktreePath: origin.worktreePath,
             checkBranches: seats.some(
               (seat) => seat.workspace.type === "worktree" && seat.workspace.branch !== undefined,
             ),
@@ -2022,7 +2019,6 @@ export const layer = Layer.effect(
       const [resolved] = yield* resolveSeatsFrom(
         {
           projectId: input.project.id,
-          worktreePath: null,
           modelSelection: input.captain.modelSelection,
           caller: { access: input.captainServer.access },
           // Recorded here for its Captain to ask about there, unless its server can't.

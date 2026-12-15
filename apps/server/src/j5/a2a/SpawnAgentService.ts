@@ -1005,7 +1005,6 @@ const spawn = Effect.fn("j5.a2a.spawnAgent")(function* (
       ? null
       : yield* spawnWorkspace.inspect({
           projectId: target,
-          worktreePath: own?.thread.worktreePath ?? null,
           checkBranches,
           baseRefs: SpawnWorkspace.namedBaseRefs([choice]),
           pinBases: false,
