@@ -326,10 +326,13 @@ these differences:
 
 - **Only an Owner approves a project's worktree layout commands.** T3 Code lets anyone who can
   use the terminal approve them.
-- **Crew members and Peer Agents follow the same rule as other agent-started work.** One started
-  below Full access, or in plan mode, gets a new worktree without the project's setup script, so
-  it installs dependencies itself. In a project with layout commands it gets no new worktree at
-  all: start it in Full access, or in a checkout that already exists.
+- **A crew member's new worktree follows its Captain, and a Peer Agent's follows the agent.** A
+  crew member's worktree runs the project's setup script when the Captain that first assigns it
+  is in Full access and not in plan mode, whatever the member's own access. One you write to
+  first always gets it. A Peer Agent started with a brief gets it only when the agent itself is
+  in Full access and not in plan mode. Without the setup script, the agent installs dependencies
+  itself; in a project with layout commands it gets no new worktree at all, so start it in a
+  checkout that already exists.
 - **Archiving a crew keeps a worktree that holds several repositories.** J5 Code removes only a
   crew member's single-repository worktree, when it is clean and merged. One that holds several
   repositories is removed later by T3 Code's storage cleanup, as for any settled thread.
