@@ -17,7 +17,10 @@ import { Command, Flag } from "effect/cli";
 
 import * as ProjectionStore from "../src/orchestration-v2/ProjectionStore.ts";
 import { rebuildMessageSearch } from "../src/orchestration-v2/messageSearchIndex.ts";
-import { neutraliseCopiedDatabase } from "../src/j5/persistence/neutraliseCopiedDatabase.ts";
+import {
+  inInstalledHome,
+  neutraliseCopiedDatabase,
+} from "../src/j5/persistence/neutraliseCopiedDatabase.ts";
 import { runJ5CompatibleUpstreamMigrations } from "../src/j5/persistence/UpstreamMigrationCompatibility.ts";
 import {
   J5_A2A_MIGRATIONS_TABLE,
@@ -450,6 +453,8 @@ export const dropResumableFamilies = Effect.fn("dropResumableDevDbFamilies")(fun
   ) {
     return yield* new MigrateDevDbSharedHomeError();
   }
+  // J5: either installed home's database is refused before the check below opens the file.
+  if (yield* inInstalledHome(target)) return yield* new MigrateDevDbSharedHomeError();
   // Beside the real file, where a running server keeps its runtime state.
   yield* ensureNotInUse(target);
   // J5: the drop below does not know J5's tables (peers, deliveries, Crews).

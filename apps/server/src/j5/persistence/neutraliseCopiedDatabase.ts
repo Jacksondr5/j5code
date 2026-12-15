@@ -250,6 +250,22 @@ export class NeutraliseCopiedDatabaseRefusedError extends Schema.TaggedError<Neu
   }
 }
 
+/** Whether a database file sits in the `userdata` of an installed home, `~/.t3` or `~/.j5code`. */
+export const inInstalledHome = Effect.fn("j5.inInstalledHome")(function* (databasePath: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const canonical = (target: string) =>
+    fs.realPath(target).pipe(Effect.orElseSucceed(() => path.resolve(target)));
+  // The directory rather than the file, so a copy that does not exist yet still resolves.
+  const databaseDir = yield* canonical(path.dirname(databasePath));
+  for (const home of [".t3", ".j5code"]) {
+    const sharedStateDir = yield* canonical(path.join(NodeOS.homedir(), home, "userdata"));
+    const inside = path.relative(sharedStateDir, databaseDir);
+    if (inside === "" || (!inside.startsWith("..") && !path.isAbsolute(inside))) return true;
+  }
+  return false;
+});
+
 /**
  * Runs `neutraliseJ5State` on a copied database file. Refuses the file the copy was taken from
  * and any database in an installed home's `userdata`, so a wrong argument can only fail.
@@ -267,17 +283,11 @@ export const neutraliseCopiedDatabase = Effect.fn("j5.neutraliseCopiedDatabase")
   if (copyPath === (yield* canonical(input.sourcePath))) {
     return yield* new NeutraliseCopiedDatabaseRefusedError({ copyPath, reason: "is-the-source" });
   }
-  // The directory rather than the file, so a copy that does not exist yet still resolves.
-  const copyDir = yield* canonical(path.dirname(input.copyPath));
-  for (const home of [".t3", ".j5code"]) {
-    const sharedStateDir = yield* canonical(path.join(NodeOS.homedir(), home, "userdata"));
-    const inside = path.relative(sharedStateDir, copyDir);
-    if (inside === "" || (!inside.startsWith("..") && !path.isAbsolute(inside))) {
-      return yield* new NeutraliseCopiedDatabaseRefusedError({
-        copyPath,
-        reason: "in-a-shared-home",
-      });
-    }
+  if (yield* inInstalledHome(input.copyPath)) {
+    return yield* new NeutraliseCopiedDatabaseRefusedError({
+      copyPath,
+      reason: "in-a-shared-home",
+    });
   }
   return yield* neutraliseJ5State().pipe(
     Effect.provide(NodeSqliteClient.layer({ filename: input.copyPath })),
