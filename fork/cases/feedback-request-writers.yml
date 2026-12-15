@@ -1,5 +1,5 @@
 what: A feedback request's card tells someone who can't answer it that the thread's writers can, as J5 lets a thread's writers answer one.
-seam: The card's refusal sentence is J5's wording in place, on web and mobile.
+seam: The card's refusal sentence is J5's wording, on web and mobile; mobile's card also reads useThreadLevelWrites beside upstream's permission.
 home: apps/server/src/j5/sharing/AccessGate.ts
 decision: D33
 issue: none

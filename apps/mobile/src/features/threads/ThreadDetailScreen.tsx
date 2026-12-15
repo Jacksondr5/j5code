@@ -218,6 +218,7 @@ import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { useJ5AgentsPillSegment } from "../../j5/crew/J5ThreadAgents";
+import { useThreadLevelWrites } from "../../j5/sharing/guestAccess";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
@@ -570,10 +571,13 @@ function ThreadDetailBody(
   });
   const unsnoozeThread = useAtomCommand(threadEnvironment.unsnooze, { reportFailure: false });
   const unsettleThread = useAtomCommand(threadEnvironment.unsettle, { reportFailure: false });
-  const canTriageThread = !useEnvironmentScopeDenied(
+  const triageDenied = useEnvironmentScopeDenied(
     props.environmentId,
     AuthOrchestrationOperateScope,
   );
+  // J5 (FORK.md case 69): a Viewer of this thread does not wake or un-settle it.
+  const canTriageThread =
+    useThreadLevelWrites(props.environmentId, props.selectedThread.id) && !triageDenied;
   const updateMetadata = useAtomCommand(threadEnvironment.updateMetadata, { reportFailure: false });
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const anyRunStop = useAtomValue(

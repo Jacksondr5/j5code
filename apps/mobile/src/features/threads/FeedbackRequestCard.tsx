@@ -28,6 +28,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { serverEnvironment } from "../../state/server";
+import { useThreadLevelWrites } from "../../j5/sharing/guestAccess";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 const TITLE = msg("Feedback for the J5 team");
@@ -80,9 +81,11 @@ function PendingFeedbackRequest(props: {
     label: "answer feedback request",
     reportFailure: false,
   });
-  const canAnswer = useAtomValue(
+  const permitted = useAtomValue(
     serverEnvironment.answerFeedbackRequest.permissionAtom(props.environmentId),
   );
+  // J5 (FORK.md case feedback-request-writers): a Viewer of this thread does not answer.
+  const canAnswer = useThreadLevelWrites(props.environmentId, props.item.threadId) && permitted;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [includeConversation, setIncludeConversation] = useState(false);

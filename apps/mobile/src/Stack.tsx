@@ -50,6 +50,7 @@ import {
 } from "./components/RenderErrorBoundary";
 import { ArchivedThreadsRouteScreen } from "./features/archive/ArchivedThreadsRouteScreen";
 import { ownerOnlySettingsRoute } from "./j5/sharing/ownerOnlySettingsRoute";
+import { workflowRoute } from "./j5/sharing/workflowAccess";
 import { ConnectOnboardingRouteScreen } from "./features/cloud/ConnectOnboardingRouteScreen";
 import { AttachmentFileScreen } from "./features/files/AttachmentFileScreen";
 import { ThreadFilesTreeScreen, ThreadFileScreen } from "./features/files/ThreadFilesRouteScreen";
@@ -796,7 +797,8 @@ const RootStackConfig = createWorkspaceStackNavigator({
       options: sheetRoute({ detent: 0.65, androidMaxDetent: 0.95 }),
     }),
     WorkflowRun: createNativeStackScreen({
-      screen: WorkflowRunRouteScreen,
+      // J5: a server refuses a narrowed person its workflows (FORK.md case 69).
+      screen: workflowRoute(WorkflowRunRouteScreen),
       linking: { path: "workflows/:environmentId/:runId" },
       options: pageRoute(),
     }),

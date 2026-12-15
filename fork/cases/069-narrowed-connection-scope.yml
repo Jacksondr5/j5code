@@ -14,3 +14,6 @@ paths:
   - apps/web/src/hooks/useThreadActionMenu.ts
   - apps/web/src/components/chat/useThreadLifecycle.tsx
   - apps/mobile/src/features/threads/ThreadRouteScreen.tsx
+  - apps/mobile/src/features/threads/ThreadDetailScreen.tsx
+  - apps/mobile/src/features/workflows/WorkflowsScreen.tsx
+  - apps/mobile/src/Stack.tsx

@@ -397,6 +397,32 @@ const SEAMS: ReadonlyArray<Seam> = [
     ],
   },
   {
+    file: "features/workflows/WorkflowsScreen.tsx",
+    record: "case 69: a server a person reaches only in part is left out of Workflows",
+    from: "../../j5/sharing/workflowAccess",
+    reaches: ["const { environments, isReady } = useWorkflowEnvironments();"],
+  },
+  {
+    file: "Stack.tsx",
+    record: "case 69: a workflow run opened by a link on such a server says so",
+    from: "./j5/sharing/workflowAccess",
+    reaches: ["screen: workflowRoute(WorkflowRunRouteScreen),"],
+  },
+  {
+    file: "features/threads/ThreadDetailScreen.tsx",
+    record: "case 69: a Viewer of the open thread does not wake or un-settle it",
+    from: "../../j5/sharing/guestAccess",
+    reaches: [
+      "useThreadLevelWrites(props.environmentId, props.selectedThread.id) && !triageDenied;",
+    ],
+  },
+  {
+    file: "features/threads/FeedbackRequestCard.tsx",
+    record: "feedback-request-writers: a Viewer of the thread does not answer its feedback request",
+    from: "../../j5/sharing/guestAccess",
+    reaches: ["useThreadLevelWrites(props.environmentId, props.item.threadId) && permitted;"],
+  },
+  {
     file: "features/threads/LinkedThreadSheet.tsx",
     record: "link-pairing-not-supported: no Connect shortcut on a read-only linked thread",
     from: "../../j5/connection/linkPairing",

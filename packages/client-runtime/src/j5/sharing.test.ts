@@ -80,6 +80,11 @@ describe("what a connection may do with a thread", () => {
   it("withholds nothing while the server has not answered", () => {
     // A composer must not flicker to read-only while the answer is on its way.
     expect(sharingAllowsOperate({ access: null, level: null })).toBe(true);
+    // Nor from a session that is no person's, such as a script's.
+    const service = { kind: "service" } as const;
+    expect(sharingAllowsOperate({ access: service, level: threadLevelFor(service, null) })).toBe(
+      true,
+    );
   });
 
   it("gives someone who writes to the whole server their server level on every thread", () => {
@@ -108,6 +113,8 @@ describe("what a connection may do with a thread", () => {
       ),
     ).toBe(false);
     expect(reachesServer({ kind: "service" })).toBe(true);
+    // A server that does not say, such as an upstream one, is held to nothing.
+    expect(reachesServer(null)).toBe(true);
   });
 });
 
