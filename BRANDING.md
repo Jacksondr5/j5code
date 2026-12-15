@@ -125,9 +125,6 @@ unchanged. For new copy in files upstream already had, use the `git grep` step i
   `http://127.0.0.1/t3code-peer-link` (`apps/server/src/peer/PeerLinks.ts`) and the MCP client
   name `t3code-peer` (`PeerMcpClient.ts`). They are protocol identity shared with the server at the
   other end of a link, which may be an upstream T3 Code server, and no person reads them.
-- Some of the SSH tunnel's messages in `packages/ssh/src/tunnel.ts` (FORK.md case 15) keep "T3":
-  "Remote T3 server is still running…", the "T3 server launch" lock messages and "A T3 server or
-  boot service holds…"; the others say "Remote J5 server".
 - The ACP client info every ACP agent receives, `{ name: "t3-code" }`
   (`packages/provider-acp/src/server/adapter.ts`), Antigravity's included: protocol identity, like
   the MCP server key.
