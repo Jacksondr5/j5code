@@ -184,6 +184,19 @@ export const readInboxSources = () =>
   ]);
 
 /** Reads one server's suspended people again after a removal, and settles when it has. */
+// The accounts on each server that need a new sign-in: the reader's own at any level, so read on
+// every connection, and for an Owner everyone else's (Inbox AC30, AC32).
+export const signInsNeededQueryAtom = (environmentId: EnvironmentId) =>
+  j5Environment.signInsNeeded({ environmentId, input: {} });
+export const signInsNeededSourcesAtom = createJ5ReadSourcesAtom({
+  capability: sourcesInput.capability,
+  catalogValueAtom: sourcesInput.catalogValueAtom,
+  stateAtom: sourcesInput.stateAtom,
+  configValueAtom: sourcesInput.configValueAtom,
+  label: "mobile-j5:sign-ins-needed-sources",
+  queryAtom: signInsNeededQueryAtom,
+});
+
 export const readSuspensionSources = (environmentId: EnvironmentId) =>
   Promise.all(
     readConnectedSources(suspendedPeopleSourcesAtom, suspendedPeopleQueryAtom, [environmentId]),

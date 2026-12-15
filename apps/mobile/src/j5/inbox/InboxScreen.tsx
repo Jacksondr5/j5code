@@ -47,6 +47,8 @@ import { AnswerArea } from "./AnswerArea";
 import {
   AccessRequestsSection,
   type ConnectAccessNotice,
+  OthersSignInsSection,
+  OwnSignInsSection,
   SuspensionsSection,
   useConnectAccessInbox,
 } from "./InboxConnectAccess";
@@ -212,6 +214,7 @@ export function InboxScreen() {
       ))}
       {/* Wanted soon, so before the agents' questions, as on web. */}
       <AccessRequestsSection waiting={connect.waiting} onNotice={setNotice} />
+      <OwnSignInsSection items={connect.ownSignIns} />
       <SeatApprovalsSection requests={seatApprovals} />
       <AgentQuestionsSection questions={agentQuestions} showEnvironment={showEnvironment} />
       {answers.shownItems.length === 0 ? (
@@ -219,7 +222,9 @@ export function InboxScreen() {
         agentQuestions.length > 0 ||
         cleanups.inPlace.length > 0 ||
         connect.waiting.length > 0 ||
-        connect.suspensions.length > 0 ? null : loading ? (
+        connect.suspensions.length > 0 ||
+        connect.ownSignIns.length > 0 ||
+        connect.othersSignIns.length > 0 ? null : loading ? (
           <Text className="text-foreground-muted">
             <T>Loading your inbox…</T>
           </Text>
@@ -253,6 +258,7 @@ export function InboxScreen() {
         </View>
       )}
       <SuspensionsSection items={connect.suspensions} onNotice={setNotice} />
+      <OthersSignInsSection items={connect.othersSignIns} />
       <WorktreeCleanupsSection
         items={cleanups.inPlace}
         pendingKey={cleanups.pendingKey}

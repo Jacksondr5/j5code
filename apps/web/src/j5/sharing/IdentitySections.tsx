@@ -20,7 +20,7 @@ import {
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages } from "gt-react";
 import { ChevronRightIcon, LogInIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -65,6 +65,7 @@ import {
   refusalMessage,
 } from "./sharingManage";
 import { desktopAppScheme, joinAddresses } from "@t3tools/client-runtime/j5/signIn";
+import { accessEndsTimeLabel } from "@t3tools/client-runtime/j5/signInsNeeded";
 
 const ROW_NOTE_CLASSNAME = `${ITEM_ROW_CLASSNAME} text-xs text-muted-foreground`;
 const LEVELS: ReadonlyArray<PersonLevel> = ["viewer", "collaborator", "owner"];
@@ -469,7 +470,7 @@ function InboxAccessRequest({
 export function signInSummaryLabel(
   signIn:
     | (Pick<PersonSignIn, "email" | "name"> &
-        Partial<Pick<PersonSignIn, "suspendedAt" | "lastConfirmedAt">>)
+        Partial<Pick<PersonSignIn, "suspendedAt" | "lastConfirmedAt" | "signInNeededBy">>)
     | null,
   resolve: ReturnType<typeof useMessages>,
   joined = true,
@@ -482,7 +483,14 @@ export function signInSummaryLabel(
             $context: "a person with no account, on a server that left J5 Connect",
           }),
         );
-  return signIn.suspendedAt == null ? null : notConfirmedLabel(signIn, resolve);
+  if (signIn.suspendedAt != null) return notConfirmedLabel(signIn, resolve);
+  return signIn.signInNeededBy === undefined
+    ? null
+    : resolve(
+        msg("needs to sign in again", {
+          $context: "a person whose account J5 Connect stopped accepting, in their People row",
+        }),
+      );
 }
 
 const notConfirmedLabel = (
@@ -615,6 +623,15 @@ export function PersonSignInBlock({
             <T context="a person with no sign-in, under the Sign-in heading">None yet</T>
           </p>
         )
+      ) : signIn.suspendedAt === null && signIn.signInNeededBy !== undefined ? (
+        <SignInNeededDetail
+          environmentId={environmentId}
+          account={signIn.email ?? signIn.name}
+          connect={{ host, issuer }}
+          endsAt={signIn.signInNeededBy}
+          nowMs={nowMs}
+          name={person.you ? null : name}
+        />
       ) : signIn.suspendedAt === null ? (
         // Padded, not centred, so the label stays beside the first line when this wraps.
         <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 py-1.5 text-xs">
@@ -675,16 +692,28 @@ export function OwnSignInBlock({
   environmentId,
   connect,
   account,
+  signInNeededBy,
 }: {
   readonly environmentId: EnvironmentId;
   readonly connect: { readonly host: string; readonly issuer: string };
   readonly account: { readonly email: string | null; readonly name: string | null } | null;
+  readonly signInNeededBy: DateTime.Utc | undefined;
 }) {
   const gt = useGT();
+  const nowMs = minuteMs(useNowMinute());
   return (
     <PersonDetail label={<T context="heading over a person's sign-in">Sign-in</T>}>
       {account === null ? (
         <AddSignIn environmentId={environmentId} host={connect.host} issuer={connect.issuer} />
+      ) : signInNeededBy !== undefined ? (
+        <SignInNeededDetail
+          environmentId={environmentId}
+          account={account.email ?? account.name}
+          connect={connect}
+          endsAt={signInNeededBy}
+          nowMs={nowMs}
+          name={null}
+        />
       ) : (
         <p className="flex min-h-7 items-center gap-1.5 text-xs">
           <span className="min-w-0 truncate text-foreground">
@@ -694,6 +723,150 @@ export function OwnSignInBlock({
         </p>
       )}
     </PersonDetail>
+  );
+}
+
+/**
+ * Starts adding a sign-in to the asker, from a device they already use (J5 Connect AC50), which is
+ * also how they sign in again to an account that needs it (AC187). `blocked` says why it can't
+ * start here: no address to come back to over SSH or a relay, or one J5 Connect doesn't know.
+ */
+function useAddSignIn(
+  environmentId: EnvironmentId,
+  connect: { readonly host: string; readonly issuer: string },
+  failed: string,
+) {
+  const gt = useGT();
+  const servesPage = usePrimaryEnvironmentId() === environmentId;
+  const returnAddress = useReturnAddress(environmentId);
+  const unregistered = useRegisteredAt(returnAddress) === false;
+  const start = useAtomCommand(identityManage.startAddSignIn, { reportFailure: false });
+  const [busy, setBusy] = useState(false);
+  const blocked = returnAddress === null ? "relay" : unregistered ? "unregistered" : null;
+
+  const add = async () => {
+    if (returnAddress === null || unregistered || busy) return;
+    const tab = reserveTab(servesPage);
+    // A blocked tab must not turn into leaving this page.
+    if (tab === "blocked") {
+      toastManager.add({
+        type: "error",
+        title: gt("Your browser blocked the sign-in tab. Allow pop-ups here and try again."),
+      });
+      return;
+    }
+    // Held from here, so a second click or Enter can't start another while this one runs.
+    setBusy(true);
+    if (!(await machineAllows(connect, gt))) {
+      setBusy(false);
+      return;
+    }
+    const result = await start({ environmentId, input: { returnAddress } });
+    setBusy(false);
+    if (result._tag === "Failure") {
+      tab?.close();
+      toastManager.add({
+        type: "error",
+        title: failed,
+        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
+      });
+      return;
+    }
+    await openSignIn(
+      result.value.authorizationUrl,
+      { failed: gt("Could not open the browser to sign in") },
+      tab,
+    );
+  };
+
+  return { blocked, busy, start: add } as const;
+}
+
+/**
+ * An account the J5 Connect stopped accepting, until its person is suspended (J5 Connect AC192):
+ * when access ends and, on the asker's own (`name` null), Sign in again (AC193).
+ */
+function SignInNeededDetail({
+  environmentId,
+  account,
+  connect,
+  endsAt,
+  nowMs,
+  name,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly account: string | null;
+  readonly connect: { readonly host: string; readonly issuer: string };
+  readonly endsAt: DateTime.Utc;
+  readonly nowMs: number;
+  readonly name: string | null;
+}) {
+  const gt = useGT();
+  const messages = useMessages();
+  const locale = useLocale();
+  const server = useServerLabel(environmentId);
+  const time = accessEndsTimeLabel(endsAt, nowMs, messages, locale);
+  return (
+    <div className="flex flex-col gap-2 text-xs @min-[30rem]/person:pt-1.5">
+      <p className="[overflow-wrap:anywhere]">
+        <span className="text-foreground">{account ?? gt("An account with no name")}</span>
+        <span className="text-muted-foreground">
+          {" · "}
+          {gt("{host} has stopped accepting this sign-in", { host: connect.host })}
+        </span>
+      </p>
+      <p className="text-muted-foreground">
+        {name === null
+          ? gt(
+              "You have until {time} to sign in again. After that, your devices can't reach {server} until you do.",
+              { time, server },
+            )
+          : gt(
+              "{name} has until {time} to sign in again. After that, they're suspended until they do.",
+              { name, time },
+            )}
+      </p>
+      {name === null ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <SignInAgainButton environmentId={environmentId} connect={connect} size="xs" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Sign in again to the account the asker already has, while it needs a new sign-in (J5 Connect
+ * AC187): added again as AC50 adds one, so it pairs nothing. Where it can't start, says where to.
+ */
+export function SignInAgainButton({
+  environmentId,
+  connect,
+  size,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly connect: { readonly host: string; readonly issuer: string };
+  readonly size: "xs" | "sm";
+}) {
+  const gt = useGT();
+  const server = useServerLabel(environmentId);
+  const { blocked, busy, start } = useAddSignIn(
+    environmentId,
+    connect,
+    gt("Could not start signing in again"),
+  );
+  if (blocked !== null) {
+    return (
+      <span className="text-muted-foreground">
+        {gt("To sign in again, open {server} at its own address.", { server })}
+      </span>
+    );
+  }
+  return (
+    <Button size={size} disabled={busy} onClick={() => void start()}>
+      <LogInIcon className={size === "xs" ? "size-3" : "size-3.5"} />
+      <T context="verb, signs the asker in again to the account they already have">Sign in again</T>
+    </Button>
   );
 }
 
@@ -712,55 +885,20 @@ function AddSignIn({
 }) {
   const gt = useGT();
   const server = useServerLabel(environmentId);
-  const servesPage = usePrimaryEnvironmentId() === environmentId;
-  const returnAddress = useReturnAddress(environmentId);
-  const unregistered = useRegisteredAt(returnAddress) === false;
-  const start = useAtomCommand(identityManage.startAddSignIn, { reportFailure: false });
-  const [busy, setBusy] = useState(false);
-
-  const add = async () => {
-    if (returnAddress === null || unregistered || busy) return;
-    const tab = reserveTab(servesPage);
-    // A blocked tab must not turn into leaving this page.
-    if (tab === "blocked") {
-      toastManager.add({
-        type: "error",
-        title: gt("Your browser blocked the sign-in tab. Allow pop-ups here and try again."),
-      });
-      return;
-    }
-    // Held from here, so a second click or Enter can't start another while this one runs.
-    setBusy(true);
-    if (!(await machineAllows({ issuer, host }, gt))) {
-      setBusy(false);
-      return;
-    }
-    const result = await start({ environmentId, input: { returnAddress } });
-    setBusy(false);
-    if (result._tag === "Failure") {
-      tab?.close();
-      toastManager.add({
-        type: "error",
-        title: gt("Could not start adding a sign-in"),
-        description: refusalMessage(result as Parameters<typeof refusalMessage>[0], environmentId),
-      });
-      return;
-    }
-    await openSignIn(
-      result.value.authorizationUrl,
-      { failed: gt("Could not open the browser to sign in") },
-      tab,
-    );
-  };
+  const { blocked, busy, start } = useAddSignIn(
+    environmentId,
+    { host, issuer },
+    gt("Could not start adding a sign-in"),
+  );
 
   return (
     <div className="flex min-h-7 flex-wrap items-center gap-2 text-xs">
       <span className="min-w-0 flex-1 text-muted-foreground">
-        {returnAddress === null
+        {blocked === "relay"
           ? gt("To add a sign-in, open {server} at its own address, not over SSH or a relay.", {
               server,
             })
-          : unregistered
+          : blocked === "unregistered"
             ? gt("To add a sign-in, open {server} at its own address.", { server })
             : gt("None yet. Add one to skip pairing links.", {
                 $context: "the asker has no sign-in, beside the Add sign-in button",
@@ -772,8 +910,8 @@ function AddSignIn({
             <Button
               size="xs"
               variant="outline"
-              disabled={returnAddress === null || unregistered || busy}
-              onClick={() => void add()}
+              disabled={blocked !== null || busy}
+              onClick={() => void start()}
             />
           }
         >

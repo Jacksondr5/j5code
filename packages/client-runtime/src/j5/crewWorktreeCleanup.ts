@@ -255,6 +255,10 @@ export const inboxSummary = (
     readonly waitingToBeLetIn?: number;
     /** People suspended on the servers this Owner answers for (Inbox AC29). */
     readonly suspendedPeople?: number;
+    /** Servers where the reader's own account needs a new sign-in (Inbox AC31). */
+    readonly ownSignInsEnding?: number;
+    /** People who need to sign in again on the servers this Owner answers for (Inbox AC33). */
+    readonly signInNeededPeople?: number;
   },
   resolve: MFunctionType = mFallback,
 ) =>
@@ -298,6 +302,22 @@ export const inboxSummary = (
           msg("{count, plural, one {{count} person suspended} other {{count} people suspended}}", {
             count: input.suspendedPeople,
           }),
+        ),
+    (input.ownSignInsEnding ?? 0) === 0
+      ? null
+      : resolve(
+          msg(
+            "{count, plural, one {{count} sign-in ending soon} other {{count} sign-ins ending soon}}",
+            { count: input.ownSignInsEnding },
+          ),
+        ),
+    (input.signInNeededPeople ?? 0) === 0
+      ? null
+      : resolve(
+          msg(
+            "{count, plural, one {{count} person needs to sign in again} other {{count} people need to sign in again}}",
+            { count: input.signInNeededPeople },
+          ),
         ),
   ]
     .filter((part) => part !== null)

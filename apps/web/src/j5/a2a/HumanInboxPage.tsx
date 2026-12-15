@@ -103,6 +103,11 @@ import {
 } from "./CrewWorktreeCleanupSection";
 import { refreshWorktreeCleanups } from "./crewWorktreeCleanupClient";
 import { minuteMs } from "../sharing/people.logic";
+import {
+  OthersSignInsNeededSection,
+  OwnSignInsNeededSection,
+  useSignInsNeededInbox,
+} from "../sharing/SignInsNeededSection";
 import { SuspendedPeopleSection, useSuspensionInbox } from "../sharing/SuspendedPeopleSection";
 import {
   inboxSummary,
@@ -777,6 +782,7 @@ export function HumanInboxPage() {
   const accessRequestsIncomplete = useAtomValue(ownedAccessRequestsIncompleteAtom);
   const nowMinute = useNowMinute();
   const suspensions = useSuspensionInbox();
+  const signInsNeeded = useSignInsNeededInbox();
   const previousOpenItems = useRef(new Map<EnvironmentId, ReadonlySet<string>>());
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- an answered item leaving the open list rereads the answered list; it reacts to data arriving, not to a handler here.
   useEffect(() => {
@@ -912,6 +918,8 @@ export function HumanInboxPage() {
                               0,
                             ),
                             suspendedPeople: suspensions.people,
+                            ownSignInsEnding: signInsNeeded.own.length,
+                            signInNeededPeople: signInsNeeded.people,
                           },
                           messages,
                         )}
@@ -940,6 +948,7 @@ export function HumanInboxPage() {
 
               {/* Wanted soon, so before the agents' questions. */}
               <InboxAccessRequests waiting={accessRequests} nowMs={minuteMs(nowMinute)} />
+              <OwnSignInsNeededSection items={signInsNeeded.own} />
               <CrewRuntimeRequestsSection
                 requests={runtimeRequests}
                 onOpenThread={openCrewThread}
@@ -957,6 +966,9 @@ export function HumanInboxPage() {
               !accessRequestsIncomplete &&
               suspensions.items.length === 0 &&
               !suspensions.incomplete &&
+              signInsNeeded.own.length === 0 &&
+              signInsNeeded.others.length === 0 &&
+              !signInsNeeded.incomplete &&
               runtimeRequests.length === 0 &&
               nativeQuestions.length === 0 ? (
                 <div className="flex min-h-56 flex-col items-center justify-center px-6 py-12 text-center">
@@ -992,6 +1004,7 @@ export function HumanInboxPage() {
               )}
 
               <SuspendedPeopleSection items={suspensions.items} />
+              <OthersSignInsNeededSection items={signInsNeeded.others} />
 
               <CrewWorktreeCleanupSection
                 errors={cleanups.errors}

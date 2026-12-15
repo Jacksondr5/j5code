@@ -277,6 +277,11 @@ export const OwnSignIn = Schema.Struct({
   /** The J5 Connect the server joined, by host and issuer; `null` when it joined none. */
   connect: Schema.NullOr(Schema.Struct({ host: Schema.String, issuer: Schema.String })),
   account: Schema.NullOr(SignInAccount),
+  /**
+   * When the asker's access ends, while their account needs a new sign-in (J5 Connect AC193).
+   * Absent otherwise, and from older servers.
+   */
+  signInNeededBy: Schema.optionalKey(Schema.DateTimeUtc),
   /** Whether this server has ever left a J5 Connect (AC73). Optional for older servers. */
   left: Schema.optionalKey(Schema.Boolean),
 });
@@ -320,6 +325,39 @@ export const SuspendedPeople = Schema.Struct({
   people: Schema.Array(SuspendedPerson),
 });
 export type SuspendedPeople = typeof SuspendedPeople.Type;
+
+/** Someone whose account the J5 Connect stopped accepting, so only a new sign-in confirms it. */
+export const SignInNeededPerson = Schema.Struct({
+  personId: Schema.String,
+  personName: Schema.NullOr(Schema.String),
+  /** Shown only when the J5 Connect verified it. */
+  email: Schema.NullOr(Schema.String),
+  /** When the person is suspended unless they sign in again first. */
+  accessEndsAt: Schema.DateTimeUtc,
+});
+export type SignInNeededPerson = typeof SignInNeededPerson.Type;
+
+/**
+ * The accounts on this server that need a new sign-in (J5 Connect AC185, AC191): the asker's own,
+ * for their Inbox item, and, for an Owner, everyone else's. No one suspended is listed.
+ */
+export const SignInsNeeded = Schema.Struct({
+  /** The J5 Connect's host; `null` once the server has left it. */
+  host: Schema.NullOr(Schema.String),
+  /** The J5 Connect's issuer, which a desktop app's managed policy is asked about. */
+  issuer: Schema.NullOr(Schema.String),
+  you: Schema.NullOr(
+    Schema.Struct({
+      /** The account's verified email, or its name. */
+      account: Schema.NullOr(Schema.String),
+      accessEndsAt: Schema.DateTimeUtc,
+      /** Whose devices on the server's own machine keep working (AC56). */
+      firstOwner: Schema.Boolean,
+    }),
+  ),
+  people: Schema.Array(SignInNeededPerson),
+});
+export type SignInsNeeded = typeof SignInsNeeded.Type;
 
 /** The answer at `J5_IDENTITY_SUSPENSION_PATH`; `suspended` is `null` for a device not suspended. */
 export const SuspensionAnswer = Schema.Struct({

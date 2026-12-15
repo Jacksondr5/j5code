@@ -18,6 +18,7 @@ import {
   ownedAccessRequestsAtom,
   ownedAccessRequestsIncompleteAtom,
 } from "../sharing/identityManage";
+import { useSignInsNeededInbox } from "../sharing/SignInsNeededSection";
 import { useSuspensionInbox } from "../sharing/SuspendedPeopleSection";
 import { createVisibleRefreshHook } from "../useVisibleRefresh";
 
@@ -36,17 +37,20 @@ export function HumanInboxBell({ onBackdrop }: { readonly onBackdrop: boolean })
   );
   // Counted here so the mobile app doesn't (Inbox AC27, AC29), and read again when people change:
   // each account waiting to be let in to a server this person owns, and one item for each server
-  // with anyone suspended.
+  // with anyone suspended or needing to sign in again, and the reader's own sign-in ending.
   const waiting = useAtomValue(ownedAccessRequestsAtom).reduce(
     (sum, entry) => sum + entry.requests.length,
     0,
   );
   const suspensions = useSuspensionInbox();
+  const signInsNeeded = useSignInsNeededInbox();
   const requestsIncomplete = useAtomValue(ownedAccessRequestsIncompleteAtom);
-  const added = waiting + suspensions.items.length;
+  const added =
+    waiting + suspensions.items.length + signInsNeeded.own.length + signInsNeeded.others.length;
   const bell = {
     count: added === 0 ? asks.count : (asks.count ?? 0) + added,
-    incomplete: asks.incomplete || suspensions.incomplete || requestsIncomplete,
+    incomplete:
+      asks.incomplete || suspensions.incomplete || signInsNeeded.incomplete || requestsIncomplete,
   };
   useCountRefresh();
 

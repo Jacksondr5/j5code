@@ -98,6 +98,19 @@ export const suspendedPeopleSourcesAtom = createJ5ReadSourcesAtom({
   capability: "j5ProjectLedger",
   queryAtom: suspendedPeopleQueryAtom,
 });
+// The accounts on each server that need a new sign-in: the reader's own, at any level, and for an
+// Owner everyone else's (Inbox AC30, AC32).
+export const signInsNeededQueryAtom = (environmentId: EnvironmentId) =>
+  j5Environment.signInsNeeded({ environmentId, input: {} });
+// Read on every connection, a narrow one included: a person's own account is theirs at any scope.
+export const signInsNeededSourcesAtom = createJ5ReadSourcesAtom({
+  catalogValueAtom: sourcesInput.catalogValueAtom,
+  stateAtom: sourcesInput.stateAtom,
+  configValueAtom: sourcesInput.configValueAtom,
+  label: "web-j5:sign-ins-needed-sources",
+  capability: "j5ProjectLedger",
+  queryAtom: signInsNeededQueryAtom,
+});
 export const crewProposalSourcesAtom = createJ5ReadSourcesAtom({
   ...inboxSourcesInput,
   label: "web-j5:crew-proposal-sources",

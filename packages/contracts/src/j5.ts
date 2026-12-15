@@ -19,7 +19,7 @@ export * from "./j5/sharedConversation.ts";
 export * from "./j5/sharing.ts";
 
 import { FleetAgentFacts, FleetDeliveryProblem } from "./j5/fleet.ts";
-import { SuspendedPeople } from "./j5/identity.ts";
+import { SignInsNeeded, SuspendedPeople } from "./j5/identity.ts";
 
 import { ModelSelection } from "./modelSelection.ts";
 import { OrchestrationV2ThreadShell } from "./orchestrationV2.ts";
@@ -1518,6 +1518,8 @@ export const J5_CLIENT_READ_WS_METHODS = {
   listCrewWorktreeCleanups: "j5.crews.listWorktreeCleanups",
   /** Everyone suspended on this server, for its Owners' one Inbox item; empty for anyone else. */
   listSuspendedPeople: "j5.inbox.listSuspendedPeople",
+  /** The asker's own account needing a new sign-in, and for an Owner everyone else's. */
+  listSignInsNeeded: "j5.inbox.listSignInsNeeded",
   readParticipantIdentities: "j5.participants.readIdentities",
   listPeers: "j5.peers.list",
   subscribeReadChanges: "j5.reads.subscribeChanges",
@@ -1599,6 +1601,7 @@ const J5ClientReadRpcGroup = RpcGroup.make(
     CrewWorktreeCleanupListResponse,
   ),
   clientRead(J5_CLIENT_READ_WS_METHODS.listSuspendedPeople, Schema.Struct({}), SuspendedPeople),
+  clientRead(J5_CLIENT_READ_WS_METHODS.listSignInsNeeded, Schema.Struct({}), SignInsNeeded),
   clientRead(
     J5_CLIENT_READ_WS_METHODS.readParticipantIdentities,
     ParticipantIdentitiesRequest,

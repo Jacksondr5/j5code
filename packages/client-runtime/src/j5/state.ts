@@ -332,6 +332,15 @@ export function createJ5EnvironmentAtoms<R, E>(
       execute: (_input: Record<string, never>) =>
         j5Read(J5_CLIENT_READ_WS_METHODS.listSuspendedPeople, {}),
     }),
+    // The Inbox's items while an account on the server needs a new sign-in: the reader's own, and
+    // for an Owner everyone else's (Inbox AC30, AC32).
+    signInsNeeded: createEnvironmentQueryAtomFamily(runtime, {
+      label: "j5:sign-ins-needed",
+      staleTimeMs: 7_500,
+      refreshTrigger: rereadOn("inbox", "sharing"),
+      execute: (_input: Record<string, never>) =>
+        j5Read(J5_CLIENT_READ_WS_METHODS.listSignInsNeeded, {}),
+    }),
     answerCrewWorktreeCleanup: createJ5ActionCommand(
       runtime,
       "j5:answer-crew-worktree-cleanup",

@@ -23,6 +23,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SessionStore from "../../auth/SessionStore.ts";
 import { AuthSessionRepository } from "../../persistence/AuthSessions.ts";
 import { ParticipantId } from "../a2a/contracts.ts";
+import { accessEndsAt } from "../identity/suspension.ts";
 import { Access, type AccessRenewalError } from "./Access.ts";
 import {
   Links,
@@ -366,8 +367,12 @@ export const layer: Layer.Layer<
             readonly username: string | null;
             readonly last_confirmed_at: string | null;
             readonly suspended_at: string | null;
+            readonly needs_sign_in: number;
+            readonly confirmed_or_bound_at: string | null;
           }>`
-            SELECT person_id, account_id, email, name, username, last_confirmed_at, suspended_at
+            SELECT person_id, account_id, email, name, username, last_confirmed_at, suspended_at,
+              refresh_token IS NULL AS needs_sign_in,
+              COALESCE(last_confirmed_at, bound_at) AS confirmed_or_bound_at
             FROM j5_identity_account WHERE person_id IS NOT NULL
           `.pipe(
             Effect.mapError(
@@ -382,6 +387,12 @@ export const layer: Layer.Layer<
               lastConfirmedAt:
                 row.last_confirmed_at === null ? null : DateTime.makeUnsafe(row.last_confirmed_at),
               suspendedAt: row.suspended_at === null ? null : DateTime.makeUnsafe(row.suspended_at),
+              // Until the suspension, which says why on its own (J5 Connect AC192).
+              ...(row.needs_sign_in === 1 &&
+              row.suspended_at === null &&
+              row.confirmed_or_bound_at !== null
+                ? { signInNeededBy: accessEndsAt(row.confirmed_or_bound_at) }
+                : {}),
             },
           ]),
         );

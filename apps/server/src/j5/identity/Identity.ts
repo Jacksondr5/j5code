@@ -18,6 +18,7 @@ import {
   type PersonLevel,
   type PersonScope,
   type SignInRequestStatus,
+  type SignInsNeeded,
   type SuspendedPeople,
   type SuspensionAnswer,
 } from "@t3tools/contracts/j5";
@@ -68,7 +69,7 @@ import {
 } from "./connectAnalytics.ts";
 import * as Oidc from "./Oidc.ts";
 import * as Registration from "./Registration.ts";
-import { sessionSuspension } from "./suspension.ts";
+import { accessEndsAt, CONFIRMATION_LAPSE, sessionSuspension } from "./suspension.ts";
 
 /**
  * Sign-in through the one J5 Connect a server trusts. A good sign-in mints a J5 link's pairing
@@ -331,8 +332,6 @@ const SIGN_IN_LIFETIME = Duration.minutes(10);
 const REQUEST_LIFETIME = Duration.days(7);
 /** How long a waiting page's request holds before the page asks again. */
 const REQUEST_HOLD = Duration.seconds(25);
-/** An account J5 Connect has not confirmed for this long suspends its person. */
-const CONFIRMATION_LAPSE = Duration.hours(24);
 const CONFIRMATION_INTERVAL = Duration.hours(1);
 /** A day of hourly passes: past this many with no answer, J5 Connect counts as gone. */
 const PASSES_IN_A_LAPSE =
@@ -592,6 +591,14 @@ export class Identity extends Context.Service<
     readonly confirmAll: Effect.Effect<void, IdentityStorageError>;
     /** Everyone suspended here but the first owner, for its Owners' Inbox item (Inbox AC28). */
     readonly suspended: Effect.Effect<SuspendedPeople, IdentityStorageError>;
+    /**
+     * The accounts J5 Connect stopped accepting, which only a new sign-in confirms (J5 Connect
+     * AC185, AC191): `personId`'s own, and for an Owner everyone else's. No one suspended.
+     */
+    readonly signInsNeeded: (input: {
+      readonly personId: string | null;
+      readonly owner: boolean;
+    }) => Effect.Effect<SignInsNeeded, IdentityStorageError>;
     /** What a device is told when its person is suspended; `null` when it isn't (AC31). */
     readonly suspensionOf: (
       session: SessionIdentity,
@@ -1103,6 +1110,16 @@ const make = Effect.gen(function* () {
         accountId: account.account_id,
         cause: refreshed.failure,
       });
+      // Only a new sign-in confirms it now, so the token is never sent again (J5 Connect AC181,
+      // AC182). Only over the token sent: a sign-in meanwhile keeps the one it brought.
+      if (Oidc.refusedForGood(refreshed.failure)) {
+        const dropped = yield* sql`
+          UPDATE j5_identity_account SET refresh_token = NULL
+          WHERE account_id = ${account.account_id} AND refresh_token = ${account.refresh_token}
+          RETURNING account_id
+        `.pipe(Effect.mapError(storage("drop a token J5 Connect refused")));
+        if (dropped.length > 0) yield* recordAnalytics("j5.connect.refresh_refused", {});
+      }
       return Oidc.answered(refreshed.failure);
     }
     const { refreshToken, identity: checked } = refreshed.success;
@@ -1925,12 +1942,16 @@ const make = Effect.gen(function* () {
 
     startAddSignIn: Effect.fn("j5.identity.startAddSignIn")(function* (input) {
       const personId = yield* personOf(input.session);
-      const [held] = yield* sql<{ readonly display_name: string | null }>`
-        SELECT person.display_name FROM j5_identity_account AS account
+      const [held] = yield* sql<{
+        readonly display_name: string | null;
+        readonly refresh_token: string | null;
+      }>`
+        SELECT person.display_name, account.refresh_token FROM j5_identity_account AS account
         JOIN j5_a2a_human_person AS person ON person.person_id = account.person_id
         WHERE account.person_id = ${personId}
       `.pipe(Effect.mapError(storage("read a person's sign-in")));
-      if (held !== undefined) {
+      // Their own account that needs a sign-in is added again, as Sign in again (AC187).
+      if (held !== undefined && held.refresh_token !== null) {
         return yield* new PersonAlreadyBoundError({ personName: held.display_name });
       }
       return yield* beginSignIn({
@@ -2061,15 +2082,16 @@ const make = Effect.gen(function* () {
             WHERE account.issuer = ${identity.issuer} AND account.subject = ${identity.subject}
           `;
           if (account === undefined) return yield* Effect.die("account just written is missing");
+          const standing = requestStanding(account, at);
           // J5 Connect keeps one refresh token per account and client, so this sign-in's has
-          // replaced the one held here: a sign-in refused below still keeps it on the account.
-          if (account.refresh_token !== null) {
+          // replaced the one held here: a sign-in refused below still keeps it on the account,
+          // and a bound account that needed a sign-in no longer does.
+          if (account.refresh_token !== null || standing.kind === "bound") {
             yield* sql`
               UPDATE j5_identity_account SET refresh_token = ${refreshToken}
               WHERE account_id = ${account.account_id}
             `;
           }
-          const standing = requestStanding(account, at);
           wasBound = standing.kind === "bound";
           wasSuspended = wasBound && account.suspended_at !== null;
           // A verified token names its account's person, whatever this sign-in was for, even one
@@ -2213,14 +2235,22 @@ const make = Effect.gen(function* () {
         readonly email: string | null;
         readonly name: string | null;
         readonly username: string | null;
+        readonly needs_sign_in: number;
+        readonly confirmed_or_bound_at: string | null;
       }>`
-        SELECT email, name, username FROM j5_identity_account WHERE person_id = ${personId}
+        SELECT email, name, username,
+          refresh_token IS NULL AND suspended_at IS NULL AS needs_sign_in,
+          COALESCE(last_confirmed_at, bound_at) AS confirmed_or_bound_at
+        FROM j5_identity_account WHERE person_id = ${personId}
       `.pipe(Effect.mapError(storage("read a person's sign-in")));
       return {
         connect:
           connect === null ? null : { host: new URL(connect.issuer).host, issuer: connect.issuer },
         account:
           account === undefined ? null : { email: account.email, name: accountName(account) },
+        ...(account?.needs_sign_in === 1 && account.confirmed_or_bound_at !== null
+          ? { signInNeededBy: accessEndsAt(account.confirmed_or_bound_at) }
+          : {}),
         left: yield* readLeft,
       };
     }),
@@ -2333,6 +2363,53 @@ const make = Effect.gen(function* () {
         })),
       };
     }).pipe(Effect.withSpan("j5.identity.suspended")),
+
+    signInsNeeded: Effect.fn("j5.identity.signInsNeeded")(function* (input) {
+      const connect = yield* readConnect;
+      if (connect === null) return { host: null, issuer: null, you: null, people: [] };
+      const rows = yield* sql<{
+        readonly person_id: string;
+        readonly person_name: string | null;
+        readonly email: string | null;
+        readonly name: string | null;
+        readonly username: string | null;
+        readonly confirmed_or_bound_at: string;
+        readonly first_owner: number;
+      }>`
+        SELECT account.person_id, person.display_name AS person_name, account.email,
+          account.name, account.username,
+          COALESCE(account.last_confirmed_at, account.bound_at) AS confirmed_or_bound_at,
+          person.is_local_operator AS first_owner
+        FROM j5_identity_account AS account
+        JOIN j5_a2a_human_person AS person
+          ON person.person_id = account.person_id AND person.removed_at IS NULL
+        WHERE account.refresh_token IS NULL AND account.suspended_at IS NULL
+        ORDER BY confirmed_or_bound_at, person.display_name
+      `.pipe(Effect.mapError(storage("read who needs to sign in again")));
+      const own = rows.find((row) => row.person_id === input.personId);
+      return {
+        host: new URL(connect.issuer).host,
+        issuer: connect.issuer,
+        you:
+          own === undefined
+            ? null
+            : {
+                account: own.email ?? accountName(own),
+                accessEndsAt: accessEndsAt(own.confirmed_or_bound_at),
+                firstOwner: own.first_owner === 1,
+              },
+        people: input.owner
+          ? rows
+              .filter((row) => row.person_id !== input.personId)
+              .map((row) => ({
+                personId: row.person_id,
+                personName: row.person_name,
+                email: row.email,
+                accessEndsAt: accessEndsAt(row.confirmed_or_bound_at),
+              }))
+          : [],
+      };
+    }),
 
     suspensionOf: Effect.fn("j5.identity.suspensionOf")(function* (session) {
       const suspension = yield* sessionSuspension(sql, session).pipe(
