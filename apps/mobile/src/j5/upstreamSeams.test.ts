@@ -131,6 +131,12 @@ const SEAMS: ReadonlyArray<Seam> = [
     reaches: ['vi.mock("../j5/a2a/timelineState"', 'vi.mock("../j5/sharing/sharedConversation"'],
   },
   {
+    file: "lib/filePreview.test.ts",
+    record: "feedback-request-writers: the feed's feedback card reads J5's access atoms",
+    from: "",
+    reaches: ['vi.mock("../j5/sharing/guestAccess"'],
+  },
+  {
     file: "features/threads/ThreadQueueControl.tsx",
     record: "case 97: queued delivery sender and letter",
     from: "../../j5/a2a/queuedDelivery",

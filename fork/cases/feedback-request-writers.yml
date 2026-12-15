@@ -6,4 +6,5 @@ issue: none
 drop_when: never
 paths:
   - apps/mobile/src/features/threads/FeedbackRequestCard.tsx
+  - apps/mobile/src/lib/filePreview.test.ts
   - apps/web/src/components/chat/FeedbackRequestCard.tsx
