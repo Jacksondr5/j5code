@@ -12,18 +12,22 @@ import {
   compareExactServiceVersions,
   decodeServiceUnit,
   isExactServiceVersion,
-  SERVICE_LAUNCHER_CONTEXT_ENV,
   SERVICE_STATE_FILE,
   SERVICE_UNIT_ENV,
   serviceUnitBaseDirOf,
 } from "../../cloud/serviceProtocol.ts";
+import * as ServiceLauncherClient from "../../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ProcessRunner from "../../processRunner.ts";
+import { forkParked } from "../../serverActivation.ts";
 import { readServiceState } from "../../serviceLauncher.ts";
 
 // J5 launchers from the `j5` rename until 0.0.54 report protocol 4 but never repoint the
 // unit, so it stays on their runtime. Delete this module once pre-0.0.54 J5 launchers age out;
 // upstream's own repair is pingdotgg/t3code#52168.
+
+// Every 0.0.54 build, nightlies included, carries the launcher's own repoint.
+const FIRST_REPOINTING_LAUNCHER = "0.0.54-0";
 
 // Copied from upstream's SERVICE_UNIT_PROGRAMS in serviceLauncher.ts: systemd and launchd only.
 const SERVICE_UNIT_PROGRAMS = [
@@ -38,13 +42,18 @@ class StaleServiceUnitError extends Schema.TaggedError<StaleServiceUnitError>()(
 
 const fail = (step: string) => (cause: unknown) => new StaleServiceUnitError({ step, cause });
 
-/** Upstream's repointServiceUnit: never moves a unit back to an older runtime. */
+/** Upstream's repointServiceUnit, only for a launcher that cannot repoint itself. A unit names
+ * the runtime whose launcher the service runs. Never moves a unit back to an older runtime. */
 function repointServiceUnit(contents: string, version: string) {
   for (const program of SERVICE_UNIT_PROGRAMS) {
     const match = program.exec(contents);
     if (match === null) continue;
     const [, prefix = "", current = "", suffix = ""] = match;
-    if (isExactServiceVersion(current) && compareExactServiceVersions(current, version) >= 0) {
+    if (
+      !isExactServiceVersion(current) ||
+      compareExactServiceVersions(current, FIRST_REPOINTING_LAUNCHER) >= 0 ||
+      compareExactServiceVersions(current, version) >= 0
+    ) {
       return undefined;
     }
     return {
@@ -101,10 +110,10 @@ export const repointStaleServiceUnit = Effect.fn("j5.updates.repoint_stale_servi
 const repairStaleServiceUnit = Effect.fn("j5.updates.repair_stale_service_unit")(function* (
   baseDir: string,
 ) {
-  const environment = yield* HostProcess.Environment;
+  const launcher = yield* ServiceLauncherClient.ServiceLauncherClient;
   const platform = yield* HostProcess.Platform;
-  const unitName = environment[SERVICE_UNIT_ENV]?.trim();
-  if (!unitName || environment[SERVICE_LAUNCHER_CONTEXT_ENV] === undefined) return;
+  const unitName = (yield* HostProcess.Environment)[SERVICE_UNIT_ENV]?.trim();
+  if (!launcher.managed || !unitName) return;
   if (platform !== "linux" && platform !== "darwin") return;
   const path = yield* Path.Path;
   const runner = yield* ProcessRunner.ProcessRunner;
@@ -139,13 +148,17 @@ const repairStaleServiceUnit = Effect.fn("j5.updates.repair_stale_service_unit")
   );
 });
 
+// After activation: a trial child reads the version its launcher committed.
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     const { baseDir } = yield* ServerConfig.ServerConfig;
     yield* repairStaleServiceUnit(baseDir).pipe(
       Effect.provide(ProcessRunner.layer),
-      Effect.ignoreCause({ log: true }),
-      Effect.forkScoped,
+      Effect.ignoreCause({
+        log: "Warn",
+        message: "Could not point the service unit at the selected runtime",
+      }),
+      forkParked,
     );
   }),
 );

@@ -9,6 +9,7 @@ import { repointStaleServiceUnit } from "./staleServiceUnit.ts";
 const OLD = "0.0.49-nightly.20261010.2";
 const ACTIVE = "0.0.55-nightly.20261207.41";
 const TARGET = "0.0.55-nightly.20261209.43";
+const REPOINTING = "0.0.54-nightly.20261125.27";
 
 const systemdUnit = (home: string, version: string) =>
   [
@@ -84,6 +85,13 @@ it.layer(NodeServices.layer)("a unit an old launcher left behind", (it) => {
             name: "newer than selected",
             render: systemdUnit,
             unitVersion: TARGET,
+            update: undefined,
+            expected: undefined,
+          },
+          {
+            name: "a launcher that repoints itself",
+            render: systemdUnit,
+            unitVersion: REPOINTING,
             update: undefined,
             expected: undefined,
           },
