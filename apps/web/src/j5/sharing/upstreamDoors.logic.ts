@@ -11,14 +11,14 @@ export const addProjectOffered = (accesses: ReadonlyArray<KnownConnectionAccess>
 /**
  * The server whose workflows the Workflows page is asked for and this person is kept from, or
  * `null`: the one the address names, or with none named, the first when they are kept from all.
- * `narrow` holds only servers known to share less than the whole server with this person.
+ * `withheld` holds only servers known to keep their workflows from this person.
  */
 export function workflowsWithheldOn<Id>(input: {
   readonly asked: Id | null;
   readonly connected: ReadonlyArray<Id>;
-  readonly narrow: ReadonlySet<Id>;
+  readonly withheld: ReadonlySet<Id>;
 }): Id | null {
-  const { asked, connected, narrow } = input;
-  if (asked !== null) return narrow.has(asked) ? asked : null;
-  return connected.length > 0 && connected.every((id) => narrow.has(id)) ? connected[0]! : null;
+  const { asked, connected, withheld } = input;
+  if (asked !== null) return withheld.has(asked) ? asked : null;
+  return connected.length > 0 && connected.every((id) => withheld.has(id)) ? connected[0]! : null;
 }

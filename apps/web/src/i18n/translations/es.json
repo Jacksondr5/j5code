@@ -15462,7 +15462,7 @@
   "cf2e25148a11a45b": "Volver a intentar",
   "239c94032cf6293b": "Puedes leer este hilo, pero no puedes enviarle nada.",
   "471494d95e7f4c49": "No puedes abrir flujos de trabajo en {server}",
-  "00ac7579171f4332": "Los flujos de trabajo son para personas con un nivel en todo el servidor. Pídeselo a un Propietario de {server}.",
+  "64c16bdbc8de5694": "Los flujos de trabajo son para Propietarios y Colaboradores de todo el servidor. Pídeselo a un Propietario de {server}.",
   "760f3f87d142b29e": "Skills",
   "99b81771cac01f49": "Catálogo actualizado desde {upstream}. Revisa los grupos de Skills y elige Aplicar cambios para actualizar las Skills instaladas.",
   "52609737348923ee": "Skills",

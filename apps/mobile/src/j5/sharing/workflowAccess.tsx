@@ -7,19 +7,19 @@ import { View } from "react-native";
 import { AppBar } from "../../components/ui/AppBar";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { useEnvironments } from "../../state/environments";
-import { useNarrowEnvironmentIds } from "./guestAccess";
+import { useWorkflowsWithheldEnvironmentIds } from "./guestAccess";
 
 /**
- * Upstream's environments, without the servers this person is known to reach only in part: a
- * server refuses them its workflows (FORK.md case 69). A server that does not say what the
- * connection is, or has not yet, stays listed, as does a session that is no person's.
+ * Upstream's environments, without the servers known to keep their workflows from this person:
+ * a server gives them to those who write to all of it (FORK.md case 69). A server that does not
+ * say what the connection is, or has not yet, stays listed, as does a session that is no person's.
  */
 export function useWorkflowEnvironments(): ReturnType<typeof useEnvironments> {
   const all = useEnvironments();
-  const narrow = useNarrowEnvironmentIds();
+  const withheld = useWorkflowsWithheldEnvironmentIds();
   return {
     ...all,
-    environments: all.environments.filter(({ environmentId }) => !narrow.has(environmentId)),
+    environments: all.environments.filter(({ environmentId }) => !withheld.has(environmentId)),
   };
 }
 
@@ -29,11 +29,11 @@ export function workflowRoute<Params extends { readonly environmentId: string }>
 ): ComponentType<StaticScreenProps<Params>> {
   function WorkflowRoute(props: StaticScreenProps<Params>) {
     const { environments } = useEnvironments();
-    const narrow = useNarrowEnvironmentIds();
+    const withheld = useWorkflowsWithheldEnvironmentIds();
     const navigation = useNavigation();
     const gt = useGT();
     const environmentId = props.route.params.environmentId as EnvironmentId;
-    if (!narrow.has(environmentId)) return <Screen {...props} />;
+    if (!withheld.has(environmentId)) return <Screen {...props} />;
     const server =
       environments.find((environment) => environment.environmentId === environmentId)?.label ??
       gt("this server");
@@ -49,7 +49,7 @@ export function workflowRoute<Params extends { readonly environmentId: string }>
           variant="plain"
           title={gt("You can't open workflows on {server}", { server })}
           detail={gt(
-            "Workflows are for people with a level on the whole server. Ask an Owner of {server}.",
+            "Workflows are for Owners and Collaborators of the whole server. Ask an Owner of {server}.",
             { server },
           )}
         />

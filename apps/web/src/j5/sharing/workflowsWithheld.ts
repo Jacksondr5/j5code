@@ -2,7 +2,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react";
 
 import { useEnvironments } from "../../state/environments";
-import { useNarrowEnvironmentIds } from "./access";
+import { useWorkflowsWithheldEnvironmentIds } from "./access";
 import { workflowsWithheldOn } from "./upstreamDoors.logic";
 
 /**
@@ -15,16 +15,16 @@ export function useWorkflowsWithheldNotice(
   connected: ReadonlyArray<EnvironmentId>,
 ): { readonly title: string; readonly description: string } | null {
   const gt = useGT();
-  const narrow = useNarrowEnvironmentIds();
+  const withheldIds = useWorkflowsWithheldEnvironmentIds();
   const { environments } = useEnvironments();
-  const withheld = workflowsWithheldOn({ asked, connected, narrow });
+  const withheld = workflowsWithheldOn({ asked, connected, withheld: withheldIds });
   if (withheld === null) return null;
   const server =
     environments.find((environment) => environment.environmentId === withheld)?.label ?? withheld;
   return {
     title: gt("You can't open workflows on {server}", { server }),
     description: gt(
-      "Workflows are for people with a level on the whole server. Ask an Owner of {server}.",
+      "Workflows are for Owners and Collaborators of the whole server. Ask an Owner of {server}.",
       { server },
     ),
   };

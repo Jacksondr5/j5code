@@ -40,6 +40,7 @@ import type { RpcSession } from "../rpc/session.ts";
 import { runAtomCommand } from "../state/runtime.ts";
 import {
   createSharingEnvironmentAtoms,
+  createSharingOwnershipAtoms,
   ownerOnlySettingsNotice,
   ownerSomewhereState,
   projectLevelFor,
@@ -115,6 +116,35 @@ describe("what a connection may do with a thread", () => {
     expect(reachesServer({ kind: "service" })).toBe(true);
     // A server that does not say, such as an upstream one, is held to nothing.
     expect(reachesServer(null)).toBe(true);
+  });
+
+  it("keeps Workflows from a server's Viewer who writes to one project, on a server they reach", () => {
+    const server = EnvironmentId.make("server");
+    const listed = (access: KnownConnectionAccess) => {
+      const ownership = createSharingOwnershipAtoms({
+        catalogValueAtom: Atom.make({ isReady: true, entries: new Map([[server, null]]) }),
+        sharing: {
+          connectionAccess: () => Atom.make(access),
+          connectionAccessQuery: () => Atom.make(AsyncResult.initial()),
+        } as unknown as Parameters<typeof createSharingOwnershipAtoms>[0]["sharing"],
+      });
+      const registry = AtomRegistry.make();
+      return {
+        narrow: registry.get(ownership.narrowEnvironmentIds).has(server),
+        workflowsWithheld: registry.get(ownership.workflowsWithheldEnvironmentIds).has(server),
+      };
+    };
+    const viewerWhoWritesToAProject = person([
+      { scope: { kind: "server" }, level: "viewer" },
+      { scope: { kind: "project", projectId: ProjectId.make("p") }, level: "collaborator" },
+    ]);
+    expect(listed(viewerWhoWritesToAProject)).toEqual({ narrow: false, workflowsWithheld: true });
+    expect(listed(SERVER_VIEWER)).toEqual({ narrow: false, workflowsWithheld: true });
+    expect(listed({ kind: "unknown" })).toEqual({ narrow: true, workflowsWithheld: true });
+    // Whoever writes to the whole server, a session that is no person's, and no answer yet.
+    for (const access of [OWNER, { kind: "service" } as const, null]) {
+      expect(listed(access)).toEqual({ narrow: false, workflowsWithheld: false });
+    }
   });
 });
 

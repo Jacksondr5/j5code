@@ -63,9 +63,9 @@ const ownership = createSharingOwnershipAtoms({
  */
 export const ownedEnvironmentIdsAtom = ownership.ownedEnvironmentIds;
 
-/** The connected servers this person is known to reach only in part; see `narrowEnvironmentIds`. */
-export function useNarrowEnvironmentIds(): ReadonlySet<EnvironmentId> {
-  return useAtomValue(ownership.narrowEnvironmentIds);
+/** The servers known to keep their workflows from this person (People and access AC96). */
+export function useWorkflowsWithheldEnvironmentIds(): ReadonlySet<EnvironmentId> {
+  return useAtomValue(ownership.workflowsWithheldEnvironmentIds);
 }
 
 export function useOwnedEnvironmentIds(): ReadonlySet<EnvironmentId> {

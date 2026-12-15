@@ -404,7 +404,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/workflows/WorkflowsScreen.tsx",
-    record: "case 69: a server a person reaches only in part is left out of Workflows",
+    record: "case 69: a server that keeps its workflows from a person is left out of Workflows",
     from: "../../j5/sharing/workflowAccess",
     reaches: ["const { environments, isReady } = useWorkflowEnvironments();"],
   },

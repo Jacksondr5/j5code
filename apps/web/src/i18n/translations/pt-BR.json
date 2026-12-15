@@ -15467,7 +15467,7 @@
   "cf2e25148a11a45b": "Tentar novamente",
   "239c94032cf6293b": "Você pode ler esta thread, mas não pode enviar nada a ela.",
   "471494d95e7f4c49": "Você não pode abrir workflows em {server}",
-  "00ac7579171f4332": "Os workflows são para pessoas com um nível no servidor inteiro. Peça a um Proprietário de {server}.",
+  "64c16bdbc8de5694": "Os workflows são para Proprietários e Colaboradores do servidor inteiro. Peça a um Proprietário de {server}.",
   "760f3f87d142b29e": "Skills",
   "99b81771cac01f49": "Catálogo atualizado a partir de {upstream}. Revise os grupos de Skills e selecione Aplicar alterações para atualizar as Skills instaladas.",
   "52609737348923ee": "Skills",

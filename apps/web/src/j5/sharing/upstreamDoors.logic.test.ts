@@ -1,8 +1,8 @@
 import {
   isOwnerAccess,
   type KnownConnectionAccess,
-  reachesServer,
   sharingAllowsOperate,
+  writesWholeServer,
   threadLevelFor,
 } from "@t3tools/client-runtime/j5/sharing";
 import { ThreadId } from "@t3tools/contracts";
@@ -44,11 +44,11 @@ describe("upstream's doors on a server that has no people, or a session that is 
   });
 
   it("never counts such a server among those that keep their workflows back", () => {
-    // `narrowEnvironmentIds` holds a server only when it is known and not reached whole.
-    expect(reachesServer(NOT_ANSWERED)).toBe(true);
-    expect(reachesServer(SERVICE)).toBe(true);
-    expect(workflowsWithheldOn({ asked: "a", connected: ["a"], narrow: new Set() })).toBeNull();
-    expect(workflowsWithheldOn({ asked: null, connected: ["a"], narrow: new Set() })).toBeNull();
+    // `workflowsWithheldEnvironmentIds` holds a server only when it is known to keep them back.
+    expect(writesWholeServer(NOT_ANSWERED)).toBe(true);
+    expect(writesWholeServer(SERVICE)).toBe(true);
+    expect(workflowsWithheldOn({ asked: "a", connected: ["a"], withheld: new Set() })).toBeNull();
+    expect(workflowsWithheldOn({ asked: null, connected: ["a"], withheld: new Set() })).toBeNull();
   });
 
   it("reads the person as an Owner, for worktree layout approval and a linked machine's thread", () => {
@@ -72,14 +72,14 @@ describe("upstream's doors for a person the server has placed", () => {
   });
 
   it("names the server whose workflows they are kept from", () => {
-    const narrow = new Set(["a"]);
-    expect(reachesServer(THREAD_COLLABORATOR)).toBe(false);
-    expect(workflowsWithheldOn({ asked: "a", connected: ["a", "b"], narrow })).toBe("a");
-    expect(workflowsWithheldOn({ asked: "b", connected: ["a", "b"], narrow })).toBeNull();
+    const withheld = new Set(["a"]);
+    expect(writesWholeServer(THREAD_COLLABORATOR)).toBe(false);
+    expect(workflowsWithheldOn({ asked: "a", connected: ["a", "b"], withheld })).toBe("a");
+    expect(workflowsWithheldOn({ asked: "b", connected: ["a", "b"], withheld })).toBeNull();
     // With none named, only when every connected server keeps them out.
-    expect(workflowsWithheldOn({ asked: null, connected: ["a", "b"], narrow })).toBeNull();
-    expect(workflowsWithheldOn({ asked: null, connected: ["a"], narrow })).toBe("a");
-    expect(workflowsWithheldOn({ asked: null, connected: [], narrow })).toBeNull();
+    expect(workflowsWithheldOn({ asked: null, connected: ["a", "b"], withheld })).toBeNull();
+    expect(workflowsWithheldOn({ asked: null, connected: ["a"], withheld })).toBe("a");
+    expect(workflowsWithheldOn({ asked: null, connected: [], withheld })).toBeNull();
   });
 
   it("takes worktree layout approval and linked threads from anyone but an Owner", () => {

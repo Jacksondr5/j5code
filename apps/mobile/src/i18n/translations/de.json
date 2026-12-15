@@ -6419,7 +6419,7 @@
   "3c56903af0f0476c": "dieser Server",
   "2dadb2359422121c": "Workflows",
   "471494d95e7f4c49": "Du kannst auf {server} keine Workflows öffnen",
-  "00ac7579171f4332": "Workflows sind für Personen mit einer Zugriffsstufe auf dem gesamten Server. Frag einen Besitzer von {server}.",
+  "64c16bdbc8de5694": "Workflows sind für Besitzer und Mitwirkende des gesamten Servers. Frag einen Besitzer von {server}.",
   "fceb81aa6685fb47": "Chats",
   "86798f07ba2d7f4d": "Issues durchsuchen",
   "484cd83bb303bab8": "Pull Requests durchsuchen",

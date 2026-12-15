@@ -6415,7 +6415,7 @@
   "3c56903af0f0476c": "este servidor",
   "2dadb2359422121c": "Workflows",
   "471494d95e7f4c49": "Você não pode abrir workflows em {server}",
-  "00ac7579171f4332": "Os workflows são para pessoas com um nível no servidor inteiro. Peça a um Proprietário de {server}.",
+  "64c16bdbc8de5694": "Os workflows são para Proprietários e Colaboradores do servidor inteiro. Peça a um Proprietário de {server}.",
   "fceb81aa6685fb47": "Chats",
   "86798f07ba2d7f4d": "Pesquisar issues",
   "484cd83bb303bab8": "Pesquisar pull requests",

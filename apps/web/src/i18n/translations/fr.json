@@ -15466,7 +15466,7 @@
   "cf2e25148a11a45b": "Réessayer",
   "239c94032cf6293b": "Vous pouvez lire ce fil, mais vous ne pouvez rien y envoyer.",
   "471494d95e7f4c49": "Vous ne pouvez pas ouvrir les workflows sur {server}",
-  "00ac7579171f4332": "Les workflows sont réservés aux personnes ayant un niveau sur tout le serveur. Demandez à un Propriétaire de {server}.",
+  "64c16bdbc8de5694": "Les workflows sont réservés aux Propriétaires et Collaborateurs de tout le serveur. Demandez à un Propriétaire de {server}.",
   "760f3f87d142b29e": "Skills",
   "99b81771cac01f49": "Catalogue actualisé depuis {upstream}. Examinez les groupes de Skills et choisissez Appliquer les modifications pour mettre à jour les Skills installés.",
   "52609737348923ee": "Skills",

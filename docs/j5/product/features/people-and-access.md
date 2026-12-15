@@ -91,7 +91,7 @@ Upstream is built for one person who sees everything, and each of its surfaces w
 
 Playbooks are the server's, and are not cut down to a scope: anyone who can write somewhere uses them, and a run starts only on a thread its person writes to. Only Owners change them.
 
-Upstream's Workflows are the server's too, and are not cut down to a scope either. They are off until an Owner turns them on. After that an Owner or a Collaborator at server scope follows runs, answers their questions and edits their definitions, as upstream allows, and nobody whose scope is narrower sees them.
+Upstream's Workflows are the server's too, and are not cut down to a scope either. They are off until an Owner turns them on. After that an Owner or a Collaborator at server scope follows runs, answers their questions and edits their definitions, as upstream allows, and nobody else sees them, a Viewer at server scope included.
 
 Two things upstream gives to any device with the right permission are an Owner's. Approving a project's worktree layout commands is one: an approval vouches for a command that an agent's worktree then runs. Reading a thread on a linked machine through this server is the other, for now: nothing yet decides who on this server may read what lives on that one.
 
@@ -269,7 +269,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 #### Repositories, Workflows and linked threads
 
 95. A Collaborator reads the repositories a project tracks when they can write to that project or to a thread in it, and the repositories a worktree holds when they can write to a thread that works in it and is not deleted; a request that names another project or another folder is refused. A Collaborator who can write to a thread adds a repository to its worktree. A Viewer is shown none of these (AC24).
-96. Upstream's Workflows are shown to Owners and to Collaborators at server scope, once an Owner has turned them on. Every Workflows request from a person whose scope is narrower than the server is refused, and web and mobile leave that server's workflows out for them and say to ask an Owner.
+96. Upstream's Workflows are shown to Owners and to Collaborators at server scope, once an Owner has turned them on. Every Workflows request from anyone else is refused, a Viewer at server scope included, and web and mobile leave that server's workflows out for them and say to ask an Owner.
 97. For now, only an Owner reads a thread on a linked machine through this server; the request is refused to everyone else. Web tells them to connect to that machine directly, and the mobile app, which is told of no linked machine, offers them nothing to open.
 
 ### Settings and the first screen
