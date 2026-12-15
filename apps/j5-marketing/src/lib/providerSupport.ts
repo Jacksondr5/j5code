@@ -9,8 +9,6 @@ export type ProviderId = "claude" | "codex" | "cursor" | "antigravity";
 export interface Provider {
   id: ProviderId;
   name: string;
-  /** Labels the provider where four of them share a phone's width. */
-  short: string;
   icon: string;
   /** The hero card's coloured line. "full" is green; "limits" is amber. */
   tone: "full" | "limits";
@@ -23,7 +21,6 @@ export const PROVIDERS: ReadonlyArray<Provider> = [
   {
     id: "claude",
     name: "Claude Code",
-    short: "Claude",
     icon: "/harnesses/claude-ai-icon.svg",
     tone: "full",
     label: "Full support",
@@ -33,7 +30,6 @@ export const PROVIDERS: ReadonlyArray<Provider> = [
   {
     id: "codex",
     name: "Codex",
-    short: "Codex",
     icon: "/harnesses/openai_dark.svg",
     tone: "full",
     label: "Full support",
@@ -41,7 +37,6 @@ export const PROVIDERS: ReadonlyArray<Provider> = [
   {
     id: "cursor",
     name: "Cursor",
-    short: "Cursor",
     icon: "/harnesses/cursor_light.svg",
     tone: "limits",
     label: "Full access and Auto",
@@ -51,7 +46,6 @@ export const PROVIDERS: ReadonlyArray<Provider> = [
   {
     id: "antigravity",
     name: "Antigravity",
-    short: "Antigravity",
     icon: "/harnesses/antigravity.png",
     tone: "limits",
     label: "Best in Full access",
@@ -473,3 +467,34 @@ export const providerGaps = (provider: ProviderId): ReadonlyArray<string> =>
   FEATURE_AREAS.flatMap((area) => area.rows)
     .filter((row) => row.cells[provider].support !== "yes")
     .map((row) => row.name);
+
+export interface CellGroup {
+  providers: ReadonlyArray<Provider>;
+  cell: SupportCell;
+}
+
+const SUPPORT_ORDER: Record<Support, number> = { yes: 0, partial: 2, no: 3 };
+const groupOrder = (cell: SupportCell): number =>
+  cell.support === "yes" && (cell.note !== undefined || cell.pending === true)
+    ? 1
+    : SUPPORT_ORDER[cell.support];
+
+/**
+ * A row's providers, grouped where their cells say the same thing: the plainly supported ones
+ * first, then supported with a note, then partial, then not supported.
+ */
+export const groupCells = (row: FeatureRow): ReadonlyArray<CellGroup> => {
+  const groups: Array<{ providers: Array<Provider>; cell: SupportCell }> = [];
+  for (const provider of PROVIDERS) {
+    const cell = row.cells[provider.id];
+    const match = groups.find(
+      (group) =>
+        group.cell.support === cell.support &&
+        group.cell.note === cell.note &&
+        group.cell.pending === cell.pending,
+    );
+    if (match) match.providers.push(provider);
+    else groups.push({ providers: [provider], cell });
+  }
+  return groups.toSorted((a, b) => groupOrder(a.cell) - groupOrder(b.cell));
+};
