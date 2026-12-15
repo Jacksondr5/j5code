@@ -12,8 +12,8 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
 - **One PR.** The advance and every fork adaptation it forces land together, however large. It carries no new behavior of its own: J5 work it doesn't force lands in its own PR.
 - **Advance onto the next release tag,** the first stable one after the pin even when newer ones exist, never a branch tip. When J5 needs an upstream commit no release has yet, advance onto a nightly tag that upstream CI passed instead, and record why in the pin log.
 - **Freeze.** Record the fork head, the previous pin and the upstream SHA, and don't move the target mid-merge.
-- **Start from earlier advances' leftovers.** Before any merge work, read the open issues in earlier advances' milestones and in "Missed upstream merge items". Take in the ones this advance makes due or possible, such as an issue that waits for "the next advance", and comment on the ones it fixes.
-- **Follow-ups go in the advance's milestone.** Create a milestone named for the upstream version, such as "Upstream advance: T3 Code v0.1.3". Everything agreed but not done in the advance PR becomes an issue in it, filed when it is agreed, so the advance can be tracked and closed from one place.
+- **Start from earlier advances' leftovers.** Before any merge work, read the open sub-issues of earlier advances' parent issues, and the older "Missed upstream merge items". Take in the ones this advance makes due or possible, such as an issue that waits for "the next advance", and comment on the ones it fixes.
+- **Follow-ups go under the advance's parent issue.** Each advance has one parent issue, labelled `theme: upstream-advance` and named for the upstream version, such as "Upstream advance: T3 Code v0.1.12". Everything agreed but not done in the advance PR becomes a sub-issue of it, filed when it is agreed, so the advance can be tracked and closed from one place. An item that waits on a later upstream release goes under that release's parent issue. Milestones are J5 releases, not advances.
 - **Merge from the previous pin.** The pin must be an ancestor of `j5/main` (`git merge-base --is-ancestor <pin> origin/j5/main`), so git's merge base with the target is the pin. If it isn't, restore that ancestry in its own change first; the advance waits for it.
 - **Land it as a merge commit** with upstream as a parent, never a squash or rebase. Either drops the link to upstream's history, and the next advance's merge base with it. Only an advance PR merges this way; every other PR is squash-merged. If `j5/main`'s ruleset doesn't allow merge commits, ask the maintainer: never squash, and never bypass the ruleset.
 
@@ -108,4 +108,4 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
 ## After merge
 
 - Cut the release and migrate machines per the user guide.
-- Check that every follow-up the review agreed on is an issue in the advance's milestone.
+- Check that every follow-up the review agreed on is a sub-issue of the advance's parent issue, and close or update the parent and its sub-issues.
