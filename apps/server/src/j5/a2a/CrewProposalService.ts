@@ -1114,8 +1114,14 @@ export const layer = Layer.effect(
               admitted.adding,
               "request",
             );
-          const outcome = yield* replayProposal(admitted.proposal, request);
-          yield* finishReplacement(outcome, proposalId, input.seat);
+          const launch = replayProposal(admitted.proposal, request).pipe(
+            Effect.tap((outcome) => finishReplacement(outcome, proposalId, input.seat)),
+          );
+          // A swap commits inside the launch; its stop and hand-off complete it, so they run
+          // even if the caller is interrupted.
+          const outcome = yield* input.seat.replaces === undefined
+            ? launch
+            : Effect.uninterruptible(launch);
           return { ...outcome, playbook: playbookOutcome(plan) };
         }),
       );
