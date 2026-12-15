@@ -4,6 +4,7 @@ import * as WorktreeBranchSync from "./WorktreeBranchSync.ts";
 import * as GuestShareService from "../guest/GuestShareService.ts";
 import * as UsageLimitRecoveryWorker from "./UsageLimitRecoveryWorker.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
+import { serverLinkContextLayer as J5ServerLinkContext } from "../j5/a2a/ownLoopback.ts";
 import { layer as j5ThreadLineageLayer } from "../j5/a2a/ThreadLineage.ts";
 import { layer as j5ScheduledRunsLayer } from "../j5/sharing/scheduledRuns.ts";
 import { layer as j5TitleSourceLayer } from "../j5/sharing/titleSource.ts";
@@ -341,6 +342,8 @@ const layerWorkflowsProvided = WorkflowRuntime.layer.pipe(
   ),
   // Layers memoize by reference, so these are the links Settings and agents use.
   Layer.provide(PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer))),
+  // J5: this site can build those links first, so it builds them as J5's (FORK.md case 118).
+  Layer.provide(J5ServerLinkContext),
 );
 const layerSecretRequestsProvided = SecretRequests.layer.pipe(
   Layer.provide(layerThreadManagementProvided),

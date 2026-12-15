@@ -21,10 +21,16 @@ import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerConfig from "../../config.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import * as PeerLinks from "../../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import * as Sqlite from "../../persistence/Sqlite.ts";
 import * as ServerSettings from "../../serverSettings.ts";
-import { EnvironmentLinkService, layerOver, LINE_WAIT } from "./EnvironmentLinkService.ts";
-import { noOwnLoopbackLayer } from "./ownLoopback.ts";
+import {
+  EnvironmentLinkService,
+  layer as environmentLinksLayer,
+  layerOver,
+  LINE_WAIT,
+} from "./EnvironmentLinkService.ts";
+import { noOwnLoopbackLayer, serverLinkContextLayer } from "./ownLoopback.ts";
 import { LineClosedError } from "./line/LineMux.ts";
 import { LineRegistry, type LineUp } from "./line/LineRegistry.ts";
 
@@ -356,6 +362,88 @@ it.effect("probes a same-machine server and a line instead of calling them this 
           url,
         );
       }
+    }),
+  ),
+);
+
+it.effect("builds upstream's links as J5's when another site of the server builds them first", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const plainClientSaw: Array<string> = [];
+      const others = Layer.mergeAll(
+        ServerSettings.layerTest({ linkedEnvironmentsEnabled: true }),
+        Sqlite.layerMemory,
+        Layer.succeed(
+          HttpClient.HttpClient,
+          HttpClient.make((request, url) => {
+            plainClientSaw.push(url.hostname);
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(
+                request,
+                Response.json({
+                  environmentId: "environment-other",
+                  label: "Other",
+                  platform: { os: "linux", arch: "x64" },
+                  serverVersion: "0.0.0-test",
+                  capabilities: { repositoryIdentity: true },
+                }),
+              ),
+            );
+          }),
+        ),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(home),
+          getDescriptor: Effect.succeed({ environmentId: home, label: "Home" } as never),
+        }),
+      ).pipe(
+        Layer.provideMerge(ServerSecretStore.layer),
+        Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "j5-link-sites-" })),
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      );
+      // The orchestration runtime's naming of the links for upstream's workflows, word for word.
+      const workflowSite = PeerMcpClient.layer.pipe(Layer.provideMerge(PeerLinks.layer));
+      const linkTo = (links: PeerLinks.PeerLinks["Service"], url: string) =>
+        links
+          .link({
+            url,
+            pairingCode: "unused",
+            access: "auto",
+            expectedEnvironmentId: work,
+            expectedLabel: "Work",
+          })
+          .pipe(
+            Effect.flip,
+            Effect.map((failed) => failed.message),
+          );
+      // The server's own links, built after that site in one build, as `server.ts` builds them.
+      const serverLinksAfter = <E, R>(site: Layer.Layer<PeerLinks.PeerLinks, E, R>) =>
+        Layer.build(environmentLinksLayer.pipe(Layer.provide(site), Layer.provide(others))).pipe(
+          Effect.map((context) => Context.get(context, PeerLinks.PeerLinks)),
+        );
+
+      // A layer is built once, by its first site: without J5's context there, J5's own links
+      // take a same-machine server for this machine.
+      assert.equal(
+        yield* linkTo(yield* serverLinksAfter(workflowSite), "http://127.0.0.1:3773"),
+        "This environment could not reach Work: http://127.0.0.1:3773 is this machine, not Work.",
+      );
+      assert.equal(
+        yield* linkTo(
+          yield* serverLinksAfter(workflowSite.pipe(Layer.provide(serverLinkContextLayer))),
+          "http://127.0.0.1:3773",
+        ),
+        "This environment could not reach Work: http://127.0.0.1:3773 answered as another environment, Other.",
+      );
+
+      // The same context gives that site the client that sends a line host down its line, at once
+      // when none is up, and every other address to the plain client.
+      const context = yield* Layer.build(serverLinkContextLayer.pipe(Layer.provide(others)));
+      const client = Context.get(context, HttpClient.HttpClient);
+      plainClientSaw.length = 0;
+      const overLine = yield* client.get("http://127.77.0.1:1/").pipe(Effect.flip);
+      assert.strictEqual(overLine._tag, "HttpClientError");
+      yield* client.get("http://127.0.0.1:3773/");
+      assert.deepStrictEqual(plainClientSaw, ["127.0.0.1"]);
     }),
   ),
 );
