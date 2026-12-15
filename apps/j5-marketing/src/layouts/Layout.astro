@@ -15,6 +15,12 @@ const {
     "J5 Code is T3 Code with a fleet layer: Crews and agent-to-agent messaging with a ledger, so one person can run many long-lived coding agents.",
 } = Astro.props;
 
+// The newest release page, read from the pages so a new release needs no nav edit.
+const latestWhatsNew = Object.keys(import.meta.glob("../pages/whats-new/*.astro"))
+  .map((file) => `/whats-new/${file.slice(file.lastIndexOf("/") + 1, -".astro".length)}`)
+  .sort((a, b) => a.localeCompare(b, "en", { numeric: true }))
+  .at(-1);
+
 // Link unfurlers want a 1200x630 image at an absolute URL. The card is a
 // pre-rendered PNG in public/ so the build needs no fonts.
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site);
@@ -56,8 +62,10 @@ const socialImageUrl = new URL("/og.png", Astro.site);
             <span class="nav-brand-name">J5 Code</span>
           </a>
           <div class="nav-links">
-            <a href="/download">Download</a>
-            <a class="nav-github" href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
+            <a href="/providers">Providers</a>
+            {latestWhatsNew && <a href={latestWhatsNew}>What's new</a>}
+            <a class="nav-download" href="/download">Download</a>
+            <a class="nav-github" href={GITHUB_REPOSITORY_URL} target="_blank" rel="noopener noreferrer" aria-label="GitHub">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                 <path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.4-3.9-1.4-.5-1.3-1.3-1.7-1.3-1.7-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.7 1.3 3.4 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.2 1.2a11 11 0 0 1 5.8 0c2.2-1.5 3.2-1.2 3.2-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z" />
               </svg>
@@ -84,6 +92,8 @@ const socialImageUrl = new URL("/og.png", Astro.site);
             <a href={GITHUB_RELEASES_URL} target="_blank" rel="noopener noreferrer">Releases</a>
             <a href={INSTALL_DOCS_URL} target="_blank" rel="noopener noreferrer">Install guide</a>
             <a href="/download">Download</a>
+            <a href="/providers">Providers</a>
+            {latestWhatsNew && <a href={latestWhatsNew}>What's new</a>}
             <a href={T3_SITE_URL} target="_blank" rel="noopener noreferrer">T3 Code</a>
             <a href="/privacy-policy">Privacy</a>
             <a href="/legal">Legal</a>
@@ -500,7 +510,11 @@ const socialImageUrl = new URL("/og.png", Astro.site);
       padding-right: 20px;
     }
 
-    .nav-links a:not(.nav-github) {
+    .nav-links {
+      gap: 16px;
+    }
+
+    .nav-download {
       display: none;
     }
 
@@ -516,6 +530,19 @@ const socialImageUrl = new URL("/og.png", Astro.site);
 
     .footer-links {
       justify-content: flex-start;
+    }
+  }
+
+  /* Room for both page links on a phone: GitHub keeps only its mark. */
+  @media (max-width: 480px) {
+    .nav-github {
+      width: 34px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    .nav-github span {
+      display: none;
     }
   }
 </style>

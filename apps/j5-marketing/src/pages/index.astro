@@ -43,8 +43,6 @@ const harnesses = [
   { name: "Claude Code", icon: "/harnesses/claude-ai-icon.svg" },
   { name: "Codex", icon: "/harnesses/openai_dark.svg" },
   { name: "Cursor", icon: "/harnesses/cursor_light.svg" },
-  { name: "Grok", icon: "/harnesses/grok-dark.svg" },
-  { name: "OpenCode", icon: "/harnesses/opencode-dark.svg" },
   { name: "Antigravity", icon: "/harnesses/antigravity.png" },
 ];
 ---
@@ -113,9 +111,9 @@ const harnesses = [
       <div class="section-head">
         <h2>Built on T3 Code. Kept up to date.</h2>
         <p>
-          Everything T3 Code does, J5 Code does: six agent harnesses on your own subscriptions,
+          Everything T3 Code does, J5 Code does: every agent harness T3 Code supports, on your own subscriptions,
           desktop, web and mobile clients, remote control over your tailnet, a checkpoint on every
-          turn, and the one-button PR. J5 adds a layer above it and works hard not to fork the hull.
+          turn, and the <span class="nowrap">one-button</span> PR. J5 adds a layer above it and works hard not to fork the hull.
         </p>
       </div>
 
@@ -139,7 +137,8 @@ const harnesses = [
           <p class="foundation-j5">
             J5's agent features (Crews, personas, Playbooks, agent-to-agent messaging, skills) are built
             and tested on Claude Code, Codex, Cursor and Antigravity. The rest run as T3 Code ships them,
-            and J5's features may be partial there.
+            and J5's features may be partial there.{" "}
+            <a href="/providers">See provider support<span aria-hidden="true"> &#8594;</span></a>
           </p>
           <p class="foundation-t3">
             Want normal T3 Code? It is excellent.
@@ -734,12 +733,10 @@ const harnesses = [
     50% { transform: translate(var(--dx), var(--dy)) rotate(calc(var(--rot) + var(--wob))); }
   }
 
-  .hf-0 { --x: 2%;  --y: 40px; --s: 64px; --rot: -8deg; --depth: 1.1; --d: 200ms; --dur: 10.5s; --dx: 4px; --dy: -10px; --wob: -2deg; --tint: rgba(217, 119, 87, 0.22); }
-  .hf-1 { --x: 20%; --y: 8px;  --s: 58px; --rot: 6deg;  --depth: 0.8; --d: 300ms; --dur: 9.2s;  --dx: -3px; --dy: -8px; --wob: 2deg; }
-  .hf-2 { --x: 37%; --y: 62px; --s: 54px; --rot: -5deg; --depth: 0.9; --d: 380ms; --dur: 7.8s;  --dx: -3px; --dy: -11px; --wob: 3deg; }
-  .hf-3 { --x: 54%; --y: 14px; --s: 56px; --rot: 4deg;  --depth: 0.7; --d: 460ms; --dur: 11.5s; --dx: 3px; --dy: -9px; --wob: -3deg; }
-  .hf-4 { --x: 70%; --y: 70px; --s: 52px; --rot: 6deg;  --depth: 1.0; --d: 540ms; --dur: 8.5s;  --dx: 2px; --dy: -8px; --wob: 3deg; }
-  .hf-5 { --x: 86%; --y: 24px; --s: 60px; --rot: -5deg; --depth: 0.8; --d: 620ms; --dur: 9.8s;  --dx: -2px; --dy: -9px; --wob: -3deg; }
+  .hf-0 { --x: 4%;  --y: 40px; --s: 64px; --rot: -8deg; --depth: 1.1; --d: 200ms; --dur: 10.5s; --dx: 4px; --dy: -10px; --wob: -2deg; --tint: rgba(217, 119, 87, 0.22); }
+  .hf-1 { --x: 29%; --y: 8px;  --s: 58px; --rot: 6deg;  --depth: 0.8; --d: 300ms; --dur: 9.2s;  --dx: -3px; --dy: -8px; --wob: 2deg; }
+  .hf-2 { --x: 54%; --y: 62px; --s: 56px; --rot: -5deg; --depth: 0.9; --d: 380ms; --dur: 7.8s;  --dx: -3px; --dy: -11px; --wob: 3deg; }
+  .hf-3 { --x: 79%; --y: 20px; --s: 60px; --rot: 4deg;  --depth: 0.7; --d: 460ms; --dur: 11.5s; --dx: 3px; --dy: -9px; --wob: -3deg; }
 
   @media (prefers-reduced-motion: reduce) {
     .hf-card { animation: none; transform: rotate(var(--rot)); }
@@ -751,6 +748,18 @@ const harnesses = [
     color: var(--fg-muted);
     font-size: 14px;
     line-height: 1.6;
+  }
+
+  .foundation-j5 a {
+    color: var(--fg);
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.25);
+    text-underline-offset: 3px;
+  }
+
+  .foundation-j5 a,
+  .nowrap {
+    white-space: nowrap;
   }
 
   .foundation-t3 {
@@ -766,6 +775,7 @@ const harnesses = [
     text-decoration-color: rgba(255, 255, 255, 0.25);
     text-underline-offset: 3px;
   }
+
 
   .tile {
     border: 1px solid var(--border);
