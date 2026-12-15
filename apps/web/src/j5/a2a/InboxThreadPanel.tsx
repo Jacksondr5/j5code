@@ -449,7 +449,7 @@ function InboxThreadPanel(props: {
         onAddDevice={NOOP}
         browserAvailable={browserAvailable}
         terminalAvailable={false}
-        diffAvailable={sender.known && isGitRepo}
+        diffAvailable={sender.known && (isGitRepo || (project?.trackedFolders?.length ?? 0) > 0)}
         filesAvailable={project !== null}
         artifactsAvailable={project !== null}
         pullRequestAvailable={pullRequestTarget !== null}
