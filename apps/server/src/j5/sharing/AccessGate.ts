@@ -464,6 +464,9 @@ export const accessHttpRule = (method: string, target: string): AccessHttpRule =
 };
 
 const isServerAuthInternalError = Schema.is(EnvironmentAuth.ServerAuthInternalError);
+const isServerAuthInvalidCredentialError = Schema.is(
+  EnvironmentAuth.ServerAuthInvalidCredentialError,
+);
 
 /**
  * Wraps upstream's `EnvironmentAuth`, which signs in every route and upgrade and ends every
@@ -788,8 +791,9 @@ export const layerGatedEnvironmentAuth = Layer.effect(
                   changes.issueMcpClient(approval, inner.issueMcpClientSession(input)),
               }),
             ),
+            // Upstream's own refusal passes as it is: its sign-in tells the agent the code is spent.
             Effect.mapError((cause) =>
-              isServerAuthInternalError(cause)
+              isServerAuthInternalError(cause) || isServerAuthInvalidCredentialError(cause)
                 ? cause
                 : new EnvironmentAuth.ServerAuthSessionTokenIssueError({ cause }),
             ),
