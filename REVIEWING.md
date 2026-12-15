@@ -13,7 +13,7 @@ A finding blocks when it plausibly:
 
 Say in one line how it reaches a user. Correctness and edge cases alone aren't enough: a case that needs unlikely conditions, fails visibly and can be repaired doesn't block. "This errors visibly, which is fine" is a complete answer.
 
-An old defect in code the change doesn't touch doesn't block. It's fixed in this PR if the fix is small and in a file the change already touches; otherwise it's filed.
+An old defect in code the change doesn't touch doesn't block. It's fixed in this PR if the fix is small and in a J5-owned file the change already touches; otherwise it's filed. A bug in upstream's code goes to the give-back list.
 
 **On screens the change touches, these also block:**
 
@@ -34,8 +34,8 @@ Work out which zone each changed file is in, as `AGENTS.md` describes.
 
 - **Rare cases.** Error out instead of building machinery. Don't ask for guards, retries, reconciliation sweeps or extra states for cases that are rare or nearly impossible. A tool that lets the person or an agent repair the problem beats the platform recovering on its own.
 - **Upstream's behaviour.** Don't ask J5 to fix or guard upstream's behaviour reached through J5 without evidence that it hits J5. Check how often it really happens; the developer's live database can be read, read-only.
-- **Threat model.** Security is important, but isn't over-indexed on. Auth, pairing and permission grants are in scope. Hardening against other local users, hostile environment variables or PID reuse is not.
-- **Dev tooling** (`scripts/`, the dev runner, live-test and release scripts, dev-mode and maintainer-only features): only harm to the developer's live install, another dev server on the machine, or a published release blocks.
+- **Threat model.** Security is important, but isn't over-indexed on. Auth, pairing and permission grants are in scope. Beyond them, J5 enforces only View on a person, since [sharing is trust, not containment](docs/j5/product/features/people-and-access.md), and runs on a trusted network, where a process forging another server's identity isn't a concern ([divergence D49](docs/j5/product/upstream.md#d49-a-server-on-this-machine-can-be-linked-at-a-loopback-address)).
+- **Dev tooling** (dev-mode and maintainer-only features, such as the dev runner and live-test scripts): security hardening there doesn't block, as `AGENTS.md` says. Breaking the tool's normal use, or one of the four ways to hurt yourself, still does.
 - **Polish.** Naming, style and "could be cleaner" don't block and aren't built.
 - **Tests.** Ask for a missing test only when it would catch a real regression, at the lowest layer that fails on `j5/main`, as "Verifying" in `AGENTS.md` sets out. A visual bug's proof is a before/after capture, not a test: don't ask for a UI test when a capture already shows it.
 
@@ -43,7 +43,7 @@ Work out which zone each changed file is in, as `AGENTS.md` describes.
 
 The lead (the Council Lead, or the Eng Lead when no council runs) decides each finding:
 
-- **Fix it in this PR:** every blocking finding, and any other real finding whose fix is small and stays in files the change already touches.
+- **Fix it in this PR:** every blocking finding, and any other real finding whose fix is small, stays in J5-owned files the change already touches, and doesn't widen the PR's concern or add risk.
 - **File a follow-up issue** on `Jacksondr5/j5code` when the fix has unsettled questions or is large, or for an old defect outside the files the change touches.
 - **Drop** findings outside this bar, with one line why.
 
