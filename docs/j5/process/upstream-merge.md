@@ -74,6 +74,7 @@ How J5 advances to a new upstream T3 Code. FORK.md holds the rules this depends 
       - Every J5 RPC group is in `J5RpcGroup`, `J5_RPC_SCOPES` and `J5_RPC_AGGREGATES`, and every J5 stream is in `J5EnvironmentSubscriptionRpcTag` (`058-j5-rpc-layer`).
       - `chat.find` keeps its `!previewFocus` condition (`126-artifact-find`).
       - Plain http to a `127.x` host is still accepted (`118-link-over-line`).
+      - Every site that names `PeerLinks.layer` or `PeerMcpClient.layer` is given J5's link context (`serverLinkContextLayer`). A layer is built once, where it is first named, so a new site that lacks the context wins without it: links over a polling line and to a same-machine address then lose their tools half, as they did when v0.1.12 added a site for Workflows (`118-link-over-line`; D46, D49).
       - Upstream's sender note has no new case that J5's envelope skips (`130-delivery-sender-note`).
       - `featureUsage` maps no method J5's table keys (`096-feature-usage-fallback`).
     - **Homes and the service name.**
