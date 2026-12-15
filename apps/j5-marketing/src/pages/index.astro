@@ -137,7 +137,7 @@ const harnesses = [
           <p class="foundation-j5">
             J5's agent features (Crews, personas, Playbooks, agent-to-agent messaging, skills) are built
             and tested on Claude Code, Codex, Cursor and Antigravity. The rest run as T3 Code ships them,
-            and J5's features may be partial there.
+            and J5's features may be partial there.{" "}
             <a href="/providers">See provider support<span aria-hidden="true"> &#8594;</span></a>
           </p>
           <p class="foundation-t3">
@@ -750,10 +750,7 @@ const harnesses = [
     line-height: 1.6;
   }
 
-  /* The build drops the whitespace before these links, so the margin stands in for it. */
-  .foundation-j5 a,
-  .foundation-t3 a {
-    margin-left: 6px;
+  .foundation-j5 a {
     color: var(--fg);
     text-decoration: underline;
     text-decoration-color: rgba(255, 255, 255, 0.25);
@@ -769,6 +766,14 @@ const harnesses = [
     margin-top: 28px;
     color: var(--fg-muted);
     font-size: 14px;
+  }
+
+  .foundation-t3 a {
+    color: var(--fg);
+    margin-left: 6px;
+    text-decoration: underline;
+    text-decoration-color: rgba(255, 255, 255, 0.25);
+    text-underline-offset: 3px;
   }
 
 
