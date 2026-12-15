@@ -135,6 +135,7 @@ describe("crewSeatStopsForApprovals", () => {
     for (const runtimeMode of ["approval-required", "auto-accept-edits", "auto"] as const) {
       expect(crewSeatStopsForApprovals(custom, { runtimeMode })).toBe(true);
       expect(crewSeatStopsForApprovals({ ...persona, runtimeMode }, { runtimeMode })).toBe(true);
+      expect(crewSeatStopsForApprovals(custom, { runtimeMode, asksForApprovals: true })).toBe(true);
     }
     expect(crewSeatStopsForApprovals(custom, { runtimeMode: "full-access" })).toBe(false);
     expect(
@@ -149,6 +150,13 @@ describe("crewSeatStopsForApprovals", () => {
     // A read-only persona resolves to approval-required with approvals disabled: it never asks.
     expect(crewSeatStopsForApprovals(persona, { runtimeMode: "approval-required" })).toBe(false);
     expect(crewSeatStopsForApprovals(custom, undefined)).toBe(false);
+    // Cursor's adapter has no approvals: its own classifier reviews each tool call instead.
+    expect(
+      crewSeatStopsForApprovals(custom, {
+        runtimeMode: "approval-required",
+        asksForApprovals: false,
+      }),
+    ).toBe(false);
   });
 });
 

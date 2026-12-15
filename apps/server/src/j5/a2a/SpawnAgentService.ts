@@ -57,6 +57,7 @@ import {
   exceededDispatchModeLimit,
 } from "../../orchestration-v2/DispatchModeLimit.ts";
 
+import { J5_TOOLS_REFUSED, refusesJ5Tools } from "@t3tools/contracts/j5";
 import { CrewMemberModels } from "../agents/crewMemberModels.ts";
 import {
   personaBlockedThereNextStep,
@@ -164,7 +165,13 @@ const selectSpawnModel = Effect.fn("j5.a2a.mcp.selectSpawnModel")(function* (
   );
   if (reasoningDescriptor === undefined) {
     if (input.reasoning === undefined) {
-      return { instanceId: provider.providerInstanceId, model: model.id } satisfies ModelSelection;
+      return {
+        selection: {
+          instanceId: provider.providerInstanceId,
+          model: model.id,
+        } satisfies ModelSelection,
+        driver: provider.driverKind,
+      };
     }
     const options = (model.options ?? []).map(
       (option) => `${option.id} (${option.values.join(", ")})`,
@@ -187,10 +194,13 @@ const selectSpawnModel = Effect.fn("j5.a2a.mcp.selectSpawnModel")(function* (
     );
   }
   return {
-    instanceId: provider.providerInstanceId,
-    model: model.id,
-    options: [{ id: reasoningDescriptor.id, value: input.reasoning }],
-  } satisfies ModelSelection;
+    selection: {
+      instanceId: provider.providerInstanceId,
+      model: model.id,
+      options: [{ id: reasoningDescriptor.id, value: input.reasoning }],
+    } satisfies ModelSelection,
+    driver: provider.driverKind,
+  };
 });
 
 /**
@@ -763,15 +773,15 @@ const spawn = Effect.fn("j5.a2a.spawnAgent")(function* (
       "A Peer Agent without a persona needs a provider and model.",
       "Call orchestrator_capabilities, then retry j5_spawn_agent with provider and model, or name a persona.",
     );
-  const selected =
-    existing?.modelSelection ??
-    (input.provider === undefined || input.model === undefined
+  const chosen =
+    existing !== null || input.provider === undefined || input.model === undefined
       ? undefined
       : yield* selectSpawnModel(scope, {
           provider: input.provider,
           model: input.model,
           reasoning: input.reasoning,
-        }));
+        });
+  const selected = existing?.modelSelection ?? chosen?.selection;
   // A persona's policy sets its permissions. Without one the agent gets the caller's modes,
   // or the ones the caller chose, which upstream's rule keeps within the caller's own.
   if (personaId !== undefined && input.runtime_mode !== undefined) {
@@ -944,6 +954,13 @@ const spawn = Effect.fn("j5.a2a.spawnAgent")(function* (
     persona?.runtimeMode ??
     home?.thread.runtimeMode ??
     limits.runtimeMode;
+  // A retry finishes the agent its first attempt checked.
+  const driver = persona?.assignment.resolvedDriver ?? chosen?.driver;
+  if (driver !== undefined && refusesJ5Tools(driver, runtimeMode))
+    return yield* stateError(
+      J5_TOOLS_REFUSED,
+      "Retry j5_spawn_agent with runtime_mode auto or full-access where your own mode allows it, or approval-required, which on Cursor runs like Auto.",
+    );
   // A plain agent runs on a model and level the project's lists allow; a persona's pick has
   // already applied them when an agent picked it.
   if (personaId === undefined && firstAttempt)

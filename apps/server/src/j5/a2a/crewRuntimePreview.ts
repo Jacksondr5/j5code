@@ -71,6 +71,7 @@ export function describeCrewSeatRuntime(
   provider: ServerProvider,
   mode: RuntimeMode,
   assignment: OrchestrationV2AgentPersonaAssignment | null,
+  asksForApprovals?: boolean,
 ): Omit<CrewProposalSeatRuntime, "workspace"> {
   const model = provider.models.find((candidate) => candidate.slug === selection.model);
   const resolved = materializeCrewModelSelection(selection, provider);
@@ -115,6 +116,7 @@ export function describeCrewSeatRuntime(
     access,
     modelSelection: selection,
     runtimeMode: mode,
+    ...(asksForApprovals === undefined ? {} : { asksForApprovals }),
   };
 }
 

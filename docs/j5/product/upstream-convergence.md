@@ -57,7 +57,7 @@ Two different things share the word "handoff". J5 docs call upstream's history t
 ## Skills
 
 - **Upstream:** each provider snapshot reports installed skills, and the slash menu lists them, including managed Claude skills, plugin skills and skills a session hook links. No install, catalog or cross-provider linking has shipped.
-- **J5:** Settings → Skills installs catalog groups from a configured source into Codex and Claude homes, inspects each provider's skills, and links standalone skills across providers.
+- **J5:** Settings → Skills installs catalog groups from a configured source into Codex, Claude and Cursor homes, inspects each provider's skills, and links standalone skills across providers.
 - **Watch for:** upstream installing or managing skills itself, which would make J5's catalog a source feeding upstream's mechanism. Two changes are open: [Settings → Tools](https://github.com/pingdotgg/t3code/pull/21817), which toggles skills and shared MCP servers, and [bundled skills with a settings manager](https://github.com/pingdotgg/t3code/pull/28492), the closest to J5's catalog. Browse-and-sync and per-model variants closed unmerged.
 
 ## Playbooks and automations

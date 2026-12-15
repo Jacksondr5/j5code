@@ -56,6 +56,10 @@ export const answered = (error: OidcError) =>
   ((error.httpStatus >= 200 && error.httpStatus < 300) ||
     (error.httpStatus >= 400 && error.httpStatus < 500));
 
+/** Whether a request ended with no answer from J5 Connect: unreachable, cut off, or too slow. */
+const unanswered = (error: OidcError) =>
+  error.status === undefined && error.httpStatus === undefined;
+
 /** Each request, its body included, ends by this, so a stalled J5 Connect holds nothing up. */
 const REQUEST_TIMEOUT = "15 seconds";
 const SCOPES = "openid email profile offline_access";
@@ -424,7 +428,8 @@ export const exchangeCode = Effect.fn("j5.identity.oidc.exchangeCode")(function*
 /**
  * Refreshes an account's sign-in, which only succeeds while its upstream account is active. The
  * answer must carry an ID token for the same account, as Dex's does for an `openid` client; one
- * without confirms nothing. Returns the refresh token to keep, and who the ID token says it is.
+ * without confirms nothing. Fails only when no tokens came back. Otherwise returns the refresh
+ * token to keep, and who the ID token says it is, or why it was not trusted.
  */
 export const refresh = Effect.fn("j5.identity.oidc.refresh")(function* (input: {
   readonly discovery: Discovery;
@@ -434,26 +439,33 @@ export const refresh = Effect.fn("j5.identity.oidc.refresh")(function* (input: {
   readonly subject: string;
   readonly nowMillis: number;
 }) {
+  // J5 Connect rotates the token on every use, so a lost reply leaves the new one only there. The
+  // same token sent again at once lands inside its reuse window, when it has one, which hands back
+  // the new one.
   const tokens = yield* postToken("refresh", {
     discovery: input.discovery,
     clientId: input.clientId,
     clientSecret: input.clientSecret,
     params: { grant_type: "refresh_token", refresh_token: input.refreshToken },
-  });
-  if (tokens.id_token === undefined) {
-    return yield* new OidcError({ stage: "refresh", status: "no id_token", httpStatus: 200 });
-  }
-  const identity = yield* verifyIdToken({
-    discovery: input.discovery,
-    clientId: input.clientId,
-    idToken: tokens.id_token,
-    nonce: null,
-    nowMillis: input.nowMillis,
-  });
-  if (identity.subject !== input.subject) {
-    return yield* new OidcError({ stage: "id_token", status: "subject", httpStatus: 200 });
-  }
-  // An empty token is none: the one kept stays.
+  }).pipe(Effect.retry({ times: 1, while: unanswered }));
+  const identity = yield* Effect.gen(function* () {
+    if (tokens.id_token === undefined) {
+      return yield* new OidcError({ stage: "refresh", status: "no id_token", httpStatus: 200 });
+    }
+    const verified = yield* verifyIdToken({
+      discovery: input.discovery,
+      clientId: input.clientId,
+      idToken: tokens.id_token,
+      nonce: null,
+      nowMillis: input.nowMillis,
+    });
+    if (verified.subject !== input.subject) {
+      return yield* new OidcError({ stage: "id_token", status: "subject", httpStatus: 200 });
+    }
+    return verified;
+  }).pipe(Effect.result);
+  // The token sent is spent either way, so the new one is kept even when the ID token is not
+  // trusted. An empty token is none: the one kept stays.
   return { refreshToken: tokens.refresh_token || input.refreshToken, identity };
 });
 

@@ -1,6 +1,7 @@
 import { claudeUsageResponseToLimits } from "../../provider/claudeUsageLimits.ts";
 import * as Schema from "effect/Schema";
 import { stringify as yaml } from "yaml";
+import { CURSOR_USAGE_WINDOWS } from "@t3tools/shared/usageLimits";
 import {
   buildAgentPersonaAssignment,
   validateAgentPersonaAssignment,
@@ -860,6 +861,26 @@ it("reports exhausted entries in order and skips only observed future quota exha
       blocked.attempts.map(({ failures }) => failures.map(({ code }) => code)),
       [["provider-not-configured"], ["usage-limit"], ["model-not-advertised"]],
     );
+  assert.isUndefined(
+    agentPersonaTargetUnavailableReason(
+      {
+        ...ready,
+        driver: ProviderDriverKind.make("cursor"),
+        usageLimits: {
+          checkedAt: "2026-11-03T12:00:00Z",
+          windows: CURSOR_USAGE_WINDOWS.map(({ id, label }) => ({
+            id,
+            kind: "monthly",
+            label,
+            usedPercent: 100,
+            resetsAt: "2026-11-03T13:00:00Z",
+          })),
+        },
+      },
+      selection,
+      now,
+    ),
+  );
 });
 
 it("keeps a valid boolean thinking option separate from another option rejection", () => {

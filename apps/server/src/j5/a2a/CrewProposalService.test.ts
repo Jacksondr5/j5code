@@ -41,6 +41,7 @@ import {
   ProjectionStoreThreadNotFoundError,
 } from "../../orchestration-v2/ProjectionStore.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import { ProviderAdapterRegistryV2 } from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import {
   createAgentPersonaLibrary,
@@ -2069,7 +2070,20 @@ const playbookFixtureWithSettings = (
     const settingsLayer = ServerSettings.layerTest(overrides);
     const layer = crewProposalLayer.pipe(
       Layer.provideMerge(settingsLayer),
-      Layer.provideMerge(crewLaunchLayer),
+      // The launcher reads approval capabilities; with no adapters it can't say.
+      Layer.provideMerge(
+        crewLaunchLayer.pipe(
+          Layer.provide(
+            Layer.succeed(
+              ProviderAdapterRegistryV2,
+              ProviderAdapterRegistryV2.of({
+                get: () => Effect.die("unused"),
+                list: () => Effect.succeed([]),
+              }),
+            ),
+          ),
+        ),
+      ),
       Layer.provideMerge(agentPersonaEscalationsTestLayer()),
       Layer.provideMerge(
         crewMemberModelsLayer({

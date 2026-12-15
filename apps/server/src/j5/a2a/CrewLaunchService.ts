@@ -1,5 +1,5 @@
 import { agentPersonaPolicy, type AgentPersonaDefinition } from "../agents/agentPersonas.ts";
-import { CrewSeatWorkspace } from "@t3tools/contracts/j5";
+import { CrewSeatWorkspace, J5_TOOLS_REFUSED, refusesJ5Tools } from "@t3tools/contracts/j5";
 import {
   agentPersonaEntryMatches,
   agentPersonaTargetUnavailableReason,
@@ -14,6 +14,7 @@ import type {
   OrchestrationV2AgentPersonaCommandAssignment,
   OrchestrationV2AppThread,
   ProjectId,
+  ProviderInstanceId,
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
@@ -30,6 +31,7 @@ import * as Result from "effect/Result";
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
+import { ProviderAdapterRegistryV2 } from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import {
   AgentPersonaEscalations,
   allowOnceTooOldThere,
@@ -512,6 +514,7 @@ export const layer = Layer.effect(
     const crews = yield* AgentCrewInstanceService;
     const recordAnalytics = yield* j5AnalyticsRecorder;
     const registry = yield* ProviderRegistry;
+    const adapters = yield* ProviderAdapterRegistryV2;
     const agents = yield* makeAgentPersonaLibrary;
     const spawnWorkspace = yield* SpawnWorkspaceService;
     const memberModels = yield* CrewMemberModels;
@@ -566,6 +569,20 @@ export const layer = Layer.effect(
       );
     });
 
+    /** Whether the seat's adapter can stop for the person's approval; undefined when it can't say. */
+    const seatAsksForApprovals = (instanceId: ProviderInstanceId) =>
+      adapters.getMetadata === undefined
+        ? Effect.undefined
+        : adapters.getMetadata(instanceId).pipe(
+            Effect.map(
+              ({ capabilities: { approvals } }) =>
+                approvals.supportsCommandApproval ||
+                approvals.supportsFileReadApproval ||
+                approvals.supportsFileChangeApproval ||
+                approvals.supportsApplyPatchApproval,
+            ),
+            Effect.orElseSucceed(() => undefined),
+          );
     // Resolve every seat before creating anything: a Crew launches whole or not at all.
     const resolveSeatsWithPick = Effect.fn("j5.a2a.crewLaunch.resolveSeats")(function* (
       origin: CrewSeatOrigin,
@@ -772,15 +789,33 @@ export const layer = Layer.effect(
                   ? "This ACP harness cannot enforce the selected access mode. Choose Supervised or Full access."
                   : "This ACP harness cannot enforce the selected access mode, and Full access is broader than the Captain's. Set runtime_mode to approval-required (Supervised).",
             });
+          if (refusesJ5Tools(provider!.driver, runtimeMode))
+            return yield* new CrewLaunchSeatUnavailableError({
+              seatName: seat.name,
+              agentId: "custom seat",
+              // Without the card, only Supervised is narrower than an Auto-accept edits Captain.
+              detail:
+                limit?.runtimeMode === "auto-accept-edits"
+                  ? `${J5_TOOLS_REFUSED} Set runtime_mode to approval-required; on Cursor it runs like Auto.`
+                  : `${J5_TOOLS_REFUSED} Choose Full access or Auto.`,
+            });
           // Custom seats carry the selected access mode, without a persona sandbox assignment.
           const workspace = yield* resolveWorkspace(seat);
+          const asksForApprovals = yield* seatAsksForApprovals(modelSelection.instanceId);
           resolved.set(seat.name, {
             seat,
             assignment: null,
             modelSelection,
             workspace,
             runtime: {
-              ...describeCrewSeatRuntime(seat.name, modelSelection, provider!, runtimeMode, null),
+              ...describeCrewSeatRuntime(
+                seat.name,
+                modelSelection,
+                provider!,
+                runtimeMode,
+                null,
+                asksForApprovals,
+              ),
               workspace,
             },
             runtimeMode,
@@ -984,6 +1019,12 @@ export const layer = Layer.effect(
             detail:
               "This ACP harness cannot enforce the selected access mode. Choose Supervised or Full access.",
           });
+        if (refusesJ5Tools(assignment.resolvedDriver, runtimeMode))
+          return yield* new CrewLaunchSeatUnavailableError({
+            seatName: seat.name,
+            agentId,
+            detail: `${J5_TOOLS_REFUSED} Choose Full access or Auto.`,
+          });
         // A snapshot that cannot be read fails the seat here, before it launches.
         yield* agents.readSnapshot(assignment).pipe(
           Effect.mapError(
@@ -996,6 +1037,9 @@ export const layer = Layer.effect(
           ),
         );
         const workspace = yield* resolveWorkspace(seat);
+        const asksForApprovals = yield* seatAsksForApprovals(
+          assignment.resolvedModelSelection.instanceId,
+        );
         resolved.set(seat.name, {
           seat,
           assignment,
@@ -1010,6 +1054,7 @@ export const layer = Layer.effect(
               )!,
               runtimeMode,
               assignment,
+              asksForApprovals,
             ),
             workspace,
           },
