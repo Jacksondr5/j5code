@@ -329,6 +329,9 @@ export function presentPlaybook(run: PlaybookProgress, resolve: MFunctionType = 
         ? resolve(msg("Last step: {stepId}", { stepId: run.currentStepId }))
         : resolve(msg("Step {position} of {total}", { position: run.position, total: run.total })),
     currentTitle: current?.title ?? run.currentStepId,
+    revisionHistory: run.latestRevision
+      ? `Revised ${run.revisionCount ?? 1} ${(run.revisionCount ?? 1) === 1 ? "time" : "times"} · Latest change ${run.latestRevision.basis === "asked" ? "requested" : "approved"}`
+      : null,
     steps: run.steps.map((step, index) => {
       const state =
         step.id === run.currentStepId
