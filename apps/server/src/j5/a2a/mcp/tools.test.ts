@@ -7,6 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { Tool } from "effect/ai";
 
+import { advertisedJsonSchema } from "../../../mcp/advertisedJsonSchema.ts";
 import { J5DelegateTaskTool } from "../../agents/agentDelegation.ts";
 import { A2A_SEND_TOOL_DESCRIPTION } from "../EnvelopeFormatter.ts";
 import { J5AttachmentUploadToolkit } from "./attachments.ts";
@@ -39,6 +40,37 @@ import {
 const decodeProposeCrew = Schema.decodeUnknownSync(J5ProposeCrewInput);
 const decodeRequestCrewMember = Schema.decodeUnknownSync(J5RequestCrewMemberInput);
 const decodeSpawnAgent = Schema.decodeUnknownSync(J5SpawnAgentInput);
+
+it.each([
+  {
+    name: "delegate_task.persona",
+    tool: J5DelegateTaskTool,
+    field: "persona",
+    description:
+      "Persona ID to run the child as, taken from an @persona:ID mention or the Settings → Agent Setup library. The server applies its instructions, model route, reasoning, and runtime policy. Omit target and runtimeMode when passing persona, except target.environmentId to run it on a peered J5 machine.",
+  },
+  {
+    name: "j5_spawn_agent.persona",
+    tool: J5SpawnAgentTool,
+    field: "persona",
+    description:
+      "Persona id from j5_list_personas. The spawn runs with that persona's instructions and access level. Omit provider, model, and reasoning to let the server choose from the persona's ordered entries; set them only to pin one of those entries.",
+  },
+  {
+    name: "j5_spawn_agent.environment_id",
+    tool: J5SpawnAgentTool,
+    field: "environment_id",
+    description:
+      "A linked J5 machine from t3_environment_links: start the agent there, in a project there named by project_id (t3_project_list with that environmentId) or with scratch. Omit to start it here.",
+  },
+])("publishes $name in the serialized MCP schema", ({ tool, field, description }) => {
+  const schema = JSON.parse(JSON.stringify(advertisedJsonSchema(tool))) as {
+    properties: Record<string, unknown>;
+    required: string[];
+  };
+  assert.deepStrictEqual(schema.properties[field], { type: "string", description });
+  assert.notInclude(schema.required, field);
+});
 
 it.effect.each([
   {

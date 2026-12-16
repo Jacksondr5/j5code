@@ -360,12 +360,10 @@ export const J5SpawnAgentInput = Schema.Struct({
       description: "Files for the brief: pending uploads from t3_attachment_prepare_upload.",
     }),
   ),
-  persona: Schema.optional(
-    AgentPersonaId.annotate({
-      description:
-        "Persona id from j5_list_personas. The spawn runs with that persona's instructions and access level. Omit provider, model, and reasoning to let the server choose from the persona's ordered entries; set them only to pin one of those entries.",
-    }),
-  ),
+  persona: Schema.optional(AgentPersonaId).annotate({
+    description:
+      "Persona id from j5_list_personas. The spawn runs with that persona's instructions and access level. Omit provider, model, and reasoning to let the server choose from the persona's ordered entries; set them only to pin one of those entries.",
+  }),
   allow_once: Schema.optional(AllowOnceInput),
   author_threads: Schema.optional(
     Schema.Array(ThreadId).check(Schema.isMinLength(1), Schema.isMaxLength(32)).annotate({
@@ -395,12 +393,10 @@ export const J5SpawnAgentInput = Schema.Struct({
       'Where the Peer Agent works, chosen every time: {"type":"shared"} is your own checkout and branch, in your own project only; {"type":"root"} the project\'s main checkout; {"type":"worktree","base_ref":...} a new worktree and branch from base_ref; {"type":"existing_worktree","worktree_path":...} one of the project\'s worktrees, on its branch.',
   }),
   // Plain, never upstream's environment target: `routed` would forward the call unchanged.
-  environment_id: Schema.optional(
-    EnvironmentId.annotate({
-      description:
-        "A linked J5 machine from t3_environment_links: start the agent there, in a project there named by project_id (t3_project_list with that environmentId) or with scratch. Omit to start it here.",
-    }),
-  ),
+  environment_id: Schema.optional(EnvironmentId).annotate({
+    description:
+      "A linked J5 machine from t3_environment_links: start the agent there, in a project there named by project_id (t3_project_list with that environmentId) or with scratch. Omit to start it here.",
+  }),
   linked_spawn: Schema.optional(
     J5LinkedSpawnFacts.annotate({
       description: "Set by a linked J5 machine's server; ignored otherwise.",
