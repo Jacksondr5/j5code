@@ -14724,6 +14724,7 @@
     },
     "."
   ],
+  "9a4e1713bcf1e835": "La copia de la biblioteca oculta las actualizaciones posteriores de la carpeta del equipo. Si eliminas la copia de la biblioteca, se recupera la versión del equipo.",
   "6035be53197bdb9b": "Copiar",
   "a18c8a8a3e5ae037": "Importar Guion",
   "24a01836b37e9ef8": "Elige un archivo YAML o pega una definición. Estará disponible en todos los proyectos de este entorno.",

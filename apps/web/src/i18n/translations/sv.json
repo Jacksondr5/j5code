@@ -14740,6 +14740,7 @@
     },
     "."
   ],
+  "9a4e1713bcf1e835": "Kopian i biblioteket döljer senare uppdateringar från teammappen. Om du tar bort bibliotekskopian återställs teamets version.",
   "6035be53197bdb9b": "Kopiera",
   "a18c8a8a3e5ae037": "Importera Körschema",
   "24a01836b37e9ef8": "Välj en YAML-fil eller klistra in en definition. Den blir tillgänglig i alla projekt i den här miljön.",
