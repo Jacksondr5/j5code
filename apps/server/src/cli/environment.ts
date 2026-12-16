@@ -6,6 +6,7 @@ import {
   type PeerLinkSummary,
 } from "@t3tools/contracts";
 import * as Console from "effect/Console";
+import { ownerPairingCommand } from "@t3tools/shared/j5/pairingCommand";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -221,7 +222,9 @@ const environmentLinkCommand = Command.make("link", {
     Flag.atLeast(0),
   ),
   pairingCode: Flag.String("pairing-code").pipe(
-    Flag.withDescription("A pairing code from the other environment (`j5 pair` there)."),
+    Flag.withDescription(
+      `A pairing code from the other environment (\`${ownerPairingCommand("j5 pair")}\` there).`,
+    ),
     Flag.optional,
   ),
   from: Flag.String("from").pipe(

@@ -64,7 +64,7 @@ An Owner's own pairing stays beside sign-in. An Owner's own pairing is the way b
 
 - the server's own machine;
 - a Connections link;
-- `j5 pair`.
+- `j5 pair --person "<your name>"`, or `j5 pair --email "<your account email>"` with a J5 Connect account.
 
 What happens to the account depends on what the sign-in carries.
 
