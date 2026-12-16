@@ -35,3 +35,13 @@ paths:
   - apps/server/src/cloud/servicePreflight.test.ts
   - apps/server/src/cloud/serviceLauncherClient.test.ts
   - apps/server/src/cli/update.test.ts
+  - apps/server/src/cliCompileCache.test.ts
+  - packages/ssh/src/launcherTestHarness.ts
+  - apps/mobile/src/features/triage/useStartTriage.ts
+  - apps/server/src/cloud/CliTokenManager.test.ts
+  - apps/server/src/cloud/CliTokenManager.ts
+  - apps/server/src/cloud/CloudLink.ts
+  - apps/server/src/cloud/ConnectReachability.test.ts
+  - apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+  - apps/web/src/lib/bootError.test.ts
+  - packages/client-runtime/src/preview/serverBrowserStream.ts

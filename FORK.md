@@ -30,7 +30,7 @@ A case records how J5 code is wired into upstream code. It is not permission to 
 
 ## Fork cases
 
-Every edit J5 makes to an upstream-owned file is listed by a case in `fork/cases/`, in the same PR that makes it. A case is one small file: `<NNN>-<slug>.yml` for the numbered cases that code comments and the register cite as "FORK.md case N", and `<slug>.yml` for new ones. Case numbers 1–139 and 15b are used and never reused; the retired ones (4, 10–14, 15b, 16–18, 20, 27–30, 32, 36, 39, 46, 51, 54–56, 61, 62, 66, 67, 89, 124, 125 and 138) have no file.
+Every edit J5 makes to an upstream-owned file is listed by a case in `fork/cases/`, in the same PR that makes it. A case is one small file: `<NNN>-<slug>.yml` for the numbered cases that code comments and the register cite as "FORK.md case N", and `<slug>.yml` for new ones. Case numbers 1–139 and 15b are used and never reused; the retired ones (4, 10–15, 15b, 16–18, 20, 27–30, 32, 36, 39, 46, 51, 54–56, 61, 62, 66, 67, 89, 124, 125 and 138) have no file.
 
 ```yaml
 what: One sentence on what J5 needs from upstream's files here. # max 200 chars
@@ -45,7 +45,7 @@ paths:
 
 - No other fields: no dates, PR lists, line numbers, or description of J5's own code. The PR is the record.
 - A temporary patch for an upstream defect J5 cannot wait on adds `upstream:` (the upstream PR or issue, or the defect when nothing is filed upstream), and its `drop_when` names the upstream change that retires it. A migration shim or compatibility alias adds `shim: true`, and its `drop_when` names the J5 version that retires it. Neither may be `never`. A patch must not grow; at each advance compare it on its own, and keep the other J5 changes in the same file.
-- A file whose only change is the display name (`T3 Code` to `J5 Code`, by the phrase table in `scripts/j5/rekey-branded-translations.ts`) needs no case. Identity edits (hosts, `J5CODE_*`, `~/.j5code`, the `j5` command, app IDs, icons) are listed by the branding case, homed at [`BRANDING.md`](BRANDING.md), or by the case for the seam they share (such as 025 for homes, 040 for release archives and 041 for the service).
+- A file whose only change is the display name (`T3 Code` to `J5 Code`, by the phrase table in `scripts/j5/rekey-branded-translations.ts`) needs no case. Each identity edit has one owner. Use 025 for homes, 040 for releases, 041 for the service, 050, 052 and 057 for executables and launchers, and 076 for links. Other identity edits belong to the `branding` case, homed at [`BRANDING.md`](BRANDING.md). A file can have several owners when it has several edits.
 
 `vp run fork:check` checks the cases against `git diff <pin>`, and `vp run check:changed` and J5 CI run it. It fails when an upstream file J5 changes has no case, a case lists a path that equals the pin or is not upstream's, a case file breaks the shape above, or the branch grows the fork surface (upstream files J5 modifies, or lines of J5's diff in them) without the `fork-surface-increase` label. `vp run fork:why <path | directory | glob | keyword | case>` prints the cases that match, whole; with no argument it prints the branch's upstream impact, `fork:why pin` prints the pin, and `--json` prints an array for `jq`.
 
