@@ -40,8 +40,9 @@ def validate(config, provider, env):
     if sorted(grants) != ["authorization_code", "refresh_token"]:
         raise ValueError("Dex must allow only authorization_code and refresh_token grants")
     refresh = config["expiry"]["refreshTokens"]
-    if refresh.get("reuseInterval") != "0s" or refresh.get("disableRotation", False):
-        raise ValueError("Dex refresh must rotate tokens with zero reuse interval")
+    window = re.fullmatch(r"([1-9][0-9]?)s", str(refresh.get("reuseInterval")))
+    if not window or int(window[1]) > 60 or refresh.get("disableRotation", False):
+        raise ValueError("Dex refresh must rotate tokens with a reuse interval from 1s to 60s")
 
     connector, = config["connectors"]
     if connector["type"] != provider:

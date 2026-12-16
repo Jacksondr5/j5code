@@ -19,6 +19,7 @@ import type { SampleRun } from "../mcp-tool-use/run.ts";
 import { printCommand, simulate } from "./shell.ts";
 import { emptyUsage, type Usage } from "./usage.ts";
 import {
+  agentToolOptions,
   codexMessages,
   type Sample,
   splitConversation,
@@ -34,6 +35,20 @@ const SUBSCRIPTION_SHARING_ARGS = [
   "features.multi_agent_v2=false",
   "agents.enabled=false",
 ].flatMap((value) => ["-c", value]);
+
+/** What a completed `mcpToolCall` item returned. */
+export const codexMcpCallResult = (item: Readonly<Record<string, unknown>>) => {
+  const result = isRecord(item.result) ? item.result : {};
+  const content = Array.isArray(result.content) ? result.content : [];
+  return {
+    failed: item.status === "failed" || item.error != null,
+    output: isRecord(item.error)
+      ? String(item.error.message)
+      : content
+          .flatMap((part) => (isRecord(part) && typeof part.text === "string" ? [part.text] : []))
+          .join("\n"),
+  };
+};
 
 /** A small JSON-RPC client for app-server's newline-delimited stdio protocol. */
 const startAppServer = (env: NodeJS.ProcessEnv, configArgs: ReadonlyArray<string>) => {
@@ -210,8 +225,7 @@ export const runCodex = async (
         },
         hasT3Mcp: true,
         subscriptionSharing: options.subscriptionSharing,
-        browserToolsAvailable: true,
-        deviceToolsAvailable: testCase.setup.world?.deviceAgentAccess !== false,
+        ...agentToolOptions(testCase),
       }),
     );
     const messages: Array<string> = [];
@@ -251,18 +265,7 @@ export const runCodex = async (
         } else if (method === "item/completed" && item?.type === "mcpToolCall") {
           // Device grading reads what each call returned and whether the agent saw an error.
           const call = mcpCalls.get(String(item.id));
-          const result = isRecord(item.result) ? item.result : {};
-          const content = Array.isArray(result.content) ? result.content : [];
-          if (call !== undefined) {
-            call.failed = item.error != null || result.isError === true;
-            call.output = isRecord(item.error)
-              ? String(item.error.message)
-              : content
-                  .flatMap((part) =>
-                    isRecord(part) && typeof part.text === "string" ? [part.text] : [],
-                  )
-                  .join("\n");
-          }
+          if (call !== undefined) Object.assign(call, codexMcpCallResult(item));
         } else if (method === "item/completed" && item?.type === "agentMessage") {
           messages.push(String(item.text ?? ""));
         } else if (method === "thread/tokenUsage/updated" && isRecord(params.tokenUsage)) {

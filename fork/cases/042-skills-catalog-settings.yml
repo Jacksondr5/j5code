@@ -6,11 +6,9 @@ issue: none
 drop_when: never
 paths:
   - packages/contracts/src/settings.ts
-  - packages/contracts/src/settings.test.ts
   - packages/contracts/src/server.ts
   - packages/contracts/src/index.ts
   - apps/server/src/serverSettings.ts
-  - apps/server/src/serverSettings.test.ts
   - apps/server/src/ws.ts
   - apps/server/src/provider/ProviderRegistry.ts
   - apps/server/src/provider/ProviderRegistry.test.ts

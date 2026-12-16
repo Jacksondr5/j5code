@@ -186,15 +186,7 @@ function formatServiceStatus(
     return "J5 Code service\n  Status: unavailable on this machine\n  Supported on: Linux with systemd, macOS with launchd, Windows with Task Scheduler";
   }
   if (!status.installed) {
-    return [
-      "J5 Code service",
-      "  Status: not installed",
-      // J5: a gating drop-in shows before the first install (FORK.md case 41).
-      ...(status.problems ?? []).map(
-        (problem) => `  [${problem}] ${BootService.formatBootServiceProblem(problem, commands)}`,
-      ),
-      `  Next: Run \`${commands.install}\`.`,
-    ].join("\n");
+    return `J5 Code service\n  Status: not installed\n  Next: Run \`${commands.install}\`.`;
   }
   if (status.otherBaseDir !== undefined) {
     return [
@@ -333,19 +325,14 @@ const serviceUninstallCommand = Command.make("uninstall", projectLocationFlags).
       flags,
       Effect.gen(function* () {
         const service = yield* BootService.BootService;
-        const path = yield* Path.Path;
-        const { baseDir } = yield* ServerConfig.ServerConfig;
         // An unreadable unit stays removable; only a unit known to serve another home is kept.
-        const installedBaseDir = yield* service.status.pipe(
-          Effect.map((status) => status.installedBaseDir),
+        const otherBaseDir = yield* service.status.pipe(
+          Effect.map((status) => status.otherBaseDir),
           Effect.orElseSucceed(() => undefined),
         );
-        if (
-          installedBaseDir !== undefined &&
-          path.resolve(installedBaseDir) !== path.resolve(baseDir)
-        ) {
+        if (otherBaseDir !== undefined) {
           yield* Console.log(
-            `The J5 Code service serves ${installedBaseDir}, so it was not removed. Pass \`${BootService.formatBootServiceBaseDirOption(installedBaseDir)}\` to remove it.`,
+            `The J5 Code service serves ${otherBaseDir}, so it was not removed. Pass \`${BootService.formatBootServiceBaseDirOption(otherBaseDir)}\` to remove it.`,
           );
           return;
         }

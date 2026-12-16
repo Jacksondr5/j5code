@@ -74,6 +74,7 @@ import {
 } from "../../orchestration-v2/EffectWorker.ts";
 import { EventSinkV2 } from "../../orchestration-v2/EventSink.ts";
 import { OrchestratorV2 } from "../../orchestration-v2/Orchestrator.ts";
+import * as LaunchHarness from "../test-support/threadLaunchHarness.ts";
 import {
   ProviderAdapterSteerRunError,
   type ProviderAdapterV2Event,
@@ -87,6 +88,7 @@ import {
   layer as UpstreamOrchestrationV2LayerLive,
   layerProjectService as ProjectServiceLayerLive,
 } from "../../orchestration-v2/runtimeLayer.ts";
+import * as ProviderTurnStartServiceTestkit from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import { ProjectEnrichmentService } from "../../project/ProjectEnrichmentService.ts";
 import { SourceControlProviderRegistry } from "../../sourceControl/SourceControlProviderRegistry.ts";
 import { WorkspacePaths } from "../../workspace/WorkspacePaths.ts";
@@ -459,6 +461,7 @@ const makeTestLayer = (
         getById: () => Effect.succeedNone,
       }),
     ),
+    Layer.provide(ProviderTurnStartServiceTestkit.layer),
     Layer.provide(mcpSessionRegistryTestLayer),
     Layer.provide(McpProviderSessions.layer),
     Layer.provide(checkpointStoreTestLayer),
@@ -917,6 +920,14 @@ it.effect.each(["gpt-6-astra", "gpt-6.1-sol", "gpt-5.6-sol", "gpt-5.4"])(
         assert.lengthOf(yield* Ref.get(harness.steerInputs), 2);
         const withNotices = yield* threads.getThreadProjection(target.threadId);
         assert.equal(withNotices.runs.filter((run) => run.status === "queued").length, 2);
+        // Upstream holds a merged thread open for an agent's tool send; a notice is the platform's.
+        for (const channel of ["silence_notice", "lifecycle_notice"]) {
+          const noticeId = deliveryMessageId(LedgerMessageId.make(`message:${model}:${channel}`));
+          assert.equal(
+            withNotices.messages.find((message) => message.id === noticeId)?.createdBy,
+            "system",
+          );
+        }
         // A provider turn can finish between the eligibility read and dispatch.
         // Keep the stale eligibility snapshot while the real projection moves on.
         const ended = yield* sink.stream({ threadId: target.threadId }).pipe(
@@ -2443,8 +2454,14 @@ it.effect(
               listShells: () => Effect.succeed([]),
             }),
             Layer.mock(GitManager)({}),
-            Layer.mock(PullRequestService)({ subscribeMerges: Effect.succeed(Stream.never) }),
-            Layer.mock(TerminalManager.TerminalManager)({ closeIdle: () => Effect.void }),
+            Layer.mock(PullRequestService)({
+              subscribeMerges: Effect.succeed(Stream.never),
+              subscribeRefreshes: Stream.never,
+            }),
+            Layer.mock(TerminalManager.TerminalManager)({
+              closeOnSettle: () => Effect.void,
+              hasActiveSubprocess: () => Effect.succeed(false),
+            }),
             Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
               runForThread: () => Effect.succeed({ status: "no-script" } as const),
             }),
@@ -2670,7 +2687,8 @@ it.effect.each(["archive", "delete"] as const)(
           ),
           0,
         );
-        assert.lengthOf(after.runs, 1);
+        // Upstream removes a deleted thread's history.
+        assert.lengthOf(after.runs, terminal === "delete" ? 0 : 1);
         assert.lengthOf(yield* Ref.get(harness.startedInputs), 1);
       }).pipe(
         Effect.provide(
@@ -3834,8 +3852,21 @@ it.effect.each(["upstream", "a person"] as const)(
           delivered!.queuePosition!,
           continued.runs.find((run) => run.id === earlierRunId)!.queuePosition!,
         );
+        // Upstream ends a run before its checkpoint capture; the queue moves once that commits.
+        const earlierLeftQueue = yield* (yield* EventSinkV2)
+          .stream({ threadId: target.threadId })
+          .pipe(
+            Stream.filter(
+              (stored) =>
+                stored.event.type === "run.updated" &&
+                stored.event.runId === earlierRunId &&
+                stored.event.payload.status !== "queued",
+            ),
+            Stream.runHead,
+            Effect.forkChild({ startImmediately: true }),
+          );
         yield* finishTestTurn(harness, target.threadId);
-        yield* (yield* OrchestrationEffectWorkerV2).drain();
+        yield* runWorkerUntil(yield* OrchestrationEffectWorkerV2, earlierLeftQueue);
         const after = yield* threads.getThreadProjection(target.threadId);
         assert.notEqual(after.runs.find((run) => run.id === earlierRunId)?.status, "queued");
         assert.equal(
@@ -4064,6 +4095,8 @@ const idleAfterFailedWorktreeSetup = Effect.fn("A2AIntegration.idleAfterFailedWo
           occurredAt: yield* DateTime.now,
           payload: {
             ...failed,
+            // Upstream holds the queue only for a run whose worktree was never made.
+            startedAt: null,
             workspacePreparation: { type: "worktree", baseRef: "main", startFromOrigin: false },
           },
         },
@@ -4316,7 +4349,8 @@ const registrationFixture = Effect.fn("A2AIntegration.registrationFixture")(func
       rootThreadId: threadId("web"),
     },
   });
-  // Neither registers, as a subagent does not: a side chat, and a task another environment sent.
+  // None registers, as a subagent does not: a side chat, a workflow's agent step, and a task
+  // another environment sent.
   yield* write("side-chat", {
     ...template,
     id: threadId("side-chat"),
@@ -4325,6 +4359,16 @@ const registrationFixture = Effect.fn("A2AIntegration.registrationFixture")(func
       relationshipToParent: "fork",
       rootThreadId: threadId("web"),
       sideChat: true,
+    },
+  });
+  yield* write("workflow-step", {
+    ...template,
+    id: threadId("workflow-step"),
+    lineage: {
+      parentThreadId: null,
+      relationshipToParent: null,
+      rootThreadId: threadId("workflow-step"),
+      workflowStep: true,
     },
   });
   yield* write("delegated-from", {
@@ -5263,3 +5307,51 @@ it.effect(
       }).pipe(Effect.provide(base));
     }),
 );
+
+// FORK.md case 3: J5's internal delivery relies on upstream's command receipts to send exactly once.
+it.effect("replays an internal thread send without injecting a second message", () => {
+  const harness = LaunchHarness.makeHarness();
+  return Effect.gen(function* () {
+    const threadManagement = yield* ThreadManagementService;
+    const threadId = ThreadId.make("runtime-layer-idempotent-thread-send");
+    const projectId = LaunchHarness.projectId;
+    const messageId = MessageId.make("runtime-layer-idempotent-thread-send-message");
+
+    yield* threadManagement.dispatch({
+      type: "thread.create",
+      createdBy: "user",
+      creationSource: "web",
+      commandId: CommandId.make("runtime-layer-idempotent-thread-send-create"),
+      threadId,
+      projectId,
+      title: "Idempotent internal send",
+      modelSelection: LaunchHarness.modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: "/tmp/runtime-layer-idempotent-thread-send",
+    });
+
+    const input = {
+      projectId,
+      commandId: CommandId.make("runtime-layer-idempotent-thread-send-command"),
+      threadId,
+      messageId,
+      text: "Deliver exactly once",
+      attachments: [],
+      mode: "auto" as const,
+      createdBy: "agent" as const,
+      creationSource: "mcp" as const,
+    };
+    const first = yield* threadManagement.sendToThread(input);
+    const replay = yield* threadManagement.sendToThread(input);
+    const projection = yield* threadManagement.getThreadProjection(threadId);
+
+    assert.equal(replay.dispatch.sequence, first.dispatch.sequence);
+    assert.deepEqual(replay.dispatch.storedEvents, first.dispatch.storedEvents);
+    assert.equal(replay.message.id, first.message.id);
+    assert.equal(replay.run.id, first.run.id);
+    assert.equal(projection.messages.filter((message) => message.id === messageId).length, 1);
+    assert.equal(projection.runs.filter((run) => run.userMessageId === messageId).length, 1);
+  }).pipe(Effect.provide(Layer.merge(harness.layer, harness.orchestrator)));
+});

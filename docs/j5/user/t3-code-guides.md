@@ -5,7 +5,7 @@ J5 Code is built on T3 Code, and most of its features are T3 Code's. Their guide
 command, folders, and links. They apply to J5 Code with the changes on this page.
 
 Two pages are replaced outright: [Install J5 Code](./install.md) and
-[Product usage data](./telemetry.md).
+[Product usage data](./telemetry.md), which also covers agent feedback.
 
 ## Names
 
@@ -15,6 +15,7 @@ Two pages are replaced outright: [Install J5 Code](./install.md) and
 | The **t3 command** row in Settings → About                    | **j5 command**                                                                   |
 | `npx t3@latest`                                               | Not available: J5 Code publishes nothing to npm                                  |
 | T3 home, `~/.t3`, `T3CODE_HOME`                               | J5 home, `~/.j5code`, `J5CODE_HOME` (`T3CODE_HOME` is ignored)                   |
+| `~/.t3/workflows/`, `~/.t3/userdata/settings.json`            | `~/.j5code/workflows/`, `~/.j5code/userdata/settings.json`                       |
 | `t3code.service`, `com.t3tools.t3code.service`                | `j5code.service`, `codes.jackson.j5code.service`                                 |
 | `~/Library/LaunchAgents/com.t3tools.t3code.service.plist`     | `~/Library/LaunchAgents/codes.jackson.j5code.service.plist`                      |
 | The `t3code-<domain>-<user name>` task in Task Scheduler      | `j5code-<domain>-<user name>`                                                    |
@@ -23,8 +24,9 @@ Two pages are replaced outright: [Install J5 Code](./install.md) and
 | Releases on `pingdotgg/t3code` and on npm                     | Releases on [`Jacksondr5/j5code`](https://github.com/Jacksondr5/j5code/releases) |
 | The App Store, Google Play, TestFlight, and Android beta apps | None: J5 Code has no mobile app in a store                                       |
 
-Other environment variables keep T3 Code's names, such as `T3CODE_HOST`, `T3CODE_CHANNEL` and
-`T3CODE_TELEMETRY_ENABLED`. T3 Connect is T3 Code's hosted relay; J5 Code doesn't offer it (see
+Other environment variables keep T3 Code's names, such as `T3CODE_HOST`, `T3CODE_CHANNEL`,
+`T3CODE_TELEMETRY_ENABLED`, `T3CODE_ENVIRONMENT_LABEL`, which names a server, and
+`T3CODE_WORKFLOWS`. T3 Connect is T3 Code's hosted relay; J5 Code doesn't offer it (see
 [Features that need T3 Connect](#features-that-need-t3-connect)).
 
 ## Languages
@@ -32,6 +34,105 @@ Other environment variables keep T3 Code's names, such as `T3CODE_HOST`, `T3CODE
 Every J5 Code screen follows your language setting, as T3 Code's guides describe, including the
 screens only J5 Code has, such as the Fleet page and the Inbox. Text a server or an agent writes,
 such as an error's details or an agent's message, stays in the language it was written in.
+
+## Providers
+
+J5 Code works with every provider T3 Code supports. T3 Code's provider guides in
+[`docs/user/`](../../user) cover each provider's setup.
+
+J5 Code's own features are built and tested on four providers: Claude Code, Codex, Cursor and
+Antigravity. J5 Code's own features include Crews, personas, Playbooks, messages between agents,
+and skills.
+
+The other providers, such as Grok, OpenCode, Kiro, Pi, Muse Code, fx and ACP Registry agents, work
+as T3 Code ships them. J5 Code's features may be partial on those providers.
+
+### Limits on the four providers
+
+Each provider below lists what works only in part, then what isn't supported.
+
+A persona runs only on a provider that enforces the persona's access level. You can still choose
+a provider that can't enforce the persona's access level for a model entry, and save the persona.
+The persona editor marks that entry. A launch skips that entry and uses the next entry that can
+run. Nothing at launch says that an entry was skipped; the thread shows the model the persona runs
+on. When no entry can run, the persona shows as **Blocked**, with the reason for each entry. See
+the access table in [Personas](./personas.md#persona-library).
+
+#### Claude Code
+
+**Partial functionality**
+
+- **Persona access.** A Read-only persona runs on Claude. A Workspace-write persona doesn't run on
+  Claude. See [Personas](./personas.md#persona-library).
+
+**Not supported**
+
+- **Models for subagents.** Claude starts its own subagents on a model Claude chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
+
+#### Codex
+
+**Not supported**
+
+- **Models for subagents.** Codex starts its own subagents on a model Codex chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
+
+#### Cursor
+
+**Partial functionality**
+
+- **Messages from other agents.** When a Cursor agent is busy, a message from another agent waits
+  until the Cursor agent's turn ends, because a message mid-turn can cancel the Cursor agent's
+  running tool calls. When the sending agent asks to steer, the message reaches the running turn
+  and may cancel the Cursor agent's running tool calls. Your own messages follow the
+  **Follow-up behavior** setting. See [Peer messages in J5](./j5-peer-messages.md).
+- **Modes below Full access.** Cursor below Full access needs a machine where Cursor's sandbox
+  runs. When Cursor's sandbox can't run, such as on some Linux virtual machines, every Cursor turn
+  outside Full access fails with a generic provider error. Tracked in
+  [#1628](https://github.com/Jacksondr5/j5code/issues/1628).
+
+**Not supported**
+
+- **Auto-accept edits.** Cursor refuses J5 Code's tools in Auto-accept edits, without asking. A
+  Cursor conversation you start in Auto-accept edits can't message other agents, propose a crew,
+  or use other J5 Code tools, and the refused tool call looks like a success until you expand it.
+  A Cursor crew member or Peer Agent would be cut off the same way, so J5 Code won't start a
+  Cursor crew member or Peer Agent in that mode
+  ([#1595](https://github.com/Jacksondr5/j5code/issues/1595)). Use Full access or Auto.
+- **Read-only and Workspace-write personas.** J5 Code runs only Full access personas on Cursor, so
+  a Read-only or Workspace-write persona doesn't run on Cursor. See
+  [Personas](./personas.md#persona-library) and
+  [#1591](https://github.com/Jacksondr5/j5code/issues/1591).
+- **Supervised mode.** Cursor exposes no approvals. In Supervised and Auto, Cursor's own
+  Auto-review decides each tool call, and no approval reaches you.
+  Supervised on Cursor is not supported, and J5 Code can't approve its tools in advance on Cursor.
+  See [Crews](./personas.md#crews) and
+  [divergence D3](../product/upstream.md#d3-j5s-tools-are-pre-approved-on-codex-claude-and-antigravity-only).
+- **Models for subagents.** Cursor starts its own subagents on a model Cursor chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
+
+#### Antigravity
+
+**Partial functionality**
+
+- **Approving J5 Code's tools in advance.** J5 Code approves its own tools in advance on
+  Antigravity only when Antigravity calls them as MCP tools. See
+  [divergence D3](../product/upstream.md#d3-j5s-tools-are-pre-approved-on-codex-claude-and-antigravity-only).
+- **Six J5 Code tools.** Antigravity reaches six J5 Code tools only through a shell command:
+  `delegate_task`, `j5_send_message`, `j5_spawn_agent`, `j5_propose_crew`,
+  `j5_request_crew_member` and `schedule_task`. Those calls show as **Ran command**. Below Full
+  access, those calls ask for approval. Tracked in
+  [#1571](https://github.com/Jacksondr5/j5code/issues/1571).
+
+**Not supported**
+
+- **Read-only and Workspace-write personas.** Antigravity enforces only Full access, so a Read-only
+  or Workspace-write persona doesn't run on Antigravity. See
+  [Personas](./personas.md#persona-library).
+- **Skill catalog.** J5 Code's skill catalog installs skills for Codex, Claude and Cursor, not
+  Antigravity. Antigravity keeps its own skill discovery for now. See [Skills](./skills.md).
+- **Models for subagents.** Antigravity starts its own subagents on a model Antigravity chooses.
+  **Models for custom members** doesn't cover those subagents. See [Crews](./personas.md#crews).
 
 ## Features that need T3 Connect
 
@@ -46,7 +147,8 @@ the guides that describe them don't apply:
   with. Use its **Something else…** route instead: copy the environment's MCP URL and add it in
   the app as a remote MCP server with OAuth.
 - The **Phone** section of the [Welcome page](../../user/welcome-page.md).
-- Approving new devices that sign in through T3 Connect.
+- Approving new devices that sign in through T3 Connect, and the notice that one signed in.
+- **Send connection traces** in the mobile app.
 - `j5 connect`, T3 Connect sign-in, and [T3 Connect troubleshooting](../../user/t3-connect-troubleshooting.md).
 
 ## Updating
@@ -64,6 +166,21 @@ the guides that describe them don't apply:
   with a message asking you to run `j5 update` on the server's machine. Run it there once. The
   server keeps running its current version until you do, and later updates work from the app
   again.
+
+### Updating to the release based on T3 Code 0.1.12
+
+- `J5CODE_SERVER_NAME` is no longer read. If you set it to name a server, set
+  `T3CODE_ENVIRONMENT_LABEL` to the same name instead, wherever you set the old one: a shell
+  profile, a script, or the service's `service.env`. Until you do, the server goes back to its
+  machine's name.
+- The first start after the update takes longer than usual, because the server upgrades its
+  database. The desktop app shows the progress.
+- J5's mobile app needs a new build for this release.
+- No level gains a permission, so no device reconnects or pairs again for this update.
+- Update both servers of a link before you remove it, or change a direction's tools to **Off**.
+  If only one of the two has this release, the link is still removed, but the session it held on
+  the other server stays until it runs out, and J5 Code says so. Revoke it in that server's
+  **Settings → Sharing & access**.
 
 ### Updating to the release based on T3 Code 0.1.11
 
@@ -85,17 +202,8 @@ the guides that describe them don't apply:
 additions:
 
 - `service.env` cannot override `J5CODE_HOME` either.
-- `j5 service install` and `j5 service restart` check that the service is running after they start
-  it. If it is not, they report an error instead of success. Read the log they name.
 - Where the guide says "a version before 0.1.0", read "a J5 Code version that kept its database in
   `state.sqlite`".
-
-`j5 service status` can report two more problems:
-
-| Status problem              | Next step                                                                                                                                                                                 |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `foreign-service-present`   | A `j5code.service` / `codes.jackson.j5code.service` that J5 did not write already exists. Remove or rename it, then run `j5 service install`.                                             |
-| `service-dropin-conditions` | A drop-in in `~/.config/systemd/user/j5code.service.d/` has a `Condition…=` or `Assert…=` line that can make systemd skip the start. Review and remove it, then run `j5 service install`. |
 
 ## Remote access over SSH
 
@@ -152,6 +260,8 @@ Every pair is one row under **Linked environments**.
 - **Remove…**, in the row's menu, ends the link on both servers. To stop only what one server's
   agents may do on the other, set that direction to **Off**. If this app can manage only one of
   the two servers, it warns that the other keeps its side until you remove the link there too.
+  If the other server can't confirm that it ended its side, such as when it is offline, J5 Code
+  says so: revoke the link in that server's **Settings → Sharing & access**.
 
 ### When an agent asks for a link
 
@@ -165,6 +275,67 @@ one direction, with no messages. Its row on web and desktop offers **Set up mess
 includes linking several environments at once, which the mobile app and
 `j5 environment link --from` offer; on web and desktop, **Link several…** isn't offered, so link
 each pair in turn.
+
+### What J5 Code leaves out
+
+T3 Code's guide describes four things J5 Code doesn't offer, for now:
+
+- **The map.** **Settings → Environments** is a list in J5 Code, on every screen size.
+- **Also link … back.** A J5 Code link already covers both directions, each with its own level.
+- **Linking a machine through another one.** Add the machine to this app with **Add
+  environment**, then link it.
+- **Connect, from a thread on a linked machine.** A task that ran on a linked machine opens
+  read-only, and only for an Owner of the server you opened it from. To work in that thread, add
+  its machine to this app with **Add environment**.
+
+## Workflows
+
+[Workflows](../../user/workflows.md) work as described, with J5 Code's names. They are a Labs
+feature, off by default, and only an Owner turns them on, in **Settings → Labs → Workflows**.
+
+- **Files** live in `~/.j5code/workflows/`, the `workflows` folder of the J5 home, or wherever
+  `T3CODE_WORKFLOWS` points. J5 Code never reads `~/.t3/workflows/`.
+- **The command** is `j5 workflow`, with the same subcommands: `j5 workflow start`, `list`,
+  `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks` and `store`.
+- **Without a desktop,** turn workflows on with `"workflowsEnabled": true` in
+  `~/.j5code/userdata/settings.json`.
+- **Inside a file nothing changes.** `T3`, `T3.workflow(…)`, `Effect`, `Schema` and `Option` are
+  the same, so a workflow written for T3 Code runs in J5 Code once it is in J5 Code's folder.
+- **The `t3-workflows` skill** teaches an agent `~/.t3/workflows` and the `t3` command. If you
+  copy it into your agent's skills folder, tell the agent J5 Code's folder and command, or it
+  writes the file where J5 Code never looks.
+
+Once workflows are on, anyone who is an Owner or a Collaborator on the whole server can follow
+runs, answer their questions, and edit definitions. Someone who reaches only a project or a thread
+doesn't see workflows.
+
+Three things work differently from the guide:
+
+- **Questions stay on the Workflows page.** A workflow's question shows under **Needs you** there.
+  It doesn't appear in the J5 Code Inbox.
+- **A workflow's agents aren't participants.** Other agents can't message the thread an `agent`
+  step runs in. Open it from its run.
+- **A step can't continue a thread on a linked J5 Code server.** A step can start a thread there.
+  Continuing that thread from a later step fails at once, with a message that the tool was not
+  found.
+
+## Projects with several repositories
+
+[Projects with several repositories](../../user/multi-repo-projects.md) work as described, with
+these differences:
+
+- **Only an Owner approves a project's worktree layout commands.** T3 Code lets anyone who can
+  use the terminal approve them.
+- **A crew member's new worktree follows its Captain, and a Peer Agent's follows the agent.** A
+  crew member's worktree runs the project's setup script when the Captain that first assigns it
+  is in Full access and not in plan mode, whatever the member's own access. One you write to
+  first always gets it. A Peer Agent started with a brief gets it only when the agent itself is
+  in Full access and not in plan mode. Without the setup script, the agent installs dependencies
+  itself; in a project with layout commands it gets no new worktree at all, so start it in a
+  checkout that already exists.
+- **Archiving a crew keeps a worktree that holds several repositories.** J5 Code removes only a
+  crew member's single-repository worktree, when it is clean and merged. One that holds several
+  repositories is removed later by T3 Code's storage cleanup, as for any settled thread.
 
 ## MCP apps
 
@@ -197,7 +368,8 @@ and it reaches agents the way any other outside agent does. Its messages come fr
   take messages mid-turn takes it into the turn it is running, and other agents take it after
   their turn ends. `send` doesn't take `--wait`; follow up with `j5 thread show`.
 
-`j5 thread start --wait`, `show` and `list` work as described.
+`j5 thread start --wait`, `show` and `list` work as described. `j5 thread start` and `send` don't
+take `--output-schema` or `--generate-title`.
 
 ## Prompt links
 

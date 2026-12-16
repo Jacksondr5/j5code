@@ -13,6 +13,7 @@ import {
   ProviderInstanceId,
   ThreadId,
   type OrchestrationV2AppThread,
+  type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadProjection,
   type ServerProvider,
@@ -49,6 +50,12 @@ import {
   ProjectionStoreThreadNotFoundError,
 } from "../../orchestration-v2/ProjectionStore.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import {
+  ProviderAdapterRegistryLookupError,
+  ProviderAdapterRegistryV2,
+} from "../../orchestration-v2/ProviderAdapterRegistry.ts";
+import { ClaudeProviderCapabilitiesV2 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+import { CursorProviderCapabilitiesV2 } from "@t3tools/provider-cursor/testing";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import {
@@ -256,6 +263,31 @@ const threadManagementFake = (
       }),
   });
 
+/** Adapter capabilities by instance id; an instance not listed can't say, as with no adapter. */
+const adapterRegistry = (
+  capabilities: Readonly<Record<string, OrchestrationV2ProviderCapabilities>> = {},
+) => {
+  const metadata = (instanceId: ProviderInstanceId) => {
+    const found = capabilities[instanceId];
+    return found === undefined
+      ? Effect.fail(new ProviderAdapterRegistryLookupError({ instanceId }))
+      : Effect.succeed({
+          driver: ProviderDriverKind.make("test"),
+          continuationKey: instanceId,
+          enabled: true,
+          capabilities: found,
+        });
+  };
+  return Layer.succeed(
+    ProviderAdapterRegistryV2,
+    ProviderAdapterRegistryV2.of({
+      get: (instanceId) => Effect.fail(new ProviderAdapterRegistryLookupError({ instanceId })),
+      list: () => Effect.succeed([]),
+      getMetadata: metadata,
+    }),
+  );
+};
+
 const dependencies = (
   commands: Ref.Ref<ReadonlyArray<OrchestrationV2ServerCommand>>,
   providers: ReadonlyArray<ServerProvider>,
@@ -318,6 +350,7 @@ const dependencies = (
             }),
     }),
     Layer.mock(ProviderRegistry)({ getProviders: Effect.succeed(providers) }),
+    adapterRegistry(),
   );
 
 it.effect("creates approved seats and additions without starting turns", () =>
@@ -334,7 +367,10 @@ it.effect("creates approved seats and additions without starting turns", () =>
           AnalyticsService,
           AnalyticsService.of({
             record: (event, properties = {}) =>
-              Effect.sync(() => void launches.push({ event, ...properties })),
+              Effect.sync(() => {
+                launches.push({ event, ...properties });
+                return true;
+              }),
             flush: Effect.void,
             recordOwners: () => Effect.void,
           }),
@@ -910,8 +946,15 @@ it.effect(
           { slug: "claude-sonnet", options: ["high", "low"] },
         ]),
         provider("acp", "acpRegistry", [{ slug: "model", options: [] }]),
+        provider("cursor", "cursor", [{ slug: "composer", options: [] }]),
       ];
       const layer = crewLaunchLayer.pipe(
+        Layer.provide(
+          adapterRegistry({
+            "claude-work": ClaudeProviderCapabilitiesV2,
+            cursor: CursorProviderCapabilitiesV2,
+          }),
+        ),
         Layer.provideMerge(
           dependencies(commands, providers, new Set(), new Set(), new Set(), true),
         ),
@@ -943,6 +986,20 @@ it.effect(
         assert.equal(resolved.runtime.access, "Supervised");
         assert.deepStrictEqual(resolved.runtime.modelSelection, custom.modelSelection);
         assert.equal(resolved.runtime.runtimeMode, custom.runtimeMode);
+        assert.isTrue(resolved.runtime.asksForApprovals);
+        // Cursor has no approvals, so its Supervised seat never stops for the person.
+        const [cursorSeat] = yield* launcher.resolveSeats(
+          captain,
+          [
+            {
+              ...custom,
+              name: "cursor-reviewer",
+              modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model: "composer" },
+            },
+          ],
+          "person",
+        );
+        assert.isFalse(cursorSeat!.runtime.asksForApprovals);
         const { instance } = yield* launcher.launch({
           providerSessionId: "session",
           requestKey: "custom-override",
@@ -1027,6 +1084,7 @@ it.effect(
         assert.equal(saved.assignment?.resolvedRoute, "override");
         assert.deepStrictEqual(saved.modelSelection, custom.modelSelection);
         assert.equal(saved.runtime.access, "Full access");
+        assert.isTrue(saved.runtime.asksForApprovals);
         const library = yield* makeAgentPersonaLibrary;
         const policy = yield* resolveAgentPersonaRuntime(
           { agentPersonaAssignment: saved.assignment!, runtimeMode: saved.runtimeMode },
@@ -1560,6 +1618,92 @@ it.effect("refuses persona seats whose effective ACP access the harness cannot e
         "person",
       );
       assert.equal(allowed[0]?.runtimeMode, "approval-required");
+      assert.lengthOf(yield* Ref.get(commands), 0);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped),
+);
+
+it.effect("refuses Cursor seats in Auto-accept edits, where Cursor refuses J5's tools", () =>
+  Effect.gen(function* () {
+    const { context, commands, captain } = yield* fixture;
+    const layer = crewLaunchLayer.pipe(
+      Layer.provideMerge(
+        dependencies(commands, [
+          provider("cursor", "cursor", [{ slug: "composer", options: [] }]),
+          provider("claude", "claudeAgent", [{ slug: "claude-haiku", options: ["low"] }]),
+        ]),
+      ),
+      Layer.provideMerge(Layer.succeedContext(context)),
+      Layer.provideMerge(personaLibraryLayer("j5-cursor-modes-", launchablePersonas)),
+      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    );
+    yield* Effect.gen(function* () {
+      const launcher = yield* CrewLaunchService;
+      const cursor = {
+        workspace: { type: "shared" as const },
+        name: "cursor-reviewer",
+        agentId: null,
+        reason: "Review",
+        instructions: "Review",
+        modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model: "composer" },
+      };
+      const persona = {
+        workspace: { type: "shared" as const },
+        name: "builder",
+        agentId: "builder",
+        reason: "Build",
+        modelSelection: cursor.modelSelection,
+      };
+      for (const seat of [cursor, persona]) {
+        const failure = yield* launcher
+          .resolveSeats(captain, [{ ...seat, runtimeMode: "auto-accept-edits" }], "person")
+          .pipe(Effect.flip);
+        assert.equal(failure._tag, "CrewLaunchSeatUnavailableError");
+        assert.include(failure.message, "Cursor can't use J5's tools in Auto-accept edits");
+      }
+      // Approved automatically, or added by the Captain, an unset seat inherits the Captain's mode.
+      const inherited = yield* launcher
+        .resolveSeats(
+          { ...captain, thread: { ...captain.thread, runtimeMode: "auto-accept-edits" } },
+          [cursor],
+          "agent",
+        )
+        .pipe(Effect.flip);
+      assert.include(inherited.message, "Cursor can't use J5's tools in Auto-accept edits");
+      assert.include(
+        inherited.message,
+        "Set runtime_mode to approval-required; on Cursor it runs like Auto.",
+      );
+      const allowed = yield* launcher.resolveSeats(
+        captain,
+        [
+          ...(["approval-required", "auto", "full-access"] as const).map((runtimeMode) => ({
+            ...cursor,
+            name: `cursor-${runtimeMode}`,
+            runtimeMode,
+          })),
+          {
+            ...cursor,
+            name: "claude-reviewer",
+            modelSelection: {
+              instanceId: ProviderInstanceId.make("claude"),
+              model: "claude-haiku",
+              options: [{ id: "effort", value: "low" }],
+            },
+            runtimeMode: "auto-accept-edits" as const,
+          },
+        ],
+        "person",
+      );
+      assert.deepStrictEqual(
+        allowed.map((seat) => [seat.seat.name, seat.runtimeMode]),
+        [
+          ["cursor-approval-required", "approval-required"],
+          ["cursor-auto", "auto"],
+          ["cursor-full-access", "full-access"],
+          ["claude-reviewer", "auto-accept-edits"],
+        ],
+      );
       assert.lengthOf(yield* Ref.get(commands), 0);
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped),

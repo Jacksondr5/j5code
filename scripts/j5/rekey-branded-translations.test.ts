@@ -70,6 +70,12 @@ describe("rekey-branded-translations", () => {
         "de",
       ),
     ).toBe(JSON.stringify(`Stoppe ihn. ${rewrite.locales.de!.j5}. Öffne J5 Code dann erneut.`));
+    const unbranded = PHRASES.find(({ english }) => !/t3|T3/.test(english.upstream));
+    if (unbranded === undefined) throw new Error("no phrase without a brand");
+    expect(
+      upstreamKeyOf(JSON.stringify(unbranded.english.j5), { a: unbranded.english.upstream }),
+      "a rewrite of a sentence that names no brand",
+    ).toBe("a");
   });
 
   it("finds upstream's key only for a string that differs in its brand alone", () => {
@@ -110,8 +116,20 @@ describe("rekey-branded-translations", () => {
 
   it("finds J5's own translation by its English when upstream re-keys every string", () => {
     const result = rekeyLocale({
-      english: { renamed: "Open the Inbox", english: "Fleet", twice: "Ask", noun: "Link" },
-      locale: { renamed: "Open the Inbox", english: "Fleet", twice: "Ask", noun: "Link" },
+      english: {
+        renamed: "Open the Inbox",
+        english: "Fleet",
+        twice: "Ask",
+        noun: "Link",
+        askAgain: "Ask",
+      },
+      locale: {
+        renamed: "Open the Inbox",
+        english: "Fleet",
+        twice: "Ask",
+        noun: "Link",
+        askAgain: "Ask",
+      },
       upstreamEnglish: {},
       upstreamLocale: {},
       fork: {
@@ -138,8 +156,10 @@ describe("rekey-branded-translations", () => {
       english: "Fleet",
       twice: "Ask",
       noun: "Link",
+      // The fork's own key for this string settles which of the two translations of "Ask" it is.
+      askAgain: "Anfragen",
     });
-    expect(result.matched).toBe(1);
+    expect(result.matched).toBe(2);
     expect(result.leftEnglish).toEqual(["english", "twice", "noun"]);
   });
 });

@@ -1,6 +1,7 @@
 import {
   ProviderDriverKind,
   ProviderInstanceId,
+  type RuntimeMode,
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import type { CrewProposalSeatRuntime } from "@t3tools/contracts/j5";
@@ -17,6 +18,7 @@ import {
   setCrewSeatWorktree,
   crewModelSelection,
   crewReasoningDescriptor,
+  crewSeatAccessOptions,
   crewSeatDraft,
   resolvedCrewSeatDraft,
   setCrewReasoning,
@@ -137,6 +139,23 @@ describe("crew member edits", () => {
       ).toBe(runtimeMode);
     },
   );
+
+  it("switches Cursor's Auto-accept edits, where it refuses J5's tools, to explicit Auto", () => {
+    const cursor = {
+      instanceId: ProviderInstanceId.make("cursor-work"),
+      driver: ProviderDriverKind.make("cursor"),
+    };
+    const draft = (runtimeMode: RuntimeMode) => ({ ...crewSeatDraft(seat), runtimeMode });
+    expect(chooseCrewHarness(draft("auto-accept-edits"), cursor, model).runtimeMode).toBe("auto");
+    for (const runtimeMode of ["approval-required", "auto", "full-access"] as const)
+      expect(chooseCrewHarness(draft(runtimeMode), cursor, model).runtimeMode).toBe(runtimeMode);
+    expect(crewSeatAccessOptions("cursor").map(({ value }) => value)).toEqual([
+      "approval-required",
+      "auto",
+      "full-access",
+    ]);
+    expect(crewSeatAccessOptions("claudeAgent")).toHaveLength(4);
+  });
 
   it("retains supported explicit access when switching to ACP", () => {
     const acp = {

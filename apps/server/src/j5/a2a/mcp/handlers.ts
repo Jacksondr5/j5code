@@ -270,7 +270,10 @@ const crewProposalRefusal = (error: CrewProposalError) =>
         state: error.message,
         nextCommand: crewProposalNextStep(error),
       })
-    : stateError(error.message, crewProposalNextStep(error));
+    : stateError(
+        error._tag === "CrewProposalRequestError" ? error.detail : error.message,
+        crewProposalNextStep(error),
+      );
 
 const projectCrewProposal = (outcome: CrewProposalOutcome, scope: McpInvocationScope) => ({
   proposal_id: outcome.proposal.id,

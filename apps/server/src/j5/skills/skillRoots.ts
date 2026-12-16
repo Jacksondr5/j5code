@@ -15,10 +15,57 @@ import { canonicalSkillRoot } from "./skillFileSystem.ts";
 import { errorText } from "../rpcActionError.ts";
 import { resolveClaudeConfigDirPath } from "../../provider/Drivers/ClaudeSkills.ts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
+import { hasSkillRoot, type SkillRootDriver } from "@t3tools/shared/j5/skillInventory";
 
 const decodeCodexSettings = Schema.decodeUnknownEffect(CodexSettings);
 const decodeClaudeSettings = Schema.decodeUnknownEffect(ClaudeSettings);
 const failure = (cause: unknown) => new SkillCatalogError({ message: errorText(cause) });
+
+type SkillRoot = {
+  readonly project: string;
+  readonly user: (
+    instance: ProviderInstanceConfig,
+    environment: NodeJS.ProcessEnv,
+    cwd: string | undefined,
+  ) => Effect.Effect<string, SkillCatalogError, Path.Path>;
+};
+
+/** Each provider's project skill folder and user skill root. */
+const SKILL_ROOTS: Record<SkillRootDriver, SkillRoot> = {
+  codex: {
+    project: ".agents",
+    user: Effect.fnUntraced(function* (instance, environment, cwd) {
+      const path = yield* Path.Path;
+      const platform = yield* HostProcess.Platform;
+      yield* decodeCodexSettings(instance.config ?? {}).pipe(Effect.mapError(failure));
+      // CODEX_HOME (including shadow homes) does not change the user .agents root.
+      const home =
+        (platform === "win32" ? environment.USERPROFILE : environment.HOME) || NodeOS.homedir();
+      return path.resolve(cwd ?? process.cwd(), home, ".agents", "skills");
+    }),
+  },
+  claudeAgent: {
+    project: ".claude",
+    user: Effect.fnUntraced(function* (instance, environment, cwd) {
+      const path = yield* Path.Path;
+      const config = yield* decodeClaudeSettings(instance.config ?? {}).pipe(
+        Effect.mapError(failure),
+      );
+      return path.join(yield* resolveClaudeConfigDirPath(config, environment, cwd), "skills");
+    }),
+  },
+  cursor: {
+    project: ".cursor",
+    // Matches Cursor's own discovery (provider-cursor skills.ts).
+    user: Effect.fnUntraced(function* (_instance, environment) {
+      const path = yield* Path.Path;
+      const home = environment.HOME?.trim() || environment.USERPROFILE?.trim() || NodeOS.homedir();
+      return path.resolve(home, ".cursor", "skills");
+    }),
+  },
+};
+
+const skillRootOf = (driver: string) => (hasSkillRoot(driver) ? SKILL_ROOTS[driver] : undefined);
 
 export const resolveSkillRoot = Effect.fn("j5.skills.resolveLinkRoot")(function* (
   instance: ProviderInstanceConfig,
@@ -26,23 +73,17 @@ export const resolveSkillRoot = Effect.fn("j5.skills.resolveLinkRoot")(function*
   cwd?: string,
 ) {
   const path = yield* Path.Path;
-  const platform = yield* HostProcess.Platform;
-  if (instance.driver !== "codex" && instance.driver !== "claudeAgent")
-    return yield* failure("Linking is supported only for Codex and Claude.");
+  const root = skillRootOf(instance.driver);
+  if (!root) return yield* failure("Skill linking is not supported for this provider.");
   if (scope === "project") {
     if (!cwd) return yield* failure("Select an existing project for project scope.");
-    return path.join(cwd, instance.driver === "codex" ? ".agents" : ".claude", "skills");
+    return path.join(cwd, root.project, "skills");
   }
-  const environment = yield* mergeProviderInstanceEnvironment(instance.environment);
-  if (instance.driver === "codex") {
-    yield* decodeCodexSettings(instance.config ?? {}).pipe(Effect.mapError(failure));
-    // CODEX_HOME (including shadow homes) does not change the user .agents root.
-    const home =
-      (platform === "win32" ? environment.USERPROFILE : environment.HOME) || NodeOS.homedir();
-    return path.resolve(cwd ?? process.cwd(), home, ".agents", "skills");
-  }
-  const config = yield* decodeClaudeSettings(instance.config ?? {}).pipe(Effect.mapError(failure));
-  return path.join(yield* resolveClaudeConfigDirPath(config, environment, cwd), "skills");
+  return yield* root.user(
+    instance,
+    yield* mergeProviderInstanceEnvironment(instance.environment),
+    cwd,
+  );
 });
 
 /** Include providers that read the same physical roots, including Cursor's shared scans. */
@@ -75,14 +116,14 @@ export const affectedSkillProviderIds = Effect.fn("j5.skills.affectedProviders")
               ...(context?.cwd ? [context.cwd] : []),
             ];
         for (const cwd of cwds) {
-          if (instance.driver === "codex" || instance.driver === "claudeAgent") {
-            candidates.add(yield* resolveSkillRoot(instance, projectCwd ? "project" : "user", cwd));
-          } else if (instance.driver === "cursor") {
+          if (instance.driver === "cursor") {
             const env = yield* mergeProviderInstanceEnvironment(instance.environment);
             const base =
               projectCwd ?? (env.HOME?.trim() || env.USERPROFILE?.trim() || NodeOS.homedir());
             for (const directory of [".cursor", ".agents", ".codex", ".claude"])
               candidates.add(path.join(base, directory, "skills"));
+          } else if (hasSkillRoot(instance.driver)) {
+            candidates.add(yield* resolveSkillRoot(instance, projectCwd ? "project" : "user", cwd));
           }
         }
         for (const skill of [

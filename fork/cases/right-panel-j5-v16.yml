@@ -1,0 +1,9 @@
+what: A right panel saved by J5 Code 0.0.55 or earlier at J5's own storage version 16 still gets upstream's migration, now that upstream's version is 16 too.
+seam: rightPanelStore.ts adds a persist merge, mergeJ5V16RightPanel, which runs upstream's migration on a save that still holds a side-chat tab.
+home: apps/web/src/j5/artifacts/rightPanelV16.ts
+decision: zone-2
+issue: 1530
+shim: true
+drop_when: the J5 version that takes an upstream right-panel storage version above 16
+paths:
+  - apps/web/src/rightPanelStore.ts

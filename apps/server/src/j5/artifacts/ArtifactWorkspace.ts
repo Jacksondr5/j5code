@@ -395,8 +395,7 @@ export const layer = Layer.effect(
               workspaceError("list-artifacts", "The artifacts directory could not be listed."),
             ),
           );
-        // Fail fast on an absurd directory rather than stat and sort tens of thousands of entries
-        // for a 500-row page; the cap below still sorts before it truncates.
+        // Fail fast on an absurd directory rather than stat and sort tens of thousands of entries.
         if (!options?.all && names.length > MAX_ARTIFACT_COUNT * 4) {
           return yield* new ArtifactListTooLargeError({ maximumFiles: MAX_ARTIFACT_COUNT });
         }
@@ -427,12 +426,9 @@ export const layer = Layer.effect(
             }),
           { concurrency: 16 },
         );
-        // Sort first so a directory past the cap shows its first entries by path, not whichever
-        // files the filesystem happened to enumerate first.
         return entries
           .filter((entry): entry is ArtifactEntry => entry !== null)
-          .toSorted((left, right) => left.path.localeCompare(right.path))
-          .slice(0, options?.all ? undefined : MAX_ARTIFACT_COUNT);
+          .toSorted((left, right) => left.path.localeCompare(right.path));
       },
     );
 

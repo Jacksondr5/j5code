@@ -42,6 +42,7 @@ import { CrewLaunchService } from "../CrewLaunchService.ts";
 import { CrewWorktrees } from "../CrewWorktrees.ts";
 import { CrewStopService } from "../CrewStopService.ts";
 import { LinkSessionService } from "../LinkSessionService.ts";
+import * as TerminalManager from "../../../terminal/Manager.ts";
 import { PeerRegistryService } from "../PeerRegistryService.ts";
 import { PlaybookCrewRelay } from "../../playbooks/PlaybookCrewRelay.ts";
 import { PlaybookStore } from "../../playbooks/PlaybookStore.ts";
@@ -53,6 +54,8 @@ import * as ThreadManagementService from "../../../orchestration-v2/ThreadManage
 import * as ProjectService from "../../../project/ProjectService.ts";
 import * as PullRequestReviewGuideService from "../../../pullRequest/PullRequestReviewGuideService.ts";
 import * as ProjectSetupScriptRunner from "../../../project/ProjectSetupScriptRunner.ts";
+import * as MilestoneHub from "../../../milestones/MilestoneHub.ts";
+import * as TaskFolders from "../../../workspace/TaskFolders.ts";
 import * as SqlitePersistence from "../../../persistence/Sqlite.ts";
 import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
@@ -77,6 +80,8 @@ import { ThreadIssueService } from "../../../orchestration-v2/ThreadIssueService
 import { AssetSigner } from "../../../assets/AssetSigner.ts";
 import { GitManager } from "../../../git/GitManager.ts";
 import { PullRequestService } from "../../../pullRequest/PullRequestService.ts";
+import { FeedbackStore } from "../../../feedback/FeedbackStore.ts";
+import { Workflows } from "../../../workflows/Workflows.ts";
 
 const layerStubServices = Layer.mergeAll(
   noDocumentTextLayer,
@@ -110,6 +115,8 @@ const layerStubServices = Layer.mergeAll(
   ServerSettings.layerTest({}),
   Layer.mock(GitWorkflowService.GitWorkflowService)({}),
   Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({}),
+  Layer.mock(TaskFolders.TaskFolders)({}),
+  MilestoneHub.layer,
   Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({}),
   Layer.mock(GitVcsDriver.GitVcsDriver)({}),
   Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
@@ -122,6 +129,9 @@ const layerStubServices = Layer.mergeAll(
   Layer.mock(IssueService)({}),
   Layer.mock(ThreadIssueService)({}),
   Layer.mock(EnvironmentThemeService)({}),
+  // Upstream's feedback and workflow tools; listing tools never calls them.
+  Layer.mock(FeedbackStore)({}),
+  Layer.mock(Workflows)({}),
   // J5 tools declare these at registration; listing tools never calls them.
   Layer.mock(A2ADeliveryWorker)({}),
   Layer.mock(A2AHomeRegistrar)({}),
@@ -137,6 +147,7 @@ const layerStubServices = Layer.mergeAll(
   Layer.mock(CrewLaunchService)({}),
   Layer.mock(CrewWorktrees)({}),
   Layer.mock(LinkSessionService)({}),
+  Layer.mock(TerminalManager.TerminalManager)({}),
   Layer.mock(PeerRegistryService)({}),
   Layer.mock(PlaybookCrewRelay)({}),
   Layer.mock(PlaybookStore)({}),
@@ -187,6 +198,13 @@ const decodeToolSearchText = Schema.decodeEffect(
     Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String })) }),
   ),
 );
+const decodeEventsListPayload = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(
+    Schema.Struct({
+      result: Schema.Struct({ events: Schema.Array(Schema.Struct({ name: Schema.String })) }),
+    }),
+  ),
+);
 const decodeToolCallPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
@@ -233,6 +251,8 @@ it.effect("production mcp layer lists worktree tools over http", () =>
       const credential = yield* sessions.issue({
         threadId: ThreadId.make("thread-scratch"),
         providerInstanceId: ProviderInstanceId.make("claudeAgent"),
+        // As a Claude thread gets them: its provider can hold for background work.
+        capabilities: new Set(["preview", "background-wait"] as const),
       });
 
       const httpClient = yield* HttpClient.HttpClient;
@@ -320,6 +340,9 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "t3_thread_send_attachments",
         // Listed only to a session that defers its tools.
         "tool_search",
+        // Upstream's own rules: outside clients and the CLI only, and only while feedback is on.
+        "t3_workflow",
+        "t3_feedback",
       ]) {
         expect(toolNames).not.toContain(excluded);
       }
@@ -415,6 +438,7 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "t3_project_read",
         "t3_project_update",
         "t3_queue",
+        "t3_submit_output",
         "t3_theme_read",
         "t3_theme_set",
         "t3_thread_configure",
@@ -456,7 +480,10 @@ it.effect("production mcp layer lists worktree tools over http", () =>
             method: "tools/call",
             params: {
               name: "tool_search",
-              arguments: { query: "t3_thread_launch t3_thread_send create_threads t3_thread_list" },
+              arguments: {
+                query:
+                  "t3_thread_launch t3_thread_send create_threads t3_thread_list t3_workflow t3_feedback",
+              },
             },
           }),
           "application/json",
@@ -473,6 +500,8 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         "t3_thread_send",
         "create_threads",
         "tool_search",
+        "t3_workflow",
+        "t3_feedback",
       ]) {
         expect(found).not.toContain(hidden);
       }
@@ -592,6 +621,55 @@ it.effect("production mcp layer lists worktree tools over http", () =>
         unread_peer_count: 0,
       });
 
+      // A delegated child is never an agent-to-agent participant, so it is not offered the tools
+      // that act as one. Persona and playbook reads need no sender and stay.
+      const child = yield* sessions.issue({
+        threadId: ThreadId.make("thread-child"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        subagent: true,
+      });
+      const childInit = yield* httpClient.post("/mcp", {
+        headers: {
+          accept: "application/json, text/event-stream",
+          authorization: child.config.authorizationHeader,
+        },
+        body: HttpBody.text(
+          `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"child","version":"1.0.0"}}}`,
+          "application/json",
+        ),
+      });
+      const childSessionId = childInit.headers["mcp-session-id"];
+      const childList = yield* httpClient.post("/mcp", {
+        headers: {
+          accept: "application/json, text/event-stream",
+          authorization: child.config.authorizationHeader,
+          "mcp-protocol-version": "2025-06-18",
+          ...(childSessionId ? { "mcp-session-id": childSessionId } : {}),
+        },
+        body: HttpBody.text(
+          `{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}`,
+          "application/json",
+        ),
+      });
+      const childToolNames = (yield* decodeToolsListPayload(
+        lastRpcMessage(yield* childList.text),
+      )).result.tools.map((tool) => tool.name);
+      expect(toolNames.filter((name) => !childToolNames.includes(name)).toSorted()).toEqual([
+        "j5_archive_crew",
+        "j5_clear_own_ask",
+        "j5_list_participants",
+        "j5_propose_crew",
+        "j5_propose_persona",
+        "j5_request_crew_member",
+        "j5_send_message",
+        "j5_spawn_agent",
+        "j5_stop_crew",
+        // Not a child's rule: this child's provider cannot hold for background work.
+        "t3_background_wait",
+        "unwatch_pull_request",
+        "watch_pull_request",
+      ]);
+
       const handoff = tools.find((tool) => tool.name === "t3_worktree_handoff");
       expect(handoff?.annotations?.readOnlyHint).toBe(false);
       expect(handoff?.annotations?.destructiveHint).toBe(true);
@@ -624,6 +702,7 @@ it.effect("offers t3_thread_launch to another environment's link and lets it cal
   Effect.scoped(
     Effect.gen(function* () {
       const token = "linked-client-token";
+      const outsideToken = "outside-client-token";
       yield* HttpRouter.serve(McpHttpServer.layer, {
         disableListenLog: true,
         disableLogger: true,
@@ -633,16 +712,17 @@ it.effect("offers t3_thread_launch to another environment's link and lets it cal
           Layer.succeed(McpHttpServer.McpClientAuthenticator, {
             authenticate: (request) =>
               Effect.succeed(
-                request.headers.authorization === `Bearer ${token}`
+                request.headers.authorization === `Bearer ${token}` ||
+                  request.headers.authorization === `Bearer ${outsideToken}`
                   ? {
                       environmentId: EnvironmentId.make("environment-scratch"),
-                      requestNamespace: `client:${token}`,
+                      requestNamespace: `client:${request.headers.authorization}`,
                       thread: undefined,
                       client: {
-                        sessionId: token,
+                        sessionId: request.headers.authorization,
                         label: "J5 Code · laptop",
                         access: "full-access" as const,
-                        linked: true,
+                        linked: request.headers.authorization === `Bearer ${token}`,
                       },
                       capabilities: new Set([
                         "orchestration",
@@ -674,37 +754,42 @@ it.effect("offers t3_thread_launch to another environment's link and lets it cal
         Layer.provide(PreviewBrowser.layer),
         Layer.provide(SqlitePersistence.layerMemory),
         // A link reaches this server only while linked environments are on.
-        Layer.provide(ServerSettings.layerTest({ linkedEnvironmentsEnabled: true })),
+        Layer.provide(
+          ServerSettings.layerTest({ linkedEnvironmentsEnabled: true, workflowsEnabled: true }),
+        ),
         Layer.provide(layerStubServices),
         Layer.build,
       );
       const httpClient = yield* HttpClient.HttpClient;
-      const headers = {
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${token}`,
-      };
-      const init = yield* httpClient.post("/mcp", {
-        headers,
-        body: HttpBody.text(
-          `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"link","version":"1.0.0"}}}`,
-          "application/json",
-        ),
+      const connect = Effect.fn(function* (bearer: string) {
+        const headers = {
+          accept: "application/json, text/event-stream",
+          authorization: `Bearer ${bearer}`,
+        };
+        const init = yield* httpClient.post("/mcp", {
+          headers,
+          body: HttpBody.text(
+            `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"link","version":"1.0.0"}}}`,
+            "application/json",
+          ),
+        });
+        expect(init.status).toBe(200);
+        return (id: number, method: string, params: object) =>
+          httpClient
+            .post("/mcp", {
+              headers: {
+                ...headers,
+                "mcp-protocol-version": "2025-06-18",
+                "mcp-session-id": init.headers["mcp-session-id"]!,
+              },
+              body: HttpBody.text(
+                JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+                "application/json",
+              ),
+            })
+            .pipe(Effect.flatMap((response) => response.text));
       });
-      expect(init.status).toBe(200);
-      const rpc = (id: number, method: string, params: object) =>
-        httpClient
-          .post("/mcp", {
-            headers: {
-              ...headers,
-              "mcp-protocol-version": "2025-06-18",
-              "mcp-session-id": init.headers["mcp-session-id"]!,
-            },
-            body: HttpBody.text(
-              JSON.stringify({ jsonrpc: "2.0", id, method, params }),
-              "application/json",
-            ),
-          })
-          .pipe(Effect.flatMap((response) => response.text));
+      const rpc = yield* connect(token);
       const list = yield* rpc(2, "tools/list", {});
       const payload = yield* decodeToolsListPayload(lastRpcMessage(list));
       const linkTools = payload.result.tools.map((tool) => tool.name);
@@ -743,6 +828,58 @@ it.effect("offers t3_thread_launch to another environment's link and lets it cal
         arguments: { projectId: "project-scratch", title: "Delegated", message: "Do it" },
       });
       yield* decodeToolCallPayload(lastRpcMessage(called));
+
+      // Workflow runs and their events stay on this server: an outside client that is no link
+      // gets the tool and the event types, and a link gets neither (register D2).
+      // Events are listed over the stateless protocol (SEP-3415), which needs no session.
+      const eventNames = Effect.fn(function* (bearer: string) {
+        const protocolVersion = "2026-07-28";
+        const response = yield* httpClient.post("/mcp", {
+          headers: {
+            accept: "application/json, text/event-stream",
+            authorization: `Bearer ${bearer}`,
+            "mcp-method": "events/list",
+            "mcp-protocol-version": protocolVersion,
+          },
+          body: HttpBody.text(
+            encodeJson({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "events/list",
+              params: {
+                _meta: {
+                  "io.modelcontextprotocol/protocolVersion": protocolVersion,
+                  "io.modelcontextprotocol/clientCapabilities": {
+                    extensions: { "io.modelcontextprotocol/events": {} },
+                  },
+                  "io.modelcontextprotocol/clientInfo": { name: "link", version: "1.0.0" },
+                },
+              },
+            }),
+            "application/json",
+          ),
+        });
+        const { result } = yield* decodeEventsListPayload(lastRpcMessage(yield* response.text));
+        return result.events.map((event) => event.name);
+      });
+      const outside = yield* connect(outsideToken);
+      const outsideTools = yield* decodeToolsListPayload(
+        lastRpcMessage(yield* outside(2, "tools/list", {})),
+      );
+      expect(outsideTools.result.tools.map((tool) => tool.name)).toContain("t3_workflow");
+      expect(yield* eventNames(outsideToken)).toContain("workflow.run_ended");
+      expect(linkTools).not.toContain("t3_workflow");
+      const refused = yield* decodeRpcFailure(
+        decodeJson(
+          lastRpcMessage(
+            yield* rpc(4, "tools/call", { name: "t3_workflow", arguments: { action: "list" } }),
+          ),
+        ),
+      );
+      expect(refused.error.message).toBe("Tool 't3_workflow' not found");
+      const linkEvents = yield* eventNames(token);
+      expect(linkEvents).toContain("thread.run_settled");
+      expect(linkEvents.filter((name) => name.startsWith("workflow."))).toEqual([]);
     }),
   ).pipe(
     Effect.provide(

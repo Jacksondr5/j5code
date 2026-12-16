@@ -1,5 +1,5 @@
 what: A new-task draft can start as a saved agent, and on mobile the choice survives the queued outbox until the server launches it.
-seam: useComposerSend spreads draftAgentPersonaLaunch into thread creation; mobile's draft screen, new-task flow and outbox carry agentPersonaId into the launch spec's agentPersona.
+seam: useComposerSend spreads draftAgentPersonaLaunch into thread creation; mobile's draft screen (withDraftAgentAssignment), flow and outbox carry agentPersonaId into the launch spec's agentPersona.
 home: apps/web/src/j5/agents/agentDraftState.ts
 decision: D18
 issue: none

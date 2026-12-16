@@ -30,7 +30,6 @@ paths:
   - apps/server/src/process/agentScope.ts
   - apps/server/src/storageCleanup.test.ts
   - apps/server/scripts/migrate-dev-db.ts
-  - apps/server/scripts/migrate-dev-db.test.ts
   - apps/server/scripts/t3-sqlite-state.ts
   - apps/desktop/scripts/electron-launcher.mjs
   - apps/desktop/src/app/DesktopCliShim.ts
@@ -42,6 +41,8 @@ paths:
   - apps/desktop/src/app/DesktopUserData.test.ts
   - apps/desktop/src/backend/DesktopBackendConfiguration.ts
   - apps/desktop/src/backend/DesktopBackendConfiguration.test.ts
+  - apps/desktop/src/backend/DesktopBackendRecovery.ts
+  - apps/desktop/src/backend/DesktopBackendRecovery.test.ts
   - apps/desktop/src/compileCache.ts
   - apps/desktop/src/settings/DesktopAppSettings.test.ts
   - apps/desktop/src/settings/DesktopClientSettings.test.ts

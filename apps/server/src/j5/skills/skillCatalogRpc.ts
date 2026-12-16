@@ -20,6 +20,7 @@ import { affectedSkillProviderIds, resolveSkillRoot } from "./skillRoots.ts";
 import { canonicalSkillRoot } from "./skillFileSystem.ts";
 import { refreshSkillProviders } from "./skillProviderRefresh.ts";
 import { errorText } from "../rpcActionError.ts";
+import { hasSkillRoot } from "@t3tools/shared/j5/skillInventory";
 
 const METHODS = J5_SKILL_CATALOG_WS_METHODS;
 
@@ -54,9 +55,7 @@ export const makeSkillCatalogRpcHandlers = Effect.fn("j5.makeSkillCatalogRpcHand
       );
       const configurations = deriveProviderInstanceConfigMap(settings);
       const instances = Object.entries(configurations).filter(
-        ([, instance]) =>
-          resolveProviderInstanceEnabled(instance) &&
-          (instance.driver === "codex" || instance.driver === "claudeAgent"),
+        ([, instance]) => resolveProviderInstanceEnabled(instance) && hasSkillRoot(instance.driver),
       );
       const roots = yield* Effect.forEach(
         instances,

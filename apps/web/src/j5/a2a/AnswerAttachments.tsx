@@ -2,10 +2,11 @@ import { type ChatAttachment, type EnvironmentId, ThreadId } from "@t3tools/cont
 import { answerAttachmentSupport } from "@t3tools/client-runtime/j5/inbox";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { msg, useMessages } from "gt-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   ComposerAttachButton,
+  ComposerAttachInput,
   ComposerAttachmentFileList,
   ComposerAttachmentMediaRow,
   ComposerFilePreviewDialog,
@@ -299,14 +300,19 @@ export function AnswerAttachButton(props: {
   readonly onFiles: (files: ReadonlyArray<File>) => void;
   readonly focusAnswer: () => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   return (
-    <ComposerAttachButton
-      addComposerAttachments={async (files) => {
-        props.onFiles(files);
-        return false;
-      }}
-      focusComposer={props.focusAnswer}
-    />
+    <>
+      <ComposerAttachInput
+        ref={inputRef}
+        addComposerAttachments={async (files) => {
+          props.onFiles(files);
+          return false;
+        }}
+        focusComposer={props.focusAnswer}
+      />
+      <ComposerAttachButton onOpenPicker={() => inputRef.current?.click()} />
+    </>
   );
 }
 

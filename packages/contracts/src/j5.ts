@@ -8,6 +8,7 @@ export * from "./j5/fleet.ts";
 export * from "./j5/peerPoll.ts";
 export * from "./j5/playbook.ts";
 export * from "./j5/access.ts";
+export * from "./j5/agentRuntimeMode.ts";
 export * from "./j5/crewMemberModels.ts";
 export * from "./j5/crewMemberReasoning.ts";
 export * from "./j5/identity.ts";
@@ -303,6 +304,8 @@ export const CrewProposalSeatRuntime = Schema.Struct({
   access: Schema.String,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
+  /** False when the seat's provider never stops for the person's approval; absent when unknown. */
+  asksForApprovals: Schema.optionalKey(Schema.Boolean),
   /** Always sent by a current server; absent only from servers that predate seat workspaces. */
   workspace: CrewSeatWorkspaceField,
   /** The seat's persona swaps as the edited roster would record them. */
@@ -604,16 +607,16 @@ export const CrewArchiveRequest = Schema.Struct({ crewInstanceId: Schema.String 
 export type CrewArchiveRequest = typeof CrewArchiveRequest.Type;
 
 /**
- * Why a Crew seat's worktree stays after the Crew is archived: it has uncommitted or untracked
- * changes, commits the default branch does not have (and no merged pull request for that exact
- * commit), another unarchived thread works in it, a provider session is still open in it, J5
- * could not check one of those, or `git worktree remove` failed.
+ * Why a Crew seat's worktree stays after the Crew is archived. `unmerged_commits` allows for a
+ * merged pull request of that exact commit; `task_folder` is one that holds several
+ * repositories, which upstream's storage cleanup removes whole; `unverified` is a failed check.
  */
 export const CrewWorktreeReason = Schema.Literals([
   "uncommitted_changes",
   "unmerged_commits",
   "shared",
   "in_use",
+  "task_folder",
   "unverified",
   "failed",
 ]);
@@ -723,16 +726,9 @@ export const CrewWorktreeCleanupAnswerResponse = Schema.Struct({
   item: CrewWorktreeCleanupItem,
 });
 
-/**
- * What a J5 server reports about its ledger. Every J5 read is gated on `j5ProjectLedger`. The two
- * older keys are reported `false`, not left out: a client from before the ledger was re-keyed
- * gates its J5 reads on them, shows a `false` one as unsupported without calling its route, and
- * would probe a missing one, reading a route whose shape has changed.
- */
+/** What a J5 server reports about its ledger. Every J5 read is gated on `j5ProjectLedger`. */
 export const J5_LEDGER_CAPABILITIES = {
   j5ProjectLedger: true,
-  j5Squadrons: false,
-  j5HumanInbox: false,
 } as const;
 
 /**

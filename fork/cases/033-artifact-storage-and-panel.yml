@@ -19,3 +19,4 @@ paths:
   - packages/contracts/src/index.ts
   - apps/server/src/mcp/McpSessionRegistry.test.ts
   - apps/server/src/orchestration-v2/ProviderSessionManager.test.ts
+  - apps/web/src/components/sidebar/mainAppLocation.ts

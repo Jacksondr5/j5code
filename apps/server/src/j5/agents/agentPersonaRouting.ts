@@ -30,7 +30,8 @@ export function agentPersonaDefinitionView(
 ): AgentPersonaDefinitionView {
   // A legacy summary is display-only; new definitions never expose the legacy edit metadata.
   const summary = (entry: AgentPersonaDefinition["modelRoute"][number]) => {
-    if ("driver" in entry) return entry;
+    if ("driver" in entry)
+      return { ...entry, reasoningEffort: entry.reasoningEffort ?? "Provider default" };
     const reasoning = entry.options?.find(({ id }) => isAgentPersonaReasoningOptionId(id))?.value;
     return {
       driver:
@@ -110,14 +111,16 @@ export function agentPersonaModelSelection(
   const descriptor = agentPersonaReasoningDescriptor(
     provider.models.find((model) => model.slug === target.model),
   );
-  if (descriptor === undefined)
+  if ((descriptor === undefined) !== (target.reasoningEffort === undefined))
     throw new Error(
-      `Model ${target.model} on ${provider.instanceId} advertises no reasoning option; check availability first.`,
+      `Model ${target.model} on ${provider.instanceId} does not take reasoning effort ${target.reasoningEffort ?? "(none)"}; check availability first.`,
     );
   return {
     instanceId: provider.instanceId,
     model: target.model,
-    options: [{ id: descriptor.id, value: target.reasoningEffort }],
+    ...(descriptor === undefined || target.reasoningEffort === undefined
+      ? {}
+      : { options: [{ id: descriptor.id, value: target.reasoningEffort }] }),
   };
 }
 
@@ -137,15 +140,35 @@ export function agentPersonaEntryMatches(
       )
     );
   }
-  const reasoning = (selection.options ?? []).filter(({ id }) =>
-    isAgentPersonaReasoningOptionId(id),
+  // A boolean thinking switch, which a Crew launch fills in, is not a reasoning level.
+  const reasoning = (selection.options ?? []).filter(
+    ({ id, value }) => typeof value === "string" && isAgentPersonaReasoningOptionId(id),
   );
   return (
     target.driver === driver &&
-    reasoning.length === 1 &&
+    reasoning.length === (target.reasoningEffort === undefined ? 0 : 1) &&
     reasoning[0]?.value === target.reasoningEffort
   );
 }
+
+/** The usage windows that stop a driver starting a model; any other window never skips a route. */
+const GATING_WINDOW_IDS = new Map<string, (model: string) => ReadonlyArray<string>>([
+  ["claudeAgent", () => ["five_hour", "seven_day"]],
+  ["codex", () => ["primary", "secondary", "individual"]],
+  // Antigravity meters by quota bucket: Gemini models share one, Claude and GPT another, and
+  // Argon and Carbon have their own, which aren't mapped here.
+  [
+    "antigravity",
+    (model) =>
+      model.startsWith("gemini-") && !/-(?:argon|carbon)(?:-|$)/.test(model)
+        ? ["gemini-5h", "gemini-weekly"]
+        : model.startsWith("claude-") || model.startsWith("gpt-")
+          ? ["3p-5h", "3p-weekly"]
+          : [],
+  ],
+  // Cursor is absent on purpose: its usage data can't show on-demand billing, so an
+  // account at 100% may keep working. A truly exhausted one fails its turn with Cursor's own error.
+]);
 
 export function agentPersonaTargetUnavailableReason(
   provider: ServerProvider,
@@ -171,18 +194,21 @@ export function agentPersonaTargetUnavailableReason(
     }
   } else {
     const descriptor = agentPersonaReasoningDescriptor(model);
-    if (!descriptor?.options.some((option) => option.id === target.reasoningEffort))
+    if (
+      descriptor === undefined
+        ? target.reasoningEffort !== undefined
+        : !descriptor.options.some((option) => option.id === target.reasoningEffort)
+    )
       return "reasoning-effort-not-advertised";
   }
   const limits = provider.usageLimits;
+  const gating = GATING_WINDOW_IDS.get(provider.driver)?.(target.model) ?? [];
   // No-reset spend telemetry does not establish that a provider cannot start work.
   if (
     limits?.unavailable?.reason !== "unsupported" &&
     limits?.windows.some(
       (window) =>
-        ((provider.driver === "claudeAgent" && ["five_hour", "seven_day"].includes(window.id)) ||
-          (provider.driver === "codex" &&
-            ["primary", "secondary", "individual"].includes(window.id))) &&
+        gating.includes(window.id) &&
         window.usedPercent >= 100 &&
         window.resetsAt !== undefined &&
         Date.parse(window.resetsAt) > now,

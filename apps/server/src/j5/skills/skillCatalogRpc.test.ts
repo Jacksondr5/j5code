@@ -12,7 +12,11 @@ import { afterEach, beforeEach, vi } from "vite-plus/test";
 
 import { layerTest as configLayerTest } from "../../config.ts";
 import * as ProcessRunner from "../../processRunner.ts";
-import { layerTest as settingsLayerTest, ServerSettingsService } from "../../serverSettings.ts";
+import {
+  layerTest as settingsLayerTest,
+  redactServerSettingsForClient,
+  ServerSettingsService,
+} from "../../serverSettings.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import { makeProviderRegistryMock } from "../../provider/testUtils/providerRegistryMock.ts";
 import * as Installer from "./skillCatalogInstaller.ts";
@@ -212,17 +216,22 @@ describe("skill catalog RPC handlers", () => {
           yield* f.fs.realPath(
             f.path.join(f.homeDir, "test-skills", "claudeAgent", ".claude", "skills"),
           ),
+          yield* f.fs.realPath(
+            f.path.join(f.homeDir, "test-skills", "cursor", ".cursor", "skills"),
+          ),
         ];
         assert.deepEqual([...status.targets].sort(), expected.sort());
-        for (const target of expected)
-          yield* f.fs.remove(f.path.join(target, "live-test-sample"), { recursive: true });
         const result = yield* f.handlers["j5.skills.apply"]({
           expectedSource: seeded.skillCatalogSource,
           groups: ["test"],
         });
-        assert.equal(result.installed, 2);
+        assert.equal(result.installed, 3);
         for (const target of expected)
           assert.isTrue(yield* f.fs.exists(f.path.join(target, "live-test-sample", "SKILL.md")));
+        for (const target of expected)
+          assert.isTrue(
+            yield* f.fs.exists(f.path.join(target, "live-test-catalog-sample", "SKILL.md")),
+          );
       }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
   );
 
@@ -325,4 +334,17 @@ describe("skill catalog RPC handlers", () => {
       assert.equal(yield* Ref.get(refreshes), 1);
     }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
   );
+});
+
+const decodeServerSettingsSync = Schema.decodeUnknownSync(ServerSettings);
+
+it("hides credential-bearing catalog URLs left in older settings", () => {
+  const settings = decodeServerSettingsSync({
+    skillCatalogSource: "https://user:token@example.com/repo.git",
+  });
+  assert.equal(
+    redactServerSettingsForClient(settings, { secretReferences: true }).skillCatalogSource,
+    "",
+  );
+  assert.equal(settings.skillCatalogSource, "https://user:token@example.com/repo.git");
 });

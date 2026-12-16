@@ -4,6 +4,8 @@ import {
   J5_ACP_MCP_FALLBACK_INSTRUCTIONS,
   j5OrchestrationSections,
 } from "../j5/orchestrationInstructions.ts";
+import { agentPersonaPromptSuffix, personaWithoutT3Mcp } from "../j5/agentPersonaPrompts.ts";
+export { agentPersonaPromptSuffix };
 
 // J5: every consumer of these sections, and of the instructions joined from them below, gets J5's
 // text (FORK.md case 8). Upstream's literal is removed, so an upstream edit to it conflicts here;
@@ -106,17 +108,24 @@ export function t3OrchestrationPrompt(input: {
   readonly hasDeviceTools: boolean;
   readonly orchestrationDelivered: boolean;
   readonly deviceInstructionsDelivered: boolean;
+  /** Guidance for this provider's own tools, sent until `providerInstructionsDelivered`. */
+  readonly providerInstructions?: string;
+  readonly providerInstructionsDelivered?: boolean;
+  readonly agentPersonaInstructions?: string | undefined;
 }): string {
-  if (!input.hasT3Mcp) return input.prompt;
-  if (!input.orchestrationDelivered) {
-    return prependT3OrchestrationInstructions(
-      input.prompt,
-      orchestrationInstructions(input.hasDeviceTools),
-    );
-  }
-  return input.hasDeviceTools && !input.deviceInstructionsDelivered
-    ? prependT3OrchestrationInstructions(input.prompt, T3_CODE_DEVICE_TOOL_INSTRUCTIONS)
-    : input.prompt;
+  if (!input.hasT3Mcp) return personaWithoutT3Mcp(input, prependT3OrchestrationInstructions);
+  const instructions = [
+    !input.orchestrationDelivered
+      ? orchestrationInstructions(input.hasDeviceTools) +
+        agentPersonaPromptSuffix(input.agentPersonaInstructions)
+      : input.hasDeviceTools && !input.deviceInstructionsDelivered
+        ? T3_CODE_DEVICE_TOOL_INSTRUCTIONS
+        : undefined,
+    input.providerInstructionsDelivered === true ? undefined : input.providerInstructions,
+  ].flatMap((part) => (part === undefined ? [] : [part.trim()]));
+  return instructions.length === 0
+    ? input.prompt
+    : prependT3OrchestrationInstructions(input.prompt, instructions.join("\n\n"));
 }
 
 export function t3OrchestrationSystemPrompt(
