@@ -4,7 +4,6 @@ import { crewAgentStatus } from "@t3tools/client-runtime/j5/crewState";
 import {
   groupSpawnedChildren,
   j5AgentsPillSegment,
-  selectSpawnedChildRows,
   stoppableCrew,
   type SpawnedChildGroup,
 } from "@t3tools/client-runtime/j5/spawnedChildren";
@@ -21,7 +20,7 @@ import type { SpawnedChild } from "@t3tools/contracts/j5";
 import * as Cause from "effect/Cause";
 import { Atom } from "effect/reactivity";
 import { T, useGT, useMessages, Var } from "gt-react-native";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -34,49 +33,46 @@ import {
 } from "../../features/threads/SubagentStatusDot";
 import { cn } from "../../lib/cn";
 import { relativeTime } from "../../lib/time";
-import { useThreadShells } from "../../state/entities";
 import { environmentThreadShells } from "../../state/threads";
 import { runJ5Command } from "../runCommand";
 import { j5Environment } from "../state";
 import { J5ParentRow, parentRoleLabel, useJ5ParentRow } from "./J5ParentRow";
 import { useServerConnection } from "./serverConnection";
-import { useThreadSpawnedChildren } from "./spawnedChildren";
+import { agentRows, agentTarget } from "./agents.logic";
+import { threadReadConnectionsAtom, useThreadSpawnedChildren } from "./spawnedChildren";
 import { failureText } from "@t3tools/client-runtime/j5/sharing";
 import { m } from "../../i18n/messages";
 import { serverLabel } from "../serverLabel";
 
 type ChildTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 
-// "running/total" for one thread's children, so the pill re-renders only when a count changes.
-const childCountsAtom = Atom.family((key: string) => {
-  const [environmentId, children] = JSON.parse(key) as [EnvironmentId, Array<[ThreadId, boolean]>];
-  return Atom.make((get) => {
-    let running = 0;
-    let total = 0;
-    for (const [threadId, isSeat] of children) {
-      const shell = get(
-        environmentThreadShells.threadShellAtom(scopeThreadRef(environmentId, threadId)),
-      );
-      // The same rows the sheet lists: no archived child, and no solo agent the client lacks.
-      if (shell === null ? !isSeat : shell.archivedAt !== null) continue;
-      total += 1;
-      if (shell !== null && threadRuntimeIsActive(shell.runtime)) running += 1;
-    }
-    return `${running}/${total}`;
-  }).pipe(Atom.withLabel(`mobile-j5:spawned-child-counts:${key}`));
-});
+function useAgentRowsAtom(
+  environmentId: EnvironmentId | undefined,
+  children: ReadonlyArray<SpawnedChild>,
+) {
+  return useMemo(
+    () =>
+      Atom.make((get) =>
+        agentRows(children, (id) =>
+          environmentId === undefined
+            ? null
+            : get(environmentThreadShells.threadShellAtom(scopeThreadRef(environmentId, id))),
+        ),
+      ),
+    [environmentId, children],
+  );
+}
 
 /** How many of the thread's spawned agents the sheet lists, and how many of those are running. */
 function useJ5AgentCounts(ref: ScopedThreadRef | null) {
   const children = useThreadSpawnedChildren(ref);
-  const counts = useAtomValue(
-    childCountsAtom(
-      JSON.stringify([
-        ref?.environmentId ?? null,
-        children.map((child) => [child.threadId, child.seat !== null]),
-      ]),
-    ),
-  );
+  const rows = useAgentRowsAtom(ref?.environmentId, children);
+  const counts = useAtomValue(rows, (agents) => {
+    const running = agents.filter(
+      ({ thread }) => thread !== undefined && threadRuntimeIsActive(thread.runtime),
+    ).length;
+    return `${running}/${agents.length}`;
+  });
   const [running = 0, total = 0] = counts.split("/").map(Number);
   return { running, total };
 }
@@ -132,14 +128,8 @@ function SpawnedAgentGroups(props: {
   readonly spawned: ReadonlyArray<SpawnedChild>;
 }) {
   const resolve = useMessages();
-  const threads = useThreadShells();
-  // Children are placed on the parent's environment; the same local id elsewhere is unrelated.
-  const threadsById = new Map(
-    threads
-      .filter((thread) => thread.environmentId === props.environmentId)
-      .map((thread) => [thread.id as string, thread]),
-  );
-  const groups = groupSpawnedChildren(selectSpawnedChildRows(props.spawned, threadsById), resolve);
+  const rows = useAtomValue(useAgentRowsAtom(props.environmentId, props.spawned));
+  const groups = groupSpawnedChildren(rows, resolve);
   return (
     <>
       {groups.map((group) => (
@@ -164,6 +154,7 @@ function SpawnedAgentGroup(props: {
   const canStop = useAtomValue(j5Environment.stopCrew.permissionAtom(props.environmentId));
   const stoppable = canStop ? stoppableCrew(group) : null;
   const server = useServerConnection(props.environmentId);
+  const connections = useAtomValue(threadReadConnectionsAtom);
   const [stopping, setStopping] = useState(false);
   const stopDisabled = stopping || !server.connected;
   const stop = (crew: { readonly crewInstanceId: string; readonly crewName: string }) => {
@@ -237,12 +228,12 @@ function SpawnedAgentGroup(props: {
             : gt("{server} isn't connected.", { server: server.label })}
         </Text>
       ) : null}
-      {group.rows.map(({ child, thread }) => (
+      {group.rows.map((row) => (
         <SpawnedAgentRow
-          key={child.threadId}
-          environmentId={props.environmentId}
-          child={child}
-          thread={thread}
+          key={row.child.threadId}
+          target={agentTarget(props.environmentId, row, connections)}
+          child={row.child}
+          thread={row.thread}
           onOpen={props.onOpen}
         />
       ))}
@@ -251,14 +242,14 @@ function SpawnedAgentGroup(props: {
 }
 
 function SpawnedAgentRow(props: {
-  readonly environmentId: EnvironmentId;
+  readonly target: ChildTarget | null;
   readonly child: SpawnedChild;
   readonly thread: EnvironmentThreadShell | undefined;
   readonly onOpen: (child: ChildTarget) => void;
 }) {
   const gt = useGT();
   const resolve = useMessages();
-  const { child, thread } = props;
+  const { child, thread, target } = props;
   const status = crewAgentStatus(
     { isSeat: child.seat !== null, replacedBy: child.replaced?.replacedBy ?? null },
     thread,
@@ -304,7 +295,13 @@ function SpawnedAgentRow(props: {
               <Text className="shrink-0 text-xs tabular-nums text-foreground-muted">
                 {relativeTime(thread.updatedAt, undefined, resolve)}
               </Text>
-              <SymbolView name="chevron.right" size={12} tintColorClassName="accent-icon-subtle" />
+              {target === null ? null : (
+                <SymbolView
+                  name="chevron.right"
+                  size={12}
+                  tintColorClassName="accent-icon-subtle"
+                />
+              )}
             </>
           )}
         </View>
@@ -318,8 +315,7 @@ function SpawnedAgentRow(props: {
       </View>
     </View>
   );
-  // A seat the client holds no thread for is listed, not opened: there may be no thread.
-  if (thread === undefined)
+  if (target === null)
     return (
       <View accessible className="border-b border-border">
         {row}
@@ -329,7 +325,7 @@ function SpawnedAgentRow(props: {
     <Pressable
       accessibilityRole="link"
       accessibilityHint={gt("Opens this agent's thread")}
-      onPress={() => props.onOpen({ environmentId: props.environmentId, threadId: thread.id })}
+      onPress={() => props.onOpen(target)}
       className="border-b border-border active:opacity-70"
     >
       {row}

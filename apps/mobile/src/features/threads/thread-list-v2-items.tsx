@@ -78,7 +78,7 @@ import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regenerati
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
 import { useCanShareWithGuest } from "./useCanShareWithGuest";
-import { useCanStartTaskIn } from "../../j5/sharing/startAccess";
+import { useCanAddProject, useCanStartTaskIn } from "../../j5/sharing/startAccess";
 import { useOwnersThreadMenuActions } from "../../j5/sharing/threadMenuAccess";
 import {
   THREAD_LIST_V2_SETTLED_PAGE_COUNT,
@@ -1075,7 +1075,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         : [],
     [gt, props.autoSettleOptOutSupported, thread.autoSettleDisabledAt],
   );
-  const canTurnIntoProject = canTurnThreadIntoProject(thread);
+  const canTurnIntoProject =
+    useCanAddProject(thread.environmentId) && canTurnThreadIntoProject(thread);
   const titleMenuItems = useMemo<MenuAction[]>(
     () => [
       {

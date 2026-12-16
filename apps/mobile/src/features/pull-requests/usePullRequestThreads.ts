@@ -13,7 +13,6 @@ import {
 } from "@react-navigation/native";
 import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import {
-  AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   ThreadId,
   type PullRequestDetail,
@@ -31,6 +30,7 @@ import { useEnvironmentServerConfig } from "../../state/entities";
 import { composerPullRequests } from "../../state/pull-requests";
 import { useEnvironmentQuery } from "../../state/query";
 import { environmentThreadShells } from "../../state/threads";
+import { useCanStartTaskIn } from "../../j5/sharing/startAccess";
 import { useEnvironmentScope } from "../../state/session";
 import {
   createNewTaskDraft,
@@ -87,7 +87,7 @@ export function usePullRequestThreads(
     hidingAnywhere,
   );
   const connected = usePullRequestConnected(params.environmentId);
-  const canOperate = useEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope);
+  const canOperate = useCanStartTaskIn(target.environmentId, target.input.projectId);
   const canAsk = !connected || canOperate;
   const canCheckout = useEnvironmentScope(target.environmentId, AuthSourceControlWriteScope);
   const navigation = useNavigation();
