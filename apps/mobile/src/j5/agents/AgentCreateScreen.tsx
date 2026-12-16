@@ -1,12 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import {
+  validPersonaCompaction,
   agentPersonaIdError,
   agentPersonaIdFromName,
   agentPersonaPolicyDrivers,
   defaultAgentPersonaModelRoute,
 } from "@t3tools/client-runtime/j5/agentPersonas";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import type { AgentPersonaAccess, AgentPersonaModelEntry } from "@t3tools/contracts";
+import type {
+  AgentPersonaProviderOverrides,
+  AgentPersonaAccess,
+  AgentPersonaModelEntry,
+} from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 
@@ -34,6 +39,7 @@ type PersonaDraft = {
   access: AgentPersonaAccess;
   modelRoute: ReadonlyArray<AgentPersonaModelEntry> | null;
   independentReviewer: boolean;
+  providerOverrides?: AgentPersonaProviderOverrides | undefined;
 };
 
 /** Author a personal agent; it is stored as an imported definition of this environment. */
@@ -88,6 +94,7 @@ export function AgentCreateScreen() {
     draft.displayName.trim() !== "" &&
     draft.description.trim() !== "" &&
     draft.instructions.trim() !== "" &&
+    validPersonaCompaction(draft.providerOverrides) &&
     modelRoute !== null;
   async function submit() {
     if (!ready || modelRoute === null) return;
@@ -103,6 +110,7 @@ export function AgentCreateScreen() {
         access: draft.access,
         modelRoute,
         independentReviewer: draft.independentReviewer,
+        providerOverrides: draft.providerOverrides,
       },
     });
     setSaving(false);
@@ -202,6 +210,7 @@ export function AgentCreateScreen() {
             access: draft.access,
             modelRoute,
             independentReviewer: draft.independentReviewer,
+            providerOverrides: draft.providerOverrides,
           }}
           busy={saving}
           onChange={(next) =>

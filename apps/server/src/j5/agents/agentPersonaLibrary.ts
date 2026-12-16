@@ -675,10 +675,18 @@ export function createAgentPersonaLibrary(storage?: {
     original: AgentPersonaDefinition,
     input: AgentPersonaEditInput,
   ) {
-    const { independentReviewer: storedFlag, ...kept } = original;
+    const {
+      independentReviewer: storedFlag,
+      providerOverrides: storedOverrides,
+      ...kept
+    } = original;
+    const providerOverrides = input.providerOverrides ?? storedOverrides;
     const updated = yield* tryLibrary(() =>
       decodeAgentPersonaDefinition({
         ...kept,
+        ...(providerOverrides && Object.keys(providerOverrides).length > 0
+          ? { providerOverrides }
+          : {}),
         ...reviewerFlag(input.independentReviewer ?? storedFlag),
         version: original.version + 1,
         displayName: input.displayName,
@@ -769,6 +777,9 @@ export function createAgentPersonaLibrary(storage?: {
         access: input.access,
         modelRoute: input.modelRoute,
         ...reviewerFlag(input.independentReviewer),
+        ...(input.providerOverrides && Object.keys(input.providerOverrides).length > 0
+          ? { providerOverrides: input.providerOverrides }
+          : {}),
       }),
     ).pipe(
       Effect.mapError(

@@ -1,0 +1,11 @@
+what: A saved persona can set Claude compaction per instance for its own thread.
+seam: The adapter uses the assignment for query settings, usage and resume. The scheduler and both clients resolve idle mode from the same assignment.
+home: apps/server/src/j5/agents/agentPersonaCompaction.ts
+decision: D56
+issue: 1743
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts
+  - apps/server/src/orchestration-v2/IdleCompactionService.ts
+  - apps/web/src/components/ChatView.tsx
+  - packages/client-runtime/src/state/contextWindow.ts

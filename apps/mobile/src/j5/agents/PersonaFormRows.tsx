@@ -11,7 +11,13 @@ import { cn } from "../../lib/cn";
 export function FormTextRow(
   props: Pick<
     TextInputProps,
-    "value" | "onChangeText" | "placeholder" | "autoCapitalize" | "autoCorrect" | "multiline"
+    | "value"
+    | "onChangeText"
+    | "placeholder"
+    | "autoCapitalize"
+    | "autoCorrect"
+    | "multiline"
+    | "keyboardType"
   > & {
     readonly label: string;
     readonly disabled?: boolean;

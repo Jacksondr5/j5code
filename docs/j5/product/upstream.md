@@ -199,6 +199,18 @@ A steer that interrupts running tools can lose work without anyone seeing it. In
 
 **Decided:** Jackson, 2026-11-28 ([#1283](https://github.com/Jacksondr5/j5code/issues/1283)).
 
+#### D56. A saved persona can choose Claude compaction per instance
+
+**Upstream:** Claude's automatic compaction window and idle compaction mode apply to every thread on a provider instance.
+
+**J5:** A persona can set either value for its own thread. A model switch uses the active instance's values from the launch snapshot. Each child has its own settings even when it inherits the model.
+
+**Why:** A coordinator can keep more context than its workers while sharing one account.
+
+**Consequences:** At each advance, check that Claude's query and reported threshold agree on fresh and reused sessions and that pre-expiry scheduling, the resume dialog and both clients follow the same idle mode. Manual compaction and access rules stay upstream's.
+
+**Decided:** Jackson, 2026-12-15 ([#1743](https://github.com/Jacksondr5/j5code/issues/1743#issuecomment-7759767269)). Fork case `persona-claude-compaction`.
+
 ### New threads
 
 #### D12. Multi-model send is refused from a persona draft
@@ -827,3 +839,4 @@ J5 kept a run from resuming after a usage-limit reset when the person had presse
 - 2026-12-11 — D18: a persona's instructions reach Antigravity and Cursor as well as Codex and Claude ([#1562](https://github.com/Jacksondr5/j5code/issues/1562), [#1563](https://github.com/Jacksondr5/j5code/issues/1563)).
 - 2026-12-12 — D3: Supervised on Cursor is not supported here; the SDK exposes no approvals (Jackson, 2026-12-12; [#1596](https://github.com/Jacksondr5/j5code/issues/1596)).
 - 2026-12-13 — the advance onto upstream's stable v0.1.12 (Jackson's decisions of 2026-12-13, and of 2026-12-09 for the link forget and the `tool_search` filter): D30 and D32 retired, upstream now doing both jobs; D2 admits `t3_submit_output`, `t3_workflow` and `t3_feedback` as upstream offers them, takes upstream's `tool_search` filter and keeps link sessions out of workflow reads and events; D1 takes three instruction sentences; D3, D22 and D51 rewritten for what upstream now ships, with D51's Cursor stopgap due to go in its own change; D14 leaves a seat whose terminal runs a program; D19 names the backend-recovery folder and the WSL home; D25 and D27 carry agent feedback in J5's words, its reports going to J5's project; D33 gives a narrowed connection the new requests its scope can answer, holds layout approvals and linked threads to Owners and refuses pairing through a link; D40 hides the new-device notice and the connection-traces switch; D47's forget goes through upstream's unlink, and upstream's map is left out for now.
+- 2026-12-15 — D56 added for per-persona Claude compaction ([#1743](https://github.com/Jacksondr5/j5code/issues/1743#issuecomment-7759767269)).

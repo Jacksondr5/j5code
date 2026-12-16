@@ -1,3 +1,4 @@
+import { personaCompactionForInstance } from "../agents/agentPersonaAssignment.ts";
 import { agentPersonaPolicy, type AgentPersonaDefinition } from "../agents/agentPersonas.ts";
 import { CrewSeatWorkspace, J5_TOOLS_REFUSED, refusesJ5Tools } from "@t3tools/contracts/j5";
 import {
@@ -943,6 +944,7 @@ export const layer = Layer.effect(
                 : ("fallback" as const)
               : ("override" as const),
             ...(keepsPersonaModel ? { resolvedEntryIndex: matchingIndex } : {}),
+            ...personaCompactionForInstance(definition, provider.driver, modelSelection.instanceId),
             resolvedDriver: provider.driver,
             resolvedModelSelection: modelSelection,
             ...(seat.runtimeMode === undefined ? {} : { runtimeModeOverride: seat.runtimeMode }),

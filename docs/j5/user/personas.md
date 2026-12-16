@@ -34,6 +34,10 @@ Personas have one access level:
 | Workspace-write | Codex                     |
 | Full-access     | All supported providers   |
 
+When creating or editing a persona, you can change how Claude shortens its conversation history for each provider account. Under **Auto-compact after**, choose **Set for this persona** and enter a token limit, or leave the limit blank for Claude's default. Under **Compact idle threads**, choose when to compact, **Never**, or **Use global default** to follow the environment's setting. Choose **Use provider setting** to clear either override.
+
+These choices stay with the task when you change models on that account. Switching accounts uses the other account's choices. A child agent uses its own persona's settings or the provider's settings, even when it uses the same model as its parent.
+
 Turn on **Independent reviewer** for a persona that reviews other agents' work. It then prefers a model that didn't write the work it reviews. If only the author's model can run, the reviewer still starts on it, and its first message says it runs on the same model as the author. If some of the work was done by a provider's own subagents or on an Auto model, whose models J5 can't see, it says the authors are partly unknown. It's a preference, never a block: no task waits or fails because of it. A model you choose yourself on a crew's roster card is used as is.
 
 Restricted personas run on Codex, or on Claude when read-only. Model entries on other providers are marked in the editor and skipped at launch. Full-access adds no J5 sandbox restriction; provider instruction support still applies.

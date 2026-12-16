@@ -24,6 +24,7 @@ import { prepareAgentPersonaLaunch as prepareLaunch } from "./agentPersonaLaunch
 import {
   AgentPersonaLibraryError,
   definitionDigest,
+  definitionYaml,
   createAgentPersonaLibrary,
 } from "./agentPersonaLibrary.ts";
 import {
@@ -1072,7 +1073,10 @@ describe("editing imported agents", () => {
             .pipe(Effect.map(({ definitions }) => definitions.find(({ id }) => id === custom.id)!));
         assert.equal(definitionDigest(yield* current()), definitionDigest(custom));
 
-        yield* library.editImported({ ...edit(), independentReviewer: true });
+        const providerOverrides = {
+          claudeAgent: { autoCompactWindow: "", idleCompaction: "default" },
+        } as const;
+        yield* library.editImported({ ...edit(), independentReviewer: true, providerOverrides });
         const flagged = yield* current();
         assert.isTrue(flagged.independentReviewer);
         // A client from before the flag sends no field, which keeps it.
@@ -1083,11 +1087,19 @@ describe("editing imported agents", () => {
         });
         const renamed = yield* current();
         assert.isTrue(renamed.independentReviewer);
+        assert.deepEqual(renamed.providerOverrides, providerOverrides);
+        yield* library.importFiles({
+          files: [{ name: "copy.yaml", content: definitionYaml({ ...renamed, id: "copy" }) }],
+          replaceExisting: false,
+        });
+        assert.deepEqual((yield* library.read("copy")).providerOverrides, providerOverrides);
         yield* library.editImported({
           ...edit(),
           expectedDigest: definitionDigest(renamed),
           independentReviewer: false,
+          providerOverrides: {},
         });
+        assert.notProperty(yield* current(), "providerOverrides");
         assert.notProperty(yield* current(), "independentReviewer");
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );

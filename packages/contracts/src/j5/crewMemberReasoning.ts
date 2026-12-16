@@ -4,7 +4,7 @@ import { TrimmedNonEmptyString } from "../baseSchemas.ts";
 import type { ProviderOptionSelection } from "../model.ts";
 import { ProviderInstanceId } from "../providerInstance.ts";
 import type { ServerProvider, ServerProviderModel } from "../server.ts";
-import { agentPersonaReasoningDescriptor } from "./agentPersona.ts";
+import { agentPersonaReasoningDescriptor } from "./agentPersonaReasoning.ts";
 import { CREW_MEMBER_MODELS_SETTING_LABEL, isCrewMemberProviderSetUp } from "./crewMemberModels.ts";
 
 /** One checked reasoning level: the choice id of a model's reasoning option, per provider instance. */

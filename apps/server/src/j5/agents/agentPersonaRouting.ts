@@ -54,6 +54,9 @@ export function agentPersonaDefinitionView(
     modelRoute: [summary(primary), summary(secondary ?? primary)],
     access: agentPersonaAccess(definition),
     models: definition.modelRoute,
+    ...(definition.providerOverrides === undefined
+      ? {}
+      : { providerOverrides: definition.providerOverrides }),
     ...(definition.independentReviewer === true ? { independentReviewer: true } : {}),
   };
 }

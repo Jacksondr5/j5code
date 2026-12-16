@@ -16,6 +16,7 @@ import { AgentPersonaEscalations } from "./agentPersonaEscalation.ts";
 import { CrewMemberModels } from "./crewMemberModels.ts";
 import {
   type AgentPersonaId,
+  type AgentPersonaDefinition,
   isAgentPersonaAuthorityPolicy,
   ProviderDriverKind,
   type ModelSelection,
@@ -39,7 +40,10 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
-import { validateAgentPersonaAssignment } from "./agentPersonaAssignment.ts";
+import {
+  personaCompactionForInstance,
+  validateAgentPersonaAssignment,
+} from "./agentPersonaAssignment.ts";
 import {
   driverLabel,
   prepareAgentPersonaLaunch,
@@ -170,14 +174,19 @@ const switchedAgentPersonaAssignment = (
   assignment: OrchestrationV2AgentPersonaAssignment,
   selection: ModelSelection,
   driver: string,
-  modelRoute: ReadonlyArray<Parameters<typeof agentPersonaEntryMatches>[0]>,
+  definition: AgentPersonaDefinition,
 ): OrchestrationV2AgentPersonaAssignment => {
-  const { resolvedEntryIndex: _previous, ...rest } = assignment;
-  const entryIndex = modelRoute.findIndex((entry) =>
+  const {
+    resolvedEntryIndex: _previous,
+    claudeCompaction: _previousCompaction,
+    ...rest
+  } = assignment;
+  const entryIndex = definition.modelRoute.findIndex((entry) =>
     agentPersonaEntryMatches(entry, selection, driver),
   );
   return {
     ...rest,
+    ...personaCompactionForInstance(definition, driver, selection.instanceId),
     resolvedRoute: "override",
     ...(entryIndex === -1 ? {} : { resolvedEntryIndex: entryIndex }),
     resolvedDriver: ProviderDriverKind.make(driver),
@@ -469,7 +478,7 @@ export const makeAgentPersonaGuards = Effect.fn(
         assignment,
         thread.modelSelection,
         driver,
-        definition.modelRoute,
+        definition,
       );
       return { ...event, payload: { ...thread, agentPersonaAssignment: switched } } as Event;
     }),
