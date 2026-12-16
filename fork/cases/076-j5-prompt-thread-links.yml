@@ -27,3 +27,5 @@ paths:
   - apps/web/src/components/desktop/DesktopWebLinkCoordinator.browser.test.tsx
   - packages/shared/src/remote.test.ts
   - packages/shared/src/remote.ts
+  - apps/desktop/scripts/electron-launcher.mjs
+  - scripts/build-desktop-artifact.ts

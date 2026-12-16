@@ -68,3 +68,5 @@ paths:
   - apps/desktop/src/app/DesktopConnectionCatalogStore.test.ts
   - apps/desktop/src/backend/DesktopServerExposure.test.ts
   - apps/desktop/src/wsl/DesktopWslServerTree.test.ts
+  - apps/web/src/versionSkew.test.ts
+  - apps/server/src/cli/invocation.test.ts

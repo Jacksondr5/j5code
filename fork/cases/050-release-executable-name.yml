@@ -45,3 +45,7 @@ paths:
   - apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
   - apps/web/src/lib/bootError.test.ts
   - packages/client-runtime/src/preview/serverBrowserStream.ts
+  - apps/web/src/versionSkew.test.ts
+  - apps/server/src/cli/theme.ts
+  - apps/server/src/cli/service.ts
+  - apps/server/src/cloud/selfUpdate.ts
