@@ -5,6 +5,11 @@ name: J5 Signed macOS Build
 # `ref` and stamps `version` into the manifests first, so nothing is committed.
 on:
   workflow_dispatch:
+    inputs:
+      self_hosted_macos:
+        description: Run on the self-hosted Mac (labelled j5-mac) instead of macos-26
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       ref:
@@ -16,7 +21,7 @@ on:
         type: string
         required: true
       self_hosted_macos:
-        description: Run on the self-hosted Mac (labelled j5-mac) instead of macos-15
+        description: Run on the self-hosted Mac (labelled j5-mac) instead of macos-26
         type: boolean
         default: false
     secrets:
@@ -41,7 +46,7 @@ concurrency:
 jobs:
   build:
     name: Signed and notarized Apple Silicon DMG
-    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-15' }}
+    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-26' }}
     timeout-minutes: 60
     env:
       T3CODE_DESKTOP_UPDATE_REPOSITORY: Jacksondr5/j5code

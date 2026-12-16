@@ -25,6 +25,10 @@ on:
         required: false
         type: boolean
         default: false
+      self_hosted_macos:
+        description: Build the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of GitHub's hosted runners
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -119,6 +123,7 @@ jobs:
       ref: ${{ needs.resolve.outputs.ref }}
       version: ${{ needs.resolve.outputs.version }}
       draft: ${{ inputs.dry_run == true }}
+      self_hosted_macos: ${{ inputs.self_hosted_macos == true }}
     secrets:
       CSC_LINK: ${{ secrets.CSC_LINK }}
       CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}

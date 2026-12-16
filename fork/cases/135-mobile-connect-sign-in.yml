@@ -1,0 +1,10 @@
+what: Mobile's Add environment screen signs in through J5 Connect, and the app tells a suspended person why.
+seam: The screen renders SignInToAddServer and handleSubmit takes its pairing URL; App.tsx mounts SuspendedNoticeHost and its link filter refuses isSignInReturn.
+home: apps/mobile/src/j5/connection/
+decision: D33
+issue: 1277
+drop_when: never
+paths:
+  - apps/mobile/src/features/connection/ConnectionsNewRouteScreen.tsx
+  - apps/mobile/src/features/connection/ConnectionsNewRouteScreen.test.tsx
+  - apps/mobile/src/App.tsx

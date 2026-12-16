@@ -365,8 +365,9 @@ export function liveTestEnvironment(
     T3CODE_PORT: _port,
     T3CODE_HOST: _host,
     J5CODE_HOME: _home,
-    J5CODE_SERVER_NAME: _name,
+    T3CODE_ENVIRONMENT_LABEL: _name,
     J5_LIVE_TEST_SERVER_NAME: chosenName,
+    J5_LIVE_TEST_LIVE_HOME: _liveHome,
     ...rest
   } = environment;
   return {
@@ -379,7 +380,7 @@ export function liveTestEnvironment(
     // Every server on a host otherwise names itself after the host, so a person paired to several
     // test servers can't tell them apart. No host name: it shows in PR evidence. PR captures pass a
     // plain name in J5_LIVE_TEST_SERVER_NAME, since the worktree suffix reads badly in UI copy.
-    J5CODE_SERVER_NAME: chosenName?.trim() || `Test (${NodePath.basename(worktree)})`,
+    T3CODE_ENVIRONMENT_LABEL: chosenName?.trim() || `Test (${NodePath.basename(worktree)})`,
     // Upstream reads this for every Codex launch, in place of the provider's own launch args.
     T3CODE_CODEX_LAUNCH_ARGS: [rest.T3CODE_CODEX_LAUNCH_ARGS, CODEX_CONNECTORS_OFF]
       .filter((args) => args !== undefined && args.trim() !== "")
@@ -394,6 +395,50 @@ export function liveTestEnvironment(
       NodePath.delimiter,
     ),
   };
+}
+
+/** The live install's home: the server's J5CODE_HOME, or the one a head script passed its base. */
+const liveHomeOf = (environment: NodeJS.ProcessEnv) =>
+  environment.J5CODE_HOME?.trim() || environment.J5_LIVE_TEST_LIVE_HOME?.trim() || undefined;
+
+/** The secret a provider instance's sign-in is stored under (ProviderCredentialStore). */
+const providerAuthFile = (driver: string, instanceId: string) =>
+  `provider-auth-${NodeCrypto.createHash("sha256").update(`${driver.length}:${driver}${instanceId}`).digest("hex")}.bin`;
+
+/**
+ * Cursor keeps its sign-in in the server's own secrets, not under $HOME like Claude and Codex, so
+ * a new home starts signed out. Its stored credential is a minted API key, not a rotating token,
+ * so a copy leaves the live sign-in working. Codex's ChatGPT sign-in rotates and is never copied.
+ * Copies one way, never over an existing file; returns the instance ids copied.
+ */
+export function copyCursorSignIns(liveUserdata: string, home: string): ReadonlyArray<string> {
+  let instances: unknown;
+  try {
+    instances = JSON.parse(
+      NodeFS.readFileSync(NodePath.join(liveUserdata, "settings.json"), "utf8"),
+    )?.providerInstances;
+  } catch {
+    instances = undefined;
+  }
+  const ids = new Set(["cursor"]);
+  if (typeof instances === "object" && instances !== null) {
+    for (const [id, instance] of Object.entries(instances)) {
+      if ((instance as { driver?: unknown } | null)?.driver === "cursor") ids.add(id);
+    }
+  }
+  const secrets = NodePath.join(home, "userdata", "secrets");
+  const copied: Array<string> = [];
+  for (const id of ids) {
+    const file = providerAuthFile("cursor", id);
+    const source = NodePath.join(liveUserdata, "secrets", file);
+    const target = NodePath.join(secrets, file);
+    if (!NodeFS.existsSync(source) || NodeFS.existsSync(target)) continue;
+    NodeFS.mkdirSync(secrets, { recursive: true, mode: 0o700 });
+    NodeFS.copyFileSync(source, target, NodeFS.constants.COPYFILE_EXCL);
+    NodeFS.chmodSync(target, 0o600);
+    copied.push(id);
+  }
+  return copied;
 }
 
 export function configuredLivePort(
@@ -873,7 +918,7 @@ Project to add when the wizard or a test asks for one: a small TODO app (\`pnpm 
 
 ${
   manifest.mode === "skills"
-    ? `Skills-only mode: both Codex and Claude instances use disposable homes.
+    ? `Skills-only mode: the Codex, Claude and Cursor instances use disposable homes.
 Sample skills and catalog: ${paths.home}/test-skills.
 Inventory only: sample credentials and loopback endpoints cannot run real agent turns.`
     : `Agent-turn mode uses real provider credentials and skill folders. Skills writes are prohibited.
@@ -2014,6 +2059,17 @@ async function start(
     (await import("./live-test-mobile.ts")).checkMobileCanStart(paths, mobile);
   if (built === undefined && currentServerState(paths).kind === "stopped") {
     buildHome(paths, mode, base);
+    // Only at build, so a sign-out in the test server survives a restart. Skills-only homes must
+    // never hold real credentials, and a fresh home stays empty.
+    if (mode !== "skills" && mode !== "fresh") {
+      const liveHome = liveHomeOf(process.env) ?? NodePath.join(NodeOS.homedir(), ".j5code");
+      for (const home of isPeerMode(mode) ? [paths.home, paths.remote.home] : [paths.home]) {
+        const ids = copyCursorSignIns(NodePath.join(liveHome, "userdata"), home);
+        if (ids.length > 0) {
+          console.log(`Copied the live install's Cursor sign-in (instance ${ids.join(", ")}).`);
+        }
+      }
+    }
   }
 
   if (base !== undefined) {
@@ -2070,7 +2126,7 @@ async function start(
   const local = await startServer(
     paths,
     "dev",
-    { J5CODE_SERVER_NAME: "Local" },
+    { T3CODE_ENVIRONMENT_LABEL: "Local" },
     deadline,
     runnerArgs,
   );
@@ -2078,7 +2134,7 @@ async function start(
     paths.remote,
     "dev:server",
     {
-      J5CODE_SERVER_NAME: "Remote",
+      T3CODE_ENVIRONMENT_LABEL: "Remote",
       // Without an instance of its own, Remote would derive Local's ports from the worktree path.
       T3CODE_DEV_INSTANCE: `${paths.worktree}#remote`,
       // The browser reaches Remote from Local's web origin.
@@ -2141,10 +2197,14 @@ export function baseEnvironment(
     ...liveTestEnvironment(environment, worktree),
     [HOME_INSIDE_ENV]: "1",
     ...(manifest.baseClock === undefined ? {} : { J5_LIVE_TEST_NOW: String(manifest.baseClock) }),
-    // The base's own script drops the inherited J5CODE_SERVER_NAME and names its server from this.
+    // The base's own script drops the inherited T3CODE_ENVIRONMENT_LABEL and names its server from this.
     ...(environment.J5_LIVE_TEST_SERVER_NAME === undefined
       ? {}
       : { J5_LIVE_TEST_SERVER_NAME: environment.J5_LIVE_TEST_SERVER_NAME }),
+    // J5CODE_HOME is stripped, so the base's script learns where to copy the Cursor sign-in from here.
+    ...(liveHomeOf(environment) === undefined
+      ? {}
+      : { J5_LIVE_TEST_LIVE_HOME: liveHomeOf(environment) }),
   };
 }
 

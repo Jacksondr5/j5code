@@ -15,7 +15,12 @@ import { normalizeToolInput, normalizeToolName, type SampleRun } from "../mcp-to
 import { CLAUDE_BINARY, type HookCallback, query } from "./sdk.ts";
 import { fileContents, printCommand, simulate } from "./shell.ts";
 import { addClaudeResult, emptyUsage, type Usage } from "./usage.ts";
-import { type Sample, splitConversation, UNSUPPORTED_EMPTY_PROMPT } from "./upstream.ts";
+import {
+  agentToolOptions,
+  type Sample,
+  splitConversation,
+  UNSUPPORTED_EMPTY_PROMPT,
+} from "./upstream.ts";
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -134,7 +139,7 @@ export const runClaude = async (
     resume: resumeId !== undefined,
     cwd: options.cwd,
     mcpServers: { "t3-code": { type: "http", url: options.mcpUrl } },
-    deviceToolsAvailable: testCase.setup.world?.deviceAgentAccess !== false,
+    ...agentToolOptions(testCase),
     permissionMode: "bypassPermissions",
     allowDangerouslySkipPermissions: true,
   });

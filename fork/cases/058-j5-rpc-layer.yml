@@ -1,0 +1,12 @@
+what: J5's WebSocket RPCs are served on upstream's socket as their own handler layer, with their scopes, aggregates and stream tags listed once each.
+seam: rpc.ts merges J5RpcGroup; ws.ts omits J5 methods from upstream's group and merges layerJ5WsRpc; J5 scope, aggregate and tag lists are spread in.
+home: apps/server/src/j5/wsRpc.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - packages/contracts/src/rpc.ts
+  - apps/server/src/ws.ts
+  - apps/server/src/auth/RpcAuthorization.ts
+  - apps/server/src/observability/RpcInstrumentation.ts
+  - packages/client-runtime/src/rpc/client.ts

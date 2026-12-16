@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off - builds throwaway directory layouts to exercise the path guards.
 import { assert, describe, expect, it } from "@effect/vitest";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -12,6 +13,7 @@ import {
   descendantGroupsFromTable,
   processTableFromPs,
   configuredLivePort,
+  copyCursorSignIns,
   formatGuest,
   formatInstructions,
   formatUpgrade,
@@ -552,7 +554,7 @@ describe("liveTestEnvironment", () => {
         T3CODE_PORT: "5773",
         T3CODE_HOST: "127.0.0.1",
         J5CODE_HOME: "/home/dev/.j5code",
-        J5CODE_SERVER_NAME: "live",
+        T3CODE_ENVIRONMENT_LABEL: "live",
         PATH: "/usr/bin",
         KEEP: "1",
       },
@@ -562,16 +564,16 @@ describe("liveTestEnvironment", () => {
       KEEP: "1",
       T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
       J5CODE_DEV_OWNER_NAME: "",
-      J5CODE_SERVER_NAME: "Test (tree)",
+      T3CODE_ENVIRONMENT_LABEL: "Test (tree)",
       T3CODE_CODEX_LAUNCH_ARGS: CODEX_CONNECTORS_OFF,
       NODE_OPTIONS: "--disable-warning=ExperimentalWarning",
       PATH: `/work/tree/node_modules/.bin${NodePath.delimiter}/usr/bin`,
     });
     assert.equal(
       liveTestEnvironment(
-        { J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        { T3CODE_ENVIRONMENT_LABEL: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
         "/work/tree",
-      ).J5CODE_SERVER_NAME,
+      ).T3CODE_ENVIRONMENT_LABEL,
       "Acme build",
     );
   });
@@ -1204,7 +1206,7 @@ describe("baseEnvironment", () => {
     const first = baseEnvironment(inherited, "/w", manifest);
     assert.equal(
       baseEnvironment(
-        { ...inherited, J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        { ...inherited, T3CODE_ENVIRONMENT_LABEL: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
         "/w",
         manifest,
       ).J5_LIVE_TEST_SERVER_NAME,
@@ -1216,6 +1218,9 @@ describe("baseEnvironment", () => {
     assert.equal(retry.J5_LIVE_TEST_NOW, "1760000000000");
     assert.isUndefined(first.T3CODE_PORT);
     assert.isUndefined(first.J5CODE_HOME);
+    // In its place the base's script gets the live home, to copy the Cursor sign-in from.
+    assert.equal(first.J5_LIVE_TEST_LIVE_HOME, "/home/dev/.j5code");
+    assert.isUndefined(liveTestEnvironment(first, "/w").J5_LIVE_TEST_LIVE_HOME);
     // Its home stays in its own checkout, where `upgrade` reads it, whatever the personal config says.
     assert.equal(first.J5_LIVE_TEST_HOME_INSIDE, "1");
   });
@@ -1854,5 +1859,65 @@ describe("preservePeerSetup", () => {
       }),
     ).rejects.toThrow(LiveTestRefusal);
     assert.equal(issued, 0);
+  });
+});
+
+describe("copyCursorSignIns", () => {
+  const authFile = (driver: string, id: string) =>
+    `provider-auth-${NodeCrypto.createHash("sha256").update(`${driver.length}:${driver}${id}`).digest("hex")}.bin`;
+  // Upstream's own pinned name for ("cursor", "../../personal") in ProviderCredentialStore.test.ts.
+  const personalFile =
+    "provider-auth-db3cc9436c8272847fe0c152ba8b0d4695af90acd916f555649e17ba6efe6094.bin";
+
+  it("copies each live Cursor instance's sign-in once, and no other provider's", () => {
+    const base = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "j5-live-test-cursor-"));
+    try {
+      const live = NodePath.join(base, "live", "userdata");
+      const home = NodePath.join(base, "test-home");
+      const secrets = NodePath.join(home, "userdata", "secrets");
+      NodeFS.mkdirSync(NodePath.join(live, "secrets"), { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(live, "settings.json"),
+        JSON.stringify({
+          providerInstances: {
+            cursor_work: { driver: "cursor" },
+            "../../personal": { driver: "cursor" },
+            codex_personal: { driver: "codex" },
+          },
+        }),
+      );
+      for (const [file, content] of [
+        [authFile("cursor", "cursor"), "cursor:cursor"],
+        [authFile("cursor", "cursor_work"), "cursor:cursor_work"],
+        [personalFile, "cursor:personal"],
+        [authFile("codex-chatgpt", "codex_personal"), "codex"],
+      ] as const) {
+        NodeFS.writeFileSync(NodePath.join(live, "secrets", file), content);
+      }
+      NodeFS.mkdirSync(secrets, { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(secrets, authFile("cursor", "cursor_work")),
+        "signed in here",
+      );
+
+      assert.deepEqual(copyCursorSignIns(live, home), ["cursor", "../../personal"]);
+      for (const [file, content] of [
+        [authFile("cursor", "cursor"), "cursor:cursor"],
+        [personalFile, "cursor:personal"],
+      ] as const) {
+        assert.equal(NodeFS.readFileSync(NodePath.join(secrets, file), "utf8"), content);
+        assert.equal(NodeFS.statSync(NodePath.join(secrets, file)).mode & 0o777, 0o600);
+      }
+      assert.equal(
+        NodeFS.readFileSync(NodePath.join(secrets, authFile("cursor", "cursor_work")), "utf8"),
+        "signed in here",
+      );
+      assert.isFalse(
+        NodeFS.existsSync(NodePath.join(secrets, authFile("codex-chatgpt", "codex_personal"))),
+      );
+      assert.deepEqual(copyCursorSignIns(live, home), []);
+    } finally {
+      NodeFS.rmSync(base, { recursive: true, force: true });
+    }
   });
 });

@@ -1,0 +1,8 @@
+what: A person's commands, thread launches and scheduled tasks are held to their level and scope, and shared conversations record who wrote what.
+seam: layerWsRpc builds socketCommandAdmission per socket and wraps dispatchCommand, launchThread and scheduledTasks.upsert around upstream's handlers.
+home: apps/server/src/j5/sharing/CommandAdmission.ts
+decision: D33
+issue: 636
+drop_when: never
+paths:
+  - apps/server/src/ws.ts

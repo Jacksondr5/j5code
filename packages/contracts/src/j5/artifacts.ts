@@ -27,6 +27,37 @@ export const ArtifactReadInput = Schema.Struct({
 });
 export type ArtifactReadInput = typeof ArtifactReadInput.Type;
 
+/** The most entries one `j5_list_artifacts` page returns, and how many it returns by default. */
+const ARTIFACT_LIST_MAX_LIMIT = 200;
+export const ARTIFACT_LIST_DEFAULT_LIMIT = 100;
+
+/** One page of an agent's artifact listing, paged as `j5_list_participants` is. */
+export const ArtifactListInput = Schema.Struct({
+  prefix: Schema.optional(
+    Schema.String.annotate({
+      description: "Keep only paths that start with this text, such as research/.",
+    }),
+  ),
+  cursor: Schema.optional(
+    NonNegativeInt.annotate({ description: "next_cursor from the previous page." }),
+  ),
+  limit: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: ARTIFACT_LIST_MAX_LIMIT })).annotate({
+      description: `Entries per page. Default ${ARTIFACT_LIST_DEFAULT_LIMIT}.`,
+    }),
+  ),
+});
+export type ArtifactListInput = typeof ArtifactListInput.Type;
+
+export const ArtifactListPage = Schema.Struct({
+  entries: Schema.Array(ArtifactEntry),
+  /** Pass as `cursor` for the next page; null on the last page. */
+  next_cursor: Schema.NullOr(NonNegativeInt),
+  /** How many entries match `prefix` across every page. */
+  total: NonNegativeInt,
+});
+export type ArtifactListPage = typeof ArtifactListPage.Type;
+
 export const ArtifactWriteInput = Schema.Struct({
   path: Schema.String,
   content: Schema.String,

@@ -19,6 +19,13 @@ const withDatabase = <A, E>(
   effect: Effect.Effect<A, E, SqlClient.SqlClient>,
 ) => effect.pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
 
+const WORKFLOW_JOURNAL_TABLES = [
+  "cluster_messages",
+  "cluster_replies",
+  "cluster_runners",
+  "cluster_locks",
+];
+
 /** One of each row a server acts on at start, beside the history that must survive. */
 const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -149,6 +156,21 @@ const seed = Effect.fn("test.j5.neutralise.seed")(function* () {
     VALUES (1, 'connect.example.test', 'ada@example.test', ${at})`;
   yield* sql`INSERT INTO j5_identity_left_session (session_id, host, left_at)
     VALUES ('session-left', 'connect.example.test', ${at})`;
+
+  // A waiting workflow run, its schedule and hook, and the journal the engine resumes it from,
+  // which the engine creates itself on its first start.
+  yield* sql`INSERT INTO workflow_runs
+    (run_id, workflow, version, engine_tag, idempotency_key, title, status, started_at, updated_at)
+    VALUES ('run-waiting', 'review', 1, 'review@1', 'key', 'Review', 'waiting', ${at}, ${at})`;
+  yield* sql`INSERT INTO workflow_waits
+    (run_id, name, workflow, token, schema_json, opened_at)
+    VALUES ('run-waiting', 'approve', 'review', 'token', '{}', ${at})`;
+  yield* sql`INSERT INTO workflow_triggers (trigger_id, next_at) VALUES ('nightly', ${at})`;
+  yield* sql`INSERT INTO workflow_hooks (hook_id, token) VALUES ('deploy', 'hook-secret')`;
+  for (const table of WORKFLOW_JOURNAL_TABLES) {
+    yield* sql`CREATE TABLE ${sql(table)} (id TEXT PRIMARY KEY)`;
+    yield* sql`INSERT INTO ${sql(table)} (id) VALUES ('journal-row')`;
+  }
 });
 
 /** Every row a starting server would act on, by the queries its workers run. */
@@ -188,6 +210,11 @@ const actingRows = Effect.fn("test.j5.neutralise.actingRows")(function* () {
       (yield* count("j5_identity_join")) +
       (yield* count("j5_identity_join_refusal")) +
       (yield* count("j5_identity_left_session")),
+    workflowRuns:
+      (yield* count("workflow_runs")) +
+      (yield* count("workflow_waits")) +
+      (yield* count("workflow_triggers")) +
+      (yield* count("workflow_hooks")),
   };
 });
 
@@ -206,6 +233,7 @@ const nothingActing = {
   playbookRuns: 0,
   playbookStepDeliveries: 0,
   signInAccounts: 0,
+  workflowRuns: 0,
 };
 
 it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
@@ -230,8 +258,12 @@ it.layer(NodeServices.layer)("neutraliseCopiedDatabase", (it) => {
         playbookRuns: 1,
         playbookStepDeliveries: 1,
         signInAccounts: 1,
+        workflowRuns: 1,
       });
       assert.deepEqual(yield* actingRows(), nothingActing);
+      for (const table of WORKFLOW_JOURNAL_TABLES) {
+        assert.deepEqual(yield* sql`SELECT id FROM ${sql(table)}`, [], table);
+      }
       // A peer's line slot goes with it.
       assert.deepEqual(yield* sql`SELECT environment_id FROM j5_a2a_peer_line`, []);
 

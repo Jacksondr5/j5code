@@ -1,0 +1,8 @@
+what: A J5 database from 0.0.43 or earlier is refused with a message to update through 0.0.48; every other history goes to upstream's migrator.
+seam: Sqlite.ts's J5 runMigrations calls runJ5CompatibleUpstreamMigrations where upstream calls runMigrations.
+home: apps/server/src/j5/persistence/UpstreamMigrationCompatibility.ts
+decision: D19
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/persistence/Sqlite.ts

@@ -5,7 +5,7 @@ import { CrewRosterGate } from "../crew/CrewRosterGate";
 import { PlaybookComposerControl } from "../playbooks/PlaybookComposerControl";
 
 /**
- * What sits above a server thread's composer (Saved-agent mentions and case 45): the roster, asks
+ * What sits above a server thread's composer (fork cases persona-composer-controls and 045): the roster, asks
  * and stages.
  */
 export function J5ThreadProgressControl(props: {

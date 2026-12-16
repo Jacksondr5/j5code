@@ -26,6 +26,7 @@ const j5V16State = {
       surfaces: [
         { id: "diff", kind: "diff" },
         { id: "artifacts", kind: "artifacts", selectedPath: "plan.md", selectionRequestId: 3 },
+        { id: "side-chat:thread-B", kind: "side-chat", threadId: "thread-B" },
       ],
     },
   },
@@ -43,9 +44,9 @@ beforeEach(() => {
 });
 
 describe("artifact panel selection", () => {
-  it("rehydrates a J5 v16 right panel under upstream's version with every surface kept", async () => {
+  it("migrates a J5 v16 right panel though upstream's version is 16 too, with every surface kept", async () => {
     const { storage, name, version } = useRightPanelStore.persist.getOptions();
-    expect(version).not.toBe(16);
+    expect(version).toBe(16);
     await storage!.setItem(name!, { state: j5V16State, version: 16 });
     await useRightPanelStore.persist.rehydrate();
 
@@ -55,9 +56,9 @@ describe("artifact panel selection", () => {
       surfaces: [
         { id: "diff", kind: "diff" },
         { id: "artifacts", kind: "artifacts", selectedPath: "plan.md", selectionRequestId: 3 },
+        { id: "thread:thread-B", kind: "thread", threadId: "thread-B" },
       ],
     });
-    expect((await storage!.getItem(name!))?.version).toBe(version);
   });
 
   it("keeps J5 artifact surfaces while dropping the removed agents surface", () => {

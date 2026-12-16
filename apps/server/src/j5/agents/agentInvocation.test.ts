@@ -778,7 +778,33 @@ describe("independent reviewer subagents", () => {
       assert.isTrue(assignment.reviewIndependence?.partlyUnknown);
       assert.include(
         calls[0]!.task,
-        "Some authors are unknown (work done by native subagents), so this is not a verified independent review.",
+        "Some authors are unknown (work done by native subagents or on an Auto model), so this is not a verified independent review.",
+      );
+    }).pipe(Effect.provide(testLayer)),
+  );
+
+  it.effect("treats a Cursor Auto author as unknown, and a named Cursor model by id", () =>
+    Effect.gen(function* () {
+      const { thread, child, calls, invoke } = yield* reviewerFixture;
+      const cursor = (model: string) => ({
+        modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model },
+      });
+      thread("parent", "claude-opus-5-5", { subagents: [child("builder", "app_owned")] });
+      for (const model of ["auto", "auto-smart", "default", "gpt-6.1-sol"]) {
+        thread("builder", model, cursor(model));
+        yield* invoke(reviewer.id);
+      }
+      assert.deepEqual(
+        calls.map(({ agentPersonaAssignment }) => [
+          agentPersonaAssignment!.reviewIndependence?.outcome,
+          agentPersonaAssignment!.reviewIndependence?.partlyUnknown,
+        ]),
+        [
+          ["unknown-authors", true],
+          ["unknown-authors", true],
+          ["unknown-authors", true],
+          ["different-model", false],
+        ],
       );
     }).pipe(Effect.provide(testLayer)),
   );

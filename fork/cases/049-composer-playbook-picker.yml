@@ -1,0 +1,18 @@
+what: "Typing /playbook or @playbook: in the composer opens a playbook picker on web and mobile, and inserts the picked name."
+seam: A slash-playbook trigger kind detected through J5 helpers, a playbook menu item and label, and J5 menu hooks called from upstream's composer menu code.
+home: packages/client-runtime/src/j5/playbooks.ts
+decision: zone-2
+issue: 314
+drop_when: never
+paths:
+  - packages/shared/src/composerTrigger.ts
+  - packages/shared/src/composerInlineTokens.ts
+  - apps/web/src/composer-logic.ts
+  - apps/web/src/components/chat/useComposerMenuItems.ts
+  - apps/web/src/components/chat/ChatComposer.tsx
+  - apps/web/src/components/chat/ComposerCommandMenu.tsx
+  - apps/mobile/src/features/threads/use-composer-command-menu.ts
+  - apps/mobile/src/features/threads/use-composer-command-menu.test.ts
+  - apps/mobile/src/features/threads/ThreadComposer.tsx
+  - apps/mobile/src/features/threads/ComposerCommandPopover.tsx
+  - apps/mobile/src/features/threads/use-composer-command-menu.select.test.tsx

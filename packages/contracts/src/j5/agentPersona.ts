@@ -243,30 +243,42 @@ export const OrchestrationV2AgentPersonaAvailability = Schema.Union([
 export type OrchestrationV2AgentPersonaAvailability =
   typeof OrchestrationV2AgentPersonaAvailability.Type;
 
-/** Any provider driver; launch checks whether a signed-in instance advertises the model. */
-export const AgentPersonaModelTarget = Schema.Struct({
+/** The legacy target with its level, as agents write it; a model without one uses an instance entry. */
+export const AgentPersonaLeveledModelTarget = Schema.Struct({
   driver: ProviderDriverKind,
   model: TrimmedNonEmptyString,
   reasoningEffort: TrimmedNonEmptyString,
 });
+/** Any provider driver; launch checks whether a signed-in instance advertises the model. */
+export const AgentPersonaModelTarget = Schema.Struct({
+  ...AgentPersonaLeveledModelTarget.fields,
+  /** Omitted only for a model that advertises no reasoning option. */
+  reasoningEffort: Schema.optionalKey(TrimmedNonEmptyString),
+});
 export type AgentPersonaModelTarget = typeof AgentPersonaModelTarget.Type;
+
+const AgentPersonaInstanceModelEntry = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  model: TrimmedNonEmptyString,
+  options: Schema.optionalKey(ProviderOptionSelections),
+  reasoningEffort: Schema.optionalKey(Schema.Never),
+}).check(
+  Schema.makeFilter((selection) => {
+    const ids = (selection.options ?? []).map(({ id }) => id);
+    return new Set(ids).size === ids.length;
+  }),
+);
 
 /** Legacy targets stay intact so immutable snapshot digests do not change. */
 export const AgentPersonaModelEntry = Schema.Union([
   AgentPersonaModelTarget,
-  Schema.Struct({
-    instanceId: ProviderInstanceId,
-    model: TrimmedNonEmptyString,
-    options: Schema.optionalKey(ProviderOptionSelections),
-    reasoningEffort: Schema.optionalKey(Schema.Never),
-  }).check(
-    Schema.makeFilter((selection) => {
-      const ids = (selection.options ?? []).map(({ id }) => id);
-      return new Set(ids).size === ids.length;
-    }),
-  ),
+  AgentPersonaInstanceModelEntry,
 ]);
 export type AgentPersonaModelEntry = typeof AgentPersonaModelEntry.Type;
+export const AgentPersonaLeveledModelEntry = Schema.Union([
+  AgentPersonaLeveledModelTarget,
+  AgentPersonaInstanceModelEntry,
+]);
 export const AgentPersonaModelRoute = Schema.Array(AgentPersonaModelEntry).check(
   Schema.isMinLength(1),
 );
@@ -340,7 +352,7 @@ export type AgentPersonaModelEntryStatus = typeof AgentPersonaModelEntryStatus.T
 /**
  * The select option that carries a model's reasoning level. Providers name it differently:
  * Codex and Grok `reasoningEffort`, Claude and Cursor `effort` or `reasoning`, OpenCode
- * `variant`, Pi `thinking`.
+ * `variant`, Pi `thinking`, Antigravity `thought_level` or `thinking_level`.
  */
 export function agentPersonaReasoningDescriptor(
   model: Pick<ServerProviderModel, "capabilities"> | undefined,
@@ -351,15 +363,17 @@ export function agentPersonaReasoningDescriptor(
   }
   return undefined;
 }
-const AGENT_PERSONA_REASONING_OPTION_IDS = new Set([
+export const AGENT_PERSONA_REASONING_OPTION_IDS = [
   "reasoningEffort",
   "effort",
   "reasoning",
   "variant",
   "thinking",
-]);
-export const isAgentPersonaReasoningOptionId = (id: string) =>
-  AGENT_PERSONA_REASONING_OPTION_IDS.has(id);
+  "thought_level",
+  "thinking_level",
+] as const;
+const reasoningOptionIds = new Set<string>(AGENT_PERSONA_REASONING_OPTION_IDS);
+export const isAgentPersonaReasoningOptionId = (id: string) => reasoningOptionIds.has(id);
 export const AgentPersonaEditableDetails = Schema.Struct({
   definitionDigest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
   modelRoute: AgentPersonaModelRoute,
@@ -394,7 +408,7 @@ export const AgentPersonaDefinitionView = Schema.Struct({
     defaultPolicy: AgentPersonaReportedAuthorityPolicy,
     allowedPolicies: Schema.Array(AgentPersonaReportedAuthorityPolicy),
   }),
-  modelRoute: Schema.Tuple([AgentPersonaModelTarget, AgentPersonaModelTarget]),
+  modelRoute: Schema.Tuple([AgentPersonaLeveledModelTarget, AgentPersonaLeveledModelTarget]),
   models: Schema.optional(Schema.NonEmptyArray(AgentPersonaModelEntry)),
   access: Schema.optional(AgentPersonaAccess),
   independentReviewer: Schema.optional(Schema.Boolean),

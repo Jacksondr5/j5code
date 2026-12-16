@@ -1,0 +1,9 @@
+what: The `j5 thread` command keeps upstream's list and show but starts and messages agents through J5's spawn and send tools.
+seam: binCli.ts registers j5ThreadCommand where upstream registers threadCommand; cli/thread.ts exports the pieces J5's command reuses.
+home: apps/server/src/j5/cli/thread.ts
+decision: D2
+issue: 695
+drop_when: never
+paths:
+  - apps/server/src/binCli.ts
+  - apps/server/src/cli/thread.ts

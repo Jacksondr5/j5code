@@ -20,6 +20,10 @@ on:
         description: Version to stamp into the package manifests before building
         type: string
         required: true
+      channel:
+        description: Release channel (stable, preview or nightly), which picks the web icons
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -73,10 +77,12 @@ jobs:
         run: vp run build:desktop
 
       # The build above stamps the development icons into dist/client, which
-      # the archive serves. The desktop build below applies its own channel's
-      # icons afterwards.
-      - name: Apply production web brand assets to the bundled client
-        run: node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+      # the archive serves, so swap in the channel's J5 icons. The desktop
+      # build below applies its own channel's icons afterwards.
+      - name: Apply the channel's web brand assets to the bundled client
+        env:
+          WEB_ASSET_BRAND: ${{ inputs.channel == 'nightly' && 'nightly' || 'production' }}
+        run: node scripts/apply-web-brand-assets.ts "$WEB_ASSET_BRAND" apps/server/dist/client
 
       # vp's node runs the Node this names, downloading it first. Keep in step
       # with the Node in J5 Release's CLI archive job.

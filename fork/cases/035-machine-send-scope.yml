@@ -1,0 +1,10 @@
+what: Machine participants send A2A messages with an a2a:send scope that no pairing link, default session or grant carries, minted only by j5 a2a.
+seam: The a2a:send literal appended to AuthEnvironmentScope and filtered out of AuthGrantScope, and a2aCommand appended to the CLI's subcommands.
+home: apps/server/src/j5/a2a/MachineParticipantService.ts
+decision: zone-2
+issue: 74
+drop_when: never
+paths:
+  - packages/contracts/src/auth.ts
+  - apps/server/src/binCli.ts
+  - packages/contracts/src/auth.test.ts

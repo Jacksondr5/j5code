@@ -1,0 +1,22 @@
+what: Settings has a Skills page backed by an environment-local catalog source, with forced workspace skill refresh and discovery errors kept apart from provider health.
+seam: A catalog setting and contract exports, a Skills settings nav and search entry, a palette source picker, and ProviderRegistry and ws.ts calling J5 skill refresh helpers.
+home: apps/server/src/j5/skills/
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - packages/contracts/src/settings.ts
+  - packages/contracts/src/server.ts
+  - packages/contracts/src/index.ts
+  - apps/server/src/serverSettings.ts
+  - apps/server/src/ws.ts
+  - apps/server/src/provider/ProviderRegistry.ts
+  - apps/server/src/provider/ProviderRegistry.test.ts
+  - apps/server/src/provider/providerMaintenanceRunner.test.ts
+  - apps/server/src/provider/testUtils/providerRegistryMock.ts
+  - apps/server/src/provider/Drivers/ClaudeSkills.ts
+  - apps/web/src/commandPaletteBus.ts
+  - apps/web/src/components/CommandPalette.tsx
+  - apps/web/src/components/settings/SettingsSidebarNav.tsx
+  - apps/web/src/components/settings/settingsSearch.ts
+  - apps/web/src/routeTree.gen.ts

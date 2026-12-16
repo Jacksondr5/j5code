@@ -28,7 +28,7 @@ it.effect("J5 Connect AC54: the count goes fifteen minutes after start, then eac
             Layer.succeed(
               AnalyticsService,
               AnalyticsService.of({
-                record: (event) => Effect.sync(() => void recorded.push(event)),
+                record: (event) => Effect.sync(() => recorded.push(event) > 0),
                 flush: Effect.void,
                 recordOwners: () => Effect.void,
               }),

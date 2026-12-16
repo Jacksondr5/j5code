@@ -1,0 +1,8 @@
+what: Mobile shows J5's attention carousel above the composer, with a Captain's asks, Crew proposals and the running Playbook, and an open answer takes the composer's place.
+seam: ThreadDetailScreen mounts J5ComposerControls first in the composer panels and adds useJ5ComposerSlot's hidesComposer to composerSlotHidden.
+home: apps/mobile/src/j5/composer/
+decision: zone-2
+issue: 836
+drop_when: never
+paths:
+  - apps/mobile/src/features/threads/ThreadDetailScreen.tsx

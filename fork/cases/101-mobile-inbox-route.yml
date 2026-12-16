@@ -1,0 +1,8 @@
+what: Mobile has a J5 Inbox screen listing every connected server's asks, seat approvals, agents' questions and worktree cleanups.
+seam: Stack.tsx spreads j5InboxRoutes among the root screens, before SETTINGS_SCREENS.
+home: apps/mobile/src/j5/inbox/
+decision: zone-2
+issue: 830
+drop_when: never
+paths:
+  - apps/mobile/src/Stack.tsx

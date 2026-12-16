@@ -1,0 +1,8 @@
+what: J5's iOS app is built and sent to TestFlight from J5's own EAS profile.
+seam: eas.json adds j5-testflight build and submit profiles, which J5's mobile workflow runs.
+home: .github/workflows/j5-mobile.yml
+decision: zone-2
+issue: 113
+drop_when: never
+paths:
+  - apps/mobile/eas.json

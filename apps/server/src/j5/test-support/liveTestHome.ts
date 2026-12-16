@@ -189,7 +189,7 @@ const withoutLiveServerVariables = (environment: NodeJS.ProcessEnv): NodeJS.Proc
     T3CODE_PORT: _port,
     T3CODE_HOST: _host,
     J5CODE_HOME: _home,
-    J5CODE_SERVER_NAME: _name,
+    T3CODE_ENVIRONMENT_LABEL: _name,
     ...rest
   } = environment;
   return rest;

@@ -86,6 +86,7 @@ import { PeerMcpClient } from "../../../peer/PeerMcpClient.ts";
 import { J5SpawnAgentResult } from "./spawnContracts.ts";
 import { J5Toolkit } from "./tools.ts";
 import { noDocumentTextLayer } from "../../test-support/documentText.ts";
+import * as ProviderTurnStartServiceTestkit from "../../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 
 const orchestrationLayer = RuntimeLayer.layer.pipe(Layer.provideMerge(J5ThreadRegistrationLayer));
 
@@ -194,7 +195,7 @@ const j5Layer = J5A2ARuntimeLayer.pipe(
   Layer.provide(threadLifecycleLayer),
   Layer.provide(secretStoreLayer),
   Layer.provide(Layer.mock(PeerLinks)({})),
-  Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.void })),
+  Layer.provide(Layer.mock(AnalyticsService)({ record: () => Effect.succeed(false) })),
   // The peer registry checks which peer sessions are live; this test has no peers.
   Layer.provide(Layer.mock(EnvironmentAuth)({ listSessions: () => Effect.succeed([]) })),
   Layer.provide(
@@ -271,7 +272,13 @@ const liveLayer = Layer.mergeAll(
   ),
   Layer.provide(mcpSessionRegistryTestLayer),
   Layer.provide(Layer.mock(GitVcsDriver)({})),
-  Layer.provide(Layer.mergeAll(Layer.mock(GitManager)({}), Layer.mock(TerminalManager)({}))),
+  Layer.provide(
+    Layer.mergeAll(
+      Layer.mock(GitManager)({}),
+      Layer.mock(TerminalManager)({}),
+      ProviderTurnStartServiceTestkit.layer,
+    ),
+  ),
   Layer.provideMerge(SqlitePersistence.layerMemory),
   Layer.provide(checkpointStoreLayer),
   Layer.provide(serverConfigLayer),
@@ -339,6 +346,8 @@ const callSpawn = (input: Schema.Json) =>
     return yield* decodeSpawnResult(response.result);
   });
 
+// Paid live Codex turn, kept out of CI. Run from apps/server with a signed-in `codex` on PATH:
+// T3_J5_LUNA_LIVE_ORCHESTRATOR=1 vp test run src/j5/a2a/mcp/orchestratorVerbs.live.test.ts
 describe.runIf(process.env.T3_J5_LUNA_LIVE_ORCHESTRATOR === "1")(
   "J5 orchestrator verbs with Codex Luna",
   () => {

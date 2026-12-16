@@ -1,0 +1,9 @@
+what: Settings shows no Mobile app row and search does not offer it, because J5 has no app in the stores.
+seam: J5_HAS_STORE_MOBILE_APP = false returns null after the row's hooks; settingsForThisPlatform skips the item through isJ5HiddenSettingsSearchItem.
+home: apps/web/src/j5/settings/settingsRegistry.ts
+decision: zone-2
+issue: none
+drop_when: J5 ships a mobile app in the stores
+paths:
+  - apps/web/src/components/settings/MobileAppSettingsRow.tsx
+  - apps/web/src/components/settings/settingsSearch.ts

@@ -64,8 +64,10 @@ tested as a whole, each layer names the run that covers its head.
 
 Build a dedicated Skills-only home with `node scripts/j5/setup-agent-live-test.ts --skills`.
 Use a separate worktree from an ordinary agent-turn test; a built home retains
-its mode, and switching requires `rebuild --skills`. Both default provider IDs
-are bound to disposable homes, so catalog Apply targets only those two roots.
+its mode, and switching requires `rebuild --skills`. The Codex, Claude and
+Cursor instances are bound to disposable homes, so catalog Apply targets only those roots.
+Cursor has no credentials there, so by design it reads "Not checked", or "Refresh failed"
+once a project is selected; check its root on disk.
 The sample catalog and user skills live under the test home's `test-skills/`.
 Verify Catalog details lists only roots below that directory before Apply.
 
@@ -89,8 +91,10 @@ Start the test script with `J5_LIVE_TEST_SERVER_NAME="Acme build"` or another pl
 Follow what it prints. It builds a test home and a small test repository under
 your worktree's ignored `.j5code/live-test`, starts the server, and prints the
 ports, the pairing URL, the project to use, and its commands. Nothing in that
-home points at a real repository or at the developer's data. Then use
-[test-t3-app](../test-t3-app/SKILL.md) for the browser steps.
+home points at a real repository or at the developer's data. Cursor still loads
+the machine user's own `~/.cursor` (plugins, skills and sandbox settings), so
+its results can depend on that machine, and a test must never write there. Then
+use [test-t3-app](../test-t3-app/SKILL.md) for the browser steps.
 
 Upstream offers threads in "No project" only to a home outside a Git checkout,
 so a home in your worktree has none. When the machine's personal

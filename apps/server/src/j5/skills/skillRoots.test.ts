@@ -59,6 +59,12 @@ describe("configured skill roots", () => {
           ),
           path.join(home, ".agents", "skills"),
         );
+        const cursor = { ...claude, driver: ProviderDriverKind.make("cursor") };
+        assert.equal(yield* resolveSkillRoot(cursor, "user"), path.join(home, ".cursor", "skills"));
+        assert.equal(
+          yield* resolveSkillRoot(cursor, "project", path.join(home, "repo")),
+          path.join(home, "repo", ".cursor", "skills"),
+        );
         const invalid = yield* Effect.flip(
           resolveSkillRoot(
             { ...claude, driver: ProviderDriverKind.make("codex"), config: { homePath: 5 } },

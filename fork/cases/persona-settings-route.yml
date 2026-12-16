@@ -1,0 +1,13 @@
+what: Settings has a Personas page on web, desktop and mobile that mounts J5's persona library.
+seam: Settings nav and search spread J5's agent paths and items, the route tree registers /settings/personas, and mobile's Stack spreads j5SettingsRoutes and its settings index adds the page.
+home: apps/web/src/j5/agents/AgentLibrarySettings.tsx
+decision: zone-2
+issue: 75
+drop_when: never
+paths:
+  - apps/web/src/components/settings/SettingsSidebarNav.tsx
+  - apps/web/src/components/settings/settingsSearch.ts
+  - apps/web/src/routeTree.gen.ts
+  - apps/mobile/src/Stack.tsx
+  - apps/mobile/src/features/settings/SettingsRouteScreen.tsx
+  - apps/mobile/src/features/settings/components/settings-page-targets.ts

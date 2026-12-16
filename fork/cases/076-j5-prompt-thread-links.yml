@@ -1,0 +1,21 @@
+what: Prompt and thread links use the j5code scheme and j5.codes, not T3 Code's apps or hosted domain, and J5's apps claim no web domain.
+seam: promptLinks and threadLinks default to J5_LINK_ORIGIN and J5's scheme; web's copy drops the hosted origin; app config and .well-known list only J5's apps.
+home: packages/shared/src/j5/linkOrigin.ts
+decision: D19
+issue: none
+drop_when: never
+paths:
+  - packages/shared/src/promptLinks.ts
+  - packages/shared/src/promptLinks.test.ts
+  - packages/shared/src/threadLinks.ts
+  - packages/shared/src/threadLinks.test.ts
+  - apps/web/src/components/promptLinks/copyPromptLink.ts
+  - apps/server/src/mcp/toolkits/project/handlers.test.ts
+  - apps/mobile/app.config.ts
+  - apps/mobile/app.config.test.ts
+  - apps/web/public/.well-known/apple-app-site-association.json
+  - apps/web/public/.well-known/assetlinks.json
+  - apps/mobile/src/lib/composerContextClipboard.test.ts
+  - apps/web/src/components/composerInlineTokenPaste.test.ts
+  - packages/client-runtime/src/threadReference.test.ts
+  - packages/shared/src/composerContextReferences.test.ts

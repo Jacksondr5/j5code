@@ -1,0 +1,17 @@
+what: Typing @ in the composer offers saved personas first, and picking one inserts an @persona mention on web, desktop and mobile.
+seam: Shared composerTrigger and web composer-logic call detectAgentMention, the menu hooks spread J5's agent items ahead of threads and files, and inline tokens skip agent mentions.
+home: packages/shared/src/j5/agentMention.ts
+decision: D18
+issue: none
+drop_when: never
+paths:
+  - packages/shared/src/composerTrigger.ts
+  - packages/shared/src/composerInlineTokens.ts
+  - apps/web/src/composer-logic.ts
+  - apps/web/src/components/chat/useComposerMenuItems.ts
+  - apps/web/src/components/chat/ComposerCommandMenu.tsx
+  - apps/web/src/components/chat/ChatComposer.tsx
+  - apps/mobile/src/features/threads/use-composer-command-menu.ts
+  - apps/mobile/src/features/threads/use-composer-command-menu.test.ts
+  - apps/mobile/src/features/threads/use-composer-command-menu.select.test.tsx
+  - apps/mobile/src/features/threads/ComposerCommandPopover.tsx

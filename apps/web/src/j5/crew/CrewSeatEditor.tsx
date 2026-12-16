@@ -26,6 +26,7 @@ import { serverEnvironment } from "../../state/server";
 import { CUSTOM_AGENT, describeSeatAgent } from "./crewProposalDraft";
 import {
   CREW_ACCESS_OPTIONS,
+  crewSeatAccessOptions,
   CREW_WORKSPACE_OPTIONS,
   chooseCrewSeatWorkspace,
   setCrewSeatBaseRef,
@@ -180,7 +181,10 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
               <SelectItem
                 key={option.value}
                 value={option.value}
-                disabled={option.value === "existing_worktree" && !options?.worktrees.length}
+                disabled={
+                  (option.value === "worktree" && options.cwd === null) ||
+                  (option.value === "existing_worktree" && !options.worktrees.length)
+                }
               >
                 {messages(option.label)}
               </SelectItem>
@@ -189,7 +193,14 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
         </Select>
       </div>
       <p className="text-xs text-muted-foreground">
-        <T>Where this member will work.</T>
+        {workspace?.type === "worktree" ? (
+          <T>
+            Only the primary repository is pinned. Any companion repositories are resolved when the
+            worktree is prepared.
+          </T>
+        ) : (
+          <T>Where this member will work.</T>
+        )}
       </p>
       {workspace?.type === "worktree" ? (
         <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">
@@ -291,12 +302,7 @@ function CrewSeatRuntimeFields(props: CrewSeatEditorProps & { environmentId: Env
     getProviderOptionCurrentValue(reasoning);
   const reasoningChoices = crewReasoningChoicesFor(reasoning, provider, memberReasoning, messages);
   const mode = CREW_ACCESS_OPTIONS.find(({ value: mode }) => mode === value.runtimeMode);
-  const accessOptions =
-    provider?.driver === "acpRegistry"
-      ? CREW_ACCESS_OPTIONS.filter(
-          ({ value }) => value === "approval-required" || value === "full-access",
-        )
-      : CREW_ACCESS_OPTIONS;
+  const accessOptions = crewSeatAccessOptions(provider?.driver);
   const seat = props.value.seat;
   const activeProvider = selection?.instanceId ?? choices[0]?.instanceId;
   const providerEntry = entries.find((entry) => entry.instanceId === activeProvider);

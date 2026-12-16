@@ -1,0 +1,10 @@
+what: An agent can run a saved persona as a delegate whose child thread is pinned to that persona's assignment.
+seam: delegated_task.request takes an optional server-resolved assignment, which OrchestratorMcpService.delegateTask passes through and dispatchDelegatedTaskRequest checks and attaches.
+home: apps/server/src/j5/agents/agentDelegation.ts
+decision: D1
+issue: none
+drop_when: never
+paths:
+  - packages/contracts/src/orchestrationV2.ts
+  - apps/server/src/mcp/OrchestratorMcpService.ts
+  - apps/server/src/orchestration-v2/Orchestrator.ts
