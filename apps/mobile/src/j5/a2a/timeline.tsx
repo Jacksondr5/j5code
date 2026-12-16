@@ -119,6 +119,7 @@ const NOTICE_ICONS: Partial<Record<J5NoticeKind, AppSymbolName>> = {
   "exchange-dropped": "slash.circle",
   "exchange-withdrawn": "arrow.uturn.backward",
   "back-in-reach": "wifi",
+  "crew-archived": "archivebox.fill",
 };
 
 /** The icon for each of J5's prompts in upstream's Automation row. */

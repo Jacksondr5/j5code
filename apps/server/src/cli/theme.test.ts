@@ -98,7 +98,7 @@ describe("t3 theme", () => {
   it.effect("sets the theme of a dev server running in the default home", () =>
     Effect.gen(function* () {
       const home = makeBaseDir();
-      // J5: the default home is ~/.j5code (FORK.md case 15).
+      // J5: the default home is ~/.j5code (FORK.md case 25).
       const devStateDir = NodePath.join(home, ".j5code", "dev");
       NodeFS.mkdirSync(devStateDir, { recursive: true });
       NodeFS.writeFileSync(

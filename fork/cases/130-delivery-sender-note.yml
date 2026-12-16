@@ -6,4 +6,3 @@ issue: none
 drop_when: never
 paths:
   - packages/contracts/src/orchestrationV2.ts
-  - packages/contracts/src/orchestrationV2.test.ts
