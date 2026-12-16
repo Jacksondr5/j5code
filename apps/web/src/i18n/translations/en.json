@@ -13393,6 +13393,7 @@
   "9b2f91590783d3f6": "Waiting for an answer to continue.",
   "942bb33378327a58": "Asked a question while continuing its work.",
   "65bab5ab25f00109": "Agent questions",
+  "bb5857f07ea71858": "An environment Owner can answer this request.",
   "c669216988282596": "another agent",
   "3d29c4d7718e0f75": "{label} (outside agent)",
   "2f6303007079187c": "an outside agent",
@@ -14100,6 +14101,7 @@
       "v": "v"
     }
   ],
+  "983e9475597cfdb0": "Waiting for required persona",
   "e97e409bef7c68db": "Owner",
   "8a08109c1c89ac16": "handing off to {seat}",
   "00afccd1b63dffb0": "Step {position} of {total}: {stepTitle} · {owner}",

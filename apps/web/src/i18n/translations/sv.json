@@ -13391,6 +13391,7 @@
   "9b2f91590783d3f6": "Väntar på svar för att fortsätta.",
   "942bb33378327a58": "Ställde en fråga och fortsatte arbeta.",
   "65bab5ab25f00109": "Agentfrågor",
+  "bb5857f07ea71858": "En ägare av miljön kan svara på den här begäran.",
   "c669216988282596": "en annan agent",
   "3d29c4d7718e0f75": "{label} (extern agent)",
   "2f6303007079187c": "en extern agent",
@@ -14097,6 +14098,7 @@
       "v": "v"
     }
   ],
+  "983e9475597cfdb0": "Väntar på den persona som krävs",
   "e97e409bef7c68db": "Ägare",
   "8a08109c1c89ac16": "lämnar över till {seat}",
   "00afccd1b63dffb0": "Steg {position} av {total}: {stepTitle} · {owner}",

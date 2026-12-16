@@ -7,15 +7,23 @@ import {
 import { A2ALedgerTransactionWriter, layer as ledgerLayer } from "../a2a/LedgerService.ts";
 import { A2ADeliveryWorker } from "../a2a/DeliveryWorker.ts";
 import { typedByFirstOwner } from "../sharing/messageStamps.ts";
-import { type OrchestrationV2ConversationMessage, ThreadId } from "@t3tools/contracts";
+import {
+  type OrchestrationV2ConversationMessage,
+  OrchestrationV2AgentPersonaAssignment,
+  ProjectId,
+  RuntimeMode,
+  ThreadId,
+} from "@t3tools/contracts";
 import {
   PlaybookProgress,
   PlaybookError,
   PlaybookHolderStop,
   PlaybookRevision,
+  PlaybookRequiredPersonas,
   type PlaybookReviseRequest,
   PLAYBOOK_RUNS_PAGE_SIZE,
   PLAYBOOK_MAX_BYTES,
+  PLAYBOOK_PERSONA_EXCHANGE_PREFIX,
   PLAYBOOK_NAME_PATTERN,
   suggestPlaybookName,
   PlaybookDefinition,
@@ -51,6 +59,9 @@ export { playbookError } from "./definition.ts";
 
 import { makeAgentPersonaLibrary, personaCatalogProblem } from "../agents/agentPersonaLibrary.ts";
 import { durationMsBetween, j5AnalyticsRecorder } from "../analytics/recorder.ts";
+import { assessRequiredPersonas } from "./requiredPersonas.ts";
+import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
+import { CrewMemberModels } from "../agents/crewMemberModels.ts";
 import { participantIdForThread } from "../a2a/HomeRegistrar.ts";
 
 const isPlaybookError = Schema.is(PlaybookError);
@@ -103,18 +114,28 @@ const stepPersonaWarnings = (
         message: unverified
           ? `Step "${step.id}" names persona "${step.persona}", which could not be checked because some persona files are invalid. Check Settings → Agent Setup.`
           : problem === "missing"
-            ? `Step "${step.id}" names persona "${step.persona}", which is not in this environment's library.`
-            : `Step "${step.id}" names persona "${step.persona}", which is turned off.`,
+            ? `Step "${step.id}" has a required persona missing from this environment's library: "${step.persona}".`
+            : `Step "${step.id}" has a required persona disabled in this environment: "${step.persona}".`,
       },
     ];
   });
 
 export type StoredPlaybookRun = PlaybookRun & {
+  readonly personaRequestId?: string;
   readonly definition: PlaybookDefinition | null;
+  readonly personaBlockReason: string | null;
+  readonly requiredPersonas: typeof PlaybookRequiredPersonas.Type | null;
   readonly holderParticipantId: string | null;
   readonly holderThreadId: ThreadId | null;
   readonly assignedByParticipantId: string | null;
 };
+const RequiredPersonasJson = Schema.fromJsonString(PlaybookRequiredPersonas);
+const encodeRequiredPersonas = Schema.encodeSync(RequiredPersonasJson);
+const decodeRequiredPersonas = Schema.decodeUnknownSync(RequiredPersonasJson);
+const decodeAssignment = Schema.decodeUnknownSync(
+  Schema.fromJsonString(OrchestrationV2AgentPersonaAssignment),
+);
+const decodeRuntimeMode = Schema.decodeUnknownSync(RuntimeMode);
 const DefinitionJson = Schema.fromJsonString(PlaybookDefinition);
 const readStepLabels = Schema.decodeUnknownOption(
   Schema.fromJsonString(PlaybookProgress.fields.steps),
@@ -143,6 +164,9 @@ type RunRow = {
   updated_at: string;
   crew_instance_id: string | null;
   definition_json: string | null;
+  required_personas_json: string | null;
+  persona_request_id: string | null;
+  persona_block_reason: string | null;
   cancel_reason: string | null;
   holder_stop_json: string | null;
   revision_count: number;
@@ -151,6 +175,10 @@ type RunRow = {
 const fromRow = (row: RunRow): StoredPlaybookRun => ({
   definition:
     row.definition_json === null ? null : Option.getOrNull(decodeDefinition(row.definition_json)),
+  requiredPersonas:
+    row.required_personas_json === null ? null : decodeRequiredPersonas(row.required_personas_json),
+  ...(row.persona_request_id ? { personaRequestId: row.persona_request_id } : {}),
+  personaBlockReason: row.persona_block_reason,
   cancelReason: row.cancel_reason,
   holderStop: row.holder_stop_json == null ? null : decodeHolderStop(row.holder_stop_json),
   revisionCount: row.revision_count,
@@ -297,6 +325,8 @@ const buildPlaybookStore = Effect.gen(function* () {
   const path = yield* Path.Path;
   const crypto = yield* SecureRandom.SecureRandom;
   const personas = yield* makeAgentPersonaLibrary;
+  const registry = yield* ProviderRegistry;
+  const memberModels = yield* CrewMemberModels;
   const library = yield* makePlaybookLibrary;
   const revision = yield* SubscriptionRef.make(0);
   const bumpRevision = SubscriptionRef.update(revision, (value) => value + 1);
@@ -392,6 +422,7 @@ const buildPlaybookStore = Effect.gen(function* () {
         for (const row of rows) {
           yield* skipPending(row.run_id, timestamp);
           yield* closeCheckpoint(row.run_id, timestamp);
+          if (row.persona_request_id) yield* requests.close(row.persona_request_id, timestamp);
         }
         if (rows.length > 0) yield* bumpRevision;
         return rows.map(fromRow);
@@ -446,7 +477,12 @@ const buildPlaybookStore = Effect.gen(function* () {
   });
 
   const present = (
-    { definition: _snapshot, ...run }: StoredPlaybookRun,
+    {
+      definition: _snapshot,
+      requiredPersonas: _statuses,
+      personaBlockReason,
+      ...run
+    }: StoredPlaybookRun,
     definition: PlaybookDefinition | null,
     replayed = false,
   ): PlaybookStepResponse => {
@@ -459,7 +495,7 @@ const buildPlaybookStore = Effect.gen(function* () {
       issue: null,
       position: index < 0 ? null : index + 1,
       total: definition?.steps.length ?? 0,
-      currentStep: definition?.steps[index] ?? null,
+      currentStep: personaBlockReason === null ? (definition?.steps[index] ?? null) : null,
       replayed,
     };
   };
@@ -469,6 +505,7 @@ const buildPlaybookStore = Effect.gen(function* () {
   ) {
     return {
       ...present(run, run.definition, replayed),
+      ...(run.requiredPersonas === null ? {} : { requiredPersonas: run.requiredPersonas }),
       checkpoint: yield* currentCheckpoint(run),
     };
   });
@@ -576,6 +613,59 @@ const buildPlaybookStore = Effect.gen(function* () {
       assignedBy,
       seat: null,
     };
+  });
+  const threadPersona = Effect.fn("PlaybookStore.threadPersona")(function* (threadId: ThreadId) {
+    const rows = yield* sql<{
+      project_id: string;
+      runtime_mode: string;
+      assignment_json: string | null;
+    }>`
+      SELECT project_id, runtime_mode, json_extract(payload_json, '$.agentPersonaAssignment') AS assignment_json
+      FROM orchestration_v2_projection_threads
+      WHERE thread_id = ${threadId} AND archived_at IS NULL AND deleted_at IS NULL`;
+    const row = rows[0];
+    return row === undefined
+      ? undefined
+      : {
+          projectId: ProjectId.make(row.project_id),
+          runtimeMode: decodeRuntimeMode(row.runtime_mode),
+          ...(row.assignment_json === null
+            ? {}
+            : { agentPersonaAssignment: decodeAssignment(row.assignment_json) }),
+        };
+  });
+  const assessSteps = Effect.fn("PlaybookStore.assessSteps")(function* (
+    steps: ReadonlyArray<PlaybookStep>,
+    owner?: ThreadId,
+  ) {
+    const ids = [...new Set(namedSteps(steps).map(({ persona }) => persona))];
+    return yield* assessRequiredPersonas(
+      ids,
+      personas,
+      registry,
+      memberModels,
+      owner === undefined || ids.length === 0 ? undefined : yield* threadPersona(owner),
+    );
+  });
+  const assertRequiredHolder = Effect.fn("PlaybookStore.assertRequiredHolder")(function* (
+    step: PlaybookStep | undefined,
+    threadId: ThreadId | null,
+    statuses?: typeof PlaybookRequiredPersonas.Type,
+  ) {
+    if (step?.persona === undefined) return;
+    const persona = step.persona;
+    const status = statuses?.find((entry) => entry.persona === persona);
+    if (status?.status === "unavailable")
+      return yield* playbookError(
+        "persona_unavailable",
+        `Step "${step.id}" requires persona "${persona}". ${status.reason}`,
+      );
+    const thread = threadId === null ? undefined : yield* threadPersona(threadId);
+    if (thread?.agentPersonaAssignment?.personaId !== persona)
+      return yield* playbookError(
+        "required_persona_mismatch",
+        `Step "${step.id}" requires a holder running persona "${persona}". Assign it to a matching participant.`,
+      );
   });
   // Target and attribution are committed with the run pointer, so a retry cannot change holders.
   const land = (
@@ -839,57 +929,73 @@ const buildPlaybookStore = Effect.gen(function* () {
     return yield* Effect.gen(function* () {
       const previous = yield* replay(owner, key, request);
       if (previous) return yield* view(previous, true);
-      // Capture the file before taking SQLite's writer lock. Decode these exact bytes in the insert transaction.
-      const source = yield* Effect.result(readDefinitionText(definitionPath));
-      const result = yield* requests.transaction(
-        Effect.gen(function* () {
-          const previous = yield* replay(owner, key, request);
-          if (previous) return { run: previous, replayed: true };
-          yield* requireOwner(owner);
-          const active = yield* sql<{ run_id: string }>`SELECT run_id FROM j5_playbook_run
+      yield* requireOwner(owner);
+      const active = yield* sql<{ run_id: string }>`SELECT run_id FROM j5_playbook_run
           WHERE owner_thread_id = ${owner} AND status = 'active'`;
-          if (active[0])
-            return yield* playbookError(
-              "already_active",
-              `Run '${active[0].run_id}' is active. Retrieve, complete, or cancel it before starting another.`,
-            );
-          if (source._tag === "Failure") return yield* source.failure;
-          const { definition } = yield* parseDefinitionText(source.success);
-          const holder = yield* resolveHolder(owner, assignee);
-          const timestamp = yield* now;
-          const run: StoredPlaybookRun = {
-            definition,
-            cancelReason: null,
-            revisionCount: 0,
-            latestRevision: null,
-            runId: yield* crypto.uuidV4().pipe(Effect.orDie),
-            ownerThreadId: owner,
-            definitionPath,
-            currentStepId: definition.steps[0]!.id,
-            holderParticipantId: holder.participantId,
-            holderThreadId: holder.threadId,
-            assignedByParticipantId: holder.assignedBy,
-            status: "active",
-            createdAt: timestamp,
-            updatedAt: timestamp,
-          };
-          yield* sql`INSERT INTO j5_playbook_run (run_id, owner_thread_id, definition_path, current_step_id, status, created_at, updated_at, definition_json,
-            holder_participant_id, holder_thread_id, assigned_by_participant_id, start_event_sequence)
+      if (active[0])
+        return yield* playbookError(
+          "already_active",
+          `Run '${active[0].run_id}' is active. Retrieve, complete, or cancel it before starting another.`,
+        );
+      const { definition } = yield* readDefinitionDocument(definitionPath);
+      const { statuses, picks } = yield* assessSteps(definition.steps, owner);
+      const firstStep = definition.steps[0]!;
+      const result = yield* Effect.gen(function* () {
+        yield* requireOwner(owner);
+        const target = yield* resolveHolder(owner, assignee);
+        const checked = yield* Effect.result(
+          assertRequiredHolder(firstStep, target.threadId, statuses),
+        );
+        const holder = checked._tag === "Success" ? target : null;
+        const timestamp = yield* now;
+        const personaRequestId = picks.length
+          ? PLAYBOOK_PERSONA_EXCHANGE_PREFIX + (yield* crypto.uuidV4().pipe(Effect.orDie))
+          : null;
+        const run: StoredPlaybookRun = {
+          ...(personaRequestId ? { personaRequestId } : {}),
+          definition,
+          requiredPersonas: statuses,
+          personaBlockReason: checked._tag === "Failure" ? checked.failure.message : null,
+          cancelReason: null,
+          revisionCount: 0,
+          latestRevision: null,
+          runId: yield* crypto.uuidV4().pipe(Effect.orDie),
+          ownerThreadId: owner,
+          definitionPath,
+          currentStepId: firstStep.id,
+          holderParticipantId: holder?.participantId ?? null,
+          holderThreadId: holder?.threadId ?? null,
+          assignedByParticipantId: holder?.assignedBy ?? null,
+          status: "active",
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        };
+        yield* sql`INSERT INTO j5_playbook_run (run_id, owner_thread_id, definition_path, current_step_id, status, created_at, updated_at, definition_json,
+            holder_participant_id, holder_thread_id, assigned_by_participant_id, start_event_sequence, required_personas_json, persona_block_reason, persona_request_id, persona_picks_json)
           VALUES (${run.runId}, ${owner}, ${definitionPath}, ${run.currentStepId}, ${run.status}, ${timestamp}, ${timestamp}, ${encodeDefinition(definition)},
-            ${holder.participantId}, ${holder.threadId}, ${holder.assignedBy}, (SELECT COALESCE(MAX(sequence), 0) FROM orchestration_events))`;
-          yield* land(run.runId, key, run.currentStepId, timestamp, holder);
-          yield* remember(owner, key, request, run.runId);
-          return { run, replayed: false };
-        }),
-      );
-      if (result.replayed) return yield* view(result.run, true);
-      const definition = result.run.definition!;
+            ${run.holderParticipantId}, ${run.holderThreadId}, ${run.assignedByParticipantId},
+            (SELECT COALESCE(MAX(sequence), 0) FROM orchestration_events), ${encodeRequiredPersonas(statuses)}, ${run.personaBlockReason}, ${personaRequestId}, ${personaRequestId ? encodeJson(picks) : null})`;
+        if (holder !== null) yield* land(run.runId, key, run.currentStepId, timestamp, holder);
+        const limited = statuses.flatMap((entry) =>
+          entry.status === "limited" ? [`• ${entry.persona}: ${entry.limits}`] : [],
+        );
+        if (personaRequestId)
+          yield* requests.open({
+            requestId: personaRequestId,
+            threadId: owner,
+            title: "Playbook persona picks",
+            body: `Approve these persona picks for this run. The owner's launches of these personas can use their configured models and access.\n\n${limited.join("\n")}`,
+            at: timestamp,
+          });
+        yield* remember(owner, key, request, run.runId);
+        return { run, replayed: false };
+      }).pipe(requests.transaction);
       yield* recordAnalytics("j5.playbook.run.started", {
         stepCount: definition.steps.length,
         stepsWithPersona: definition.steps.filter((step) => step.persona !== undefined).length,
         crewBound: false,
       });
-      return present(result.run, definition);
+      return yield* view(result.run);
     }).pipe(Effect.tap(notifyChange), permit.withPermits(1));
   }, Effect.mapError(storageError));
 
@@ -951,189 +1057,225 @@ const buildPlaybookStore = Effect.gen(function* () {
     return yield* Effect.gen(function* () {
       const previous = yield* replay(owner, input.client_request_id, request);
       if (previous) return yield* view(previous, true);
-      const result = yield* requests.transaction(
-        Effect.gen(function* () {
-          const previous = yield* replay(owner, input.client_request_id, request);
-          if (previous) return { run: previous, replayed: true };
-          const run = yield* readRun(owner, input.runId);
-          let definition = run.definition;
-          if (definition === null && input.operation !== "cancel")
+      const snapshot = yield* readRun(owner, input.runId);
+      const steps = snapshot.definition?.steps ?? [];
+      const index = steps.findIndex((step) => step.id === snapshot.currentStepId);
+      const offset = input.operation === "next" ? 1 : input.operation === "back" ? -1 : 0;
+      const destination = steps[index + offset];
+      const assessmentSteps =
+        input.operation === "revise"
+          ? input.steps
+          : destination && ["assign", "next", "back"].includes(input.operation)
+            ? [destination]
+            : [];
+      const revisedPersonas = yield* assessSteps(
+        assessmentSteps,
+        input.operation === "revise" ? owner : undefined,
+      );
+      const result = yield* Effect.gen(function* () {
+        const run = yield* readRun(owner, input.runId);
+        let definition = run.definition;
+        if (definition === null && input.operation !== "cancel")
+          return yield* playbookError(
+            "invalid_snapshot",
+            "This run has no readable playbook copy. Cancel it and start a new run.",
+          );
+        if (run.status !== "active")
+          return yield* playbookError(
+            "run_terminal",
+            `This run is ${run.status}. Start a new run to continue.`,
+          );
+        yield* requireOwner(owner);
+        if ("expectedStepId" in input && input.expectedStepId !== run.currentStepId) {
+          return yield* playbookError(
+            "step_conflict",
+            `Expected '${input.expectedStepId}', but the run is at '${run.currentStepId}'. Retrieve j5_playbook_current and use a new request ID.`,
+          );
+        }
+        let currentStepId = run.currentStepId;
+        let status: PlaybookRun["status"] = run.status;
+        if (input.operation === "cancel") status = "cancelled";
+        else if (input.operation === "revise" && definition) {
+          if (input.basis !== "asked" && input.basis !== "approved")
             return yield* playbookError(
-              "invalid_snapshot",
-              "This run has no readable playbook copy. Cancel it and start a new run.",
+              "invalid_definition",
+              "A revision requires an asked or approved basis.",
             );
-          if (run.status !== "active")
-            return yield* playbookError(
-              "run_terminal",
-              `This run is ${run.status}. Start a new run to continue.`,
-            );
-          yield* requireOwner(owner);
-          if ("expectedStepId" in input && input.expectedStepId !== run.currentStepId) {
-            return yield* playbookError(
-              "step_conflict",
-              `Expected '${input.expectedStepId}', but the run is at '${run.currentStepId}'. Retrieve j5_playbook_current and use a new request ID.`,
-            );
-          }
-          let currentStepId = run.currentStepId;
-          let status: PlaybookRun["status"] = run.status;
-          if (input.operation === "cancel") status = "cancelled";
-          else if (input.operation === "revise") {
-            if (definition === null)
+          definition = (yield* decodePlaybookDocument(
+            encodeJson({ ...definition, steps: input.steps }),
+          )).definition;
+          const ids = definition.steps.map((step) => step.id);
+          if (!ids.includes(currentStepId)) {
+            if (input.stepId === undefined || !ids.includes(input.stepId))
               return yield* playbookError(
-                "invalid_snapshot",
-                "This run has no saved playbook copy.",
+                "step_missing",
+                "The revision removes the current step. Name an available replacement stepId.",
+                ids,
               );
-            if (input.basis !== "asked" && input.basis !== "approved")
-              return yield* playbookError(
-                "invalid_definition",
-                "A revision requires an asked or approved basis.",
-              );
-            definition = (yield* decodePlaybookDocument(
-              encodeJson({ ...definition, steps: input.steps }),
-            )).definition;
-            const ids = definition.steps.map((step) => step.id);
-            if (!ids.includes(currentStepId)) {
-              if (input.stepId === undefined || !ids.includes(input.stepId))
-                return yield* playbookError(
-                  "step_missing",
-                  "The revision removes the current step. Name an available replacement stepId.",
-                  ids,
-                );
-              currentStepId = input.stepId;
-            }
-          } else if (definition) {
-            const ids = definition.steps.map((step) => step.id);
-            const index = ids.indexOf(run.currentStepId);
-            if (input.operation === "complete") {
-              if (definition.steps.slice(index + 1).some((step) => step.approval === "required"))
-                return yield* playbookError(
-                  "step_boundary",
-                  "A later step requires approval before this run can complete.",
-                );
-              status = "completed";
-            } else if (input.operation !== "assign") {
-              const target = ids[index + (input.operation === "next" ? 1 : -1)];
-              if (!target)
-                return yield* playbookError(
-                  "step_boundary",
-                  input.operation === "next"
-                    ? "This is the last step. Call j5_playbook_complete when the work is finished."
-                    : "This is the first step.",
-                  ids,
-                );
-              currentStepId = target;
-            }
+            currentStepId = input.stepId;
           }
-          if (
-            input.operation === "revise" &&
-            currentStepId === run.currentStepId &&
-            input.assignee !== undefined
-          )
-            return yield* playbookError(
-              "invalid_assignee",
-              "A revision that keeps the current step cannot change its holder. Use j5_playbook_assign.",
-            );
-          const holder =
-            input.operation === "next" ||
-            input.operation === "back" ||
-            input.operation === "assign" ||
-            (input.operation === "revise" && currentStepId !== run.currentStepId)
-              ? yield* resolveHolder(owner, input.assignee)
-              : null;
-          const updatedAt = yield* now;
-          if (input.operation === "next" || input.operation === "complete") {
-            const step = run.definition?.steps.find((step) => step.id === run.currentStepId);
-            if (step?.approval === "required") {
-              const checkpoint = yield* currentCheckpoint(run);
-              const summary = input.summary?.trim();
-              if (checkpoint?.status !== "approved") {
-                if (checkpoint?.status !== "pending") {
-                  if (!input.summary || !summary || input.summary.length > 8000)
-                    return yield* playbookError(
-                      "approval_summary_required",
-                      "Submit a summary of the finished work to approve (1–8000 characters).",
-                    );
-                  const requestId = playbookRequestId(yield* crypto.uuidV4().pipe(Effect.orDie));
-                  yield* requests.open({
-                    requestId,
-                    threadId: owner,
-                    title: `Approve playbook step: ${step.title}`,
-                    body: summary,
-                    at: updatedAt,
-                  });
-                  yield* sql`UPDATE j5_playbook_run SET checkpoint_request_id = ${requestId}, checkpoint_summary = ${summary} WHERE run_id = ${run.runId}`;
-                }
-                return { run, replayed: false, approvalPending: true };
+        } else if (definition) {
+          const ids = definition.steps.map((step) => step.id);
+          const index = ids.indexOf(run.currentStepId);
+          if (input.operation === "complete") {
+            if (definition.steps.slice(index + 1).some((step) => step.approval === "required"))
+              return yield* playbookError(
+                "step_boundary",
+                "A later step requires approval before this run can complete.",
+              );
+            status = "completed";
+          } else if (input.operation !== "assign") {
+            const target = ids[index + (input.operation === "next" ? 1 : -1)];
+            if (!target)
+              return yield* playbookError(
+                "step_boundary",
+                input.operation === "next"
+                  ? "This is the last step. Call j5_playbook_complete when the work is finished."
+                  : "This is the first step.",
+                ids,
+              );
+            currentStepId = target;
+          }
+        }
+        const oldStep = run.definition?.steps.find((step) => step.id === run.currentStepId);
+        const newStep = definition?.steps.find((step) => step.id === currentStepId);
+        const personaChanged = oldStep?.persona !== newStep?.persona;
+        if (
+          input.operation === "revise" &&
+          currentStepId === run.currentStepId &&
+          input.assignee !== undefined &&
+          !personaChanged
+        )
+          return yield* playbookError(
+            "invalid_assignee",
+            "A revision that keeps the current step and persona cannot change its holder. Use j5_playbook_assign.",
+          );
+        const revised = input.operation === "revise" && encodeJson(oldStep) !== encodeJson(newStep);
+        if (input.operation === "next" || input.operation === "complete")
+          yield* assertRequiredHolder(oldStep, run.holderThreadId);
+        const updatedAt = yield* now;
+        if (input.operation === "next" || input.operation === "complete") {
+          const step = run.definition?.steps.find((step) => step.id === run.currentStepId);
+          if (step?.approval === "required") {
+            const checkpoint = yield* currentCheckpoint(run);
+            const summary = input.summary?.trim();
+            if (checkpoint?.status !== "approved") {
+              if (checkpoint?.status !== "pending") {
+                if (!input.summary || !summary || input.summary.length > 8000)
+                  return yield* playbookError(
+                    "approval_summary_required",
+                    "Submit a summary of the finished work to approve (1–8000 characters).",
+                  );
+                const requestId = playbookRequestId(yield* crypto.uuidV4().pipe(Effect.orDie));
+                yield* requests.open({
+                  requestId,
+                  threadId: owner,
+                  title: `Approve playbook step: ${step.title}`,
+                  body: summary,
+                  at: updatedAt,
+                });
+                yield* sql`UPDATE j5_playbook_run SET checkpoint_request_id = ${requestId}, checkpoint_summary = ${summary} WHERE run_id = ${run.runId}`;
               }
+              return { run, replayed: false, approvalPending: true };
             }
           }
-          const keepsCheckpoint =
-            input.operation === "revise" &&
+        }
+        const holder =
+          input.operation === "next" ||
+          input.operation === "back" ||
+          input.operation === "assign" ||
+          (input.operation === "revise" &&
+            (currentStepId !== run.currentStepId ||
+              (revised &&
+                (run.personaBlockReason !== null ||
+                  (personaChanged && input.assignee !== undefined)))))
+            ? yield* resolveHolder(owner, input.assignee)
+            : null;
+        if (holder !== null || revised) {
+          const statuses = revisedPersonas.statuses;
+          yield* assertRequiredHolder(newStep, holder?.threadId ?? run.holderThreadId, statuses);
+        }
+
+        const keepsCheckpoint =
+          input.operation === "revise" &&
+          currentStepId === run.currentStepId &&
+          definition?.steps.some(
+            (step) => step.id === currentStepId && step.approval === "required",
+          );
+        if (input.operation !== "assign" && !keepsCheckpoint)
+          yield* closeCheckpoint(run.runId, updatedAt);
+        if (status !== "active" && run.personaRequestId)
+          yield* requests.close(run.personaRequestId, updatedAt);
+        let revisionCount = run.revisionCount ?? 0;
+        let latestRevision = run.latestRevision ?? null;
+        if (input.operation === "revise") {
+          latestRevision = {
+            basis: input.basis,
+            revisedAt: updatedAt,
+            ownerThreadId: owner,
+            fromStepId: run.currentStepId,
+            toStepId: currentStepId,
+            stepsDigest: playbookDigest(encodeJson(definition!.steps)),
+          };
+          if (
+            holder === null &&
             currentStepId === run.currentStepId &&
-            definition?.steps.some(
-              (step) => step.id === currentStepId && step.approval === "required",
-            );
-          if (input.operation !== "assign" && !keepsCheckpoint)
-            yield* closeCheckpoint(run.runId, updatedAt);
-          let revisionCount = run.revisionCount ?? 0;
-          let latestRevision = run.latestRevision ?? null;
-          if (input.operation === "revise") {
-            latestRevision = {
-              basis: input.basis,
-              revisedAt: updatedAt,
-              ownerThreadId: owner,
-              fromStepId: run.currentStepId,
-              toStepId: currentStepId,
-              stepsDigest: playbookDigest(encodeJson(definition!.steps)),
-            };
-            if (currentStepId === run.currentStepId && run.holderThreadId !== owner) {
-              const previousStep = run.definition?.steps.find((step) => step.id === currentStepId);
-              const revisedStep = definition!.steps.find((step) => step.id === currentStepId);
-              if (previousStep?.prompt !== revisedStep?.prompt) {
-                // Preserve the recipient and seat recorded for this step.
-                yield* sql`INSERT INTO j5_playbook_step_delivery (run_id, request_id, step_id, landed_at,
+            run.holderThreadId !== owner
+          ) {
+            const previousStep = run.definition?.steps.find((step) => step.id === currentStepId);
+            const revisedStep = definition!.steps.find((step) => step.id === currentStepId);
+            if (previousStep?.prompt !== revisedStep?.prompt) {
+              // Preserve the recipient and seat recorded for this step.
+              yield* sql`INSERT INTO j5_playbook_step_delivery (run_id, request_id, step_id, landed_at,
                   target_seat, target_thread_id, target_participant_id, assigned_by_participant_id)
                   SELECT run_id, ${input.client_request_id}, step_id, ${updatedAt},
                     target_seat, target_thread_id, target_participant_id, assigned_by_participant_id
                   FROM j5_playbook_step_delivery WHERE run_id = ${run.runId} AND step_id = ${currentStepId}
                   ORDER BY landed_at DESC, rowid DESC LIMIT 1`;
-              }
             }
-            revisionCount += 1;
-            yield* sql`INSERT INTO j5_playbook_revision (run_id, request_id, basis, revised_at, owner_thread_id, from_step_id, to_step_id, steps_digest)
-              VALUES (${run.runId}, ${input.client_request_id}, ${input.basis}, ${updatedAt}, ${owner}, ${run.currentStepId}, ${currentStepId}, ${latestRevision.stepsDigest})`;
-            yield* sql`UPDATE j5_playbook_run SET definition_json = ${encodeDefinition(definition!)}, revision_count = ${revisionCount}, latest_revision_json = ${encodeRevision(latestRevision)} WHERE run_id = ${run.runId}`;
           }
-          yield* sql`UPDATE j5_playbook_run SET current_step_id = ${currentStepId}, status = ${status}, updated_at = ${updatedAt},
+          revisionCount += 1;
+          yield* sql`INSERT INTO j5_playbook_revision (run_id, request_id, basis, revised_at, owner_thread_id, from_step_id, to_step_id, steps_digest)
+              VALUES (${run.runId}, ${input.client_request_id}, ${input.basis}, ${updatedAt}, ${owner}, ${run.currentStepId}, ${currentStepId}, ${latestRevision.stepsDigest})`;
+          yield* sql`UPDATE j5_playbook_run SET definition_json = ${encodeDefinition(definition!)}, required_personas_json = ${encodeRequiredPersonas(revisedPersonas.statuses)}, revision_count = ${revisionCount}, latest_revision_json = ${encodeRevision(latestRevision)} WHERE run_id = ${run.runId}`;
+        }
+        yield* sql`UPDATE j5_playbook_run SET current_step_id = ${currentStepId}, status = ${status}, updated_at = ${updatedAt},
             cancel_reason = ${input.operation === "cancel" ? "agent_cancelled" : (run.cancelReason ?? null)},
+            persona_block_reason = ${holder === null ? run.personaBlockReason : null},
             holder_participant_id = ${holder?.participantId ?? run.holderParticipantId},
             holder_thread_id = ${holder?.threadId ?? run.holderThreadId},
             assigned_by_participant_id = ${holder?.assignedBy ?? run.assignedByParticipantId}
           WHERE run_id = ${run.runId} AND owner_thread_id = ${owner}`;
-          if (input.operation === "assign" || status !== "active")
-            yield* skipPending(run.runId, updatedAt);
-          if (holder !== null)
-            yield* land(run.runId, input.client_request_id, currentStepId, updatedAt, holder);
-          yield* remember(owner, input.client_request_id, request, run.runId);
-          return {
-            run: {
-              ...run,
-              cancelReason:
-                input.operation === "cancel" ? "agent_cancelled" : (run.cancelReason ?? null),
-              definition,
-              currentStepId,
-              status,
-              updatedAt,
-              revisionCount,
-              latestRevision,
-              holderParticipantId: holder?.participantId ?? run.holderParticipantId,
-              holderThreadId: holder?.threadId ?? run.holderThreadId,
-              assignedByParticipantId: holder?.assignedBy ?? run.assignedByParticipantId,
-            },
-            replayed: false,
-          };
-        }),
-      );
+        if (
+          input.operation === "assign" ||
+          (input.operation === "revise" && holder !== null) ||
+          status !== "active"
+        )
+          yield* skipPending(run.runId, updatedAt);
+        if (holder !== null)
+          yield* land(run.runId, input.client_request_id, currentStepId, updatedAt, holder);
+        yield* remember(owner, input.client_request_id, request, run.runId);
+        return {
+          run: {
+            ...run,
+            cancelReason:
+              input.operation === "cancel" ? "agent_cancelled" : (run.cancelReason ?? null),
+            definition,
+            requiredPersonas:
+              input.operation === "revise" ? revisedPersonas.statuses : run.requiredPersonas,
+            currentStepId,
+            status,
+            updatedAt,
+            revisionCount,
+            latestRevision,
+            personaBlockReason: holder === null ? run.personaBlockReason : null,
+            holderParticipantId: holder?.participantId ?? run.holderParticipantId,
+            holderThreadId: holder?.threadId ?? run.holderThreadId,
+            assignedByParticipantId: holder?.assignedBy ?? run.assignedByParticipantId,
+          },
+          replayed: false,
+        };
+      }).pipe(requests.transaction);
       if ("approvalPending" in result) {
         yield* bumpRevision;
         return yield* playbookError(
@@ -1158,7 +1300,7 @@ const buildPlaybookStore = Effect.gen(function* () {
   const progressColumns = sql`run_id, owner_thread_id, definition_path, current_step_id,
     holder_participant_id, holder_thread_id, assigned_by_participant_id, status, created_at,
     updated_at, crew_instance_id, cancel_reason, holder_stop_json, revision_count, latest_revision_json,
-    NULL AS definition_json, checkpoint_summary,
+    NULL AS definition_json, checkpoint_summary, required_personas_json, persona_request_id, persona_block_reason,
     json_extract(definition_json, '$.title') AS title, json_extract(definition_json, '$.description') AS description,
     (SELECT json_group_array(json_object('id', value ->> '$.id', 'title', value ->> '$.title'))
      FROM json_each(definition_json, '$.steps')) AS steps_json`;
@@ -1347,6 +1489,7 @@ const buildPlaybookStore = Effect.gen(function* () {
         | "current_step_id"
         | "holder_participant_id"
         | "holder_thread_id"
+        | "persona_block_reason"
       > & {
         delivery_outcome: PlaybookLanding["outcome"];
         position: number;
@@ -1354,7 +1497,7 @@ const buildPlaybookStore = Effect.gen(function* () {
         step_title: string;
       }
     >`SELECT run.run_id, run.owner_thread_id, run.current_step_id, run.holder_participant_id,
-      run.holder_thread_id, delivery.outcome AS delivery_outcome,
+      run.holder_thread_id, run.persona_block_reason, delivery.outcome AS delivery_outcome,
       COALESCE(step.key + 1, 0) AS position,
       COALESCE(json_array_length(definition_json, '$.steps'), 0) AS total,
       COALESCE(step.value ->> '$.title', run.current_step_id) AS step_title
@@ -1376,11 +1519,13 @@ const buildPlaybookStore = Effect.gen(function* () {
         stepTitle: row.step_title,
         holderParticipantId: row.holder_participant_id,
         state:
-          row.holder_thread_id === row.owner_thread_id
-            ? ("captain" as const)
-            : row.delivery_outcome === "delivered"
-              ? ("delivered" as const)
-              : ("pending" as const),
+          row.persona_block_reason !== null
+            ? ("blocked" as const)
+            : row.holder_thread_id === row.owner_thread_id
+              ? ("captain" as const)
+              : row.delivery_outcome === "delivered"
+                ? ("delivered" as const)
+                : ("pending" as const),
       };
     });
   }, Effect.mapError(storageError));

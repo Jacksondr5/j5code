@@ -60,7 +60,17 @@ const deliveryOf = (
 const withDelivery = (
   response: PlaybookStepResponse,
   delivery: PlaybookStepDelivery | null,
-): PlaybookStepResponse => ({ ...response, delivery });
+): PlaybookStepResponse => ({
+  ...response,
+  ...(delivery?.state === "blocked" ? { currentStep: null } : {}),
+  delivery,
+});
+const blockedDelivery = (reason: string): PlaybookStepDelivery => ({
+  state: "blocked",
+  seat: null,
+  threadId: null,
+  reason,
+});
 
 export const makePlaybookCrewRelay = Effect.gen(function* () {
   const store = yield* PlaybookStore;
@@ -162,11 +172,11 @@ export const makePlaybookCrewRelay = Effect.gen(function* () {
         reason:
           "the recorded holder or assigning owner identity cannot be resolved; use j5_playbook_assign to take back or reassign this step",
       };
-    if (landing.targetThreadId === run.ownerThreadId)
-      return result(yield* store.resolveLanding(runId, requestId, "captain"));
     const { step, ...playbook } = yield* store.snapshotStep(run, landing.stepId);
     if (step === null) return result(yield* store.resolveLanding(runId, requestId, "skipped"));
     const targetThreadId = ThreadId.make(landing.targetThreadId);
+    if (targetThreadId === run.ownerThreadId)
+      return result(yield* store.resolveLanding(runId, requestId, "captain"));
     const ownerParticipantId = landing.assignedByParticipantId;
     const sent = yield* Effect.gen(function* () {
       const target = yield* getThreadRecordsIfPresent(threads, targetThreadId, []);
@@ -213,7 +223,7 @@ export const makePlaybookCrewRelay = Effect.gen(function* () {
   const drainLocked = Effect.fn("PlaybookCrewRelay.drainLocked")(function* (runId: string) {
     for (const landing of yield* store.pendingLandings(runId)) {
       const { delivery, reason } = yield* handOff(runId, landing.requestId);
-      if (delivery?.state === "pending")
+      if (delivery?.state === "pending" || delivery?.state === "blocked")
         return yield* playbookError(
           "delivery_pending",
           `The hand-off of step ${landing.stepId} to ${delivery.participantId ?? "its holder"} is pending: ${reason ?? "retry it"}. Use j5_playbook_assign to take back or reassign a stuck step.`,
@@ -227,6 +237,7 @@ export const makePlaybookCrewRelay = Effect.gen(function* () {
     const run = yield* store.runById(runId);
     const landing = yield* store.latestLanding(runId, currentStepId);
     if (run === null) return null;
+    if (run.personaBlockReason !== null) return blockedDelivery(run.personaBlockReason);
     if (landing !== null) {
       const delivery = deliveryOf(landing, run.ownerThreadId);
       const target =
@@ -316,12 +327,9 @@ export const makePlaybookCrewRelay = Effect.gen(function* () {
     runId?: string,
   ) {
     const response = yield* store.current(owner, runId);
-    return withDelivery(
-      response,
-      response.status === "active"
-        ? yield* currentDelivery(response.runId, response.currentStepId)
-        : null,
-    );
+    if (response.status !== "active") return withDelivery(response, null);
+    const delivery = yield* currentDelivery(response.runId, response.currentStepId);
+    return withDelivery(response, delivery);
   });
   return {
     start,

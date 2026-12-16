@@ -28,11 +28,13 @@ export const playbookRunOwnerLabel = (
   run: Pick<FleetPlaybookRun, "state" | "holderLabel">,
   resolve: MessageResolver = m,
 ) =>
-  run.state === "delivered"
-    ? run.holderLabel
-    : run.state === "captain"
-      ? resolve(msg("Owner"))
-      : resolve(msg("handing off to {seat}", { seat: run.holderLabel }));
+  run.state === "blocked"
+    ? resolve(msg("Waiting for required persona"))
+    : run.state === "delivered"
+      ? run.holderLabel
+      : run.state === "captain"
+        ? resolve(msg("Owner"))
+        : resolve(msg("handing off to {seat}", { seat: run.holderLabel }));
 
 /** The DOM id of a live Crew's group on the Fleet page, unique across environments. */
 export const fleetCrewAnchorId = (environmentId: string, crewInstanceId: string) =>

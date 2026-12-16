@@ -13378,6 +13378,7 @@
   "9b2f91590783d3f6": "Espera una respuesta para continuar.",
   "942bb33378327a58": "Hizo una pregunta mientras seguía trabajando.",
   "65bab5ab25f00109": "Preguntas de agentes",
+  "bb5857f07ea71858": "Un propietario del entorno puede responder a esta solicitud.",
   "c669216988282596": "otro agente",
   "3d29c4d7718e0f75": "{label} (agente externo)",
   "2f6303007079187c": "un agente externo",
@@ -14084,6 +14085,7 @@
       "v": "v"
     }
   ],
+  "983e9475597cfdb0": "En espera del perfil de agente requerido",
   "e97e409bef7c68db": "Propietario",
   "8a08109c1c89ac16": "traspasando a {seat}",
   "00afccd1b63dffb0": "Paso {position} de {total}: {stepTitle} · {owner}",
