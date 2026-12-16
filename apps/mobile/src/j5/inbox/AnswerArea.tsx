@@ -56,16 +56,16 @@ export function AnswerArea(props: {
       </>
     );
   }
-  const readOnly = decision !== null && props.closedText !== null;
+  const closedDecision = decision !== null && props.closedText !== null;
   const reason = gt("Optional reason for declining");
   return (
     <>
       <AnswerAttachRow
         target={item}
         disabled={!props.canAnswer || props.closedText !== null}
-        held={held || readOnly}
+        held={held || closedDecision}
       />
-      <AnswerPasteTarget target={item} disabled={held || readOnly}>
+      <AnswerPasteTarget target={item} disabled={held || closedDecision}>
         <TextInput
           accessibilityLabel={
             decision !== null
@@ -75,7 +75,6 @@ export function AnswerArea(props: {
                   $context: "verb; intent is the agent's question in a few words",
                 })
           }
-          editable={!readOnly}
           multiline
           placeholder={
             decision !== null ? reason : gt("Type the answer exactly as it should be delivered")
