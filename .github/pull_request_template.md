@@ -38,7 +38,7 @@
 - [ ] Tests cover the changed behavior (backend changes ship with focused tests)
 - [ ] UI changes: before/after screenshots above, and a video for motion or interaction
 - [ ] Live testing: the section above says what ran live and what did not
-- [ ] Upstream-owned files: each one is listed by a case in `fork/cases/` in this PR, and `vp run fork:check` passes
+- [ ] Upstream-owned files: each file that still differs from the pin beyond the display-name rebrand is listed by a case in `fork/cases/` in this PR, and `vp run fork:check` passes
 - [ ] Upstream product: any change to what upstream's product does has a human decision linked above and a register entry in `docs/j5/product/upstream.md`
 - [ ] Surfaces: entry points, clients, providers, contracts, reverse states, connection modes (see `AGENTS.md`)
 - [ ] Docs: definitions under `docs/j5/product/` and user docs rewritten where this changes them

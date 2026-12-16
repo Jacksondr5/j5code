@@ -122,7 +122,7 @@ J5 is a tracking fork of T3. T3 ships extremely frequently and their releases ar
 
 ## Recording the edit
 
-Every edit to an upstream file is listed by a case in `fork/cases/`, in the same PR ([FORK.md](../../../FORK.md#fork-cases) gives its fields). `vp run fork:check`, which `vp run check:changed` and J5 CI run, fails when an edited file has no case, and when a PR grows the fork surface without the `fork-surface-increase` label. `vp run fork:why <path>` says which cases already touch a file.
+Each upstream file that still differs from the pin beyond the display-name rebrand is listed by a case in `fork/cases/`, in the same PR ([FORK.md](../../../FORK.md#fork-cases) gives its fields). Remove paths restored to the pin from case lists. `vp run fork:check`, which `vp run check:changed` and J5 CI run, fails when a required case is missing, and when a PR grows the fork surface without the `fork-surface-increase` label. `vp run fork:why <path>` says which cases already touch a file.
 
 ## Reviewing an upstream file
 
