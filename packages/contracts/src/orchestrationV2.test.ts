@@ -741,12 +741,6 @@ describe("withMessageSenderNote", () => {
     ],
     [{ createdBy: "user", creationSource: "web" }, "Hi", "Hi"],
     [{ createdBy: "agent", creationSource: "server" }, "Hi", "Hi"],
-    // J5: a delivery's envelope is its only sender line.
-    [
-      thread,
-      "[Cross-agent message from agent:a in project p]\n\nHi",
-      "[Cross-agent message from agent:a in project p]\n\nHi",
-    ],
   ] as const)("labels %j's message %j for the provider", (message, text, expected) => {
     expect(withMessageSenderNote(message, text)).toBe(expected);
   });

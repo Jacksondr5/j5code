@@ -1,4 +1,4 @@
-what: The desktop app's CLI launcher, Settings install and Add to PATH are upstream's, named j5, with J5's marker so J5's installer and uninstall recognize them.
+what: The desktop app installs j5 and adds the marked PATH line. Settings can remove the app's links in all four folders, while j5 uninstall handles only ~/.local/bin.
 seam: j5 names, J5CODE_HOME and J5's markers in DesktopCliShim.ts and DesktopCliCommand.ts, and j5 copy in CliCommandSettingsRow.
 home: apps/desktop/src/app/DesktopCliShim.ts
 decision: D28

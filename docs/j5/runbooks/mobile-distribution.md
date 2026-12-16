@@ -12,8 +12,8 @@ J5 Code builds with the Expo project `@jacksondr5/j5-code`
 
 ## Build and submit
 
-Use Node from `.nvmrc`, pnpm `11.10.0`, and EAS CLI `23.2.0`. Install repository
-dependencies, then run from `apps/mobile`:
+Use Node from `.nvmrc`, pnpm from `package.json`'s `packageManager`, and EAS CLI `23.2.0`.
+Install repository dependencies, then run from `apps/mobile`:
 
 ```sh
 eas build --platform ios --profile j5-testflight

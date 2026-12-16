@@ -11,7 +11,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as SshTunnel from "../tunnel.ts";
 
-// J5 (FORK.md case 15 and the release-archive case): a remote J5 server installs J5's release
+// J5 (FORK.md cases 25 and 40): a remote J5 server installs J5's release
 // archive under ~/.j5code, runs its `j5` executable, and keeps its state in ~/.j5code, for archive
 // and node-script runners alike, never in an upstream T3 home.
 
