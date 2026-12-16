@@ -34,7 +34,7 @@ export const PLAYBOOK_AUTHOR_ID = "playbook-author";
 /** What a person asks Playbook Author first; mobile prefills it in a new chat. */
 export const PLAYBOOK_AUTHOR_PROMPT =
   "Help me create a playbook, available across all projects and worktrees in this environment. Show me the full YAML and wait for my approval before using j5_playbook_save. Start by asking what I want it to accomplish.";
-export const PLAYBOOK_FOLDER_OVERRIDE_WARNING =
+const PLAYBOOK_FOLDER_OVERRIDE_WARNING =
   "The library copy hides later updates from the team folder. Removing the library copy restores the team version.";
 const PLAYBOOK_AUTHOR_INSTRUCTIONS = `You are Playbook Author. Help the user turn a repeatable task into a small, clear agent-led playbook shared across this environment.
 

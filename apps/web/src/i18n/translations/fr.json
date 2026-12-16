@@ -14730,6 +14730,7 @@
     },
     "."
   ],
+  "9a4e1713bcf1e835": "La copie dans la bibliothèque masque les mises à jour ultérieures du dossier de l’équipe. Supprimer cette copie rétablit la version de l’équipe.",
   "6035be53197bdb9b": "Copier",
   "a18c8a8a3e5ae037": "Importer un Scénario",
   "24a01836b37e9ef8": "Choisissez un fichier YAML ou collez une définition. Elle sera disponible dans tous les projets de cet environnement.",

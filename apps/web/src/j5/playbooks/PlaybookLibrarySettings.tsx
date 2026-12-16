@@ -1,8 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  PLAYBOOK_FOLDER_OVERRIDE_WARNING,
-  playbookStepLabel,
-} from "@t3tools/client-runtime/j5/playbooks";
+import { playbookStepLabel } from "@t3tools/client-runtime/j5/playbooks";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { PLAYBOOK_MAX_BYTES, type PlaybookSource } from "@t3tools/contracts/j5";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
@@ -632,7 +629,10 @@ function PlaybookLibrary({
               <DialogPanel>
                 {overridesFolder ? (
                   <p className="mb-3 text-sm text-muted-foreground">
-                    {PLAYBOOK_FOLDER_OVERRIDE_WARNING}
+                    <T>
+                      The library copy hides later updates from the team folder. Removing the
+                      library copy restores the team version.
+                    </T>
                   </p>
                 ) : null}
                 <Input

@@ -14731,6 +14731,7 @@
     },
     "."
   ],
+  "9a4e1713bcf1e835": "A cópia na biblioteca oculta as atualizações posteriores da pasta da equipe. Remover a cópia da biblioteca restaura a versão da equipe.",
   "6035be53197bdb9b": "Copiar",
   "a18c8a8a3e5ae037": "Importar Roteiro",
   "24a01836b37e9ef8": "Escolha um arquivo YAML ou cole uma definição. Ela estará disponível em todos os projetos deste ambiente.",
