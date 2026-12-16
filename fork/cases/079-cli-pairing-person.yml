@@ -1,5 +1,5 @@
 what: The CLI's pairing link names the Owner it is for, a running server makes it, ending a session ends its renewal, and `auth connect` joins a J5 Connect.
-seam: auth.ts and pair.ts call pairingLinkFromCli with J5 flags and auth; CLI and mobile hints call ownerPairingCommand for the required quoted Owner name.
+seam: auth.ts and pair.ts call pairingLinkFromCli with J5 flags and auth; CLI hints call ownerPairingCommand, and mobile renders PairingScanHint with the required quoted Owner name.
 home: apps/server/src/j5/sharing/cliPairing.ts
 decision: D36
 issue: 636

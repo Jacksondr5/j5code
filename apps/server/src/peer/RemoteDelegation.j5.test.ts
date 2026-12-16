@@ -150,7 +150,7 @@ it.effect("refuses linked worktree isolation with advice for a J5 tool", () =>
       .pipe(Effect.flip);
     expect(failure.code).toBe("invalid_request");
     expect(failure.message).toBe(
-      'A task in a linked environment runs in that project\'s checkout; isolation "worktree" is not supported there. Omit isolation, or use j5_spawn_agent with environment_id and workspace: { type: "worktree" }.',
+      'A task in a linked environment runs in that project\'s checkout; isolation "worktree" is not supported there. Omit isolation, or use j5_spawn_agent only for an explicitly requested Peer Agent, with environment_id, project_id and workspace: { type: "worktree", base_ref: "<branch or commit>" }.',
     );
   }).pipe(Effect.provide(caller)),
 );
