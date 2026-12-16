@@ -1,0 +1,8 @@
+what: A saved server that confirms an account suspension explains it in Connections and offers sign-in.
+seam: SavedBackendListRow uses useSavedSuspension for its diagnosis, notice and status tooltip.
+home: apps/web/src/j5/sharing/SavedSuspension.tsx
+decision: D33
+issue: 1317
+drop_when: never
+paths:
+  - apps/web/src/components/settings/SavedEnvironmentRows.tsx

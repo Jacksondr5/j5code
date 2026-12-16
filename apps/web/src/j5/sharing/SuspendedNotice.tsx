@@ -72,18 +72,11 @@ function LeftNoticeCard({
   );
 }
 
-/** What a suspended person's device shows in place of the server (J5 Connect AC31). */
-function SuspendedNoticeCard({
-  suspended,
-  onSignInAgain,
-}: {
-  readonly suspended: Suspended;
-  /** `null` at an address the server didn't register, where a sign-in can't start (AC10). */
-  readonly onSignInAgain: (() => void) | null;
-}) {
+export function useSuspensionNotice(suspended: Suspended | null, registered: boolean) {
   const gt = useGT();
   const messages = useMessages();
   const locale = useLocale();
+  if (suspended === null) return null;
   const notice = suspendedNotice(
     {
       server: suspended.server,
@@ -96,15 +89,30 @@ function SuspendedNoticeCard({
     },
     messages,
   );
+  return {
+    ...notice,
+    canSignIn: registered && suspended.host !== null,
+    next: registered
+      ? notice.next
+      : gt("To sign in again, open {server} at its own address.", { server: suspended.server }),
+  };
+}
+
+/** What a suspended person's device shows in place of the server (J5 Connect AC31). */
+function SuspendedNoticeCard({
+  suspended,
+  onSignInAgain,
+}: {
+  readonly suspended: Suspended;
+  /** `null` at an address the server didn't register, where a sign-in can't start (AC10). */
+  readonly onSignInAgain: (() => void) | null;
+}) {
+  const notice = useSuspensionNotice(suspended, onSignInAgain !== null)!;
   return (
     <>
       <StandalonePageHeader title={notice.title} description={notice.why} />
-      <p className="mt-3 text-sm text-muted-foreground">
-        {onSignInAgain === null
-          ? gt("To sign in again, open {server} at its own address.", { server: suspended.server })
-          : notice.next}
-      </p>
-      {suspended.host === null || onSignInAgain === null ? null : (
+      <p className="mt-3 text-sm text-muted-foreground">{notice.next}</p>
+      {!notice.canSignIn || onSignInAgain === null ? null : (
         <div className="mt-5 flex justify-end">
           <Button onClick={onSignInAgain} type="button">
             {notice.signInAgain}

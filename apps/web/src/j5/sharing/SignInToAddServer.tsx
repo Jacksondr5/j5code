@@ -27,9 +27,35 @@ export function SignInToAddServer({
   const base = serverBaseFromHost(host);
   const open = async () => {
     if (base === null) return;
+    await openServerSignIn(base, await describeServer(base), gt);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        size="xs"
+        variant="outline"
+        disabled={disabled || base === null}
+        onClick={() => void open()}
+      >
+        <LogInIcon className="size-3" />
+        {gt("Sign in instead", { $context: "button, adds a server by signing in" })}
+      </Button>
+      <span className="text-2xs text-muted-foreground">
+        {gt("If the server has joined a J5 Connect, you can sign in from your browser instead.")}
+      </span>
+    </div>
+  );
+}
+
+export async function openServerSignIn(
+  base: string,
+  described: Awaited<ReturnType<typeof describeServer>>,
+  gt: ReturnType<typeof useGT>,
+) {
+  const scheme = desktopAppScheme(window.location.protocol);
+  if (scheme !== null) {
     // A managed machine signs in only through the J5 Connect its policy names (AC46, AC47), so
     // nothing opens until the server has named it and the machine has allowed it.
-    const described = await describeServer(base);
     const typed = new URL(base).host;
     if (described === null) {
       toastManager.add({
@@ -65,26 +91,10 @@ export function SignInToAddServer({
       toastManager.add({ type: "error", title: refusal });
       return;
     }
-    try {
-      await ensureLocalApi().shell.openExternal(signInUrl(base, scheme));
-    } catch {
-      toastManager.add({ type: "error", title: gt("Could not open the browser to sign in") });
-    }
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button
-        size="xs"
-        variant="outline"
-        disabled={disabled || base === null}
-        onClick={() => void open()}
-      >
-        <LogInIcon className="size-3" />
-        {gt("Sign in instead", { $context: "button, adds a server by signing in" })}
-      </Button>
-      <span className="text-2xs text-muted-foreground">
-        {gt("If the server has joined a J5 Connect, you can sign in from your browser instead.")}
-      </span>
-    </div>
-  );
+  }
+  try {
+    await ensureLocalApi().shell.openExternal(signInUrl(base, scheme));
+  } catch {
+    toastManager.add({ type: "error", title: gt("Could not open the browser to sign in") });
+  }
 }
