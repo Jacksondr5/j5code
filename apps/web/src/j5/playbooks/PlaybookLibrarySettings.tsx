@@ -7,7 +7,7 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { PLAYBOOK_MAX_BYTES, type PlaybookSource } from "@t3tools/contracts/j5";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { MoreHorizontalIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
-import { T, useGT, Var } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useState } from "react";
 import { SettingsRow, SettingsSection } from "../../components/settings/settingsLayout";
 import { Button } from "../../components/ui/button";
@@ -86,6 +86,7 @@ function PlaybookLibrary({
   label: string;
   environments: ReadonlyArray<{ environmentId: EnvironmentId; label: string }>;
 }) {
+  const messages = useMessages();
   const gt = useGT();
   const projects = useAtomValue(environmentProjects.projectsAtom).filter(
     (project) => project.environmentId === environmentId,
@@ -527,7 +528,7 @@ function PlaybookLibrary({
             <DialogPanel>
               <ol className="space-y-2 text-sm">
                 {detail.steps.map((step, index) => (
-                  <li key={step.id}>{playbookStepLabel(step, index)}</li>
+                  <li key={step.id}>{playbookStepLabel(step, index, messages)}</li>
                 ))}
               </ol>
             </DialogPanel>

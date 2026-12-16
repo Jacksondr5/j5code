@@ -4,7 +4,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { playbookStepLabel } from "@t3tools/client-runtime/j5/playbooks";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useCallback, useState } from "react";
 import { Modal, Pressable, ScrollView, Share, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -70,6 +70,7 @@ function PlaybookLibrary({
   environments: ReadonlyArray<{ environmentId: EnvironmentId; label: string }>;
   offline: boolean;
 }) {
+  const messages = useMessages();
   const gt = useGT();
   const [projectId, setProjectId] = useState<ProjectId | null>(null);
   // As upstream's pickers: an archived project is not offered, but the chosen one stays listed.
@@ -458,7 +459,7 @@ function PlaybookLibrary({
               <ScrollView contentContainerClassName="gap-3 px-5 pb-6">
                 <Text className="text-foreground-muted">{detail.description}</Text>
                 {detail.steps.map((step, index) => (
-                  <Text key={step.id}>{playbookStepLabel(step, index)}</Text>
+                  <Text key={step.id}>{playbookStepLabel(step, index, messages)}</Text>
                 ))}
               </ScrollView>
             </SafeAreaView>

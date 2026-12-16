@@ -894,6 +894,9 @@
   "7f8f4f413ba932db": "Körschemaförfattaren behöver en autentiserad Codex-leverantör med en tillgänglig modell. Konfigurera en under Inställningar → Leverantörer för den här miljön.",
   "373658aa88c8e162": "Körschemaförfattaren är otillgänglig. Aktivera eller återställ den och kontrollera modellvägen under Inställningar → Agentkonfiguration för den här miljön.",
   "5c54a751c71f01e1": "Körschemaförfattaren behöver skrivåtkomst till arbetsytan för att spara YAML. Uppdatera den under Inställningar → Agentkonfiguration för den här miljön.",
+  "33929f7abfa5489b": "Pågår",
+  "9e97b52f5dcc88b3": "Slutförd",
+  "a49fa4e8302f84f2": "Avbruten",
   "2ce72d87fcb1eb0b": "Senaste steg: {stepId}",
   "3334862198a166db": "Steg {position} av {total}",
   "4dccb48528cb04d2": "Blockerad",
@@ -901,14 +904,14 @@
   "8f88acd64fd45b30": "Den ansvariga konversationen har arkiverats.",
   "b1bc6fa48bae6dbc": "Den ansvariga konversationen har tagits bort.",
   "3e4df441586e29bb": "Avbröts av körschemats ägare.",
-  "33929f7abfa5489b": "Pågår",
-  "9e97b52f5dcc88b3": "Slutförd",
-  "a49fa4e8302f84f2": "Avbruten",
+  "7eeadb42171bffcd": "Antal ändringar: {count} · Senaste ändringen begärdes",
+  "e0f41ea515ed1923": "Antal ändringar: {count} · Senaste ändringen godkändes",
   "781d40af2e82c695": "Aktuellt",
   "4e1450e440147106": "Senaste position",
   "d95177275701a0fa": "Tillgängligt",
   "ab0000f5cbcf59ff": "Tidigare",
   "205baed4f6855140": "Senare",
+  "7e23f39747816631": "Godkännande krävs",
   "76ae724a6372bef5": "Någon",
   "e1a4a430288c06a8": "Du",
   "21ed6ab21f6537ba": "Läsare",
@@ -13392,6 +13395,7 @@
   "942bb33378327a58": "Ställde en fråga och fortsatte arbeta.",
   "65bab5ab25f00109": "Agentfrågor",
   "bb5857f07ea71858": "En ägare av miljön kan svara på den här begäran.",
+  "f1e5c1be1ac92361": "Godkänn",
   "c669216988282596": "en annan agent",
   "3d29c4d7718e0f75": "{label} (extern agent)",
   "2f6303007079187c": "en extern agent",
@@ -14084,6 +14088,8 @@
       "v": "v"
     }
   ],
+  "983e9475597cfdb0": "Väntar på den persona som krävs",
+  "e97e409bef7c68db": "Ägare",
   "7b4a9b4b1211e552": [
     "Plats i Teamet ",
     {
@@ -14098,8 +14104,7 @@
       "v": "v"
     }
   ],
-  "983e9475597cfdb0": "Väntar på den persona som krävs",
-  "e97e409bef7c68db": "Ägare",
+  "9c2b004e063096a7": "Kapten",
   "8a08109c1c89ac16": "lämnar över till {seat}",
   "00afccd1b63dffb0": "Steg {position} av {total}: {stepTitle} · {owner}",
   "fe92dbe81ea8dd5d": "Öppna Flottan",

@@ -324,6 +324,14 @@ export function playbookSelectionText(text: string, trigger: PlaybookTriggerRang
   return isPlaybookMention(text, trigger) ? playbookMentionReplacement(name) : `/playbook ${name} `;
 }
 
+export function playbookRunStatus(status: PlaybookProgress["status"], resolve: MFunctionType) {
+  return status === "active"
+    ? resolve(msg("In progress", { $context: "Playbook run status" }))
+    : status === "completed"
+      ? resolve(msg("Completed", { $context: "Playbook run status" }))
+      : resolve(msg("Cancelled", { $context: "Playbook run status" }));
+}
+
 export function presentPlaybook(run: PlaybookProgress, resolve: MFunctionType = mFallback) {
   const current = run.steps.find((step) => step.id === run.currentStepId);
   const position =
@@ -346,16 +354,15 @@ export function presentPlaybook(run: PlaybookProgress, resolve: MFunctionType = 
           : run.cancelReason === "agent_cancelled"
             ? resolve(msg("Cancelled by the playbook owner."))
             : (run.cancelReason ?? null),
-    status:
-      run.status === "active"
-        ? resolve(msg("In progress", { $context: "Playbook run status" }))
-        : run.status === "completed"
-          ? resolve(msg("Completed", { $context: "Playbook run status" }))
-          : resolve(msg("Cancelled", { $context: "Playbook run status" })),
+    status: playbookRunStatus(run.status, resolve),
     position,
     currentTitle,
     revisionHistory: run.latestRevision
-      ? `Revised ${run.revisionCount ?? 1} ${(run.revisionCount ?? 1) === 1 ? "time" : "times"} · Latest change ${run.latestRevision.basis === "asked" ? "requested" : "approved"}`
+      ? resolve(
+          run.latestRevision.basis === "asked"
+            ? msg("Revisions: {count} · Latest change requested", { count: run.revisionCount ?? 1 })
+            : msg("Revisions: {count} · Latest change approved", { count: run.revisionCount ?? 1 }),
+        )
       : null,
     steps: run.steps.map((step, index) => {
       const state =
@@ -444,6 +451,7 @@ export function sortPlaybookRuns(runs: ReadonlyArray<PlaybookProgress>) {
 export function playbookStepLabel(
   step: { title: string; persona?: string; approval?: "required" },
   index: number,
+  resolve: MFunctionType,
 ) {
-  return `${index + 1}. ${step.title}${step.persona ? ` · ${step.persona}` : ""}${step.approval === "required" ? " · Approval required" : ""}`;
+  return `${index + 1}. ${step.title}${step.persona ? ` · ${step.persona}` : ""}${step.approval === "required" ? ` · ${resolve(msg("Approval required"))}` : ""}`;
 }

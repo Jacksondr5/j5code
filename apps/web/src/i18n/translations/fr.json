@@ -894,6 +894,9 @@
   "7f8f4f413ba932db": "L’Auteur de Scénarios requiert un fournisseur Codex authentifié et doté d’un modèle disponible. Configurez-en un dans Paramètres → Fournisseurs pour cet environnement.",
   "373658aa88c8e162": "L’Auteur de Scénarios est indisponible. Activez-le ou restaurez-le, puis vérifiez sa route de modèle dans Paramètres → Configuration des agents pour cet environnement.",
   "5c54a751c71f01e1": "L’Auteur de Scénarios requiert l’autorisation Écriture dans l’espace de travail pour enregistrer du YAML. Mettez-la à jour dans Paramètres → Configuration des agents pour cet environnement.",
+  "33929f7abfa5489b": "En cours",
+  "9e97b52f5dcc88b3": "Terminé",
+  "a49fa4e8302f84f2": "Annulé",
   "2ce72d87fcb1eb0b": "Dernière étape : {stepId}",
   "3334862198a166db": "Étape {position} sur {total}",
   "4dccb48528cb04d2": "Bloqué",
@@ -901,14 +904,14 @@
   "8f88acd64fd45b30": "La conversation responsable a été archivée.",
   "b1bc6fa48bae6dbc": "La conversation responsable a été supprimée.",
   "3e4df441586e29bb": "Annulé par le propriétaire du scénario.",
-  "33929f7abfa5489b": "En cours",
-  "9e97b52f5dcc88b3": "Terminé",
-  "a49fa4e8302f84f2": "Annulé",
+  "7eeadb42171bffcd": "Révisions : {count} · Dernière modification demandée",
+  "e0f41ea515ed1923": "Révisions : {count} · Dernière modification approuvée",
   "781d40af2e82c695": "Actuelle",
   "4e1450e440147106": "Dernière position",
   "d95177275701a0fa": "Disponible",
   "ab0000f5cbcf59ff": "Précédente",
   "205baed4f6855140": "Ultérieure",
+  "7e23f39747816631": "Approbation requise",
   "76ae724a6372bef5": "Quelqu’un",
   "e1a4a430288c06a8": "Vous",
   "21ed6ab21f6537ba": "Lecteur",
@@ -13384,6 +13387,7 @@
   "942bb33378327a58": "A posé une question tout en poursuivant son travail.",
   "65bab5ab25f00109": "Questions des agents",
   "bb5857f07ea71858": "Un propriétaire de l’environnement peut répondre à cette demande.",
+  "f1e5c1be1ac92361": "Approuver",
   "c669216988282596": "un autre agent",
   "3d29c4d7718e0f75": "{label} (agent externe)",
   "2f6303007079187c": "un agent externe",
@@ -14076,6 +14080,8 @@
       "v": "v"
     }
   ],
+  "983e9475597cfdb0": "En attente de la persona requise",
+  "e97e409bef7c68db": "Propriétaire",
   "7b4a9b4b1211e552": [
     "Poste de ",
     {
@@ -14090,8 +14096,7 @@
       "v": "v"
     }
   ],
-  "983e9475597cfdb0": "En attente de la persona requise",
-  "e97e409bef7c68db": "Propriétaire",
+  "9c2b004e063096a7": "Capitaine",
   "8a08109c1c89ac16": "transfert à {seat}",
   "00afccd1b63dffb0": "Étape {position} sur {total} : {stepTitle} · {owner}",
   "fe92dbe81ea8dd5d": "Ouvrir la Flotte",
