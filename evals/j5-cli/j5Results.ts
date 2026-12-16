@@ -16,6 +16,7 @@ import { J5ArchiveCrewMemberFacts } from "../../apps/server/src/j5/a2a/mcp/tools
 import {
   A2AHumanAskOrReplyRequiredError,
   A2AIntentRequiredError,
+  A2AParticipantNotFoundError,
   A2AUrgencyRequiredError,
 } from "../../apps/server/src/j5/a2a/SendService.ts";
 import { playbookError } from "../../apps/server/src/j5/playbooks/definition.ts";
@@ -253,6 +254,50 @@ export const j5MockedPlaybookError = (
   return { value: encodePlaybookError(error), isError: true };
 };
 
+const row = { ...PROJECT, archived: false, placement_parent_id: null };
+const defaultParticipants = [
+  {
+    ...row,
+    participant_id: SELF,
+    participant: { kind: "agent", id: SELF, thread_id: uuid(0) },
+    self: true,
+    can_receive_message: false,
+    can_open_exchange: false,
+    accepts_urgency: false,
+    thread_id: uuid(0),
+    link: linkTo(uuid(0)),
+    provenance: { kind: "unrecorded" },
+    display_name: "This agent",
+  },
+  {
+    ...row,
+    participant_id: PERSON,
+    participant: { kind: "human", id: PERSON },
+    self: false,
+    can_receive_message: false,
+    can_open_exchange: true,
+    accepts_urgency: true,
+    thread_id: null,
+    link: null,
+    provenance: { kind: "not-applicable" },
+    display_name: "Acme Dev",
+  },
+];
+
+export const participantRow = (member: { id: string; name: string; threadId: string }) => ({
+  ...row,
+  participant_id: member.id,
+  participant: { kind: "agent", id: member.id, thread_id: member.threadId },
+  self: false,
+  can_receive_message: true,
+  can_open_exchange: true,
+  accepts_urgency: false,
+  thread_id: member.threadId,
+  link: linkTo(member.threadId),
+  provenance: { kind: "unrecorded" },
+  display_name: member.name,
+});
+
 /** J5's result for one of its own tools, or undefined for a tool this file does not cover. */
 export const j5Default = (
   sample: Sample,
@@ -262,8 +307,12 @@ export const j5Default = (
   switch (name) {
     case "j5_spawn_agent": {
       const n = sample.nextTask++;
+      const id = `participant-${n}`;
+      sample.additionalParticipants.push(
+        participantRow({ id, name: String(input.name ?? id), threadId: uuid(n) }),
+      );
       return {
-        participant_id: `participant-${n}`,
+        participant_id: id,
         thread_id: uuid(n),
         link: linkTo(uuid(n)),
         run_id: `run-${n}`,
@@ -280,6 +329,18 @@ export const j5Default = (
       };
     }
     case "j5_send_message": {
+      const directory = sample.testCase.setup.mocks?.j5_list_participants;
+      const listed =
+        isRecord(directory) && Array.isArray(directory.participants)
+          ? directory.participants
+          : defaultParticipants;
+      if (
+        ![...listed, ...sample.additionalParticipants].some(
+          (row) => isRecord(row) && row.participant_id === input.to,
+        )
+      ) {
+        return new A2AParticipantNotFoundError({ participantId: String(input.to) });
+      }
       const n = sample.nextTask++;
       const expectReply = input.expect_reply === true;
       return sendResult({
@@ -297,35 +358,7 @@ export const j5Default = (
     }
     case "j5_list_participants": {
       // As J5 lists them: your own row first and not messageable, then people, who take asks only.
-      const row = { ...PROJECT, archived: false, placement_parent_id: null };
-      const participants = [
-        {
-          ...row,
-          participant_id: SELF,
-          participant: { kind: "agent", id: SELF, thread_id: uuid(0) },
-          self: true,
-          can_receive_message: false,
-          can_open_exchange: false,
-          accepts_urgency: false,
-          thread_id: uuid(0),
-          link: linkTo(uuid(0)),
-          provenance: { kind: "unrecorded" },
-          display_name: "This agent",
-        },
-        {
-          ...row,
-          participant_id: PERSON,
-          participant: { kind: "human", id: PERSON },
-          self: false,
-          can_receive_message: false,
-          can_open_exchange: true,
-          accepts_urgency: true,
-          thread_id: null,
-          link: null,
-          provenance: { kind: "not-applicable" },
-          display_name: "Acme Dev",
-        },
-      ];
+      const participants = [...defaultParticipants, ...sample.additionalParticipants];
       return {
         participants,
         next_cursor: null,

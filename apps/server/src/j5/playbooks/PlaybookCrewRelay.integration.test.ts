@@ -27,7 +27,10 @@ import { OrchestrationEffectWorkerV2 } from "../../orchestration-v2/EffectWorker
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as ProviderTurnStartServiceTestkit from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
-import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import {
+  latestActiveRun,
+  ThreadManagementService,
+} from "../../orchestration-v2/ThreadManagementService.ts";
 import * as RuntimeLayer from "../../orchestration-v2/runtimeLayer.ts";
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import { ProjectEnrichmentService } from "../../project/ProjectEnrichmentService.ts";
@@ -43,13 +46,15 @@ import {
   AgentCrewInstanceService,
   layer as crewInstanceLayer,
 } from "../a2a/AgentCrewInstanceService.ts";
-import { participantIdForThread } from "../a2a/HomeRegistrar.ts";
+import { A2AHomeRegistrar, participantIdForThread } from "../a2a/HomeRegistrar.ts";
+import { CommCommandId } from "../a2a/contracts.ts";
 import { A2ALedger, layer as ledgerLayer } from "../a2a/LedgerService.ts";
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
 import { J5ThreadRegistrationLayer } from "../a2a/runtimeLayer.ts";
 import { LedgerProjectId } from "../a2a/contracts.ts";
 import { makePlaybookCrewRelay } from "./PlaybookCrewRelay.ts";
-import { makePlaybookStore, playbookError, PlaybookStore } from "./PlaybookStore.ts";
+import { playbookError, PlaybookStore } from "./PlaybookStore.ts";
+import { makePlaybookStoreForTests } from "./testFixtures.ts";
 
 // The real orchestrator, command receipts, and effect worker, the way
 // DelegatedCompletionDelivery.test.ts assembles them, so the step notice's command id is
@@ -202,6 +207,14 @@ it.layer(TestLayer)("Crew playbook hand-off through the real orchestrator", (it)
           worktreePath: null,
         });
       yield* (yield* A2ALedger).ensureProject({ projectId: ledgerProjectId, createdAt: now });
+      const homes = yield* A2AHomeRegistrar;
+      for (const threadId of [captainThread, seatThread])
+        yield* homes.registerAtCreation({
+          projectId: ledgerProjectId,
+          threadId,
+          createdAt: now,
+          commandId: CommCommandId.make(`home:playbook-relay:${threadId}`),
+        });
       yield* crews.record({
         id: "crew:playbook-relay",
         projectId: ledgerProjectId,
@@ -224,7 +237,7 @@ it.layer(TestLayer)("Crew playbook hand-off through the real orchestrator", (it)
       });
 
       // The seam: the write that records a finished hand-off fails once, after the dispatch.
-      const real = yield* makePlaybookStore;
+      const real = yield* makePlaybookStoreForTests;
       const failRecord = yield* Ref.make(true);
       const store = PlaybookStore.of({
         ...real,
@@ -251,13 +264,14 @@ it.layer(TestLayer)("Crew playbook hand-off through the real orchestrator", (it)
         root,
         name: "review",
         key: "start-1",
-        crewInstanceId: "crew:playbook-relay",
+        assignee: participantIdForThread(seatThread),
       });
       yield* worker.drain();
       assert.deepStrictEqual(started.delivery, {
         state: "pending",
         seat: "reviewer",
         threadId: seatThread,
+        participantId: participantIdForThread(seatThread),
       });
       assert.lengthOf(yield* seatNotices, 1);
       assert.isNull((yield* real.landing(started.runId, "start-1"))?.resolvedAt);
@@ -292,6 +306,34 @@ it.layer(TestLayer)("Crew playbook hand-off through the real orchestrator", (it)
       assert.include(notices[0]?.text, "Read the change.");
       assert.notInclude(notices[0]?.text, "edited");
       assert.equal((yield* real.landing(started.runId, "start-1"))?.outcome, "delivered");
+      yield* relay.mutate(captainThread, {
+        runId: started.runId,
+        operation: "assign",
+        expectedStepId: "report",
+        client_request_id: "return-to-seat",
+        assignee: participantIdForThread(seatThread),
+      });
+      yield* worker.drain();
+      const active = latestActiveRun(yield* threads.getThreadProjection(seatThread));
+      assert.isDefined(active, "The assigned holder must have an active run before cancellation.");
+      const activeRunId = active!.id;
+      const cancel = {
+        runId: started.runId,
+        operation: "cancel",
+        client_request_id: "cancel",
+      } as const;
+      const ended = yield* relay.mutate(captainThread, cancel);
+      assert.equal(ended.status, "cancelled");
+      assert.equal(ended.holderStop?.status, "stop_requested");
+      yield* worker.drain();
+      const after = yield* threads.getThreadProjection(seatThread);
+      assert.equal(after.runs.find((run) => run.id === activeRunId)?.status, "interrupted");
+      const replay = yield* relay.mutate(captainThread, cancel);
+      assert.deepStrictEqual(replay.holderStop, ended.holderStop);
+      assert.equal(
+        (yield* threads.getThreadProjection(seatThread)).turnItems.length,
+        after.turnItems.length,
+      );
     }).pipe(Effect.scoped),
   );
 });

@@ -21,7 +21,11 @@ import {
 } from "@t3tools/shared/j5/agentMention";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
-import { LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS } from "./playbookAuthorLegacy.ts";
+import {
+  CHECKPOINT_AUTHOR_GUIDANCE,
+  LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS,
+  PREVIOUS_PLAYBOOK_AUTHOR_INSTRUCTIONS,
+} from "./playbookAuthorLegacy.ts";
 import { defaultAgentPersonaModelRoute } from "./agentPersonas.ts";
 import type { StartThreadTurnInput } from "../operations/commands.ts";
 import type { EnvironmentProject, EnvironmentThreadShell } from "../state/shell.ts";
@@ -29,12 +33,14 @@ import type { EnvironmentProject, EnvironmentThreadShell } from "../state/shell.
 export const PLAYBOOK_AUTHOR_ID = "playbook-author";
 /** What a person asks Playbook Author first; mobile prefills it in a new chat. */
 export const PLAYBOOK_AUTHOR_PROMPT =
-  "Help me create a playbook, available across all projects and worktrees in this environment. Save the final YAML with j5_playbook_save. Start by asking what I want it to accomplish.";
+  "Help me create a playbook, available across all projects and worktrees in this environment. Show me the full YAML and wait for my approval before using j5_playbook_save. Start by asking what I want it to accomplish.";
+const PLAYBOOK_FOLDER_OVERRIDE_WARNING =
+  "The library copy hides later updates from the team folder. Removing the library copy restores the team version.";
 const PLAYBOOK_AUTHOR_INSTRUCTIONS = `You are Playbook Author. Help the user turn a repeatable task into a small, clear agent-led playbook shared across this environment.
 
 1. Start by asking what the playbook should accomplish. Clarify the desired result, inputs, constraints, and evidence of success one focused question at a time. Use details already provided instead of asking again.
-2. Inspect existing definitions with j5_playbook_list and j5_playbook_read, and relevant workspace guidance. Propose the smallest useful sequence of steps, then write or refine the definition once the user's intent is clear. Ask before replacing an unrelated existing definition; preserve stable step IDs when editing.
-3. By default save the finished YAML with j5_playbook_save({name, yaml}) to the environment library. It becomes available across all projects and worktrees on this environment. To edit an environment library playbook, pass the digest from j5_playbook_read as expectedDigest. Only when the user explicitly chooses This workspace only, write .j5/playbooks/<name>.yaml relative to this thread's workspace; edit a workspace playbook in that file. A workspace playbook overrides a same-named library playbook in that workspace. Do not write directly outside the workspace sandbox. If the save tool cannot run, show the YAML and explain the save failure; do not claim the playbook is shared. The name must be lowercase letters, digits, and hyphens, starting with a letter, such as release-review; put the human-readable name in title. Use YAML 1.2 with title, description, and steps. Each step has a unique stable id, a title, and a non-empty prompt. A step may add persona, the id of the persona that should do it; call j5_list_personas before writing one, and leave it off steps the user doesn't assign. Use 1–${PLAYBOOK_MAX_STEPS} steps, no YAML aliases, and at most ${PLAYBOOK_MAX_BYTES / 1024} KiB. For example:
+2. Inspect existing definitions with j5_playbook_list and j5_playbook_read, and relevant workspace guidance. Propose the smallest useful sequence of steps, then show the complete YAML draft in chat. Preserve stable step IDs when editing. Name the destination and wait for explicit approval of that exact draft in a new chat message before saving or writing any file. Show revised YAML and ask again after any change. If the user cancels or wants a draft, end with the draft in chat.
+3. After approval, save with j5_playbook_save({name, yaml}) to the environment library by default. Only an environment Owner can authorize that save. Use the save tool for shared definitions. Direct file writes are for workspace-only playbooks explicitly requested by the user. If the tool returns owner_required, leave the full draft in chat and explain that an Owner needs to approve and save it. Do the same if the tool is unavailable, with the actual reason. Pass expectedDigest from j5_playbook_read when editing a library definition. For a team-folder playbook, include this warning with the draft. ${PLAYBOOK_FOLDER_OVERRIDE_WARNING} After approval, pass overrideFolder: true without expectedDigest to create the same-named library copy. When the user explicitly requests a workspace-only playbook, use .j5/playbooks/<name>.yaml in this thread's workspace under ordinary workspace write access and only after draft approval. Edit existing workspace playbooks in their file. The name must be lowercase letters, digits, and hyphens, starting with a letter, such as release-review; put the human-readable name in title. Use YAML 1.2 with title, description, and steps. Each step has a unique stable id, a title, and a non-empty prompt. ${CHECKPOINT_AUTHOR_GUIDANCE}A step may add persona, the id of the persona required to perform the step; call j5_list_personas before writing one, and leave it off steps the user doesn't assign. Use 1–${PLAYBOOK_MAX_STEPS} steps, no YAML aliases, and at most ${PLAYBOOK_MAX_BYTES / 1024} KiB. For example:
 
 title: Review a change
 description: Inspect a change and report evidence.
@@ -112,12 +118,15 @@ export async function ensurePlaybookAuthor(input: {
         ),
       ),
     );
-  // Saved authors predate environment libraries. Update only the exact stock instructions,
+  // Update only exact stock instructions across previously shipped versions,
   // using the existing digest guard so a concurrent human edit is never overwritten.
   const editable = persona.orderedEditable;
   if (editable && input.readDefinition && input.editPersona) {
     const definition = await input.readDefinition(PLAYBOOK_AUTHOR_ID);
-    if (definition.instructions === LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS) {
+    if (
+      definition.instructions === LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS ||
+      definition.instructions === PREVIOUS_PLAYBOOK_AUTHOR_INSTRUCTIONS
+    ) {
       await input.editPersona({
         personaId: persona.personaId,
         expectedDigest: editable.definitionDigest,
@@ -315,20 +324,46 @@ export function playbookSelectionText(text: string, trigger: PlaybookTriggerRang
   return isPlaybookMention(text, trigger) ? playbookMentionReplacement(name) : `/playbook ${name} `;
 }
 
+export function playbookRunStatus(status: PlaybookProgress["status"], resolve: MFunctionType) {
+  return status === "active"
+    ? resolve(msg("In progress", { $context: "Playbook run status" }))
+    : status === "completed"
+      ? resolve(msg("Completed", { $context: "Playbook run status" }))
+      : resolve(msg("Cancelled", { $context: "Playbook run status" }));
+}
+
 export function presentPlaybook(run: PlaybookProgress, resolve: MFunctionType = mFallback) {
   const current = run.steps.find((step) => step.id === run.currentStepId);
+  const position =
+    run.position === null
+      ? resolve(msg("Last step: {stepId}", { stepId: run.currentStepId }))
+      : resolve(msg("Step {position} of {total}", { position: run.position, total: run.total }));
+  const currentTitle = current?.title ?? run.currentStepId;
   return {
-    status:
-      run.status === "active"
-        ? resolve(msg("In progress", { $context: "Playbook run status" }))
-        : run.status === "completed"
-          ? resolve(msg("Completed", { $context: "Playbook run status" }))
-          : resolve(msg("Cancelled", { $context: "Playbook run status" })),
-    position:
-      run.position === null
-        ? resolve(msg("Last step: {stepId}", { stepId: run.currentStepId }))
-        : resolve(msg("Step {position} of {total}", { position: run.position, total: run.total })),
-    currentTitle: current?.title ?? run.currentStepId,
+    headline: `${position} · ${currentTitle}`,
+    flags: [
+      run.waitingForApproval ? resolve(msg("Waiting for approval")) : null,
+      run.blocked ? resolve(msg("Blocked")) : null,
+    ].filter((flag) => flag !== null),
+    holder: run.holderName ? resolve(msg("Held by {name}", { name: run.holderName })) : null,
+    cancelReason:
+      run.cancelReason === "owner_archived"
+        ? resolve(msg("The owning conversation was archived."))
+        : run.cancelReason === "owner_deleted"
+          ? resolve(msg("The owning conversation was deleted."))
+          : run.cancelReason === "agent_cancelled"
+            ? resolve(msg("Cancelled by the playbook owner."))
+            : (run.cancelReason ?? null),
+    status: playbookRunStatus(run.status, resolve),
+    position,
+    currentTitle,
+    revisionHistory: run.latestRevision
+      ? resolve(
+          run.latestRevision.basis === "asked"
+            ? msg("Revisions: {count} · Latest change requested", { count: run.revisionCount ?? 1 })
+            : msg("Revisions: {count} · Latest change approved", { count: run.revisionCount ?? 1 }),
+        )
+      : null,
     steps: run.steps.map((step, index) => {
       const state =
         step.id === run.currentStepId
@@ -355,35 +390,6 @@ export function presentPlaybook(run: PlaybookProgress, resolve: MFunctionType = 
         ),
       } as const;
     }),
-  };
-}
-
-/** Task-style stage progress follows the live order; backtracking reopens following stages. */
-export function presentPlaybookStages(run: PlaybookProgress, resolve: MFunctionType = mFallback) {
-  const display = presentPlaybook(run, resolve);
-  const steps = display.steps.map((step) => {
-    const status =
-      run.status === "completed" || step.state === "earlier"
-        ? "completed"
-        : step.current
-          ? "inProgress"
-          : "pending";
-    return {
-      ...step,
-      status,
-      label: resolve(
-        {
-          completed: msg("Completed", { $context: "Playbook step status" }),
-          inProgress: msg("Running", { $context: "Playbook step status" }),
-          pending: msg("Pending", { $context: "Playbook step status" }),
-        }[status],
-      ),
-    } as const;
-  });
-  return {
-    ...display,
-    steps,
-    completedSteps: steps.filter((step) => step.status === "completed").length,
   };
 }
 
@@ -442,6 +448,10 @@ export function sortPlaybookRuns(runs: ReadonlyArray<PlaybookProgress>) {
 }
 
 /** A step's list label, with its persona when it names one: "1. Plan · planner". */
-export function playbookStepLabel(step: { title: string; persona?: string }, index: number) {
-  return `${index + 1}. ${step.title}${step.persona ? ` · ${step.persona}` : ""}`;
+export function playbookStepLabel(
+  step: { title: string; persona?: string; approval?: "required" },
+  index: number,
+  resolve: MFunctionType,
+) {
+  return `${index + 1}. ${step.title}${step.persona ? ` · ${step.persona}` : ""}${step.approval === "required" ? ` · ${resolve(msg("Approval required"))}` : ""}`;
 }
