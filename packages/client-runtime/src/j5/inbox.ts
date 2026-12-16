@@ -7,6 +7,8 @@ import {
   type ConnectionAccess,
   type HumanInboxItem,
   type HumanInboxResponse,
+  PLAYBOOK_EXCHANGE_PREFIX,
+  PLAYBOOK_PERSONA_EXCHANGE_PREFIX,
   type PersonaBlockResponse,
   type ScopedHumanInboxItem,
   scopedInboxItemKey,
@@ -15,7 +17,7 @@ import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
 import type { J5ReadSource, J5ReadSources } from "./readSources.ts";
-import { failureText } from "./sharing.ts";
+import { failureText, isOwnerAccess } from "./sharing.ts";
 
 export type PresentedHumanInboxItem = ScopedHumanInboxItem & {
   readonly environmentLabel: string;
@@ -203,6 +205,19 @@ export function j5SourceNotice(
 export const writesNowhere = (access: ConnectionAccess | null): boolean =>
   access?.kind === "unknown" ||
   (access?.kind === "person" && access.levels.every((held) => held.level === "viewer"));
+
+/** The server accepts these exact replies. A draft is only a reason for declining. */
+export function playbookDecision(
+  exchangeId: string,
+  access: ConnectionAccess | null,
+  draft: string,
+) {
+  if (!exchangeId.startsWith(PLAYBOOK_EXCHANGE_PREFIX)) return null;
+  if (exchangeId.startsWith(PLAYBOOK_PERSONA_EXCHANGE_PREFIX) && !isOwnerAccess(access))
+    return "owner-only";
+  const reason = draft.trim();
+  return { approve: "Approve", decline: reason ? `Decline: ${reason}` : "Decline" };
+}
 
 /**
  * Items with a typed answer when they closed stay, with the words, until the person clears them or

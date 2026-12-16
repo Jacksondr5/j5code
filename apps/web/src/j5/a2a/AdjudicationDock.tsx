@@ -120,9 +120,8 @@ export function AdjudicationDock(props: {
   const editorRef = useRef<ComposerPromptEditorHandle>(null);
 
   const asks = adjudicationAsks({
-    items: (query.data?.items ?? []).filter(
-      (item) => captain || item.exchangeId.startsWith(PLAYBOOK_EXCHANGE_PREFIX),
-    ),
+    includeOrdinaryAsks: captain,
+    items: query.data?.items ?? [],
     refused,
     threadId,
     hasWords: (exchangeId) => {

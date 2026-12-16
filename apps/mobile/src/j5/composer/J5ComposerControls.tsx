@@ -25,6 +25,7 @@ import { useCrewMembership } from "../crew/crewMemberships";
 import { RosterGateFace, useRosterGates } from "../crew/RosterGateCard";
 import {
   PlaybookCardFace,
+  type PlaybookCardState,
   playbookCardLabel,
   PlaybookSteps,
   usePlaybookCard,
@@ -62,27 +63,28 @@ interface Props {
  */
 export function J5ComposerControls(props: Props) {
   const membership = useCrewMembership(scopeThreadRef(props.environmentId, props.threadId));
-  // The Inbox is read only for a Captain's thread.
-  return commandsACrew(membership) ? (
-    <CaptainControls {...props} />
+  const captain = commandsACrew(membership);
+  const playbook = usePlaybookCard(props.environmentId, props.threadId);
+  return captain || playbook !== null ? (
+    <QuestionControls {...props} captain={captain} playbook={playbook} />
   ) : (
-    <Controls {...props} questions={null} />
+    <Controls {...props} playbook={null} questions={null} />
   );
 }
 
-function CaptainControls(props: Props) {
-  return (
-    <Controls {...props} questions={useCaptainQuestions(props.environmentId, props.threadId)} />
-  );
+type ControlsProps = Props & { readonly playbook: PlaybookCardState | null };
+
+function QuestionControls(props: ControlsProps & { readonly captain: boolean }) {
+  const questions = useCaptainQuestions(props.environmentId, props.threadId, props.captain);
+  return <Controls {...props} questions={questions} />;
 }
 
-function Controls(props: Props & { readonly questions: CaptainQuestions | null }) {
-  const { questions, slot } = props;
+function Controls(props: ControlsProps & { readonly questions: CaptainQuestions | null }) {
+  const { playbook, questions, slot } = props;
   const navigation = useNavigation();
   const resolve = useMessages();
   const gt = useGT();
   const gates = useRosterGates(props.environmentId, props.threadId);
-  const playbook = usePlaybookCard(props.environmentId, props.threadId);
   const [questionsFocused, setQuestionsFocused] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   useAnimatedReaction(

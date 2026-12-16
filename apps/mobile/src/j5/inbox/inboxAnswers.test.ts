@@ -24,12 +24,23 @@ const server = vi.hoisted(() => {
     });
     return { promise, resolve: () => resolve({ _tag: "Success", value: undefined }) };
   };
-  return { deferred, send: deferred(), reread: deferred(), cleared: vi.fn() };
+  return {
+    deferred,
+    send: deferred(),
+    reread: deferred(),
+    cleared: vi.fn(),
+    messages: [] as string[],
+  };
 });
 vi.mock("../state", () => ({
   j5Environment: { answerHumanExchange: {} },
 }));
-vi.mock("../runCommand", () => ({ runJ5Command: () => server.send.promise }));
+vi.mock("../runCommand", () => ({
+  runJ5Command: (_command: unknown, { input }: { input: { message: string } }) => {
+    server.messages.push(input.message);
+    return server.send.promise;
+  },
+}));
 vi.mock("@t3tools/client-runtime/state/runtime", () => ({
   executeAtomQuery: () => server.reread.promise,
 }));
@@ -138,6 +149,7 @@ beforeEach(async () => {
   server.send = server.deferred();
   server.reread = server.deferred();
   server.cleared.mockClear();
+  server.messages = [];
   appAtomRegistry.set(composerDraftsAtom, {});
 });
 afterEach(async () => {
@@ -183,34 +195,43 @@ it("keeps a draft per ask, so stepping between a Captain's asks never mixes thei
   expect(answers.answerText(next)).toBe("Call it Beacon");
 });
 
-it("keeps the sent words on the card until the re-read takes it away, without keeping it as answered elsewhere", async () => {
-  await render([ask], []);
-  const [item] = answers.shownItems;
-  if (item === undefined) throw new Error("the ask is not shown");
-  await act(async () => answers.setAnswerText(item, "Yes, ship it"));
+it.each([
+  [ask.exchangeId, "Yes, ship it", undefined],
+  ["exchange:j5-playbook:checkpoint", "Check the plan", "Decline: Check the plan"],
+  ["exchange:j5-playbook:persona:review", "", "Approve"],
+] as const)(
+  "keeps the original draft until the re-read removes the answered ask %s",
+  async (exchangeId, text, decision) => {
+    const request = { ...ask, exchangeId };
+    await render([request], []);
+    const [item] = answers.shownItems;
+    if (item === undefined) throw new Error("the ask is not shown");
+    await act(async () => answers.setAnswerText(item, text));
 
-  let answering: Promise<void> = Promise.resolve();
-  await act(async () => {
-    answering = answers.answer(item);
-  });
-  await act(async () => server.send.resolve());
-  // Accepted: the draft is gone, but the box still shows what was sent while the re-read runs.
-  expect(answers.answerText(item)).toBe("Yes, ship it");
-  expect(server.cleared).not.toHaveBeenCalled();
+    let answering: Promise<void> = Promise.resolve();
+    await act(async () => {
+      answering = answers.answer(item, decision);
+    });
+    expect(server.messages).toEqual([decision ?? text]);
+    await act(async () => server.send.resolve());
+    // The box retains the draft, never a decision prefix, while the re-read runs.
+    expect(answers.answerText(item)).toBe(text);
+    expect(server.cleared).not.toHaveBeenCalled();
 
-  // The open list arrives without the ask: it leaves, rather than staying as one someone else
-  // answered while the person had words in it (AC17).
-  await render([], [{ ...ask, status: "answered", terminalAt: "2026-11-19T00:01:00Z" }]);
-  expect(answers.shownItems).toEqual([]);
+    // The open list arrives without the ask: it leaves, rather than staying as one someone else
+    // answered while the person had words in it (AC17).
+    await render([], [{ ...request, status: "answered", terminalAt: "2026-11-19T00:01:00Z" }]);
+    expect(answers.shownItems).toEqual([]);
 
-  await act(async () => {
-    server.reread.resolve();
-    await answering;
-  });
-  expect(answers.pendingKey).toBeNull();
-  expect(answers.answerText(item)).toBe("");
-  expect(server.cleared).toHaveBeenCalledOnce();
-});
+    await act(async () => {
+      server.reread.resolve();
+      await answering;
+    });
+    expect(answers.pendingKey).toBeNull();
+    expect(answers.answerText(item)).toBe("");
+    expect(server.cleared).toHaveBeenCalledOnce();
+  },
+);
 
 it("drops a closed ask's saved answer that a restart reads back after the Inbox's first read", async () => {
   appAtomRegistry.set(composerDraftsLoadedAtom, false);

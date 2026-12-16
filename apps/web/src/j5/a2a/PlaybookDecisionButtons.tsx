@@ -1,7 +1,6 @@
 import { T } from "gt-react";
-import { isOwnerAccess } from "@t3tools/client-runtime/j5/sharing";
+import { playbookDecision } from "@t3tools/client-runtime/j5/inbox";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { PLAYBOOK_PERSONA_EXCHANGE_PREFIX } from "@t3tools/contracts/j5";
 import { useConnectionAccess } from "../sharing/access";
 import { Button } from "../../components/ui/button";
 
@@ -13,13 +12,14 @@ export function PlaybookDecisionButtons(props: {
   readonly submit: (answer: string) => void;
 }) {
   const access = useConnectionAccess(props.environmentId);
-  if (props.exchangeId.startsWith(PLAYBOOK_PERSONA_EXCHANGE_PREFIX) && !isOwnerAccess(access))
+  const decision = playbookDecision(props.exchangeId, access, props.reason);
+  if (decision === null) return null;
+  if (decision === "owner-only")
     return (
       <span className="text-xs text-muted-foreground">
         <T>An environment Owner can answer this request.</T>
       </span>
     );
-  const reason = props.reason.trim();
   return (
     <>
       <Button
@@ -27,7 +27,7 @@ export function PlaybookDecisionButtons(props: {
         size="sm"
         variant="outline"
         disabled={props.disabled}
-        onClick={() => props.submit(reason ? `Decline: ${reason}` : "Decline")}
+        onClick={() => props.submit(decision.decline)}
       >
         <T>Decline</T>
       </Button>
@@ -35,7 +35,7 @@ export function PlaybookDecisionButtons(props: {
         type="button"
         size="sm"
         disabled={props.disabled}
-        onClick={() => props.submit("Approve")}
+        onClick={() => props.submit(decision.approve)}
       >
         <T>Approve</T>
       </Button>
