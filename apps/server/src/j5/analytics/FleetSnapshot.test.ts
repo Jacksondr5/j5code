@@ -167,7 +167,10 @@ it.effect("counts what the fleet is doing right now, and names nothing", () =>
               AnalyticsService,
               AnalyticsService.of({
                 record: (event, properties = {}) =>
-                  Effect.sync(() => void recorded.push({ event, ...properties })),
+                  Effect.sync(() => {
+                    recorded.push({ event, ...properties });
+                    return true;
+                  }),
                 flush: Effect.void,
                 recordOwners: () => Effect.void,
               }),

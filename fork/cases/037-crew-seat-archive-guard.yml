@@ -1,0 +1,8 @@
+what: The socket refuses archiving or deleting a live Crew's seat alone, and a Captain's archive while a seat runs delegated tasks.
+seam: ws.ts wraps the dispatchCommand handler with J5's command admission, which reads the CrewSeatArchiveGuardService it provides to each socket.
+home: apps/server/src/j5/a2a/crewSeatArchiveGuard.ts
+decision: D13
+issue: 151
+drop_when: never
+paths:
+  - apps/server/src/ws.ts

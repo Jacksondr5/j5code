@@ -12,8 +12,10 @@ is configured. GitHub Actions builds use the J5 repository.
 
 ## Prerequisites
 
-- Apple Silicon Mac with Xcode Command Line Tools.
-- `fnm`, Node from `.nvmrc`, and pnpm `11.10.0`.
+- Apple Silicon Mac with Xcode 26 or later. The build compiles the Apple Speech helper, which
+  dictation uses on macOS 26, against the macOS 26 SDK, and stops with "Building the Apple Speech
+  helper requires Xcode 26 or later" when it can't.
+- `fnm`, Node from `.nvmrc`, and pnpm `12.14.0`.
 - `rustup`; entering the repository selects Rust `1.95.0` from `rust-toolchain.toml` without
   changing the machine's default toolchain.
 - A clean J5 checkout on the reviewed `j5/main` pin.
@@ -140,7 +142,8 @@ committed for one: the version is stamped into the four manifests during the bui
 
 `J5 Nightly` runs every day at 11:17 UTC and builds only when `j5/main` has moved since the last
 nightly, published at least six hours earlier. To publish one now, run `J5 Nightly` on `j5/main`;
-a run started by hand always builds. It takes no inputs. It names the build
+a run started by hand always builds. Its only input, `self_hosted_macos`, is for
+[macOS jobs GitHub doesn't pick up](#macos-jobs-github-doesnt-pick-up). It names the build
 `<x.y.z>-nightly.<yyyymmdd>.<run>`, where `x.y.z` is the version `j5/main` commits when it is newer
 than the latest stable release, and otherwise the next patch after the newer of the two, then runs
 the signed macOS build and the release for that commit. The result is a GitHub pre-release, never
@@ -190,6 +193,31 @@ to five attempts in all. If any other job failed, it leaves the run alone.
 When a run stays failed, its `J5 macOS Capacity Retry` run says why: "reached the cap of 5" when
 GitHub kept not picking the jobs up, or the job that failed on its own. Re-run the failed jobs by
 hand once the runners recover, or fix the failure first.
+
+To run the macOS jobs on your own Apple silicon Mac instead, start J5 Nightly, J5 Stable, J5 Release
+or J5 Signed macOS Build by hand with `-f self_hosted_macos=true`. Its macOS jobs wait for a runner
+labelled `j5-mac`. Then run `node scripts/j5/mac-runner.ts start` from a checkout on a machine where
+`gh` is signed in as a repository admin and SSH reaches the Mac.
+
+- **Setup, once:** on the controlling machine, write `~/.config/j5code/mac-runner.json` with
+  `{"ssh": "<ssh destination of the Mac>"}`. Add `"runnerDir"` to change the runner folder on the
+  Mac, `~/j5-mac-runner` by default. Then run `node scripts/j5/mac-runner.ts setup`. It installs a
+  pinned runner and rustup into the runner folder, and checks for Xcode 26 or newer and Apple's
+  Developer ID G2 intermediate. It is safe to re-run.
+- **A GUI session:** `codesign` fails outside one, so the Mac's user must be logged in at the Mac or
+  over Screen Sharing. Setup and start refuse without one.
+- **One job at a time:** jobs share the user's keychain search list. `start` registers a single-use
+  runner, waits for it to run one job, cleans up, then repeats. The default of two jobs fits J5
+  Nightly and J5 Stable. A manual J5 Release or J5 Signed macOS Build has one macOS job, so use
+  `start --jobs 1`. Ctrl-C stops it and cleans up.
+- **stop and status:** `stop` stops the runner, deletes any leftover `j5-mac` registration and cleans
+  up. `status` shows the Mac's state and any registered runner.
+
+The runner ends any job that isn't a manual dispatch of this repository on `j5/main`, a
+`j5/release-*` or `j5/preview-*` branch, or a `v*` tag, because it signs with the Mac user's
+keychain. It stops the runner too, and `start` stops with it. Cleanup removes signing keychains a
+job left behind, `~/setup-pnpm`, `~/.electron-gyp`, `~/Library/Caches/electron`, the notarytool
+cache and the runner's work folder.
 
 ### Going back to an older build
 
@@ -274,9 +302,7 @@ not deploy relay or Vercel services.
 The install one-liner (`https://github.com/Jacksondr5/j5code/releases/latest/download/install.sh`),
 `j5 update`, the background service, and desktop SSH remote launch all download from these releases.
 J5 no longer publishes to npm. The CLI executable is `j5`; its workspace name remains `t3` to preserve
-upstream task references and Effect service identifiers. The archive's program is `j5`, with a `t3`
-link beside it so a server from before the rename can run the update check that tells it to use
-`j5 update`.
+upstream task references and Effect service identifiers. The archive's program is `j5`.
 
 `J5 Signed macOS Build` builds an Apple Silicon DMG and ZIP on a GitHub-hosted macOS runner,
 signs with Developer ID, and notarizes the app. It verifies the mounted app's identity (J5 Code, or

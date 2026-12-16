@@ -51,6 +51,10 @@ on:
         description: Successful J5 Signed macOS Build run to publish
         required: true
         type: string
+      self_hosted_macos:
+        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-26
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       ref:
@@ -66,7 +70,7 @@ on:
         type: boolean
         default: false
       self_hosted_macos:
-        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-15
+        description: Run the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of macos-26
         type: boolean
         default: false
     outputs:
@@ -332,9 +336,12 @@ jobs:
         run: pnpm exec vp run --filter t3 build
 
       # `cli.ts build` stamps the development icons into dist/client; the
-      # archive serves that directory, so swap in the production J5 icons.
-      - name: Apply production web brand assets to the bundled client
-        run: pnpm exec node scripts/apply-web-brand-assets.ts production apps/server/dist/client
+      # archive serves that directory, so swap in the channel's J5 icons, as
+      # desktop builds do (resolveDesktopWebAssetBrand).
+      - name: Apply the channel's web brand assets to the bundled client
+        env:
+          WEB_ASSET_BRAND: ${{ needs.resolve.outputs.channel == 'nightly' && 'nightly' || 'production' }}
+        run: pnpm exec node scripts/apply-web-brand-assets.ts "$WEB_ASSET_BRAND" apps/server/dist/client
 
       # Node single-executables need a host Node with --build-sea (25.7+).
       # Keep in step with engines.node in package.json, which apps/server/vite.config.ts embeds, and
@@ -380,7 +387,7 @@ jobs:
         if: matrix.platform == 'mac'
         with:
           path: native/resource-monitor/target/aarch64-apple-darwin/release/t3-resource-monitor
-          key: j5-monitor-aarch64-apple-darwin-${{ hashFiles('native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/src/**') }}
+          key: j5-monitor-aarch64-apple-darwin-${{ hashFiles('.cargo/config.toml', 'native/resource-monitor/Cargo.lock', 'native/resource-monitor/Cargo.toml', 'native/resource-monitor/src/**') }}
 
       - name: Build resource monitor
         if: matrix.platform == 'mac' && steps.monitor-cache.outputs.cache-hit != 'true'
@@ -509,7 +516,7 @@ jobs:
             arch: arm64
             key: darwin-arm64
     name: CLI archive ${{ matrix.key }}
-    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-15' }}
+    runs-on: ${{ inputs.self_hosted_macos && fromJSON('["self-hosted","macOS","ARM64","j5-mac"]') || 'macos-26' }}
     timeout-minutes: 45
     env:
       RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
@@ -523,6 +530,7 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.ref }}
       version: ${{ needs.resolve.outputs.version }}
+      channel: ${{ needs.resolve.outputs.channel }}
 
   # `desktop` is skipped on a manual run, which publishes the build it names.
   release:

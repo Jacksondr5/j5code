@@ -365,7 +365,10 @@ it.effect("reports each run's start and its end once, with how far it got", () =
           AnalyticsService,
           AnalyticsService.of({
             record: (event, properties = {}) =>
-              Effect.sync(() => void recorded.push({ event, ...properties })),
+              Effect.sync(() => {
+                recorded.push({ event, ...properties });
+                return true;
+              }),
             flush: Effect.void,
             recordOwners: () => Effect.void,
           }),

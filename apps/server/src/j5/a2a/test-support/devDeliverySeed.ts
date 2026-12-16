@@ -46,6 +46,7 @@ import {
   layerEventSink as OrchestrationV2EventSinkLayerLive,
   layer as UpstreamOrchestrationV2LayerLive,
 } from "../../../orchestration-v2/runtimeLayer.ts";
+import * as ProviderTurnStartServiceTestkit from "../../../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import {
   EffectOutboxV2,
   layer as effectOutboxLayer,
@@ -367,6 +368,7 @@ const makeRuntimeLayer = (databasePath: string, baseDir: string, cwd: string) =>
         getById: () => Effect.succeedNone,
       }),
     ),
+    Layer.provide(ProviderTurnStartServiceTestkit.layer),
     Layer.provide(mcpSessionRegistryTestLayer),
     Layer.provide(McpProviderSessions.layer),
     Layer.provide(checkpoint),

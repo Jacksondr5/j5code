@@ -1,0 +1,8 @@
+what: J5's Crew state reuses upstream's active-runtime predicate with only a run status in hand.
+seam: threadRuntimeIsActive takes Pick<ThreadStructureRuntime, "status">, and crewState imports it.
+home: packages/client-runtime/src/j5/crewState.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - packages/client-runtime/src/state/models.ts

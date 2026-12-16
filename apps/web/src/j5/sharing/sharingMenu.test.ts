@@ -5,6 +5,8 @@ vi.mock("../../state/session", () => ({ readEnvironmentScope: () => true }));
 
 import { closeSharingDialog, sharingDialogStore } from "./sharingDialogs";
 import {
+  narrowThreadMenuItems,
+  provideSharingMenuAccess,
   provideSharingServerOwner,
   runSharingMenuAction,
   sharingMenuItems,
@@ -89,6 +91,25 @@ describe("the thread menu for someone who is not an Owner", () => {
         ),
       ),
     ).toEqual(["Rename thread", "Mark unread", "Copy", "Share thread…", "Leave thread"]);
+  });
+
+  it("gives Cmd+K the same list with none of J5's items added", () => {
+    const thread = { environmentId: "env-1", threadId: "thread-1" } as ScopedThreadRef;
+    provideSharingMenuAccess(() => ({
+      owner: false,
+      level: "collaborator",
+      holdsThread: true,
+      startsInProject: true,
+    }));
+    try {
+      expect(labels(narrowThreadMenuItems(upstream, thread))).toEqual([
+        "Rename thread",
+        "Mark unread",
+        "Copy",
+      ]);
+    } finally {
+      provideSharingMenuAccess(() => null);
+    }
   });
 
   it("gives a Viewer no Mark unread, since the read marker is everyone's", () => {

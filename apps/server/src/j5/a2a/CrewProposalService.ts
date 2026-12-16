@@ -90,7 +90,7 @@ const launchSeatOf = (seat: CrewProposalSeat): CrewLaunchSeat => {
   };
 };
 
-class CrewProposalRequestError extends Schema.TaggedError<CrewProposalRequestError>()(
+export class CrewProposalRequestError extends Schema.TaggedError<CrewProposalRequestError>()(
   "CrewProposalRequestError",
   { detail: Schema.String, nextStep: Schema.String },
 ) {
@@ -1114,8 +1114,14 @@ export const layer = Layer.effect(
               admitted.adding,
               "request",
             );
-          const outcome = yield* replayProposal(admitted.proposal, request);
-          yield* finishReplacement(outcome, proposalId, input.seat);
+          const launch = replayProposal(admitted.proposal, request).pipe(
+            Effect.tap((outcome) => finishReplacement(outcome, proposalId, input.seat)),
+          );
+          // A swap commits inside the launch; its stop and hand-off complete it, so they run
+          // even if the caller is interrupted.
+          const outcome = yield* input.seat.replaces === undefined
+            ? launch
+            : Effect.uninterruptible(launch);
           return { ...outcome, playbook: playbookOutcome(plan) };
         }),
       );
@@ -1298,42 +1304,49 @@ export const layer = Layer.effect(
             "The crew runtime preview is missing or has changed since it was shown: the roster, a seat's runtime, the playbook plan, a seat's workspace, or the Captain's branch or worktree may have changed.",
           nextStep: "Refresh the preview and review the current settings before approving.",
         });
-      const launched = yield* fulfil(
-        proposal,
-        captain,
-        withPersonaSwaps(
-          // By name: a seat on another machine resolves there, so it has no entry here.
-          withBaseCommits(
-            seats,
-            seats.map(
-              (seat) =>
-                resolved.find((entry) => entry.seat.name === seat.seat)?.workspace ??
-                seat.workspace!,
+      // Runs to the report even if the caller is interrupted (a client disconnect): stopping once
+      // approval is recorded would leave a member with no thread and no report.
+      const { launched, final } = yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          const launched = yield* fulfil(
+            proposal,
+            captain,
+            withPersonaSwaps(
+              // By name: a seat on another machine resolves there, so it has no entry here.
+              withBaseCommits(
+                seats,
+                seats.map(
+                  (seat) =>
+                    resolved.find((entry) => entry.seat.name === seat.seat)?.workspace ??
+                    seat.workspace!,
+                ),
+              ),
+              plan.swapsBySeat,
             ),
-          ),
-          plan.swapsBySeat,
-        ),
-        resolved,
-        launchPlaybook(proposal.playbook, definition),
-        pick,
-      ).pipe(
-        // The member store is authoritative when concurrent additions claim the same step.
-        Effect.catchTags({
-          CrewStepAlreadyOwnedError: (error) =>
-            Effect.fail(
-              new CrewProposalRequestError({
-                detail: `Step ${error.stepId} is already owned by seat ${error.ownerSeat}.`,
-                nextStep: "Ask the Captain to request the seat again with only unowned steps.",
-              }),
-            ),
+            resolved,
+            launchPlaybook(proposal.playbook, definition),
+            pick,
+          ).pipe(
+            // The member store is authoritative when concurrent additions claim the same step.
+            Effect.catchTags({
+              CrewStepAlreadyOwnedError: (error) =>
+                Effect.fail(
+                  new CrewProposalRequestError({
+                    detail: `Step ${error.stepId} is already owned by seat ${error.ownerSeat}.`,
+                    nextStep: "Ask the Captain to request the seat again with only unowned steps.",
+                  }),
+                ),
+            }),
+          );
+          const final = yield* proposals
+            .read(proposal.id)
+            .pipe(Effect.mapError(operationError("reading the approved proposal")));
+          // The Captain hears once the seats have started or failed to start, not now: a
+          // dispatched brief is intent, and the report says what became of it.
+          yield* reporter.watch(proposal.id, launched.seats);
+          return { launched, final };
         }),
       );
-      const final = yield* proposals
-        .read(proposal.id)
-        .pipe(Effect.mapError(operationError("reading the approved proposal")));
-      // The Captain hears once the seats have started or failed to start, not now: a
-      // dispatched brief is intent, and the report says what became of it.
-      yield* reporter.watch(proposal.id, launched.seats);
       yield* recordResolved(proposal, seats);
       return {
         proposal: final ?? proposal,

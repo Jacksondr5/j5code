@@ -1,6 +1,7 @@
 import {
   ArtifactContent,
-  ArtifactListResponse,
+  ArtifactListInput,
+  ArtifactListPage,
   ArtifactMcpFailure,
   ArtifactReadInput,
   ArtifactWriteInput,
@@ -25,8 +26,9 @@ const failure = Schema.Union([ArtifactMcpFailure, OrchestratorMcpFailure]);
 
 const ListArtifactsTool = Tool.make("j5_list_artifacts", {
   description:
-    "List durable planning artifacts shared by every thread and agent in the current project.",
-  success: ArtifactListResponse,
+    "List durable planning artifacts shared by every thread and agent in the current project, in path order, a page at a time. Narrow the list with prefix; when next_cursor is not null, pass it as cursor for the next page.",
+  parameters: ArtifactListInput,
+  success: ArtifactListPage,
   failure,
   failureMode: "return",
   dependencies,

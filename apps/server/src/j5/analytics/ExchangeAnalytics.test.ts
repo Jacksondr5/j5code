@@ -38,8 +38,7 @@ const testLayer = (recorded: Queue.Queue<Recorded>) => {
   const analytics = Layer.succeed(
     AnalyticsService,
     AnalyticsService.of({
-      record: (event, properties = {}) =>
-        Queue.offer(recorded, { event, ...properties }).pipe(Effect.asVoid),
+      record: (event, properties = {}) => Queue.offer(recorded, { event, ...properties }),
       flush: Effect.void,
       recordOwners: () => Effect.void,
     }),

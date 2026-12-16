@@ -54,14 +54,14 @@ const makeHandler = (revoked: Array<string>, failOnce = new Set<string>()) => {
   return HttpRouter.toWebHandler(routes, { disableLogger: true });
 };
 
-const call = (method: "PUT" | "DELETE", token: string, body?: unknown) =>
+const call = (method: "PUT", token: string, body?: unknown) =>
   new Request(`http://environment.test${J5_LINK_SESSION_API_PATH}`, {
     method,
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 
-it("lets a link's own token say which server holds it and revoke itself, and nothing else", async () => {
+it("lets a link's own token say which server holds it, and nothing else", async () => {
   const revoked: Array<string> = [];
   const failOnce = new Set(["auth-session:home-first"]);
   const { dispose, handler } = makeHandler(revoked, failOnce);
@@ -93,19 +93,17 @@ it("lets a link's own token say which server holds it and revoke itself, and not
       "a server holds one link here, so the session of the link it replaced is revoked",
     );
 
-    assert.equal((await handler(call("DELETE", "mac"))).status, 204);
-    assert.deepStrictEqual(revoked, ["auth-session:home-first", "auth-session:mac"]);
-
     assert.equal((await handler(call("PUT", "home-renewed", {}))).status, 400);
     assert.equal(
       (await handler(call("PUT", "outside-agent", { environmentId: "environment-home" }))).status,
       403,
       "an outside agent's session is not a link's",
     );
-    assert.equal((await handler(call("DELETE", "outside-agent"))).status, 403);
-    assert.equal((await handler(call("DELETE", "mac"))).status, 401, "a revoked token is refused");
-    assert.equal((await handler(call("DELETE", "unknown"))).status, 401);
-    assert.deepStrictEqual(revoked, ["auth-session:home-first", "auth-session:mac"]);
+    assert.equal(
+      (await handler(call("PUT", "unknown", { environmentId: "environment-home" }))).status,
+      401,
+    );
+    assert.deepStrictEqual(revoked, ["auth-session:home-first"]);
   } finally {
     await dispose();
   }

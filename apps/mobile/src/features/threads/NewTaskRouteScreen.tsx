@@ -52,6 +52,7 @@ import {
   useAddsProjectSomewhere,
   useCanAddProject,
 } from "../../j5/sharing/startAccess";
+import { StartDoor } from "../../j5/sharing/StartDoor";
 
 type NewTaskRouteParams = {
   readonly incomingShareId?: string | string[];
@@ -481,24 +482,21 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               </Text>
               {Platform.OS === "android" ? (
                 <>
-                  {/* J5: Add project is offered only to someone who may add one (FORK.md case 90). */}
-                  {catalogState.hasReadyEnvironment && !canAddProject ? null : (
-                    <View>
-                      <Button
-                        label={
-                          catalogState.hasReadyEnvironment
-                            ? gt("Add new project")
-                            : gt("Add environment")
-                        }
-                        tone="primary"
-                        onPress={() =>
-                          catalogState.hasReadyEnvironment
-                            ? navigation.dispatch(StackActions.push("AddProject"))
-                            : navigation.navigate("ConnectionsNew")
-                        }
-                      />
-                    </View>
-                  )}
+                  <StartDoor shown={!catalogState.hasReadyEnvironment || canAddProject}>
+                    <Button
+                      label={
+                        catalogState.hasReadyEnvironment
+                          ? gt("Add new project")
+                          : gt("Add environment")
+                      }
+                      tone="primary"
+                      onPress={() =>
+                        catalogState.hasReadyEnvironment
+                          ? navigation.dispatch(StackActions.push("AddProject"))
+                          : navigation.navigate("ConnectionsNew")
+                      }
+                    />
+                  </StartDoor>
                   {canStartScratch ? (
                     <View>
                       <Button
@@ -519,15 +517,13 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 </View>
               ) : (
                 <>
-                  {canAddProject ? (
-                    <View className="mt-1">
-                      <Button
-                        label={gt("Add new project")}
-                        tone="primary"
-                        onPress={() => navigation.dispatch(StackActions.push("AddProject"))}
-                      />
-                    </View>
-                  ) : null}
+                  <StartDoor shown={canAddProject} className="mt-1">
+                    <Button
+                      label={gt("Add new project")}
+                      tone="primary"
+                      onPress={() => navigation.dispatch(StackActions.push("AddProject"))}
+                    />
+                  </StartDoor>
                   {canStartScratch ? (
                     <View>
                       <Button

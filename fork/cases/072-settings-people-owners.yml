@@ -1,0 +1,23 @@
+what: Settings gains a People page, and lists, searches and changes only what the person owns; someone who owns no server sees only their device's pages.
+seam: settingsSearch spreads J5's registry tables; Settings' nav, search, scope, projects and route gate call into settingsAccess on web and mobile.
+home: apps/web/src/j5/sharing/settingsAccess.tsx
+decision: D33
+issue: 535
+drop_when: never
+paths:
+  - apps/web/src/components/settings/settingsSearch.ts
+  - apps/web/src/components/settings/SettingsSidebarNav.tsx
+  - apps/web/src/components/settings/SettingsScopeSentence.tsx
+  - apps/web/src/components/settings/SettingsScopeContext.tsx
+  - apps/web/src/components/settings/useAvailableSettingsSearchItems.ts
+  - apps/web/src/components/settings/useSettingsProjectGroups.ts
+  - apps/web/src/routes/_chat.settings.tsx
+  - apps/web/src/routeTree.gen.ts
+  - apps/web/src/components/settings/IntegrationsSettings.browser.test.tsx
+  - apps/web/src/components/settings/ProjectSettingsPanel.browser.test.tsx
+  - apps/web/src/components/settings/SettingsSidebarNav.composition.browser.test.tsx
+  - apps/mobile/src/features/settings/SettingsRouteScreen.tsx
+  - apps/mobile/src/features/settings/components/SettingsScreen.tsx
+  - apps/mobile/src/features/settings/settings-environment-filter.tsx
+  - apps/mobile/src/features/archive/ArchivedThreadsRouteScreen.tsx
+  - apps/mobile/src/Stack.tsx

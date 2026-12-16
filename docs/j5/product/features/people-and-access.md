@@ -91,6 +91,10 @@ Upstream is built for one person who sees everything, and each of its surfaces w
 
 Playbooks are the server's, and are not cut down to a scope: anyone who can write somewhere uses them, and a run starts only on a thread its person writes to. Only Owners change them.
 
+Upstream's Workflows are the server's too, and are not cut down to a scope either. They are off until an Owner turns them on. After that an Owner or a Collaborator at server scope follows runs, answers their questions and edits their definitions, as upstream allows, and nobody else sees them, a Viewer at server scope included.
+
+Two things upstream gives to any device with the right permission are an Owner's. Approving a project's worktree layout commands is one: an approval vouches for a command that an agent's worktree then runs. Reading a thread on a linked machine through this server is the other, for now: nothing yet decides who on this server may read what lives on that one.
+
 A Viewer never sees files, terminals, settings, providers or connections, at any scope: files and terminals reach the server's machine and its credentials, not just its work, and the rest configures the server. A person's inbox belongs to the person, not to a scope.
 
 ### Settings
@@ -191,6 +195,7 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - Settings worked through page by page for Collaborators and Viewers, and with it archiving and deleting for those who are not Owners ([#630](https://github.com/Jacksondr5/j5code/issues/630)).
 - Sharing, leaving and renaming from the mobile app ([#609](https://github.com/Jacksondr5/j5code/issues/609)).
 - A Viewer watching a thread's preview tabs ([#540](https://github.com/Jacksondr5/j5code/issues/540)).
+- Reading a linked machine's threads by scope, including when the two servers have different Owners ([#1695](https://github.com/Jacksondr5/j5code/issues/1695)).
 - Leaving one thread inside a project or server one holds as a whole, and the rest of the set-aside list ([#542](https://github.com/Jacksondr5/j5code/issues/542)).
 
 ## Acceptance criteria
@@ -224,6 +229,10 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 90. Upstream's `--scope` narrows the device's permissions, within the person's level, as upstream's flag does.
 91. Both `j5 pair` and `j5 auth pairing create` say what they did.
 
+#### Pairing through a link
+
+92. A linked machine cannot have this server make a pairing. A request that arrives through a link for a pairing for one of that machine's clients, or for a link code for another machine, is refused, and no client offers to ask for one.
+
 ### Scopes and levels
 
 8. A person holds a level at the server, at a project, or at a thread; Owner is offered at server scope only.
@@ -243,6 +252,11 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 19. A Collaborator at server scope adds projects; a Collaborator at project scope or wider renames and removes a project; editing a project's scripts follows upstream's permission for environment settings, so only an Owner does it.
 20. Installing a skill from a catalog is for Owners; seeing and using skills, Personas and scheduled tasks follows the scope they belong to, and changing a Persona is an Owner's, as any setting is. Playbooks are the server's: anyone who holds Collaborator at any scope sees them and has an agent run one on a thread they write to, and only an Owner saves, renames, deletes or chooses the folders of one in the app. A Collaborator's agent can still save a Playbook through its own tool, as it can change files.
 
+#### Layout commands and feedback cards
+
+93. Approving a project's worktree layout commands is an Owner's: a request to approve one from anyone else is refused, whatever permissions that person's device holds, and web tells anyone else to ask an Owner.
+94. An agent's feedback card in a thread is sent or declined by anyone who can write to that thread, and web and mobile offer its buttons to no one else.
+
 ### What each scope shows
 
 21. A thread's scope shows its conversation, the agents beneath it, its diffs, its preview tabs, the pages its tools published and the scheduled tasks bound to it. For now, a Viewer sees a thread's preview tabs listed and does not watch them.
@@ -251,6 +265,12 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 24. A Viewer is shown no files, file contents, terminals, settings, providers or connections at any scope.
 25. A person whose scope is narrower than the server is listed only the projects and threads their scope covers, and the server refuses their request for any other, whatever client sent it.
 26. Anyone who reaches a thread or a project sees the names and levels of everyone who reaches it; only an Owner sees a person's devices, their invitations and what they reach elsewhere.
+
+#### Repositories, Workflows and linked threads
+
+95. A Collaborator reads the repositories a project tracks when they can write to that project or to a thread in it, and the repositories a worktree holds when they can write to a thread that works in it and is not deleted; a request that names another project or another folder is refused. A Collaborator who can write to a thread adds a repository to its worktree. A Viewer is shown none of these (AC24).
+96. Upstream's Workflows are shown to Owners and to Collaborators at server scope, once an Owner has turned them on. Every Workflows request from anyone else is refused, a Viewer at server scope included, and web and mobile leave that server's workflows out for them and say to ask an Owner.
+97. For now, only an Owner reads a thread on a linked machine through this server; the request is refused to everyone else. Web tells them to connect to that machine directly, and the mobile app, which is told of no linked machine, offers them nothing to open.
 
 ### Settings and the first screen
 
@@ -406,3 +426,4 @@ Set aside on purpose, each tracked where it is linked. An item leaves this list 
 - 2026-12-05 — Jackson's evening review ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). An invitation never changes the access of someone already on the server, and an Owner changes access directly (AC32 and AC33 rewritten; AC48 says coming back takes a level from an Owner). A name refreshes at the next successful check, normally within the hour, and a token with no name falls back to the verified email's local part (AC56). A local name kept from a lost account stays exactly as sent (AC45).
 - 2026-12-05 — a person with an account is named by the account's name, then the local part of its verified email, then its username; an account with none of the three is refused at sign-in, and a refresh with none of them keeps the current name (AC55 and AC56 rewritten, AC81 added; [record](../../worklog/2026-12-05-j5-connect-names-and-push.md)).
 - 2026-12-05 — a council's review, with Jackson's approval ([record](../../worklog/2026-12-05-j5-connect-names-and-push.md)). AC4 split into AC82 to AC91. AC33, AC35, AC58, AC61, AC65, AC67 and AC76 rewritten. People and devices, Invitations, Names and What it is not rewritten for people who came in by a link before links for people retired.
+- 2026-12-13 — the advance onto T3 Code v0.1.12: pairing through a link is refused (AC92); approving worktree layout commands is an Owner's (AC93); a thread's writers answer an agent's feedback card (AC94); a Collaborator reads a project's tracked repositories and a worktree's where they write, and adds one to a thread they write to (AC95); upstream's Workflows follow upstream for Owners and Collaborators at server scope (AC96); reading a linked machine's thread is an Owner's for now (AC97) (Jackson, 2026-12-13).

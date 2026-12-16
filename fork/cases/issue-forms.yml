@@ -1,0 +1,9 @@
+what: Feature requests are filed on J5's own issue form instead of upstream's Discussions.
+seam: The bug form links J5's feature_request.yml, and config.yml drops upstream's Discussions contact link.
+home: .github/ISSUE_TEMPLATE/feature_request.yml
+decision: zone-2
+issue: 447
+drop_when: never
+paths:
+  - .github/ISSUE_TEMPLATE/bug_report.yml
+  - .github/ISSUE_TEMPLATE/config.yml

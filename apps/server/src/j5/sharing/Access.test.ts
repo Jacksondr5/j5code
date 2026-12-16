@@ -5,6 +5,7 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Result from "effect/Result";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -280,6 +281,36 @@ it.layer(accessLayer)("Access", (it) => {
       yield* access.removePerson(other.personId);
       const removed = yield* access.issueMcpClient(beforeRemoval, issueAgent).pipe(Effect.flip);
       assert.strictEqual(removed._tag, "StaleMcpApprovalError");
+
+      // Upstream issues under its Connect lock, which a pairing holds while it waits for the
+      // writer, so the session is issued outside the transaction. One issued while the Owners
+      // changed is ended.
+      const sql = yield* SqlClient.SqlClient;
+      let issuedInTransaction: boolean | undefined;
+      let issuedMeanwhile: string | undefined;
+      const crossed = yield* access
+        .issueMcpClient(
+          yield* approvedNow,
+          Effect.gen(function* () {
+            issuedInTransaction = Option.isSome(
+              yield* Effect.serviceOption(sql.transactionService),
+            );
+            const issued = yield* issueAgent;
+            issuedMeanwhile = issued.sessionId;
+            yield* access.setLevel({
+              personId: (yield* person("Owner lowered meanwhile", [
+                { scope: { kind: "server" }, level: "owner" },
+              ])).personId,
+              scope: { kind: "server" },
+              level: "viewer",
+            });
+            return issued;
+          }),
+        )
+        .pipe(Effect.flip);
+      assert.isFalse(issuedInTransaction);
+      assert.strictEqual(crossed._tag, "StaleMcpApprovalError");
+      assert.isFalse(yield* isLive(issuedMeanwhile as never));
     }),
   );
 

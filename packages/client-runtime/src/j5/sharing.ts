@@ -54,6 +54,14 @@ const serverLevelOf = (access: KnownConnectionAccess): PersonLevel | null =>
 export const reachesServer = (access: KnownConnectionAccess): boolean =>
   access === null || access.kind === "service" || serverLevelOf(access) !== null;
 
+/**
+ * Whether the server holds the connection to upstream's checks alone (its `isWide`): a session
+ * that is no person's, or a person who writes to the whole server. Upstream's Workflows are for
+ * these (People and access AC96), so a Viewer at server scope reaches the server without them.
+ */
+export const writesWholeServer = (access: KnownConnectionAccess): boolean =>
+  access === null || access.kind === "service" || (access.kind === "person" && access.wide);
+
 /** Whether the connection's person owns the server. A server that cannot say is treated as upstream's. */
 export const isOwnerAccess = (access: KnownConnectionAccess): boolean =>
   access === null || access.kind === "service" || (access.kind === "person" && access.owner);
@@ -729,6 +737,11 @@ export function createSharingOwnershipAtoms(input: {
     narrowEnvironmentIds: environmentIdsWhere(
       "j5:access:narrow-environments",
       (access) => access !== null && !reachesServer(access),
+    ),
+    /** Known to keep its workflows from this person: none is left out before a server answers. */
+    workflowsWithheldEnvironmentIds: environmentIdsWhere(
+      "j5:access:workflows-withheld-environments",
+      (access) => !writesWholeServer(access),
     ),
     /** Owned, or not yet answered: a server is not taken from its Owner while it answers. */
     ownedEnvironmentIds: environmentIdsWhere("j5:access:owned-environments", isOwnerAccess),

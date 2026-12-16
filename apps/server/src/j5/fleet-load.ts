@@ -32,6 +32,7 @@ import {
 } from "../orchestration-v2/runtimeLayer.ts";
 import { CodexProviderCapabilitiesV2 } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import { OrchestratorV2, type OrchestratorV2Shape } from "../orchestration-v2/Orchestrator.ts";
+import * as ProviderTurnStartServiceTestkit from "../orchestration-v2/ProviderTurnStartService.testkit.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { layerFromPath as makeSqlitePersistenceLive } from "../persistence/Sqlite.ts";
 import { SourceControlProviderRegistry } from "../sourceControl/SourceControlProviderRegistry.ts";
@@ -117,6 +118,7 @@ const HarnessLayer = Layer.merge(OrchestrationV2LayerLive, OrchestrationV2EventS
     }),
   ),
   Layer.provide(Layer.mock(ProjectService)({ getById: () => Effect.succeedNone })),
+  Layer.provide(ProviderTurnStartServiceTestkit.layer),
   Layer.provide(mcpSessionRegistryTestLayer),
   Layer.provide(McpProviderSessions.layer),
   Layer.provideMerge(SqlitePersistenceLive),

@@ -111,7 +111,7 @@ vp i
 vp run dev
 ```
 
-Open the pairing URL the dev runner prints; the bare origin does not sign in a new browser. `vp run dev:desktop` starts the Electron client instead. The [development guide](./docs/operations/development.md) has the rest: flags, ports, state directories, and sharing a dev server.
+Open the pairing URL the dev runner prints; the bare origin does not sign in a new browser. `vp run dev:desktop` starts the Electron client instead. The [development guide](./docs/operations/00_development.md) has the rest: flags, ports, state directories, and sharing a dev server.
 
 ### Before you change anything
 

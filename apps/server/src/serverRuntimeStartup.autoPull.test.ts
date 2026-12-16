@@ -158,7 +158,7 @@ it.effect("parks automatic pull until activation without delaying command readin
             Effect.onInterrupt(() => Deferred.succeed(statusInterrupted, undefined)),
           ),
       }),
-      Layer.mock(AnalyticsService.AnalyticsService)({ record: () => Effect.void }),
+      Layer.mock(AnalyticsService.AnalyticsService)({ record: () => Effect.succeed(true) }),
       // No provider logins or Connect link, so startup records no owners.
       FileSystem.layerNoop({}),
       Layer.mock(ServerSecretStore.ServerSecretStore)({ get: () => Effect.succeedNone }),
@@ -169,8 +169,6 @@ it.effect("parks automatic pull until activation without delaying command readin
         address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 3773),
       }),
       Path.layer,
-      // J5: a managed startup repoints the `j5` launcher, which needs a file system.
-      FileSystem.layerNoop({}),
     );
 
     yield* Effect.gen(function* () {

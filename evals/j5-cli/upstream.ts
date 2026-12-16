@@ -9,18 +9,24 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient } from "effect/http";
 import { Tool } from "effect/ai";
 import * as McpSchema from "effect/ai/McpSchema";
+import { ThreadId } from "@t3tools/contracts";
 
 import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.ts";
 import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.ts";
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
+import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
@@ -42,18 +48,33 @@ import {
   J5OrchestratorToolkit,
   J5ProjectToolkit,
   J5ThreadToolkit,
+  J5WorkflowToolkit,
 } from "../../apps/server/src/j5/a2a/mcp/upstreamCatalog.ts";
 import {
   answerToolCall,
   buildBase,
   buildMessages,
+  gradeSample,
   makeSample,
   McpToolUseCase,
+  pastedText,
+  type SampleRun,
   t3Default,
+  withBackgroundWait,
+  withDevices,
+  worldFilePaths,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
-import { j5Default, j5Refusal } from "./j5Results.ts";
+import {
+  j5Artifacts,
+  j5Default,
+  j5MockedArchive,
+  j5MockedPlaybookError,
+  j5Queue,
+  j5Refusal,
+} from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
+import type { Usage } from "./usage.ts";
 
 export type Sample = ReturnType<typeof makeSample>;
 type BaseModel = Parameters<typeof buildBase>[1]["model"];
@@ -62,17 +83,51 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const upstreamDir = NodePath.join(import.meta.dirname, "../mcp-tool-use");
+/** The throwaway checkout each sample's CLI runs in. */
+export const CWD = "/home/user/app";
 const decodeCase = Schema.decodeUnknownSync(Schema.fromJsonString(McpToolUseCase));
 
 /** A case plus J5's own setup fields, which upstream's schema leaves out. */
 export type J5Case = McpToolUseCase & {
   /** Codex as J5 launches it under ChatGPT subscription sharing: no native subagent tools. */
   readonly subscriptionSharing: boolean;
+  /** At most this many failed calls of each tool, such as reads of artifacts that don't exist. */
+  readonly maxFailedCalls: Readonly<Record<string, number>>;
 };
 
-const readCases = (dir: string): Array<J5Case> =>
+/** J5's own checks, after upstream's grader. */
+export const j5Checks = (testCase: J5Case, run: SampleRun) =>
+  Object.entries(testCase.maxFailedCalls).map(([tool, max]) => ({
+    check: `maxFailedCalls ${tool} <= ${max}`,
+    pass: run.calls.filter((call) => call.tool === tool && call.failed === true).length <= max,
+  }));
+
+/**
+ * Upstream's grader, then J5's checks. A turn that failed or used no tokens didn't finish, so it
+ * errors instead of being graded: it would pass every case that only lists calls to avoid.
+ */
+export const gradeRun = (testCase: J5Case, run: SampleRun & { readonly usage: Usage }) => {
+  const { inputTokens, cachedInputTokens, outputTokens } = run.usage;
+  const tokens = inputTokens + cachedInputTokens + outputTokens;
+  if (run.stopReason === "failed" || tokens === 0) {
+    const error = `The turn ended ${run.stopReason} after ${tokens} tokens.`;
+    return { checks: [], error, pass: false };
+  }
+  const checks = [
+    ...gradeSample(
+      testCase.expect,
+      { ...run, cwd: CWD },
+      pastedText(testCase),
+      worldFilePaths(testCase),
+    ),
+    ...j5Checks(testCase, run),
+  ];
+  return { checks, error: undefined, pass: checks.every((check) => check.pass) };
+};
+
+const readCases = (dir: string, keep: (file: string) => boolean = () => true): Array<J5Case> =>
   NodeFS.readdirSync(dir)
-    .filter((name) => name.endsWith(".ndjson"))
+    .filter((name) => name.endsWith(".ndjson") && keep(name))
     .flatMap((name) =>
       NodeFS.readFileSync(NodePath.join(dir, name), "utf8")
         .split("\n")
@@ -82,25 +137,44 @@ const readCases = (dir: string): Array<J5Case> =>
           return {
             ...withJ5Turns(decodeCase(line), raw),
             subscriptionSharing: raw.subscriptionSharing === true,
+            maxFailedCalls: (raw.maxFailedCalls ?? {}) as Record<string, number>,
           };
         }),
     );
 
+export const SUITES = ["all", "j5", "core"] as const;
+export type Suite = (typeof SUITES)[number];
+export const isSuite = (value: string): value is Suite => SUITES.some((suite) => suite === value);
+/** Upstream's case files J5's standing text touches, which `core` runs beside J5's own. */
+const CORE_FILES = new Set(["orchestration.ndjson", "threads-vs-tasks.ndjson"]);
+
 /**
  * Upstream's cases, plus J5's on the J5 catalog. A J5 case that names `source.replaces` takes the
  * place of that upstream case, whose tools J5 replaced or whose grading upstream's text outdated.
+ * `suite` keeps J5's cases only (`j5`), or those and upstream's `CORE_FILES` (`core`).
  */
-export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog) => {
+export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog, suite: Suite = "all") => {
   const j5 = catalog === "j5" ? readCases(NodePath.join(import.meta.dirname, "cases")) : [];
   const replaced = new Set(
     j5.flatMap(({ source }) => (typeof source?.replaces === "string" ? [source.replaces] : [])),
   );
-  const all = [
-    ...readCases(NodePath.join(upstreamDir, "cases")).filter(({ id }) => !replaced.has(id)),
-    ...j5,
-  ];
+  const upstream =
+    suite === "j5"
+      ? []
+      : readCases(
+          NodePath.join(upstreamDir, "cases"),
+          (file) => suite === "all" || CORE_FILES.has(file),
+        );
+  const all = [...upstream.filter(({ id }) => !replaced.has(id)), ...j5];
   return ids.length === 0 ? all : all.filter((testCase) => ids.includes(testCase.id));
 };
+
+/** What the case's world lets its agent use, as J5's server would tell the harness. */
+export const agentToolOptions = ({ setup }: McpToolUseCase) => ({
+  agentFeedback: setup.world?.agentFeedback ?? "off",
+  browserToolsAvailable: setup.world?.browserAgentAccess !== false,
+  deviceToolsAvailable: setup.world?.deviceAgentAccess !== false,
+});
 
 /**
  * Upstream's sample state, built on its Claude template. Only the state is used here (the fake
@@ -113,16 +187,20 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
     ).toString("utf8"),
   ).request.provider_native;
   const { role } = testCase.setup;
+  const access = agentToolOptions(testCase);
   const base = buildBase(template, {
     model: "claude-sonnet-5-5",
     keepUserInstructions: false,
     subagent: role === "delegated-child",
     nativeSubagent: role === "native-subagent",
     links: testCase.setup.linkedEnvironments === true,
-    deviceAccess: testCase.setup.world?.deviceAgentAccess !== false,
+    forge: testCase.setup.forge !== false,
+    agentFeedback: access.agentFeedback,
+    browserAccess: access.browserToolsAvailable,
+    deviceAccess: access.deviceToolsAvailable,
   });
   // Upstream's list lacks J5's tools; earlier turns that call one load it from the catalog.
-  const missing = t3McpTools(testCase, catalog)
+  const missing = t3McpTools(testCase, catalog, { codex: false })
     .map((tool) => ({
       name: `mcp__t3-code__${tool.name}`,
       description: tool.description,
@@ -135,6 +213,16 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
     model: model as BaseModel,
   });
 };
+
+/**
+ * The parts of the case's world upstream builds before a run: its fake device hosts, and its
+ * background tasks with the results earlier `t3_background_wait` calls got. Device hosts live
+ * until the scope closes.
+ */
+export const prepareWorld = (sample: Sample) =>
+  Effect.andThen(withDevices(sample), withBackgroundWait(sample)).pipe(
+    Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  );
 
 /** Neither CLI can resume a turn without a new user message, which these cases need. */
 export const UNSUPPORTED_EMPTY_PROMPT = "Unsupported: the case resumes without a user message.";
@@ -201,6 +289,7 @@ const CATALOGS = {
     ProjectToolkit,
     EnvironmentToolkit,
     ThemeToolkit,
+    FeedbackToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
     PullRequestsToolkit,
@@ -221,6 +310,8 @@ const CATALOGS = {
     J5ProjectToolkit,
     J5EnvironmentToolkit,
     J5ArtifactToolkit,
+    J5WorkflowToolkit,
+    FeedbackToolkit,
     ThemeToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
@@ -237,13 +328,20 @@ export const isCatalog = (value: string): value is Catalog => value in CATALOGS;
 /**
  * The tools the server lists for this case's thread: each tool's own EnabledWhen rule, run with
  * the invocation context T3 would give the thread (child or not, links beta off unless the case
- * turns it on, not a link session).
+ * turns it on, not a link session, agent feedback as the case's world sets it). Claude Code can
+ * hold for background work and Codex cannot, which decides `t3_background_wait`.
  */
-export const t3McpTools = (testCase: McpToolUseCase, catalog: Catalog) => {
+export const t3McpTools = (
+  testCase: McpToolUseCase,
+  catalog: Catalog,
+  harness: { readonly codex: boolean },
+) => {
   const scope = {
     thread: { subagent: testCase.setup.role === "delegated-child" },
+    capabilities: new Set(harness.codex ? [] : ["background-wait"]),
     linkedEnvironments: testCase.setup.linkedEnvironments === true,
     forge: testCase.setup.forge !== false,
+    agentFeedback: testCase.setup.world?.agentFeedback ?? "off",
   } as unknown as McpInvocationContext.McpInvocationContext["Service"];
   const client = { protocolVersion: "2025-06-18", capabilities: {} };
   const enabled = (tool: Tool.Any) => {
@@ -336,17 +434,47 @@ const capabilities = (sample: Sample, value: unknown, codex: boolean, effort: st
       }
     : value;
 
+const decodeThreadIds = Schema.decodeUnknownResult(Schema.Record(Schema.String, ThreadId));
+/**
+ * The server's schema refuses a blank thread id. Upstream's answer would throw on one while
+ * linking the thread, and the throw ended the whole shard.
+ */
+const blankThreadId = (input: Readonly<Record<string, unknown>>) => {
+  const ids = Object.fromEntries(
+    Object.entries(input).filter(
+      ([key, value]) => /^(?:threadId|\w+ThreadId)$/.test(key) && typeof value === "string",
+    ),
+  );
+  const decoded = decodeThreadIds(ids);
+  return Result.isFailure(decoded) ? decoded.failure.message : undefined;
+};
+
 let nextToolUseId = 0;
+type T3Options = { readonly codex: boolean; readonly effort: string };
+type T3Answer = { readonly value: unknown; readonly isError: boolean };
+
 /**
  * T3's result for one call, as upstream answers it: device tools from the sample's device world,
- * J5's defaults for J5 tools, then upstream's own answer from the case's mocks and world.
+ * J5's defaults for J5 tools, then upstream's own answer from the case's mocks and world. A throw
+ * in that answer, such as a thread id upstream can't link, fails the call instead of the shard.
  */
-export const t3Result = async (
+export const t3Result = (
   sample: Sample,
   name: string,
   input: Readonly<Record<string, unknown>>,
-  options: { readonly codex: boolean; readonly effort: string },
-): Promise<{ readonly value: unknown; readonly isError: boolean }> => {
+  options: T3Options,
+): Promise<T3Answer> =>
+  answer(sample, name, input, options).catch((cause: unknown) => ({
+    value: cause instanceof Error ? cause.message : String(cause),
+    isError: true,
+  }));
+
+const answer = async (
+  sample: Sample,
+  name: string,
+  input: Readonly<Record<string, unknown>>,
+  options: T3Options,
+): Promise<T3Answer> => {
   const mock = sample.testCase.setup.mocks?.[name];
   // A mock that is a T3 device error fails inside T3's device tools, as upstream does.
   const failure = deviceFailure(mock);
@@ -355,12 +483,22 @@ export const t3Result = async (
     const result = await Effect.runPromise(sample.devices.call(name, input, failure));
     return { value: result.text, isError: result.isError };
   }
+  const invalidThreadId = blankThreadId(input);
+  if (invalidThreadId !== undefined) return { value: invalidThreadId, isError: true };
   const refusal = j5Refusal(name, input);
   if (refusal !== undefined) return { value: refusal, isError: true };
+  const archive = j5MockedArchive(name, input, mock);
+  if (archive !== undefined) return archive;
+  const playbookFailure = j5MockedPlaybookError(name, mock);
+  if (playbookFailure !== undefined) return playbookFailure;
   if (name.startsWith("j5_") && (mock === undefined || mock === "default")) {
+    const artifact = j5Artifacts(sample, name, input);
+    if (artifact !== undefined) return artifact;
     const value = j5Default(sample, name, input);
     if (value !== undefined) return { value, isError: false };
   }
+  const queued = mock === undefined ? j5Queue(sample, name, input) : undefined;
+  if (queued !== undefined) return queued;
   if (name === "orchestrator_capabilities") {
     const value = mock !== undefined && mock !== "default" ? mock : t3Default(sample, name, input);
     return { value: capabilities(sample, value, options.codex, options.effort), isError: false };

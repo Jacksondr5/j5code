@@ -14,11 +14,8 @@ import { ServerSettingsService } from "../../serverSettings.ts";
 import * as Stream from "effect/Stream";
 
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import {
-  layer as runtimePolicyLayer,
-  layerFromProjectStore,
-  RuntimePolicyV2,
-} from "../../orchestration-v2/RuntimePolicy.ts";
+import { layerFromProjectStore, RuntimePolicyV2 } from "../../orchestration-v2/RuntimePolicy.ts";
+import * as WorkspaceFolders from "../../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
 import { AgentCrewInstanceService, layer as crewLayer } from "./AgentCrewInstanceService.ts";
@@ -79,17 +76,22 @@ const providerInstances = Layer.succeed(ProviderInstanceRegistry.ProviderInstanc
   streamChanges: Stream.empty,
   subscribeChanges: Effect.never,
 });
+const runtimePolicyLayer = layerFromProjectStore.pipe(
+  Layer.provide(projects),
+  Layer.provide(providerInstances),
+  Layer.provide(
+    Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+      forThread: () => Effect.succeed({ folders: [], extraRoots: [] }),
+    }),
+  ),
+  Layer.provide(ServerSettingsService.layerTest()),
+);
 const testLayer = Layer.mergeAll(
   database,
   ledgerLayer.pipe(Layer.provide(database)),
   crewLayer.pipe(Layer.provide(database)),
   // Production resolves the policy over the server's SQL client; so does this layer.
-  layerFromProjectStore.pipe(
-    Layer.provide(projects),
-    Layer.provide(providerInstances),
-    Layer.provide(database),
-    Layer.provide(ServerSettingsService.layerTest()),
-  ),
+  runtimePolicyLayer.pipe(Layer.provide(database)),
 );
 
 const seatThreadId = "thread:j5:a2a:seat-reviewer";

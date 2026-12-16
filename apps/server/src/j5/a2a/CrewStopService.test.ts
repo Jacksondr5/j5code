@@ -2,6 +2,7 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   EnvironmentId,
+  MessageId,
   OrchestratorMcpFailure,
   ProjectId,
   ThreadId,
@@ -22,7 +23,10 @@ import {
   ProjectionStoreThreadNotFoundError,
 } from "../../orchestration-v2/ProjectionStore.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import { OrchestrationEffectWorkerV2 } from "../../orchestration-v2/EffectWorker.ts";
+import { OrchestratorV2 } from "../../orchestration-v2/Orchestrator.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as LaunchHarness from "../test-support/threadLaunchHarness.ts";
 import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import {
@@ -34,7 +38,7 @@ import { CrewStopService, layer as crewStopLayer } from "./CrewStopService.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
 import { A2ALedger, layer as ledgerLayer } from "./LedgerService.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
-import { LedgerProjectId } from "./contracts.ts";
+import { LedgerProjectId, ParticipantId } from "./contracts.ts";
 
 const projectId = LedgerProjectId.make("ledger:crew-stop");
 const captainThread = ThreadId.make("thread:captain");
@@ -526,3 +530,103 @@ it.effect("stops a seat on another machine there, and owes the stop while it doe
     }).pipe(Effect.provide(layer));
   }),
 );
+
+it.effect("replaying a Crew stop does not dispatch a second real interrupt", () => {
+  const harness = LaunchHarness.makeHarness();
+  return Effect.gen(function* () {
+    const orchestrator = yield* OrchestratorV2;
+    const threadManagement = yield* ThreadManagementService;
+    const effectWorker = yield* OrchestrationEffectWorkerV2;
+    const threadId = ThreadId.make("runtime-layer-crew-stop-thread");
+    const modelSelection = LaunchHarness.modelSelection;
+
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      createdBy: "user",
+      creationSource: "web",
+      commandId: CommandId.make("runtime-layer-crew-stop-create"),
+      threadId,
+      projectId: LaunchHarness.projectId,
+      title: "Pending interrupt",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      createdBy: "user",
+      creationSource: "web",
+      commandId: CommandId.make("runtime-layer-crew-stop-message"),
+      threadId,
+      messageId: MessageId.make("runtime-layer-crew-stop-message"),
+      text: "Do not reach the provider.",
+      attachments: [],
+      modelSelection,
+      dispatchMode: { type: "start_immediately" },
+    });
+
+    const starting = yield* orchestrator.getThreadProjection(threadId);
+    const run = starting.runs[0];
+    assert.isDefined(run);
+    assert.equal(run.status, "starting");
+
+    const commandId = CommandId.make("crew-stop:builder");
+    const input = {
+      callerParticipantId: null,
+      projectId: null,
+      crewInstanceId: "crew:stop",
+      commandIds: () => ({ interruptCommandId: commandId }),
+    };
+    const stopLayer = crewStopLayer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(ThreadManagementService, threadManagement),
+          Layer.mock(A2AArchiveFacts)({}),
+          Layer.mock(AgentCrewInstanceService)({
+            serialize: (_id, effect) => effect,
+            read: () =>
+              Effect.succeed({
+                id: "crew:stop",
+                projectId: LedgerProjectId.make("project:stop"),
+                captainParticipantId: ParticipantId.make("captain"),
+                captainThreadId: threadId,
+                displayName: "Stop",
+                brief: "Stop safely",
+                version: 1,
+                createdAt: "2026-06-22T00:00:00.000Z",
+                archivedAt: null,
+                members: [
+                  {
+                    seatName: "builder",
+                    agentId: "builder",
+                    participantId: ParticipantId.make("builder"),
+                    threadId,
+                    addedVersion: 1,
+                    reason: null,
+                  },
+                ],
+              }),
+          }),
+        ),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const stop = yield* CrewStopService;
+      assert.equal((yield* stop.stop(input)).members[0]?.result, "interrupt_requested");
+      const sequence = yield* orchestrator.getThreadEventSequence(threadId);
+      assert.equal((yield* stop.stop(input)).members[0]?.result, "already_idle");
+      // Exercise the persisted command receipt too, after the run has become terminal.
+      yield* orchestrator.dispatch({ type: "thread.stop", commandId, threadId });
+      assert.equal(yield* orchestrator.getThreadEventSequence(threadId), sequence);
+      const interrupted = yield* orchestrator.getThreadProjection(threadId);
+      assert.equal(interrupted.runs[0]?.status, "interrupted");
+      assert.lengthOf(
+        interrupted.turnItems.filter((item) => item.type === "run_interrupt_request"),
+        1,
+      );
+      assert.isFalse(yield* effectWorker.runOnce());
+    }).pipe(Effect.provide(stopLayer));
+  }).pipe(Effect.provide(Layer.merge(harness.layer, harness.orchestrator)));
+});

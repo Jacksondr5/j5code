@@ -1,3 +1,4 @@
+import { DESKTOP_UPDATE_RESTART_MARKER_FILE } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- Cross-process launcher contention uses real filesystem leases and IPC barriers.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeSqlite from "node:sqlite";
@@ -21,6 +22,7 @@ import * as ProcessRunner from "../processRunner.ts";
 import { serviceLauncherLockPath } from "../serviceLauncher.ts";
 import * as BootService from "./bootService.ts";
 import { pinnedRuntimePaths } from "./pinnedRuntime.ts";
+import { RESTORE_OOMD_WATCH_SCRIPT } from "./userManagerOom.ts";
 import {
   decodeServiceUnit,
   disabledServiceTask,
@@ -50,6 +52,8 @@ vi.mock("node:fs", async (importOriginal) => {
     },
   };
 });
+
+const SCHTASKS = "D:\\WinNT\\System32\\schtasks.exe";
 
 const windowsTaskOptions = {
   userId: "PC\\theo",
@@ -248,11 +252,14 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
   yield* fs.writeFileString(runtime.entryPath, "#!/bin/sh\n");
   yield* fs.writeFileString(runtime.sentinelPath, "1.2.3\n");
 
+  const markersAtStop: boolean[] = [];
+  const markersAtPreparation: boolean[] = [];
   const commands: string[] = [];
   const invocations: ProcessRunner.ProcessRunInput[] = [];
   const timeouts = new Map<string, unknown>();
   const control: {
     failCommand: string | undefined;
+    interruptCommand?: string;
     stateAfterStop?: string;
     /** `undefined` makes `loginctl show-user` fail, as when logind does not know the user. */
     linger: string | undefined;
@@ -262,12 +269,6 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     lingerStartsManager: boolean;
     enabled: boolean;
     active: boolean;
-    /** What `systemctl is-active` prints while not active. */
-    inactiveState?: string;
-    /** `launchctl print` state lines, consumed one per call; "running" after. */
-    launchdStates?: string[];
-    /** Exact non-zero results for specific commands. */
-    results?: Map<string, { code: number; stdout?: string; stderr?: string }>;
     /** systemd refuses starts until `reset-failed`, as after `StartLimitBurst` trips. */
     startLimitHit: boolean;
     /** A Windows launcher: it holds its lock until its task ends. */
@@ -290,15 +291,30 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     ) {
       const command = `${input.command} ${input.args.join(" ")}`;
       commands.push(command);
+      const marker = path.join(baseDir, "runtime", DESKTOP_UPDATE_RESTART_MARKER_FILE);
+      if (
+        command === "systemctl --user stop j5code.service" ||
+        command === "systemctl --user disable --now j5code.service" ||
+        command === "systemctl --user restart --no-block j5code.service" ||
+        command.startsWith("launchctl bootout --wait ") ||
+        (input.command === SCHTASKS && input.args[0] === "/End")
+      ) {
+        markersAtStop.push(yield* fs.exists(marker));
+      }
+      if (
+        command === "systemctl --user daemon-reload" ||
+        (input.command === SCHTASKS && input.args[0] === "/Create")
+      ) {
+        markersAtPreparation.push(yield* fs.exists(marker));
+      }
+      if (command === control.interruptCommand) return yield* Effect.interrupt;
       invocations.push(input);
       timeouts.set(command, input.timeout);
-      const scripted = control.results?.get(command);
       if (command === "systemctl --user reset-failed j5code.service") control.startLimitHit = false;
       const refusedStart = control.startLimitHit && command.startsWith("systemctl --user restart ");
       // `--no-block` only queues the job, so systemd reports success even when it refuses it.
       const failed =
         command === control.failCommand ||
-        scripted !== undefined ||
         (refusedStart && command === "systemctl --user restart j5code.service");
       if (!failed && command.startsWith("loginctl enable-linger --no-ask-password ")) {
         control.linger = "yes";
@@ -306,8 +322,8 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       }
       if (!failed && command === "systemctl --user enable j5code.service") control.enabled = true;
       const taskMissing =
-        input.command === "schtasks" && input.args[0] !== "/Create" && control.task === undefined;
-      if (input.command === "schtasks" && !failed) {
+        input.command === SCHTASKS && input.args[0] !== "/Create" && control.task === undefined;
+      if (input.command === SCHTASKS && !failed) {
         if (input.args[0] === "/Create") {
           const xml = decodeServiceUnit(yield* fs.readFile(input.args[2] ?? ""));
           control.task = { xml, enabled: !serviceTaskIsDisabled(xml) };
@@ -333,18 +349,6 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
       ) {
         yield* fs.writeFileString(statePath, control.stateAfterStop);
       }
-      if (scripted !== undefined) {
-        return {
-          stdout: scripted.stdout ?? "",
-          stderr: scripted.stderr ?? "",
-          code: ChildProcessSpawner.ExitCode(scripted.code),
-          timedOut: false,
-          stdoutTruncated: false,
-          stderrTruncated: false,
-          stdoutInvalidUtf8: false,
-          stderrInvalidUtf8: false,
-        };
-      }
       return {
         stdout:
           input.command === "busctl"
@@ -360,7 +364,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
               })
             : input.args[0] === "--version"
               ? `t3 v${/versions[\\/]([^\\/]+)[\\/]/.exec(input.command)?.[1] ?? "1.2.3"}\n`
-              : input.command === "schtasks" && input.args.includes("/XML")
+              : input.command === SCHTASKS && input.args.includes("/XML")
                 ? control.task?.enabled === false
                   ? disabledServiceTask(control.task.xml)
                   : (control.task?.xml ?? "")
@@ -370,11 +374,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                     ? control.enabled
                       ? "enabled\n"
                       : "disabled\n"
-                    : input.args[1] === "is-active"
-                      ? `${control.active ? "active" : (control.inactiveState ?? "inactive")}\n`
-                      : input.command === "launchctl" && input.args[0] === "print"
-                        ? `\tstate = ${control.launchdStates?.shift() ?? "running"}\n`
-                        : "",
+                    : "",
         stderr: "",
         code: ChildProcessSpawner.ExitCode(
           taskMissing && input.args.includes("/HRESULT")
@@ -443,6 +443,7 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
                 USERPROFILE: home,
                 LOCALAPPDATA: path.join(home, "AppData", "Local"),
                 USERDOMAIN: "PC",
+                windir: "D:\\WinNT",
                 USERNAME: "theo",
                 ...(environmentPath === undefined || environmentPath === ""
                   ? {}
@@ -471,12 +472,51 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
     commands,
     invocations,
     timeouts,
+    markersAtStop,
+    markersAtPreparation,
     control,
     runtime,
   };
 });
 
 it.layer(NodeServices.layer)("boot service install", (it) => {
+  it.effect(
+    "marks immediate and deferred service restarts without blocking on a marker error",
+    () =>
+      Effect.gen(function* () {
+        const { service, fs, baseDir, control, markersAtStop, makeService } = yield* makeHarness();
+        const path = yield* Path.Path;
+        const marker = path.join(baseDir, "runtime", DESKTOP_UPDATE_RESTART_MARKER_FILE);
+        yield* service.install();
+        expect(markersAtStop).toEqual([]);
+        expect(yield* fs.exists(marker)).toBe(false);
+
+        const newer = yield* makeService(undefined, "1.2.4");
+        yield* newer.install();
+        expect(markersAtStop).toEqual([true]);
+        expect(yield* fs.exists(marker)).toBe(false);
+
+        const next = yield* makeService(undefined, "1.2.5");
+        yield* next.install({ start: false });
+        expect(markersAtStop).toEqual([true]);
+        expect(yield* fs.exists(marker)).toBe(false);
+        yield* next.restart;
+        expect(markersAtStop).toEqual([true, true]);
+        expect(yield* fs.exists(marker)).toBe(false);
+
+        control.failCommand = "systemctl --user stop j5code.service";
+        const error = yield* next.restart.pipe(Effect.flip);
+        expect(error._tag).toBe("BootServiceCommandError");
+        expect(markersAtStop).toEqual([true, true, true]);
+        expect(yield* fs.exists(marker)).toBe(false);
+
+        control.failCommand = undefined;
+        yield* fs.makeDirectory(marker);
+        expect(yield* next.restart).toBe("restarted");
+        expect((yield* fs.stat(marker)).type).toBe("Directory");
+      }),
+  );
+
   it.effect(
     "fails before installing files or validating a runtime when lingering needs an administrator",
     () =>
@@ -1226,12 +1266,13 @@ process.disconnect();
 
   it.effect("pauses only this home's running service for maintenance, even when it fails", () =>
     Effect.gen(function* () {
-      const { service, commands, control, makeService } = yield* makeHarness();
+      const { service, commands, control, makeService, markersAtStop } = yield* makeHarness();
       yield* service.install();
       const failure = yield* service
         .withStopped(Effect.failSync(() => (control.active ? "running" : "repair failed")))
         .pipe(Effect.flip);
       expect(failure).toBe("repair failed");
+      expect(markersAtStop).toEqual([false]);
       expect(control.active).toBe(true);
 
       control.failCommand = "systemctl --user stop j5code.service";
@@ -1314,6 +1355,28 @@ process.disconnect();
     }),
   );
 
+  it.effect("treats a symlinked T3 home path as the same home", () =>
+    Effect.gen(function* () {
+      const { service, fs, baseDir, commands, makeService } = yield* makeHarness();
+      yield* service.install();
+      const path = yield* Path.Path;
+      const linkDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-symlink-home-" });
+      const aliasDir = path.join(linkDir, "a$$b");
+      yield* fs.symlink(baseDir, aliasDir);
+
+      const alias = yield* makeService(undefined, "1.2.3", aliasDir);
+      expect(yield* alias.status).toMatchObject({ current: true });
+      expect((yield* alias.status).otherBaseDir).toBeUndefined();
+      expect(yield* alias.restart).toBe("restarted");
+      commands.length = 0;
+      yield* alias.withStopped(Effect.void);
+      expect(commands).toContain("systemctl --user stop j5code.service");
+      expect((yield* alias.install()).baseDir).toBe(aliasDir);
+      expect(yield* service.status).toMatchObject({ current: true });
+      expect((yield* service.status).otherBaseDir).toBeUndefined();
+    }),
+  );
+
   it.effect("hands the whole install to systemd without changing the running service", () =>
     Effect.gen(function* () {
       const { fs, commands, invocations, control, makeService } = yield* makeHarness();
@@ -1367,9 +1430,19 @@ process.disconnect();
     "queues an in-service restart without stopping the caller, even on handoff failure",
     () =>
       Effect.gen(function* () {
-        const { service, fs, statePath, commands, control, makeService } = yield* makeHarness();
+        const {
+          service,
+          fs,
+          statePath,
+          commands,
+          control,
+          makeService,
+          markersAtStop,
+          markersAtPreparation,
+        } = yield* makeHarness();
         const plan = yield* service.install();
         const state = yield* fs.readFileString(statePath);
+        const relayMarker = `${plan.baseDir}/runtime/${DESKTOP_UPDATE_RESTART_MARKER_FILE}`;
         const marker = `${plan.baseDir}/runtime/${SERVICE_RESTART_PENDING_FILE}`;
         yield* fs.writeFileString(marker, "1.2.3\n");
         const inside = yield* makeService(undefined, "1.2.3", undefined, true);
@@ -1380,17 +1453,38 @@ process.disconnect();
         expect(error).toMatchObject({ _tag: "BootServiceCommandError", exitCode: 1 });
         expect(commands).toEqual(["systemctl --user daemon-reload"]);
         expect(control.active).toBe(true);
+        expect(yield* fs.exists(relayMarker)).toBe(false);
+        expect(markersAtPreparation.at(-1)).toBe(false);
+        expect(markersAtStop).toEqual([]);
+
+        const queueCommand = "systemctl --user restart --no-block j5code.service";
+        control.failCommand = queueCommand;
+        expect((yield* inside.restart.pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
+        expect(markersAtStop).toEqual([true]);
+        expect(yield* fs.exists(relayMarker)).toBe(false);
+
+        control.failCommand = undefined;
+        control.interruptCommand = queueCommand;
+        const interrupted = yield* inside.restart.pipe(Effect.forkScoped);
+        expect((yield* Fiber.await(interrupted))._tag).toBe("Failure");
+        expect(markersAtStop).toEqual([true, true]);
+        expect(yield* fs.exists(relayMarker)).toBe(false);
+        delete control.interruptCommand;
 
         control.failCommand = undefined;
         commands.length = 0;
         const outcome = yield* inside.restart;
         expect(commands).toEqual([
           "systemctl --user daemon-reload",
+          `/bin/sh -c ${RESTORE_OOMD_WATCH_SCRIPT}`,
           "systemctl --user enable j5code.service",
           "systemctl --user reset-failed j5code.service",
           "systemctl --user restart --no-block j5code.service",
         ]);
         expect(outcome).toBe("queued");
+        expect(markersAtStop).toEqual([true, true, true]);
+        expect(markersAtPreparation).not.toContain(true);
+        expect(yield* fs.exists(relayMarker)).toBe(true);
         expect(yield* fs.readFileString(statePath)).toBe(state);
         expect(yield* fs.readFileString(marker)).toBe("1.2.3\n");
       }),
@@ -1472,104 +1566,10 @@ process.disconnect();
     }),
   );
 
-  // J5: a zero exit from the start command does not prove the unit runs.
-  it.effect("fails a fresh install whose unit systemd skipped starting", () =>
-    Effect.gen(function* () {
-      const { service, fs, commands, control } = yield* makeHarness();
-      control.active = false;
-      control.results = new Map([
-        // A failed Condition*= skips the start; restart still exits 0.
-        ["systemctl --user restart j5code.service", { code: 0 }],
-      ]);
-
-      const error = yield* service.install().pipe(Effect.flip);
-
-      expect(error).toMatchObject({ _tag: "BootServiceNotRunningError", state: "inactive" });
-      expect(commands.filter((command) => command.includes("is-active"))).toHaveLength(1);
-      expect(yield* fs.readFileString((yield* service.status).logPath)).toContain(
-        "not running (inactive)",
-      );
-    }),
-  );
-
-  it.effect("waits a bounded time for a unit that is still activating", () =>
-    Effect.gen(function* () {
-      const { service, commands, control } = yield* makeHarness("darwin");
-      // Settle sleeps are recorded and return at once: the wait is read from what
-      // install asked to sleep, so no clock has to be stepped around its file I/O.
-      const clock = yield* Clock.Clock;
-      const sleeps: Array<number> = [];
-      const settle = <A, E>(effect: Effect.Effect<A, E>) =>
-        Effect.provideService(effect, Clock.Clock, {
-          ...clock,
-          sleep: (duration) => Effect.sync(() => void sleeps.push(Duration.toMillis(duration))),
-        });
-
-      control.launchdStates = ["spawn scheduled", "spawn scheduled"];
-      yield* settle(service.install());
-      expect(commands.filter((command) => command.startsWith("launchctl print"))).toHaveLength(3);
-      expect(sleeps).toEqual([500, 500]);
-
-      sleeps.length = 0;
-      control.launchdStates = Array.from({ length: 20 }, () => "not running");
-      expect(yield* settle(service.install().pipe(Effect.flip))).toMatchObject({
-        _tag: "BootServiceNotRunningError",
-        state: "not running",
-      });
-      // Bounded: ten probes with a half-second between each, then it gives up.
-      expect(control.launchdStates).toHaveLength(10);
-      expect(sleeps).toEqual(Array.from({ length: 9 }, () => 500));
-    }),
-  );
-
-  it.effect("refuses to install under a drop-in that gates starting, and reports it", () =>
-    Effect.gen(function* () {
-      const { service, fs, statePath, commands } = yield* makeHarness();
-      const path = yield* Path.Path;
-      const unitPath = (yield* service.status).unitPath;
-      const dropInDir = `${unitPath}.d`;
-      yield* fs.makeDirectory(dropInDir, { recursive: true });
-      // An operator's port override is fine and stays.
-      yield* fs.writeFileString(
-        path.join(dropInDir, "10-port.conf"),
-        "[Service]\nEnvironment=T3CODE_PORT=5773\n",
-      );
-      const gating = path.join(dropInDir, "90-managed-migration.conf");
-      yield* fs.writeFileString(gating, `[Unit]\nConditionPathExists=!${statePath}\n`);
-
-      expect(yield* service.status).toMatchObject({
-        installed: false,
-        problems: ["service-dropin-conditions"],
-      });
-      const error = yield* service.install().pipe(Effect.flip);
-      expect(error).toMatchObject({
-        _tag: "BootServicePrerequisiteError",
-        problem: "service-dropin-conditions",
-        paths: [gating],
-      });
-      expect(error.message).toContain(gating);
-      expect(error.message).not.toContain("10-port.conf");
-      expect(yield* fs.exists(unitPath)).toBe(false);
-      expect(yield* fs.exists(statePath)).toBe(false);
-      expect(commands.some((command) => command.includes("daemon-reload"))).toBe(false);
-
-      yield* fs.remove(gating);
-      yield* service.install();
-      expect((yield* service.status).current).toBe(true);
-      yield* fs.writeFileString(
-        path.join(dropInDir, "20-assert.conf"),
-        "[Unit]\nAssertPathExists=/nowhere\n",
-      );
-      expect(yield* service.status).toMatchObject({
-        current: false,
-        problems: ["service-dropin-conditions"],
-      });
-    }),
-  );
-
   it.effect("installs, reports current state, and uninstalls on macOS", () =>
     Effect.gen(function* () {
-      const { service, fs, statePath, commands, timeouts, runtime } = yield* makeHarness("darwin");
+      const { service, fs, statePath, commands, timeouts, runtime, markersAtStop } =
+        yield* makeHarness("darwin");
       const path = yield* Path.Path;
       const plan = yield* service.install();
 
@@ -1592,7 +1592,13 @@ process.disconnect();
         current: true,
         installedVersion: "1.2.3",
       });
+      const relayMarker = path.join(plan.baseDir, "runtime", DESKTOP_UPDATE_RESTART_MARKER_FILE);
+      expect(yield* service.restart).toBe("restarted");
+      expect(markersAtStop).toEqual([true]);
+      expect(yield* fs.exists(relayMarker)).toBe(false);
       expect(yield* service.uninstall).toBe(true);
+      expect(markersAtStop).toEqual([true, false]);
+      expect(yield* fs.exists(relayMarker)).toBe(false);
       expect((yield* service.status).installed).toBe(false);
       expect(commands.some((command) => command.startsWith("systemctl "))).toBe(false);
       // launchd can take 90s to bootout; the runner's 60s default could let bootstrap race it.
@@ -1622,9 +1628,9 @@ process.disconnect();
         protocol: SERVICE_LAUNCHER_PROTOCOL,
         activeVersion: "1.2.3",
       });
-      expect(commands.filter((command) => command.startsWith("schtasks "))).toEqual([
-        `schtasks /Create /XML ${plan.unitPath} /TN j5code-PC-theo /F`,
-        "schtasks /Run /TN j5code-PC-theo",
+      expect(commands.filter((command) => command.startsWith(`${SCHTASKS} `))).toEqual([
+        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN j5code-PC-theo /F`,
+        `${SCHTASKS} /Run /TN j5code-PC-theo`,
       ]);
       // No launcher holds the lock here.
       expect(yield* service.status).toMatchObject({
@@ -1634,7 +1640,7 @@ process.disconnect();
       });
 
       // A task that Task Scheduler refuses to delete stays installed, so a retry finds it.
-      control.failCommand = "schtasks /Delete /TN j5code-PC-theo /F";
+      control.failCommand = `${SCHTASKS} /Delete /TN j5code-PC-theo /F`;
       expect((yield* service.uninstall.pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
       expect((yield* service.status).installed).toBe(true);
       control.failCommand = undefined;
@@ -1642,9 +1648,9 @@ process.disconnect();
       commands.length = 0;
       expect(yield* service.uninstall).toBe(true);
       expect(commands).toEqual([
-        "schtasks /Change /TN j5code-PC-theo /DISABLE",
-        "schtasks /End /TN j5code-PC-theo",
-        "schtasks /Delete /TN j5code-PC-theo /F",
+        `${SCHTASKS} /Change /TN j5code-PC-theo /DISABLE`,
+        `${SCHTASKS} /End /TN j5code-PC-theo`,
+        `${SCHTASKS} /Delete /TN j5code-PC-theo /F`,
       ]);
       expect(control.task).toBeUndefined();
       expect((yield* service.status).installed).toBe(false);
@@ -1684,37 +1690,61 @@ process.disconnect();
       commands.length = 0;
       yield* service.withStopped(Effect.sync(() => commands.push("repair")));
       expect(commands.filter((command) => !command.includes("/Query"))).toEqual([
-        "schtasks /Change /TN j5code-PC-theo /DISABLE",
-        "schtasks /End /TN j5code-PC-theo",
+        `${SCHTASKS} /Change /TN j5code-PC-theo /DISABLE`,
+        `${SCHTASKS} /End /TN j5code-PC-theo`,
         "repair",
-        "schtasks /Change /TN j5code-PC-theo /ENABLE",
-        "schtasks /Run /TN j5code-PC-theo",
+        `${SCHTASKS} /Change /TN j5code-PC-theo /ENABLE`,
+        `${SCHTASKS} /Run /TN j5code-PC-theo`,
       ]);
     }),
   );
 
   it.effect("hands an in-service install and restart to Task Scheduler on Windows", () =>
     Effect.gen(function* () {
-      const { service, fs, statePath, commands, makeService } = yield* makeHarness("win32");
+      const {
+        service,
+        fs,
+        statePath,
+        commands,
+        control,
+        makeService,
+        markersAtStop,
+        markersAtPreparation,
+      } = yield* makeHarness("win32");
       const plan = yield* service.install();
       const inside = yield* makeService(undefined, "1.2.4", undefined, true);
+      const relayMarker = `${plan.baseDir}/runtime/${DESKTOP_UPDATE_RESTART_MARKER_FILE}`;
       const handoff = [
-        `schtasks /Create /XML ${plan.unitPath} /TN j5code-PC-theo /F`,
-        "schtasks /End /TN j5code-PC-theo",
-        "schtasks /Run /TN j5code-PC-theo",
+        `${SCHTASKS} /Create /XML ${plan.unitPath} /TN j5code-PC-theo /F`,
+        `${SCHTASKS} /End /TN j5code-PC-theo`,
+        `${SCHTASKS} /Run /TN j5code-PC-theo`,
       ];
       commands.length = 0;
 
       expect(yield* inside.install()).toMatchObject({ handedOff: true, logPath: plan.logPath });
-      expect(commands.filter((command) => command.startsWith("schtasks "))).toEqual(handoff);
+      expect(commands.filter((command) => command.startsWith(`${SCHTASKS} `))).toEqual(handoff);
       expect(parseServiceState(yield* fs.readFileString(statePath))?.activeVersion).toBe("1.2.4");
       expect(
         yield* fs.readFileString(`${plan.baseDir}/runtime/${SERVICE_RESTART_PENDING_FILE}`),
       ).toBe("1.2.4\n");
 
+      expect(markersAtStop).toEqual([true]);
+      expect(yield* fs.exists(relayMarker)).toBe(true);
+      yield* fs.remove(relayMarker);
+
       commands.length = 0;
       expect(yield* inside.restart).toBe("queued");
       expect(commands).toEqual(handoff);
+      expect(markersAtStop).toEqual([true, true]);
+      expect(yield* fs.exists(relayMarker)).toBe(true);
+      yield* fs.remove(relayMarker);
+
+      expect(markersAtPreparation).not.toContain(true);
+      control.failCommand = handoff[0];
+      expect((yield* inside.restart.pipe(Effect.flip))._tag).toBe("BootServiceCommandError");
+      expect(yield* fs.exists(relayMarker)).toBe(false);
+      expect(markersAtPreparation.at(-1)).toBe(false);
+      expect(markersAtStop).toEqual([true, true]);
     }),
   );
 
@@ -1827,43 +1857,6 @@ process.disconnect();
       expect(commands).toContain(bootstrap);
       expect(yield* fs.exists(markerPath)).toBe(false);
       expect((yield* service.status).current).toBe(true);
-    }),
-  );
-});
-
-it.layer(NodeServices.layer)("J5 service ownership", (it) => {
-  it.effect("refuses to take over a j5code.service that J5 did not write", () =>
-    Effect.gen(function* () {
-      const { service, fs, statePath, commands } = yield* makeHarness();
-      const path = yield* Path.Path;
-      const home = path.dirname(path.dirname(path.dirname(statePath)));
-      const foreignPath = path.join(home, ".config", "systemd", "user", "j5code.service");
-      yield* fs.makeDirectory(path.dirname(foreignPath), { recursive: true });
-      const foreign = [
-        "[Unit]",
-        "Description=J5 Code dogfood server (source checkout)",
-        "[Service]",
-        "Environment=J5CODE_HOME=%h/.j5code",
-        "ExecStart=/usr/bin/env bash -lc 'exec node apps/server/dist/bin.mjs serve'",
-        "",
-      ].join("\n");
-      yield* fs.writeFileString(foreignPath, foreign);
-
-      const error = yield* service.install().pipe(Effect.flip);
-
-      expect(error).toMatchObject({
-        _tag: "BootServicePrerequisiteError",
-        problem: "foreign-service-present",
-      });
-      expect(yield* fs.readFileString(foreignPath)).toBe(foreign);
-      expect(
-        commands.some(
-          (command) =>
-            command.startsWith("systemctl ") &&
-            !command.includes("show-environment") &&
-            !command.includes(" is-"),
-        ),
-      ).toBe(false);
     }),
   );
 });

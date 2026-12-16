@@ -124,7 +124,10 @@ const authLayer = Layer.effect(
   }),
 );
 
-/** Closes a socket once its session's person is suspended, beside upstream's own reasons. */
+/**
+ * Closes a socket once its session's person is suspended, and an MCP client's open stream once
+ * its approver is, beside upstream's own reasons.
+ */
 const sessionStoreLayer = Layer.effect(
   SessionStore.SessionStore,
   Effect.gen(function* () {
@@ -142,7 +145,11 @@ const sessionStoreLayer = Layer.effect(
         `;
       if (row === undefined) return yield* Effect.never;
       const session = { sessionId, subject: row.subject };
-      while ((yield* sessionSuspension(sql, session)) === null) {
+      // An MCP client's event stream and webhooks outlive the request that opened them.
+      while (
+        (yield* sessionSuspension(sql, session)) === null &&
+        !(yield* mcpClientSuspended(sql, sessionId))
+      ) {
         yield* PubSub.take(changes);
       }
     }, Effect.scoped);

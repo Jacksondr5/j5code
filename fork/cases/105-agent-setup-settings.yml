@@ -1,0 +1,11 @@
+what: Settings carry J5's crewAutoApprove setting, and the Personas settings entry is named Agent Setup on web and mobile.
+seam: settings.ts registers crewAutoApprove; settingsSearch.ts spreads J5's search items; mobile's settings list and route titles name Agent Setup.
+home: apps/web/src/j5/settings/settingsRegistry.ts
+decision: zone-2
+issue: 743
+drop_when: never
+paths:
+  - packages/contracts/src/settings.ts
+  - apps/web/src/components/settings/settingsSearch.ts
+  - apps/mobile/src/features/settings/SettingsRouteScreen.tsx
+  - apps/mobile/src/Stack.tsx

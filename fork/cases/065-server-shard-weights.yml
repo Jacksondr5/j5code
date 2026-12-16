@@ -1,0 +1,8 @@
+what: CI splits the server suite into equal shards using test durations recorded from J5's own suite, J5 test files included.
+seam: shardWeights.json is regenerated with upstream's unchanged update-test-shard-weights.ts script.
+home: apps/server/src/testUtils/shardWeights.json
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/testUtils/shardWeights.json

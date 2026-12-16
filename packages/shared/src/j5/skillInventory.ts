@@ -9,6 +9,12 @@ export const SKILL_ORIGINS = [
   "Other",
 ] as const;
 export type SkillOrigin = (typeof SKILL_ORIGINS)[number];
+
+/** Providers J5 installs catalog skills and links into; the server maps each to its folders. */
+const SKILL_ROOT_DRIVERS = ["codex", "claudeAgent", "cursor"] as const;
+export type SkillRootDriver = (typeof SKILL_ROOT_DRIVERS)[number];
+export const hasSkillRoot = <D extends string>(driver: D): driver is D & SkillRootDriver =>
+  (SKILL_ROOT_DRIVERS as ReadonlyArray<string>).includes(driver);
 // Paths belong to the selected environment, which may run Windows even when
 // this browser does not. Never resolve them against the browser's location.
 export function normalizePath(value: string): string {
@@ -76,6 +82,8 @@ export function skillDiscoveryState(
   provider: ServerProvider | undefined,
   cwd?: string,
 ): SkillDiscoveryState {
+  // Cursor discovers skills only for a workspace; its machine snapshot never scans.
+  if (!cwd && provider?.driver === "cursor") return "not-checked";
   const workspace = cwd
     ? provider?.workspaceSnapshots?.find(
         (snapshot) => normalizePath(snapshot.cwd) === normalizePath(cwd),

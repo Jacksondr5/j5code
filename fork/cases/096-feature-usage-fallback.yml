@@ -1,0 +1,8 @@
+what: J5's person actions are counted as upstream's feature.used events.
+seam: featureUsage falls back to J5_METHOD_FEATURES when upstream's METHOD_FEATURES has no entry for the method.
+home: apps/server/src/j5/analytics/featureUsage.ts
+decision: zone-2
+issue: 766
+drop_when: never
+paths:
+  - apps/server/src/telemetry/FeatureUsage.ts

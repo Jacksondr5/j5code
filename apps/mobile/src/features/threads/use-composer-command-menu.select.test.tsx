@@ -14,13 +14,16 @@ vi.mock("../../state/use-composer-drafts", () => ({
   useComposerDraftSelection: () => null,
 }));
 vi.mock("../../lib/uuid", () => ({ uuidv4: () => "context-id" }));
-// J5 (cases 49, Playbooks): the `@` picker and playbook library; the real modules load Expo's runtime.
-vi.mock("../../j5/agents/useAgentMentionPicker", () => ({
-  useAgentMentionPicker: () => ({ items: [], isPending: false, error: null }),
-}));
-vi.mock("../../j5/state", () => ({ j5Environment: { playbookLibrary: vi.fn() } }));
-vi.mock("../../state/query", () => ({
-  useEnvironmentQuery: () => ({ data: undefined, isPending: false, error: null }),
+// J5's rows in this menu are tested in j5/composer/composerCommandMenu.test.ts.
+vi.mock("../../j5/composer/composerCommandMenu", () => ({
+  j5BuiltInSlashCommands: () => [],
+  j5ComposerItemReplacement: () => null,
+  useJ5ComposerCommandMenu: () => ({
+    items: null,
+    mentionItems: [],
+    isLoading: false,
+    error: null,
+  }),
 }));
 vi.mock("../../state/server", () => ({
   serverEnvironment: {
@@ -41,7 +44,6 @@ it("/model clears only its trigger and opens the model picker", async () => {
       draftMessage: "fix this /mod",
       ownerKey: "draft",
       environmentId: null,
-      projectId: null,
       projectCwd: null,
       selectedProviderStatus: null,
       hasThread: true,
