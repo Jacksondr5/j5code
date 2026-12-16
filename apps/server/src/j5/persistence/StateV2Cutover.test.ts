@@ -34,9 +34,7 @@ const readJ5Rows = Effect.fn("readJ5Rows")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const tables = yield* sql<{ readonly name: string }>`
     SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'j5\\_%' ESCAPE '\\'
-      AND name <> 'j5_upstream_migration_history'
-      -- Startup runs this lane on the copy; its ledger is bookkeeping, not a J5 row to keep.
-      AND name <> 'j5_run_observability_migrations' ORDER BY name`;
+      AND name <> 'j5_upstream_migration_history' ORDER BY name`;
   const rows: Record<string, ReadonlyArray<string>> = {};
   for (const { name } of tables) {
     const table = yield* sql.unsafe<Record<string, unknown>>(`SELECT * FROM "${name}"`);
@@ -147,6 +145,50 @@ it.effect("an existing statev2.sqlite wins and state.sqlite is never recopied", 
           );
         }),
       );
+    }),
+  ),
+);
+
+it.effect("a home that ran the retired run-observability lane starts without migrating", () =>
+  withBaseDir(({ baseDir, sourcePath, destinationPath }) =>
+    Effect.gen(function* () {
+      yield* seedPinWithJ5State.pipe(Effect.provide(atFile(sourcePath)));
+      yield* boot(baseDir, Effect.void);
+      yield* Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        // What the lane's one migration left: Effect's ledger table and the index it created.
+        yield* sql`CREATE TABLE j5_run_observability_migrations (
+          migration_id INTEGER PRIMARY KEY NOT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          name VARCHAR(255) NOT NULL
+        )`;
+        yield* sql`INSERT INTO j5_run_observability_migrations (migration_id, name)
+          VALUES (1, 'QueuedRunWatchdogLookup')`;
+        yield* sql`CREATE INDEX j5_run_observability_status_requested_run_idx
+          ON orchestration_v2_projection_runs(status, requested_at, run_id)`;
+      }).pipe(Effect.provide(atFile(destinationPath)));
+      const path = yield* Path.Path;
+      const snapshots = () =>
+        NodeFS.readdirSync(path.dirname(destinationPath)).filter((name) =>
+          name.includes(".pre-migration-"),
+        );
+      const before = snapshots();
+
+      yield* boot(
+        baseDir,
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          assert.deepStrictEqual(yield* readHistory(), migrationManifest);
+          assert.lengthOf(
+            yield* sql`SELECT name FROM sqlite_master
+              WHERE name IN ('j5_run_observability_migrations',
+                'j5_run_observability_status_requested_run_idx')`,
+            2,
+          );
+        }),
+      );
+      // Nothing was pending, so startup took no pre-migration snapshot.
+      assert.deepStrictEqual(snapshots(), before);
     }),
   ),
 );

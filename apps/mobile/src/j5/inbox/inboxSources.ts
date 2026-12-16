@@ -1,7 +1,7 @@
 import {
   type CrewApprovalReadPlan,
   crewApprovalReadPlan,
-} from "@t3tools/client-runtime/j5/crew-inbox-requests";
+} from "@t3tools/client-runtime/j5/crewInboxRequests";
 import { writesNowhere } from "@t3tools/client-runtime/j5/inbox";
 import {
   createJ5ReadSourcesAtom,

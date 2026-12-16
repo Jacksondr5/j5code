@@ -2,8 +2,8 @@ import { assert, describe, it } from "@effect/vitest";
 
 import {
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
-  T3_CODE_ORCHESTRATION_SECTIONS,
   t3AcpPromptWithInstructions,
+  t3CodeOrchestrationSections,
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
 } from "../server/orchestrationInstructions.ts";
@@ -11,8 +11,9 @@ import {
   J5_ACP_MCP_FALLBACK_INSTRUCTIONS,
   J5_ORCHESTRATION_INSTRUCTIONS,
   J5_ORCHESTRATION_SECTIONS,
+  j5OrchestrationSections,
 } from "./orchestrationInstructions.ts";
-import { PLAYBOOK_INSTRUCTIONS } from "./playbookInstructions.ts";
+import { PLAYBOOK_INSTRUCTIONS, PLAYBOOK_LIBRARY_INSTRUCTIONS } from "./playbookInstructions.ts";
 
 // Codex cuts the middle out of any additionalContext entry over this many UTF-8 bytes; it gets
 // each section as its own entry (upstream's CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES).
@@ -20,7 +21,7 @@ const CODEX_ENTRY_MAX_BYTES = 4_000;
 
 describe("J5 orchestration instructions", () => {
   it("are what upstream's exported constants carry to every harness", () => {
-    assert.strictEqual(T3_CODE_ORCHESTRATION_SECTIONS, J5_ORCHESTRATION_SECTIONS);
+    assert.strictEqual(t3CodeOrchestrationSections, j5OrchestrationSections);
     assert.strictEqual(T3_CODE_ORCHESTRATION_INSTRUCTIONS, J5_ORCHESTRATION_INSTRUCTIONS);
     assert.strictEqual(t3OrchestrationSystemPrompt(true, false), J5_ORCHESTRATION_INSTRUCTIONS);
     assert.isUndefined(t3OrchestrationSystemPrompt(false, false));
@@ -36,36 +37,34 @@ describe("J5 orchestration instructions", () => {
     );
   });
 
-  it("fit each section whole into one Codex context entry", () => {
-    assert.isAbove(J5_ORCHESTRATION_SECTIONS.length, 1);
-    for (const [index, section] of J5_ORCHESTRATION_SECTIONS.entries()) {
-      const bytes = Buffer.byteLength(section, "utf8");
-      assert.isAtMost(
-        bytes,
-        CODEX_ENTRY_MAX_BYTES,
-        `section ${index + 1}: ${bytes} UTF-8 bytes exceeds Codex's ${CODEX_ENTRY_MAX_BYTES}-byte per-entry cap; split it`,
-      );
-      assert.strictEqual(
-        section,
-        section.trim(),
-        `section ${index + 1} has stray outer whitespace`,
-      );
-    }
-  });
+  it.each([true, false])(
+    "fit each section whole into one Codex context entry (native subagents %s)",
+    (nativeSubagents) => {
+      const sections = j5OrchestrationSections(nativeSubagents);
+      assert.isAbove(sections.length, 1);
+      for (const [index, section] of sections.entries()) {
+        const bytes = Buffer.byteLength(section, "utf8");
+        assert.isAtMost(
+          bytes,
+          CODEX_ENTRY_MAX_BYTES,
+          `section ${index + 1}: ${bytes} UTF-8 bytes exceeds Codex's ${CODEX_ENTRY_MAX_BYTES}-byte per-entry cap; split it`,
+        );
+        assert.strictEqual(
+          section,
+          section.trim(),
+          `section ${index + 1} has stray outer whitespace`,
+        );
+      }
+    },
+  );
 
-  it("keep every playbook bullet when the playbook guidance is split across sections", () => {
-    const bullets = PLAYBOOK_INSTRUCTIONS.trim().split("\n");
-    assert.isAbove(bullets.length, 1);
-    for (const bullet of bullets) {
-      assert.isTrue(
-        J5_ORCHESTRATION_SECTIONS.some((section) => section.includes(bullet)),
-        bullet.slice(0, 60),
-      );
-    }
-    assert.isTrue(
-      J5_ORCHESTRATION_SECTIONS.some((section) =>
-        section.startsWith("Playbooks in a Crew:\n\n- As a Captain"),
-      ),
+  it("includes the complete owner and library instructions for every harness", () => {
+    assert.includeMembers(
+      [...J5_ORCHESTRATION_SECTIONS],
+      [
+        `Owning a playbook run\n\n${PLAYBOOK_INSTRUCTIONS.trim()}`,
+        `Working with saved playbooks\n\n${PLAYBOOK_LIBRARY_INSTRUCTIONS.trim()}`,
+      ],
     );
   });
 
@@ -155,6 +154,7 @@ describe("J5 orchestration instructions", () => {
       "t3_thread_start",
       "t3_thread_send",
       "t3_thread_launch",
+      "t3_thread_wait",
       "workspace strategy",
       "workspaceStrategy",
       "In your brief, tell the new agent",
@@ -173,7 +173,7 @@ describe("J5 orchestration instructions", () => {
     );
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "(Claude `Agent` with `run_in_background:false`; Codex `spawn_agent`, then wait)",
+      "(Claude `Agent` with `run_in_background:false`; Codex `spawn_agent`, then wait; Antigravity `invoke_subagent`)",
     );
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, 'a separate checkout (`isolation:"worktree"`)');
     assert.include(
@@ -251,10 +251,10 @@ describe("J5 orchestration instructions", () => {
   });
 
   it("creates mixed crews and keeps coordination independent of approvals and artifacts", () => {
-    // Codex's own tool keeps its name: it is not J5's `j5_spawn_agent`, and it makes subagents.
+    // Native tools keep their names: Codex's is not J5's `j5_spawn_agent`, and both make subagents.
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "Codex's native `spawn_agent` or collaboration tools",
+      "Codex's `spawn_agent` and collaboration tools or Antigravity's `invoke_subagent`",
     );
     assert.include(J5_ORCHESTRATION_INSTRUCTIONS, "create Subagents, not a Crew");
     assert.include(
@@ -308,7 +308,7 @@ describe("J5 orchestration instructions", () => {
     );
     assert.include(
       J5_ORCHESTRATION_INSTRUCTIONS,
-      "ask with `j5_send_message` to the user with `expect_reply=true`, not a native question tool, so the request reaches their Inbox, state the disagreement, the options as a list and your recommendation, and keep working on what does not depend on the answer",
+      "ask with `j5_send_message` to the user with `expect_reply=true`, not a native question tool, so the request reaches their Inbox, state the disagreement, the options as a list and your recommendation, with a full link to each piece of evidence cited, and keep working on what does not depend on the answer",
     );
     assert.notInclude(J5_ORCHESTRATION_INSTRUCTIONS, "deliveryOutcome");
   });

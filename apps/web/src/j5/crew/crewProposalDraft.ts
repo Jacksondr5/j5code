@@ -1,5 +1,5 @@
 import type { CrewProposalSeat } from "@t3tools/contracts/j5";
-import { removeSeat } from "@t3tools/client-runtime/j5/crew-proposals";
+import { removeSeat } from "@t3tools/client-runtime/j5/crewProposals";
 import { msg } from "gt-react";
 import { m, type MessageResolver } from "~/i18n/messages";
 import { applyCrewSeatDraft, crewSeatDraft, type CrewSeatDraft } from "./crewSeatRuntime";
@@ -65,15 +65,13 @@ export const saveSeat = (
   if (!current) return { seats, error: resolve(msg("This seat is no longer in the roster.")) };
   const validated = addSeat(removeSeat(seats, seatName), draft, resolve);
   if (validated.error !== null) return { seats, error: validated.error };
-  // The card cannot reassign playbook steps or whom a reviewer reviews, so an edit keeps both.
+  // The card keeps reviewer relationships while editing a seat.
   // An edit keeps the seat's own workspace, or its lack of one; only a new seat defaults.
   const { workspace: _defaulted, ...edited } = validated.seats[validated.seats.length - 1]!;
   const updated = {
     ...edited,
     ...(draft.workspace === undefined ? {} : { workspace: draft.workspace }),
     reason: current.reason,
-    ...(current.personaSwaps === undefined ? {} : { personaSwaps: current.personaSwaps }),
-    ...(current.steps === undefined ? {} : { steps: current.steps }),
     ...(current.reviews === undefined ? {} : { reviews: current.reviews }),
   };
   return {

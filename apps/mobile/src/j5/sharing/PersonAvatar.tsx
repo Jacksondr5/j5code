@@ -1,4 +1,4 @@
-import { presentPersonAvatar } from "@t3tools/client-runtime/j5/person-avatar";
+import { presentPersonAvatar } from "@t3tools/client-runtime/j5/personAvatar";
 import type { ProjectIconColor } from "@t3tools/contracts";
 import { View } from "react-native";
 
@@ -26,9 +26,15 @@ const BACKGROUND: Record<Exclude<ProjectIconColor, "gray">, string> = {
   rose: "bg-rose-500",
 };
 
-/** A person's initials on their colour, as web draws it beside their name. */
-export function PersonAvatar(props: { readonly name: string | null }) {
-  const avatar = presentPersonAvatar(props.name);
+/**
+ * A person's initials on the colour from their person id, as web draws it beside their name
+ * (People and access AC74). `personId` is `null` from an older server that tells none.
+ */
+export function PersonAvatar(props: {
+  readonly personId: string | null;
+  readonly name: string | null;
+}) {
+  const avatar = presentPersonAvatar(props.personId, props.name);
   return (
     <View
       accessibilityElementsHidden
@@ -39,7 +45,8 @@ export function PersonAvatar(props: { readonly name: string | null }) {
       )}
     >
       {avatar === null ? null : (
-        <Text className="font-t3-bold text-3xs text-white">{avatar.initials}</Text>
+        // Black, as on web: white reaches at most 4.58:1 on a 500 swatch, black at least 4.59.
+        <Text className="font-t3-bold text-3xs text-black">{avatar.initials}</Text>
       )}
     </View>
   );

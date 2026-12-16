@@ -2159,7 +2159,7 @@ it.effect.each([false, true])(
       platform: "macos",
       id: 42,
       title: "Setup",
-      owner: { name: "J5 Code", processId: 123, path: "/Applications/J5 Code.app" },
+      owner: { name: "T3 Code", processId: 123, path: "/Applications/T3 Code.app" },
       bounds: { x: 0, y: 0, width: 800, height: 600 },
     };
     activeWindowMock.mockReset().mockResolvedValue(active);
@@ -2201,3 +2201,15 @@ it.effect.each([false, true])(
     );
   },
 );
+
+it.each([
+  ["preview-config", "Alt+Super+C is already used by Hyprland. Choose another shortcut."],
+  ["apply-config", "Your config changed since this preview. Review changes again before saving."],
+] as const)("tells the renderer why %s failed", (action, reason) => {
+  const error = new DesktopSnapShot.DesktopSnapShotSetupError({
+    action,
+    reason: "setup-failed",
+    cause: new Error(reason),
+  });
+  assert.include(error.message, reason);
+});

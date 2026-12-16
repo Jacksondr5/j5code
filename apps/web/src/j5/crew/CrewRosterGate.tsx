@@ -8,7 +8,7 @@ import { notifyHumanInboxChanged } from "../a2a/humanInboxRefresh";
 import { crewProposalsQueryAtom } from "../state";
 import { CrewProposalCard } from "./CrewProposalCard";
 import { clearCrewProposalDraft } from "./crewProposalDraftStore";
-import { rosterGatesForThread } from "@t3tools/client-runtime/j5/crew-proposals";
+import { rosterGatesForThread } from "@t3tools/client-runtime/j5/crewProposals";
 import {
   refreshCrewProposals,
   resolveCrewProposal,
@@ -16,6 +16,9 @@ import {
   type CrewProposal,
   type CrewProposalSeat,
 } from "./crewProposalsClient";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
+import { m } from "../../i18n/messages";
 
 const proposalViews = new Map<string, ReadonlySet<string>>();
 
@@ -60,7 +63,14 @@ export function CrewRosterGate(props: {
       notifyHumanInboxChanged(environmentId);
       await refreshCrewProposals(environmentId).catch(() => undefined);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : gt("Could not resolve the crew request."));
+      setError(
+        failureText(
+          cause,
+          serverLabel(environmentId),
+          gt("Could not resolve the crew request."),
+          m,
+        ),
+      );
     }
     setBusyId(null);
   };

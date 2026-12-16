@@ -1,8 +1,8 @@
-import { j5MessageAuthorName } from "@t3tools/client-runtime/j5/participant-identity";
+import { j5MessageAuthorName } from "@t3tools/client-runtime/j5/participantIdentity";
 import type {
   J5UserMessageInput,
   J5UserMessagePresentation,
-} from "@t3tools/client-runtime/j5/user-message";
+} from "@t3tools/client-runtime/j5/userMessagePresentation";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";

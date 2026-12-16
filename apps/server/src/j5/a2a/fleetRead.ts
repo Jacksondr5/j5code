@@ -1,11 +1,14 @@
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as J5Contracts from "@t3tools/contracts/j5";
+import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { PlaybookCrewRelay } from "../playbooks/PlaybookCrewRelay.ts";
+import { PlaybookStore } from "../playbooks/PlaybookStore.ts";
 import { AgentCrewInstanceService, type AgentCrewInstance } from "./AgentCrewInstanceService.ts";
+import { crewSeatHostView } from "./crewSeatHostView.ts";
 import { A2ALedger } from "./LedgerService.ts";
+import { PeerRegistryService } from "./PeerRegistryService.ts";
 import { ParticipantPlacementService } from "./PlacementService.ts";
 import { LedgerProjectId, isOutsideAgentParticipantId } from "./contracts.ts";
 import { clientReadBatches } from "./clientReadBatches.ts";
@@ -27,10 +30,14 @@ export const projectFleetProject = (input: {
   readonly crews: ReadonlyArray<AgentCrewInstance>;
   readonly openAsks: ReadonlyMap<string, number>;
   readonly facts?: ReadonlyMap<string, J5Contracts.FleetAgentFacts>;
-  /** Each live Crew's active playbook run, by Crew id. */
-  readonly playbookRuns?: ReadonlyMap<string, J5Contracts.FleetCrew["playbookRun"]>;
+  /** Each owner's active playbook run, by thread id. */
+  readonly playbookRuns?: ReadonlyMap<string, J5Contracts.FleetPlaybookRun>;
   /** The label of each outside agent that spawned one of the participants, by its id. */
   readonly outsideAgentNames?: ReadonlyMap<string, string>;
+  /** Each linked machine's name, by its environment id, for seats that live there. */
+  readonly machines?: ReadonlyMap<string, string>;
+  /** Seats here whose Crew and Captain are on another machine, by participant id. */
+  readonly hostedSeats?: ReadonlyMap<string, NonNullable<FleetAgent["hostedFor"]>>;
 }): FleetResponse["projects"][number] => {
   const seatByParticipant = new Map<string, FleetAgent["crew"]>();
   const replacedByParticipant = new Map<string, J5Contracts.ReplacedCrewSeat>();
@@ -60,7 +67,8 @@ export const projectFleetProject = (input: {
   );
   // A seat on a live roster that the ledger has no row for (reserved, never created) is still a
   // seat of that Crew: it rides under its Captain with no thread, so the client counts it as
-  // unknown instead of dropping it. A seat whose row was archived is retired, not unknown.
+  // unknown instead of dropping it. A seat whose row was archived is retired, not unknown. A seat
+  // on another machine has no row here either: it carries what its host last showed of it.
   const recorded = new Set(input.participants.map((row) => row.participantId as string));
   const unrecordedSeats = input.crews.flatMap((crew) =>
     crew.archivedAt !== null
@@ -74,6 +82,14 @@ export const projectFleetProject = (input: {
             origin: "agent",
             placementParentId: crew.captainParticipantId,
             crew: seatByParticipant.get(member.participantId) ?? null,
+            ...(member.host === undefined
+              ? {}
+              : {
+                  host: crewSeatHostView(
+                    { ...member, host: member.host },
+                    input.machines?.get(member.host.environmentId) ?? null,
+                  ),
+                }),
             openAsks: 0,
             ...(input.facts === undefined
               ? {}
@@ -93,6 +109,7 @@ export const projectFleetProject = (input: {
       ...agents.map((row): FleetAgent => ({
         participantId: row.participantId,
         threadId: row.threadId,
+        playbookRun: row.threadId === null ? null : (input.playbookRuns?.get(row.threadId) ?? null),
         displayName:
           "displayName" in row.participant && typeof row.participant.displayName === "string"
             ? row.participant.displayName
@@ -118,6 +135,9 @@ export const projectFleetProject = (input: {
             }
           : {}),
         crew: seatByParticipant.get(row.participantId) ?? null,
+        ...(input.hostedSeats?.has(row.participantId) === true
+          ? { hostedFor: input.hostedSeats.get(row.participantId)! }
+          : {}),
         ...(replacedByParticipant.has(row.participantId)
           ? { replaced: replacedByParticipant.get(row.participantId)! }
           : {}),
@@ -139,9 +159,7 @@ export const projectFleetProject = (input: {
       version: crew.version,
       createdAt: crew.createdAt,
       archivedAt: crew.archivedAt,
-      playbook: crew.playbook == null ? null : { name: crew.playbook.name },
       roster: crew.members.map((member) => {
-        const steps = member.playbookStepIds ?? [];
         return {
           seat: member.seatName,
           ...(member.notStarted === undefined ? {} : { notStarted: member.notStarted }),
@@ -149,10 +167,8 @@ export const projectFleetProject = (input: {
           participantId: member.participantId,
           addedVersion: member.addedVersion,
           reason: member.reason,
-          ...(steps.length === 0 ? {} : { steps }),
         };
       }),
-      playbookRun: input.playbookRuns?.get(crew.id) ?? null,
     })),
   };
 };
@@ -165,11 +181,38 @@ export const makeFleetRead = Effect.gen(function* () {
   const ledger = yield* A2ALedger;
   const placements = yield* ParticipantPlacementService;
   const crews = yield* AgentCrewInstanceService;
-  const relay = yield* PlaybookCrewRelay;
+  const playbooks = yield* PlaybookStore;
   const sql = yield* SqlClient.SqlClient;
+  const peers = yield* Effect.serviceOption(PeerRegistryService);
+  /** A linked machine by its name here, or its id when it has none. */
+  const machineName = (environmentId: string) =>
+    Option.isNone(peers)
+      ? Effect.succeed(environmentId)
+      : peers.value.get(environmentId).pipe(
+          Effect.map((peer) => peer?.label ?? environmentId),
+          Effect.orElseSucceed(() => environmentId),
+        );
   return (includeRetired: boolean) =>
     Effect.gen(function* () {
       const projects = yield* ledger.listProjectLedgers();
+      // Seats here whose Captain is on another machine read as seats of their Crew there.
+      const hostedRows = yield* sql<{
+        readonly participant_id: string;
+        readonly crew_display_name: string;
+        readonly seat_name: string;
+        readonly captain_environment_id: string;
+      }>`
+        SELECT participant_id, crew_display_name, seat_name, captain_environment_id
+        FROM j5_crew_host_seat WHERE retired_at IS NULL
+      `;
+      const hostedSeats = new Map<string, NonNullable<FleetAgent["hostedFor"]>>();
+      for (const row of hostedRows)
+        hostedSeats.set(row.participant_id, {
+          crewName: row.crew_display_name,
+          seat: row.seat_name,
+          captainMachine: yield* machineName(row.captain_environment_id),
+        });
+      const machines = new Map<string, string>();
       const result: Array<FleetResponse["projects"][number]> = [];
       const remoteDeliveryAlarms: NonNullable<FleetResponse["remoteDeliveryAlarms"]>[number][] = [];
       const participantsByProject = new Map<string, ReadonlyArray<ParticipantPlacementView>>();
@@ -253,10 +296,31 @@ export const makeFleetRead = Effect.gen(function* () {
         const projectCrews = (yield* crews.listForProject(project.id)).filter(
           (crew) => includeRetired || crew.archivedAt === null,
         );
-        // Archiving a Crew cancels its run, so only live Crews can have one.
-        const playbookRuns = new Map<string, J5Contracts.FleetCrew["playbookRun"]>();
+        const playbookRuns = new Map<string, J5Contracts.FleetPlaybookRun>();
+        const ownerThreads = participants.flatMap((row) =>
+          row.participant.kind === "agent" && row.threadId !== null ? [row.threadId] : [],
+        );
+        for (const batch of clientReadBatches(ownerThreads))
+          for (const run of yield* playbooks.activeRunSummaries(batch)) {
+            const holder = run.holderParticipantId;
+            playbookRuns.set(run.ownerThreadId, {
+              runId: run.runId,
+              position: run.position,
+              total: run.total,
+              stepId: run.stepId,
+              stepTitle: run.stepTitle,
+              state: run.state,
+              holderParticipantId: holder,
+              holderLabel: holder === null ? "unknown holder" : (names.get(holder) ?? holder),
+            });
+          }
         for (const crew of projectCrews)
-          if (crew.archivedAt === null) playbookRuns.set(crew.id, yield* relay.fleetRun(crew.id));
+          for (const member of crew.members)
+            if (member.host !== undefined && !machines.has(member.host.environmentId))
+              machines.set(
+                member.host.environmentId,
+                yield* machineName(member.host.environmentId),
+              );
         result.push(
           projectFleetProject({
             project,
@@ -266,6 +330,8 @@ export const makeFleetRead = Effect.gen(function* () {
             facts,
             playbookRuns,
             outsideAgentNames,
+            machines,
+            hostedSeats,
           }),
         );
       }

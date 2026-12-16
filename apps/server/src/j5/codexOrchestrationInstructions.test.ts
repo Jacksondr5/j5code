@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { T3_CODE_ORCHESTRATION_SECTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
+import { t3CodeOrchestrationSections } from "@t3tools/provider-core/server/orchestrationInstructions";
 
 import { buildCodexAdditionalContext } from "../provider/CodexDeveloperInstructions.ts";
 
@@ -15,7 +15,7 @@ describe("Codex orchestration instructions", () => {
       .filter(([key]) => key.startsWith("t3_code_orchestration"))
       .map(([, entry]) => entry.value);
 
-    assert.deepEqual(orchestration, [...T3_CODE_ORCHESTRATION_SECTIONS]);
+    assert.deepEqual(orchestration, [...t3CodeOrchestrationSections()]);
     assert.include(orchestration.join("\n"), "j5_send_message");
     assert.notInclude(orchestration.join("\n"), "t3_thread_launch");
   });

@@ -22,23 +22,6 @@ import { canSnooze, effectiveSnoozed } from "./threadSettled.ts";
 const environmentId = EnvironmentId.make("environment-v2");
 
 describe("V2 client presentation", () => {
-  it("presents an immutable agent persona assignment", () => {
-    const assignment = {
-      personaId: "critic" as const,
-      definitionVersion: 1,
-      authorityPolicy: "critic-review" as const,
-      resolvedRoute: "primary" as const,
-      resolvedDriver: ProviderDriverKind.make("codex"),
-      resolvedModelSelection: v2ThreadShell.modelSelection,
-    };
-    const shell = presentThreadShell(environmentId, {
-      ...v2ThreadShell,
-      agentPersonaAssignment: assignment,
-    });
-
-    expect(shell.agentPersonaAssignment).toEqual(assignment);
-  });
-
   it("an async question allows snooze and wakes an older snooze", () => {
     const runId = RunId.make("run-async-question");
     const running = {

@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import * as Shared from "@t3tools/client-runtime/j5/archive-flow";
+import * as Shared from "@t3tools/client-runtime/j5/archiveFlow";
 import {
   isAtomCommandInterrupted,
   settlePromise,
@@ -16,12 +16,13 @@ import {
   requestConfirmDialog,
   type ConfirmDialogState,
 } from "../../confirmDialog";
+import { useStableCallback } from "../../hooks/useStableCallback";
 import { m } from "../../i18n/messages";
 import { readLocalApi } from "../../localApi";
 import { readArchivePreflight, type ArchivePreflight } from "./archiveFlowClient";
 import { ArchiveWarningContent } from "./ArchiveWarningContent";
 
-export { needsArchiveWarning } from "@t3tools/client-runtime/j5/archive-flow";
+export { needsArchiveWarning } from "@t3tools/client-runtime/j5/archiveFlow";
 
 export interface ArchiveWarningConfirmation {
   readonly message: string;
@@ -146,4 +147,43 @@ export async function archiveThreadWithPreflight(input: {
     archived: didArchive,
     ownDialogClosing: ownClosingDialog !== null && readConfirmDialogState() === ownClosingDialog,
   };
+}
+
+/**
+ * The per-thread archive preflight for a menu's archive door (case 21), run before the door's own
+ * confirmation: a Crew seat is `refused` with a toast, consequential facts are `confirmed` or
+ * `refused` through J5's warning, and anything else is `clean`, left to the door's confirmation.
+ */
+export async function archiveGate(
+  threadRef: ScopedThreadRef,
+  threadTitle: string,
+): Promise<"refused" | "confirmed" | "clean"> {
+  let clean = false;
+  const passed = await archiveWithPreflight({
+    threadRef,
+    threadTitle,
+    confirm: ({ message, content, confirmLabel }) =>
+      Promise.resolve()
+        .then(
+          () =>
+            requestConfirmDialog(message, { variant: "destructive" }, { content, confirmLabel }) ??
+            false,
+        )
+        .catch(() => false),
+    confirmCleanArchive: async () => {
+      clean = true;
+      return true;
+    },
+    archive: async () => true,
+  });
+  return passed === undefined ? "refused" : clean ? "clean" : "confirmed";
+}
+
+export function useArchiveSpawnedChild(
+  archiveThread: Parameters<typeof archiveThreadWithPreflight>[0]["archiveThread"],
+  confirmThreadArchive: boolean,
+) {
+  return useStableCallback((threadRef: ScopedThreadRef, threadTitle: string) =>
+    archiveThreadWithPreflight({ threadRef, threadTitle, confirmThreadArchive, archiveThread }),
+  );
 }

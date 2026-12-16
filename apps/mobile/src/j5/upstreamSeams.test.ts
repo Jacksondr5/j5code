@@ -11,7 +11,7 @@ import { describe, expect, it } from "vite-plus/test";
 interface Seam {
   /** Upstream file, relative to `apps/mobile/src`. */
   readonly file: string;
-  /** FORK.md or BRANDING.md record that owns the edit. */
+  /** The fork case that owns the edit. */
   readonly record: string;
   /** J5 module the file must import from. */
   readonly from: string;
@@ -22,32 +22,31 @@ interface Seam {
 const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/use-composer-command-menu.ts",
-    record: "Saved-agent mentions: persona picker",
-    from: "../../j5/agents/useAgentMentionPicker",
-    reaches: ["useAgentMentionPicker(environmentId", "agentMentionReplacement(item.personaId)"],
-  },
-  {
-    file: "features/threads/use-composer-command-menu.ts",
-    record: "case 49: composer playbook picker",
-    from: "@t3tools/client-runtime/j5/playbooks",
+    record: "agent-mention-trigger: persona picker; case 49: composer playbook picker",
+    from: "../../j5/composer/composerCommandMenu",
     reaches: [
-      "playbookMenuItems(playbookQuery.data?.playbooks ?? [], trigger, draftMessage)",
-      "playbookSelectionText(draftMessage, trigger, item.name)",
+      "items.unshift(...j5BuiltInSlashCommands(query, input.atMessageStart, resolve));",
+      'let replacement = j5ComposerItemReplacement(draftMessage, trigger, item) ?? "";',
+      "const j5Menu = useJ5ComposerCommandMenu({",
+      "if (j5Menu.items) return j5Menu.items;",
+      "...j5Menu.mentionItems,",
+      "pathSearch.isPending || j5Menu.isLoading",
+      ": j5Menu.error,",
     ],
   },
   {
     file: "features/threads/ComposerCommandPopover.tsx",
-    record: "Saved-agent mentions: persona picker",
-    from: "@t3tools/client-runtime/j5/agent-mentions",
+    record: "agent-mention-trigger: persona picker",
+    from: "@t3tools/client-runtime/j5/agentMentions",
     reaches: ["ReturnType<typeof agentPersonaMentionItems>"],
   },
   {
     file: "features/threads/NewTaskDraftScreen.tsx",
-    record: "Saved-agent mentions: draft-as-agent entry point; case 45",
+    record: "draft-as-agent: entry point; case 45",
     from: "../../j5/agents/useDraftAgentAssignment",
     reaches: [
       "useDraftAgentAssignment(",
-      "agentPersonaAssignment: draftAgent.assignment",
+      "withDraftAgentAssignment(draftShell, draftAgent.assignment)",
       "<DraftAgentRow",
       "clearDraftAgent(draftKey)",
       "expandPlaybookPrompt(draft.text.trim())",
@@ -55,8 +54,8 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/NewTaskDraftScreen.tsx",
-    record: "Saved-agent mentions: persona assignment (a draft's route drives the composer)",
-    from: "@t3tools/client-runtime/j5/agent-personas",
+    record: "draft-as-agent: persona assignment (a draft's route drives the composer)",
+    from: "@t3tools/client-runtime/j5/agentPersonas",
     reaches: [
       "composerModelSelectionForThread(draftAgent.assignment, draftModelSelection)",
       "composerModelSelectionForThread(draftAgent.assignment, flow.selectedModel)",
@@ -64,13 +63,13 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/new-task-flow-provider.tsx",
-    record: "Saved-agent mentions: draft-as-agent entry point; case 45",
+    record: "draft-as-agent: entry point; case 45",
     from: "../../j5/agents/agentDraftState",
     reaches: ["readDraftAgentPersonaId(", "expandPlaybookPrompt(draft.text.trim())"],
   },
   {
     file: "state/threadOutboxDelivery.ts",
-    record: "Saved-agent mentions: draft-as-agent entry point",
+    record: "draft-as-agent: entry point",
     from: "../j5/agents/agentDraftState",
     reaches: [
       "selectDraftAgent(draftKey, queuedMessage.creation.agentPersonaId ?? null)",
@@ -91,14 +90,12 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "features/threads/ThreadComposer.tsx",
-    record:
-      "PR #75–#86 role library; saved-agent mentions: handoff artifacts, draft-as-agent; case 49",
-    from: "../../j5/agents/AgentPersonaAssignmentControls",
+    record: "persona-composer-controls; case 49",
+    from: "../../j5/composer/ComposerSlots",
     reaches: [
-      "<AgentPersonaAssignmentControls",
-      "compact={!compactEditor.isExpanded}",
-      "props.isDraft ? null : (",
-      '<View className="relative">\n            <ComposerPopoverAnchor>',
+      "<J5ModelControlSlot",
+      "assignment={props.selectedThread.agentPersonaAssignment}",
+      "<J5ComposerPopoverAnchor>",
       "projectId: props.selectedThread.projectId",
       'composerMenu.trigger.kind === "slash-playbook"',
     ],
@@ -124,14 +121,20 @@ const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/ThreadFeed.tsx",
     record: "case 104: a Crew notice with nothing for the person takes no row",
-    from: "@t3tools/client-runtime/j5/crew-notices",
-    reaches: ["withoutHiddenCrewNotices(\n    appendGuestPendingMessages("],
+    from: "@t3tools/client-runtime/j5/crewNotices",
+    reaches: ["const presentedFeed = withoutHiddenCrewNotices(derivedFeed,"],
   },
   {
     file: "lib/filePreview.test.ts",
     record: "case 97: Timeline delegate",
     from: "",
     reaches: ['vi.mock("../j5/a2a/timelineState"', 'vi.mock("../j5/sharing/sharedConversation"'],
+  },
+  {
+    file: "lib/filePreview.test.ts",
+    record: "feedback-request-writers: the feed's feedback card reads J5's access atoms",
+    from: "",
+    reaches: ['vi.mock("../j5/sharing/guestAccess"'],
   },
   {
     file: "features/threads/ThreadQueueControl.tsx",
@@ -170,12 +173,12 @@ const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "features/threads/thread-search-match.tsx",
     record: "case 99: search authors",
-    from: "@t3tools/client-runtime/j5/shared-conversation",
+    from: "@t3tools/client-runtime/j5/sharedConversation",
     reaches: ["threadSearchMatchLabel(props.match, resolve)"],
   },
   {
     file: "features/threads/thread-list-v2-items.tsx",
-    record: "Saved-agent mentions: agent identity",
+    record: "agent-identity-rows: agent identity",
     from: "../../j5/agents/AgentIdentityChip",
     reaches: [
       "<AgentIdentityChip assignment={thread.agentPersonaAssignment} inset={titleTextInset} />",
@@ -219,20 +222,8 @@ const SEAMS: ReadonlyArray<Seam> = [
     ],
   },
   {
-    file: "features/settings/SettingsAgentsRouteScreen.tsx",
-    record: "PR #75–#86 role library: Personas settings",
-    from: "../../j5/agents/AgentLibrarySettingsScreen",
-    reaches: ["<AgentLibrarySettingsScreen />"],
-  },
-  {
-    file: "Stack.tsx",
-    record: "PR #75–#86 role library: Personas settings",
-    from: "./features/settings/SettingsAgentsRouteScreen",
-    reaches: ["screen: SettingsAgentsRouteScreen", 'linking: "settings/personas"'],
-  },
-  {
     file: "features/settings/SettingsRouteScreen.tsx",
-    record: "PR #75–#86 role library: Personas settings",
+    record: "persona-settings-route: Personas settings",
     from: "",
     reaches: ['page("SettingsAgents", "person.2", gt("Agent Setup"))'],
   },
@@ -244,9 +235,9 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "Stack.tsx",
-    record: "case 103: the persona forms' routes",
+    record: "case 103: Agent Setup and the persona forms' routes",
     from: "./j5/agents/routes",
-    reaches: ["...j5SettingsFormRoutes(settingsPage())"],
+    reaches: ["...j5SettingsRoutes(settingsPage())"],
   },
   {
     file: "../metro.config.js",
@@ -377,6 +368,15 @@ const SEAMS: ReadonlyArray<Seam> = [
     ],
   },
   {
+    file: "features/threads/NewTaskRouteScreen.tsx",
+    record: "case 90: starting follows the person's level",
+    from: "../../j5/sharing/StartDoor",
+    reaches: [
+      "<StartDoor shown={!catalogState.hasReadyEnvironment || canAddProject}>",
+      '<StartDoor shown={canAddProject} className="mt-1">',
+    ],
+  },
+  {
     file: "features/home/AndroidHomeFab.android.tsx",
     record: "case 90: starting follows the person's level",
     from: "../../j5/sharing/startAccess",
@@ -393,6 +393,52 @@ const SEAMS: ReadonlyArray<Seam> = [
     record: "case 92: no Connect, so no device approval coordinator",
     from: "./j5/sharing/t3Connect",
     reaches: ["{T3_CONNECT_OFFERED ? <ConnectDeviceApprovalCoordinator /> : null}"],
+  },
+  {
+    file: "features/observability/tracing.ts",
+    record: "case 92: no Connect, so no connection traces and no switch for them",
+    from: "",
+    reaches: [
+      "  if (!hasCloudPublicConfig()) return null;\n  const config = resolveCloudPublicConfig();",
+    ],
+  },
+  {
+    file: "features/workflows/WorkflowsScreen.tsx",
+    record: "case 69: a server that keeps its workflows from a person is left out of Workflows",
+    from: "../../j5/sharing/workflowAccess",
+    reaches: ["const { environments, isReady } = useWorkflowEnvironments();"],
+  },
+  {
+    file: "Stack.tsx",
+    record: "case 69: a workflow run opened by a link on such a server says so",
+    from: "./j5/sharing/workflowAccess",
+    reaches: ["screen: workflowRoute(WorkflowRunRouteScreen),"],
+  },
+  {
+    file: "features/threads/ThreadDetailScreen.tsx",
+    record: "case 69: a Viewer of the open thread does not wake or un-settle it",
+    from: "../../j5/sharing/guestAccess",
+    reaches: [
+      "useThreadLevelWrites(props.environmentId, props.selectedThread.id) && !triageDenied;",
+    ],
+  },
+  {
+    file: "features/threads/git/ThreadRepositoryRows.tsx",
+    record: "case 73: a Viewer of the thread is not offered adding a repository to it",
+    from: "../../../j5/sharing/guestAccess",
+    reaches: ["useThreadLevelWrites(threadRef.environmentId, threadRef.threadId) && permitted;"],
+  },
+  {
+    file: "features/threads/FeedbackRequestCard.tsx",
+    record: "feedback-request-writers: a Viewer of the thread does not answer its feedback request",
+    from: "../../j5/sharing/guestAccess",
+    reaches: ["useThreadLevelWrites(props.environmentId, props.item.threadId) && permitted;"],
+  },
+  {
+    file: "features/threads/LinkedThreadSheet.tsx",
+    record: "link-pairing-not-supported: no Connect shortcut on a read-only linked thread",
+    from: "../../j5/connection/linkPairing",
+    reaches: ["{LINK_PAIRING_OFFERED ? props.action : null}"],
   },
   {
     file: "features/threads/ThreadHeader.tsx",
@@ -453,6 +499,12 @@ const SEAMS: ReadonlyArray<Seam> = [
     ],
   },
   {
+    file: "features/threads/thread-list-v2-items.tsx",
+    record: "case 71: a thread row's Archive and Delete are an Owner's",
+    from: "../../j5/sharing/threadMenuAccess",
+    reaches: ["useOwnersThreadMenuActions(thread.environmentId, upstreamMenuActions)"],
+  },
+  {
     file: "features/keyboard/CommandPalette.tsx",
     record: "case 90: the palette's New thread and Add project follow the person's level",
     from: "../../j5/sharing/startAccess",
@@ -505,7 +557,7 @@ const SEAMS: ReadonlyArray<Seam> = [
   },
   {
     file: "App.tsx",
-    record: "BRANDING.md: mobile OS identity and links",
+    record: "branding: mobile OS identity and links",
     from: "../../../scripts/lib/j5-branding.ts",
     reaches: [
       "J5_BRANDING.mobile.production.scheme",
@@ -528,32 +580,66 @@ const SEAMS: ReadonlyArray<Seam> = [
   {
     file: "connection/runtime.ts",
     record: "case 70: session renewal",
-    from: "@t3tools/client-runtime/j5/session-renewal",
+    from: "@t3tools/client-runtime/j5/sessionRenewal",
     reaches: ["Layer.provideMerge(J5SessionRenewal.layer)"],
   },
   {
     file: "features/connection/pairing.ts",
-    record: "BRANDING.md: pairing QR handling",
+    record: "branding: pairing QR handling",
     from: "../../../../../scripts/lib/j5-branding.ts",
     reaches: ["J5_BRANDING.mobile.production.scheme"],
   },
   {
     file: "widgets/AgentActivity.tsx",
-    record: "BRANDING.md: Agent Activity widget",
+    record: "branding: Agent Activity widget",
     from: "../../../../scripts/lib/j5-branding.ts",
     reaches: ["J5_BRANDING.mobile.production.scheme"],
   },
   {
     file: "components/CompactBrandTitle.tsx",
-    record: "BRANDING.md: user-visible copy and marks",
+    record: "branding: user-visible copy and marks",
     from: "../j5/branding/J5Wordmark",
     reaches: ["<J5Wordmark "],
   },
   {
     file: "features/threads/thread-work-log.tsx",
-    record: "BRANDING.md: user-visible copy and marks",
+    record: "branding: user-visible copy and marks",
     from: "../../j5/branding/J5Wordmark",
     reaches: ["<J5Wordmark "],
+  },
+  {
+    file: "features/threads/ThreadFeed.tsx",
+    record: "case 136: MCP apps display",
+    from: "../../j5/mcpApps/J5McpAppRow",
+    reaches: ["<J5McpAppRow"],
+  },
+  {
+    file: "lib/threadActivity.ts",
+    record: "case 136: MCP apps display",
+    from: "../j5/mcpApps/mcpAppDisplay.logic",
+    reaches: [
+      "if (options?.hideMcpApps) dropMcpAppEntries(entries, entryRows);",
+      "previous.hideMcpApps === options?.hideMcpApps",
+      "hideMcpApps: options?.hideMcpApps,",
+    ],
+  },
+  {
+    file: "state/use-thread-composer-state.ts",
+    record: "case 136: MCP apps display",
+    from: "../j5/mcpApps/mcpAppDisplay",
+    reaches: ['const hideMcpApps = useMcpAppDisplay() === "off";', "      hideMcpApps,\n"],
+  },
+  {
+    file: "features/settings/SettingsAppearanceRouteScreen.tsx",
+    record: "case 136: MCP apps display",
+    from: "../../j5/mcpApps/McpAppsAppearanceSection",
+    reaches: ["<McpAppsAppearanceSection />"],
+  },
+  {
+    file: "features/settings/settings-search.ts",
+    record: "case 136: MCP apps display",
+    from: "../../j5/mcpApps/searchTerms",
+    reaches: ["...J5_MCP_APP_SEARCH_TERMS,"],
   },
 ];
 

@@ -8,6 +8,7 @@ export * from "./j5/fleet.ts";
 export * from "./j5/peerPoll.ts";
 export * from "./j5/playbook.ts";
 export * from "./j5/access.ts";
+export * from "./j5/agentRuntimeMode.ts";
 export * from "./j5/crewMemberModels.ts";
 export * from "./j5/crewMemberReasoning.ts";
 export * from "./j5/identity.ts";
@@ -21,6 +22,7 @@ import { FleetAgentFacts, FleetDeliveryProblem } from "./j5/fleet.ts";
 import { SuspendedPeople } from "./j5/identity.ts";
 
 import { ModelSelection } from "./modelSelection.ts";
+import { OrchestrationV2ThreadShell } from "./orchestrationV2.ts";
 import {
   ProviderApprovalDecision,
   ProviderApprovalOption,
@@ -32,10 +34,19 @@ import { EnvironmentAuthorizationError } from "./auth.ts";
 import { EnvironmentId, RuntimeRequestId, ThreadId } from "./baseSchemas.ts";
 import { ChatAttachment } from "./chatAttachment.ts";
 import { J5ActionError } from "./j5/actionError.ts";
+import { J5AccessRpcGroup } from "./j5/access.ts";
+import { J5ArtifactRpcGroup } from "./j5/artifacts.ts";
+import { J5PeopleRpcGroup } from "./j5/people.ts";
+import { J5PlaybookRpcGroup } from "./j5/playbook.ts";
+import { J5SharedConversationRpcGroup } from "./j5/sharedConversation.ts";
+import { J5SkillCatalogRpcGroup } from "./j5/skillCatalog.ts";
+import { J5SkillLinkRpcGroup } from "./j5/skillLinks.ts";
 import {
   AgentPersonaDraftView,
+  AgentPersonaEscalationElsewhere,
   AgentPersonaEscalationView,
   AgentPersonaId,
+  J5AgentPersonaRpcGroup,
 } from "./j5/agentPersona.ts";
 
 export const HumanInboxItem = Schema.Struct({
@@ -62,6 +73,8 @@ export const HumanInboxItem = Schema.Struct({
   answeredBy: Schema.optionalKey(Schema.NullOr(Schema.String)),
   /** A refused persona launch this ask escalates, as the server recorded it. */
   escalation: Schema.optionalKey(AgentPersonaEscalationView),
+  /** The same, refused on another machine, which holds the record; never with `escalation`. */
+  escalationElsewhere: Schema.optionalKey(AgentPersonaEscalationElsewhere),
   /** A persona draft this ask carries for the Owner's "Save persona"; never with `escalation`. */
   personaDraft: Schema.optionalKey(AgentPersonaDraftView),
 });
@@ -112,6 +125,19 @@ export const DeclinePersonaRequest = Schema.Struct({
   clientRequestId: Schema.String.check(Schema.isNonEmpty()),
 });
 export type DeclinePersonaRequest = typeof DeclinePersonaRequest.Type;
+
+/** A persona launch this server refused for an agent on another machine, read by a person here. */
+export const PersonaBlockRequest = Schema.Struct({
+  escalationId: Schema.String.check(Schema.isNonEmpty()),
+});
+export type PersonaBlockRequest = typeof PersonaBlockRequest.Type;
+
+export const PersonaBlockResponse = Schema.Struct({
+  escalation: AgentPersonaEscalationView,
+  /** Whether this person may allow it once: they write to threads in the project it was for. */
+  mayAllow: Schema.Boolean,
+});
+export type PersonaBlockResponse = typeof PersonaBlockResponse.Type;
 
 /** The Owner's "Save persona" on an ask carrying an agent's persona draft. */
 export const SavePersonaDraftRequest = Schema.Struct({
@@ -278,6 +304,8 @@ export const CrewProposalSeatRuntime = Schema.Struct({
   access: Schema.String,
   modelSelection: ModelSelection,
   runtimeMode: RuntimeMode,
+  /** False when the seat's provider never stops for the person's approval; absent when unknown. */
+  asksForApprovals: Schema.optionalKey(Schema.Boolean),
   /** Always sent by a current server; absent only from servers that predate seat workspaces. */
   workspace: CrewSeatWorkspaceField,
   /** The seat's persona swaps as the edited roster would record them. */
@@ -369,9 +397,25 @@ export const ReplacedCrewSeat = Schema.Struct({
 export type ReplacedCrewSeat = typeof ReplacedCrewSeat.Type;
 
 /** One agent placed directly under a visible thread, with its Crew seat when it has one. */
+/**
+ * A Crew seat on another machine, its host: which, its thread there, and that thread as the host
+ * last showed it, as of `readAt`. `goneAt` is set once its link or thread ended there.
+ */
+export const CrewSeatHostView = Schema.Struct({
+  environmentId: Schema.String,
+  machine: Schema.NullOr(Schema.String),
+  threadId: Schema.String,
+  notStarted: Schema.Boolean,
+  readAt: Schema.NullOr(Schema.String),
+  goneAt: Schema.NullOr(Schema.String),
+  shell: Schema.NullOr(OrchestrationV2ThreadShell),
+});
+export type CrewSeatHostView = typeof CrewSeatHostView.Type;
+
 export const SpawnedChild = Schema.Struct({
   threadId: ThreadId,
   participantId: Schema.String,
+  host: Schema.optionalKey(CrewSeatHostView),
   seat: Schema.NullOr(
     Schema.Struct({
       crewInstanceId: Schema.String,
@@ -408,7 +452,7 @@ export const FleetCrew = Schema.Struct({
   version: Schema.Number,
   createdAt: Schema.String,
   archivedAt: Schema.NullOr(Schema.String),
-  /** The playbook the Crew follows, fixed at approval. */
+  /** Legacy field; new runs are owned by FleetAgent rows. */
   playbook: Schema.optionalKey(Schema.NullOr(Schema.Struct({ name: Schema.String }))),
   /** Every seat was approved by the person; the record keeps the version it joined at and why. */
   roster: Schema.Array(
@@ -418,13 +462,12 @@ export const FleetCrew = Schema.Struct({
       participantId: Schema.String,
       addedVersion: Schema.Number,
       reason: Schema.NullOr(Schema.String),
-      /** Ids of the playbook steps this seat owns. */
+      /** Legacy field from fixed seat plans. */
       steps: Schema.optionalKey(Schema.Array(Schema.String)),
     }),
   ),
   /**
-   * The Crew's active playbook run: where it is and who holds the current step. `state` has the
-   * meaning of `PlaybookStepDelivery.state`; only `"captain"` means the Captain does the step.
+   * Legacy Crew run projection. Active runs now ride on their owner's FleetAgent row.
    */
   playbookRun: Schema.optionalKey(
     Schema.NullOr(
@@ -436,19 +479,30 @@ export const FleetCrew = Schema.Struct({
         stepTitle: Schema.String,
         state: Schema.Literals(["delivered", "captain", "pending"]),
         seat: Schema.NullOr(Schema.String),
-        /** Set when the live playbook can't be read or lacks the step; position is then 0. */
-        issue: Schema.optionalKey(Schema.String),
       }),
     ),
   ),
 });
 export type FleetCrew = typeof FleetCrew.Type;
 
+export const FleetPlaybookRun = Schema.Struct({
+  runId: Schema.String,
+  position: Schema.Number,
+  total: Schema.Number,
+  stepId: Schema.String,
+  stepTitle: Schema.String,
+  state: Schema.Literals(["delivered", "captain", "pending", "blocked"]),
+  holderParticipantId: Schema.NullOr(Schema.String),
+  holderLabel: Schema.String,
+});
+export type FleetPlaybookRun = typeof FleetPlaybookRun.Type;
+
 /** One agent row of the Fleet page: placement, provenance, Crew seat, and measured open asks. */
 export const FleetAgent = Schema.Struct({
   participantId: Schema.String,
   threadId: Schema.NullOr(Schema.String),
   displayName: Schema.NullOr(Schema.String),
+  playbookRun: Schema.optionalKey(Schema.NullOr(FleetPlaybookRun)),
   /** `agent` when another agent spawned it (roster-only in the sidebar); `unknown` when never recorded. */
   origin: Schema.Literals(["human", "agent", "unknown"]),
   placementParentId: Schema.NullOr(Schema.String),
@@ -471,6 +525,12 @@ export const FleetAgent = Schema.Struct({
   ),
   /** Set when its Captain replaced it on a live Crew; `crew` is then null. */
   replaced: Schema.optionalKey(ReplacedCrewSeat),
+  /** Set for a seat on another machine. */
+  host: Schema.optionalKey(CrewSeatHostView),
+  /** Set on the host for a seat whose Crew and Captain are on another machine. */
+  hostedFor: Schema.optionalKey(
+    Schema.Struct({ crewName: Schema.String, seat: Schema.String, captainMachine: Schema.String }),
+  ),
   /** Open Exchanges this agent owes a reply on. */
   openAsks: Schema.Number,
   /** Absent on older environments; clients must show unknown, never healthy. */
@@ -513,7 +573,13 @@ export const CrewStopResponse = Schema.Struct({
     Schema.Struct({
       seat: Schema.String,
       participantId: Schema.String,
-      result: Schema.Literals(["interrupt_requested", "already_idle", "archived"]),
+      result: Schema.Literals([
+        "interrupt_requested",
+        "already_idle",
+        "archived",
+        "stop_owed",
+        "not_followed",
+      ]),
     }),
   ),
 });
@@ -529,6 +595,8 @@ export const PreArchiveLiveCrew = Schema.Struct({
       participantId: Schema.String,
       runningTurn: Schema.Boolean,
       openAsks: Schema.Number,
+      /** Set for a seat on another machine, whose worktrees the estimate doesn't cover. */
+      elsewhere: Schema.optionalKey(Schema.Literal(true)),
     }),
   ),
 });
@@ -549,16 +617,16 @@ export const CrewArchiveRequest = Schema.Struct({ crewInstanceId: Schema.String 
 export type CrewArchiveRequest = typeof CrewArchiveRequest.Type;
 
 /**
- * Why a Crew seat's worktree stays after the Crew is archived: it has uncommitted or untracked
- * changes, commits the default branch does not have (and no merged pull request for that exact
- * commit), another unarchived thread works in it, a provider session is still open in it, J5
- * could not check one of those, or `git worktree remove` failed.
+ * Why a Crew seat's worktree stays after the Crew is archived. `unmerged_commits` allows for a
+ * merged pull request of that exact commit; `task_folder` is one that holds several
+ * repositories, which upstream's storage cleanup removes whole; `unverified` is a failed check.
  */
 export const CrewWorktreeReason = Schema.Literals([
   "uncommitted_changes",
   "unmerged_commits",
   "shared",
   "in_use",
+  "task_folder",
   "unverified",
   "failed",
 ]);
@@ -581,7 +649,7 @@ export const CrewArchiveResponse = Schema.Struct({
     Schema.Struct({
       seat: Schema.String,
       participantId: Schema.String,
-      result: Schema.Literals(["archived", "already_archived"]),
+      result: Schema.Literals(["archived", "already_archived", "archive_owed", "not_followed"]),
     }),
   ),
   /** Absent from a server that predates worktree cleanup, which removed none. */
@@ -668,16 +736,9 @@ export const CrewWorktreeCleanupAnswerResponse = Schema.Struct({
   item: CrewWorktreeCleanupItem,
 });
 
-/**
- * What a J5 server reports about its ledger. Every J5 read is gated on `j5ProjectLedger`. The two
- * older keys are reported `false`, not left out: a client from before the ledger was re-keyed
- * gates its J5 reads on them, shows a `false` one as unsupported without calling its route, and
- * would probe a missing one, reading a route whose shape has changed.
- */
+/** What a J5 server reports about its ledger. Every J5 read is gated on `j5ProjectLedger`. */
 export const J5_LEDGER_CAPABILITIES = {
   j5ProjectLedger: true,
-  j5Squadrons: false,
-  j5HumanInbox: false,
 } as const;
 
 /**
@@ -1005,6 +1066,13 @@ export const PeerCapabilities = Schema.Struct({
    * with the call, not from its own library.
    */
   personaDefinition: Schema.optionalKey(Schema.Boolean),
+  /** This server holds Crew seats whose Captain is on a linked J5 machine (`j5_crew_seat`). */
+  crewSeat: Schema.optionalKey(Schema.Boolean),
+  /**
+   * This server records a persona it refuses a linked J5 machine's agent, for a person to allow
+   * once here, and takes the retry's `allow_once`.
+   */
+  personaAllowOnce: Schema.optionalKey(Schema.Boolean),
 });
 export type PeerCapabilities = typeof PeerCapabilities.Type;
 
@@ -1237,7 +1305,7 @@ export const J5_PEER_API_PATHS = {
 /**
  * What a person does from a client, as WebSocket RPCs: the socket's scope check and the client's
  * permission guard (`j5/clientRpcPermissions.ts`) both apply. The reads beside them are
- * `J5ClientReadRpcGroup`. One group, merged into `WsRpcGroup` in `rpc.ts`.
+ * `J5ClientReadRpcGroup`. One group, in `J5RpcGroup`.
  */
 export const J5_CLIENT_ACTION_WS_METHODS = {
   previewCrewProposal: "j5.crews.previewProposal",
@@ -1248,6 +1316,7 @@ export const J5_CLIENT_ACTION_WS_METHODS = {
   answerHumanExchange: "j5.inbox.answer",
   allowPersonaOnce: "j5.inbox.allowPersonaOnce",
   declinePersona: "j5.inbox.declinePersona",
+  allowPersonaBlock: "j5.inbox.allowPersonaBlock",
   savePersonaDraft: "j5.inbox.savePersonaDraft",
   answerCrewWorktreeCleanup: "j5.crews.answerWorktreeCleanup",
   issuePeerCredential: "j5.peers.issueCredential",
@@ -1261,7 +1330,7 @@ export const J5_CLIENT_ACTION_WS_METHODS = {
 
 const clientActionError = Schema.Union([J5ActionError, EnvironmentAuthorizationError]);
 
-export const J5ClientActionRpcGroup = RpcGroup.make(
+const J5ClientActionRpcGroup = RpcGroup.make(
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.previewCrewProposal, {
     payload: CrewProposalPreviewRequest,
     success: CrewProposalPreviewResponse,
@@ -1300,6 +1369,11 @@ export const J5ClientActionRpcGroup = RpcGroup.make(
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.declinePersona, {
     payload: DeclinePersonaRequest,
     success: AnswerHumanExchangeResponse,
+    error: clientActionError,
+  }),
+  Rpc.make(J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock, {
+    payload: PersonaBlockRequest,
+    success: PersonaBlockResponse,
     error: clientActionError,
   }),
   Rpc.make(J5_CLIENT_ACTION_WS_METHODS.savePersonaDraft, {
@@ -1438,11 +1512,12 @@ export type ThreadHomesRequest = typeof ThreadHomesRequest.Type;
 /**
  * What a client reads from J5's ledger, as WebSocket RPCs beside `J5ClientActionRpcGroup`. Every
  * one needs only read scope, except the peer list, which needs `access:read` like the rest of
- * Settings → Connections. One group, merged into `WsRpcGroup` in `rpc.ts`.
+ * Settings → Connections. One group, in `J5RpcGroup`.
  */
 export const J5_CLIENT_READ_WS_METHODS = {
   listHumanInbox: "j5.inbox.list",
   readOpenInboxCount: "j5.inbox.openCount",
+  readPersonaBlock: "j5.inbox.readPersonaBlock",
   listCrewProposals: "j5.crews.listProposals",
   listCrewRuntimeRequests: "j5.crews.listRuntimeRequests",
   listCrewMemberships: "j5.crews.listMemberships",
@@ -1493,13 +1568,14 @@ const clientRead = <
   success: Success,
 ) => Rpc.make(tag, { payload, success, error: clientActionError });
 
-export const J5ClientReadRpcGroup = RpcGroup.make(
+const J5ClientReadRpcGroup = RpcGroup.make(
   clientRead(J5_CLIENT_READ_WS_METHODS.listHumanInbox, HumanInboxListRequest, HumanInboxResponse),
   clientRead(
     J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
     OpenInboxCountRequest,
     OpenInboxCountResponse,
   ),
+  clientRead(J5_CLIENT_READ_WS_METHODS.readPersonaBlock, PersonaBlockRequest, PersonaBlockResponse),
   clientRead(J5_CLIENT_READ_WS_METHODS.listCrewProposals, Schema.Struct({}), CrewProposalsResponse),
   clientRead(
     J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests,
@@ -1547,4 +1623,17 @@ export const J5ClientReadRpcGroup = RpcGroup.make(
     error: EnvironmentAuthorizationError,
     stream: true,
   }),
+);
+
+/** Every J5 RPC group: upstream's `WsRpcGroup` merges it once, and the server serves it. */
+export const J5RpcGroup = J5AgentPersonaRpcGroup.merge(
+  J5ArtifactRpcGroup,
+  J5SkillCatalogRpcGroup,
+  J5SkillLinkRpcGroup,
+  J5PlaybookRpcGroup,
+  J5ClientActionRpcGroup,
+  J5AccessRpcGroup,
+  J5PeopleRpcGroup,
+  J5SharedConversationRpcGroup,
+  J5ClientReadRpcGroup,
 );

@@ -1,0 +1,42 @@
+what: Doors to a new thread, a fork, a side chat, a new project and a thread's branch follow the person's level on web and mobile.
+seam: Each door adds one J5 access hook or read (useCanStartIn, useCanAddProject, useCanForkThread, useStartsSomewhere and kin) beside upstream's own check.
+home: packages/client-runtime/src/j5/sharing.ts
+decision: D33
+issue: 640
+drop_when: never
+paths:
+  - apps/mobile/src/features/home/AndroidHomeFab.android.tsx
+  - apps/mobile/src/features/keyboard/CommandPalette.tsx
+  - apps/mobile/src/features/keyboard/HardwareKeyboardCommandProvider.tsx
+  - apps/mobile/src/features/layout/AdaptiveWorkspaceLayout.tsx
+  - apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx
+  - apps/mobile/src/features/layout/workspace/WorkspaceListEmptyDetail.tsx
+  - apps/mobile/src/features/layout/workspace/useWorkspaceCompose.ts
+  - apps/mobile/src/features/projects/AddProjectScreen.test.ts
+  - apps/mobile/src/features/projects/AddProjectScreen.tsx
+  - apps/mobile/src/features/threads/NewTaskDraftScreen.tsx
+  - apps/mobile/src/features/threads/NewTaskRouteScreen.tsx
+  - apps/mobile/src/features/threads/ThreadFeed.tsx
+  - apps/mobile/src/features/threads/ThreadRouteScreen.tsx
+  - apps/mobile/src/features/threads/new-task-flow-provider.test.tsx
+  - apps/mobile/src/features/threads/new-task-flow-provider.tsx
+  - apps/mobile/src/features/threads/thread-list-v2-items.tsx
+  - apps/mobile/src/lib/filePreview.test.ts
+  - apps/web/src/components/BranchToolbarBranchSelector.tsx
+  - apps/web/src/components/CommandPalette.composition.browser.test.tsx
+  - apps/web/src/components/CommandPalette.tsx
+  - apps/web/src/components/GitActionsControl.tsx
+  - apps/web/src/components/Sidebar.tsx
+  - apps/web/src/components/chat/ChatHeader.tsx
+  - apps/web/src/components/chat/ThreadRelationshipsControl.browser.test.tsx
+  - apps/web/src/components/chat/ThreadRelationshipsControl.tsx
+  - apps/web/src/components/chat/TimelineAssistantRows.tsx
+  - apps/web/src/components/sidebar/SidebarProjectFolderHeader.tsx
+  - apps/web/src/hooks/useScratchProject.ts
+  - apps/web/src/lib/chatThreadActions.ts
+  - apps/web/src/components/ChatView.tsx
+  - apps/web/src/components/sidebar/SidebarFolderDrop.tsx
+  - apps/web/src/components/issue/IssueThreadLinks.tsx
+  - apps/mobile/src/features/threads/ThreadHeader.tsx
+  - apps/mobile/src/features/layout/workspace/AndroidWorkspaceNavigation.android.tsx
+  - apps/mobile/src/features/threads/NewTaskRouteScreen.test.tsx

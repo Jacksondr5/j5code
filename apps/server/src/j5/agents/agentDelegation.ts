@@ -27,6 +27,8 @@ import {
   AgentPersonaEscalations,
   AllowOnceInput,
   BLOCKED_PERSONA_TOOL_TEXT,
+  allowOnceTooOldThere,
+  newEscalationId,
 } from "./agentPersonaEscalation.ts";
 import { CrewMemberModels } from "./crewMemberModels.ts";
 
@@ -186,10 +188,6 @@ const delegatePersonaToPeer = Effect.fn("j5.delegatePersonaToPeer")(function* (
 ) {
   const refuse = (message: string) =>
     Effect.fail(new OrchestratorMcpFailure({ code: "invalid_request", message }));
-  if (input.allowOnce !== undefined)
-    return yield* refuse(
-      "Allow this once lifts a block on this machine only; a persona blocked on another machine is unblocked there. Retry without allow_once, or run the persona here without target.",
-    );
   const scope = yield* McpInvocationContext;
   const { thread } = yield* requireThreadScope(scope, "delegate_task");
   const environmentId = input.target.environmentId;
@@ -202,13 +200,15 @@ const delegatePersonaToPeer = Effect.fn("j5.delegatePersonaToPeer")(function* (
       `This server is not peered with ${environmentId}. Only J5 machines peer, and a persona delegated to a machine that isn't one would run as a plain delegate instead. Peer the two machines, or run the persona here without target.`,
     );
   // An older J5 there would drop the persona, or look it up in its own library.
-  if (
-    (yield* peers.capabilities(environmentId).pipe(Effect.mapError(storeFailure)))
-      .personaDefinition !== true
-  )
+  const there = yield* peers.capabilities(environmentId).pipe(Effect.mapError(storeFailure));
+  if (there.personaDefinition !== true)
     return yield* refuse(
       `"${peered.label}" runs an older J5 that can't run a persona delegated from another machine. Update J5 there, or run the persona here without target. If it was just updated, try again once the two machines have reconnected.`,
     );
+  if (input.allowOnce !== undefined && there.personaAllowOnce !== true)
+    return yield* refuse(`${allowOnceTooOldThere(peered.label)} Retry without allow_once.`);
+  const escalationId = there.personaAllowOnce === true ? newEscalationId() : undefined;
+  const callerParticipantId = participantIdForThread(thread.threadId);
   const parent = yield* (yield* ThreadManagementService)
     .getThreadRecords(thread.threadId, [])
     .pipe(
@@ -221,7 +221,7 @@ const delegatePersonaToPeer = Effect.fn("j5.delegatePersonaToPeer")(function* (
     new OrchestratorMcpFailure({ code: "invalid_request", message: error.message });
   const definition = yield* personaToSend({
     personaId: input.personaId,
-    escalateFor: participantIdForThread(thread.threadId),
+    escalateFor: callerParticipantId,
   }).pipe(Effect.mapError(pickFailure));
   const pickSource = yield* turnPickSource(thread.threadId, input.personaId).pipe(
     Effect.mapError(pickFailure),
@@ -237,7 +237,7 @@ const delegatePersonaToPeer = Effect.fn("j5.delegatePersonaToPeer")(function* (
         ? [{ threadId: thread.threadId }]
         : input.authorThreads.map((threadId) => ({ threadId, named: true })),
   }).pipe(Effect.mapError(pickFailure));
-  const { personaId, authorThreads: _authorThreads, allowOnce: _allowOnce, ...delegate } = input;
+  const { personaId, authorThreads: _authorThreads, allowOnce, ...delegate } = input;
   const delegated = (yield* OrchestratorMcpService).delegateTask(scope, {
     ...delegate,
     title: input.title ?? personaId,
@@ -253,15 +253,51 @@ const delegatePersonaToPeer = Effect.fn("j5.delegatePersonaToPeer")(function* (
         },
         authorModels: authors.models,
         authorsPartlyUnknown: authors.partlyUnknown,
+        ...(escalationId === undefined
+          ? {}
+          : {
+              escalation: {
+                id: escalationId,
+                callerParticipantId,
+                ...(allowOnce === undefined ? {} : { allowOnce }),
+              },
+            }),
       },
     },
   });
   // A delegate on another machine that did not answer is told when its line is back (D46).
   const unanswered = yield* Effect.serviceOption(UnreachableCalls);
-  return yield* Option.isSome(unanswered)
+  const observed = Option.isSome(unanswered)
     ? unanswered.value.observe(
         { threadId: thread.threadId, environmentId, tool: "delegate_task" },
         delegated,
       )
     : delegated;
+  if (escalationId === undefined) return yield* observed;
+  const escalations = yield* AgentPersonaEscalations;
+  return yield* observed.pipe(
+    Effect.catchIf(
+      (error) => error.message.includes(escalationId),
+      (error) =>
+        escalations
+          .noteElsewhere({
+            escalationId,
+            callerParticipantId,
+            personaId,
+            hostEnvironmentId: environmentId,
+            refusal: error.message,
+          })
+          .pipe(
+            Effect.mapError(storeFailure),
+            Effect.andThen(
+              Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: error.code,
+                  message: `On "${peered.label}": ${error.message}`,
+                }),
+              ),
+            ),
+          ),
+    ),
+  );
 });

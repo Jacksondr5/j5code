@@ -18,7 +18,7 @@ import { executeJ5Request, J5HttpError } from "./http.ts";
 const relayToken = (accessToken: string) =>
   ({ _tag: "Dpop", accessToken, expiresAtEpochMs: 4_102_444_800_000 }) as const;
 
-/** The one J5 read left on HTTP: an artifact's content. */
+/** One of the two J5 routes a client calls over HTTP: an artifact's content. */
 const read = (connection: PreparedConnection) =>
   executeJ5Request(connection, HttpClientRequest.post(ARTIFACT_READ_PATH), 10_000);
 
@@ -103,7 +103,7 @@ it.effect("includes session cookies for the prepared browser environment", () =>
   }),
 );
 
-it.effect("signs fresh DPoP proofs for the actual method and remote URL", () =>
+it.effect("signs fresh DPoP proofs for the actual method and the relay's current URL", () =>
   Effect.gen(function* () {
     const proofs: Array<{ method: string; url: string; accessToken?: string }> = [];
     const requests: Request[] = [];
@@ -112,7 +112,8 @@ it.effect("signs fresh DPoP proofs for the actual method and remote URL", () =>
       return Response.json({});
     };
     const remote = prepared("relay", relayToken("stale-token"));
-    const authorization = relayAuthorization(["relay-token"]);
+    // The relay hands out a different origin than the one the connection was prepared with.
+    const authorization = relayAuthorization(["relay-token"], "https://relay-moved.test");
     yield* Effect.gen(function* () {
       yield* read(remote);
       yield* read(remote);
@@ -131,10 +132,11 @@ it.effect("signs fresh DPoP proofs for the actual method and remote URL", () =>
     // from the credential captured when the connection was prepared.
     const proof = {
       method: "POST",
-      url: `https://relay.test${ARTIFACT_READ_PATH}`,
+      url: `https://relay-moved.test${ARTIFACT_READ_PATH}`,
       accessToken: "relay-token",
     };
     expect(proofs).toEqual([proof, proof]);
+    expect(requests.map((request) => request.url)).toEqual([proof.url, proof.url]);
     expect(
       requests.map((request) => [
         request.headers.get("authorization"),

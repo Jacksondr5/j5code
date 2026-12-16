@@ -7,7 +7,7 @@ import {
   formatCrewStateSummary,
   summarizeCrewState,
   type CrewSeatThread,
-} from "@t3tools/client-runtime/j5/crew-state";
+} from "@t3tools/client-runtime/j5/crewState";
 import {
   buildFleetTree,
   countFleetProjects,
@@ -188,7 +188,7 @@ describe("sidebar rows following the roster", () => {
   });
 });
 
-describe("a Crew's playbook run", () => {
+describe("an owner's playbook run", () => {
   const run = {
     runId: "run:1",
     position: 2,
@@ -196,40 +196,40 @@ describe("a Crew's playbook run", () => {
     stepId: "review",
     stepTitle: "Review",
     state: "delivered" as const,
-    seat: "critic",
+    holderParticipantId: "critic",
+    holderLabel: "critic",
   };
 
   it("names who holds the step, and never the Captain for a hand-off in progress", () => {
     expect(playbookRunOwnerLabel(run)).toBe("critic");
-    expect(playbookRunOwnerLabel({ state: "captain", seat: null })).toBe("Captain");
-    expect(playbookRunOwnerLabel({ state: "pending", seat: "critic" })).toBe(
+    expect(playbookRunOwnerLabel({ state: "captain", holderLabel: "captain" })).toBe("Owner");
+    expect(playbookRunOwnerLabel({ state: "pending", holderLabel: "critic" })).toBe(
       "handing off to critic",
     );
-    expect(playbookRunOwnerLabel({ state: "pending", seat: null })).toBe("handing off");
+    expect(playbookRunOwnerLabel({ state: "pending", holderLabel: "critic (archived)" })).toBe(
+      "handing off to critic (archived)",
+    );
     expect(playbookRunHeader(run)).toBe("Step 2 of 3: Review · critic");
-    // An unreadable playbook: the recorded step id, flagged, never a made-up position.
-    expect(
-      playbookRunHeader({
-        ...run,
-        position: 0,
-        total: 0,
-        stepTitle: "review",
-        issue: "Cannot read the live playbook.",
-      }),
-    ).toBe("Step review · needs attention");
   });
 
-  it("rides onto the Captain's Crew group", () => {
+  it("rides on the owner row whether the owner commands a Crew", () => {
     const [captain] = buildFleetTree({
       id: "project-alpha",
       title: "Alpha",
-      crews: [{ ...crew("crew:1", null), playbookRun: run }],
+      crews: [crew("crew:1", null)],
       agents: [
-        agent("captain"),
+        { ...agent("captain"), playbookRun: run },
         agent("critic", { placementParentId: "captain", crew: seat("critic", "captain") }),
       ],
     });
-    expect(captain?.crews[0]?.playbookRun).toEqual(run);
+    expect(captain?.row.agent.playbookRun).toEqual(run);
+    const [independent] = buildFleetTree({
+      id: "project-alpha",
+      title: "Alpha",
+      crews: [],
+      agents: [{ ...agent("captain"), playbookRun: run }],
+    });
+    expect(independent?.row.agent.playbookRun).toEqual(run);
   });
 });
 
@@ -516,9 +516,10 @@ describe("Fleet measured section states", () => {
       environmentId,
       agents: [agent("parent"), agent("child", { placementParentId: "parent" })],
     };
-    const section = (child: "settled" | "running" | "unknown") =>
+    const section = (child: "settled" | "archived" | "running" | "unknown") =>
       partitionFleet([project], (_, row) => (row.participantId === "parent" ? "settled" : child));
     expect(section("settled").settledAgentCount).toBe(2);
+    expect(section("archived").settledAgentCount).toBe(2);
     for (const child of ["running", "unknown"] as const) {
       expect(section(child).settledAgentCount).toBe(0);
       expect(section(child).active.map((entry) => entry.node.row.agent.participantId)).toEqual([

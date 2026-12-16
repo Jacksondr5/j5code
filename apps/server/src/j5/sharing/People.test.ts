@@ -27,11 +27,13 @@ const failure = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   );
 
 it.layer(peopleLayer)("People", (it) => {
-  it.effect("tells who reaches a thread, where each level is held, and ids only to an Owner", () =>
-    Effect.gen(function* () {
-      const people = yield* People;
-      const sql = yield* SqlClient.SqlClient;
-      yield* sql`
+  it.effect(
+    "tells who reaches a thread to all who reach it, and where levels are held to an Owner",
+    () =>
+      Effect.gen(function* () {
+        const people = yield* People;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
         INSERT INTO projection_projects (
           project_id, title, workspace_root, default_model_selection_json,
           default_thread_env_mode, auto_pull, favicon_path, project_icon_json, scripts_json,
@@ -41,67 +43,83 @@ it.layer(peopleLayer)("People", (it) => {
           'now', 'now', NULL
         )
       `;
-      const planning = yield* thread("thread:planning");
-      const builder = yield* thread("thread:builder", PROJECT, {
-        parent: "thread:planning",
-        relationship: "subagent",
-      });
-      const viewer = yield* person("Contractor", [
-        { scope: { kind: "thread", threadId: planning }, level: "viewer" },
-      ]);
-      yield* person("Teammate", [
-        { scope: { kind: "project", projectId: PROJECT }, level: "collaborator" },
-      ]);
-      const outsider = yield* person("Outsider", [
-        { scope: { kind: "thread", threadId: yield* thread("thread:elsewhere") }, level: "viewer" },
-      ]);
-      const contractorPhone = yield* device(viewer.personId, LEVEL_PERMISSIONS.viewer);
-      const outsiderPhone = yield* device(outsider.personId, LEVEL_PERMISSIONS.viewer);
+        const planning = yield* thread("thread:planning");
+        const builder = yield* thread("thread:builder", PROJECT, {
+          parent: "thread:planning",
+          relationship: "subagent",
+        });
+        const viewer = yield* person("Contractor", [
+          { scope: { kind: "thread", threadId: planning }, level: "viewer" },
+        ]);
+        const teammate = yield* person("Teammate", [
+          { scope: { kind: "project", projectId: PROJECT }, level: "collaborator" },
+        ]);
+        yield* sql`
+        INSERT INTO j5_identity_account (account_id, issuer, subject, email, name, person_id, bound_at)
+        VALUES (
+          'account:teammate', 'https://connect.example.test', 'teammate', 'teammate@example.test',
+          'Teammate', ${teammate.personId}, '2026-12-01T00:00:00.000Z'
+        )
+      `;
+        const outsider = yield* person("Outsider", [
+          {
+            scope: { kind: "thread", threadId: yield* thread("thread:elsewhere") },
+            level: "viewer",
+          },
+        ]);
+        const contractorPhone = yield* device(viewer.personId, LEVEL_PERMISSIONS.viewer);
+        const outsiderPhone = yield* device(outsider.personId, LEVEL_PERMISSIONS.viewer);
 
-      const asOwner = yield* people.scopePeople(ownerDesktop, {
-        kind: "thread",
-        threadId: builder,
-      });
-      const byName = new Map(asOwner.people.map((entry) => [entry.name, entry]));
-      assert.deepStrictEqual(byName.get("Contractor")?.via, [
-        {
-          via: "ancestor",
-          level: "viewer",
-          scope: { kind: "thread", threadId: planning },
-          scopeTitle: "thread:planning",
-        },
-      ]);
-      assert.deepStrictEqual(byName.get("Teammate")?.via, [
-        {
-          via: "project",
-          level: "collaborator",
-          scope: { kind: "project", projectId: PROJECT },
-          scopeTitle: "Billing Migration",
-        },
-      ]);
-      assert.isTrue(byName.get(null)?.firstOwner ?? false);
-      assert.strictEqual(byName.get("Contractor")?.personId, viewer.personId);
+        const asOwner = yield* people.scopePeople(ownerDesktop, {
+          kind: "thread",
+          threadId: builder,
+        });
+        const byName = new Map(asOwner.people.map((entry) => [entry.name, entry]));
+        assert.deepStrictEqual(byName.get("Contractor")?.via, [
+          {
+            via: "ancestor",
+            level: "viewer",
+            scope: { kind: "thread", threadId: planning },
+            scopeTitle: "thread:planning",
+          },
+        ]);
+        assert.deepStrictEqual(byName.get("Teammate")?.via, [
+          {
+            via: "project",
+            level: "collaborator",
+            scope: { kind: "project", projectId: PROJECT },
+            scopeTitle: "Billing Migration",
+          },
+        ]);
+        assert.isTrue(byName.get(null)?.firstOwner ?? false);
+        assert.strictEqual(byName.get("Contractor")?.personId, viewer.personId);
 
-      // Someone narrower is told names and levels, not ids.
-      const asContractor = yield* people.scopePeople(contractorPhone.identity, {
-        kind: "thread",
-        threadId: builder,
-      });
-      assert.isTrue(asContractor.people.every((entry) => entry.personId === null));
-      // Nor where anyone's level is held: the thread above theirs was never shared with them.
-      assert.isTrue(asContractor.people.every((entry) => entry.via.length === 0));
-      assert.strictEqual(
-        asContractor.people.find((entry) => entry.name === "Teammate")?.level,
-        "collaborator",
-      );
-      assert.isTrue(asContractor.people.find((entry) => entry.name === "Contractor")?.you ?? false);
-      assert.strictEqual(
-        yield* failure(
-          people.scopePeople(outsiderPhone.identity, { kind: "thread", threadId: builder }),
-        ),
-        "ScopeNotSharedError",
-      );
-    }),
+        // Someone narrower is told each id, for the avatar's colour, and each verified email, for
+        // the person's card (People and access AC74, AC76).
+        const asContractor = yield* people.scopePeople(contractorPhone.identity, {
+          kind: "thread",
+          threadId: builder,
+        });
+        const teammateAsSeen = asContractor.people.find((entry) => entry.name === "Teammate");
+        assert.strictEqual(teammateAsSeen?.personId, teammate.personId);
+        assert.strictEqual(teammateAsSeen?.email, "teammate@example.test");
+        assert.isNull(asContractor.people.find((entry) => entry.name === "Contractor")?.email);
+        // Nor where anyone's level is held: the thread above theirs was never shared with them.
+        assert.isTrue(asContractor.people.every((entry) => entry.via.length === 0));
+        assert.strictEqual(
+          asContractor.people.find((entry) => entry.name === "Teammate")?.level,
+          "collaborator",
+        );
+        assert.isTrue(
+          asContractor.people.find((entry) => entry.name === "Contractor")?.you ?? false,
+        );
+        assert.strictEqual(
+          yield* failure(
+            people.scopePeople(outsiderPhone.identity, { kind: "thread", threadId: builder }),
+          ),
+          "ScopeNotSharedError",
+        );
+      }),
   );
 
   it.effect("lists a device waiting to renew, and an Owner ends it so it never renews", () =>

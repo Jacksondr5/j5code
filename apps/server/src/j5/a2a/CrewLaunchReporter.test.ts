@@ -29,11 +29,12 @@ import { SqlError, UnknownError } from "effect/sql/SqlError";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
 import { A2ADeliveryWorker } from "./DeliveryWorker.ts";
+import { PlaybookCrewRelay } from "../playbooks/PlaybookCrewRelay.ts";
 import { CrewCaptainArchiveCascade } from "./CrewCaptainArchiveCascade.ts";
 import { ServerConfig } from "../../config.ts";
 import { EventSinkV2 } from "../../orchestration-v2/EventSink.ts";
 import { ArtifactWorkspace } from "../artifacts/ArtifactWorkspace.ts";
-import { playbookStoreLayer } from "../playbooks/PlaybookStore.ts";
+import { playbookStoreTestLayer } from "../playbooks/testFixtures.ts";
 import { CrewSeatFinishNotifier, manualLayer as notifierLayer } from "./CrewSeatFinishNotifier.ts";
 import { OrchestratorProjectionError } from "../../orchestration-v2/Orchestrator.ts";
 import {
@@ -390,7 +391,7 @@ const makeFixture = Effect.fn("test.j5.crewLaunchReporter.fixture")(function* (
     Layer.provideMerge(
       Layer.succeed(AgentCrewInstanceService, options?.wrapCrews?.(crews) ?? crews),
     ),
-    Layer.provideMerge(playbookStoreLayer),
+    Layer.provideMerge(playbookStoreTestLayer),
     Layer.provideMerge(Layer.succeedContext(context)),
     Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
     Layer.provideMerge(Layer.mock(A2ADeliveryWorker)({ notify: Effect.void })),
@@ -1063,6 +1064,12 @@ it.effect(
       const integrated = notifierLayer.pipe(
         Layer.provideMerge(layer),
         Layer.provideMerge(Layer.mock(CrewCaptainArchiveCascade)({})),
+        Layer.provide(
+          Layer.mock(PlaybookCrewRelay)({
+            reconcileOwners: () => Effect.void,
+            handleOwnerEvent: () => Effect.void,
+          }),
+        ),
         Layer.provideMerge(Layer.mock(ArtifactWorkspace)({})),
         Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "j5-launch-notice-" })),
         Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
@@ -1115,11 +1122,16 @@ it.effect("reports created seats waiting for work immediately, including after a
   Effect.gen(function* () {
     const f = yield* fixture;
     const id = "proposal:waiting";
-    const roster = [seat("builder", "scout"), seat("reviewer", "critic")];
+    const local = [seat("builder", "scout"), seat("reviewer", "critic")];
+    const roster = [...local, seat("sitter", "sentry")];
     yield* f.approvedLaunch({ id, requested: roster, approved: roster });
+    // The sitter was made on another machine: it has no thread or context here.
+    yield* f.dropThread(id, "sitter");
     yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
-      for (const entry of roster)
+      yield* sql`UPDATE j5_agent_crew_member SET host_environment_id = 'environment:mac',
+        host_project_id = 'project:mac' WHERE seat_name = 'sitter'`;
+      for (const entry of local)
         yield* sql`
         INSERT INTO j5_crew_seat_context (thread_id, first_turn_text, workspace)
         VALUES (${crewSeatThreadId(id, entry.seat)}, 'approved context', '{"type":"shared"}')
@@ -1127,7 +1139,8 @@ it.effect("reports created seats waiting for work immediately, including after a
       yield* (yield* CrewLaunchReporter).reconcile;
       const reports = yield* f.reports();
       assert.lengthOf(reports, 1);
-      assert.include(reports[0]!, "2 created and waiting for work");
+      assert.include(reports[0]!, "3 created and waiting for work");
+      assert.notInclude(reports[0]!, "seat_not_created");
       assert.include(reports[0]!, "start=waiting");
       assert.notInclude(reports[0]!, "seat_pending:");
       assert.notInclude(reports[0]!, "unconfirmed");

@@ -1,5 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { draftAgentAssignmentPreview } from "@t3tools/client-runtime/j5/agent-personas";
+import { draftAgentAssignmentPreview } from "@t3tools/client-runtime/j5/agentPersonas";
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 
 import { useEnvironmentQuery } from "../../state/query";

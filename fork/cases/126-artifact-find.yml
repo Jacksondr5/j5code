@@ -1,0 +1,16 @@
+what: Cmd/Ctrl+F finds in an artifact when the Artifacts surface has focus, with a find bar of J5's own on desktop.
+seam: A setFindBar bridge method, installFindBar on the main window, a preload pack block, and the surface selector in shouldRefocusComposerOnWindowFocus.
+home: apps/desktop/src/j5/
+decision: D48
+issue: 1152
+drop_when: never
+paths:
+  - packages/contracts/src/ipc.ts
+  - apps/desktop/src/preload.ts
+  - apps/desktop/src/ipc/channels.ts
+  - apps/desktop/src/ipc/DesktopIpcHandlers.ts
+  - apps/desktop/src/window/DesktopWindow.ts
+  - apps/desktop/vite.config.ts
+  - apps/desktop/src/i18n/messages.ts
+  - apps/web/src/components/ChatView.logic.ts
+  - knip.jsonc

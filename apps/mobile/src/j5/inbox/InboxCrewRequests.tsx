@@ -3,7 +3,7 @@ import {
   type ScopedCrewRuntimeRequest,
   type ScopedNativeQuestionInboxItem,
   toPendingApproval,
-} from "@t3tools/client-runtime/j5/crew-inbox-requests";
+} from "@t3tools/client-runtime/j5/crewInboxRequests";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { ProviderApprovalDecision, ProviderApprovalOption } from "@t3tools/contracts";
 import { msg, useGT, useMessages } from "gt-react-native";
@@ -18,6 +18,9 @@ import { J5Card, J5CardEyebrow, J5LinkCard } from "../components/J5Card";
 import { J5CompactButton } from "../components/J5CompactButton";
 import { j5Environment } from "../state";
 import { readCrewRequestSources } from "./inboxSources";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { m } from "../../i18n/messages";
+import { serverLabel } from "../serverLabel";
 
 // Upstream's approval card offers these when the provider names none.
 const DEFAULT_APPROVAL_OPTIONS: ReadonlyArray<ProviderApprovalOption> = [
@@ -105,7 +108,14 @@ function SeatApproval(props: {
     // list is read again so a resolved request leaves.
     if (result._tag === "Failure") {
       const failure = squashAtomCommandFailure(result);
-      onError(failure instanceof Error ? failure.message : gt("Could not answer the request."));
+      onError(
+        failureText(
+          failure,
+          serverLabel(request.environmentId),
+          gt("Could not answer the request."),
+          m,
+        ),
+      );
     }
     await readCrewRequestSources(request.environmentId);
     setResponding(null);

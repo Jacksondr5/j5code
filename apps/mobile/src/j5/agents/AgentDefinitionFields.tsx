@@ -10,7 +10,7 @@ import {
   agentPersonaPolicyDrivers,
   agentPersonaPolicyNote,
   agentPersonaEntryDriver,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import type { AgentPersonaAccess, AgentPersonaModelEntry, EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 import { View } from "react-native";
@@ -146,6 +146,7 @@ export function AgentRoutePolicyFields(props: {
           >
             <FormSelectRow
               label={gt("Model", { $context: "field label for a persona's model" })}
+              accessibilityLabel={label}
               value={selected?.label ?? gt("Choose a model")}
               actions={modelGroups.map((harness) => ({
                 id: harness.driver,
@@ -174,6 +175,7 @@ export function AgentRoutePolicyFields(props: {
               label={gt("Reasoning", {
                 $context: "noun, field label for a model's reasoning effort",
               })}
+              accessibilityLabel={gt("Model {number} reasoning", { number })}
               value={
                 typeof effort === "string"
                   ? effort

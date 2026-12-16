@@ -37,6 +37,14 @@ export class SuspendedDevices extends Context.Service<
       SessionIdentity | null,
       EnvironmentAuth.ServerAuthCredentialError | EnvironmentAuth.ServerAuthInternalError
     >;
+    /**
+     * The session a request's token names, when that token is genuine but its session was
+     * revoked or has expired, so a device that leaving signed out can be told so (J5 Connect
+     * AC72). Only sessions leaving ended have anything to tell.
+     */
+    readonly revokedSession: (
+      request: HttpServerRequest.HttpServerRequest,
+    ) => Effect.Effect<AuthSessionId | null>;
   }
 >()("t3/j5/identity/SuspensionGate/SuspendedDevices") {}
 
@@ -116,7 +124,10 @@ const authLayer = Layer.effect(
   }),
 );
 
-/** Closes a socket once its session's person is suspended, beside upstream's own reasons. */
+/**
+ * Closes a socket once its session's person is suspended, and an MCP client's open stream once
+ * its approver is, beside upstream's own reasons.
+ */
 const sessionStoreLayer = Layer.effect(
   SessionStore.SessionStore,
   Effect.gen(function* () {
@@ -134,7 +145,11 @@ const sessionStoreLayer = Layer.effect(
         `;
       if (row === undefined) return yield* Effect.never;
       const session = { sessionId, subject: row.subject };
-      while ((yield* sessionSuspension(sql, session)) === null) {
+      // An MCP client's event stream and webhooks outlive the request that opened them.
+      while (
+        (yield* sessionSuspension(sql, session)) === null &&
+        !(yield* mcpClientSuspended(sql, sessionId))
+      ) {
         yield* PubSub.take(changes);
       }
     }, Effect.scoped);
@@ -168,7 +183,25 @@ const suspendedDevicesLayer = Layer.effect(
   Effect.gen(function* () {
     const inner = yield* EnvironmentAuth.EnvironmentAuth;
     const sql = yield* SqlClient.SqlClient;
+    const sessions = yield* Effect.serviceOption(SessionStore.SessionStore);
     return SuspendedDevices.of({
+      revokedSession: Effect.fn("j5.identity.suspendedDevices.revokedSession")(function* (request) {
+        if (Option.isNone(sessions)) return null;
+        const credential = EnvironmentAuth.selectRequestCredential(
+          request,
+          sessions.value.cookieName,
+          sessions.value.legacyCookieName,
+        );
+        if (credential === undefined) return null;
+        const verified = yield* Effect.result(sessions.value.verify(credential.token));
+        if (verified._tag === "Success") return null;
+        // Expiry is checked before revocation, and a phone's token often expires while it's away.
+        const { failure } = verified;
+        return failure._tag === "SessionTokenRevokedError" ||
+          failure._tag === "SessionTokenExpiredError"
+          ? failure.sessionId
+          : null;
+      }),
       authenticate: Effect.fn("j5.identity.suspendedDevices.authenticate")(function* (request) {
         const session = yield* inner.authenticateHttpRequest(request);
         const suspension = yield* sessionSuspension(sql, session).pipe(Effect.mapError(unreadable));

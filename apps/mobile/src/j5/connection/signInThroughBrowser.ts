@@ -1,4 +1,4 @@
-import { signInDescription, signInUrl } from "@t3tools/client-runtime/j5/sign-in";
+import { signInDescription, signInUrl } from "@t3tools/client-runtime/j5/signIn";
 import {
   isJ5AppLinkScheme,
   J5_IDENTITY_DESCRIBE_PATH,
@@ -20,7 +20,7 @@ export function appScheme(): J5AppLinkScheme | null {
 }
 
 /** What a server says about its J5 Connect; `null` when it doesn't answer. */
-async function describeServer(base: string) {
+export async function describeServer(base: string) {
   try {
     const response = await fetch(new URL(J5_IDENTITY_DESCRIBE_PATH, base), {
       signal: AbortSignal.timeout(DESCRIBE_TIMEOUT_MS),
@@ -80,6 +80,16 @@ export async function signInThroughBrowser(
         msg("{host} hasn't joined a J5 Connect. Add it with a pairing code instead.", {
           host: typed,
         }),
+      ),
+    };
+  }
+  if (!described.registered) {
+    return {
+      note: resolve(
+        msg(
+          "{server} doesn't offer sign-in at {host}. Add it at its own address, or with a pairing code.",
+          { host: typed, server: described.serverLabel },
+        ),
       ),
     };
   }

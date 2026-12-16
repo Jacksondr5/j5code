@@ -18,7 +18,7 @@ it.effect("folds the names already recorded, and from then on a folded name has 
     yield* person("human:second", null, "2026-10-03T00:00:00.000Z");
     yield* person("human:other", "Marco", "2026-10-05T00:00:00.000Z");
 
-    yield* runJ5A2AMigrations();
+    yield* runJ5A2AMigrations({ toMigrationInclusive: 37 });
 
     assert.deepStrictEqual(
       yield* sql`

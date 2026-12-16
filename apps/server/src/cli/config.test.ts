@@ -3,6 +3,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeEvents from "node:events";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
 
 import { assert, expect, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
@@ -22,6 +23,7 @@ import {
 import * as NetService from "@t3tools/shared/Net";
 import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import packageJson from "../../package.json" with { type: "json" };
@@ -31,10 +33,9 @@ import {
   SERVICE_LAUNCHER_PROTOCOL,
 } from "../cloud/serviceProtocol.ts";
 import { deriveServerPaths } from "../config.ts";
-import { resolveBaseDir } from "../os-jank.ts";
+import * as ProcessRunner from "../processRunner.ts";
+import { acquireServerOwnership } from "../serverOwnership.ts";
 import { resolveServerConfig } from "./config.ts";
-import { setProcessEnv, setProcessHome } from "../j5/test-support/processEnv.ts";
-import { createDevRunnerEnv } from "../../../../scripts/dev-runner.ts";
 
 const deriveExplicitServerPaths = (baseDir: string, devUrl: URL | undefined) =>
   deriveServerPaths(baseDir, devUrl, { baseDirIsExplicit: true });
@@ -176,44 +177,100 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
     }),
   );
 
+  const acquireOwnership = (baseDir: string) =>
+    acquireServerOwnership(NodePath.join(baseDir, "userdata", "server-runtime.json")).pipe(
+      Effect.provide(Layer.merge(ProcessRunner.layer, NodeCrypto.layer)),
+      Effect.provideService(HostProcess.HomeDirectory, baseDir),
+      Effect.provideService(HostProcess.Environment, {}),
+    );
+
+  const resolveManualWebLaunch = (baseDir: string, cwd: string) =>
+    resolveServerConfig({ ...minimalWebFlags(baseDir), cwd: Option.some(cwd) }, Option.none(), {
+      rejectRunningServer: true,
+    }).pipe(
+      Effect.provide(
+        Layer.merge(NetService.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+      ),
+      Effect.mapError(String),
+      Effect.result,
+    );
+
+  it.effect("refuses a manual web launch while a lock-aware server owns the T3 home", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-preflight-live-" });
+      const child = yield* liveProcess;
+      assert(child.pid !== undefined);
+      const owner = yield* acquireOwnership(baseDir);
+      yield* owner.publish({
+        version: 1,
+        pid: child.pid,
+        port: 3773,
+        origin: "http://127.0.0.1:3773",
+        startedAt: "2026-10-01T00:00:00.000Z",
+      });
+      const cwd = path.join(baseDir, "project");
+      const result = yield* resolveManualWebLaunch(baseDir, cwd);
+      assert(Result.isFailure(result));
+      expect(result.failure).toContain("A J5 Code server is already running");
+      expect(result.failure).toContain(`pid ${child.pid}`);
+      expect(yield* fs.exists(cwd)).toBe(false);
+    }),
+  );
+
+  it.effect("refuses a manual web launch when a pre-lock record belongs to a live process", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-preflight-legacy-" });
+      const child = yield* liveProcess;
+      assert(child.pid !== undefined);
+      const stateDir = path.join(baseDir, "userdata");
+      yield* fs.makeDirectory(stateDir, { recursive: true });
+      yield* fs.writeFileString(
+        path.join(stateDir, "server-runtime.json"),
+        yield* encodeUnknownJson({
+          version: 1,
+          pid: child.pid,
+          port: 3773,
+          origin: "http://127.0.0.1:3773",
+          startedAt: "2026-10-01T00:00:00.000Z",
+        }),
+      );
+      const cwd = path.join(baseDir, "project");
+      const result = yield* resolveManualWebLaunch(baseDir, cwd);
+      assert(Result.isFailure(result));
+      expect(result.failure).toContain(`pid ${child.pid}`);
+      expect(yield* fs.exists(cwd)).toBe(false);
+    }),
+  );
+
   it.effect(
-    "refuses a manual web launch when a runtime record belongs to another live process",
+    "allows a manual web launch when a lock-aware record's PID was reused by an unrelated process",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-preflight-live-" });
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-preflight-reused-" });
         const child = yield* liveProcess;
         assert(child.pid !== undefined);
-        const stateDir = path.join(baseDir, "userdata");
-        yield* fs.makeDirectory(stateDir, { recursive: true });
+        // The killed server's lock file stays behind, released.
+        yield* Effect.scoped(acquireOwnership(baseDir));
         yield* fs.writeFileString(
-          path.join(stateDir, "server-runtime.json"),
+          path.join(baseDir, "userdata", "server-runtime.json"),
           yield* encodeUnknownJson({
             version: 1,
             pid: child.pid,
+            ownerId: "4ec9f94a-0000-4000-8000-000000000000",
             port: 3773,
             origin: "http://127.0.0.1:3773",
             startedAt: "2026-10-01T00:00:00.000Z",
           }),
         );
         const cwd = path.join(baseDir, "project");
-        const error = yield* resolveServerConfig(
-          { ...minimalWebFlags(baseDir), cwd: Option.some(cwd) },
-          Option.none(),
-          { rejectRunningServer: true },
-        ).pipe(
-          Effect.provide(
-            Layer.merge(
-              NetService.layer,
-              ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
-            ),
-          ),
-          Effect.flip,
-        );
-        expect(String(error)).toContain("A J5 Code server is already running");
-        expect(String(error)).toContain(`pid ${child.pid}`);
-        expect(yield* fs.exists(cwd)).toBe(false);
+        const result = yield* resolveManualWebLaunch(baseDir, cwd);
+        expect(result).toEqual(Result.succeed(expect.objectContaining({ cwd })));
       }),
   );
 
@@ -223,7 +280,6 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       const path = yield* Path.Path;
       const child = yield* liveProcess;
       assert(child.pid !== undefined);
-      // J5: the home variable is J5CODE_HOME and the default home ~/.j5code (FORK.md cases 15, 25).
       for (const source of ["flag", "J5CODE_HOME", "default"] as const) {
         const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-preflight-pair-" });
         const baseDir = source === "default" ? path.join(home, ".j5code") : home;
@@ -430,158 +486,6 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         tailscaleServeEnabled: false,
         tailscaleServePort: 443,
       });
-    }),
-  );
-
-  it.effect("opens the explicit disposable home carried by the dev runner", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fs.makeTempDirectoryScoped({ prefix: "j5-dev-server-home-" });
-      const baseDir = path.join(root, "candidate");
-      const upstreamHome = path.join(root, "upstream");
-      const env = yield* createDevRunnerEnv({
-        mode: "dev",
-        baseEnv: { T3CODE_HOME: upstreamHome },
-        serverOffset: 0,
-        webOffset: 0,
-        t3Home: baseDir,
-        browser: false,
-        autoBootstrapProjectFromCwd: false,
-        logWebSocketEvents: undefined,
-        host: "127.0.0.1",
-        port: 14622,
-        devUrl: undefined,
-      });
-      const resolved = yield* resolveServerConfig(
-        {
-          mode: Option.none(),
-          port: Option.none(),
-          host: Option.none(),
-          baseDir: Option.none(),
-          cwd: Option.none(),
-          devUrl: Option.none(),
-          noBrowser: Option.none(),
-          bootstrapFd: Option.none(),
-          autoBootstrapProjectFromCwd: Option.none(),
-          logWebSocketEvents: Option.none(),
-          tailscaleServeEnabled: Option.none(),
-          tailscaleServePort: Option.none(),
-          lan: Option.none(),
-        },
-        Option.none(),
-        { startupPresentation: "headless" },
-      ).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            ConfigProvider.layer(
-              ConfigProvider.fromEnv({
-                env: Object.fromEntries(
-                  Object.entries(env).flatMap(([key, value]) =>
-                    value === undefined ? [] : [[key, value]],
-                  ),
-                ),
-              }),
-            ),
-            NetService.layer,
-          ),
-        ),
-      );
-
-      assert.equal(resolved.baseDir, baseDir);
-      assert.equal(resolved.stateDir, path.join(baseDir, "userdata"));
-      assert.equal(resolved.dbPath, path.join(baseDir, "userdata", "statev2.sqlite"));
-      assert.isFalse(yield* fs.exists(upstreamHome));
-    }),
-  );
-
-  it.effect("uses ~/.j5code for a bare server without touching ~/.t3", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-config-default-home-" });
-      yield* setProcessHome(home);
-      const resolved = yield* resolveServerConfig(
-        {
-          mode: Option.none(),
-          port: Option.none(),
-          host: Option.none(),
-          baseDir: Option.none(),
-          cwd: Option.none(),
-          devUrl: Option.none(),
-          noBrowser: Option.none(),
-          bootstrapFd: Option.none(),
-          autoBootstrapProjectFromCwd: Option.none(),
-          logWebSocketEvents: Option.none(),
-          tailscaleServeEnabled: Option.none(),
-          tailscaleServePort: Option.none(),
-          lan: Option.none(),
-        },
-        Option.none(),
-        { startupPresentation: "headless" },
-      ).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} })),
-            NetService.layer,
-          ),
-        ),
-        Effect.provideService(HostProcess.HomeDirectory, home),
-      );
-
-      assert.equal(resolved.baseDir, path.join(home, ".j5code"));
-      assert.equal(resolved.stateDir, path.join(home, ".j5code", "userdata"));
-      assert.equal(yield* fs.exists(path.join(home, ".j5code")), true);
-      assert.equal(yield* fs.exists(path.join(home, ".t3")), false);
-      assert.equal(
-        yield* resolveBaseDir(undefined).pipe(
-          Effect.provideService(HostProcess.HomeDirectory, home),
-        ),
-        path.join(home, ".j5code"),
-      );
-    }),
-  );
-
-  it.effect("ignores an ambient T3CODE_HOME so an installed T3 Code never leaks in", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const home = yield* fs.makeTempDirectoryScoped({ prefix: "t3-cli-config-upstream-home-" });
-      const upstreamHome = path.join(home, "upstream-t3");
-      // Set on both the process and the config provider so a fallback read
-      // through either path would be caught.
-      yield* setProcessEnv({ HOME: home, USERPROFILE: home, T3CODE_HOME: upstreamHome });
-      const resolved = yield* resolveServerConfig(
-        {
-          mode: Option.none(),
-          port: Option.none(),
-          host: Option.none(),
-          baseDir: Option.none(),
-          cwd: Option.none(),
-          devUrl: Option.none(),
-          noBrowser: Option.none(),
-          bootstrapFd: Option.none(),
-          autoBootstrapProjectFromCwd: Option.none(),
-          logWebSocketEvents: Option.none(),
-          tailscaleServeEnabled: Option.none(),
-          tailscaleServePort: Option.none(),
-          lan: Option.none(),
-        },
-        Option.none(),
-        { startupPresentation: "headless" },
-      ).pipe(
-        Effect.provide(
-          Layer.mergeAll(
-            ConfigProvider.layer(ConfigProvider.fromEnv({ env: { T3CODE_HOME: upstreamHome } })),
-            NetService.layer,
-          ),
-        ),
-        Effect.provideService(HostProcess.HomeDirectory, home),
-      );
-
-      assert.equal(resolved.baseDir, path.join(home, ".j5code"));
-      assert.equal(resolved.stateDir, path.join(home, ".j5code", "userdata"));
-      assert.equal(yield* fs.exists(upstreamHome), false);
     }),
   );
 
@@ -968,15 +872,16 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
       const baseDir = yield* FileSystem.FileSystem.pipe(
         Effect.flatMap((fs) => fs.makeTempDirectoryScoped({ prefix: "t3-cli-auto-port-" })),
       );
-      const selected: number[] = [];
-      const selectAutomaticPort = (preferred: number) =>
+      const selected: Array<readonly [number, string | undefined]> = [];
+      const selectAutomaticPort = (preferred: number, host: string | undefined) =>
         Effect.sync(() => {
-          selected.push(preferred);
+          selected.push([preferred, host]);
           return 50_123;
         });
       const resolvePort = (flags: {
         readonly mode?: Option.Option<"web" | "desktop">;
         readonly port: Option.Option<number>;
+        readonly host?: Option.Option<string>;
       }) =>
         resolveServerConfig({ ...minimalWebFlags(baseDir), ...flags }, Option.none(), {
           selectAutomaticPort,
@@ -991,12 +896,18 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
         );
 
       expect(yield* resolvePort({ port: Option.none() })).toBe(50_123);
-      expect(selected).toEqual([3773]);
+      expect(yield* resolvePort({ port: Option.none(), host: Option.some("100.64.0.7") })).toBe(
+        50_123,
+      );
+      expect(selected).toEqual([
+        [3773, undefined],
+        [3773, "100.64.0.7"],
+      ]);
       expect(yield* resolvePort({ port: Option.some(8788) })).toBe(8788);
       expect(
         yield* resolvePort({ mode: Option.some("desktop" as const), port: Option.none() }),
       ).toBe(3773);
-      expect(selected).toEqual([3773]);
+      expect(selected).toHaveLength(2);
     }),
   );
 

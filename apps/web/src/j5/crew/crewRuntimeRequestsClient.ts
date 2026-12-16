@@ -15,7 +15,7 @@ import { createVisibleRefreshHook } from "../useVisibleRefresh";
 import {
   mergeCrewRuntimeRequestSources,
   mergeNativeQuestionInboxSources,
-} from "@t3tools/client-runtime/j5/crew-inbox-requests";
+} from "@t3tools/client-runtime/j5/crewInboxRequests";
 import { runJ5Command } from "../runCommand";
 
 /** Answer on the environment that holds the thread; the refusal message says why it failed. */

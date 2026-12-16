@@ -379,6 +379,8 @@ function launcherFixture() {
   for (const file of [
     "scripts/check-changed.ts",
     "scripts/check-changed-command.ts",
+    "scripts/j5/check-changed-steps.ts",
+    "scripts/j5/guest-access-tests.ts",
     ".github/scripts/ci-changes.cjs",
   ]) {
     write(file, NodeFS.readFileSync(NodePath.join(import.meta.dirname, "..", file), "utf8"));
@@ -486,6 +488,20 @@ it("checks changed source paths through the Windows launcher", () => {
   expect(calls.some(({ args }) => args[0] === "install")).toBe(false);
   expect(result.stdout).toContain("fixture stdout: lint");
   expect(result.stdout).toContain("fixture stderr: lint");
+});
+
+// J5 (FORK.md case 93)
+it("adds the guest access tests to the test run", () => {
+  using project = launcherFixture();
+  project.write("apps/server/src/j5/sharing/connectionWriter.ts", "export const value = 1;\n");
+  const result = project.run();
+  expect(result.status, result.stdout + result.stderr).toBe(0);
+  expect(project.calls().find(({ args }) => args[0] === "test")?.args).toEqual(
+    expect.arrayContaining([
+      "apps/server/src/j5/sharing/GuestArtifacts.test.ts",
+      "apps/server/src/j5/a2a/crewAccessRpc.test.ts",
+    ]),
+  );
 });
 
 it("lints an Astro component and runs knip when only it changed", () => {

@@ -1,6 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { isPersonName } from "@t3tools/contracts/j5";
-import { msg, T, useGT, Var } from "gt-react";
+import { T, useGT, Var } from "gt-react";
 import { ArrowRightIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -18,8 +18,7 @@ import { m } from "../../i18n/messages";
 import { useEnvironment } from "../../state/environments";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { refreshSharing, refusalMessage, sharingManage } from "./sharingManage";
-import { NAME_NOT_USABLE, nameIsInUse } from "@t3tools/client-runtime/j5/sharing";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import { NAME_NOT_USABLE } from "@t3tools/client-runtime/j5/sharing";
 
 /**
  * "What should people and agents on <server> call you?", asked of the first owner before a device
@@ -47,13 +46,7 @@ export function NameDialog({ environmentId }: { readonly environmentId: Environm
     const result = await setFirstOwnerName({ environmentId, input: { name: typed } });
     setBusy(false);
     if (result._tag === "Failure") {
-      setError(
-        nameIsInUse(squashAtomCommandFailure(result))
-          ? serverName === null
-            ? m(msg("Someone on this server already has that name."))
-            : m(msg("Someone on {server} already has that name.", { server: serverName }))
-          : refusalMessage(result),
-      );
+      setError(refusalMessage(result, environmentId));
       return;
     }
     // The first owner's own access is read again, which closes this dialog.

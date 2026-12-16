@@ -6,6 +6,7 @@ import {
   type LeaveScopeRequest,
   type ThreadLevelRequest,
   levelReaches,
+  type J5PeopleRefusalCode,
 } from "@t3tools/contracts/j5";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -36,12 +37,12 @@ const RETIRED_LINKS_NOTICE = Duration.days(30);
 const refused = failAsJ5ActionError({
   refusals: [
     "PersonNotFoundError",
-    "PersonNameTakenError",
     "FirstOwnerFixedError",
     "NotYoursToLeaveError",
     "NotTheFirstOwnerError",
+    "PersonNamedByAccountError",
     "AccessRenewalError",
-  ],
+  ] satisfies ReadonlyArray<J5PeopleRefusalCode>,
   failed: "Your access could not be read or changed.",
 });
 

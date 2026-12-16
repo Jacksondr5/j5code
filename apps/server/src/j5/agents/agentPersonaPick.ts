@@ -2,6 +2,7 @@ import {
   AgentPersonaBlockCode,
   AgentPersonaPickConstraint,
   isAgentPersonaReasoningOptionId,
+  type AgentPersonaAuthorityPolicy,
   type ProviderDriverKind,
   type ProviderOptionSelection,
   type OrchestrationV2AgentPersonaCommandAssignment,
@@ -99,7 +100,7 @@ const broaderThan = (child: RuntimeMode, limit: RuntimeMode) =>
     { runtimeMode: child, interactionMode: "default" },
   ) !== undefined;
 
-const RUNTIME_MODE_LABEL: Record<RuntimeMode, string> = {
+export const RUNTIME_MODE_LABEL: Record<RuntimeMode, string> = {
   "approval-required": "Supervised",
   "auto-accept-edits": "Auto-accept edits",
   auto: "Auto",
@@ -138,6 +139,18 @@ export const resolveCallerAccess = Effect.fn("j5.agents.resolveCallerAccess")(fu
 const withinAccess = (child: AgentAccess, limit: AgentAccess) =>
   !broaderThan(child.runtimeMode, limit.runtimeMode) &&
   (limit.sandbox !== "readOnly" || child.sandbox === "readOnly");
+
+export const agentPersonaAccessLimit =
+  (
+    limit: AgentAccess,
+    accessOn: (authority: AgentPersonaAuthorityPolicy, driver: ProviderDriverKind) => AgentAccess,
+  ): AgentPersonaPickLimits["accessAbove"] =>
+  (authority, driver) => {
+    const child = accessOn(authority, driver);
+    return withinAccess(child, limit)
+      ? undefined
+      : `on ${driverLabel(driver)} it would run with ${accessLabel(child)}, which is broader than the ${accessLabel(limit)} its caller runs with`;
+  };
 
 /**
  * The access limit on anything an agent picks. `subject` names the worker, e.g. "Custom seat
@@ -206,6 +219,8 @@ export interface AgentPersonaPickInput {
   /** The definition a linked machine sent from its library, picked in place of this library's. */
   readonly definition?: AgentPersonaDefinition | undefined;
   readonly source: AgentPersonaPickSourceKind;
+  /** The actual launching thread, when it can hold a playbook approval. */
+  readonly ownerThreadId?: ThreadId | undefined;
   readonly caller: AgentPersonaPickCaller;
   readonly projectId: ProjectId;
   readonly pinned?: {
@@ -221,13 +236,19 @@ export interface AgentPersonaPickInput {
   readonly reviewAuthors?: ReviewAuthorsRequest | undefined;
   /** The participant a refusal escalates for; an outside agent, which can't ask, has none. */
   readonly escalateFor?: string | undefined;
+  /** The id a linked machine chose for a refusal here, for `escalateFor`, an agent of its own. */
+  readonly elsewhereEscalationId?: string | undefined;
+  /** The mode nothing may run above, so no grant is offered past it: a linked machine's limit here. */
+  readonly ceiling?: RuntimeMode | undefined;
   /** A granted escalation of this caller's for this persona. */
   readonly allowOnce?: string | undefined;
 }
 
 /** A refusal about the persona, recorded for the caller and told in the one text form. */
 const escalatePersonaRefusal = Effect.fn("j5.agents.escalatePersonaRefusal")(function* (
-  input: { readonly personaId: AgentPersonaId; readonly escalateFor?: string | undefined },
+  input: Pick<AgentPersonaPickInput, "personaId" | "escalateFor" | "elsewhereEscalationId"> & {
+    readonly projectId?: ProjectId;
+  },
   error: AgentPersonaPickError,
   unspent = "",
 ) {
@@ -235,6 +256,7 @@ const escalatePersonaRefusal = Effect.fn("j5.agents.escalatePersonaRefusal")(fun
   const code = error.code;
   // A waiver is offered only for a launch whose scope can be recorded.
   const waivable = error.scope === undefined ? null : error.constraint;
+  const { elsewhereEscalationId, projectId } = input;
   const escalationId =
     input.escalateFor === undefined
       ? null
@@ -246,6 +268,9 @@ const escalatePersonaRefusal = Effect.fn("j5.agents.escalatePersonaRefusal")(fun
             summary: error.message,
             waivable,
             scope: waivable === null ? null : (error.scope ?? null),
+            ...(elsewhereEscalationId === undefined || projectId === undefined
+              ? {}
+              : { elsewhere: { escalationId: elsewhereEscalationId, projectId } }),
           })
           .pipe(
             Effect.mapError(
@@ -263,6 +288,7 @@ const escalatePersonaRefusal = Effect.fn("j5.agents.escalatePersonaRefusal")(fun
       detail: `${error.message}${unspent}`,
       escalationId,
       waivable,
+      callerElsewhere: elsewhereEscalationId !== undefined,
     }),
     constraint: waivable,
     code,
@@ -300,9 +326,22 @@ export const personaToSend = Effect.fn("j5.agents.personaToSend")(function* (inp
  * `escalateFor`; a granted `allowOnce` lifts one limit, and the caller spends it on launch.
  */
 export const pickAgentPersona = Effect.fn("j5.agents.pickAgentPersona")(function* (
-  input: AgentPersonaPickInput,
+  requested: AgentPersonaPickInput,
 ) {
   const escalations = yield* AgentPersonaEscalations;
+  const approved =
+    requested.source === "agent" &&
+    requested.ownerThreadId !== undefined &&
+    (yield* escalations.approvedRunPicks(requested.ownerThreadId).pipe(
+      Effect.mapError(
+        () =>
+          new AgentPersonaPickError({
+            message: "Playbook persona approvals could not be read.",
+            constraint: null,
+          }),
+      ),
+    )).has(requested.personaId);
+  const input = approved ? { ...requested, source: "person" as const } : requested;
   const agentPick = input.source === "agent";
   // A person's pick has no limits to lift, so it neither checks nor spends a grant.
   const grant =
@@ -313,6 +352,7 @@ export const pickAgentPersona = Effect.fn("j5.agents.pickAgentPersona")(function
             escalationId: input.allowOnce,
             callerParticipantId: input.escalateFor,
             personaId: input.personaId,
+            projectId: input.projectId,
           })
           .pipe(
             Effect.mapError(
@@ -343,10 +383,10 @@ export const pickAgentPersona = Effect.fn("j5.agents.pickAgentPersona")(function
 
 /**
  * A pick a linked J5 machine delegated here, held to the limits it sent. Nothing escalates here:
- * the agent that asked is on that machine and can't ask this one's person.
+ * the machine's J5 is too old to ask about a refusal.
  */
 export const pickDelegatedPersona = (
-  input: Omit<AgentPersonaPickInput, "escalateFor" | "allowOnce">,
+  input: Omit<AgentPersonaPickInput, "escalateFor" | "elsewhereEscalationId" | "allowOnce">,
 ) => pickWithin(input, undefined).pipe(Effect.map(({ waived: _waived, ...picked }) => picked));
 
 const optionsKey = (options: ReadonlyArray<ProviderOptionSelection>) =>
@@ -432,12 +472,7 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
       : {
           eligible:
             input.eligible ?? (yield* (yield* CrewMemberModels).eligibility(input.projectId)),
-          accessAbove: (authority, driver) => {
-            const child = accessOn(authority, driver);
-            return withinAccess(child, limit)
-              ? undefined
-              : `on ${driverLabel(driver)} it would run with ${accessLabel(child)}, which is broader than the ${accessLabel(limit)} its caller runs with`;
-          },
+          accessAbove: agentPersonaAccessLimit(limit, accessOn),
           waived:
             grant === undefined
               ? undefined
@@ -446,28 +481,36 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
                   covers: (selection) => covers(selection) !== undefined,
                 },
         };
-  // What a refusal waivable by one limit would let run, recorded so a grant allows only that.
-  const scopeOf = (
+  // What a refusal waivable by one limit would let run, recorded so a grant allows only that; none
+  // of it may run above the ceiling, which the refusal then names.
+  const liftOf = (
+    message: string,
     entries: ReadonlyArray<{
       readonly entryIndex: number;
       readonly instanceId: string;
       readonly model: string;
       readonly options: ReadonlyArray<ProviderOptionSelection>;
     }>,
-  ): AgentPersonaWaiverScope | undefined =>
-    definition === undefined || digest === undefined
-      ? undefined
-      : {
-          definitionDigest: digest,
-          entries: entries.flatMap((entry) => {
-            const driver = providers.find(
-              ({ instanceId }) => instanceId === entry.instanceId,
-            )?.driver;
-            return driver === undefined
-              ? []
-              : [{ ...entry, ...accessOn(agentPersonaPolicy(definition), driver) }];
-          }),
-        };
+  ): { readonly message: string; readonly scope?: AgentPersonaWaiverScope } => {
+    if (definition === undefined || digest === undefined) return { message };
+    let overCeiling = false;
+    const liftable = entries.flatMap((entry) => {
+      const driver = providers.find(({ instanceId }) => instanceId === entry.instanceId)?.driver;
+      if (driver === undefined) return [];
+      const access = accessOn(agentPersonaPolicy(definition), driver);
+      if (input.ceiling === undefined || !broaderThan(access.runtimeMode, input.ceiling))
+        return [{ ...entry, ...access }];
+      overCeiling = true;
+      return [];
+    });
+    if (liftable.length > 0)
+      return { message, scope: { definitionDigest: digest, entries: liftable } };
+    return {
+      message: overCeiling
+        ? `${message} It would also run above ${RUNTIME_MODE_LABEL[input.ceiling!]}, the most this launch may run with there: the link's level, or the asking agent's own mode if that is lower.`
+        : message,
+    };
+  };
   const launchRefusal = (error: {
     readonly message: string;
     readonly constraint?: AgentPersonaPickConstraint | undefined;
@@ -481,12 +524,12 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
         }>
       | undefined;
   }) => {
-    const scope = error.waiverEntries === undefined ? undefined : scopeOf(error.waiverEntries);
     return new AgentPersonaPickError({
-      message: error.message,
       constraint: error.constraint ?? null,
       ...(error.code === undefined ? {} : { code: error.code }),
-      ...(scope === undefined ? {} : { scope }),
+      ...(error.waiverEntries === undefined
+        ? { message: error.message }
+        : liftOf(error.message, error.waiverEntries)),
     });
   };
   const pinned = input.pinned;
@@ -523,9 +566,16 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
     if (failures.length > 0) {
       const level = selection.options?.find(({ id }) => isAgentPersonaReasoningOptionId(id))?.value;
       const subject = `Persona ${input.personaId} on ${selection.instanceId} ${selection.model}${level === undefined ? "" : ` (${String(level)})`}`;
-      const scope =
+      const message = `${subject} is blocked: ${failures
+        .map(({ code, detail }) =>
+          code === "model-not-eligible"
+            ? "it is not checked in Models for custom members, so an agent cannot pick it there"
+            : detail,
+        )
+        .join("; ")}.`;
+      const lift =
         failures.length === 1
-          ? scopeOf([
+          ? liftOf(message, [
               {
                 entryIndex: assignment.resolvedEntryIndex ?? 0,
                 instanceId: selection.instanceId,
@@ -534,18 +584,11 @@ const pickWithin = Effect.fn("j5.agents.pickWithin")(function* (
                 options: selection.options ?? [],
               },
             ])
-          : undefined;
+          : { message };
       return yield* new AgentPersonaPickError({
         code: "models_exhausted",
         constraint: failures.length === 1 ? failures[0]!.code : null,
-        ...(scope === undefined ? {} : { scope }),
-        message: `${subject} is blocked: ${failures
-          .map(({ code, detail }) =>
-            code === "model-not-eligible"
-              ? "it is not checked in Models for custom members, so an agent cannot pick it there"
-              : detail,
-          )
-          .join("; ")}.`,
+        ...lift,
       });
     }
   }

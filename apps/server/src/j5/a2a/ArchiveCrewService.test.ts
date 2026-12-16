@@ -1,5 +1,14 @@
 import { assert, it } from "@effect/vitest";
-import { CommandId, ProviderSessionId, RunId, ThreadId } from "@t3tools/contracts";
+import {
+  CommandId,
+  EnvironmentId,
+  OrchestratorMcpFailure,
+  type OrchestrationV2ServerCommand,
+  ProjectId,
+  ProviderSessionId,
+  RunId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -8,7 +17,14 @@ import * as Ref from "effect/Ref";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 
 import { ServerSecretStore } from "../../auth/ServerSecretStore.ts";
-import { AgentCrewInstanceService, type AgentCrewInstance } from "./AgentCrewInstanceService.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
+import {
+  AgentCrewInstanceService,
+  type AgentCrewInstance,
+  type AgentCrewMember,
+} from "./AgentCrewInstanceService.ts";
 import {
   ArchiveAgentOperationError,
   ArchiveAgentService,
@@ -25,7 +41,6 @@ import {
   layer as archiveCrewLayer,
   type ArchiveCrewInput,
 } from "./ArchiveCrewService.ts";
-import { PlaybookStore } from "../playbooks/PlaybookStore.ts";
 import { ExchangeId, ParticipantId, LedgerProjectId } from "./contracts.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
 import type { CrewArchiveWorktree } from "@t3tools/contracts/j5";
@@ -102,19 +117,28 @@ const fixture = Effect.gen(function* () {
   const crewArchivedAt = yield* Ref.make<string | null>(null);
   // Members the Captain replaced: off the roster, but their worktrees were made for this Crew.
   const replaced = yield* Ref.make<NonNullable<AgentCrewInstance["replaced"]>>([]);
-  // The order of cancels and retired stamps, so a test can see the run ends before the stamp.
+  // The retired stamps, including archive retries.
   const lifecycle = yield* Ref.make<ReadonlyArray<string>>([]);
   // What cleanup was asked about, and what it reports back.
   const cleanedSeats = yield* Ref.make<ReadonlyArray<ReadonlyArray<ThreadId>>>([]);
   const cleanupResult = yield* Ref.make<ReadonlyArray<CrewArchiveWorktree>>([]);
   const approvalStamps = yield* Ref.make<ReadonlyArray<string | undefined>>([]);
-  // The retired stamps and playbook cancels that had already happened when cleanup was asked.
+  // The retired stamps that had already happened when cleanup was asked.
   const lifecycleAtCleanup = yield* Ref.make<ReadonlyArray<string>>([]);
   // The order of session reads, seat archives, session closes and cleanup passes.
   const sessionSteps = yield* Ref.make<ReadonlyArray<string>>([]);
   const openSessions = new Map<ThreadId, ProviderSessionId>([
     [ThreadId.make("t:b"), ProviderSessionId.make("session:b")],
   ]);
+  // A seat on another machine, once a test adds one: what its host answers each act, the acts it
+  // was sent, and the archives owed to it.
+  const sitter = yield* Ref.make<AgentCrewMember | null>(null);
+  const hostAnswers = yield* Ref.make<
+    Partial<Record<string, Effect.Effect<unknown, OrchestratorMcpFailure>>>
+  >({});
+  const hostCalls = yield* Ref.make<ReadonlyArray<string>>([]);
+  const owed = yield* Ref.make<ReadonlyArray<string>>([]);
+  const notes = yield* Ref.make<ReadonlyArray<OrchestrationV2ServerCommand>>([]);
   const step = (name: string) => Ref.update(sessionSteps, (items) => [...items, name]);
   const layer = archiveCrewLayer.pipe(
     Layer.provide(
@@ -181,11 +205,20 @@ const fixture = Effect.gen(function* () {
         Layer.mock(AgentCrewInstanceService)({
           serialize: (_id, effect) => effect,
           read: (id) =>
-            Effect.all([Ref.get(crewArchivedAt), Ref.get(replaced)]).pipe(
-              Effect.map(([archivedAt, gone]) =>
-                id === instance.id ? { ...instance, archivedAt, replaced: gone } : null,
+            Effect.all([Ref.get(crewArchivedAt), Ref.get(replaced), Ref.get(sitter)]).pipe(
+              Effect.map(([archivedAt, gone, far]) =>
+                id === instance.id
+                  ? {
+                      ...instance,
+                      archivedAt,
+                      replaced: gone,
+                      members: far === null ? instance.members : [...instance.members, far],
+                    }
+                  : null,
               ),
             ),
+          oweHost: (_id, seatName) => Ref.update(owed, (items) => [...items, seatName]),
+          markHostGone: () => Effect.void,
           markArchived: (id, archivedAt) =>
             Effect.all(
               [
@@ -202,9 +235,30 @@ const fixture = Effect.gen(function* () {
               ),
             ),
         }),
-        Layer.mock(PlaybookStore)({
-          cancelForCrew: (id) =>
-            Ref.update(lifecycle, (items) => [...items, `cancelled:${id}`]).pipe(Effect.as([])),
+        Layer.mock(PeerMcpClient.PeerMcpClient)({
+          call: (call) => {
+            const { action } = call.arguments as { readonly action: string };
+            return Ref.update(hostCalls, (items) => [...items, action]).pipe(
+              Effect.andThen(Ref.get(hostAnswers)),
+              Effect.flatMap(
+                (answers) =>
+                  answers[action] ??
+                  Effect.fail(
+                    new OrchestratorMcpFailure({
+                      code: "peer_unreachable",
+                      message: "The linked environment stopped answering.",
+                    }),
+                  ),
+              ),
+            ) as never;
+          },
+        }),
+        Layer.mock(ServerEnvironment.ServerEnvironment)({
+          getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
+        }),
+        Layer.mock(ThreadManagementService)({
+          getThreadShell: () => Effect.succeed(null),
+          dispatch: (command) => Ref.update(notes, (items) => [...items, command]) as never,
         }),
         Layer.mock(ServerSecretStore)({
           getOrCreateRandom: () => Effect.succeed(new Uint8Array(32).fill(7)),
@@ -242,12 +296,17 @@ const fixture = Effect.gen(function* () {
     approvalStamps,
     lifecycleAtCleanup,
     sessionSteps,
+    sitter,
+    hostAnswers,
+    hostCalls,
+    owed,
+    notes,
   };
 });
 
 it.effect("refuses until the captain confirms every member's facts, then retires the unit", () =>
   Effect.gen(function* () {
-    const { layer, input, archived, marked } = yield* fixture;
+    const { layer, input, archived, marked, notes } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       const refusal = yield* service.archive(input()).pipe(Effect.flip);
@@ -302,6 +361,8 @@ it.effect("refuses until the captain confirms every member's facts, then retires
         ],
       );
       assert.deepStrictEqual(yield* Ref.get(marked), [instance.id]);
+      // The Captain made this archive itself, so it is told nothing.
+      assert.lengthOf(yield* Ref.get(notes), 0);
 
       const replay = yield* service.archive(
         input({ confirmationToken: refusal.confirmationToken }),
@@ -312,39 +373,32 @@ it.effect("refuses until the captain confirms every member's facts, then retires
   }),
 );
 
-it.effect("cancels the Crew's playbook run before the retired stamp, and again on a retry", () =>
+it.effect("archives a Crew without a playbook cancellation, including on retry", () =>
   Effect.gen(function* () {
     const { layer, input, lifecycle } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       yield* service.archive(input({ confirmationSatisfied: true }));
-      assert.deepStrictEqual(yield* Ref.get(lifecycle), [
-        `cancelled:${instance.id}`,
-        `marked:${instance.id}`,
-      ]);
-      // A crash after the stamp but before a cancel landed is repaired by the retry.
+      assert.deepStrictEqual(yield* Ref.get(lifecycle), [`marked:${instance.id}`]);
       const replay = yield* service.archive(input({ confirmationSatisfied: true }));
       assert.equal(replay.status, "already_archived");
-      assert.deepStrictEqual(yield* Ref.get(lifecycle), [
-        `cancelled:${instance.id}`,
-        `marked:${instance.id}`,
-        `cancelled:${instance.id}`,
-      ]);
+      assert.deepStrictEqual(yield* Ref.get(lifecycle), [`marked:${instance.id}`]);
     }).pipe(Effect.provide(layer));
   }),
 );
 
-it.effect("the Captain cascade's archive cancels the Crew's playbook run too", () =>
+it.effect("the Captain cascade archives the Crew independently of playbooks", () =>
   Effect.gen(function* () {
-    const { layer, input, lifecycle } = yield* fixture;
+    const { layer, input, lifecycle, notes } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       // CrewCaptainArchiveCascade.retire archives each Crew through this door with withCaptain.
-      yield* service.archive(input({ confirmationSatisfied: true, withCaptain: true }));
-      assert.deepStrictEqual(yield* Ref.get(lifecycle), [
-        `cancelled:${instance.id}`,
-        `marked:${instance.id}`,
-      ]);
+      yield* service.archive(
+        input({ callerParticipantId: null, confirmationSatisfied: true, withCaptain: true }),
+      );
+      assert.deepStrictEqual(yield* Ref.get(lifecycle), [`marked:${instance.id}`]);
+      // The Captain is archived with its Crew, so there is no one to tell.
+      assert.lengthOf(yield* Ref.get(notes), 0);
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -438,7 +492,7 @@ it.effect("treats a token as stale when a member gains new work after confirmati
 
 it.effect("retires the unit for a person whose dialog already listed every seat's facts", () =>
   Effect.gen(function* () {
-    const { layer, input, archived, marked } = yield* fixture;
+    const { layer, input, archived, marked, notes } = yield* fixture;
     yield* Effect.gen(function* () {
       const service = yield* ArchiveCrewService;
       // The person's archive dialog reads the same seat facts the Captain's refusal would carry.
@@ -484,6 +538,25 @@ it.effect("retires the unit for a person whose dialog already listed every seat'
         ],
       );
       assert.deepStrictEqual(yield* Ref.get(marked), [instance.id]);
+      // The Captain didn't archive it, so it is told, once, behind any running turn.
+      const told = (yield* Ref.get(notes)).flatMap((command) =>
+        command.type === "message.dispatch"
+          ? [[command.threadId, command.text, command.dispatchMode.type, command.createdBy]]
+          : [],
+      );
+      assert.deepStrictEqual(told, [
+        [
+          instance.captainThreadId,
+          `The person archived your Crew Review Pair (${instance.id}).`,
+          "queue_after_active",
+          "system",
+        ],
+      ]);
+      const replay = yield* service.archive(
+        input({ callerParticipantId: null, projectId: null, confirmationSatisfied: true }),
+      );
+      assert.equal(replay.status, "already_archived");
+      assert.lengthOf(yield* Ref.get(notes), 1);
       // Once retired, the Captain commands no live Crew and may be archived on its own.
       assert.deepStrictEqual(
         yield* service.readCaptainFacts({ projectId, captainParticipantId: captain }),
@@ -705,6 +778,160 @@ it.effect("archives a replaced member with its Crew and cleans up its worktree l
       assert.deepStrictEqual(yield* Ref.get(cleanedSeats), [
         [ThreadId.make("t:b"), ThreadId.make("t:c"), oldCriticThread],
       ]);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect(
+  "archives a seat on another machine there, and owes it while that machine doesn't answer",
+  () =>
+    Effect.gen(function* () {
+      const { layer, input, sitter, hostAnswers, hostCalls, owed, crewArchivedAt } = yield* fixture;
+      const noFacts = { openExchanges: [], runningTurn: null };
+      yield* Ref.set(sitter, {
+        seatName: "sitter",
+        agentId: null,
+        participantId: ParticipantId.make("agent:j5:a2a:thread:sitter"),
+        threadId: ThreadId.make("t:s"),
+        addedVersion: 2,
+        reason: null,
+        host: {
+          environmentId: EnvironmentId.make("environment:mac"),
+          projectId: ProjectId.make("project:mac-app"),
+        },
+      });
+      const byPerson = input({
+        callerParticipantId: null,
+        projectId: null,
+        confirmationSatisfied: true,
+      });
+      yield* Effect.gen(function* () {
+        const service = yield* ArchiveCrewService;
+        // Its host's facts count with the rest: its delegated tasks refuse the archive up front.
+        yield* Ref.set(hostAnswers, {
+          facts: Effect.succeed({
+            already_archived: false,
+            facts: noFacts,
+            delegating: true,
+          }),
+        });
+        const refused = yield* service.archive(byPerson).pipe(Effect.flip);
+        if (!isArchiveCrewDelegatedTasksError(refused)) return assert.fail(String(refused));
+        assert.deepStrictEqual(refused.seats, ["sitter"]);
+        assert.notInclude(yield* Ref.get(hostCalls), "archive");
+
+        // Answered: archived there, by the same code.
+        yield* Ref.set(hostAnswers, {
+          facts: Effect.succeed({
+            already_archived: false,
+            facts: noFacts,
+            delegating: false,
+          }),
+          archive: Effect.succeed({ result: "archived" }),
+        });
+        const archived = yield* service.archive(byPerson);
+        assert.equal(
+          archived.members.find((member) => member.seatName === "sitter")?.result,
+          "archived",
+        );
+
+        // Unanswered: the Crew still retires, and the seat's archive is owed.
+        yield* Ref.set(crewArchivedAt, null);
+        yield* Ref.set(hostAnswers, {});
+        yield* Ref.set(hostCalls, []);
+        const owing = yield* service.archive({ ...byPerson, clientRequestKey: "archive-2" });
+        assert.equal(
+          owing.members.find((member) => member.seatName === "sitter")?.result,
+          "archive_owed",
+        );
+        assert.deepStrictEqual(yield* Ref.get(owed), ["sitter"]);
+        // Its facts went unanswered, so it is owed without a second wait under the Crew's lock.
+        assert.deepStrictEqual(yield* Ref.get(hostCalls), ["facts"]);
+      }).pipe(Effect.provide(layer));
+    }),
+);
+
+it.effect("owes a never-shown seat its archive, and never owes one that is gone there", () =>
+  Effect.gen(function* () {
+    const { layer, input, sitter, hostAnswers, owed, crewArchivedAt } = yield* fixture;
+    const far: AgentCrewMember = {
+      seatName: "sitter",
+      agentId: null,
+      participantId: ParticipantId.make("agent:j5:a2a:thread:sitter"),
+      threadId: ThreadId.make("t:s"),
+      addedVersion: 2,
+      reason: null,
+      host: {
+        environmentId: EnvironmentId.make("environment:mac"),
+        projectId: ProjectId.make("project:mac-app"),
+      },
+    };
+    const byPerson = input({
+      callerParticipantId: null,
+      projectId: null,
+      confirmationSatisfied: true,
+    });
+    yield* Effect.gen(function* () {
+      const service = yield* ArchiveCrewService;
+      const result = (requestKey: string) =>
+        service
+          .archive({ ...byPerson, clientRequestKey: requestKey })
+          .pipe(
+            Effect.map(
+              (outcome) => outcome.members.find((member) => member.seatName === "sitter")?.result,
+            ),
+          );
+      // Not there but never shown: its launch may still land, so the archive is owed.
+      yield* Ref.set(sitter, far);
+      yield* Ref.set(hostAnswers, {
+        facts: Effect.fail(
+          new OrchestratorMcpFailure({ code: "thread_not_found", message: "Not here." }),
+        ),
+      });
+      assert.equal(yield* result("archive-unshown"), "archive_owed");
+      assert.deepStrictEqual(yield* Ref.get(owed), ["sitter"]);
+
+      // No longer followed, with an archive still owed: it may still run there, so it says so.
+      const archive = {
+        requestKey: "archive:far",
+        archivedAt: "2026-09-09T17:00:00.000Z",
+        interruptCommandId: "interrupt:sitter",
+        archiveCommandId: "archive:sitter",
+      };
+      const follow = {
+        shellJson: null,
+        notStarted: false,
+        readAt: "2026-09-09T16:00:00.000Z",
+        goneAt: "2026-09-09T16:30:00.000Z",
+        goneReason: "Link revoked.",
+        toldRunId: null,
+        runOrdinal: null,
+      };
+      yield* Ref.set(sitter, { ...far, hostOwed: { archive }, hostFollow: follow });
+      yield* Ref.set(crewArchivedAt, null);
+      assert.equal(yield* result("archive-gone"), "not_followed");
+
+      // Archived again while its archive is still owed: it says so.
+      yield* Ref.set(sitter, { ...far, hostOwed: { archive } });
+      assert.equal(yield* result("archive-again"), "archive_owed");
+
+      // A link that refuses (lowered, revoked, its maker suspended) ends following at once, before
+      // the follower notices: not_followed, and nothing owed.
+      yield* Ref.set(owed, []);
+      yield* Ref.set(sitter, far);
+      yield* Ref.set(crewArchivedAt, null);
+      const refused = Effect.fail(
+        new OrchestratorMcpFailure({ code: "capability_denied", message: "No longer accepted." }),
+      );
+      // Its facts refused, it is not asked again: an archive call now unanswered owes nothing.
+      yield* Ref.set(hostAnswers, { facts: refused });
+      assert.equal(yield* result("archive-refused"), "not_followed");
+      assert.deepStrictEqual(yield* Ref.get(owed), []);
+
+      // A Crew already retired says the same on its replay, not already_archived.
+      yield* Ref.set(crewArchivedAt, "2026-09-09T17:00:00.000Z");
+      assert.equal(yield* result("archive-refused-replay"), "not_followed");
+      assert.deepStrictEqual(yield* Ref.get(owed), []);
     }).pipe(Effect.provide(layer));
   }),
 );

@@ -55,7 +55,7 @@ This is **not** a change to what agents receive, **not** a summary layer, and **
 
 ### Platform prompts
 
-10. A platform prompt (an automation run, a playbook step for a Crew seat, a native question raised to a parent) is an outlined pill on the left with its kind and title, and opens to the full prompt.
+10. A platform prompt (an automation run, a playbook step for its holder, a native question raised to a parent) is an outlined pill on the left with its kind and title, and opens to the full prompt.
 
 ### Sent messages
 
@@ -80,7 +80,7 @@ This is **not** a change to what agents receive, **not** a summary layer, and **
 - **A Peer Agent starts.** A Peer Agent's thread opens with its spawner's brief, folded under "⟨spawner⟩ · brief" to the brief's first line; the platform context is never shown. (AC5, AC12)
 - **A peer went quiet.** The Captain's turn ended without replying; the agent's thread shows one grey line, "Captain's turn ended without replying", with the time, and nothing that looks like a message. (AC8, AC9)
 - **A message didn't arrive.** A send failed three times; the sender's thread shows "Message to Reviewer not delivered", which opens to the reason. (AC8)
-- **A seat is handed a step.** A Crew seat's thread shows an outlined "Playbook step 2 of 5" pill with the step's title, which opens to the step's prompt. (AC10)
+- **An agent is handed a step.** The holder's thread shows an outlined "Playbook step 2 of 5" pill with the step's title, which opens to the step's prompt. (AC10)
 - **A plain update.** A peer sends a status update with no ask; its identity line has no badge. (AC6)
 
 ## History

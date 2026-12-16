@@ -134,6 +134,7 @@ it.layer(layer)("a revoke upstream fails after J5's change commits", (it) => {
       assert.strictEqual(error._tag, "AccessRenewalError");
       if (error._tag === "AccessRenewalError") {
         assert.isTrue(error.saved);
+        assert.strictEqual(error.refusalCode, "AccessRenewalSavedError");
         assert.strictEqual(error.sessionId, stuck.sessionId);
       }
       assert.isTrue(yield* isLive(stuck.sessionId));
@@ -189,6 +190,9 @@ it.layer(layer)("a revoke upstream fails after J5's change commits", (it) => {
       const error = yield* access.removePerson(kept.personId).pipe(Effect.flip);
       failing.delete(phone.sessionId);
       assert.strictEqual(error._tag, "AccessRenewalError");
+      if (error._tag === "AccessRenewalError") {
+        assert.strictEqual(error.refusalCode, "PersonNotRemovedError");
+      }
       assert.isNotEmpty(yield* people.listLevels(kept.personId));
       assert.isTrue(yield* isLive(phone.sessionId));
     }),

@@ -53,6 +53,9 @@ class ReviewAuthorThreadRefusedError extends Schema.TaggedError<ReviewAuthorThre
 /** Reads of one level of the author tree in flight at once. */
 const AUTHOR_READ_CONCURRENCY = 8;
 
+/** Cursor's Auto model ids (and other providers' `default`), which hide the model that ran. */
+const HIDDEN_MODEL_IDS = new Set(["auto", "auto-smart", "default"]);
+
 const threadModels = (
   thread: Pick<OrchestrationV2AppThread, "modelSelection" | "agentPersonaAssignment">,
   runs: ReadonlyArray<Pick<OrchestrationV2Run, "modelSelection">>,
@@ -66,7 +69,8 @@ const threadModels = (
 
 /**
  * An author thread is its own work and its delegate_task children's, at any depth. A
- * provider-native child's model is not known, so it makes the authors partly unknown.
+ * provider-native child's model is not known, nor is an Auto model's, so either makes the
+ * authors partly unknown.
  */
 export const resolveReviewAuthors = Effect.fn("j5.agents.resolveReviewAuthors")(function* (
   request: ReviewAuthorsRequest,
@@ -123,6 +127,7 @@ export const resolveReviewAuthors = Effect.fn("j5.agents.resolveReviewAuthors")(
     }
     level = next;
   }
+  if ([...models].some((model) => HIDDEN_MODEL_IDS.has(sameModelKey(model)))) partlyUnknown = true;
   return { models: [...models], threadIds, partlyUnknown } satisfies ReviewAuthors;
 });
 
@@ -154,7 +159,7 @@ const reviewIndependenceNote = (
         ? `Review independence: you run on ${model}; the authors of this work are unknown.`
         : `Review independence: you run on ${model}; the ${partlyUnknown ? "known " : ""}authors ran on ${authorModels.join(", ")}.`;
   if (partlyUnknown)
-    return `${head} Some authors are unknown (work done by native subagents), so this is not a verified independent review.`;
+    return `${head} Some authors are unknown (work done by native subagents or on an Auto model), so this is not a verified independent review.`;
   return outcome === "unknown-authors"
     ? `${head} This is not a verified independent review.`
     : head;

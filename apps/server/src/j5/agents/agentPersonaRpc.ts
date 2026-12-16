@@ -17,11 +17,11 @@ import {
   definitionYaml,
   makeAgentPersonaLibrary,
 } from "./agentPersonaLibrary.ts";
-import { makeAgentHandoffStore } from "./agentHandoffStore.ts";
 import { agentPersonaFolderGitStatus } from "./agentPersonaLibraryGit.ts";
 import { agentPersonaPolicyEnforcement } from "./agentPersonaProviderPolicy.ts";
 import { buildAgentPersonaCatalog, agentPersonaDefinitionView } from "./agentPersonaRouting.ts";
 import { agentPersonaUsage } from "./agentPersonaUsage.ts";
+import { errorText } from "../rpcActionError.ts";
 
 const METHODS = J5_AGENT_PERSONA_WS_METHODS;
 
@@ -48,14 +48,14 @@ export const AGENT_PERSONA_RPC_SCOPES = {
   [METHODS.getAgentPersonaLibrarySources]: AuthOrchestrationReadScope,
   [METHODS.setAgentPersonaLibraryFolders]: AuthSettingsWriteScope,
   [METHODS.setAgentPersonaEnabled]: AuthSettingsWriteScope,
-  [METHODS.getAgentHandoffs]: AuthOrchestrationReadScope,
 } as const;
 
 type Input<K extends keyof typeof J5AgentPersonaRpcSchemas> =
   (typeof J5AgentPersonaRpcSchemas)[K]["input"]["Type"];
 
 const isImportConflict = Schema.is(AgentPersonaImportConflictError);
-const catalogError = (cause: unknown) => new AgentPersonaCatalogError({ message: String(cause) });
+export const catalogError = (cause: unknown) =>
+  new AgentPersonaCatalogError({ message: errorText(cause) });
 
 /** Handlers for `J5AgentPersonaRpcGroup`; spread once into the upstream handler object. */
 export const makeAgentPersonaRpcHandlers = Effect.fn("j5.makeAgentPersonaRpcHandlers")(
@@ -64,9 +64,6 @@ export const makeAgentPersonaRpcHandlers = Effect.fn("j5.makeAgentPersonaRpcHand
     // Usage reads the projections through the session's SqlClient, captured once here.
     const sql = yield* SqlClient.SqlClient;
     const usage = () => agentPersonaUsage().pipe(Effect.provideService(SqlClient.SqlClient, sql));
-    const handoffs = yield* makeAgentHandoffStore.pipe(
-      Effect.provideService(SqlClient.SqlClient, sql),
-    );
     return {
       [METHODS.getAgentPersonaCatalog]: Effect.fn(
         "j5.agents.agentPersonaRpc.getAgentPersonaCatalog",
@@ -198,11 +195,6 @@ export const makeAgentPersonaRpcHandlers = Effect.fn("j5.makeAgentPersonaRpcHand
         );
         return { ...current, folders };
       }),
-      [METHODS.getAgentHandoffs]: (input: Input<"getAgentHandoffs">) =>
-        handoffs.list({ threadIds: input.threadIds }).pipe(
-          Effect.map((list) => ({ handoffs: list })),
-          Effect.mapError(catalogError),
-        ),
       [METHODS.setAgentPersonaEnabled]: (input: Input<"setAgentPersonaEnabled">) =>
         library.setEnabled(input.personaId, input.enabled).pipe(Effect.mapError(catalogError)),
       [METHODS.setAgentPersonaLibraryFolders]: (input: Input<"setAgentPersonaLibraryFolders">) =>

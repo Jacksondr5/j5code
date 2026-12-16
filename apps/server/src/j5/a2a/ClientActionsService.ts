@@ -51,7 +51,6 @@ import {
   claimPendingAttachments,
 } from "../../orchestration-v2/AttachmentClaims.ts";
 import { DocumentText } from "../../provider/DocumentText.ts";
-import { PlaybookStore } from "../playbooks/PlaybookStore.ts";
 import { ArchiveCrewService } from "./ArchiveCrewService.ts";
 import { CommCommandId, ExchangeId, ParticipantId } from "./contracts.ts";
 import { projectCrewProposal } from "./crewProposalProjection.ts";
@@ -152,6 +151,10 @@ export class ClientActionsService extends Context.Service<
       typeof AnswerHumanExchangeResponse.Type,
       Failure<A2AHumanInbox["Service"]["answer"]> | AgentPersonaEscalationError | SqlError
     >;
+    /** "Allow this once" on a block held here, for a person whose ask is on another machine. */
+    readonly allowPersonaBlock: AgentPersonaEscalations["Service"]["grantForElsewhere"];
+    /** That block, and the project whose writers may allow it. */
+    readonly personaBlock: AgentPersonaEscalations["Service"]["readForElsewhere"];
     /**
      * The Owner's "Save persona": writes the ask's persona draft to the library, then answers the
      * ask with the fixed reply. A retry of the same request replays the answer.
@@ -199,14 +202,10 @@ const make = Effect.gen(function* () {
   const drafts = yield* AgentPersonaDrafts;
   // A random source that fails is the host's fault, not a refusal a client can act on.
   const freshId = (yield* SecureRandom.SecureRandom).uuidV4().pipe(Effect.orDie);
-  const projectProposal = projectCrewProposal(yield* PlaybookStore);
   const claimContext = yield* Effect.context<FileSystem.FileSystem | ServerConfig | DocumentText>();
   // Only fresh uploads: an attachment id that names a thread would let an answer hand the agent
   // a file from a thread the person may not read.
-  const claimAnswerAttachments = (
-    threadId: ThreadId,
-    attachments: ReadonlyArray<ChatAttachment>,
-  ) =>
+  const claimAnswerAttachments = (threadId: ThreadId, attachments: ReadonlyArray<ChatAttachment>) =>
     attachments.every(attachmentIsPendingUpload)
       ? claimPendingAttachments({ threadId, attachments }).pipe(
           Effect.map((claimed) => claimed.attachments),
@@ -223,14 +222,10 @@ const make = Effect.gen(function* () {
     resolveCrewProposal: Effect.fn("ClientActionsService.resolveCrewProposal")(
       function (input, decidedBy) {
         return proposals.resolve({ ...input, decidedBy }).pipe(
-          Effect.flatMap((result) =>
-            projectProposal(result.proposal).pipe(
-              Effect.map((proposal) => ({
-                proposal,
-                crewInstanceId: result.instance?.id ?? null,
-              })),
-            ),
-          ),
+          Effect.map((result) => ({
+            proposal: projectCrewProposal(result.proposal),
+            crewInstanceId: result.instance?.id ?? null,
+          })),
         );
       },
     ),
@@ -372,6 +367,8 @@ const make = Effect.gen(function* () {
         return { result };
       },
     ),
+    allowPersonaBlock: escalations.grantForElsewhere,
+    personaBlock: escalations.readForElsewhere,
     savePersonaDraft: Effect.fn("j5.a2a.clientActions.savePersonaDraft")(
       function* (input, beforeReply) {
         const draft = (yield* drafts.forExchanges([input.exchangeId])).get(input.exchangeId);

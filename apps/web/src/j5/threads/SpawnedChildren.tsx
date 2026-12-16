@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { seatQuietLabel } from "@t3tools/client-runtime/j5/crew-state";
-import { isOwnerAccess } from "@t3tools/client-runtime/j5/sharing";
+import { hostSeatThread, seatQuietLabel } from "@t3tools/client-runtime/j5/crewState";
+import { failureText, isOwnerAccess } from "@t3tools/client-runtime/j5/sharing";
 import {
   groupSpawnedChildren,
   selectSpawnedChildRows,
@@ -9,7 +9,7 @@ import {
   stoppableCrew,
   type SpawnedChildGroup,
   type SpawnedChildRow,
-} from "@t3tools/client-runtime/j5/spawned-children";
+} from "@t3tools/client-runtime/j5/spawnedChildren";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   AuthOrchestrationOperateScope,
@@ -34,6 +34,7 @@ import { toastManager } from "../../components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../../components/ui/tooltip";
 import { contextMenuSourceOf } from "../../contextMenuSource";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
+import { m } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { deriveProviderInstanceEntries, type ProviderInstanceEntry } from "../../providerInstances";
 import { useThreadShells } from "../../state/entities";
@@ -43,6 +44,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import type { ArchiveThreadOutcome } from "../a2a/archiveFlow";
 import { stopCrew } from "../crew/crewStopClient";
 import { RelativeAge } from "../RelativeAge";
+import { serverLabel } from "../serverLabel";
 import { useConnectionAccess } from "../sharing/access";
 import { j5Environment } from "../state";
 import { useSpawnedChildren, type SpawnedChild } from "./SpawnedChildrenClient";
@@ -115,11 +117,16 @@ function SpawnedChildrenRows(
   // environment's, since a child is placed where its parent runs.
   const serverConfigs = useAtomValue(environmentServerConfigsAtom);
   // Children are placed on the parent's environment; the same local id elsewhere is unrelated.
-  const threadsById = new Map(
+  const threadsById = new Map<string, EnvironmentThreadShell>(
     threads
       .filter((thread) => thread.environmentId === props.thread.environmentId)
       .map((thread) => [thread.id as string, thread]),
   );
+  // A seat on another machine has no thread here: its state is what its host last showed.
+  for (const child of children) {
+    const hosted = child.host === undefined ? undefined : hostSeatThread(child.host);
+    if (hosted !== undefined) threadsById.set(child.threadId, hosted);
+  }
   const rows = selectSpawnedChildRows(children, threadsById);
   const open = (child: EnvironmentThreadShell) => {
     void navigate({
@@ -226,9 +233,11 @@ function SpawnedChildGroupRows(
                   toastManager.add({
                     type: "error",
                     title: gt("Could not stop crew {crewName}", { crewName: stoppable.crewName }),
-                    description: (error instanceof Error
-                      ? error.message
-                      : String(error)
+                    description: failureText(
+                      error,
+                      serverLabel(props.environmentId),
+                      String(error),
+                      m,
                     ).replaceAll(stoppable.crewInstanceId, stoppable.crewName),
                   });
                 })
@@ -462,7 +471,7 @@ function SpawnedChildRowItem(
               ? gt("Idle", { $context: "status of a Peer Agent that is not running" })
               : seatQuietLabel(
                   {
-                    notStarted: child.seat.notStarted,
+                    notStarted: child.seat.notStarted ?? child.host?.notStarted,
                     runtime: thread.runtime,
                   },
                   messages,
@@ -473,6 +482,17 @@ function SpawnedChildRowItem(
             <span aria-hidden className={cn("size-1.5 rounded-full", status.dotClass)} />
             <span className={status.colorClass}>{status.label}</span>
           </>
+        )}
+        {/* Read from its host, so its state is as fresh as the host's last answer. */}
+        {child.host === undefined || child.host.readAt === null ? null : (
+          <span>
+            <T>
+              as of{" "}
+              <Var>
+                <RelativeAge timestamp={child.host.readAt} fallback="?" />
+              </Var>
+            </T>
+          </span>
         )}
         {providerEntry === null ? null : (
           <span aria-hidden className="ms-auto inline-flex shrink-0 items-center">

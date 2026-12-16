@@ -53,7 +53,8 @@ a subagent left running in the background; it is not a browser fault.
   while the splash screen still shows, and a cold dev server can take longer
   than the default 15 seconds. If the token was consumed or expired, mint a
   fresh one with the `pair` command the setup script printed, or with
-  `node apps/server/src/bin.ts pair --person "<owner name>"` for a plain dev server. Keep using the
+  `node apps/server/src/bin.ts pair --person "<owner name>"` for a plain dev server, or
+  `--email "<account email>"` if the owner has signed in through J5 Connect. Keep using the
   same tab.
 - **Wait.** A URL changes before its page does, and the composer shows before
   a thread's timeline loads. After moving to a new page or opening a thread,
@@ -75,7 +76,10 @@ a subagent left running in the background; it is not a browser fault.
 
 ## Verify and retain
 
-Exercise the affected flow and capture the state that proves it works. Keep
+Exercise the affected flow and capture the state that proves it works. Actually
+look at the rendered result and think as a user using the feature—check layout,
+visual hierarchy, alignment, and end-to-end flow—and iterate on anything that
+feels awkward or unfinished until you are satisfied before handing back. Keep
 the server, state, and panel available while the user inspects or iterates.
 An assistant turn ending is not teardown. Stop only processes you started,
 using retained terminal sessions or captured PIDs.

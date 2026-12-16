@@ -4,10 +4,9 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { EnvironmentAuthorizationError } from "../auth.ts";
 import {
+  EnvironmentId,
   NonNegativeInt,
   PositiveInt,
-  ProjectId,
-  RunId,
   ThreadId,
   TrimmedNonEmptyString,
 } from "../baseSchemas.ts";
@@ -98,6 +97,17 @@ export const AgentPersonaEscalationView = Schema.Struct({
   summary: Schema.String,
 });
 export type AgentPersonaEscalationView = typeof AgentPersonaEscalationView.Type;
+
+/** A block another machine holds, as an ask here carries it. The person's client reads it there. */
+export const AgentPersonaEscalationElsewhere = Schema.Struct({
+  escalationId: Schema.String,
+  personaId: Schema.String,
+  environmentId: EnvironmentId,
+  /** That machine's name, as this server knows it. */
+  environmentLabel: Schema.String,
+  status: Schema.Literals(["open", "granted", "used"]),
+});
+export type AgentPersonaEscalationElsewhere = typeof AgentPersonaEscalationElsewhere.Type;
 
 /**
  * A persona create or edit an agent drafted, as an ask to the person shows it. "Save persona"
@@ -233,30 +243,42 @@ export const OrchestrationV2AgentPersonaAvailability = Schema.Union([
 export type OrchestrationV2AgentPersonaAvailability =
   typeof OrchestrationV2AgentPersonaAvailability.Type;
 
-/** Any provider driver; launch checks whether a signed-in instance advertises the model. */
-export const AgentPersonaModelTarget = Schema.Struct({
+/** The legacy target with its level, as agents write it; a model without one uses an instance entry. */
+export const AgentPersonaLeveledModelTarget = Schema.Struct({
   driver: ProviderDriverKind,
   model: TrimmedNonEmptyString,
   reasoningEffort: TrimmedNonEmptyString,
 });
+/** Any provider driver; launch checks whether a signed-in instance advertises the model. */
+export const AgentPersonaModelTarget = Schema.Struct({
+  ...AgentPersonaLeveledModelTarget.fields,
+  /** Omitted only for a model that advertises no reasoning option. */
+  reasoningEffort: Schema.optionalKey(TrimmedNonEmptyString),
+});
 export type AgentPersonaModelTarget = typeof AgentPersonaModelTarget.Type;
+
+const AgentPersonaInstanceModelEntry = Schema.Struct({
+  instanceId: ProviderInstanceId,
+  model: TrimmedNonEmptyString,
+  options: Schema.optionalKey(ProviderOptionSelections),
+  reasoningEffort: Schema.optionalKey(Schema.Never),
+}).check(
+  Schema.makeFilter((selection) => {
+    const ids = (selection.options ?? []).map(({ id }) => id);
+    return new Set(ids).size === ids.length;
+  }),
+);
 
 /** Legacy targets stay intact so immutable snapshot digests do not change. */
 export const AgentPersonaModelEntry = Schema.Union([
   AgentPersonaModelTarget,
-  Schema.Struct({
-    instanceId: ProviderInstanceId,
-    model: TrimmedNonEmptyString,
-    options: Schema.optionalKey(ProviderOptionSelections),
-    reasoningEffort: Schema.optionalKey(Schema.Never),
-  }).check(
-    Schema.makeFilter((selection) => {
-      const ids = (selection.options ?? []).map(({ id }) => id);
-      return new Set(ids).size === ids.length;
-    }),
-  ),
+  AgentPersonaInstanceModelEntry,
 ]);
 export type AgentPersonaModelEntry = typeof AgentPersonaModelEntry.Type;
+export const AgentPersonaLeveledModelEntry = Schema.Union([
+  AgentPersonaLeveledModelTarget,
+  AgentPersonaInstanceModelEntry,
+]);
 export const AgentPersonaModelRoute = Schema.Array(AgentPersonaModelEntry).check(
   Schema.isMinLength(1),
 );
@@ -301,6 +323,14 @@ export const OrchestrationV2DelegatedPersonaPick = Schema.Struct({
   authorModels: Schema.Array(Schema.String),
   authorsPartlyUnknown: Schema.Boolean,
   linkLevel: Schema.optional(RuntimeMode),
+  /** The id a refusal is recorded under and the agent it is for; `allowOnce` retries a granted one. */
+  escalation: Schema.optional(
+    Schema.Struct({
+      id: Schema.String,
+      callerParticipantId: Schema.String,
+      allowOnce: Schema.optional(Schema.String),
+    }),
+  ),
 });
 export type OrchestrationV2DelegatedPersonaPick = typeof OrchestrationV2DelegatedPersonaPick.Type;
 
@@ -322,7 +352,7 @@ export type AgentPersonaModelEntryStatus = typeof AgentPersonaModelEntryStatus.T
 /**
  * The select option that carries a model's reasoning level. Providers name it differently:
  * Codex and Grok `reasoningEffort`, Claude and Cursor `effort` or `reasoning`, OpenCode
- * `variant`, Pi `thinking`.
+ * `variant`, Pi `thinking`, Antigravity `thought_level` or `thinking_level`.
  */
 export function agentPersonaReasoningDescriptor(
   model: Pick<ServerProviderModel, "capabilities"> | undefined,
@@ -333,15 +363,17 @@ export function agentPersonaReasoningDescriptor(
   }
   return undefined;
 }
-const AGENT_PERSONA_REASONING_OPTION_IDS = new Set([
+export const AGENT_PERSONA_REASONING_OPTION_IDS = [
   "reasoningEffort",
   "effort",
   "reasoning",
   "variant",
   "thinking",
-]);
-export const isAgentPersonaReasoningOptionId = (id: string) =>
-  AGENT_PERSONA_REASONING_OPTION_IDS.has(id);
+  "thought_level",
+  "thinking_level",
+] as const;
+const reasoningOptionIds = new Set<string>(AGENT_PERSONA_REASONING_OPTION_IDS);
+export const isAgentPersonaReasoningOptionId = (id: string) => reasoningOptionIds.has(id);
 export const AgentPersonaEditableDetails = Schema.Struct({
   definitionDigest: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
   modelRoute: AgentPersonaModelRoute,
@@ -376,7 +408,7 @@ export const AgentPersonaDefinitionView = Schema.Struct({
     defaultPolicy: AgentPersonaReportedAuthorityPolicy,
     allowedPolicies: Schema.Array(AgentPersonaReportedAuthorityPolicy),
   }),
-  modelRoute: Schema.Tuple([AgentPersonaModelTarget, AgentPersonaModelTarget]),
+  modelRoute: Schema.Tuple([AgentPersonaLeveledModelTarget, AgentPersonaLeveledModelTarget]),
   models: Schema.optional(Schema.NonEmptyArray(AgentPersonaModelEntry)),
   access: Schema.optional(AgentPersonaAccess),
   independentReviewer: Schema.optional(Schema.Boolean),
@@ -555,28 +587,8 @@ export const AgentPersonaLibraryFoldersInput = Schema.Struct({
 });
 export type AgentPersonaLibraryFoldersInput = typeof AgentPersonaLibraryFoldersInput.Type;
 
-/**
- * A saved agent's declared output artifact, tracked per task. The agent writes it to the
- * project's shared artifacts through j5_write_artifact; the server checks at run end, asks once
- * when it is missing (`nudged`), and marks it `missing` if the follow-up ends without it.
- */
-export const AgentHandoffStatus = Schema.Literals(["written", "nudged", "missing"]);
-export type AgentHandoffStatus = typeof AgentHandoffStatus.Type;
-export const AgentHandoff = Schema.Struct({
-  threadId: ThreadId,
-  projectId: ProjectId,
-  personaId: AgentPersonaId,
-  artifact: TrimmedNonEmptyString,
-  /** Path relative to the project's artifacts directory, e.g. handoffs/critic/ReviewHandoff-8f3a2c1d.md. */
-  path: TrimmedNonEmptyString,
-  status: AgentHandoffStatus,
-  runId: Schema.NullOr(RunId),
-  checkedAt: Schema.String,
-});
-export type AgentHandoff = typeof AgentHandoff.Type;
-
-// Library management RPCs. These ride the upstream WebSocket RPC transport via one
-// `WsRpcGroup.merge(...)` call so environment scoping, remote connections, and
+// Library management RPCs. These ride the upstream WebSocket RPC transport through
+// `J5RpcGroup` so environment scoping, remote connections, and
 // mobile keep working without a second wire path, while every definition stays here.
 
 export const J5_AGENT_PERSONA_WS_METHODS = {
@@ -596,7 +608,6 @@ export const J5_AGENT_PERSONA_WS_METHODS = {
   getAgentPersonaLibrarySources: "j5.agentPersonas.getLibrarySources",
   setAgentPersonaLibraryFolders: "j5.agentPersonas.setLibraryFolders",
   setAgentPersonaEnabled: "j5.agentPersonas.setEnabled",
-  getAgentHandoffs: "j5.agentPersonas.getHandoffs",
 } as const;
 
 export const J5AgentPersonaRpcSchemas = {
@@ -682,12 +693,6 @@ export const J5AgentPersonaRpcSchemas = {
   setAgentPersonaEnabled: {
     input: Schema.Struct({ personaId: AgentPersonaId, enabled: Schema.Boolean }),
     output: Schema.Void,
-  },
-  getAgentHandoffs: {
-    input: Schema.Struct({
-      threadIds: Schema.optional(Schema.Array(ThreadId).check(Schema.isMaxLength(200))),
-    }),
-    output: Schema.Struct({ handoffs: Schema.Array(AgentHandoff) }),
   },
 } as const;
 
@@ -811,13 +816,7 @@ const WsJ5SetAgentPersonaEnabledRpc = Rpc.make(J5_AGENT_PERSONA_WS_METHODS.setAg
   error: catalogErrors,
 });
 
-const WsJ5GetAgentHandoffsRpc = Rpc.make(J5_AGENT_PERSONA_WS_METHODS.getAgentHandoffs, {
-  payload: J5AgentPersonaRpcSchemas.getAgentHandoffs.input,
-  success: J5AgentPersonaRpcSchemas.getAgentHandoffs.output,
-  error: catalogErrors,
-});
-
-/** Merged into `WsRpcGroup` by one appended call; no other upstream registration exists. */
+/** Joins `J5RpcGroup`; no other upstream registration exists. */
 export const J5AgentPersonaRpcGroup = RpcGroup.make(
   WsJ5GetAgentPersonaCatalogRpc,
   WsJ5ImportAgentPersonasRpc,
@@ -835,5 +834,4 @@ export const J5AgentPersonaRpcGroup = RpcGroup.make(
   WsJ5GetAgentPersonaLibrarySourcesRpc,
   WsJ5SetAgentPersonaLibraryFoldersRpc,
   WsJ5SetAgentPersonaEnabledRpc,
-  WsJ5GetAgentHandoffsRpc,
 );

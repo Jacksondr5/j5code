@@ -12,8 +12,8 @@ J5 Code builds with the Expo project `@jacksondr5/j5-code`
 
 ## Build and submit
 
-Use Node from `.nvmrc`, pnpm `11.10.0`, and EAS CLI `23.2.0`. Install repository
-dependencies, then run from `apps/mobile`:
+Use Node from `.nvmrc`, pnpm from `package.json`'s `packageManager`, and EAS CLI `23.2.0`.
+Install repository dependencies, then run from `apps/mobile`:
 
 ```sh
 eas build --platform ios --profile j5-testflight
@@ -38,6 +38,15 @@ stored in EAS before using its non-interactive submission option.
 The inherited Release workflow remains disabled in GitHub. The inherited
 mobile preview workflow uses a different secret and is not the J5 build path.
 This workflow does not require Blacksmith runners.
+
+## Publish an over-the-air update
+
+Run `J5 iOS Build` with **update only** (and an optional message). It publishes the JavaScript
+bundle of the chosen ref to the `production` channel that TestFlight builds read. An installed
+build checks for it each time it opens, and takes it only when its native fingerprint matches the
+ref's; a change to native code still needs a TestFlight build. Nothing publishes an update automatically.
+To undo a bad update, run **update only** again on the last good ref, or on a fix, with the same
+native code.
 
 ## Signing maintenance
 
@@ -67,7 +76,7 @@ changing the machine's global Xcode selection.
 
 ## Scope
 
-EAS Update remains disabled. No J5 relay, Clerk, or push delivery service is
+No J5 relay, Clerk, or push delivery service is
 configured by this distribution setup. Direct server pairing is the initial
 connection path. Mobile feature parity is tracked in J5 issue #40; remote
 inbox routing is tracked separately in #105. A signed build is not

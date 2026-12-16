@@ -4,8 +4,14 @@ import {
   J5_AGENT_PERSONA_WS_METHODS,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { requiredScopeForRpcMethod } from "../../auth/RpcAuthorization.ts";
+import { AgentPersonaLibraryError } from "./agentPersonaLibrary.ts";
+import { catalogError } from "./agentPersonaRpc.ts";
+
+const decodeJsonObject = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({})));
 
 describe("agent persona RPC scopes", () => {
   it("requires an Owner's settings permission to import, edit, toggle, or remove persona definitions", () => {
@@ -57,8 +63,17 @@ describe("agent persona RPC scopes", () => {
     ]) {
       expect(requiredScopeForRpcMethod(method)).toBe(AuthSettingsWriteScope);
     }
-    expect(requiredScopeForRpcMethod(J5_AGENT_PERSONA_WS_METHODS.getAgentHandoffs)).toBe(
-      AuthOrchestrationReadScope,
-    );
   });
+});
+
+describe("agent persona RPC errors", () => {
+  it.effect("send the plain message, without the server's error name", () =>
+    Effect.gen(function* () {
+      expect(
+        catalogError(new AgentPersonaLibraryError({ message: "Folder does not exist." })).message,
+      ).toBe("Folder does not exist.");
+      const schemaError = yield* Effect.flip(decodeJsonObject("{"));
+      expect(catalogError(schemaError).message).toBe("Expected a valid JSON string");
+    }),
+  );
 });

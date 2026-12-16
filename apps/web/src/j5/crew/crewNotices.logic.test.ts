@@ -7,7 +7,7 @@ import {
   crewNoticeLines,
   isHiddenCrewNotice,
   presentCrewNotice,
-} from "@t3tools/client-runtime/j5/crew-notices";
+} from "@t3tools/client-runtime/j5/crewNotices";
 
 const approvedGate = [
   "<j5_crew_gate>",

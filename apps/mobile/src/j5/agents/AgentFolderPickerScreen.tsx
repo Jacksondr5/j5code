@@ -6,15 +6,18 @@ import { getAddProjectInitialQuery } from "@t3tools/client-runtime/operations/pr
 import { appendBrowsePathSegment } from "@t3tools/client-runtime/state/projects";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useNavigation } from "@react-navigation/native";
 import { T, useGT, Var } from "gt-react-native";
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
+import { useResolveClassNames } from "uniwind";
 
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { ListRow } from "../../components/ui/ListRow";
+import { ListRowLayout } from "../../components/ui/ListRowLayout";
+import { RowPressable } from "../../components/ui/RowPressable";
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
 import { cn } from "../../lib/cn";
 import { useServerConfigs } from "../../state/entities";
@@ -24,7 +27,11 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { j5Environment } from "../state";
 import { agentPersonaEnvironment } from "./agentPersonaAtoms";
 import { FormTextRow } from "./PersonaFormRows";
-import { SettingsFormScreen, useSettingsFormParams } from "./SettingsFormScreen";
+import {
+  SettingsFormScreen,
+  useSettingsFormExit,
+  useSettingsFormParams,
+} from "./SettingsFormScreen";
 
 function browsePlatform(os: string | null | undefined): string {
   return os === "windows" ? "Win32" : os === "darwin" ? "MacIntel" : "Linux";
@@ -34,10 +41,13 @@ function browsePlatform(os: string | null | undefined): string {
 export function AgentFolderPickerScreen() {
   const props = useSettingsFormParams<"SettingsPersonaFolder">();
   const librarySources = useEnvironmentQuery(
-    agentPersonaEnvironment.librarySources({ environmentId: props.environmentId, input: {} }),
+    agentPersonaEnvironment.librarySourcesForFolderPage({
+      environmentId: props.environmentId,
+      input: {},
+    }),
   );
   const catalog = useEnvironmentQuery(
-    agentPersonaEnvironment.catalog({ environmentId: props.environmentId, input: {} }),
+    agentPersonaEnvironment.catalogForFolderPage({ environmentId: props.environmentId, input: {} }),
   );
   const setLibraryFolders = useAtomCommand(agentPersonaEnvironment.setLibraryFolders, {
     reportFailure: false,
@@ -104,7 +114,6 @@ function FolderPickerPage(props: {
   readonly onChoose: (path: string) => Promise<void>;
 }) {
   const gt = useGT();
-  const navigation = useNavigation();
   const serverConfig = useServerConfigs().get(props.environmentId);
   const platform = browsePlatform(serverConfig?.environment.platform.os);
   const [pathInput, setPathInput] = useState(() =>
@@ -129,6 +138,7 @@ function FolderPickerPage(props: {
   const selection = exactEntry?.fullPath ?? browseState.data?.parentPath ?? null;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const exit = useSettingsFormExit({ hasChanges: false, saving });
   async function choose() {
     if (selection === null || saving || !props.ready) return;
     setSaving(true);
@@ -138,12 +148,13 @@ function FolderPickerPage(props: {
     if (result._tag === "Failure") {
       const cause = squashAtomCommandFailure(result);
       setError(cause instanceof Error ? cause.message : String(cause));
+      exit.saveFailed();
       return;
     }
-    if (navigation.isFocused()) navigation.goBack();
+    exit.leaveAfterSave();
   }
   return (
-    <SettingsFormScreen title={gt("Choose a library folder")}>
+    <SettingsFormScreen title={gt("Choose a library folder")} guardBack={exit.guardBack}>
       <Text className="px-2 text-sm text-foreground-muted">
         {props.environmentLabel === null ? (
           <T>Folders on this environment. Open a folder to browse into it, then choose it.</T>
@@ -186,12 +197,7 @@ function FolderPickerPage(props: {
       />
       <SettingsSection title={gt("Browse folders")}>
         {browsePath.canBrowseUp && browsePath.parentPath ? (
-          <ListRow
-            label=".."
-            icon="arrow.turn.left.up"
-            disabled={saving}
-            onPress={() => setPathInput(browsePath.parentPath!)}
-          />
+          <ParentFolderRow disabled={saving} onPress={() => setPathInput(browsePath.parentPath!)} />
         ) : null}
         {browseState.error ? (
           <Text className="px-4 py-3 text-sm text-danger-foreground">{browseState.error}</Text>
@@ -225,5 +231,38 @@ function FolderPickerPage(props: {
         )}
       </SettingsSection>
     </SettingsFormScreen>
+  );
+}
+
+/** Upstream's ListRow drawing "..", which is spoken as its label, so this one names itself. */
+function ParentFolderRow(props: { readonly disabled: boolean; readonly onPress: () => void }) {
+  const gt = useGT();
+  const rippleStyle = useResolveClassNames("bg-subtle-strong");
+  return (
+    <RowPressable
+      accessibilityRole="button"
+      accessibilityLabel={gt("Parent folder")}
+      accessibilityState={{ disabled: props.disabled }}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      android_ripple={{ color: rippleStyle.backgroundColor }}
+      unstable_pressDelay={Platform.OS === "android" ? 50 : undefined}
+      className="bg-grouped-card"
+    >
+      <ListRowLayout
+        label=".."
+        icon="arrow.turn.left.up"
+        disabled={props.disabled}
+        accessory={
+          <SymbolView
+            name="chevron.right"
+            size={16}
+            tintColorClassName="accent-chevron"
+            type="monochrome"
+            weight="semibold"
+          />
+        }
+      />
+    </RowPressable>
   );
 }

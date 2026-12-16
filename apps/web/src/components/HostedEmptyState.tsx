@@ -132,7 +132,7 @@ function PairingSteps() {
   return (
     <>
       <SetupStep number={1}>
-        <RunOnComputer command={`${CLI_COMMAND} pair`} />
+        <RunOnComputer command={`${CLI_COMMAND} pair --person "<your name>"`} />
       </SetupStep>
       <SetupStep number={2}>
         <Button render={<Link to="/settings/connections" />} size="sm">

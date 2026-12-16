@@ -1,5 +1,7 @@
 import { assert, it } from "@effect/vitest";
 import { agentPersonaEscalationsTestLayer } from "../test-support/agentPersonaEscalations.ts";
+import { AgentPersonaEscalations } from "./agentPersonaEscalation.ts";
+import { participantIdForThread } from "../a2a/HomeRegistrar.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -8,6 +10,7 @@ import {
   EnvironmentId,
   MessageId,
   NodeId,
+  OrchestratorMcpFailure,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -301,30 +304,45 @@ it.effect("persists the saved persona on a nested child and reuses that child on
   }).pipe(Effect.provide(testLayer)),
 );
 
-it.effect("sends a persona to a peered machine with its pick's facts, and nothing else", () =>
+it.effect("sends a persona to a peered machine with its pick's facts, and its grant back", () =>
   Effect.gen(function* () {
     const { orchestrator, scope, threadId } = yield* runningParent;
     const peered = EnvironmentId.make("environment:peered");
     // Peered, but on a J5 from before personas travelled: it would read its own library.
     const older = EnvironmentId.make("environment:older");
+    // It takes a persona, but not a grant back.
+    const noGrants = EnvironmentId.make("environment:no-grants");
     const sent: Array<Parameters<Mcp.OrchestratorMcpServiceShape["delegateTask"]>[1]> = [];
+    const refuseNext = { now: false };
     const machines = Layer.merge(
       Layer.mock(Mcp.OrchestratorMcpService)({
         delegateTask: (_scope, input) => {
           sent.push(input);
-          return Effect.succeed({ taskId: "task:remote" } as never);
+          const blocked = input.agentPersona?.delegated?.escalation;
+          return refuseNext.now && blocked !== undefined
+            ? Effect.fail(
+                new OrchestratorMcpFailure({
+                  code: "orchestration_error",
+                  message: `[models_exhausted] Blocked. escalation_id: ${blocked.id}.`,
+                }),
+              )
+            : Effect.succeed({ taskId: "task:remote" } as never);
         },
       }),
       Layer.mock(PeerRegistryService)({
         get: (environmentId) =>
           Effect.succeed(
-            environmentId === peered || environmentId === older
+            environmentId === peered || environmentId === older || environmentId === noGrants
               ? ({ environmentId, label: environmentId } as never)
               : null,
           ),
         capabilities: (environmentId) =>
           Effect.succeed(
-            environmentId === older ? { spawn: true, personaDelegate: true } : ownPeerCapabilities,
+            environmentId === older
+              ? { spawn: true, personaDelegate: true }
+              : environmentId === noGrants
+                ? { spawn: true, personaDelegate: true, personaDefinition: true }
+                : ownPeerCapabilities,
           ),
       }),
     );
@@ -339,7 +357,10 @@ it.effect("sends a persona to a peered machine with its pick's facts, and nothin
         { target: { environmentId: EnvironmentId.make("environment:stranger") } },
         "is not peered with",
       ],
-      [{ target: { environmentId: peered }, allow_once: "escalation:1" }, "on this machine only"],
+      [
+        { target: { environmentId: noGrants }, allow_once: "escalation:1" },
+        "can't take allow_once from another machine. Update J5 there, or run the work on this machine. Retry without allow_once.",
+      ],
       [
         { target: { environmentId: older } },
         "runs an older J5 that can't run a persona delegated from another machine. Update J5 there, or run the persona here without target. If it was just updated, try again once the two machines have reconnected.",
@@ -377,8 +398,31 @@ it.effect("sends a persona to a peered machine with its pick's facts, and nothin
         callerAccess: { runtimeMode: "full-access" },
         authorModels: [modelSelection.model],
         authorsPartlyUnknown: false,
+        escalation: sent[0]?.agentPersona?.delegated?.escalation,
       },
     });
+    assert.equal(
+      sent[0]?.agentPersona?.delegated?.escalation?.callerParticipantId,
+      participantIdForThread(threadId),
+    );
+
+    // Blocked there: noted here to ask about, naming the machine, and its grant goes back there.
+    const escalations = yield* AgentPersonaEscalations;
+    refuseNext.now = true;
+    const blocked = yield* delegate({ target: { environmentId: peered } }).pipe(Effect.flip);
+    const escalationId = sent[1]!.agentPersona!.delegated!.escalation!.id;
+    assert.equal(
+      blocked.message,
+      `On "environment:peered": [models_exhausted] Blocked. escalation_id: ${escalationId}.`,
+    );
+    yield* escalations.authorizeAsk({
+      escalationId,
+      askerParticipantId: participantIdForThread(threadId),
+    });
+    refuseNext.now = false;
+    yield* delegate({ target: { environmentId: peered }, allow_once: escalationId });
+    assert.equal(sent[2]?.agentPersona?.delegated?.escalation?.allowOnce, escalationId);
+    assert.notEqual(sent[2]?.agentPersona?.delegated?.escalation?.id, escalationId);
   }).pipe(Effect.provide(testLayer)),
 );
 

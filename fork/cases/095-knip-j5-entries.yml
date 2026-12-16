@@ -1,0 +1,8 @@
+what: Knip checks J5's code with upstream's settings, knowing J5's by-path entry points and the upstream code whose only callers J5 replaced.
+seam: Entries marked J5 in knip.jsonc's workspaces, ignoreFiles and ignoreIssues.
+home: knip.jsonc
+decision: zone-2
+issue: 812
+drop_when: never
+paths:
+  - knip.jsonc

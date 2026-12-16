@@ -5,6 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { parseDocument } from "yaml";
 
+import { errorText } from "../rpcActionError.ts";
+
 const isPlaybookError = Schema.is(PlaybookError);
 const decodeDefinition = Schema.decodeUnknownEffect(PlaybookDefinition);
 
@@ -48,6 +50,6 @@ export const decodePlaybookDocument = Effect.fn("decodePlaybookDocument")(
     return { definition, document, text };
   },
   Effect.mapError((error) =>
-    isPlaybookError(error) ? error : playbookError("invalid_definition", String(error)),
+    isPlaybookError(error) ? error : playbookError("invalid_definition", errorText(error)),
   ),
 );

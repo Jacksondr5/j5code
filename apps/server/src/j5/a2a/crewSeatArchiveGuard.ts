@@ -3,6 +3,7 @@ import {
   type OrchestrationV2Command,
   type ThreadId,
 } from "@t3tools/contracts";
+import * as Context from "effect/Context";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 
@@ -70,6 +71,12 @@ export type CrewSeatArchiveGuard = (
   command: OrchestrationV2Command,
 ) => Effect.Effect<void, CrewSeatArchivedAloneError | CaptainCrewDelegatingError>;
 
+/** The check every socket's command admission runs, built once per server by `j5WsRpcServices`. */
+export class CrewSeatArchiveGuardService extends Context.Service<
+  CrewSeatArchiveGuardService,
+  CrewSeatArchiveGuard
+>()("t3/j5/a2a/crewSeatArchiveGuard/CrewSeatArchiveGuardService") {}
+
 /**
  * Resolves the Crew store once and returns the per-command check. A store that cannot be read
  * never blocks the person's archive: the check logs and lets the command through, because a
@@ -111,6 +118,8 @@ export const makeCrewSeatArchiveGuard: Effect.Effect<
       const membership = yield* crews.findMembership(participantIdForThread(target.threadId));
       if (membership === null) return null;
       const instance = yield* crews.read(membership.crewInstanceId);
+      // No Crew here: a seat whose Captain is on another machine is its host person's to
+      // archive, and its Captain sees it archived (Crews AC35).
       return instance === null || instance.archivedAt !== null
         ? null
         : {

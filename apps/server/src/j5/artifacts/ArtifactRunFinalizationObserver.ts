@@ -37,7 +37,7 @@ export const layer = Layer.effect(
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const upstream = yield* RunFinalization.RunFinalizationObserver;
     return RunFinalization.RunFinalizationObserver.of({
-      refreshAfterTurn: upstream.refreshAfterTurn,
+      ...upstream,
       refresh: Effect.fn("RunFinalization.RunFinalizationObserver.refresh")(function (input) {
         return upstream.refresh(input).pipe(
           Effect.andThen(

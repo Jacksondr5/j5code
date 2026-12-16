@@ -4,7 +4,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { playbookStepLabel } from "@t3tools/client-runtime/j5/playbooks";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { useCallback, useState } from "react";
 import { Modal, Pressable, ScrollView, Share, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -18,7 +18,10 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { environmentProjects } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useRemoteConnectionStatus } from "../../state/use-remote-environment-registry";
+import {
+  useRemoteConnectionStatus,
+  useRemoteEnvironmentRuntime,
+} from "../../state/use-remote-environment-registry";
 import { InfoRow } from "../agents/InfoRow";
 import { FormSelectRow } from "../agents/PersonaFormRows";
 import { useSettingsFormNavigation } from "../agents/SettingsFormScreen";
@@ -31,7 +34,7 @@ export function PlaybookLibrarySettingsSection({
   offline,
 }: {
   environmentId: EnvironmentId | null;
-  /** Agent Setup says the server isn't connected; the section holds its errors and writes. */
+  /** Agent Setup says the server isn't connected; the section holds its writes. */
   offline: boolean;
 }) {
   const gt = useGT();
@@ -67,6 +70,7 @@ function PlaybookLibrary({
   environments: ReadonlyArray<{ environmentId: EnvironmentId; label: string }>;
   offline: boolean;
 }) {
+  const messages = useMessages();
   const gt = useGT();
   const [projectId, setProjectId] = useState<ProjectId | null>(null);
   // As upstream's pickers: an archived project is not offered, but the chosen one stays listed.
@@ -82,12 +86,18 @@ function PlaybookLibrary({
   const sources = useEnvironmentQuery(j5Environment.playbookSources({ environmentId, input: {} }));
   const canOperate =
     useAtomValue(j5Environment.savePlaybook.permissionAtom(environmentId)) && !offline;
+  // Read errors from while the server was away are stale until the reads re-run on reconnect.
+  const connected = useRemoteEnvironmentRuntime(environmentId)?.connectionState === "connected";
   const setFolders = useAtomCommand(j5Environment.setPlaybookFolders, { reportFailure: false });
   const exportDefinition = useAtomCommand(j5Environment.exportPlaybook, { reportFailure: false });
   const remove = useAtomCommand(j5Environment.deletePlaybook, { reportFailure: false });
   const navigation = useSettingsFormNavigation();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const shownError =
+    error ??
+    (connected && !sources.isPending ? sources.error : null) ??
+    (connected && !query.isPending ? query.error : null);
   const startConversation = useStartPlaybookConversation(environmentId);
   const openConversation = (playbook: string | null) =>
     void act(() => startConversation({ playbook, projects, projectId: project?.id ?? null }));
@@ -164,9 +174,7 @@ function PlaybookLibrary({
           )}
         />
       ) : null}
-      {error || (!offline && (sources.error || query.error)) ? (
-        <InfoRow borderTop tone="danger" text={error ?? sources.error ?? query.error ?? ""} />
-      ) : null}
+      {shownError ? <InfoRow borderTop tone="danger" text={shownError} /> : null}
       {query.isPending && !query.data ? (
         <InfoRow borderTop text={gt("Loading playbooks…")} />
       ) : null}
@@ -208,6 +216,7 @@ function PlaybookLibrary({
                 {source.kind === "environment"
                   ? ` · ${gt("Library on {environment}", { environment: label })}`
                   : ""}
+                {playbook.overridesFolder ? ` · ${gt("Overrides team folder")}` : ""}
                 {playbook.overridesLibrary ? ` · ${gt("Overrides library copy")}` : ""}
               </Text>
               {playbook.issue ? (
@@ -285,7 +294,8 @@ function PlaybookLibrary({
                   const destination = environments.find(
                     (entry) => `copy:${entry.environmentId}` === action,
                   );
-                  if (destination)
+                  if (destination) {
+                    setError(null);
                     navigation.navigate("SettingsPlaybookEditor", {
                       environmentId,
                       ...(project ? { projectId: project.id } : {}),
@@ -296,13 +306,15 @@ function PlaybookLibrary({
                         destination: destination.environmentId,
                       },
                     });
-                } else if (action === "rename")
+                  }
+                } else if (action === "rename") {
+                  setError(null);
                   navigation.navigate("SettingsPlaybookEditor", {
                     environmentId,
                     ...(project ? { projectId: project.id } : {}),
                     mode: { kind: "rename", name: playbook.name, title: playbook.title, source },
                   });
-                else if (action === "export")
+                } else if (action === "export")
                   void act(async () => {
                     const result = await exportDefinition({
                       environmentId,
@@ -401,17 +413,20 @@ function PlaybookLibrary({
         onPressAction={({ nativeEvent }) => {
           const action = nativeEvent.event;
           if (action === "create") openConversation(null);
-          else if (action === "import")
+          else if (action === "import") {
+            setError(null);
             navigation.navigate("SettingsPlaybookEditor", {
               environmentId,
               mode: { kind: "import" },
             });
-          else if (action === "folder")
+          } else if (action === "folder") {
+            setError(null);
             navigation.navigate("SettingsPlaybookFolder", {
               environmentId,
               environmentLabel: label,
             });
-          else {
+          } else {
+            setError(null);
             query.refresh();
             sources.refresh();
           }
@@ -444,7 +459,7 @@ function PlaybookLibrary({
               <ScrollView contentContainerClassName="gap-3 px-5 pb-6">
                 <Text className="text-foreground-muted">{detail.description}</Text>
                 {detail.steps.map((step, index) => (
-                  <Text key={step.id}>{playbookStepLabel(step, index)}</Text>
+                  <Text key={step.id}>{playbookStepLabel(step, index, messages)}</Text>
                 ))}
               </ScrollView>
             </SafeAreaView>

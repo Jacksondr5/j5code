@@ -24,7 +24,7 @@ class CrewSeatInactiveError extends Orchestrator.OrchestratorDispatchError.exten
   "CrewSeatInactiveError",
 )({ threadId: ThreadId }) {
   override get message(): string {
-    return "Restore this waiting member's Crew before sending its first assignment.";
+    return "This Crew member never started, and its Crew is retired. Restore the Crew first, or start a new agent if it can't be restored.";
   }
 }
 
@@ -138,3 +138,7 @@ export const layer = Layer.effect(
     return Orchestrator.OrchestratorV2.of({ ...inner, dispatch });
   }),
 ).pipe(Layer.provide(Crews.layer));
+
+/** Upstream's orchestrator layer with Crew seat delivery around it (FORK.md case 106). */
+export const around = <E, R>(orchestrator: Layer.Layer<Orchestrator.OrchestratorV2, E, R>) =>
+  layer.pipe(Layer.provide(orchestrator));

@@ -1,10 +1,7 @@
 import { copySnapshot as copySnapshotToClipboard } from "./copySnapshot";
 import { InlineAudioPreview } from "../files/InlineAudioPreview";
 import { filePreviewKind } from "@t3tools/shared/filePreview";
-import {
-  CHAT_USER_MARKDOWN_REMARK_PLUGINS,
-  remarkEnableOrderedListNumbers,
-} from "@t3tools/shared/markdownPipeline";
+import type { MarkdownExtensions } from "~/markdown/wordsHast";
 import { T, useGT, useMessages, Var } from "gt-react";
 import { findRevealRef } from "./markdownFindContext";
 import {
@@ -98,7 +95,6 @@ import {
   resolvePreviewAnnotationImage,
   userMessageFileLabel,
 } from "./TimelineUserMessageRow.logic";
-import { useSharedMessageAuthor } from "../../j5/sharing/sharedTimeline";
 import {
   J5MessageAuthorLine,
   J5OpenSenderThread,
@@ -305,7 +301,9 @@ function UserMessageContent({ row }: { row: Extract<TimelineRow, { kind: "messag
     <WorkflowOpeningBlock
       opening={ctx.workflowOpening}
       environmentId={ctx.activeThreadEnvironmentId}
-      onOpenThread={(threadId) => ctx.onOpenThread(ThreadId.make(threadId))}
+      onOpenThread={(threadId, intent) =>
+        ctx.onOpenThread(ThreadId.make(threadId), undefined, intent)
+      }
     />
   ) : resolveUserMessagePresentation(row.message).attribution === "automation" ||
     j5PromptRow(row.message) !== null ? (
@@ -454,7 +452,10 @@ export function FoldedMessageHeader(props: {
           {props.label}
         </span>
       ) : null}
-      {props.summary ? <span className="min-w-0 flex-1 truncate">{props.summary}</span> : null}
+      {/* Mentioned macOS paths can be NFD; compose them like the chips in the body. */}
+      {props.summary ? (
+        <span className="min-w-0 flex-1 truncate">{props.summary.normalize("NFC")}</span>
+      ) : null}
       <ChevronDownIcon
         className={cn(
           "size-3.5 shrink-0 text-muted-foreground transition-transform",
@@ -519,10 +520,8 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
   const unknownAttachments = (row.message.attachments ?? []).filter(
     (attachment) => !isImageAttachment(attachment) && !isFileAttachment(attachment),
   );
-  // J5 (case 7): who is speaking, and their words without J5's envelope.
+  // J5 (cases 7 and 80): who is speaking, and their words without J5's envelope.
   const userMessage = useJ5UserMessagePresentation(row.message);
-  // J5 (case 80): another person's message in a shared conversation sits on the left, named.
-  const sharedAuthor = useSharedMessageAuthor(ctx.threadRef, row.message);
   // Messages from other agents fold to one line so the user's own messages stay easy to find.
   const folded = userMessage.attribution === "agent";
   const [expanded, setExpanded] = useState(false);
@@ -939,7 +938,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
     <div
       className={cn(
         "group @container flex flex-col gap-1",
-        sharedAuthor || userMessage.side === "left" ? "items-start" : "items-end",
+        userMessage.side === "left" ? "items-start" : "items-end",
       )}
       data-user-message-attribution={folded ? "agent" : undefined}
     >
@@ -970,9 +969,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         <div className="flex max-w-[80%] justify-end">
           {/* The heading leads the media so screen readers reach it before the images. */}
           <MessageAuthorHeading>
-            {sharedAuthor?.name ??
-              userMessage.authorName ??
-              gt("You", { $context: "author of the user's own message" })}
+            {userMessage.headingName ?? gt("You", { $context: "author of the user's own message" })}
           </MessageAuthorHeading>
           {mediaBlock}
         </div>
@@ -994,8 +991,7 @@ function UserTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "message" 
         {/* Outside the fold so a collapsed message still has a heading to navigate to. */}
         {mediaAboveText ? null : (
           <MessageAuthorHeading>
-            {sharedAuthor?.name ??
-              userMessage.authorName ??
+            {userMessage.headingName ??
               (folded
                 ? senderLabel
                 : userMessage.guestName === undefined
@@ -1324,10 +1320,7 @@ const CollapsibleUserMessageBody = memo(function CollapsibleUserMessageBody(prop
   );
 });
 
-const USER_MESSAGE_REMARK_PLUGINS = [
-  ...CHAT_USER_MARKDOWN_REMARK_PLUGINS,
-  remarkEnableOrderedListNumbers,
-];
+const USER_MESSAGE_MARKDOWN: MarkdownExtensions = { userMessage: true, leadingWhitespace: true };
 
 const UserMessageBody = memo(function UserMessageBody(props: {
   text: string;
@@ -1348,7 +1341,7 @@ const UserMessageBody = memo(function UserMessageBody(props: {
       className="text-message-foreground user-message-markdown"
       lineBreaks
       parseRawHtml={false}
-      extraRemarkPlugins={USER_MESSAGE_REMARK_PLUGINS}
+      extensions={USER_MESSAGE_MARKDOWN}
       renderContextReference={props.renderContextReference}
       headingLevelOffset={MESSAGE_HEADING_LEVEL}
     />

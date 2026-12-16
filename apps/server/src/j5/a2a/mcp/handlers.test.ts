@@ -63,8 +63,19 @@ import {
   ArchiveCrewService,
   type ArchiveCrewInput,
 } from "../ArchiveCrewService.ts";
-import { CrewStopService } from "../CrewStopService.ts";
-import { CrewProposalService, type CrewProposalOutcome } from "../CrewProposalService.ts";
+import {
+  CrewStopNotFoundError,
+  CrewStopOperationError,
+  CrewStopService,
+  type CrewStopError,
+  type StopCrewInput,
+  type StopCrewOutcome,
+} from "../CrewStopService.ts";
+import {
+  CrewProposalRequestError,
+  CrewProposalService,
+  type CrewProposalOutcome,
+} from "../CrewProposalService.ts";
 import type { CrewProposal, CrewProposalSeat } from "../AgentCrewProposalService.ts";
 import { A2ADeliveryWorker } from "../DeliveryWorker.ts";
 import {
@@ -153,6 +164,15 @@ const scope: McpInvocationScope = {
   },
   client: undefined,
 };
+/** CrewStopService keeps its request refusal private; this one has its tag and shape. */
+class CrewStopRequestRefusal extends Schema.TaggedError<CrewStopRequestRefusal>()(
+  "CrewStopRequestError",
+  { detail: Schema.String, nextStep: Schema.String },
+) {
+  override get message() {
+    return this.detail;
+  }
+}
 /**
  * `ThreadManagementService` with the one lookup the access gate makes before every tool that
  * acts as its caller: the calling thread, in the middle of a turn.
@@ -264,8 +284,10 @@ it.effect("namespaces mutating-tool idempotency and sender identity from authent
     assert.deepStrictEqual(Object.keys(J5Toolkit.tools).sort(), [
       "j5_archive_crew",
       "j5_clear_own_ask",
+      "j5_crew_seat",
       "j5_list_participants",
       "j5_list_personas",
+      "j5_playbook_assign",
       "j5_playbook_back",
       "j5_playbook_cancel",
       "j5_playbook_complete",
@@ -273,7 +295,7 @@ it.effect("namespaces mutating-tool idempotency and sender identity from authent
       "j5_playbook_list",
       "j5_playbook_next",
       "j5_playbook_read",
-      "j5_playbook_reselect",
+      "j5_playbook_revise",
       "j5_playbook_save",
       "j5_playbook_start",
       "j5_propose_crew",
@@ -2398,197 +2420,290 @@ it.effect("spawns a saved agent as a Peer Agent only within its declared routes"
   }),
 );
 
-it.effect("archives a crew only as a unit through its captain with one confirmation", () =>
-  Effect.gen(function* () {
-    const ledgerProjectId = LedgerProjectId.make("project:j5:mcp-archive-crew");
-    const callerParticipantId = ParticipantId.make("agent:j5:mcp-archive-crew-captain");
-    const memberParticipantId = ParticipantId.make("agent:j5:mcp-archive-crew-member");
-    const archiveCalls = yield* Ref.make<ReadonlyArray<ArchiveCrewInput>>([]);
-    const callerRow = {
-      projectId: ledgerProjectId,
-      participantId: callerParticipantId,
-      participant: {
-        kind: "agent" as const,
-        id: callerParticipantId,
-        threadId: invocation.threadId,
-      },
-      archived: false,
-      canReceiveMessage: true,
-      canOpenExchange: true,
-      acceptsUrgency: false,
-    } satisfies ParticipantDirectoryRow;
-    const memberRow = {
-      projectId: ledgerProjectId,
-      participantId: memberParticipantId,
-      participant: {
-        kind: "agent" as const,
-        id: memberParticipantId,
-        threadId: ThreadId.make("thread:j5:mcp-archive-crew-member"),
-      },
-      archived: false,
-      canReceiveMessage: true,
-      canOpenExchange: true,
-      acceptsUrgency: false,
-    } satisfies ParticipantDirectoryRow;
-    const facts = {
-      members: [
-        {
-          seatName: "builder",
-          participantId: memberParticipantId,
-          threadId: memberRow.participant.threadId,
-          alreadyArchived: false,
-          neverCreated: false,
-          facts: {
-            openExchanges: [
-              {
-                exchangeId: ExchangeId.make("exchange:j5:mcp-archive-crew"),
-                direction: "inbound" as const,
-                replyObligation: "participant-owes-reply" as const,
-                counterpartyId: callerParticipantId,
-                intent: "Review the login fix",
-                urgency: null,
-                openedAt: DateTime.formatIso(createdAt),
-              },
-            ],
-            runningTurn: null,
-          },
+it.effect(
+  "archives a crew as a unit with one confirmation, and stops it, through its captain",
+  () =>
+    Effect.gen(function* () {
+      const ledgerProjectId = LedgerProjectId.make("project:j5:mcp-archive-crew");
+      const callerParticipantId = ParticipantId.make("agent:j5:mcp-archive-crew-captain");
+      const memberParticipantId = ParticipantId.make("agent:j5:mcp-archive-crew-member");
+      const archiveCalls = yield* Ref.make<ReadonlyArray<ArchiveCrewInput>>([]);
+      const stopCalls = yield* Ref.make<ReadonlyArray<StopCrewInput>>([]);
+      const callerRow = {
+        projectId: ledgerProjectId,
+        participantId: callerParticipantId,
+        participant: {
+          kind: "agent" as const,
+          id: callerParticipantId,
+          threadId: invocation.threadId,
         },
-      ],
-    };
-    const dependencies = Layer.mergeAll(
-      Layer.mock(A2ASendService)({
-        listParticipants: () => Effect.succeed([callerRow, memberRow]),
-      }),
-      Layer.mock(A2AHomeRegistrar)({}),
-      Layer.mock(A2ALedger)({}),
-      Layer.mock(SpawnCompositionService)({}),
-      threadManagementMock({}),
-      Layer.mock(OrchestratorMcpService)({}),
-      Layer.mock(ProviderRegistry)({}),
-      permissiveCrewMemberModels,
-      agentPersonaEscalationsTestLayer(),
-      agentPersonaDraftsTestLayer(),
-      Layer.mock(ParticipantPlacementService)({}),
-      Layer.mock(AgentCrewInstanceService)({}),
-      Layer.mock(CrewProposalService)({}),
-      Layer.mock(ArchiveCrewService)({
-        archive: (input) =>
-          Ref.update(archiveCalls, (items) => [...items, input]).pipe(
-            Effect.andThen(
-              input.confirmationToken === undefined
-                ? Effect.fail(
-                    new ArchiveCrewConfirmationRequiredError({
-                      facts,
-                      confirmationToken: "crew-token",
-                    }),
-                  )
-                : Effect.succeed({
-                    status: "archived" as const,
-                    members: [
-                      {
-                        seatName: "builder",
-                        participantId: memberParticipantId,
-                        result: "archived" as const,
-                      },
-                    ],
-                    worktrees: [
-                      {
-                        path: "/wt/builder",
-                        branch: "j5/builder",
-                        outcome: "kept" as const,
-                        reason: "unmerged_commits" as const,
-                      },
-                    ],
-                  }),
-            ),
-          ),
-      }),
-      Layer.mock(A2ADeliveryWorker)({ notify: Effect.void }),
-      Layer.mock(CrewStopService)({}),
-      Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
-    );
-    const layer = J5ToolkitHandlersLive.pipe(
-      Layer.provideMerge(fakeSpawnWorkspaceLayer({ checkout: noRepository })),
-      Layer.provideMerge(dependencies),
-    );
-
-    yield* Effect.gen(function* () {
-      const toolkit = yield* J5Toolkit;
-      const message = (response: { readonly result: unknown }) =>
-        (response.result as { readonly message: string }).message;
-      const run = (args: Schema.Json) =>
-        toolkit
-          .handle("j5_archive_crew", args)
-          .pipe(
-            Stream.unwrap,
-            Stream.run(Sink.last()),
-            Effect.flatMap(Effect.fromOption),
-            Effect.provideService(McpInvocationContext, scope),
-          );
-      const refused = yield* run({
-        crew_instance_id: "crew:j5:test",
-        client_request_id: "archive-crew-1",
-      });
-      assert.isTrue(refused.isFailure);
-      const refusal = refused.result as {
-        readonly code: string;
-        readonly confirmation_token: string;
-        readonly members: ReadonlyArray<{
-          readonly seat: string;
-          readonly participant_id: string;
-          readonly already_archived: boolean;
-          readonly open_exchanges: ReadonlyArray<{ readonly exchange_id: string }>;
-          readonly running_turn: unknown;
-        }>;
-      };
-      assert.equal(refusal.code, "ArchiveCrewConfirmationRequiredError");
-      assert.equal(refusal.confirmation_token, "crew-token");
-      assert.deepStrictEqual(
-        refusal.members.map((member) => [
-          member.seat,
-          member.participant_id,
-          member.already_archived,
-          member.open_exchanges.map(({ exchange_id }) => exchange_id),
-          member.running_turn,
-        ]),
-        [["builder", memberParticipantId, false, ["exchange:j5:mcp-archive-crew"], null]],
-      );
-      assert.include(message(refused), "check with the user");
-
-      const confirmed = yield* run({
-        crew_instance_id: "crew:j5:test",
-        client_request_id: "archive-crew-1",
-        confirmation_token: "crew-token",
-      });
-      assert.isFalse(confirmed.isFailure, message(confirmed));
-      assert.deepStrictEqual(confirmed.result, {
-        status: "archived",
-        crew_instance_id: "crew:j5:test",
-        members: [{ seat: "builder", participant_id: memberParticipantId, result: "archived" }],
-        worktrees: [
+        archived: false,
+        canReceiveMessage: true,
+        canOpenExchange: true,
+        acceptsUrgency: false,
+      } satisfies ParticipantDirectoryRow;
+      const memberRow = {
+        projectId: ledgerProjectId,
+        participantId: memberParticipantId,
+        participant: {
+          kind: "agent" as const,
+          id: memberParticipantId,
+          threadId: ThreadId.make("thread:j5:mcp-archive-crew-member"),
+        },
+        archived: false,
+        canReceiveMessage: true,
+        canOpenExchange: true,
+        acceptsUrgency: false,
+      } satisfies ParticipantDirectoryRow;
+      const facts = {
+        members: [
           {
-            path: "/wt/builder",
-            branch: "j5/builder",
-            outcome: "kept",
-            reason: "unmerged_commits",
+            seatName: "builder",
+            participantId: memberParticipantId,
+            threadId: memberRow.participant.threadId,
+            alreadyArchived: false,
+            neverCreated: false,
+            facts: {
+              openExchanges: [
+                {
+                  exchangeId: ExchangeId.make("exchange:j5:mcp-archive-crew"),
+                  direction: "inbound" as const,
+                  replyObligation: "participant-owes-reply" as const,
+                  counterpartyId: callerParticipantId,
+                  intent: "Review the login fix",
+                  urgency: null,
+                  openedAt: DateTime.formatIso(createdAt),
+                },
+              ],
+              runningTurn: null,
+            },
           },
         ],
-      });
-      const calls = yield* Ref.get(archiveCalls);
-      assert.lengthOf(calls, 2);
-      assert.equal(calls[1]?.callerParticipantId, callerParticipantId);
-      assert.equal(
-        calls[1]?.projectId,
-        ledgerProjectId,
-        "the Crew is archived in the caller's project",
+      };
+      const dependencies = Layer.mergeAll(
+        Layer.mock(A2ASendService)({
+          listParticipants: () => Effect.succeed([callerRow, memberRow]),
+        }),
+        Layer.mock(A2AHomeRegistrar)({}),
+        Layer.mock(A2ALedger)({}),
+        Layer.mock(SpawnCompositionService)({}),
+        threadManagementMock({}),
+        Layer.mock(OrchestratorMcpService)({}),
+        Layer.mock(ProviderRegistry)({}),
+        permissiveCrewMemberModels,
+        agentPersonaEscalationsTestLayer(),
+        agentPersonaDraftsTestLayer(),
+        Layer.mock(ParticipantPlacementService)({}),
+        Layer.mock(AgentCrewInstanceService)({}),
+        Layer.mock(CrewProposalService)({}),
+        Layer.mock(ArchiveCrewService)({
+          archive: (input) =>
+            Ref.update(archiveCalls, (items) => [...items, input]).pipe(
+              Effect.andThen(
+                input.confirmationToken === undefined
+                  ? Effect.fail(
+                      new ArchiveCrewConfirmationRequiredError({
+                        facts,
+                        confirmationToken: "crew-token",
+                      }),
+                    )
+                  : Effect.succeed({
+                      status: "archived" as const,
+                      members: [
+                        {
+                          seatName: "builder",
+                          participantId: memberParticipantId,
+                          result: "archived" as const,
+                        },
+                      ],
+                      worktrees: [
+                        {
+                          path: "/wt/builder",
+                          branch: "j5/builder",
+                          outcome: "kept" as const,
+                          reason: "unmerged_commits" as const,
+                        },
+                      ],
+                    }),
+              ),
+            ),
+        }),
+        Layer.mock(A2ADeliveryWorker)({ notify: Effect.void }),
+        Layer.mock(CrewStopService)({
+          stop: (input) =>
+            Ref.update(stopCalls, (items) => [...items, input]).pipe(
+              Effect.andThen((): Effect.Effect<StopCrewOutcome, CrewStopError> =>
+                input.crewInstanceId === "crew:j5:missing"
+                  ? Effect.fail(new CrewStopNotFoundError({ crewInstanceId: input.crewInstanceId }))
+                  : input.crewInstanceId === "crew:j5:elsewhere"
+                    ? Effect.fail(
+                        new CrewStopRequestRefusal({
+                          detail: "Crew crew:j5:elsewhere lives in another project.",
+                          nextStep: "A Captain stops a Crew from the Crew's own project.",
+                        }),
+                      )
+                    : input.crewInstanceId === "crew:j5:broken"
+                      ? Effect.fail(
+                          new CrewStopOperationError({
+                            phase: "interrupting seats",
+                            seatName: "builder",
+                            cause: new Error("orchestrator unavailable"),
+                          }),
+                        )
+                      : Effect.succeed({
+                          crewInstanceId: input.crewInstanceId,
+                          members: [
+                            {
+                              seatName: "builder",
+                              participantId: memberParticipantId,
+                              result: "interrupt_requested" as const,
+                            },
+                          ],
+                        }),
+              ),
+            ),
+        }),
+        Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
       );
-      assert.equal(calls[1]?.clientRequestKey, "archive-crew-1");
-      const ids = calls[1]!.commandIds("builder");
-      assert.include(ids.archiveCommandId, "archive-crew-thread");
-      assert.include(ids.archiveCommandId, encodeURIComponent("archive-crew-1/seat/builder"));
-      assert.notEqual(ids.archiveCommandId, calls[1]!.commandIds("critic").archiveCommandId);
-    }).pipe(Effect.provide(layer));
-  }),
+      const layer = J5ToolkitHandlersLive.pipe(
+        Layer.provideMerge(fakeSpawnWorkspaceLayer({ checkout: noRepository })),
+        Layer.provideMerge(dependencies),
+      );
+
+      yield* Effect.gen(function* () {
+        const toolkit = yield* J5Toolkit;
+        const message = (response: { readonly result: unknown }) =>
+          (response.result as { readonly message: string }).message;
+        const call = (tool: "j5_archive_crew" | "j5_stop_crew", args: Schema.Json) =>
+          toolkit
+            .handle(tool, args)
+            .pipe(
+              Stream.unwrap,
+              Stream.run(Sink.last()),
+              Effect.flatMap(Effect.fromOption),
+              Effect.provideService(McpInvocationContext, scope),
+            );
+        const run = (args: Schema.Json) => call("j5_archive_crew", args);
+        const refused = yield* run({
+          crew_instance_id: "crew:j5:test",
+          client_request_id: "archive-crew-1",
+        });
+        assert.isTrue(refused.isFailure);
+        const refusal = refused.result as {
+          readonly code: string;
+          readonly confirmation_token: string;
+          readonly members: ReadonlyArray<{
+            readonly seat: string;
+            readonly participant_id: string;
+            readonly already_archived: boolean;
+            readonly open_exchanges: ReadonlyArray<{ readonly exchange_id: string }>;
+            readonly running_turn: unknown;
+          }>;
+        };
+        assert.equal(refusal.code, "ArchiveCrewConfirmationRequiredError");
+        assert.equal(refusal.confirmation_token, "crew-token");
+        assert.deepStrictEqual(
+          refusal.members.map((member) => [
+            member.seat,
+            member.participant_id,
+            member.already_archived,
+            member.open_exchanges.map(({ exchange_id }) => exchange_id),
+            member.running_turn,
+          ]),
+          [["builder", memberParticipantId, false, ["exchange:j5:mcp-archive-crew"], null]],
+        );
+        assert.include(message(refused), "check with the user");
+
+        const confirmed = yield* run({
+          crew_instance_id: "crew:j5:test",
+          client_request_id: "archive-crew-1",
+          confirmation_token: "crew-token",
+        });
+        assert.isFalse(confirmed.isFailure, message(confirmed));
+        assert.deepStrictEqual(confirmed.result, {
+          status: "archived",
+          crew_instance_id: "crew:j5:test",
+          members: [{ seat: "builder", participant_id: memberParticipantId, result: "archived" }],
+          worktrees: [
+            {
+              path: "/wt/builder",
+              branch: "j5/builder",
+              outcome: "kept",
+              reason: "unmerged_commits",
+            },
+          ],
+        });
+        const calls = yield* Ref.get(archiveCalls);
+        assert.lengthOf(calls, 2);
+        assert.equal(calls[1]?.callerParticipantId, callerParticipantId);
+        assert.equal(
+          calls[1]?.projectId,
+          ledgerProjectId,
+          "the Crew is archived in the caller's project",
+        );
+        assert.equal(calls[1]?.clientRequestKey, "archive-crew-1");
+        const ids = calls[1]!.commandIds("builder");
+        assert.include(ids.archiveCommandId, "archive-crew-thread");
+        assert.include(ids.archiveCommandId, encodeURIComponent("archive-crew-1/seat/builder"));
+        assert.notEqual(ids.archiveCommandId, calls[1]!.commandIds("critic").archiveCommandId);
+
+        const stop = (crewInstanceId: string) =>
+          call("j5_stop_crew", {
+            crew_instance_id: crewInstanceId,
+            client_request_id: "stop-crew-1",
+          });
+        const stopped = yield* stop("crew:j5:test");
+        assert.isFalse(stopped.isFailure, message(stopped));
+        assert.deepStrictEqual(stopped.result, {
+          crew_instance_id: "crew:j5:test",
+          members: [
+            { seat: "builder", participant_id: memberParticipantId, result: "interrupt_requested" },
+          ],
+        });
+        const missing = yield* stop("crew:j5:missing");
+        const elsewhere = yield* stop("crew:j5:elsewhere");
+        const broken = yield* stop("crew:j5:broken");
+        const retried = yield* stop("crew:j5:test");
+        assert.deepStrictEqual(retried.result, stopped.result);
+        assert.deepStrictEqual(
+          [missing, elsewhere, broken].map((response) => [response.isFailure, message(response)]),
+          [
+            [
+              true,
+              "Crew crew:j5:missing does not exist. Check crew_instance_id against the <j5_crew_gate> roster notice and retry.",
+            ],
+            [
+              true,
+              "Crew crew:j5:elsewhere lives in another project. A Captain stops a Crew from the Crew's own project.",
+            ],
+            [
+              true,
+              "Stopping the crew failed while interrupting seats (seat builder): orchestrator unavailable Retry j5_stop_crew with the same client_request_id; seats already interrupted stay interrupted.",
+            ],
+          ],
+        );
+        const stops = yield* Ref.get(stopCalls);
+        assert.deepStrictEqual(
+          stops.map((input) => [input.callerParticipantId, input.projectId, input.crewInstanceId]),
+          [
+            [callerParticipantId, ledgerProjectId, "crew:j5:test"],
+            [callerParticipantId, ledgerProjectId, "crew:j5:missing"],
+            [callerParticipantId, ledgerProjectId, "crew:j5:elsewhere"],
+            [callerParticipantId, ledgerProjectId, "crew:j5:broken"],
+            [callerParticipantId, ledgerProjectId, "crew:j5:test"],
+          ],
+        );
+        const interrupt = stops[0]!.commandIds("builder").interruptCommandId;
+        assert.include(interrupt, "stop-crew-interrupt");
+        assert.include(interrupt, encodeURIComponent("stop-crew-1/seat/builder"));
+        assert.notEqual(interrupt, stops[0]!.commandIds("critic").interruptCommandId);
+        assert.equal(
+          stops[4]!.commandIds("builder").interruptCommandId,
+          interrupt,
+          "a retry with the same client_request_id cannot stop a seat twice",
+        );
+      }).pipe(Effect.provide(layer));
+    }),
 );
 
 it.effect("lists every ordered model entry with structured reasons and chosen index", () =>
@@ -2878,13 +2993,20 @@ it.effect("routes crew proposals through a captain that is not itself a crew mem
       }),
       Layer.mock(CrewProposalService)({
         propose: (input) =>
-          Ref.update(proposals, (items) => [...items, input.requestKey]).pipe(
-            Effect.as({
-              proposal: proposal(input.requestKey, "roster"),
-              instance: null,
-            } satisfies CrewProposalOutcome),
-            Effect.tap(() => Ref.set(proposedSeats, input.seats)),
-          ),
+          input.displayName === "Refused Crew"
+            ? Effect.fail(
+                new CrewProposalRequestError({
+                  detail: "Crew proposals take at most 8 seats.",
+                  nextStep: "Propose fewer seats.",
+                }),
+              )
+            : Ref.update(proposals, (items) => [...items, input.requestKey]).pipe(
+                Effect.as({
+                  proposal: proposal(input.requestKey, "roster"),
+                  instance: null,
+                } satisfies CrewProposalOutcome),
+                Effect.tap(() => Ref.set(proposedSeats, input.seats)),
+              ),
         requestMember: (input) =>
           Ref.update(proposals, (items) => [...items, input.requestKey]).pipe(
             Effect.tap(() => Ref.update(addedSeats, (seats) => [...seats, input.seat])),
@@ -3057,6 +3179,16 @@ it.effect("routes crew proposals through a captain that is not itself a crew mem
           runtimeMode: "auto-accept-edits",
         },
       ]);
+
+      const overCap = yield* run("j5_propose_crew", {
+        name: "Refused Crew",
+        brief: "x",
+        seats: [
+          { workspace: { type: "shared" as const }, seat: "s", persona: "scout", reason: "r" },
+        ],
+      });
+      assert.isTrue(overCap.isFailure);
+      assert.equal(message(overCap).split("Propose fewer seats.").length - 1, 1);
 
       yield* Ref.set(membership, { crewInstanceId: "crew:1", seatName: "builder" });
       const refused = yield* run("j5_propose_crew", {

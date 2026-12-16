@@ -244,7 +244,7 @@ it("keeps every live roster seat: one with no ledger row rides under its Captain
   });
 });
 
-it("carries a Crew's playbook and each seat's steps on the Fleet roster", () => {
+it("keeps legacy Crew playbook fields out of the Fleet roster", () => {
   const projected = projectFleetProject({
     project: { id: projectId, name: "Fleet" },
     participants: [agentRow(captain, captainThread, { kind: "unrecorded" }, null)],
@@ -263,13 +263,13 @@ it("carries a Crew's playbook and each seat's steps on the Fleet roster", () => 
     ],
     openAsks: new Map(),
   });
-  assert.deepStrictEqual(projected.crews[0]?.playbook, { name: "release" });
-  assert.deepStrictEqual(projected.crews[0]?.roster[0]?.steps, ["plan", "build"]);
-  assert.isNull(projected.crews[1]?.playbook);
+  assert.isUndefined(projected.crews[0]?.playbook);
+  assert.notProperty(projected.crews[0]?.roster[0], "steps");
+  assert.isUndefined(projected.crews[1]?.playbook);
   assert.notProperty(projected.crews[1]?.roster[0], "steps");
 });
 
-it("carries each live Crew's playbook run, and null for a Crew without one", () => {
+it("carries a run on its owner row, including an owner who commands a Crew", () => {
   const playbookRun = {
     runId: "run:1",
     position: 2,
@@ -277,44 +277,114 @@ it("carries each live Crew's playbook run, and null for a Crew without one", () 
     stepId: "review",
     stepTitle: "Review",
     state: "pending" as const,
-    seat: "builder",
+    holderParticipantId: builder,
+    holderLabel: "builder",
   };
   const projected = projectFleetProject({
     project: { id: projectId, name: "Fleet" },
-    participants: [],
+    participants: [agentRow(captain, captainThread, { kind: "unrecorded" }, null)],
     crews: [crew, { ...crew, id: "crew:idle" }],
     openAsks: new Map(),
-    playbookRuns: new Map([
-      ["crew:1", playbookRun],
-      ["crew:idle", null],
-    ]),
+    playbookRuns: new Map([[captainThread, playbookRun]]),
   });
+  assert.deepStrictEqual(projected.agents[0]?.playbookRun, playbookRun);
   assert.deepStrictEqual(
-    projected.crews.map((entry) => [entry.crewInstanceId, entry.playbookRun]),
-    [
-      ["crew:1", playbookRun],
-      ["crew:idle", null],
-    ],
+    projected.crews.map((entry) => entry.playbookRun),
+    [undefined, undefined],
   );
 });
 
-it("carries a run whose playbook can't be read, with its issue, for the header to flag", () => {
-  const playbookRun = {
-    runId: "run:1",
-    position: 0,
-    total: 0,
-    stepId: "review",
-    stepTitle: "review",
-    state: "delivered" as const,
-    seat: "builder",
-    issue: "Cannot read the live playbook.",
+it("carries a seat on another machine as its host last showed it, and a seat held here for one elsewhere", () => {
+  const sitterThread = ThreadId.make("thread:sitter");
+  const sitter = participantIdForThread(sitterThread);
+  const shell = {
+    id: sitterThread,
+    projectId: "project:mac-app",
+    title: "sitter",
+    providerInstanceId: "codex",
+    modelSelection: { instanceId: "codex", model: "gpt-6-luna" },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    activeProviderThreadId: null,
+    lineage: { rootThreadId: sitterThread, parentThreadId: null, relationshipToParent: null },
+    forkedFrom: null,
+    createdBy: "agent",
+    creationSource: "mcp",
+    activeRunId: "run:1",
+    latestRunId: "run:1",
+    status: "running",
+    pendingRuntimeRequest: null,
+    latestVisibleMessage: null,
+    latestUserMessageAt: null,
+    hasActionableProposedPlan: false,
+    itemCount: 2,
+    visibleItemCount: 2,
+    createdAt: "2026-11-29T12:00:00.000Z",
+    updatedAt: "2026-11-29T12:05:00.000Z",
+    archivedAt: null,
+    settledOverride: null,
+    settledAt: null,
+    lastVisitedAt: null,
+    deletedAt: null,
   };
   const projected = projectFleetProject({
     project: { id: projectId, name: "Fleet" },
-    participants: [],
-    crews: [crew],
+    participants: [
+      agentRow(captain, captainThread, { kind: "unrecorded" }, null),
+      // Held here for a Crew whose Captain is on the work server.
+      agentRow(builder, builderThread, spawnedBy(captain), null),
+    ],
+    crews: [
+      {
+        ...crew,
+        members: [
+          ...crew.members,
+          {
+            seatName: "sitter",
+            agentId: null,
+            participantId: sitter,
+            threadId: sitterThread,
+            addedVersion: 2,
+            reason: "Runs the iOS build",
+            host: { environmentId: "environment:mac", projectId: "project:mac-app" } as never,
+            hostFollow: {
+              shellJson: JSON.stringify(shell),
+              notStarted: false,
+              readAt: "2026-11-29T12:05:01.000Z",
+              goneAt: null,
+              goneReason: null,
+              toldRunId: null,
+              runOrdinal: null,
+            },
+          },
+        ],
+      },
+    ],
     openAsks: new Map(),
-    playbookRuns: new Map([["crew:1", playbookRun]]),
+    machines: new Map([["environment:mac", "Mac"]]),
+    hostedSeats: new Map([
+      [builder, { crewName: "Release", seat: "builder", captainMachine: "Work VM" }],
+    ]),
   });
-  assert.deepStrictEqual(projected.crews[0]?.playbookRun, playbookRun);
+  const remote = projected.agents.find((agent) => agent.participantId === sitter)!;
+  assert.equal(remote.threadId, null);
+  assert.deepInclude(remote.host!, {
+    environmentId: "environment:mac",
+    machine: "Mac",
+    threadId: sitterThread,
+    notStarted: false,
+    readAt: "2026-11-29T12:05:01.000Z",
+    goneAt: null,
+  });
+  assert.equal(remote.host!.shell?.status, "running");
+  assert.deepStrictEqual(
+    projected.agents.find((agent) => agent.participantId === builder)?.hostedFor,
+    {
+      crewName: "Release",
+      seat: "builder",
+      captainMachine: "Work VM",
+    },
+  );
 });

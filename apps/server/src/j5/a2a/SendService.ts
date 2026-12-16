@@ -44,6 +44,7 @@ import {
 } from "./ThreadRegistration.ts";
 import { formatAskWithdrawInstruction } from "./EnvelopeFormatter.ts";
 import { isHumanPerson } from "./HumanPersonRegistry.ts";
+import { personNameInLine } from "../sharing/authorLabel.ts";
 import type { PersonAccessStorageError } from "../sharing/PersonAccess.ts";
 import { SharedThreads, layer as sharedThreadsLayer } from "../sharing/SharedThreads.ts";
 import { A2ALedgerTransactionWriter, A2ALedger, type A2ALedgerError } from "./LedgerService.ts";
@@ -899,7 +900,8 @@ const rawLayer: Layer.Layer<
           canReceiveMessage: false,
           canOpenExchange: true,
           acceptsUrgency: true,
-          ...(displayName === null ? {} : { displayName }),
+          // As agents read a person's name everywhere, with no email (People and access AC79).
+          ...(displayName === null ? {} : { displayName: personNameInLine(displayName) }),
         }) satisfies ParticipantDirectoryRow;
       return [
         ...writers.map((writer) => person(writer.personId, writer.displayName)),

@@ -7,9 +7,11 @@ import { m } from "~/i18n/messages";
 import {
   crewPreviewIsComplete,
   crewPreviewRuntimeForSeats,
-} from "@t3tools/client-runtime/j5/crew-proposals";
+} from "@t3tools/client-runtime/j5/crewProposals";
 
 import { previewCrewProposal } from "./crewProposalsClient";
+import { failureText } from "@t3tools/client-runtime/j5/sharing";
+import { serverLabel } from "../serverLabel";
 
 interface PreviewState {
   readonly scopeKey: string;
@@ -80,8 +82,12 @@ export function useCrewProposalPreview(
           data: null,
           workspaceOptions:
             previous?.proposalKey === proposalKey ? previous.workspaceOptions : undefined,
-          error:
-            cause instanceof Error ? cause.message : m(msg("Could not load the runtime preview.")),
+          error: failureText(
+            cause,
+            serverLabel(environmentId),
+            m(msg("Could not load the runtime preview.")),
+            m,
+          ),
         }));
       },
     );

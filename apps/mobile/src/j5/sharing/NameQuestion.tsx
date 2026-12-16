@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { NAME_NOT_USABLE, nameIsInUse } from "@t3tools/client-runtime/j5/sharing";
+import { NAME_NOT_USABLE, refusalWords } from "@t3tools/client-runtime/j5/sharing";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { isPersonName } from "@t3tools/contracts/j5";
@@ -66,13 +66,10 @@ function NameQuestion({
       setBusy(false);
       const cause = squashAtomCommandFailure(result);
       setError(
-        nameIsInUse(cause)
-          ? serverName === null
-            ? gt("Someone on this server already has that name.")
-            : gt("Someone on {serverName} already has that name.", { serverName })
-          : cause instanceof Error && cause.message.trim() !== ""
+        refusalWords(cause, serverName, messages) ??
+          (cause instanceof Error && cause.message.trim() !== ""
             ? cause.message
-            : gt("The server did not say why."),
+            : gt("The server did not say why.")),
       );
       return;
     }

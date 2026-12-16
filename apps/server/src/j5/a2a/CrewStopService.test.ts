@@ -1,6 +1,9 @@
 import { assert, it } from "@effect/vitest";
 import {
   CommandId,
+  EnvironmentId,
+  MessageId,
+  OrchestratorMcpFailure,
   ProjectId,
   ThreadId,
   type OrchestrationV2ThreadProjection,
@@ -19,7 +22,12 @@ import {
   ProjectionStoreReadError,
   ProjectionStoreThreadNotFoundError,
 } from "../../orchestration-v2/ProjectionStore.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import { OrchestrationEffectWorkerV2 } from "../../orchestration-v2/EffectWorker.ts";
+import { OrchestratorV2 } from "../../orchestration-v2/Orchestrator.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as LaunchHarness from "../test-support/threadLaunchHarness.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import {
   AgentCrewInstanceService,
@@ -30,7 +38,7 @@ import { CrewStopService, layer as crewStopLayer } from "./CrewStopService.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
 import { A2ALedger, layer as ledgerLayer } from "./LedgerService.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
-import { LedgerProjectId } from "./contracts.ts";
+import { LedgerProjectId, ParticipantId } from "./contracts.ts";
 
 const projectId = LedgerProjectId.make("ledger:crew-stop");
 const captainThread = ThreadId.make("thread:captain");
@@ -357,3 +365,268 @@ it.effect("a seat the store cannot read, or a home with no thread, fails the sto
     }
   }).pipe(Effect.scoped),
 );
+
+it.effect("stops a seat on another machine there, and owes the stop while it doesn't answer", () =>
+  Effect.gen(function* () {
+    const sitterThread = ThreadId.make("thread:sitter");
+    const calls: Array<{ readonly action: string; readonly request: unknown }> = [];
+    const answer = { next: Effect.void as Effect.Effect<unknown, OrchestratorMcpFailure> };
+    const database = NodeSqliteClient.layer({ filename: ":memory:" });
+    const layer = crewStopLayer.pipe(
+      Layer.provideMerge(
+        Layer.mergeAll(
+          Layer.mock(ThreadManagementService)({ getThreadShell: () => Effect.succeed(null) }),
+          Layer.mock(A2AArchiveFacts)({}),
+          Layer.mock(PeerMcpClient.PeerMcpClient)({
+            call: (input) => {
+              const { action, request } = input.arguments as {
+                readonly action: string;
+                readonly request: unknown;
+              };
+              calls.push({ action, request });
+              return answer.next as never;
+            },
+          }),
+          Layer.mock(ServerEnvironment.ServerEnvironment)({
+            getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
+          }),
+        ),
+      ),
+      Layer.provideMerge(crewInstanceLayer.pipe(Layer.provide(database))),
+      Layer.provideMerge(ledgerLayer.pipe(Layer.provide(database))),
+      Layer.provideMerge(database),
+    );
+    yield* Effect.gen(function* () {
+      yield* runJ5A2AMigrations();
+      yield* (yield* A2ALedger).ensureProject({
+        projectId,
+        createdAt: DateTime.formatIso(createdAt),
+      });
+      const crews = yield* AgentCrewInstanceService;
+      yield* crews.record({
+        id: "crew:far",
+        projectId,
+        captainParticipantId: participantIdForThread(captainThread),
+        captainThreadId: captainThread,
+        displayName: "Far Crew",
+        brief: "Build on the Mac.",
+        createdAt: DateTime.formatIso(createdAt),
+        members: [
+          {
+            seatName: "sitter",
+            agentId: null,
+            participantId: participantIdForThread(sitterThread),
+            threadId: sitterThread,
+            reason: null,
+            host: {
+              environmentId: EnvironmentId.make("environment:mac"),
+              projectId: ProjectId.make("project:mac-app"),
+            },
+          },
+        ],
+      });
+      const stop = (
+        callerParticipantId: ReturnType<typeof participantIdForThread> | null,
+        crewInstanceId = "crew:far",
+      ) =>
+        CrewStopService.pipe(
+          Effect.flatMap((service) =>
+            service.stop({
+              callerParticipantId,
+              projectId: null,
+              crewInstanceId,
+              commandIds: (seatName) => ({
+                interruptCommandId: CommandId.make(`stop:${seatName}`),
+              }),
+            }),
+          ),
+        );
+
+      // Answered there: the host ran the same stop, for the Captain.
+      answer.next = Effect.succeed({ result: "interrupt_requested" });
+      const answered = yield* stop(participantIdForThread(captainThread));
+      assert.equal(answered.members[0]?.result, "interrupt_requested");
+      assert.deepStrictEqual(calls, [
+        {
+          action: "stop",
+          request: {
+            thread_id: sitterThread,
+            crew_instance_id: "crew:far",
+            command_id: "stop:sitter",
+            by_agent: true,
+          },
+        },
+      ]);
+
+      // Unanswered: owed, and kept for the follower to send.
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "peer_unreachable",
+          message: "The linked environment stopped answering.",
+        }),
+      );
+      assert.equal((yield* stop(null)).members[0]?.result, "stop_owed");
+      assert.deepStrictEqual((yield* crews.read("crew:far"))!.members[0]?.hostOwed, {
+        stop: { commandId: "stop:sitter", byAgent: false },
+      });
+
+      // Not there but never shown: its launch may still land, so the stop stays owed.
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: JSON.stringify({ code: "thread_not_found", message: "No seat of crew here." }),
+        }),
+      );
+      assert.equal((yield* stop(null)).members[0]?.result, "stop_owed");
+
+      // Shown once and no longer there: this machine no longer follows it (Jackson, 2026-12-02).
+      yield* crews.recordHostRead("crew:far", "sitter", {
+        shellJson: "{}",
+        notStarted: false,
+        readAt: DateTime.formatIso(createdAt),
+      });
+      assert.equal((yield* stop(null)).members[0]?.result, "not_followed");
+
+      // That answer also ended following here, so it is not asked again.
+      assert.isNotNull((yield* crews.read("crew:far"))!.members[0]?.hostFollow?.goneAt ?? null);
+      answer.next = Effect.die("a seat no longer followed is not asked");
+      assert.equal((yield* stop(null)).members[0]?.result, "not_followed");
+
+      // A link that refuses (lowered, revoked, its maker suspended) ends following at once, before
+      // the follower notices: not_followed, and nothing owed.
+      const lanternThread = ThreadId.make("thread:lantern");
+      yield* crews.record({
+        id: "crew:lowered",
+        projectId,
+        captainParticipantId: participantIdForThread(captainThread),
+        captainThreadId: captainThread,
+        displayName: "Lowered Crew",
+        brief: "Build on the Mac.",
+        createdAt: DateTime.formatIso(createdAt),
+        members: [
+          {
+            seatName: "lantern",
+            agentId: null,
+            participantId: participantIdForThread(lanternThread),
+            threadId: lanternThread,
+            reason: null,
+            host: {
+              environmentId: EnvironmentId.make("environment:mac"),
+              projectId: ProjectId.make("project:mac-app"),
+            },
+          },
+        ],
+      });
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "capability_denied",
+          message: "The linked environment no longer accepts this link.",
+        }),
+      );
+      assert.equal((yield* stop(null, "crew:lowered")).members[0]?.result, "not_followed");
+      const lantern = (yield* crews.read("crew:lowered"))!.members[0];
+      assert.isUndefined(lantern?.hostOwed?.stop);
+      assert.isNotNull(lantern?.hostFollow?.goneAt ?? null);
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
+it.effect("replaying a Crew stop does not dispatch a second real interrupt", () => {
+  const harness = LaunchHarness.makeHarness();
+  return Effect.gen(function* () {
+    const orchestrator = yield* OrchestratorV2;
+    const threadManagement = yield* ThreadManagementService;
+    const effectWorker = yield* OrchestrationEffectWorkerV2;
+    const threadId = ThreadId.make("runtime-layer-crew-stop-thread");
+    const modelSelection = LaunchHarness.modelSelection;
+
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      createdBy: "user",
+      creationSource: "web",
+      commandId: CommandId.make("runtime-layer-crew-stop-create"),
+      threadId,
+      projectId: LaunchHarness.projectId,
+      title: "Pending interrupt",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      createdBy: "user",
+      creationSource: "web",
+      commandId: CommandId.make("runtime-layer-crew-stop-message"),
+      threadId,
+      messageId: MessageId.make("runtime-layer-crew-stop-message"),
+      text: "Do not reach the provider.",
+      attachments: [],
+      modelSelection,
+      dispatchMode: { type: "start_immediately" },
+    });
+
+    const starting = yield* orchestrator.getThreadProjection(threadId);
+    const run = starting.runs[0];
+    assert.isDefined(run);
+    assert.equal(run.status, "starting");
+
+    const commandId = CommandId.make("crew-stop:builder");
+    const input = {
+      callerParticipantId: null,
+      projectId: null,
+      crewInstanceId: "crew:stop",
+      commandIds: () => ({ interruptCommandId: commandId }),
+    };
+    const stopLayer = crewStopLayer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(ThreadManagementService, threadManagement),
+          Layer.mock(A2AArchiveFacts)({}),
+          Layer.mock(AgentCrewInstanceService)({
+            serialize: (_id, effect) => effect,
+            read: () =>
+              Effect.succeed({
+                id: "crew:stop",
+                projectId: LedgerProjectId.make("project:stop"),
+                captainParticipantId: ParticipantId.make("captain"),
+                captainThreadId: threadId,
+                displayName: "Stop",
+                brief: "Stop safely",
+                version: 1,
+                createdAt: "2026-06-22T00:00:00.000Z",
+                archivedAt: null,
+                members: [
+                  {
+                    seatName: "builder",
+                    agentId: "builder",
+                    participantId: ParticipantId.make("builder"),
+                    threadId,
+                    addedVersion: 1,
+                    reason: null,
+                  },
+                ],
+              }),
+          }),
+        ),
+      ),
+    );
+    yield* Effect.gen(function* () {
+      const stop = yield* CrewStopService;
+      assert.equal((yield* stop.stop(input)).members[0]?.result, "interrupt_requested");
+      const sequence = yield* orchestrator.getThreadEventSequence(threadId);
+      assert.equal((yield* stop.stop(input)).members[0]?.result, "already_idle");
+      // Exercise the persisted command receipt too, after the run has become terminal.
+      yield* orchestrator.dispatch({ type: "thread.stop", commandId, threadId });
+      assert.equal(yield* orchestrator.getThreadEventSequence(threadId), sequence);
+      const interrupted = yield* orchestrator.getThreadProjection(threadId);
+      assert.equal(interrupted.runs[0]?.status, "interrupted");
+      assert.lengthOf(
+        interrupted.turnItems.filter((item) => item.type === "run_interrupt_request"),
+        1,
+      );
+      assert.isFalse(yield* effectWorker.runOnce());
+    }).pipe(Effect.provide(stopLayer));
+  }).pipe(Effect.provide(Layer.merge(harness.layer, harness.orchestrator)));
+});

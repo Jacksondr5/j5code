@@ -9,7 +9,8 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 /**
- * What a server would otherwise do by itself with J5 state copied from a real home, and how many
+ * What a server would otherwise do by itself with J5 state copied from a real home, and with
+ * upstream's workflows, which upstream's own prune leaves in a copy, and how many
  * rows of each were stood down. History stays: closed Exchanges, delivered messages, the ledger,
  * participants, retired Crews, finished playbook runs.
  */
@@ -26,6 +27,18 @@ export interface NeutralisedJ5State {
   readonly exchanges: number;
   /** Live Crews, which the seat-finish sweep and Captain cascade act on at start. Retired. */
   readonly crews: number;
+  /** Stops and archives still owed to seats on other machines (`CrewSeatFollower`). Dropped. */
+  readonly crewOwedActs: number;
+  /**
+   * The real worktrees J5 created for Crew seats, which archiving a Crew in the copy removes or
+   * files for approval. Deleted, so the copy's Crews own no worktrees.
+   */
+  readonly crewWorktrees: number;
+  /**
+   * Open worktree cleanup approvals, which name real worktrees that answering one removes.
+   * Withdrawn, as restoring the Crew withdraws them.
+   */
+  readonly crewWorktreeCleanups: number;
   /** Approved proposals whose launch report is still owed (`CrewLaunchReporter`). Marked reported. */
   readonly crewLaunchReports: number;
   /** Proposals awaiting the person, whose approval would launch seats. Declined. */
@@ -40,7 +53,32 @@ export interface NeutralisedJ5State {
    * Deleted, so the copy trusts no J5 Connect.
    */
   readonly signInAccounts: number;
+  /**
+   * Upstream's workflow runs, with their steps, waits, signals, schedules and hooks, and the
+   * journal its engine resumes them from. Deleted, so the copy holds no workflow state.
+   */
+  readonly workflowRuns: number;
 }
+
+/**
+ * What upstream's workflows keep besides `workflow_runs`. The `cluster_*` tables are the engine's
+ * own journal, which it creates on its first start and no migration names.
+ */
+const WORKFLOW_TABLES = [
+  "workflow_steps",
+  "workflow_waits",
+  "workflow_mail",
+  "workflow_marks",
+  "workflow_signals",
+  "workflow_triggers",
+  "workflow_hooks",
+  "workflow_store",
+  "workflow_run_references",
+  "cluster_replies",
+  "cluster_messages",
+  "cluster_runners",
+  "cluster_locks",
+];
 
 const REASON = "Stood down in a development copy of this database.";
 
@@ -112,6 +150,21 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
           WHERE archived_at IS NULL
           RETURNING id`,
       );
+      const crewOwedActs = yield* count(
+        "j5_agent_crew_member",
+        sql`UPDATE j5_agent_crew_member
+          SET host_owed_stop_json = NULL, host_owed_archive_json = NULL
+          WHERE host_owed_stop_json IS NOT NULL OR host_owed_archive_json IS NOT NULL
+          RETURNING thread_id`,
+      );
+      const crewWorktrees = yield* count(
+        "j5_crew_worktree",
+        sql`DELETE FROM j5_crew_worktree RETURNING thread_id`,
+      );
+      const crewWorktreeCleanups = yield* count(
+        "j5_crew_worktree_cleanup",
+        sql`DELETE FROM j5_crew_worktree_cleanup WHERE decided_at IS NULL RETURNING id`,
+      );
       const crewLaunchReports = yield* count(
         "j5_agent_crew_proposal",
         sql`UPDATE j5_agent_crew_proposal SET reported_at = ${now}
@@ -146,19 +199,34 @@ export const neutraliseJ5State = Effect.fn("j5.neutraliseJ5State")(function* () 
         "j5_identity_join_refusal",
         sql`DELETE FROM j5_identity_join_refusal RETURNING host`,
       );
+      // The copy's devices aren't the ones leaving signed out.
+      yield* count(
+        "j5_identity_left_session",
+        sql`DELETE FROM j5_identity_left_session RETURNING session_id`,
+      );
       const signInAccounts = yield* count(
         "j5_identity_account",
         sql`DELETE FROM j5_identity_account RETURNING account_id`,
       );
 
+      const workflowRuns = yield* count(
+        "workflow_runs",
+        sql`DELETE FROM workflow_runs RETURNING run_id`,
+      );
+      for (const table of WORKFLOW_TABLES) yield* count(table, sql`DELETE FROM ${sql(table)}`);
+
       return {
         signInAccounts,
+        workflowRuns,
         peers,
         peerStoreGrants,
         a2aSessions,
         deliveries,
         exchanges,
         crews,
+        crewOwedActs,
+        crewWorktrees,
+        crewWorktreeCleanups,
         crewLaunchReports,
         crewProposals,
         playbookRuns,
@@ -182,6 +250,22 @@ export class NeutraliseCopiedDatabaseRefusedError extends Schema.TaggedError<Neu
   }
 }
 
+/** Whether a database file sits in the `userdata` of an installed home, `~/.t3` or `~/.j5code`. */
+export const inInstalledHome = Effect.fn("j5.inInstalledHome")(function* (databasePath: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const canonical = (target: string) =>
+    fs.realPath(target).pipe(Effect.orElseSucceed(() => path.resolve(target)));
+  // The directory rather than the file, so a copy that does not exist yet still resolves.
+  const databaseDir = yield* canonical(path.dirname(databasePath));
+  for (const home of [".t3", ".j5code"]) {
+    const sharedStateDir = yield* canonical(path.join(NodeOS.homedir(), home, "userdata"));
+    const inside = path.relative(sharedStateDir, databaseDir);
+    if (inside === "" || (!inside.startsWith("..") && !path.isAbsolute(inside))) return true;
+  }
+  return false;
+});
+
 /**
  * Runs `neutraliseJ5State` on a copied database file. Refuses the file the copy was taken from
  * and any database in an installed home's `userdata`, so a wrong argument can only fail.
@@ -199,17 +283,11 @@ export const neutraliseCopiedDatabase = Effect.fn("j5.neutraliseCopiedDatabase")
   if (copyPath === (yield* canonical(input.sourcePath))) {
     return yield* new NeutraliseCopiedDatabaseRefusedError({ copyPath, reason: "is-the-source" });
   }
-  // The directory rather than the file, so a copy that does not exist yet still resolves.
-  const copyDir = yield* canonical(path.dirname(input.copyPath));
-  for (const home of [".t3", ".j5code"]) {
-    const sharedStateDir = yield* canonical(path.join(NodeOS.homedir(), home, "userdata"));
-    const inside = path.relative(sharedStateDir, copyDir);
-    if (inside === "" || (!inside.startsWith("..") && !path.isAbsolute(inside))) {
-      return yield* new NeutraliseCopiedDatabaseRefusedError({
-        copyPath,
-        reason: "in-a-shared-home",
-      });
-    }
+  if (yield* inInstalledHome(input.copyPath)) {
+    return yield* new NeutraliseCopiedDatabaseRefusedError({
+      copyPath,
+      reason: "in-a-shared-home",
+    });
   }
   return yield* neutraliseJ5State().pipe(
     Effect.provide(NodeSqliteClient.layer({ filename: input.copyPath })),

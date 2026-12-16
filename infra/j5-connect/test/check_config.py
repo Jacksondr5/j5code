@@ -119,10 +119,24 @@ class ConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sessions must be disabled"):
             render_config(dict(ENV, DEX_SESSIONS_ENABLED="true"))
 
-    def test_rejects_nonzero_reuse_interval(self):
+    def test_reuse_interval_is_a_short_window(self):
+        for value, accepted in (("30s", True), ("60s", True), ("1s", True), ("0s", False), ("61s", False),
+                                ("1m", False), ("500ms", False), ("01s", False), (None, False)):
+            with self.subTest(value=value):
+                config = render_config(ENV)
+                refresh = config["expiry"]["refreshTokens"]
+                if value is None:
+                    del refresh["reuseInterval"]
+                else:
+                    refresh["reuseInterval"] = value
+                if accepted:
+                    validate(config, "oidc", ENV)
+                else:
+                    with self.assertRaisesRegex(ValueError, "reuse interval from 1s to 60s"):
+                        validate(config, "oidc", ENV)
         config = render_config(ENV)
-        config["expiry"]["refreshTokens"]["reuseInterval"] = "5s"
-        with self.assertRaisesRegex(ValueError, "zero reuse interval"):
+        config["expiry"]["refreshTokens"]["disableRotation"] = True
+        with self.assertRaisesRegex(ValueError, "must rotate tokens"):
             validate(config, "oidc", ENV)
 
     def test_rejects_missing_oidc_offline_scope(self):

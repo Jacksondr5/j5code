@@ -116,6 +116,41 @@ it.effect("opens once per sender-receiver pair, joins follow-ups, and one reply 
     assert.isTrue(followup.joinedExistingExchange);
     assert.notProperty(first, "ifAnsweredInThread");
 
+    const bystander: AgentParticipant = {
+      kind: "agent",
+      id: ParticipantId.make("agent:bystander"),
+      threadId: ThreadId.make("thread:bystander"),
+    };
+    yield* (yield* A2ALedger).append({
+      commandId: CommCommandId.make("command:join:bystander"),
+      projectId,
+      acceptedAt: timestamp,
+      event: {
+        kind: "participant.joined",
+        sender: null,
+        receiver: bystander.id,
+        exchangeId: null,
+        correlationId: null,
+        payload: { participant: bystander },
+        createdAt: timestamp,
+      },
+    });
+    const borrowed = yield* Effect.flip(
+      service.send({
+        commandId: CommCommandId.make("command:exchange:borrowed"),
+        senderThreadId: bystander.threadId,
+        to: receiver.id,
+        message: "Adding to your ask.",
+        exchangeId: first.exchangeId!,
+        acceptedAt: timestamp,
+      }),
+    );
+    assert.equal(
+      borrowed._tag,
+      "A2AExchangeParticipantMismatchError",
+      "a third agent cannot use another pair's open exchange",
+    );
+
     const reply = yield* service.send({
       commandId: CommCommandId.make("command:exchange:reply"),
       senderThreadId: receiver.threadId,
@@ -527,6 +562,31 @@ it.effect("validates intent and human-only urgency at exchange open", () =>
       }),
     );
     assert.equal(wrongUrgency._tag, "A2AUrgencyNotAcceptedError");
+
+    const plainUrgency = yield* Effect.flip(
+      service.send({
+        commandId: CommCommandId.make("command:plain-urgency"),
+        senderThreadId: sender.threadId,
+        to: receiver.id,
+        message: "Agent update",
+        urgency: "fyi",
+        acceptedAt: timestamp,
+      }),
+    );
+    assert.equal(plainUrgency._tag, "A2AUrgencyRequiresExchangeError");
+
+    const exchangeUrgency = yield* Effect.flip(
+      service.send({
+        commandId: CommCommandId.make("command:exchange-urgency"),
+        senderThreadId: sender.threadId,
+        to: receiver.id,
+        message: "Agent reply",
+        exchangeId: ExchangeId.make("exchange:urgency-on-reply"),
+        urgency: "soon",
+        acceptedAt: timestamp,
+      }),
+    );
+    assert.equal(exchangeUrgency._tag, "A2AUrgencyRequiresExchangeError");
 
     const oneShotUrgency = yield* Effect.flip(
       service.send({

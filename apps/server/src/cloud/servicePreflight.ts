@@ -43,21 +43,12 @@ export function runServicePreflight(input: {
   readonly version?: string;
 }): ServicePreflightResult {
   const version = input.version ?? packageJson.version;
-  // J5: a pre-rename server (protocol 3). `j5 update` on its machine installs
-  // this version and replaces its launcher in one step (FORK.md case 50).
-  if (input.launcherProtocol === 3) {
-    return {
-      status: "blocked",
-      version,
-      reason: "Run `j5 update` on the server's machine to finish it.",
-    };
-  }
   const { launcherProtocol } = input;
   if (!isSupportedLauncherProtocol(launcherProtocol)) {
     return {
       status: "blocked",
       version,
-      // A stale `j5` earlier on PATH (an old npm/nvm global) makes `j5 service install`
+      // A stale `t3` earlier on PATH (an old npm/nvm global) makes `t3 service install`
       // reinstall itself and report success, so name the exact install and the path check.
       reason: [
         `The installed service launcher speaks protocol ${launcherProtocol}, but j5@${version} requires protocol ${SERVICE_LAUNCHER_PROTOCOL}.`,

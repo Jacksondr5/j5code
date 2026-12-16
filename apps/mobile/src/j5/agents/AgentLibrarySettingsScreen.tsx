@@ -6,10 +6,11 @@ import { AgentImportConflictSheet } from "./AgentImportConflictSheet";
 import {
   agentPersonaDuplicateDraft,
   agentPersonaRemovalQuestion,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import * as Dialog from "../../components/ui/Dialog";
 import { PersonaSheet, type PersonaSheetActionRow } from "./PersonaSheet";
 import { useSettingsFormNavigation } from "./SettingsFormScreen";
+import { environmentOffline } from "./environmentOffline";
 import { sendWhenReconnected } from "./watchEnvironmentSessions";
 import { personaRowMarker, personaSheetActions } from "./personaSheetActions";
 import { Menu } from "../../components/ui/Menu";
@@ -25,7 +26,7 @@ import {
   presentAgentPersonaCatalog,
   presentAgentPersonaUsage,
   importAgentPersonasWithConfirmation,
-} from "@t3tools/client-runtime/j5/agent-personas";
+} from "@t3tools/client-runtime/j5/agentPersonas";
 import {
   type AgentPersonaImportConflict,
   type AgentPersonaImportConflictError,
@@ -48,7 +49,10 @@ import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { cn } from "../../lib/cn";
 import { agentPersonaEnvironment } from "./agentPersonaAtoms";
 import { useEnvironmentQuery } from "../../state/query";
-import { useRemoteConnectionStatus } from "../../state/use-remote-environment-registry";
+import {
+  useRemoteConnectionStatus,
+  useRemoteEnvironmentRuntime,
+} from "../../state/use-remote-environment-registry";
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
 import { SettingsScreen } from "../../features/settings/components/SettingsScreen";
 import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActionRow";
@@ -94,15 +98,11 @@ function OwnerAgentLibrarySettingsScreen() {
   )
     ? selectedEnvironmentId
     : (connectedEnvironments[0]?.environmentId ?? null);
-  const connectionState = connectedEnvironments.find(
-    (environment) => environment.environmentId === effectiveEnvironmentId,
-  )?.connectionState;
   // Every read of a server that isn't connected fails with its raw id, so the page says it once.
-  const offline =
-    connectionState !== undefined &&
-    connectionState !== "connected" &&
-    connectionState !== "connecting" &&
-    connectionState !== "reconnecting";
+  const runtime = useRemoteEnvironmentRuntime(effectiveEnvironmentId);
+  const offline = environmentOffline(runtime);
+  // A read that failed while the server was away re-runs once it's back, so its error is stale till then.
+  const readsLive = runtime?.connectionState === "connected";
   const providers = useAtomValue(
     effectiveEnvironmentId === null
       ? noProvidersAtom
@@ -111,7 +111,7 @@ function OwnerAgentLibrarySettingsScreen() {
   const catalog = useEnvironmentQuery(
     effectiveEnvironmentId === null
       ? null
-      : agentPersonaEnvironment.catalog({
+      : agentPersonaEnvironment.catalogForAgentSetup({
           environmentId: effectiveEnvironmentId,
           input: {},
         }),
@@ -578,8 +578,8 @@ function OwnerAgentLibrarySettingsScreen() {
             Platform.OS === "web"
               ? gt("Use Settings → Agent Setup in the web app to import files.")
               : gt(
-                  "In a {codex} or {claude} conversation, type {mention}, or {at} and the start of a persona’s name, to run a persona as a subagent.",
-                  { codex: "Codex", claude: "Claude", mention: "@persona:id", at: "@" },
+                  "In a conversation, type {mention}, or {at} and the start of a persona’s name, to run a persona as a subagent.",
+                  { mention: "@persona:id", at: "@" },
                 )
           }
         >
@@ -595,9 +595,13 @@ function OwnerAgentLibrarySettingsScreen() {
             <InfoRow text={gt("No connected environments")} />
           ) : !settled ? (
             <InfoRow text={gt("Loading…")} />
-          ) : catalog.error && !offline ? (
+          ) : catalog.error && readsLive && !catalog.isPending ? (
             <InfoRow tone="danger" text={catalog.error} />
-          ) : catalog.data === null ? null : personas.length === 0 ? (
+          ) : catalog.data === null ? (
+            offline ? null : (
+              <InfoRow text={gt("Loading…")} />
+            )
+          ) : personas.length === 0 ? (
             <InfoRow text={gt("No personas in this library")} />
           ) : (
             personas.map((persona, index) => (
@@ -663,7 +667,7 @@ function OwnerAgentLibrarySettingsScreen() {
                   )
             }
           >
-            {librarySources.error && !offline ? (
+            {librarySources.error && readsLive && !librarySources.isPending ? (
               <InfoRow tone="danger" text={librarySources.error} />
             ) : librarySources.data === null ? null : folders.length === 0 ? (
               <InfoRow

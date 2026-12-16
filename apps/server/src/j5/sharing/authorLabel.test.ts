@@ -22,3 +22,43 @@ it.effect("two people never read as one on the author's line", () =>
     );
   }),
 );
+
+it("an account named by an email address is told to agents by its local part (People and access AC79)", () => {
+  assert.strictEqual(
+    authorLabel({ displayName: "Alex.Kim@example.test", level: "collaborator" }),
+    "Alex.Kim (collaborator)",
+  );
+  assert.strictEqual(
+    authorLabel({ displayName: "Alex <alex@example.test>", level: "owner" }),
+    "Alex alex (owner)",
+  );
+  assert.strictEqual(
+    authorLabel({
+      displayName: "Alex (alex@work.example,alex@alt.example)",
+      level: "collaborator",
+    }),
+    "Alex (alex,alex) (collaborator)",
+  );
+  assert.strictEqual(
+    authorLabel({ displayName: "alex@work.example/alias@alt.example", level: "collaborator" }),
+    "alex/alias (collaborator)",
+  );
+  assert.strictEqual(
+    authorLabel({ displayName: "sam@उदाहरण.भारत", level: "collaborator" }),
+    "sam (collaborator)",
+  );
+  // A quoted local part, and a fullwidth at sign folded before the address is found.
+  assert.strictEqual(
+    authorLabel({ displayName: '"alex smith"@example.test', level: "collaborator" }),
+    "alex smith (collaborator)",
+  );
+  assert.strictEqual(
+    authorLabel({ displayName: "priya＠old.example", level: "collaborator" }),
+    "priya (collaborator)",
+  );
+  // A quoted local part that is itself an address is cut again.
+  assert.strictEqual(
+    authorLabel({ displayName: '"alex@example.test"@new.example', level: "collaborator" }),
+    "alex (collaborator)",
+  );
+});

@@ -6,11 +6,14 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   CommandId,
+  OrchestratorMcpFailure,
+  EnvironmentId,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
   type OrchestrationV2AppThread,
+  type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ServerCommand,
   type OrchestrationV2ThreadProjection,
   type ServerProvider,
@@ -47,6 +50,12 @@ import {
   ProjectionStoreThreadNotFoundError,
 } from "../../orchestration-v2/ProjectionStore.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import {
+  ProviderAdapterRegistryLookupError,
+  ProviderAdapterRegistryV2,
+} from "../../orchestration-v2/ProviderAdapterRegistry.ts";
+import { ClaudeProviderCapabilitiesV2 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+import { CursorProviderCapabilitiesV2 } from "@t3tools/provider-cursor/testing";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import {
@@ -55,7 +64,7 @@ import {
   type AgentCrewInstance,
 } from "./AgentCrewInstanceService.ts";
 import { ArchiveAgentService } from "./ArchiveAgentService.ts";
-import { playbookStoreLayer } from "../playbooks/PlaybookStore.ts";
+import { playbookStoreTestLayer } from "../playbooks/testFixtures.ts";
 import { ArchiveCrewService, layer as archiveCrewLayer } from "./ArchiveCrewService.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
 import { crewApprovalToken, describeCrewSeatRuntime } from "./crewRuntimePreview.ts";
@@ -68,6 +77,13 @@ import { A2AHomeConflictError, participantIdForThread } from "./HomeRegistrar.ts
 import { crewSeatRequestKey, spawnThreadId } from "./spawnIds.ts";
 import { A2ALedger, layer as ledgerLayer } from "./LedgerService.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
+import { findPeerRoute } from "./peerCounterparty.ts";
+import { ownPeerCapabilities } from "./peerProtocol.ts";
+import type { PeerCapabilities } from "@t3tools/contracts/j5";
+import { PeerRegistryService } from "./PeerRegistryService.ts";
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
+import * as PeerLinks from "../../peer/PeerLinks.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { SpawnCompositionService } from "./SpawnCompositionService.ts";
 import {
   type FakeCheckout,
@@ -247,6 +263,31 @@ const threadManagementFake = (
       }),
   });
 
+/** Adapter capabilities by instance id; an instance not listed can't say, as with no adapter. */
+const adapterRegistry = (
+  capabilities: Readonly<Record<string, OrchestrationV2ProviderCapabilities>> = {},
+) => {
+  const metadata = (instanceId: ProviderInstanceId) => {
+    const found = capabilities[instanceId];
+    return found === undefined
+      ? Effect.fail(new ProviderAdapterRegistryLookupError({ instanceId }))
+      : Effect.succeed({
+          driver: ProviderDriverKind.make("test"),
+          continuationKey: instanceId,
+          enabled: true,
+          capabilities: found,
+        });
+  };
+  return Layer.succeed(
+    ProviderAdapterRegistryV2,
+    ProviderAdapterRegistryV2.of({
+      get: (instanceId) => Effect.fail(new ProviderAdapterRegistryLookupError({ instanceId })),
+      list: () => Effect.succeed([]),
+      getMetadata: metadata,
+    }),
+  );
+};
+
 const dependencies = (
   commands: Ref.Ref<ReadonlyArray<OrchestrationV2ServerCommand>>,
   providers: ReadonlyArray<ServerProvider>,
@@ -309,6 +350,7 @@ const dependencies = (
             }),
     }),
     Layer.mock(ProviderRegistry)({ getProviders: Effect.succeed(providers) }),
+    adapterRegistry(),
   );
 
 it.effect("creates approved seats and additions without starting turns", () =>
@@ -325,7 +367,10 @@ it.effect("creates approved seats and additions without starting turns", () =>
           AnalyticsService,
           AnalyticsService.of({
             record: (event, properties = {}) =>
-              Effect.sync(() => void launches.push({ event, ...properties })),
+              Effect.sync(() => {
+                launches.push({ event, ...properties });
+                return true;
+              }),
             flush: Effect.void,
             recordOwners: () => Effect.void,
           }),
@@ -901,8 +946,15 @@ it.effect(
           { slug: "claude-sonnet", options: ["high", "low"] },
         ]),
         provider("acp", "acpRegistry", [{ slug: "model", options: [] }]),
+        provider("cursor", "cursor", [{ slug: "composer", options: [] }]),
       ];
       const layer = crewLaunchLayer.pipe(
+        Layer.provide(
+          adapterRegistry({
+            "claude-work": ClaudeProviderCapabilitiesV2,
+            cursor: CursorProviderCapabilitiesV2,
+          }),
+        ),
         Layer.provideMerge(
           dependencies(commands, providers, new Set(), new Set(), new Set(), true),
         ),
@@ -934,6 +986,20 @@ it.effect(
         assert.equal(resolved.runtime.access, "Supervised");
         assert.deepStrictEqual(resolved.runtime.modelSelection, custom.modelSelection);
         assert.equal(resolved.runtime.runtimeMode, custom.runtimeMode);
+        assert.isTrue(resolved.runtime.asksForApprovals);
+        // Cursor has no approvals, so its Supervised seat never stops for the person.
+        const [cursorSeat] = yield* launcher.resolveSeats(
+          captain,
+          [
+            {
+              ...custom,
+              name: "cursor-reviewer",
+              modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model: "composer" },
+            },
+          ],
+          "person",
+        );
+        assert.isFalse(cursorSeat!.runtime.asksForApprovals);
         const { instance } = yield* launcher.launch({
           providerSessionId: "session",
           requestKey: "custom-override",
@@ -1018,6 +1084,7 @@ it.effect(
         assert.equal(saved.assignment?.resolvedRoute, "override");
         assert.deepStrictEqual(saved.modelSelection, custom.modelSelection);
         assert.equal(saved.runtime.access, "Full access");
+        assert.isTrue(saved.runtime.asksForApprovals);
         const library = yield* makeAgentPersonaLibrary;
         const policy = yield* resolveAgentPersonaRuntime(
           { agentPersonaAssignment: saved.assignment!, runtimeMode: saved.runtimeMode },
@@ -1556,6 +1623,92 @@ it.effect("refuses persona seats whose effective ACP access the harness cannot e
   }).pipe(Effect.scoped),
 );
 
+it.effect("refuses Cursor seats in Auto-accept edits, where Cursor refuses J5's tools", () =>
+  Effect.gen(function* () {
+    const { context, commands, captain } = yield* fixture;
+    const layer = crewLaunchLayer.pipe(
+      Layer.provideMerge(
+        dependencies(commands, [
+          provider("cursor", "cursor", [{ slug: "composer", options: [] }]),
+          provider("claude", "claudeAgent", [{ slug: "claude-haiku", options: ["low"] }]),
+        ]),
+      ),
+      Layer.provideMerge(Layer.succeedContext(context)),
+      Layer.provideMerge(personaLibraryLayer("j5-cursor-modes-", launchablePersonas)),
+      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    );
+    yield* Effect.gen(function* () {
+      const launcher = yield* CrewLaunchService;
+      const cursor = {
+        workspace: { type: "shared" as const },
+        name: "cursor-reviewer",
+        agentId: null,
+        reason: "Review",
+        instructions: "Review",
+        modelSelection: { instanceId: ProviderInstanceId.make("cursor"), model: "composer" },
+      };
+      const persona = {
+        workspace: { type: "shared" as const },
+        name: "builder",
+        agentId: "builder",
+        reason: "Build",
+        modelSelection: cursor.modelSelection,
+      };
+      for (const seat of [cursor, persona]) {
+        const failure = yield* launcher
+          .resolveSeats(captain, [{ ...seat, runtimeMode: "auto-accept-edits" }], "person")
+          .pipe(Effect.flip);
+        assert.equal(failure._tag, "CrewLaunchSeatUnavailableError");
+        assert.include(failure.message, "Cursor can't use J5's tools in Auto-accept edits");
+      }
+      // Approved automatically, or added by the Captain, an unset seat inherits the Captain's mode.
+      const inherited = yield* launcher
+        .resolveSeats(
+          { ...captain, thread: { ...captain.thread, runtimeMode: "auto-accept-edits" } },
+          [cursor],
+          "agent",
+        )
+        .pipe(Effect.flip);
+      assert.include(inherited.message, "Cursor can't use J5's tools in Auto-accept edits");
+      assert.include(
+        inherited.message,
+        "Set runtime_mode to approval-required; on Cursor it runs like Auto.",
+      );
+      const allowed = yield* launcher.resolveSeats(
+        captain,
+        [
+          ...(["approval-required", "auto", "full-access"] as const).map((runtimeMode) => ({
+            ...cursor,
+            name: `cursor-${runtimeMode}`,
+            runtimeMode,
+          })),
+          {
+            ...cursor,
+            name: "claude-reviewer",
+            modelSelection: {
+              instanceId: ProviderInstanceId.make("claude"),
+              model: "claude-haiku",
+              options: [{ id: "effort", value: "low" }],
+            },
+            runtimeMode: "auto-accept-edits" as const,
+          },
+        ],
+        "person",
+      );
+      assert.deepStrictEqual(
+        allowed.map((seat) => [seat.seat.name, seat.runtimeMode]),
+        [
+          ["cursor-approval-required", "approval-required"],
+          ["cursor-auto", "auto"],
+          ["cursor-full-access", "full-access"],
+          ["claude-reviewer", "auto-accept-edits"],
+        ],
+      );
+      assert.lengthOf(yield* Ref.get(commands), 0);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped),
+);
+
 it.effect("pins non-reasoning provider defaults for persona seats without overrides", () =>
   Effect.gen(function* () {
     const { context, commands, captain } = yield* fixture;
@@ -1661,7 +1814,7 @@ const unitFixture = Effect.gen(function* () {
     crewLaunchLayer,
     archiveCrewLayer.pipe(
       Layer.provide(archiveAgent),
-      Layer.provide(playbookStoreLayer),
+      Layer.provide(playbookStoreTestLayer),
       Layer.provide(
         Layer.mock(CrewWorktrees)({
           cleanup: () => Effect.succeed([]),
@@ -2078,7 +2231,7 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
-it.effect("records a playbook Crew's step owners and surfaces a taken step unwrapped", () =>
+it.effect("ignores a legacy fixed plan when launching and adding seats", () =>
   Effect.gen(function* () {
     const { context, commands, captain } = yield* fixture;
     const codex = provider("codex", "codex", [{ slug: "gpt-5.6-sol", options: ["high"] }]);
@@ -2091,15 +2244,6 @@ it.effect("records a playbook Crew's step owners and surfaces a taken step unwra
     yield* Effect.gen(function* () {
       const launcher = yield* CrewLaunchService;
       const crews = yield* AgentCrewInstanceService;
-      const playbook = {
-        name: "release",
-        definitionPath: "/repo/.j5/playbooks/release.yaml",
-        title: "Release",
-        steps: [
-          { id: "plan", title: "Plan the release" },
-          { id: "review", title: "Review" },
-        ],
-      };
       const custom = (name: string, steps?: ReadonlyArray<string>) => ({
         workspace: { type: "shared" as const },
         name,
@@ -2116,49 +2260,48 @@ it.effect("records a playbook Crew's step owners and surfaces a taken step unwra
         displayName: "Release Crew",
         seats: [custom("planner", ["plan"]), custom("helper")],
         brief: "Ship it.",
-        playbook,
       });
-      assert.deepStrictEqual(instance.playbook, {
-        name: "release",
-        definitionPath: playbook.definitionPath,
-      });
+      assert.isNull(instance.playbook);
+      // Step ownership lives on the run now; a seat's legacy steps are never recorded.
       assert.deepStrictEqual(
         instance.members.map(({ seatName, playbookStepIds }) => [seatName, playbookStepIds]),
         [
-          ["planner", ["plan"]],
-          ["helper", []],
+          ["planner", undefined],
+          ["helper", undefined],
         ],
       );
       const briefs = (yield* savedBriefs).map((row) => row.first_turn_text);
       assert.isFalse(
         (yield* Ref.get(commands)).some((command) => command.type === "message.dispatch"),
       );
-      assert.include(briefs[0], "your_steps:\n- plan: Plan the release\n</seat_playbook>");
-      assert.include(briefs[1], "your_steps: none\n</seat_playbook>");
+      assert.notInclude(briefs[0], "<seat_playbook>");
+      assert.notInclude(briefs[1], "<seat_playbook>");
 
-      const sent = (yield* Ref.get(commands)).length;
-      const refused = yield* launcher
-        .addSeats({
-          providerSessionId: "session",
-          requestKey: "rival",
-          pick: "person",
-          captain,
-          instance,
-          seats: [custom("rival", ["plan"])],
-          playbook,
-        })
-        .pipe(Effect.flip);
-      assert.equal(refused._tag, "CrewStepAlreadyOwnedError");
-      assert.lengthOf(yield* Ref.get(commands), sent);
+      const added = yield* launcher.addSeats({
+        providerSessionId: "session",
+        requestKey: "rival",
+        pick: "person",
+        captain,
+        instance,
+        seats: [custom("rival", ["plan"])],
+      });
+      assert.equal(added.instance.members.length, 3);
       assert.deepStrictEqual(
-        (yield* crews.read(instance.id))?.members.map(({ seatName }) => seatName),
-        ["planner", "helper"],
+        (yield* crews.read(instance.id))?.members.map(({ seatName, playbookStepIds }) => [
+          seatName,
+          playbookStepIds,
+        ]),
+        [
+          ["planner", undefined],
+          ["helper", undefined],
+          ["rival", undefined],
+        ],
       );
     }).pipe(Effect.provide(layer));
   }),
 );
 
-it.effect("a relaunch after a failed link stores the re-approved seat's steps", () =>
+it.effect("a relaunch after a failed link records no legacy seat steps", () =>
   Effect.gen(function* () {
     const { context, commands, captain } = yield* fixture;
     const codex = provider("codex", "codex", [{ slug: "gpt-5.6-sol", options: ["high"] }]);
@@ -2178,12 +2321,6 @@ it.effect("a relaunch after a failed link stores the re-approved seat's steps", 
         captain,
         displayName: "Release Crew",
         brief: "Ship it.",
-        playbook: {
-          name: "release",
-          definitionPath: "/repo/.j5/playbooks/release.yaml",
-          title: "Release",
-          steps: [{ id: "plan", title: "Plan" }],
-        },
       };
       const seat = (steps?: ReadonlyArray<string>) => ({
         workspace: { type: "shared" as const },
@@ -2215,7 +2352,7 @@ it.effect("a relaunch after a failed link stores the re-approved seat's steps", 
           seatName,
           playbookStepIds,
         ]),
-        [["planner", []]],
+        [["planner", undefined]],
       );
     }).pipe(Effect.provide(layer));
   }),
@@ -3632,6 +3769,424 @@ it.effect("a reviewer added after a builder was replaced avoids both builders' m
         "gpt-5.6-sol",
         "gpt-5.6-terra",
       ]);
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped),
+);
+
+it.effect("a seat sent from a Captain on another machine is made here by the same launch", () =>
+  Effect.gen(function* () {
+    const { context, commands } = yield* fixture;
+    const codex = provider("codex", "codex", [{ slug: "gpt-5.6-sol", options: ["high"] }]);
+    const layer = crewLaunchLayer.pipe(
+      Layer.provideMerge(dependencies(commands, [codex], new Set(), new Set(), new Set(), true)),
+      Layer.provideMerge(Layer.succeedContext(context)),
+      // This machine's library lacks the persona: the one sent with the seat is all there is.
+      Layer.provideMerge(
+        personaLibraryLayer("j5-crew-host-seat-", [BUILT_IN_AGENT_PERSONAS.scout]),
+      ),
+      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    );
+    yield* Effect.gen(function* () {
+      const launcher = yield* CrewLaunchService;
+      const crews = yield* AgentCrewInstanceService;
+      const seatThread = ThreadId.make("thread:j5:a2a:minted-by-captain");
+      const definition = { ...BUILT_IN_AGENT_PERSONAS.builder, id: "mac-builder" };
+      const input = {
+        captainServer: {
+          environmentId: EnvironmentId.make("environment:work"),
+          name: "Work VM",
+          access: { runtimeMode: "full-access" as const },
+          linkLevel: "full-access" as const,
+        },
+        pick: "agent" as const,
+        crew: { instanceId: "crew:far", displayName: "Release", brief: "Ship the iOS build." },
+        captain: {
+          participantId: ParticipantId.make("agent:j5:a2a:thread:far-captain"),
+          threadId: ThreadId.make("thread:far-captain"),
+          ledgerProjectId: LedgerProjectId.make("ledger:far"),
+          interactionMode: "default" as const,
+          modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.6-sol" },
+        },
+        roster: [
+          {
+            seat: "sitter",
+            participantId: participantIdForThread(seatThread),
+            agentDisplayName: definition.displayName,
+            reason: "Runs the build",
+          },
+        ],
+        seat: {
+          name: "sitter",
+          agentId: "mac-builder",
+          reason: "Runs the build",
+          workspace: { type: "worktree" as const, baseRef: "main" },
+        },
+        definition,
+        reviewAuthorModels: [],
+        threadId: seatThread,
+        project: { id: ProjectId.make("project:mac-app"), title: "Mac app" },
+      };
+      const launched = yield* launcher.launchHostSeat(input);
+      assert.equal(launched.outcome.kind, "created");
+      assert.equal(launched.agentDisplayName, definition.displayName);
+      const created = (yield* Ref.get(commands)).filter(
+        (command) => command.type === "thread.create",
+      );
+      assert.lengthOf(created, 1);
+      if (created[0]?.type === "thread.create") {
+        assert.equal(created[0].threadId, seatThread);
+        assert.equal(created[0].projectId, ProjectId.make("project:mac-app"));
+        assert.equal(created[0].agentPersonaAssignment?.personaId, "mac-builder");
+      }
+      // The seat rules here read its record, and its brief says its Captain is on another server.
+      assert.deepStrictEqual(yield* crews.findMembership(participantIdForThread(seatThread)), {
+        crewInstanceId: "crew:far",
+        seatName: "sitter",
+      });
+      const brief = (yield* savedBriefs).find(
+        (row) => row.thread_id === seatThread,
+      )!.first_turn_text;
+      assert.include(brief, "spawner_server: Work VM");
+      assert.include(brief, "your_seat: sitter");
+      assert.include(brief, "<spawner_brief>\nShip the iOS build.");
+
+      // A retry finds the seat it made and sends its create again under the same command id,
+      // which the orchestrator takes once.
+      assert.equal((yield* launcher.launchHostSeat(input)).outcome.kind, "created");
+      assert.lengthOf(
+        new Set(
+          (yield* Ref.get(commands)).flatMap((command) =>
+            command.type === "thread.create" ? [command.commandId] : [],
+          ),
+        ),
+        1,
+      );
+
+      // The same id sent for another Crew's seat is refused before anything resolves.
+      const otherCrew = yield* launcher
+        .launchHostSeat({ ...input, crew: { ...input.crew, instanceId: "crew:other" } })
+        .pipe(Effect.flip);
+      assert.include(otherCrew.message, "already recorded here as another Crew's seat");
+
+      // A person's pick runs as configured, but never above the link's own level: a custom seat
+      // with no access set would get Full access, and the link here is below it.
+      const custom = ThreadId.make("thread:j5:a2a:custom-seat");
+      const overLink = yield* launcher
+        .launchHostSeat({
+          ...input,
+          captainServer: { ...input.captainServer, linkLevel: "auto-accept-edits" },
+          pick: "person",
+          seat: { ...input.seat, name: "custom", agentId: null },
+          definition: undefined,
+          threadId: custom,
+        })
+        .pipe(Effect.flip);
+      assert.include(overLink.message, "broader than the link from the Captain's machine allows");
+      assert.isNull(yield* crews.readHostSeat(custom));
+
+      // A Captain that can't write: builder's Repository write is past it, so it is recorded here
+      // under the id sent, and a grant here lets that seat launch once.
+      const escalations = yield* AgentPersonaEscalations;
+      const seatWith = (name: string, escalationId: string, allowOnce?: string) => ({
+        ...input,
+        captainServer: {
+          ...input.captainServer,
+          access: { runtimeMode: "full-access" as const, sandbox: "readOnly" as const },
+        },
+        seat: { ...input.seat, name, allowOnce },
+        threadId: ThreadId.make(`thread:j5:a2a:${name}`),
+        escalationId,
+      });
+      const blocked = yield* launcher
+        .launchHostSeat(seatWith("blocked", "escalation-sent"))
+        .pipe(Effect.flip);
+      assert.include(blocked.message, "escalation_id: escalation-sent.");
+      assert.equal(
+        (yield* escalations.readForElsewhere("escalation-sent")).projectId,
+        input.project.id,
+      );
+      yield* escalations.grantForElsewhere({
+        escalationId: "escalation-sent",
+        grantedBy: "human:mac",
+      });
+      const allowed = yield* launcher.launchHostSeat(
+        seatWith("allowed", "escalation-unused", "escalation-sent"),
+      );
+      assert.equal(allowed.outcome.kind, "created");
+      const spent = yield* launcher
+        .launchHostSeat(seatWith("spent", "escalation-unused-2", "escalation-sent"))
+        .pipe(Effect.flip);
+      assert.include(spent.message, "already used");
+      assert.isNull(yield* crews.readHostSeat(ThreadId.make("thread:j5:a2a:spent")));
+
+      // A grant never takes a seat above its Captain's own mode, as for a delegate or a Peer Agent:
+      // a Supervised Captain's Full-access persona is refused with nothing to allow.
+      const overCaptain = yield* launcher
+        .launchHostSeat({
+          ...seatWith("over-captain", "escalation-over-captain"),
+          captainServer: {
+            ...input.captainServer,
+            access: { runtimeMode: "approval-required" as const },
+          },
+        })
+        .pipe(Effect.flip);
+      assert.include(overCaptain.message, "No single exception lets it run");
+      assert.include(
+        (yield* escalations
+          .grantForElsewhere({ escalationId: "escalation-over-captain", grantedBy: "human:mac" })
+          .pipe(Effect.flip)).message,
+        "can't be allowed once",
+      );
+
+      // The Captain's mode is checked again when the grant is used: lowered since, it refuses.
+      yield* launcher.launchHostSeat(seatWith("lowered", "escalation-lowered")).pipe(Effect.flip);
+      yield* escalations.grantForElsewhere({
+        escalationId: "escalation-lowered",
+        grantedBy: "human:mac",
+      });
+      const lowered = yield* launcher
+        .launchHostSeat({
+          ...seatWith("lowered-retry", "escalation-lowered-2", "escalation-lowered"),
+          captainServer: {
+            ...input.captainServer,
+            access: { runtimeMode: "approval-required" as const, sandbox: "readOnly" as const },
+          },
+        })
+        .pipe(Effect.flip);
+      assert.include(
+        lowered.message,
+        "It would run with Auto-accept edits, broader than its Captain's own mode (Supervised).",
+      );
+      assert.isNull(yield* crews.readHostSeat(ThreadId.make("thread:j5:a2a:lowered-retry")));
+
+      // An id a thread here already holds, that isn't a seat, is refused before anything is made.
+      const taken = ThreadId.make("thread:j5:a2a:taken");
+      yield* Ref.update(commands, (all) => [
+        ...all,
+        { type: "thread.create", threadId: taken } as OrchestrationV2ServerCommand,
+      ]);
+      const refused = yield* launcher
+        .launchHostSeat({ ...input, threadId: taken, seat: { ...input.seat, name: "other" } })
+        .pipe(Effect.flip);
+      assert.include(refused.message, "already exists here and is not this seat");
+      assert.isNull(yield* crews.readHostSeat(taken));
+    }).pipe(Effect.provide(layer));
+  }).pipe(Effect.scoped),
+);
+
+it.effect("a seat added on another machine is reserved here and made there", () =>
+  Effect.gen(function* () {
+    const { context, commands, captain } = yield* fixture;
+    const codex = provider("codex", "codex", [
+      { slug: "gpt-5.6-sol", options: ["high"] },
+      { slug: "gpt-5.6-terra", options: ["high"] },
+    ]);
+    const mac = EnvironmentId.make("environment:mac");
+    const calls: Array<Parameters<PeerMcpClient.PeerMcpClient["Service"]["call"]>[0]> = [];
+    const answer = {
+      linked: true,
+      capabilities: ownPeerCapabilities as PeerCapabilities,
+      next: Effect.succeed({ kind: "created", agent_display_name: "Builder" }) as Effect.Effect<
+        unknown,
+        OrchestratorMcpFailure
+      >,
+    };
+    const linked = Layer.mergeAll(
+      Layer.mock(PeerMcpClient.PeerMcpClient)({
+        call: (input) => {
+          calls.push(input);
+          return answer.next as never;
+        },
+      }),
+      Layer.mock(PeerLinks.PeerLinks)({
+        enabled: Effect.succeed(true),
+        get: () =>
+          answer.linked
+            ? Effect.succeedSome({ label: "Mac", access: "full-access" } as never)
+            : Effect.succeedNone,
+      }),
+      Layer.mock(PeerRegistryService)({
+        get: () => Effect.succeed({ environmentId: mac, label: "Mac" } as never),
+        capabilities: () => Effect.succeed(answer.capabilities),
+      }),
+      Layer.mock(ServerEnvironment.ServerEnvironment)({
+        getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
+      }),
+    );
+    const layer = crewLaunchLayer.pipe(
+      Layer.provideMerge(dependencies(commands, [codex])),
+      Layer.provideMerge(Layer.succeedContext(context)),
+      Layer.provideMerge(personaLibraryLayer("j5-crew-add-host-", launchablePersonas)),
+      Layer.provideMerge(linked),
+      Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+    );
+    yield* Effect.gen(function* () {
+      const launcher = yield* CrewLaunchService;
+      const crews = yield* AgentCrewInstanceService;
+      const sql = yield* SqlClient.SqlClient;
+      const { instance } = yield* launcher.launch({
+        providerSessionId: "session",
+        requestKey: "launch-host",
+        pick: "agent",
+        captain,
+        displayName: "Release",
+        seats: [
+          {
+            workspace: { type: "shared" as const },
+            name: "critic",
+            agentId: "critic",
+            reason: "Reviews",
+          },
+        ],
+        brief: "Ship the iOS build.",
+      });
+      const sentRequest = () =>
+        (
+          calls.at(-1)!.arguments as {
+            readonly request: {
+              readonly escalation_id?: string;
+              readonly seat: { readonly allow_once?: string };
+            };
+          }
+        ).request;
+      const add = (requestKey: string, name: string, allowOnce?: string) =>
+        launcher.addSeats({
+          providerSessionId: "session",
+          requestKey,
+          pick: "agent",
+          captain,
+          instance,
+          seats: [
+            {
+              workspace: { type: "worktree" as const, baseRef: "main" },
+              name,
+              agentId: "builder",
+              reason: "Runs the build",
+              host: { environmentId: mac, projectId: ProjectId.make("project:mac-app") },
+              allowOnce,
+            },
+          ],
+        });
+
+      const added = yield* add("add-host", "sitter");
+      assert.deepStrictEqual(added.seats, [{ seatName: "sitter", kind: "created" }]);
+      const sitter = added.instance.members.find((member) => member.seatName === "sitter")!;
+      assert.deepStrictEqual(sitter.host, {
+        environmentId: mac,
+        projectId: ProjectId.make("project:mac-app"),
+      });
+      // Nothing was created here: the seat's ids, persona and roster went to the Mac.
+      assert.isFalse(
+        (yield* Ref.get(commands)).some(
+          (command) => command.type === "thread.create" && command.threadId === sitter.threadId,
+        ),
+      );
+      const sent = calls[0]!;
+      assert.equal(sent.tool, "j5_crew_seat");
+      const request = (sent.arguments as { readonly request: Record<string, unknown> }).request;
+      assert.equal(request.thread_id, sitter.threadId);
+      assert.equal(request.project_id, "project:mac-app");
+      assert.equal(
+        (request.seat as { readonly persona_definition: { readonly id: string } })
+          .persona_definition.id,
+        "builder",
+      );
+      assert.deepStrictEqual(
+        (request.roster as ReadonlyArray<{ readonly seat: string }>).map(({ seat }) => seat),
+        ["critic", "sitter"],
+      );
+      // Its crewmates here, the Captain included, are reachable from the Mac.
+      const critic = added.instance.members.find((member) => member.seatName === "critic")!;
+      assert.sameMembers(
+        (request.routes as ReadonlyArray<{ readonly participant_id: string }>).map(
+          (route) => route.participant_id,
+        ),
+        [captainId, critic.participantId],
+      );
+      // Later rosters here name it as it launched there, not by its persona id.
+      assert.equal(sitter.agentDisplayName, BUILT_IN_AGENT_PERSONAS.builder.displayName);
+      assert.equal((yield* findPeerRoute(sql, sitter.participantId))?.environmentId, mac);
+
+      // Refused there: nothing was made, so the row goes.
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: JSON.stringify({
+            code: "CrewLaunchModelNotEligibleError",
+            message: "Not on the list there.",
+          }),
+        }),
+      );
+      const refused = yield* add("add-refused", "second").pipe(Effect.flip);
+      assert.include(refused.message, 'is unavailable: On "Mac": Not on the list there. Nothing');
+      // Its own next step, not the one for choosing another persona.
+      assert.equal(
+        refused._tag === "CrewLaunchSeatUnavailableError" ? refused.nextStep : undefined,
+        'Retry j5_request_crew_member once that is resolved on "Mac", or seat the member on this machine.',
+      );
+      assert.isUndefined(
+        (yield* crews.read(instance.id))!.members.find((member) => member.seatName === "second"),
+      );
+
+      // Blocked there under the id sent: noted here to ask about, and its grant goes back there.
+      answer.next = Effect.failSync(
+        () =>
+          new OrchestratorMcpFailure({
+            code: "orchestration_error",
+            message: JSON.stringify({
+              code: "CrewLaunchModelNotEligibleError",
+              message: `[models_exhausted] Blocked. escalation_id: ${sentRequest().escalation_id}.`,
+            }),
+          }),
+      );
+      const blocked = yield* add("add-blocked", "blocked").pipe(Effect.flip);
+      const escalationId = String(sentRequest().escalation_id);
+      assert.include(blocked.message, escalationId);
+      const escalations = yield* AgentPersonaEscalations;
+      yield* escalations.authorizeAsk({ escalationId, askerParticipantId: captainId });
+      yield* add("add-allowed", "allowed", escalationId).pipe(Effect.flip);
+      assert.equal(sentRequest().seat.allow_once, escalationId);
+      assert.notEqual(sentRequest().escalation_id, escalationId);
+
+      // A J5 there that can't take a grant is refused before any call.
+      answer.capabilities = { crewSeat: true, personaDefinition: true };
+      const callsBefore = calls.length;
+      const tooOld = yield* add("add-too-old", "old", escalationId).pipe(Effect.flip);
+      assert.include(tooOld.message, "can't take allow_once from another machine");
+      assert.lengthOf(calls, callsBefore);
+      answer.capabilities = ownPeerCapabilities;
+
+      // Linked for messages only from here: refused before any call, naming what the link lacks.
+      answer.linked = false;
+      const messagesOnly = yield* add("add-messages-only", "messages").pipe(Effect.flip);
+      assert.include(messagesOnly.message, '"Mac" is linked for messages only from this machine');
+      assert.equal(
+        messagesOnly._tag === "CrewLaunchSeatUnavailableError" ? messagesOnly.nextStep : undefined,
+        "Set this direction to Full access on the pair's row, or seat the member on this machine.",
+      );
+      answer.linked = true;
+
+      // Unanswered: the seat may exist there, so it stays for its follower to settle.
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "peer_unreachable",
+          message: "The linked environment stopped answering.",
+        }),
+      );
+      const unanswered = yield* add("add-asleep", "third");
+      assert.equal(unanswered.seats[0]?.kind, "not_started");
+      assert.isDefined(unanswered.instance.members.find((member) => member.seatName === "third"));
+
+      // A failure that isn't a refusal there may follow a commit there: kept the same way.
+      answer.next = Effect.fail(
+        new OrchestratorMcpFailure({
+          code: "orchestration_error",
+          message: "The linked environment answered HTTP 502.",
+        }),
+      );
+      const unknown = yield* add("add-unknown", "fourth");
+      assert.equal(unknown.seats[0]?.kind, "not_started");
+      assert.isDefined(unknown.instance.members.find((member) => member.seatName === "fourth"));
     }).pipe(Effect.provide(layer));
   }).pipe(Effect.scoped),
 );

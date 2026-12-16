@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vite-plus/test";
+import { EnvironmentId, RunId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 
 import {
   classifyCrewSeat,
   crewAgentStatus,
   crewHasRunningSeat,
+  crewSeatThreadRef,
   formatCrewStateSummary,
+  hostSeatThread,
   seatQuietLabel,
   seatRunLabel,
   summarizeCrewState,
   type CrewSeatThread,
 } from "./crewState.ts";
+import { v2ThreadShell } from "../state/orchestrationV2TestFixtures.ts";
 
 const seat = (overrides: Partial<CrewSeatThread> = {}): CrewSeatThread => ({
   runtime: { status: "idle" },
@@ -56,6 +61,62 @@ describe("crew state", () => {
     // A user who reopened a settled seat made it active again.
     expect(classifyCrewSeat(seat({ settledOverride: "active", settledAt: "x" }))).toBe("idle");
     expect(classifyCrewSeat(seat())).toBe("idle");
+  });
+
+  it("reads a seat on another machine from what its host last showed", () => {
+    const host = {
+      environmentId: "environment:mac",
+      machine: "Mac",
+      threadId: v2ThreadShell.id,
+      notStarted: false,
+      readAt: "2026-06-20T00:00:05.000Z",
+      goneAt: null,
+      shell: {
+        ...v2ThreadShell,
+        status: "running" as const,
+        latestRunId: RunId.make("run-remote"),
+        activeRunId: RunId.make("run-remote"),
+        activityRunStatus: undefined,
+      },
+    };
+    expect(classifyCrewSeat(hostSeatThread(host))).toBe("running");
+    // Not read yet: no facts, so unknown, never idle.
+    expect(classifyCrewSeat(hostSeatThread({ ...host, shell: null }))).toBe("unknown");
+    // No longer followed (its link or thread ended there): it may still run there, so unknown.
+    expect(classifyCrewSeat(hostSeatThread({ ...host, goneAt: "2026-06-20T00:01:00.000Z" }))).toBe(
+      "unknown",
+    );
+    // Its host's person archived it there: archived as a local seat reads, its thread still there.
+    const archived = hostSeatThread({
+      ...host,
+      shell: { ...host.shell, archivedAt: DateTime.makeUnsafe("2026-06-20T00:02:00.000Z") },
+    });
+    expect(classifyCrewSeat(archived)).toBe("archived");
+    expect(archived?.archivedAt).toBeTruthy();
+    expect(
+      classifyCrewSeat(hostSeatThread({ ...host, notStarted: true, shell: v2ThreadShell })),
+    ).toBe("not-started");
+    // Its row opens on its host; the Captain's Fleet read names no thread here for it.
+    const captain = EnvironmentId.make("environment:captain");
+    expect(crewSeatThreadRef(captain, { threadId: null, host })).toEqual({
+      environmentId: "environment:mac",
+      threadId: v2ThreadShell.id,
+    });
+    // Not read yet, no longer followed, or archived there: like the sidebar, nothing opens.
+    for (const unopenable of [
+      { ...host, shell: null },
+      { ...host, goneAt: "2026-06-20T00:01:00.000Z" },
+      {
+        ...host,
+        shell: { ...host.shell, archivedAt: DateTime.makeUnsafe("2026-06-20T00:02:00.000Z") },
+      },
+    ])
+      expect(crewSeatThreadRef(captain, { threadId: null, host: unopenable })).toBeNull();
+    expect(crewSeatThreadRef(captain, { threadId: "thread:here" })).toEqual({
+      environmentId: captain,
+      threadId: "thread:here",
+    });
+    expect(crewSeatThreadRef(captain, { threadId: null })).toBeNull();
   });
 
   it("counts not-started seats separately and treats lifecycle overrides like idle seats", () => {

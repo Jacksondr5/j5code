@@ -1,5 +1,5 @@
 import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import * as Shared from "@t3tools/client-runtime/j5/archive-flow";
+import * as Shared from "@t3tools/client-runtime/j5/archiveFlow";
 
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { j5Environment } from "../state";
@@ -8,7 +8,7 @@ export type {
   ArchivePreflight,
   LiveCrew,
   PreArchiveFacts,
-} from "@t3tools/client-runtime/j5/archive-flow";
+} from "@t3tools/client-runtime/j5/archiveFlow";
 
 export const readParticipantIdentities = (
   environmentId: EnvironmentId,

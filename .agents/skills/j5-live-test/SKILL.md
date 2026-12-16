@@ -64,8 +64,10 @@ tested as a whole, each layer names the run that covers its head.
 
 Build a dedicated Skills-only home with `node scripts/j5/setup-agent-live-test.ts --skills`.
 Use a separate worktree from an ordinary agent-turn test; a built home retains
-its mode, and switching requires `rebuild --skills`. Both default provider IDs
-are bound to disposable homes, so catalog Apply targets only those two roots.
+its mode, and switching requires `rebuild --skills`. The Codex, Claude and
+Cursor instances are bound to disposable homes, so catalog Apply targets only those roots.
+Cursor has no credentials there, so by design it reads "Not checked", or "Refresh failed"
+once a project is selected; check its root on disk.
 The sample catalog and user skills live under the test home's `test-skills/`.
 Verify Catalog details lists only roots below that directory before Apply.
 
@@ -84,11 +86,15 @@ From your worktree, run:
 node scripts/j5/setup-agent-live-test.ts
 ```
 
+Start the test script with `J5_LIVE_TEST_SERVER_NAME="Acme build"` or another plain name.
+
 Follow what it prints. It builds a test home and a small test repository under
 your worktree's ignored `.j5code/live-test`, starts the server, and prints the
 ports, the pairing URL, the project to use, and its commands. Nothing in that
-home points at a real repository or at the developer's data. Then use
-[test-t3-app](../test-t3-app/SKILL.md) for the browser steps.
+home points at a real repository or at the developer's data. Cursor still loads
+the machine user's own `~/.cursor` (plugins, skills and sandbox settings), so
+its results can depend on that machine, and a test must never write there. Then
+use [test-t3-app](../test-t3-app/SKILL.md) for the browser steps.
 
 Upstream offers threads in "No project" only to a home outside a Git checkout,
 so a home in your worktree has none. When the machine's personal
@@ -117,18 +123,19 @@ are missing, install them and run it again.
 | `rebuild` | Stops, discards the test home, builds a new one, and starts it        |
 | `remove`  | Stops, then deletes the test home                                     |
 
-`guest` adds someone to the running test server and prints a pairing URL:
+`guest` adds a person through the rig's own stand-in J5 Connect and prints what to open:
 
-- `guest "<name>"` makes a link for another device of someone already on the
-  server. For a name nobody has, it adds that person as a Viewer on the test
-  project. A `--fresh` home has no test project, so give a scope there.
-- `guest "<name>" --server | --project <id> | --thread <id>` adds a new person
-  at that scope, with `--level viewer|collaborator|owner`. Owner is given only
-  with `--server`.
+- `guest "<name>"`, for a name nobody has, makes an invitation that adds that person as a Viewer on the test project. For someone already on the server, it prints the server's sign-in page, where another device of theirs signs in. A `--fresh` home has no test project, so give a scope there.
+- `guest "<name>" --server | --project <id> | --thread <id>` makes an invitation at that scope, with `--level viewer|collaborator|owner`. Owner is given only with `--server`.
+
+The first `guest` joins the test server to the stand-in J5 Connect, and the server stays joined. So run any test of a server joined to no J5 Connect before the first `guest`. On the stand-in's sign-in page, pick the account the output names. Only a browser on this machine reaches that page.
 
 The output says which one it made. Open each URL in a new tab
 (`reuseExistingTab: false`). Each tab is its own person, so open one per person
-and never pair a second person in a tab that already has one.
+and never pair a second person in a tab that already has one. To pair a
+Simulator, emulator or phone as another person, remove the server from it first:
+re-pairing over a saved server keeps the last person's cached threads and
+unsent drafts.
 
 Reach these states with `guest`, not by editing the test database.
 

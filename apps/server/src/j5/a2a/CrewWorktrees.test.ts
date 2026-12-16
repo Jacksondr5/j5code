@@ -43,17 +43,22 @@ import * as ProviderAuthService from "../../provider/ProviderAuthService.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderSessionManager from "../../orchestration-v2/ProviderSessionManager.ts";
 import * as ProviderTurnStart from "../../orchestration-v2/ProviderTurnStartService.ts";
+import { layerNoTaskFolders } from "../../orchestration-v2/ProviderTurnStartService.testkit.ts";
+import { ProjectSetupScriptRunner } from "../../project/ProjectSetupScriptRunner.ts";
+import { ThreadWorktreeRestore } from "../../workspace/restoreMissingWorktree.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { runMigrations } from "../../persistence/Migrations.ts";
 import * as ServerSettings from "../../serverSettings.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
 import * as TerminalManager from "../../terminal/Manager.ts";
+import * as TaskFolderStore from "../../workspace/TaskFolderStore.ts";
 import * as GitVcsDriver from "../../vcs/GitVcsDriver.ts";
 import { CrewWorktrees, manualLayer } from "./CrewWorktrees.ts";
 import { runJ5A2AMigrations } from "./Migrations.ts";
 import { ReadChanges } from "./ReadChanges.ts";
 
 const projectId = ProjectId.make("project:crew-worktrees");
+const hostRepository = "github.com/acme/app";
 
 const gitLayer = GitVcsDriver.layer.pipe(
   Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix: "crew-worktrees-" })),
@@ -97,7 +102,9 @@ const fixture = Effect.gen(function* () {
   yield* run(repo, ["add", "."]);
   yield* run(repo, ["commit", "-m", "initial"]);
   yield* run(root, ["clone", "--bare", repo, origin]);
-  yield* run(repo, ["remote", "add", "origin", origin]);
+  // The remote has a host's URL, as a pull request names its repository, and fetches from the bare clone.
+  yield* run(repo, ["config", `url.${origin}.insteadOf`, `https://${hostRepository}.git`]);
+  yield* run(repo, ["remote", "add", "origin", `https://${hostRepository}.git`]);
   yield* run(repo, ["fetch", "origin"]);
   yield* run(repo, ["remote", "set-head", "origin", "main"]);
 
@@ -106,10 +113,15 @@ const fixture = Effect.gen(function* () {
   let sessionLive = true;
   let closeFails = false;
   const sessionCalls: Array<string> = [];
+  // Threads mid-turn, and the threads the session holds attached; the manager drops an
+  // attachment only when it detaches, which outlives the binding an archive removes.
+  const workingThreads = new Set<ThreadId>();
+  let attached: ReadonlyArray<ThreadId> = [];
   let otherProjectRoots: Array<string> = [];
   let openTerminals: Array<Pick<TerminalSummary, "cwd" | "worktreePath" | "status">> = [];
   let pullRequest: unknown = null;
   let pullRequestFails = false;
+  let onPullRequestLookup: Effect.Effect<void> | null = null;
   const pullRequestLookups: Array<string> = [];
   const invalidated: Array<string> = [];
   const notified: Array<ReadonlyArray<string>> = [];
@@ -118,12 +130,20 @@ const fixture = Effect.gen(function* () {
     Layer.provide(
       Layer.mergeAll(
         Layer.succeed(SqlClient.SqlClient, sql),
+        TaskFolderStore.layer.pipe(
+          Layer.provide(Layer.succeed(SqlClient.SqlClient, sql)),
+          Layer.provide(Layer.succeed(FileSystem.FileSystem, fs)),
+          Layer.provide(Layer.succeed(Path.Path, path)),
+        ),
         Layer.mock(ThreadManagementService)({
           getThreadRecords: ((threadId: ThreadId) => {
             const seat = threads.get(threadId);
             return seat === undefined
               ? Effect.die(`unknown thread ${threadId}`)
-              : Effect.succeed({ thread: { id: threadId, projectId, ...seat } });
+              : Effect.succeed({
+                  thread: { id: threadId, projectId, ...seat },
+                  runs: workingThreads.has(threadId) ? [{ status: "running" }] : [],
+                });
           }) as never,
         }),
         Layer.mock(ProjectService)({
@@ -156,7 +176,16 @@ const fixture = Effect.gen(function* () {
           isLive: () => Effect.succeed(sessionLive),
           // A detach alone leaves the session open, as it does for a session shared across threads.
           detach: ({ providerSessionId, threadId }) =>
-            Effect.sync(() => void sessionCalls.push(`detach:${providerSessionId}:${threadId}`)),
+            Effect.sync(() => {
+              sessionCalls.push(`detach:${providerSessionId}:${threadId}`);
+              attached = attached.filter((candidate) => candidate !== threadId);
+            }),
+          otherWorkingThreads: ({ threadId }) =>
+            Effect.sync(() =>
+              attached.filter(
+                (candidate) => candidate !== threadId && workingThreads.has(candidate),
+              ),
+            ),
           close: (providerSessionId) =>
             Effect.suspend(() => {
               sessionCalls.push(`close:${providerSessionId}`);
@@ -174,9 +203,19 @@ const fixture = Effect.gen(function* () {
         Layer.mock(GitManager)({
           branchPullRequest: ({ branch }) => {
             pullRequestLookups.push(branch);
-            return pullRequestFails
-              ? Effect.die("the host is unreachable")
-              : Effect.succeed(pullRequest as never);
+            const hook = onPullRequestLookup ?? Effect.void;
+            onPullRequestLookup = null;
+            return hook.pipe(
+              Effect.andThen(
+                pullRequestFails
+                  ? Effect.die("the host is unreachable")
+                  : Effect.succeed(
+                      (pullRequest instanceof Map
+                        ? (pullRequest.get(branch) ?? null)
+                        : pullRequest) as never,
+                    ),
+              ),
+            );
           },
           invalidateStatus: (cwd) => Effect.sync(() => void invalidated.push(cwd)),
         }),
@@ -294,12 +333,14 @@ const fixture = Effect.gen(function* () {
     failClose: () => {
       closeFails = true;
     },
+    working: (threadId: ThreadId) => void workingThreads.add(threadId),
     /** A live session open in `cwd`, attached to each of these threads. */
     attachSession: Effect.fn("test.attachSession")(function* (
       cwd: string,
       threadIds: ReadonlyArray<ThreadId>,
     ) {
       yield* setSession(cwd);
+      attached = threadIds;
       yield* sql`DELETE FROM orchestration_v2_projection_provider_session_bindings`;
       for (const threadId of threadIds)
         yield* sql`
@@ -315,11 +356,16 @@ const fixture = Effect.gen(function* () {
         WHERE thread_id = ${threadId}
       `,
     setSession,
+    /** One answer for every branch, or a Map of what the host says for each branch. */
     setPullRequest: (next: unknown) => {
       pullRequest = next;
     },
     failPullRequest: () => {
       pullRequestFails = true;
+    },
+    /** Runs once, during the next pull request lookup. */
+    duringNextPullRequestLookup: (effect: Effect.Effect<void>) => {
+      onPullRequestLookup = effect;
     },
   };
 });
@@ -361,6 +407,37 @@ it.effect(
         yield* f.run(f.repo, ["rev-parse", "--verify", `refs/heads/${merged.branch}`]);
         assert.lengthOf(yield* f.sql`SELECT * FROM j5_crew_worktree`, 1);
         assert.deepStrictEqual(f.invalidated, [f.repo]);
+      }),
+    ),
+);
+
+it.effect(
+  "keeps a clean, merged worktree that is part of a task folder of several repositories",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const f = yield* fixture;
+        const inside = yield* f.seat("inside-task-folder");
+        // Upstream's record of a folder that holds this worktree beside other repositories'.
+        const root = f.path.dirname(inside.worktree);
+        yield* f.sql`
+        INSERT INTO task_folders
+          (root, real_root, project_id, project_root, anchor, project_path, project_is_worktree, created_at)
+        VALUES (${root}, ${root}, ${projectId}, ${f.repo}, ${f.repo}, ${inside.worktree}, 1, '2026-12-01T00:00:00.000Z')
+      `;
+        const kept = {
+          path: inside.worktree,
+          branch: inside.branch,
+          reason: "task_folder",
+        } as const;
+        assert.deepStrictEqual(
+          (yield* f.service.estimate({
+            crews: [{ crewInstanceId: "crew:task-folder", seats: [inside] }],
+          })).map((entry) => [entry.verdict, entry.reason]),
+          [["keep", "task_folder"]],
+        );
+        assert.deepStrictEqual(yield* cleanup(f, [inside]), [{ ...kept, outcome: "kept" }]);
+        assert.isTrue(yield* f.fs.exists(inside.worktree));
       }),
     ),
 );
@@ -429,6 +506,7 @@ it.effect(
           headRef: "feature/squashed",
           baseRef: "main",
           headSha: head,
+          repositoryKey: hostRepository,
         });
         const result = yield* cleanup(f, [squashed]);
         assert.deepStrictEqual(result, [
@@ -502,6 +580,144 @@ it.effect(
     ),
 );
 
+it.effect(
+  "removes a reviewer's worktree on its own branch at a commit inside a squash-merged pull request",
+  () =>
+    run(
+      Effect.gen(function* () {
+        const f = yield* fixture;
+        const builder = yield* f.seat("builder");
+        const reviewer = yield* f.seat("reviewer");
+        const tracking = yield* f.seat("tracking");
+        const pending = yield* f.seat("pending");
+        const openReviewer = yield* f.seat("open-reviewer");
+        const detached = yield* f.seat("detached");
+        yield* f.fs.writeFileString(f.path.join(builder.worktree, "tracked.txt"), "one\n");
+        yield* f.run(builder.worktree, ["commit", "-am", "first"]);
+        const reviewed = (yield* f.run(builder.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* f.fs.writeFileString(f.path.join(builder.worktree, "tracked.txt"), "two\n");
+        yield* f.run(builder.worktree, ["commit", "-am", "second"]);
+        const merged = (yield* f.run(builder.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* f.run(builder.worktree, ["push", "origin", builder.branch]);
+        // Reviewers made their branches at the commit they reviewed; one tracks the pull request's branch.
+        yield* f.run(reviewer.worktree, ["reset", "--hard", reviewed]);
+        yield* f.run(tracking.worktree, ["reset", "--hard", reviewed]);
+        yield* f.fs.writeFileString(f.path.join(pending.worktree, "other.txt"), "open\n");
+        yield* f.run(pending.worktree, ["add", "other.txt"]);
+        yield* f.run(pending.worktree, ["commit", "-m", "still open"]);
+        yield* f.run(pending.worktree, ["push", "origin", pending.branch]);
+        const open = (yield* f.run(pending.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+        yield* f.run(openReviewer.worktree, ["reset", "--hard", open]);
+        yield* f.run(f.repo, ["fetch", "origin"]);
+        yield* f.run(tracking.worktree, [
+          "branch",
+          "--set-upstream-to",
+          `origin/${builder.branch}`,
+        ]);
+        yield* f.run(detached.worktree, ["checkout", "--detach", merged]);
+        yield* f.run(f.repo, ["merge", "--squash", builder.branch]);
+        yield* f.run(f.repo, ["commit", "-m", "work (#1)"]);
+        yield* f.run(f.repo, ["push", "origin", "main"]);
+        // Only the remote branch holds the detached commit now, until a prune drops it.
+        yield* f.run(builder.worktree, ["reset", "--hard", "main"]);
+        const mergedPullRequest = {
+          state: "merged",
+          headRef: builder.branch,
+          baseRef: "main",
+          headSha: merged,
+          repositoryKey: hostRepository,
+        };
+        f.setPullRequest(
+          new Map([
+            [builder.branch, mergedPullRequest],
+            // The host finds the pull request through the branch the reviewer's branch tracks.
+            [tracking.branch, mergedPullRequest],
+            [
+              pending.branch,
+              {
+                state: "open",
+                headRef: pending.branch,
+                baseRef: "main",
+                headSha: open,
+                repositoryKey: hostRepository,
+              },
+            ],
+          ]),
+        );
+        const result = yield* cleanup(f, [reviewer, tracking, openReviewer, detached]);
+        assert.deepStrictEqual(
+          result.map((entry) => [entry.branch, entry.outcome, entry.reason]),
+          [
+            [reviewer.branch, "removed", null],
+            [tracking.branch, "removed", null],
+            [openReviewer.branch, "kept", "unmerged_commits"],
+            [detached.branch, "kept", "unverified"],
+          ],
+        );
+        assert.isTrue(yield* f.fs.exists(openReviewer.worktree));
+        assert.isTrue(yield* f.fs.exists(detached.worktree));
+      }),
+    ),
+);
+
+it.effect("keeps a worktree inside a pull request merged into another repository", () =>
+  run(
+    Effect.gen(function* () {
+      const f = yield* fixture;
+      const reviewer = yield* f.seat("reviewer");
+      yield* f.fs.writeFileString(f.path.join(reviewer.worktree, "tracked.txt"), "one\n");
+      yield* f.run(reviewer.worktree, ["commit", "-am", "work"]);
+      const head = (yield* f.run(reviewer.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+      // A fork's lookup that read the upstream repository: merged there, never into the fork.
+      f.setPullRequest({
+        state: "merged",
+        headRef: reviewer.branch,
+        baseRef: "main",
+        headSha: head,
+        repositoryKey: "github.com/upstream/app",
+      });
+      const result = yield* cleanup(f, [reviewer]);
+      assert.deepStrictEqual(
+        result.map((entry) => [entry.outcome, entry.reason]),
+        [["kept", "unmerged_commits"]],
+      );
+      assert.isTrue(yield* f.fs.exists(reviewer.worktree));
+    }),
+  ),
+);
+
+it.effect("keeps a worktree whose commit moved during the merge check", () =>
+  run(
+    Effect.gen(function* () {
+      const f = yield* fixture;
+      const reviewer = yield* f.seat("reviewer");
+      yield* f.fs.writeFileString(f.path.join(reviewer.worktree, "tracked.txt"), "one\n");
+      yield* f.run(reviewer.worktree, ["commit", "-am", "work"]);
+      const head = (yield* f.run(reviewer.worktree, ["rev-parse", "HEAD"])).stdout.trim();
+      f.setPullRequest({
+        state: "merged",
+        headRef: reviewer.branch,
+        baseRef: "main",
+        headSha: head,
+        repositoryKey: hostRepository,
+      });
+      // The seat commits more work while the host is asked about the commit it had.
+      f.duringNextPullRequestLookup(
+        Effect.gen(function* () {
+          yield* f.fs.writeFileString(f.path.join(reviewer.worktree, "tracked.txt"), "two\n");
+          yield* f.run(reviewer.worktree, ["commit", "-am", "more work"]);
+        }).pipe(Effect.orDie),
+      );
+      const result = yield* cleanup(f, [reviewer]);
+      assert.deepStrictEqual(
+        result.map((entry) => [entry.outcome, entry.reason]),
+        [["kept", "unverified"]],
+      );
+      assert.isTrue(yield* f.fs.exists(reviewer.worktree));
+    }),
+  ),
+);
+
 it.effect("keeps a worktree whose pull request merged a different commit", () =>
   run(
     Effect.gen(function* () {
@@ -517,6 +733,7 @@ it.effect("keeps a worktree whose pull request merged a different commit", () =>
         headRef: later.branch,
         baseRef: "main",
         headSha: merged,
+        repositoryKey: hostRepository,
       });
       const result = yield* cleanup(f, [later]);
       assert.deepStrictEqual(
@@ -662,6 +879,19 @@ it.effect("lets a seat's session go but leaves one another thread is attached to
         (yield* cleanup(f, [archived])).map((entry) => [entry.outcome, entry.reason]),
         [["kept", "in_use"]],
       );
+
+      // Codex shares one session: the other seat's binding went with its archive too, but it is
+      // mid-turn, so the session stays open until its interrupt ends the run.
+      f.sessionCalls.length = 0;
+      const running = yield* f.seat("running-seat");
+      f.working(running.threadId);
+      yield* f.attachSession(archived.worktree, [archived.threadId, running.threadId]);
+      const shared = yield* f.service.liveSessions([archived, running]);
+      yield* f.detachBinding(archived.threadId);
+      yield* f.detachBinding(running.threadId);
+      yield* f.service.closeSessions(shared);
+      // The mid-turn seat's own session is neither detached nor closed here.
+      assert.deepStrictEqual(f.sessionCalls, [`detach:session:one:${archived.threadId}`]);
     }),
   ),
 );
@@ -996,6 +1226,11 @@ it.effect(
               Layer.mock(RunExecutionService.RunExecutionServiceV2)({}),
               Layer.mock(RuntimePolicy.RuntimePolicyV2)({}),
               Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
+              Layer.mock(ProjectSetupScriptRunner)({
+                runForThread: () => Effect.succeed({ status: "no-script" }),
+              }),
+              Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+              layerNoTaskFolders,
             ),
           ),
         );

@@ -11,7 +11,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as SshTunnel from "../tunnel.ts";
 
-// J5 (FORK.md case 15 and the release-archive case): a remote J5 server installs J5's release
+// J5 (FORK.md cases 25 and 40): a remote J5 server installs J5's release
 // archive under ~/.j5code, runs its `j5` executable, and keeps its state in ~/.j5code, for archive
 // and node-script runners alike, never in an upstream T3 home.
 
@@ -110,6 +110,8 @@ describe("J5 remote server home", () => {
       );
 
       assert.include(launch, 'DEFAULT_SERVER_HOME="$HOME/.j5code"');
+      assert.include(launch, 'STATE_DIR="$HOME/.j5code/ssh-launch/$STATE_KEY"');
+      assert.notInclude(launch, "/.t3/");
       assert.include(launch, '--base-dir "$DEFAULT_SERVER_HOME"');
       assert.notInclude(launch, 'DEFAULT_SERVER_HOME="$HOME/.t3"');
       assert.notInclude(launch, "$HOME/.t3/runtime");

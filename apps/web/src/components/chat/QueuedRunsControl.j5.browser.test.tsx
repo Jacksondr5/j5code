@@ -92,6 +92,7 @@ const projection = {
         turns: {
           supportsQueuedMessages: true,
           supportsActiveSteering: false,
+          supportsInterrupt: true,
           supportsSteeringByInterruptRestart: true,
         },
       },

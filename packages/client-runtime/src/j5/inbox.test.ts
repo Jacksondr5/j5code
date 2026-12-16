@@ -249,6 +249,7 @@ it("clears pending state when answer attempt id generation fails", async () => {
 
   await submitHumanInboxAnswer({
     item,
+    server: null,
     message: "Answer",
     attempts: new Map(),
     randomUUID: () => {
@@ -298,6 +299,7 @@ it("reports a stale inbox without treating a delivered answer as failed", async 
 
   await submitHumanInboxAnswer({
     item,
+    server: null,
     message: "Delivered answer",
     attempts,
     randomUUID: () => "request:refresh-test",
@@ -351,6 +353,7 @@ it("retries an uncertain answer on its original server with the same request id 
   const submit = (current: ScopedHumanInboxItem) =>
     submitHumanInboxAnswer({
       item: current,
+      server: null,
       message: "Go",
       attempts,
       randomUUID,
@@ -396,6 +399,7 @@ it("sends a retry with other attachments as a new answer request", async () => {
   const submit = (attachments: ReadonlyArray<ReturnType<typeof screenshot>>) =>
     submitHumanInboxAnswer({
       item: { ...item, environmentId: EnvironmentId.make("alpha") },
+      server: null,
       message: "See attached.",
       attachments,
       attempts,
@@ -538,6 +542,43 @@ describe("ownerAskAction", () => {
     });
     expect(ownerAskAction({ escalation: { ...escalation, waivable: null } })).toBeNull();
     expect(ownerAskAction({ escalation: { ...escalation, status: "granted" } })).toBeNull();
+  });
+
+  it("answers a block another machine holds, and says why when it can't be allowed from here", () => {
+    const escalationElsewhere = {
+      escalationId: "esc:2",
+      personaId: "reviewer",
+      environmentId: EnvironmentId.make("mac"),
+      environmentLabel: "Mac",
+      status: "open" as const,
+    };
+    const read = (
+      mayAllow: boolean,
+      held: Partial<Omit<typeof escalation, "waivable" | "status">> & {
+        readonly waivable?: typeof escalation.waivable | null;
+        readonly status?: "open" | "granted" | "used";
+      } = {},
+    ) => ({ kind: "read" as const, block: { escalation: { ...escalation, ...held }, mayAllow } });
+    const act = (
+      seen: Parameters<typeof ownerAskAction>[2],
+      status: "open" | "granted" | "used" = "open",
+    ) =>
+      ownerAskAction({ escalationElsewhere: { ...escalationElsewhere, status } }, undefined, seen);
+    expect(act(read(true))).toMatchObject({ kind: "allow-once", unavailable: null });
+    // "Don't allow" never needs the other machine.
+    expect(act({ kind: "not-connected" })).toMatchObject({
+      unavailable: "Connect to Mac to allow this.",
+      decline: { label: "Don't allow" },
+    });
+    expect(act(read(false))?.unavailable).toBe("Your access on Mac doesn't let you allow this.");
+    expect(act({ kind: "refused" })?.unavailable).toBe(
+      "Your access on Mac doesn't let you allow this.",
+    );
+    // Allowed there, but the reply to this ask was lost.
+    expect(act(read(true, { status: "granted" }))?.unavailable).toBeNull();
+    expect(act(read(true, { status: "used" }))).toBeNull();
+    expect(act(read(true, { waivable: null }))).toBeNull();
+    expect(act(read(true), "granted")).toBeNull();
   });
 
   it("offers Save persona for an open draft, saying what it saves", () => {

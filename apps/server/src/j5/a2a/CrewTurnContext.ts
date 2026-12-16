@@ -1,8 +1,9 @@
 import { type OrchestrationV2ProviderThread, type RunId, ThreadId } from "@t3tools/contracts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -57,6 +58,14 @@ export class CrewTurnContext extends Context.Service<
         input: ProviderAdapter.ProviderAdapterV2SteerInput,
       ) => Effect.Effect<void, ProviderAdapter.ProviderAdapterV2Error | CrewTurnContextError>;
     };
+    /**
+     * A seat's session: a turn it starts carries the owed Crew context after any inline handoff
+     * context and before the request. A native resume or a compaction sends no prompt the model
+     * reads, so the context stays owed until the seat's next prompted send.
+     */
+    readonly starting: (
+      session: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+    ) => ProviderAdapter.ProviderAdapterV2SessionRuntime;
   }
 >()("t3/j5/a2a/CrewTurnContext") {}
 
@@ -71,16 +80,7 @@ export const deliveryContext = (context: string) =>
 const conversationOf = (providerThread: CrewDelivery["providerThread"]) =>
   `${providerThread.id}:${providerThread.nativeThreadRef?.nativeId ?? ""}`;
 
-const Roster = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Struct({
-      seat: Schema.String,
-      participantId: Schema.String,
-      agentDisplayName: Schema.String,
-      reason: Schema.NullOr(Schema.String),
-    }),
-  ),
-);
+const Roster = Schema.fromJsonString(Schema.Array(Crews.CrewRosterEntry));
 const encodeRoster = Schema.encodeSync(Roster);
 const decodeRoster = Schema.decodeUnknownEffect(Roster);
 const line = (value: string) => value.replace(/\s+/g, " ").replace(/<\//g, "<\\/").trim();
@@ -90,6 +90,33 @@ const make = Effect.gen(function* () {
   const crews = yield* Crews.AgentCrewInstanceService;
   const changes = yield* ReadChanges.ReadChanges;
   const orchestrator = yield* Orchestrator.OrchestratorV2;
+  /**
+   * The Crew as a seat is told it: from the Crew here, or, for a seat whose Captain is on another
+   * machine, from the seat record that machine keeps current here.
+   */
+  const crewRoster = Effect.fn("j5.crewTurnContext.crewRoster")(function* (
+    threadId: ThreadId,
+    crewInstanceId: string,
+  ) {
+    const crew = yield* crews.read(crewInstanceId);
+    if (crew === null) {
+      const seat = yield* crews.readHostSeat(threadId);
+      return seat === null || seat.crewInstanceId !== crewInstanceId
+        ? null
+        : {
+            displayName: seat.crewDisplayName,
+            id: seat.crewInstanceId,
+            captainParticipantId: seat.captainParticipantId,
+            roster: seat.roster,
+          };
+    }
+    return {
+      displayName: crew.displayName,
+      id: crew.id,
+      captainParticipantId: crew.captainParticipantId,
+      roster: Crews.crewRosterOf(crew),
+    };
+  });
   const prepare = Effect.fn("j5.crewTurnContext.prepare")(function* (delivery: CrewDelivery) {
     const { threadId } = delivery;
     const conversation = conversationOf(delivery.providerThread);
@@ -108,24 +135,9 @@ const make = Effect.gen(function* () {
         if (context.delivered_roster === null) return yield* new CrewTurnContextError({ threadId });
         return null;
       }
-      const crew = yield* crews.read(membership.crewInstanceId);
+      const crew = yield* crewRoster(threadId, membership.crewInstanceId);
       if (crew === null) return yield* new CrewTurnContextError({ threadId });
-      // The name each seat was launched with; a seat from before it was recorded falls back to
-      // its persona id.
-      const launched = yield* sql<{
-        readonly thread_id: string;
-        readonly agent_display_name: string | null;
-      }>`
-        SELECT thread_id, agent_display_name FROM j5_crew_seat_context
-        WHERE thread_id IN ${sql.in(crew.members.map((member) => member.threadId))}
-      `;
-      const displayNames = new Map(launched.map((row) => [row.thread_id, row.agent_display_name]));
-      const roster = crew.members.map((member) => ({
-        seat: member.seatName,
-        participantId: member.participantId,
-        agentDisplayName: displayNames.get(member.threadId) ?? member.agentId ?? "custom",
-        reason: member.reason,
-      }));
+      const { roster } = crew;
       const rosterJson = encodeRoster(roster);
       let prefix = "";
       // A conversation the introduction never reached (first turn, or the provider rebuilt it
@@ -250,8 +262,62 @@ const make = Effect.gen(function* () {
             .pipe(Effect.as(true)),
       ).pipe(Effect.asVoid),
   });
-  return CrewTurnContext.of({ isSeat, deliver, steering });
+  const starting: CrewTurnContext["Service"]["starting"] = (session) => ({
+    ...session,
+    startTurn: (input) =>
+      deliver(
+        {
+          threadId: input.threadId,
+          runId: input.runId,
+          providerThread: input.providerThread,
+          text: "",
+        },
+        (context) => {
+          if (context === "") return session.startTurn(input).pipe(Effect.as(true));
+          // A prompt carrying the context is no native resume, as upstream sends a prompted one.
+          const { resume: _resume, ...prompted } = input;
+          const at = input.inlineContextLength ?? 0;
+          const text = input.message.text;
+          return session
+            .startTurn({
+              ...prompted,
+              message: {
+                ...input.message,
+                text: `${text.slice(0, at)}${context}${text.slice(at)}`,
+              },
+              inlineContextLength: at + context.length,
+            })
+            .pipe(Effect.as(true));
+        },
+      ).pipe(
+        Effect.asVoid,
+        Effect.mapError((cause) =>
+          isCrewTurnContextError(cause)
+            ? new ProviderAdapter.ProviderAdapterTurnStartError({
+                driver: session.driver,
+                threadId: input.threadId,
+                providerThreadId: input.providerThread.id,
+                runId: input.runId,
+                cause,
+              })
+            : cause,
+        ),
+      ),
+  });
+  return CrewTurnContext.of({ isSeat, deliver, steering, starting });
 });
+
+/** The session a thread's turns start on; only a Crew seat's is decorated (FORK.md case 106). */
+export const seatSession = (
+  context: Option.Option<CrewTurnContext["Service"]>,
+  threadId: ThreadId,
+  session: ProviderAdapter.ProviderAdapterV2SessionRuntime,
+) =>
+  Option.isNone(context)
+    ? Effect.succeed(session)
+    : context.value
+        .isSeat(threadId)
+        .pipe(Effect.map((seat) => (seat ? context.value.starting(session) : session)));
 
 /** The service over the caller's `ReadChanges`, so a test can watch what it announces. */
 export const layerWithChanges = Layer.effect(CrewTurnContext, make).pipe(

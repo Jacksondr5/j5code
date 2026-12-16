@@ -1,0 +1,11 @@
+what: A client shows what is new after it updates, from a sidebar button and a command palette entry, and a new client starts with every highlight seen.
+seam: SidebarChrome mounts the button before the update pill, AppSidebarLayout mounts a reveal helper, the palette appends J5's items, and completeOnboarding marks all seen.
+home: apps/web/src/j5/highlights/
+decision: D35
+issue: 624
+drop_when: never
+paths:
+  - apps/web/src/components/sidebar/SidebarChrome.tsx
+  - apps/web/src/components/AppSidebarLayout.tsx
+  - apps/web/src/components/CommandPalette.tsx
+  - apps/web/src/onboarding/firstRun.ts

@@ -15,7 +15,7 @@ import { seatAccessLabel } from "./crewSeatRuntime";
 import {
   crewSeatStopsForApprovals,
   describeCrewSeatWorkspace,
-} from "@t3tools/client-runtime/j5/crew-proposals";
+} from "@t3tools/client-runtime/j5/crewProposals";
 
 /** Where the member works; a new worktree's line carries the commit it starts from, in full on hover. */
 function MemberWorkspace(props: { workspace: CrewSeatWorkspace }) {

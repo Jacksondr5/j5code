@@ -25,6 +25,10 @@ on:
         required: false
         type: boolean
         default: false
+      self_hosted_macos:
+        description: Build the macOS jobs on the self-hosted Mac (labelled j5-mac) instead of GitHub's hosted runners
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -119,6 +123,7 @@ jobs:
       ref: ${{ needs.resolve.outputs.ref }}
       version: ${{ needs.resolve.outputs.version }}
       draft: ${{ inputs.dry_run == true }}
+      self_hosted_macos: ${{ inputs.self_hosted_macos == true }}
     secrets:
       CSC_LINK: ${{ secrets.CSC_LINK }}
       CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
@@ -159,19 +164,13 @@ jobs:
       - name: Commit and push the version bump
         run: |
           set -euo pipefail
+          # Leaves manifests already at or past this version, as when the next version was committed early.
           committed="$(jq -r .version apps/desktop/package.json)"
-          if [[ "$(printf '%s\n' "$committed" "$RELEASE_VERSION" | sort -V | tail -n 1)" == "$committed" ]]; then
-            echo "::notice::j5/main already reports J5 Code $committed; no version bump needed."
-            exit 0
+          if [[ "$committed" != "$RELEASE_VERSION" && "$(printf '%s\n' "$committed" "$RELEASE_VERSION" | sort -V | tail -n 1)" == "$RELEASE_VERSION" ]]; then
+            for manifest in apps/server/package.json apps/desktop/package.json apps/web/package.json packages/contracts/package.json; do
+              sed -i -E "0,/\"version\": \"[^\"]*\"/s//\"version\": \"$RELEASE_VERSION\"/" "$manifest"
+            done
           fi
-          branch="j5/release-$RELEASE_VERSION"
-          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
-            echo "::error::$branch already exists. Open or merge its pull request, or delete the branch and re-run this job."
-            exit 1
-          fi
-          for manifest in apps/server/package.json apps/desktop/package.json apps/web/package.json packages/contracts/package.json; do
-            sed -i -E "0,/\"version\": \"[^\"]*\"/s//\"version\": \"$RELEASE_VERSION\"/" "$manifest"
-          done
           git fetch --depth=1 origin "$RELEASE_SHA"
           # Read to a file first: `grep -m 1` on a pipe exits early, and the writer's SIGPIPE fails the step under pipefail.
           git show "$RELEASE_SHA:FORK.md" > "$RUNNER_TEMP/FORK.md"
@@ -184,6 +183,15 @@ jobs:
             exit 1
           fi
           sed -i -E "s|^Released pin: .*|Released pin: \`$pin_sha\`, from \`$pin_branch\` (in J5 Code $RELEASE_VERSION, frozen $pin_frozen).|" FORK.md
+          if git diff --quiet; then
+            echo "::notice::j5/main already has the version and pin for J5 Code $RELEASE_VERSION; no version bump needed."
+            exit 0
+          fi
+          branch="j5/release-$RELEASE_VERSION"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "::error::$branch already exists. Open or merge its pull request, or delete the branch and re-run this job."
+            exit 1
+          fi
           git diff
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

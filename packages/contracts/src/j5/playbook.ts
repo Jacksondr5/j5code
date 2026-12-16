@@ -2,8 +2,10 @@ import * as Schema from "effect/Schema";
 import { Rpc, RpcGroup } from "effect/rpc";
 import { EnvironmentAuthorizationError } from "../auth.ts";
 import { ProjectId, ThreadId } from "../baseSchemas.ts";
-import { AgentPersonaId } from "./agentPersona.ts";
+import { AgentPersonaBlockCode, AgentPersonaId } from "./agentPersona.ts";
 
+export const PLAYBOOK_EXCHANGE_PREFIX = "exchange:j5-playbook:";
+export const PLAYBOOK_PERSONA_EXCHANGE_PREFIX = `${PLAYBOOK_EXCHANGE_PREFIX}persona:`;
 export const PLAYBOOK_MAX_BYTES = 262144;
 export const PLAYBOOK_MAX_STEPS = 100;
 /** A playbook's name is its file stem: lowercase words joined by hyphens, like persona ids. */
@@ -35,12 +37,13 @@ export const J5_PLAYBOOK_WS_METHODS = {
 } as const;
 
 const Text = Schema.String.check(Schema.isPattern(/\S/));
-/** `persona` names the library persona a step wants; a missing or disabled one is a warning. */
+/** `persona` names the saved persona that must hold the step. */
 export const PlaybookStep = Schema.Struct({
   id: Text,
   title: Text,
   prompt: Text,
   persona: Schema.optionalKey(AgentPersonaId),
+  approval: Schema.optionalKey(Schema.Literal("required")),
 });
 export type PlaybookStep = typeof PlaybookStep.Type;
 export const PlaybookDefinition = Schema.Struct({
@@ -70,11 +73,13 @@ export const PlaybookSaveRequest = Schema.Struct({
   yaml: Schema.String,
   /** Replaces an existing environment-library definition only while it still has this digest. */
   expectedDigest: Schema.optionalKey(PlaybookDigest),
+  /** Create a same-named library copy over a configured team folder. */
+  overrideFolder: Schema.optionalKey(Schema.Boolean),
 });
 export type PlaybookSaveRequest = typeof PlaybookSaveRequest.Type;
 export const PlaybookSaveResponse = Schema.Struct({ name: Text, saved: Schema.Boolean });
 
-/** Advisory findings about a valid definition; unlike `issue`, they never block starting. */
+/** Persona problems on a valid definition. The run may start before those steps can be staffed. */
 export const PlaybookWarning = Schema.Struct({
   code: Schema.Literals(["persona_missing", "persona_disabled", "persona_unverified"]),
   stepId: Text,
@@ -89,46 +94,121 @@ export class PlaybookError extends Schema.TaggedError<PlaybookError>()("Playbook
   availableStepIds: Schema.Array(Schema.String),
 }) {}
 
+export const PlaybookRevision = Schema.Struct({
+  basis: Schema.Literals(["asked", "approved"]),
+  revisedAt: Text,
+  ownerThreadId: ThreadId,
+  fromStepId: Text,
+  toStepId: Text,
+  stepsDigest: PlaybookDigest,
+});
+export type PlaybookRevision = typeof PlaybookRevision.Type;
+
+export const PlaybookReviseRequest = Schema.Struct({
+  runId: Text,
+  expectedStepId: Text,
+  steps: PlaybookDefinition.fields.steps,
+  basis: PlaybookRevision.fields.basis,
+  stepId: Schema.optionalKey(Text),
+  assignee: Schema.optionalKey(Text),
+  client_request_id: Text,
+});
+export type PlaybookReviseRequest = typeof PlaybookReviseRequest.Type;
+
+export const PlaybookHolderStop = Schema.Struct({
+  status: Schema.Literals([
+    "no_holder",
+    "owner_held",
+    "not_stopped",
+    "stop_requested",
+    "already_idle",
+    "failed",
+  ]),
+  reason: Schema.NullOr(Schema.String),
+});
+export type PlaybookHolderStop = typeof PlaybookHolderStop.Type;
+
 export const PlaybookRun = Schema.Struct({
   runId: Text,
   ownerThreadId: ThreadId,
   definitionPath: Text,
   currentStepId: Text,
+  holderParticipantId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  holderThreadId: Schema.optionalKey(Schema.NullOr(ThreadId)),
+  assignedByParticipantId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  holderStop: Schema.optionalKey(Schema.NullOr(PlaybookHolderStop)),
+  cancelReason: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  revisionCount: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  latestRevision: Schema.optionalKey(Schema.NullOr(PlaybookRevision)),
   status: Schema.Literals(["active", "completed", "cancelled"]),
   createdAt: Text,
   updatedAt: Text,
-  /** The Crew whose seats receive this run's steps; absent or null for an ordinary thread run. */
+  /** Legacy association on past runs; runtime assignment records the holder above. */
   crewInstanceId: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type PlaybookRun = typeof PlaybookRun.Type;
 
-/**
- * Who holds a Crew-linked run's current step. Only `state: "captain"` means the Captain does it;
- * `pending` means the hand-off hasn't finished and nobody should start the step yet.
- */
+/** Pending means the named holder's notice has not been accepted yet. */
 export const PlaybookStepDelivery = Schema.Struct({
-  state: Schema.Literals(["delivered", "captain", "pending"]),
+  state: Schema.Literals(["delivered", "captain", "pending", "blocked"]),
+  holderArchived: Schema.optionalKey(Schema.Boolean),
+  reason: Schema.optionalKey(Text),
   seat: Schema.NullOr(Schema.String),
   threadId: Schema.NullOr(Schema.String),
+  participantId: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type PlaybookStepDelivery = typeof PlaybookStepDelivery.Type;
 
 /** The progress bar receives titles, never the other steps' prompt bodies. */
 export const PlaybookProgress = Schema.Struct({
   ...PlaybookRun.fields,
+  issue: Schema.optionalKey(Schema.NullOr(PlaybookError)),
   title: Schema.String,
   description: Schema.String,
   steps: Schema.Array(Schema.Struct({ id: Text, title: Text })),
+  checkpointSummary: Schema.optionalKey(Text),
   position: Schema.NullOr(Schema.Int),
   total: Schema.Int,
-  issue: Schema.NullOr(PlaybookError),
+  waitingForApproval: Schema.optionalKey(Schema.Boolean),
+  blocked: Schema.optionalKey(Schema.Boolean),
+  holderName: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
 export type PlaybookProgress = typeof PlaybookProgress.Type;
+export const PlaybookCheckpoint = Schema.Struct({
+  requestId: Text,
+  runId: Text,
+  ownerThreadId: ThreadId,
+  stepId: Text,
+  stepTitle: Text,
+  summary: Text,
+  status: Schema.Literals(["pending", "approved", "declined", "closed"]),
+  createdAt: Text,
+  answeredAt: Schema.NullOr(Text),
+  reason: Schema.NullOr(Schema.String),
+});
+export type PlaybookCheckpoint = typeof PlaybookCheckpoint.Type;
+export const PlaybookRequiredPersonas = Schema.Array(
+  Schema.Union([
+    Schema.Struct({ persona: AgentPersonaId, status: Schema.Literal("available") }),
+    Schema.Struct({ persona: AgentPersonaId, status: Schema.Literal("limited"), limits: Text }),
+    Schema.Struct({
+      persona: AgentPersonaId,
+      status: Schema.Literal("unavailable"),
+      code: AgentPersonaBlockCode,
+      reason: Text,
+    }),
+  ]),
+);
 export const PlaybookStepResponse = Schema.Struct({
   ...PlaybookProgress.fields,
+  checkpoint: Schema.optionalKey(Schema.NullOr(PlaybookCheckpoint)),
+  personaRequestId: Schema.optionalKey(Text),
+  personaRequestStatus: Schema.optionalKey(
+    Schema.Literals(["pending", "approved", "declined", "closed"]),
+  ),
+  requiredPersonas: Schema.optionalKey(PlaybookRequiredPersonas),
   currentStep: Schema.NullOr(PlaybookStep),
   replayed: Schema.Boolean,
-  /** Set for Crew-linked runs' step tools; null on complete and cancel; absent for thread runs. */
   delivery: Schema.optionalKey(Schema.NullOr(PlaybookStepDelivery)),
 });
 export type PlaybookStepResponse = typeof PlaybookStepResponse.Type;
@@ -148,11 +228,17 @@ export const PlaybookDiscovery = Schema.Struct({
       name: Text,
       source: Schema.optionalKey(PlaybookSource),
       overridesLibrary: Schema.optionalKey(Schema.Boolean),
+      overridesFolder: Schema.optionalKey(Schema.Boolean),
       title: Schema.String,
       description: Schema.String,
       stepCount: Schema.Int,
       steps: Schema.Array(
-        Schema.Struct({ id: Text, title: Text, persona: Schema.optionalKey(AgentPersonaId) }),
+        Schema.Struct({
+          id: Text,
+          title: Text,
+          persona: Schema.optionalKey(AgentPersonaId),
+          approval: Schema.optionalKey(Schema.Literal("required")),
+        }),
       ),
       issue: Schema.NullOr(PlaybookError),
       // Optional so a newer client still reads an older server; this server always sends it.

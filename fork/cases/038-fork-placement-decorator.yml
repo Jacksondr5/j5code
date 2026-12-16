@@ -1,0 +1,8 @@
+what: A forked thread is registered beside its source with forked-from provenance, from client intake and MCP alike.
+seam: In runtimeLayer.ts, layerJ5ThreadManagementProvided wraps upstream's layerThreadManagementProvided with j5ThreadLineageLayer for every caller.
+home: apps/server/src/j5/a2a/ThreadLineage.ts
+decision: zone-2
+issue: none
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/runtimeLayer.ts

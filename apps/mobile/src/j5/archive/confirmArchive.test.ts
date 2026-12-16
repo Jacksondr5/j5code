@@ -1,5 +1,5 @@
 import { EnvironmentId, ProjectId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
-import type { ArchiveWarning } from "@t3tools/client-runtime/j5/archive-flow";
+import type { ArchiveWarning } from "@t3tools/client-runtime/j5/archiveFlow";
 import type { PreArchiveFacts } from "@t3tools/contracts/j5";
 import { describe, expect, it, vi } from "vite-plus/test";
 

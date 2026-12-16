@@ -43,6 +43,3 @@ the repository, so no Git ignore rule is needed.
 
 Artifacts are local to the environment and project where they were generated. They are
 not synced between machines.
-
-Older tasks recorded a handoff status for a persona's declared file; see **Older tasks** in
-[Personas](personas.md).

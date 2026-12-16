@@ -4,19 +4,29 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeWorkerThreads from "node:worker_threads";
 
 import { assert, it } from "@effect/vitest";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { layerFromPath } from "../../persistence/Sqlite.ts";
+import * as ServerConfig from "../../config.ts";
+import {
+  layerCliConfig,
+  layerFromPath,
+  ServerOwnsDatabaseError,
+} from "../../persistence/Sqlite.ts";
+import * as ProcessRunner from "../../processRunner.ts";
+import * as ServerOwnership from "../../serverOwnership.ts";
 import { migrationManifest, runMigrations } from "../../persistence/Migrations.ts";
 import {
   J5_A2A_MIGRATIONS_TABLE,
@@ -83,12 +93,8 @@ const createDatabase = (dbPath: string, upstream: number, j5: number) => {
   }
 };
 
-/** This build knows upstream's 1–10 and J5's 1–5, and no run-observability migration. */
-const build = {
-  upstreamMigrationIds: [8, 9, 10],
-  j5MigrationIds: [4, 5],
-  runObservabilityMigrationIds: [],
-};
+/** This build knows upstream's 1–10 and J5's 1–5. */
+const build = { upstreamMigrationIds: [8, 9, 10], j5MigrationIds: [4, 5] };
 
 const snapshotsIn = (directory: string) =>
   NodeFS.readdirSync(directory)
@@ -154,16 +160,6 @@ it.effect("snapshots a database with a pending J5 ledger migration", () =>
   ),
 );
 
-it.effect("snapshots a database whose run-observability lane alone is pending", () =>
-  withDatabasePath(({ dbPath, directory }) =>
-    Effect.gen(function* () {
-      createDatabase(dbPath, 10, 5);
-      yield* snapshotBeforeMigrations(dbPath, { ...build, runObservabilityMigrationIds: [1] });
-      assert.deepStrictEqual(snapshotsIn(directory), ["statev2.pre-migration-u010-j005.sqlite"]);
-    }),
-  ),
-);
-
 it.effect("snapshots an upstream database that has no J5 ledger yet", () =>
   withDatabasePath(({ dbPath, directory }) =>
     Effect.gen(function* () {
@@ -182,11 +178,7 @@ it.effect("takes no snapshot when nothing is pending, or when the database is ah
       createDatabase(dbPath, 10, 5);
       yield* snapshotBeforeMigrations(dbPath, build);
       // A newer build's database: neither migrator would run anything.
-      yield* snapshotBeforeMigrations(dbPath, {
-        upstreamMigrationIds: [9],
-        j5MigrationIds: [4],
-        runObservabilityMigrationIds: [],
-      });
+      yield* snapshotBeforeMigrations(dbPath, { upstreamMigrationIds: [9], j5MigrationIds: [4] });
       assert.deepStrictEqual(NodeFS.readdirSync(directory), ["statev2.sqlite"]);
     }),
   ),
@@ -261,6 +253,34 @@ it.effect("startup snapshots once before real migrations, and a fresh database n
       yield* start;
       assert.deepStrictEqual(snapshotsIn(directory), []);
     }),
+  ),
+);
+
+it.effect("a CLI command a running server refuses copies nothing", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { dbPath, serverRuntimeStatePath } = yield* ServerConfig.ServerConfig;
+    yield* fs.makeDirectory(path.dirname(dbPath), { recursive: true });
+    createDatabase(dbPath, newestUpstream - 1, newestJ5);
+    // The running server holds the home; an empty user home, so no boot service here is read.
+    yield* ServerOwnership.acquireServerOwnership(serverRuntimeStatePath).pipe(
+      Effect.provide(ProcessRunner.layer),
+      Effect.provideService(HostProcess.HomeDirectory, yield* fs.makeTempDirectoryScoped()),
+      Effect.provideService(HostProcess.Environment, {}),
+    );
+
+    const refused = yield* Effect.flip(Effect.void.pipe(Effect.provide(layerCliConfig)));
+
+    assert.instanceOf(refused, ServerOwnsDatabaseError);
+    assert.deepStrictEqual(snapshotsIn(path.dirname(dbPath)), []);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      ServerConfig.layerTest(process.cwd(), { prefix: "j5-snapshot-cli-" }).pipe(
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+      ),
+    ),
   ),
 );
 
@@ -438,7 +458,7 @@ it.effect("discards its copy when another process migrated the database first", 
   ),
 );
 
-it.effect("a failed copy publishes nothing, and startup stops before the database is opened", () =>
+it.effect("a failed copy publishes nothing, and startup stops before it migrates", () =>
   withDatabasePath(({ dbPath, directory, snapshotAt }) =>
     Effect.gen(function* () {
       createDatabase(dbPath, newestUpstream - 1, newestJ5);

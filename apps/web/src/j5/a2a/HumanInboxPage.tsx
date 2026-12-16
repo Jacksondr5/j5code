@@ -1,3 +1,5 @@
+import { PLAYBOOK_EXCHANGE_PREFIX } from "@t3tools/contracts/j5";
+import { PlaybookDecisionButtons } from "./PlaybookDecisionButtons";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   ProjectId,
@@ -27,7 +29,7 @@ import {
   submitHumanInboxAnswer,
 } from "@t3tools/client-runtime/j5/inbox";
 import { spansMultipleEnvironments } from "@t3tools/client-runtime/j5/readSources";
-import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/markdownPipeline";
+import { shouldPreserveAssistantLineBreaks } from "@t3tools/shared/assistantInsights";
 import { projectScriptCwd } from "@t3tools/shared/projectScripts";
 import * as Cause from "effect/Cause";
 import { useNavigate } from "@tanstack/react-router";
@@ -79,10 +81,11 @@ import { AnswerErrorAlert } from "./AnswerErrorAlert";
 import { InboxReplyEditor } from "./InboxReplyEditor";
 import { J5RecordPanel } from "./J5RecordPanel";
 import { OwnerAskAction } from "./OwnerAskAction";
+import { PersonaBlockPanel } from "./personaBlock";
 import { useScopedParticipantLabels } from "./ParticipantIdentitiesClient";
-import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participant-identity";
+import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participantIdentity";
 import { CrewRuntimeRequestsSection } from "../crew/CrewRuntimeRequestsSection";
-import type { ScopedCrewRuntimeRequest } from "@t3tools/client-runtime/j5/crew-inbox-requests";
+import type { ScopedCrewRuntimeRequest } from "@t3tools/client-runtime/j5/crewInboxRequests";
 import {
   refreshCrewRuntimeRequests,
   useCrewRuntimeRequests,
@@ -107,7 +110,7 @@ import {
   inboxSummary,
   worktreeCleanupKey,
   type ScopedWorktreeCleanup,
-} from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+} from "@t3tools/client-runtime/j5/crewWorktreeCleanup";
 import {
   answeredInboxQueryAtom,
   answeredInboxSourcesAtom,
@@ -126,6 +129,7 @@ import { j5Sharing, useConnectionAccess } from "../sharing/access";
 import { armInboxThreadPanel, reachesAskingThreadPanel } from "./inboxThreadPanelState";
 import { InboxWithThreadPanel } from "./InboxThreadPanel";
 import { useSenderThread } from "./useSenderThread";
+import { serverLabel } from "../serverLabel";
 
 type HumanInboxAnswers = Readonly<Record<string, string>>;
 type SenderLabels = ReadonlyMap<EnvironmentId, ReadonlyMap<string, string>>;
@@ -328,6 +332,9 @@ export function InboxMessage({
     >
       {markdown(item.message)}
       {item.escalation === undefined ? null : <J5RecordPanel text={item.escalation.summary} />}
+      {item.escalationElsewhere === undefined ? null : (
+        <PersonaBlockPanel elsewhere={item.escalationElsewhere} />
+      )}
       {item.personaDraft === undefined ? null : <J5RecordPanel text={item.personaDraft.summary} />}
       {item.followUps?.map((followUp) => (
         <div className="flex flex-col gap-1" key={followUp.messageId}>
@@ -365,7 +372,7 @@ function OpenInboxItem({
         readonly answeredReadSinceClose: boolean;
       }
     | undefined;
-  readonly answer: (item: HumanInboxItem) => void;
+  readonly answer: (item: HumanInboxItem, decision?: string) => void;
   readonly senderLabels: SenderLabels;
   readonly projectNameOf: ProjectNameOf;
   readonly answerText: string;
@@ -399,6 +406,7 @@ function OpenInboxItem({
   });
   const [dragActive, setDragActive] = useState(false);
   const addFiles = support === null || closedText !== null || pending ? null : intake.addFiles;
+  const playbookDecision = item.exchangeId.startsWith(PLAYBOOK_EXCHANGE_PREFIX);
   const readiness = attachments.ready(itemKey, item.environmentId, intake.preparing);
   const waitingOn = "blocked" in readiness ? readiness.blocked : null;
   const sendable =
@@ -511,9 +519,13 @@ function OpenInboxItem({
                     onChange={(value) => setInboxAnswerText(itemKey, value)}
                     onPaste={fileInput?.onPaste}
                     onSubmit={() => {
-                      if (sendable && !pending) answer(item);
+                      if (!playbookDecision && sendable && !pending) answer(item);
                     }}
-                    placeholder={gt("Type the answer exactly as it should be delivered")}
+                    placeholder={
+                      playbookDecision
+                        ? gt("Optional reason for declining")
+                        : gt("Type the answer exactly as it should be delivered")
+                    }
                     readOnly={!canAnswer || closedText !== null}
                     value={answerText}
                   />
@@ -555,22 +567,32 @@ function OpenInboxItem({
                       item={item}
                       size="default"
                     />
-                    <Button
-                      disabled={!sendable || pending}
-                      title={
-                        canAnswer
-                          ? (waitingOn ?? undefined)
-                          : gt("This environment is unavailable or this connection is read-only.")
-                      }
-                      onClick={() => answer(item)}
-                      type="button"
-                    >
-                      {pending
-                        ? gt("Delivering…")
-                        : gt("Answer", {
-                            $context: "verb, button that sends the answer to an ask",
-                          })}
-                    </Button>
+                    {playbookDecision ? (
+                      <PlaybookDecisionButtons
+                        environmentId={item.environmentId}
+                        exchangeId={item.exchangeId}
+                        reason={answerText}
+                        disabled={!canAnswer || pending || waitingOn !== null}
+                        submit={(decision) => answer(item, decision)}
+                      />
+                    ) : (
+                      <Button
+                        disabled={!sendable || pending}
+                        title={
+                          canAnswer
+                            ? (waitingOn ?? undefined)
+                            : gt("This environment is unavailable or this connection is read-only.")
+                        }
+                        onClick={() => answer(item)}
+                        type="button"
+                      >
+                        {pending
+                          ? gt("Delivering…")
+                          : gt("Answer", {
+                              $context: "verb, button that sends the answer to an ask",
+                            })}
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>
@@ -833,9 +855,9 @@ export function HumanInboxPage() {
       if (!keep(key)) answerAttempts.current.delete(key);
   }, [personScopes]);
 
-  const answer = async (item: HumanInboxItem) => {
+  const answer = async (item: HumanInboxItem, decision?: string) => {
     const itemKey = scopedInboxItemKey(item);
-    const message = answerToDeliver(answers[itemKey] ?? "");
+    const message = decision ?? answerToDeliver(answers[itemKey] ?? "");
     const readiness = answerAttachments.ready(itemKey, item.environmentId);
     // A kept ask has closed (AC17); its words stay to read, not to send.
     if (message === null || !item.sourceReady || kept.has(itemKey) || "blocked" in readiness)
@@ -849,6 +871,7 @@ export function HumanInboxPage() {
       send: answerHumanExchange,
       refresh,
       notifyChanged: notifyHumanInboxChanged,
+      server: serverLabel(item.environmentId),
       resolve: m,
       ...answerSendCallbacks(sends, itemKey, () => answerAttachments.delivered(itemKey)),
     });

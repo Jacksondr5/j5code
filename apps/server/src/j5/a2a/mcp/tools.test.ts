@@ -1,6 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { AGENT_PERSONA_REASONING_OPTION_IDS, ProviderInstanceId } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -20,6 +20,7 @@ import {
 } from "./upstreamCatalog.ts";
 import { J5OrchestratorSurface } from "./orchestratorSurface.ts";
 import { J5_CLAUDE_MCP_ALLOWED_TOOLS } from "./claudeAllowedTools.ts";
+import { J5_ANTIGRAVITY_READ_ONLY_TOOLS } from "./antigravityToolApproval.ts";
 import {
   J5ArchiveCrewTool,
   J5ProposeCrewTool,
@@ -40,6 +41,11 @@ const decodeRequestCrewMember = Schema.decodeUnknownSync(J5RequestCrewMemberInpu
 const decodeSpawnAgent = Schema.decodeUnknownSync(J5SpawnAgentInput);
 
 it.effect.each([
+  {
+    name: "j5_playbook_cancel",
+    description: J5Toolkit.tools.j5_playbook_cancel.description ?? "",
+    tool: J5Toolkit.tools.j5_playbook_cancel,
+  },
   { name: "j5_spawn_agent", description: J5_SPAWN_AGENT_DESCRIPTION, tool: J5SpawnAgentTool },
   { name: "j5_propose_crew", description: J5_PROPOSE_CREW_DESCRIPTION, tool: J5ProposeCrewTool },
   {
@@ -93,6 +99,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
   assert.include(J5SpawnAgentTool.description ?? "", "set them only to pin one of those entries");
   // Exact on purpose: no tool answers the Inbox's worktree cleanup approval; only a person can.
   assert.sameMembers(Object.keys(J5Toolkit.tools), [
+    "j5_playbook_assign",
     "j5_playbook_back",
     "j5_playbook_cancel",
     "j5_playbook_complete",
@@ -100,7 +107,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
     "j5_playbook_list",
     "j5_playbook_next",
     "j5_playbook_read",
-    "j5_playbook_reselect",
+    "j5_playbook_revise",
     "j5_playbook_save",
     "j5_playbook_start",
     "j5_send_message",
@@ -114,6 +121,7 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
     "j5_stop_crew",
     "j5_archive_crew",
     "j5_clear_own_ask",
+    "j5_crew_seat",
   ]);
   assert.include(J5ArchiveCrewTool.description ?? "", "only as a unit");
   assert.include(J5ArchiveCrewTool.description ?? "", "confirmation_token");
@@ -125,17 +133,29 @@ it("publishes the ratified single-target lifecycle contracts fail-closed", () =>
   assert.include(J5RequestCrewMemberTool.description ?? "", "including approval policy never");
   // Declared handoffs are written by the seat itself with the project j5_write_artifact tool
   // (artifacts live in application storage, not the sandboxed workspace), so a read-only Claude
-  // persona must have it pre-approved beside the J5 verbs. The artifact reads are upstream's.
+  // persona must have it pre-approved beside the J5 verbs, as must the read-only artifact tools.
   assert.sameMembers(
     [...J5_CLAUDE_MCP_ALLOWED_TOOLS],
     [
-      ...Object.keys(J5Toolkit.tools).map((name) => `mcp__t3-code__${name}`),
+      // A linked server's door, never an agent's, needs no pre-approval.
+      ...Object.keys(J5Toolkit.tools)
+        .filter((name) => name !== "j5_crew_seat")
+        .map((name) => `mcp__t3-code__${name}`),
       "mcp__t3-code__j5_write_artifact",
       "mcp__t3-code__delegate_task",
       "mcp__t3-code__task_status",
       "mcp__t3-code__task_cancel",
       "mcp__t3-code__t3_thread_interrupt",
+      ...Object.values(J5ArtifactToolkit.tools)
+        .filter((tool) => Context.get(tool.annotations, Tool.Readonly))
+        .map((tool) => `mcp__t3-code__${tool.name}`),
     ],
+  );
+  assert.sameMembers(
+    [...J5_ANTIGRAVITY_READ_ONLY_TOOLS],
+    [...Object.values(J5Toolkit.tools), ...Object.values(J5ArtifactToolkit.tools)]
+      .filter((tool) => Context.get(tool.annotations, Tool.Readonly))
+      .map((tool) => tool.name),
   );
   assert.isFalse(Context.get(J5SpawnAgentTool.annotations, Tool.Idempotent));
 });
@@ -199,6 +219,14 @@ it("publishes every tool with a top-level object input schema", () => {
     assert.equal(schema.type, "object", `${tool.name} must publish type: "object"`);
     assert.isUndefined(schema.anyOf, `${tool.name} must not publish a top-level anyOf`);
   }
+});
+
+it("names every reasoning option id SpawnAgentService requires in j5_spawn_agent's reasoning field", () => {
+  const schema = Tool.getJsonSchema(J5SpawnAgentTool) as {
+    readonly properties: { readonly reasoning: unknown };
+  };
+  const reasoning = JSON.stringify(schema.properties.reasoning);
+  for (const id of AGENT_PERSONA_REASONING_OPTION_IDS) assert.include(reasoning, id);
 });
 
 it("accepts explicit custom seat settings through both crew tools without requiring a persona", () => {
@@ -269,6 +297,7 @@ it("says which of the two ways to get help each tool serves", () => {
   assert.include(J5DelegateTaskTool.description, "the first of the two ways to get help");
 });
 
-it("tells a Captain proposing a crew how a playbook shapes the roster", () => {
-  assert.include(J5_PROPOSE_CREW_DESCRIPTION, "For a crew built from a playbook");
+it("does not advertise fixed Crew playbook step ownership", () => {
+  assert.notInclude(J5_PROPOSE_CREW_DESCRIPTION, "For a crew built from a playbook");
+  assert.notInclude(J5_REQUEST_CREW_MEMBER_DESCRIPTION, "unfinished steps");
 });

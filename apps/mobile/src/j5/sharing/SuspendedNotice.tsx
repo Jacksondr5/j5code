@@ -1,14 +1,17 @@
 import { useAtomValue } from "@effect/atom-react";
 import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
-import { readSavedSuspension } from "@t3tools/client-runtime/j5/session-renewal";
-import { confirmedDateLabel, suspendedNotice } from "@t3tools/client-runtime/j5/suspension";
+import { readSavedSuspension } from "@t3tools/client-runtime/j5/sessionRenewal";
+import {
+  confirmedDateLabel,
+  leftNotice,
+  suspendedNotice,
+} from "@t3tools/client-runtime/j5/suspension";
 import type { EnvironmentId } from "@t3tools/contracts";
-import type { SuspensionAnswer } from "@t3tools/contracts/j5";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, ScrollView, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
@@ -18,9 +21,18 @@ import { environmentCatalog } from "../../connection/catalog";
 import { connectionAtomRuntime } from "../../connection/runtime";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { pairEnvironment } from "../../state/use-remote-environment-registry";
-import { appScheme, signInThroughBrowser } from "../connection/signInThroughBrowser";
+import {
+  appScheme,
+  describeServer,
+  signInThroughBrowser,
+} from "../connection/signInThroughBrowser";
 
-type Suspended = NonNullable<SuspensionAnswer["suspended"]> & { readonly httpBaseUrl: string };
+type Refusal = NonNullable<Effect.Success<ReturnType<typeof readSavedSuspension>>>;
+type Suspended = Extract<Refusal, { readonly kind: "suspended" }> & {
+  readonly registered: boolean;
+};
+type Left = Extract<Refusal, { readonly kind: "left" }>;
+type Noticed = Suspended | Left;
 
 /**
  * Whether a saved server refuses this device because its person is suspended (J5 Connect AC31),
@@ -47,7 +59,18 @@ const suspensionCheck = Atom.family((key: string) =>
             cause,
           }),
         ),
-        Effect.orElseSucceed((): Suspended | null => null),
+        Effect.orElseSucceed((): Refusal | null => null),
+        // Whether sign-in works at the saved address (AC78), asked before the notice offers it.
+        Effect.filterOrElse(
+          (refusal): refusal is Left | null => refusal?.kind !== "suspended",
+          (suspended): Effect.Effect<Noticed> =>
+            Effect.promise(() => describeServer(suspended.httpBaseUrl)).pipe(
+              Effect.map((described) => ({
+                ...suspended,
+                registered: described?.registered ?? true,
+              })),
+            ),
+        ),
       );
     }),
   ),
@@ -68,11 +91,11 @@ const failureId = (failure: object) => {
   return id;
 };
 
-const NOT_ASKED = Atom.make(AsyncResult.success<Suspended | null>(null)).pipe(
+const NOT_ASKED = Atom.make(AsyncResult.success<Noticed | null>(null)).pipe(
   Atom.withLabel("mobile-j5:suspension-not-asked"),
 );
 
-/** The servers put off with "Not now", until the app next starts. */
+/** The servers put off with "Not now" or OK, until they next connect or the app next starts. */
 const putOffAtom = Atom.make(new Set<EnvironmentId>()).pipe(
   Atom.keepAlive,
   Atom.withLabel("mobile-j5:suspension-put-off"),
@@ -84,9 +107,8 @@ const putOffAtom = Atom.make(new Set<EnvironmentId>()).pipe(
  */
 export function SuspendedNoticeHost() {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
-  const putOff = useAtomValue(putOffAtom);
   return [...catalog.entries.entries()]
-    .filter(([environmentId, entry]) => entry.enabled && !putOff.has(environmentId))
+    .filter(([, entry]) => entry.enabled)
     .map(([environmentId]) => (
       <SuspensionWatch key={environmentId} environmentId={environmentId} />
     ));
@@ -103,16 +125,31 @@ function SuspensionWatch(props: { readonly environmentId: EnvironmentId }) {
     useAtomValue(environmentCatalog.stateAtom(environmentId)),
     () => AVAILABLE_CONNECTION_STATE,
   );
-  const failure = state.phase === "connected" ? null : state.lastFailure;
+  const connected = state.phase === "connected";
+  const putOff = useAtomValue(putOffAtom).has(environmentId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a server put off asks again once it has connected, so the next refusal, such as a later leave, is shown.
+  useEffect(() => {
+    if (!connected || !putOff) return;
+    appAtomRegistry.update(putOffAtom, (ids) => {
+      const next = new Set(ids);
+      next.delete(environmentId);
+      return next;
+    });
+  }, [connected, putOff, environmentId]);
+  const failure = connected || putOff ? null : state.lastFailure;
   const key = failure === null ? null : `${environmentId}#${failureId(failure)}`;
   const result = useAtomValue(key === null ? NOT_ASKED : suspensionCheck(key));
   // A new failure's check keeps the notice up until it answers: on iOS, "Sign in again" makes the
   // app inactive, a new attempt fails, and remounting the sheet over the sign-in sheet blanks it.
-  const [shown, setShown] = useState<Suspended | null>(null);
+  const [shown, setShown] = useState<Noticed | null>(null);
   const next = key === null ? null : AsyncResult.isSuccess(result) ? result.value : shown;
   if (next !== shown) setShown(next);
   if (next === null) return null;
-  return <SuspendedNoticeSheet environmentId={environmentId} suspended={next} />;
+  return next.kind === "left" ? (
+    <LeftNoticeSheet environmentId={environmentId} left={next} />
+  ) : (
+    <SuspendedNoticeSheet environmentId={environmentId} suspended={next} />
+  );
 }
 
 /** What a suspended person's device shows in place of the server, the notice web shows. */
@@ -168,13 +205,19 @@ function SuspendedNoticeSheet(props: {
             <ScrollView contentContainerClassName="gap-4 px-6 py-8">
               <Text className="text-2xl font-t3-bold text-foreground">{notice.title}</Text>
               <Text className="text-base text-foreground-secondary">{notice.why}</Text>
-              <Text className="text-base text-foreground-secondary">{notice.next}</Text>
+              <Text className="text-base text-foreground-secondary">
+                {suspended.registered
+                  ? notice.next
+                  : gt("To sign in again, open {server} at its own address.", {
+                      server: suspended.server,
+                    })}
+              </Text>
               {note === null ? null : (
                 <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
                   {note}
                 </Text>
               )}
-              {scheme === null ? null : (
+              {scheme === null || !suspended.registered ? null : (
                 <Button
                   label={notice.signInAgain}
                   tone="primary"
@@ -193,6 +236,35 @@ function SuspendedNoticeSheet(props: {
                   { server: suspended.server },
                 )}
                 onPress={notNow}
+              />
+            </ScrollView>
+          </SafeAreaView>
+        </View>
+      </SafeAreaProvider>
+    </Modal>
+  );
+}
+
+/** What a device that leaving a J5 Connect signed out shows, the notice web shows (AC72). */
+function LeftNoticeSheet(props: { readonly environmentId: EnvironmentId; readonly left: Left }) {
+  const gt = useGT();
+  const notice = leftNotice(props.left, useMessages());
+  const dismiss = () =>
+    appAtomRegistry.update(putOffAtom, (ids) => new Set([...ids, props.environmentId]));
+  return (
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={dismiss}>
+      <SafeAreaProvider style={{ flex: 1 }}>
+        <View className="flex-1 bg-screen">
+          <SafeAreaView style={{ flex: 1 }}>
+            <ScrollView contentContainerClassName="gap-4 px-6 py-8">
+              <Text className="text-2xl font-t3-bold text-foreground">{notice.title}</Text>
+              <Text className="text-base text-foreground-secondary">{notice.why}</Text>
+              <Text className="text-base text-foreground-secondary">{notice.next}</Text>
+              <Button
+                label={gt("OK", { $context: "dismisses the notice that a server left J5 Connect" })}
+                tone="secondary"
+                fullWidth
+                onPress={dismiss}
               />
             </ScrollView>
           </SafeAreaView>

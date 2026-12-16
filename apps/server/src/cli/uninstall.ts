@@ -1,6 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 // Windows cleanup must outlive this executable to delete its directory; scoped ChildProcess kills children on exit.
 import * as NodeChildProcess from "node:child_process";
+import * as NodePath from "node:path";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Console from "effect/Console";
@@ -20,10 +21,11 @@ import {
   readPosixLauncherTarget,
   resolveLauncherPath,
 } from "../cloud/pinnedRuntime.ts";
-import { planShellCleanup, removeAppLinks, removeJ5PathLines } from "../j5/cli/shellProfile.ts";
+import { planShellCleanup, removeJ5PathLines } from "../j5/cli/shellProfile.ts";
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.ts";
 import * as CliService from "./service.ts";
 import { awaitDetachedSpawn } from "../process/windowsVerbatimSpawn.ts";
+import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
 import { findWindowsShim } from "./update.ts";
 
 export class CliUninstallError extends Schema.TaggedError<CliUninstallError>()(
@@ -65,7 +67,7 @@ export const findOwnedLauncher = Effect.fn("cli.uninstall.find_launcher")(functi
   return yield* findPosixLauncher({ launchedAs: input.launchedAs, versionsDir: input.versionsDir });
 });
 
-/** Whether `launcher` is a link, unedited `j5` script, or unedited `j5.cmd` into this home's runtime/versions. */
+/** Whether `launcher` is a link, unedited `t3` script, or unedited `t3.cmd` into this home's runtime/versions. */
 const ownsLauncher = Effect.fn("cli.uninstall.owns_launcher")(function* (
   launcher: string,
   versionsDir: string,
@@ -76,7 +78,8 @@ const ownsLauncher = Effect.fn("cli.uninstall.owns_launcher")(function* (
   const realVersionsDir = yield* fs
     .realPath(versionsDir)
     .pipe(Effect.orElseSucceed(() => versionsDir));
-  // The link's own text keeps a pruned (dangling) target; the real path sees through a
+  const scriptTarget = platform === "win32" ? undefined : yield* readPosixLauncherTarget(launcher);
+  // The link or script text keeps a pruned (dangling) target; the real path sees through a
   // symlinked T3 home.
   const targets =
     platform === "win32"
@@ -92,7 +95,10 @@ const ownsLauncher = Effect.fn("cli.uninstall.owns_launcher")(function* (
             Effect.orElseSucceed(() => undefined),
           ),
           yield* fs.realPath(launcher).pipe(Effect.orElseSucceed(() => undefined)),
-          yield* readPosixLauncherTarget(launcher),
+          scriptTarget,
+          scriptTarget !== undefined
+            ? yield* fs.realPath(scriptTarget).pipe(Effect.orElseSucceed(() => undefined))
+            : undefined,
         ];
   return targets.some(
     (target) =>
@@ -103,7 +109,7 @@ const ownsLauncher = Effect.fn("cli.uninstall.owns_launcher")(function* (
 });
 
 /**
- * Launchers recorded in `runtime/launchers` by the install scripts and `j5 install` that still
+ * Launchers recorded in `runtime/launchers` by the install scripts and `t3 install` that still
  * point into this home's runtime/versions. npx can run a different version than the installed
  * one, so the launcher this process started from does not always name them.
  */
@@ -122,19 +128,22 @@ export const findRecordedLaunchers = Effect.fn("cli.uninstall.find_recorded_laun
   return owned;
 });
 
-// cmd.exe needs verbatim quoting and a literal path, with delayed expansion disabled.
-export function spawnWindowsRemoval(comspec: string, dir: string) {
+// cmd.exe needs verbatim quoting and literal paths, with delayed expansion disabled. The shell
+// starts in System32 and runs ping from there, whatever directory `t3 uninstall` was run in.
+export function spawnWindowsRemoval(environment: NodeJS.ProcessEnv, dir: string) {
+  const ping = windowsSystem32Path(environment, "ping.exe");
   return NodeChildProcess.spawn(
-    comspec,
+    environment["ComSpec"] ?? environment["COMSPEC"] ?? windowsSystem32Path(environment, "cmd.exe"),
     [
       "/d",
       "/v:off",
       "/s",
       "/c",
-      '"ping -n 3 127.0.0.1 >nul & rmdir /s /q "%T3_UNINSTALL_RUNTIME%""',
+      '""%T3_UNINSTALL_PING%" -n 3 127.0.0.1 >nul & rmdir /s /q "%T3_UNINSTALL_RUNTIME%""',
     ],
     {
-      env: { ...process.env, T3_UNINSTALL_RUNTIME: dir },
+      cwd: NodePath.win32.dirname(ping),
+      env: { ...process.env, T3_UNINSTALL_PING: ping, T3_UNINSTALL_RUNTIME: dir },
       windowsVerbatimArguments: true,
       detached: true,
       stdio: "ignore",
@@ -152,9 +161,7 @@ const planUninstall = Effect.fn("cli.uninstall.plan")(function* (input: {
   const status = yield* service.status;
   const installedBaseDir =
     status.supported && status.installed ? status.installedBaseDir : undefined;
-  const servesThisHome =
-    installedBaseDir !== undefined &&
-    path.resolve(installedBaseDir) === path.resolve(input.baseDir);
+  const servesThisHome = installedBaseDir !== undefined && status.otherBaseDir === undefined;
   const versionsDir = pinnedRuntimeVersionsDir(path, input.baseDir);
   const runtimeDir = path.dirname(versionsDir);
   const launchedAs = (yield* HostProcess.IsExecutable) ? yield* resolveLauncherPath : undefined;
@@ -218,12 +225,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
   const service = yield* BootService.BootService;
   const plan = yield* planUninstall({ baseDir: input.baseDir });
   // J5: the PATH line the installer added to shell startup files (FORK.md case 52).
-  const cleanup = yield* planShellCleanup(input.baseDir).pipe(
-    Effect.mapError(
-      (error) =>
-        new CliUninstallError({ reason: `Could not read a shell startup file: ${error.message}` }),
-    ),
-  );
+  const cleanup = yield* planShellCleanup(input.baseDir);
   const profiles = cleanup.profiles;
   // The installer's link, when uninstall wasn't started through it.
   const installerLink =
@@ -236,8 +238,7 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
     plan.launchers.length === 0 &&
     plan.runtimeDir === undefined &&
     profiles.length === 0 &&
-    installerLink === undefined &&
-    cleanup.appLinks.length === 0
+    installerLink === undefined
   ) {
     yield* Console.log(`Nothing to remove: j5 is not installed for ${input.baseDir}.`);
     if (!(yield* HostProcess.IsExecutable)) {
@@ -256,7 +257,6 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
     yield* Console.log(`  every downloaded version under ${plan.runtimeDir}`);
   }
   if (installerLink !== undefined) yield* Console.log(`  the launcher at ${installerLink}`);
-  for (const link of cleanup.appLinks) yield* Console.log(`  the desktop app's link at ${link}`);
   for (const profile of profiles) yield* Console.log(`  the PATH line J5 added to ${profile}`);
   yield* Console.log(
     `Your projects, threads, and settings under ${plan.userdataDir} are kept. Delete that directory yourself if you want them gone too.`,
@@ -278,12 +278,14 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
     }
   }
 
-  if (plan.service) {
+  // The prompt can wait a long time; keep a service or launcher that changed hands meanwhile.
+  if (plan.service && (yield* service.status).otherBaseDir !== undefined) {
+    yield* Console.log("Left the background service: it now serves another J5 home.");
+  } else if (plan.service) {
     yield* service.uninstall;
     yield* Console.log("Removed the background service.");
   }
   for (const launcher of plan.launchers) {
-    // The prompt can wait a long time; never delete a file that replaced the launcher meanwhile.
     if (!(yield* ownsLauncher(launcher, plan.versionsDir))) {
       yield* Console.log(`Left ${launcher}: it no longer runs this j5.`);
       continue;
@@ -308,25 +310,16 @@ const runUninstall = Effect.fn("cli.uninstall.run")(function* (input: {
       );
     yield* Console.log(`Removed ${installerLink}.`);
   }
-  yield* removeAppLinks(cleanup.appLinks);
-  if (profiles.length > 0) {
-    yield* removeJ5PathLines(profiles).pipe(
-      Effect.mapError(
-        () => new CliUninstallError({ reason: `Could not edit ${profiles.join(", ")}.` }),
-      ),
-    );
-    yield* Console.log(`Removed the PATH line from ${profiles.join(", ")}.`);
-  }
+  yield* removeJ5PathLines(profiles);
   if (plan.runtimeDir !== undefined) {
     // Windows refuses to unlink this running executable; a detached shell removes it after exit.
     if (platform === "win32") {
       const runtimeDir = plan.runtimeDir;
-      const comspec = environment["ComSpec"] ?? environment["COMSPEC"] ?? "cmd.exe";
       const notScheduled = () =>
         new CliUninstallError({
           reason: `Could not schedule removal of ${runtimeDir}. Delete it yourself once this window is closed.`,
         });
-      yield* awaitDetachedSpawn(() => spawnWindowsRemoval(comspec, runtimeDir)).pipe(
+      yield* awaitDetachedSpawn(() => spawnWindowsRemoval(environment, runtimeDir)).pipe(
         Effect.mapError(notScheduled),
       );
       yield* Console.log(`${runtimeDir} will be removed once j5 exits.`);

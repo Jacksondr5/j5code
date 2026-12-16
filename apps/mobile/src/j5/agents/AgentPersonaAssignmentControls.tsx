@@ -1,14 +1,9 @@
 import {
   AGENT_PERSONA_DRIFT_MESSAGE,
   agentPersonaDrift,
-  presentAgentHandoff,
   presentAgentPersonaAssignment,
-} from "@t3tools/client-runtime/j5/agent-personas";
-import type {
-  EnvironmentId,
-  OrchestrationV2AgentPersonaAssignment,
-  ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/client-runtime/j5/agentPersonas";
+import type { EnvironmentId, OrchestrationV2AgentPersonaAssignment } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react-native";
 
 import { View } from "react-native";
@@ -28,8 +23,6 @@ export function AgentPersonaAssignmentControls(props: {
   readonly environmentId?: EnvironmentId;
   /** The unsent draft's composer key, where the choice can still be undone. */
   readonly draftKey?: string;
-  /** The server thread this control belongs to; enables the handoff artifact status. */
-  readonly threadId?: ThreadId;
   /** The one-line composer: only the persona and its remove action, as upstream shows only the model icon. */
   readonly compact?: boolean;
   /** A started thread's model can be switched: opens the thread's settings, as upstream's model control does. */
@@ -39,14 +32,6 @@ export function AgentPersonaAssignmentControls(props: {
   const resolve = useMessages();
   const presentation = presentAgentPersonaAssignment(props.assignment, resolve);
   const label = { persona: presentation.personaLabel, route: presentation.routeLabel };
-  const handoffs = useEnvironmentQuery(
-    props.environmentId === undefined || props.threadId === undefined
-      ? null
-      : // Environment-wide and shared with every other handoff reader; rows from older runs only.
-        agentPersonaEnvironment.handoffs({ environmentId: props.environmentId, input: {} }),
-  );
-  const handoff = handoffs.data?.handoffs.find((entry) => entry.threadId === props.threadId);
-  const handoffPresentation = handoff === undefined ? null : presentAgentHandoff(handoff, resolve);
   const catalog = useEnvironmentQuery(
     props.environmentId === undefined
       ? null
@@ -88,19 +73,6 @@ export function AgentPersonaAssignmentControls(props: {
           maxWidth={44}
           showChevron={false}
           onPress={() => clearDraftAgent(draftKey)}
-        />
-      ) : null}
-      {!compact && handoffPresentation ? (
-        <ComposerInlineControl
-          accessibilityLabel={gt("Handoff artifact: {status}", {
-            status: handoffPresentation.label,
-          })}
-          accessibilityHint={handoffPresentation.detail}
-          icon={handoffPresentation.tone === "success" ? "doc.text" : "exclamationmark.triangle"}
-          label={handoffPresentation.label}
-          maxWidth={200}
-          showChevron={false}
-          static
         />
       ) : null}
       {!compact && drift === "changed" ? (

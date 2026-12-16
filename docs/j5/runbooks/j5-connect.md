@@ -159,7 +159,10 @@ J5 Connect refuses to start without the Dex settings that let J5 servers notice 
 
 - Dex's own sessions are off. With them on, Dex keeps answering refreshes for a user who was deleted upstream.
 - Only the authorization-code and refresh-token grants are allowed.
-- Refresh tokens rotate on every use, with a reuse interval of zero.
+- Dex gives out a new refresh token on a refresh more than 30 seconds after it last gave one out. A refresh within those 30 seconds gets the current refresh token back. Those 30 seconds are Dex's reuse interval.
+- The image accepts a reuse interval of whole seconds from `1s` to `60s`, written like `30s`. The image refuses to start with rotation turned off.
+- Within the reuse interval, Dex answers the refresh token it last replaced by sending the current refresh token. So a server whose reply from Dex was lost gets its token back when it retries. Without the interval, that server would keep a dead token, and the person on that account would be suspended 24 hours later.
+- Within the reuse interval, Dex doesn't ask the identity provider. A server checks each account every hour, so only the server's immediate retry falls inside the interval.
 - With `oidc`, the scopes must include `offline_access`, so the provider issues refresh tokens. Without it, every refresh fails, and everyone is suspended once their account has gone 24 hours unconfirmed.
 - Dex's management API listens only inside the container, with reflection off.
 
@@ -194,6 +197,7 @@ On a host the internet can't reach, give Caddy your own certificate. Copy the bu
 
 {$J5_CONNECT_HOST} {
 	tls /certs/cert.pem /certs/key.pem
+	redir / https://j5.codes 302
 	reverse_proxy /j5/registrations* 127.0.0.1:5559
 	reverse_proxy 127.0.0.1:5556
 }
@@ -278,7 +282,7 @@ Registering by hand is an operator's tool, for recovering a server whose registr
 
    Joining works out the redirect URIs again from those addresses and saves them, so an address left off here is one people can't sign in at. Pass `-` as the file to read the secret from stdin. Joining checks the secret and every redirect URI first. If one is missing, it prints the full list and changes nothing.
 
-To stop trusting a J5 Connect, run `j5 auth connect leave` on the server. Leaving signs out every device that signed in through it; see [Leaving a J5 Connect](j5-connect-migration.md#leaving-a-j5-connect).
+To stop trusting a J5 Connect, run `j5 auth connect leave` on the server. It prints who will be signed out, and leaves only when you run it again with `--yes`. Leaving signs out every device that signed in through it; see [Leaving a J5 Connect](j5-connect-migration.md#leaving-a-j5-connect).
 
 ### Manage clients
 

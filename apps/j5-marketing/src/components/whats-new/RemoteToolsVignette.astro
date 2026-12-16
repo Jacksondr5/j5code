@@ -1,0 +1,119 @@
+---
+import Icon from "./Icon.astro";
+import { highlightJson } from "./worklog";
+
+/**
+ * A thread whose agent starts a Peer Agent and a delegate on another machine. The app sums the two
+ * calls up as one work group, and "Spawn a Peer Agent" is j5_spawn_agent's MCP title, which the
+ * app shows as is. worklog.css says where the rows were measured.
+ */
+const STUDIO_MAC = "7d1e9a40-3c2b-4f85-b6a1-5e0c94d2f817";
+
+const spawnOutput = {
+  participant_id: "agent:j5:a2a:thread:j5:a2a:5f0c2e81d4b7a913",
+  thread_id: "thread:j5:a2a:5f0c2e81d4b7a913",
+  link: "<t3-thread://v2/7d1e9a40-3c2b-4f85-b6a1-5e0c94d2f817/thread:j5:a2a:5f0c2e81d4b7a913>",
+  project_id: "4b7f2c19-8e3a-4d60-a1f5-93c0e7b2d846",
+  project_title: "invoice-ios",
+  server: "studio-mac",
+};
+
+const delegateOutput = {
+  taskId: "task:9b2e61c0",
+  childThreadId: "thread:delegate:9b2e61c0",
+  link: "<t3-thread://v2/7d1e9a40-3c2b-4f85-b6a1-5e0c94d2f817/thread:delegate:9b2e61c0>",
+  status: "running",
+  workState: "working",
+};
+
+const J5_MARK =
+  "M0 0H44V34C44 48.5 36 57 22 57C8.8 57 1 49.5 0 36H13C14 42.2 17.2 45.5 23 45.5C28.6 45.5 31 41.5 31 34V11H13V0H0ZM51 0H91V11H63L62 21C66.2 19 70.7 18 76 18C87.2 18 94 25.2 94 36.5C94 49.3 84.2 57 70 57C60.7 57 52.8 54.3 47 49L53 39C58.1 43.3 64 46 70 46C77 46 81 42.4 81 37C81 31.3 77.2 28 70 28C65 28 60.8 29 56 31L50 27L51 0Z";
+---
+
+<div class="app app--window piece rt" data-piece="remote-tools" data-vignette>
+  <div class="rt__thread">
+    <div class="bubble-a">
+      Start an ios-reviewer on studio-mac to look at the share sheet. Then have ios-builder run the simulator tests there.
+    </div>
+
+    <div class="rt__work">
+      <button type="button" class="wl-turn" aria-expanded="true" data-wl-toggle="rt-turn">
+        Worked for 38s<Icon name="chevron-right" />
+      </button>
+      <div class="wl-list" id="rt-turn">
+        <div class="wl-row" role="button" tabindex="0" aria-expanded="false" aria-label="Used J5 Code integration and delegated 1 task" data-wl-toggle="rt-group" data-hot>
+          <span class="wl-line">
+            <span class="wl-icon"><Icon name="hammer" /></span>
+            <span class="wl-label">Used J5 Code integration and delegated 1 task</span>
+            <span class="wl-time wl-time--group">2:31 PM</span>
+          </span>
+        </div>
+        <div class="wl-group" id="rt-group" hidden>
+          <div class="wl-row" role="button" tabindex="0" aria-expanded="false" aria-label="Spawn a Peer Agent" data-wl-toggle="rt-spawn" data-hot>
+            <span class="wl-line">
+              <span class="wl-icon"><Icon name="wrench" /></span>
+              <span class="wl-label">Spawn a Peer Agent</span>
+              <span class="wl-chev"><Icon name="chevron-right" /></span>
+              <span class="wl-time">2:31 PM</span>
+            </span>
+          </div>
+          <div class="wl-details" id="rt-spawn" hidden>
+            <div class="wl-input">
+              <p><span>title </span>Review the share sheet</p>
+              <p><span>persona </span>ios-reviewer</p>
+              <p><span>environment_id </span>{STUDIO_MAC}</p>
+              <p><span>project_id </span>{spawnOutput.project_id}</p>
+              <p><span>brief </span>Review the share sheet change in invoice-ios and send your findings to me.</p>
+            </div>
+            <pre class="wl-output" set:html={highlightJson(spawnOutput)} />
+          </div>
+
+          <div class="wl-row" role="button" tabindex="0" aria-expanded="false" aria-label="Delegated a child task" data-wl-toggle="rt-delegate" data-hot>
+            <span class="wl-line">
+              <span class="wl-icon">
+                <svg class="wl-mark" viewBox="0 0 94 57" aria-hidden="true"><path d={J5_MARK}></path></svg>
+              </span>
+              <span class="wl-label">Delegated a child task</span>
+              <span class="wl-chev"><Icon name="chevron-right" /></span>
+              <span class="wl-time">2:31 PM</span>
+            </span>
+          </div>
+          <div class="wl-details" id="rt-delegate" hidden>
+            <div class="wl-input">
+              <p><span>title </span>Run the share sheet tests</p>
+              <p><span>persona </span>ios-builder</p>
+              <p><span>target </span>{JSON.stringify({ environmentId: STUDIO_MAC })}</p>
+              <p><span>task </span>Run the share sheet tests on the iPhone simulator and report what fails.</p>
+            </div>
+            <pre class="wl-output" set:html={highlightJson(delegateOutput)} />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p class="reply-a">
+      I started ios-reviewer on studio-mac, in its invoice-ios project, with your persona. ios-builder is running the
+      simulator tests there as a delegate. I'll tell you what it finds.
+    </p>
+  </div>
+</div>
+
+<style>
+  .rt__thread {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 20px;
+  }
+
+  .rt__work {
+    display: flex;
+    flex-direction: column;
+  }
+
+  @media (max-width: 640px) {
+    .rt__thread {
+      padding: 14px;
+    }
+  }
+</style>

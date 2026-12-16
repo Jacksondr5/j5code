@@ -5,15 +5,13 @@ import * as NodeSqlite from "node:sqlite";
 import type { J5DatabaseMigrations } from "@t3tools/shared/j5/databaseMigrations";
 
 import { J5_A2A_MIGRATIONS_TABLE, migrationEntries } from "../a2a/Migrations.ts";
-import {
-  RUN_OBSERVABILITY_MIGRATIONS_TABLE,
-  runObservabilityMigrationIds,
-} from "../run-observability/Migrations.ts";
 
 /** The newest migration this build knows in each J5 ledger. */
 export const J5_BUILD_MIGRATION_HEADS: J5DatabaseMigrations = {
   [J5_A2A_MIGRATIONS_TABLE]: Math.max(...migrationEntries.map(([id]) => id)),
-  [RUN_OBSERVABILITY_MIGRATIONS_TABLE]: Math.max(...runObservabilityMigrationIds),
+  // Retired lane: builds that shipped it report 1 for every home, and their switch check reads a
+  // ledger a release omits as 0, so every release keeps publishing it.
+  j5_run_observability_migrations: 1,
 };
 
 interface RecordedMigration {

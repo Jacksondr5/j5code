@@ -7,7 +7,7 @@ import {
   observeSharedMessages,
   sharedQueuedRuns,
   type ThreadAuthorIndex,
-} from "@t3tools/client-runtime/j5/shared-conversation";
+} from "@t3tools/client-runtime/j5/sharedConversation";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { ThreadAuthors } from "@t3tools/contracts/j5";
 import * as Option from "effect/Option";

@@ -10,7 +10,7 @@ import { runJ5A2AMigrations } from "./Migrations.ts";
 import { A2ALedger } from "./LedgerService.ts";
 import { ParticipantPlacementService } from "./PlacementService.ts";
 import { AgentCrewInstanceService } from "./AgentCrewInstanceService.ts";
-import { PlaybookCrewRelay } from "../playbooks/PlaybookCrewRelay.ts";
+import { PlaybookStore } from "../playbooks/PlaybookStore.ts";
 import { CREW_ALERT_EXCHANGE_PREFIX } from "./crewFailureAlert.ts";
 import { makeFleetRead } from "./fleetRead.ts";
 import { LedgerProjectId, ParticipantId } from "./contracts.ts";
@@ -172,8 +172,8 @@ it.effect(
         0,
       );
       yield* sql`INSERT INTO j5_a2a_human_person
-        (person_id, is_local_operator, created_at, display_name, name_key)
-        VALUES ('human:operator', 1, ${at}, 'Operator', 'operator')`;
+        (person_id, is_local_operator, created_at, display_name)
+        VALUES ('human:operator', 1, ${at}, 'Operator')`;
       const participant = (id: string, project: string): ParticipantPlacementView => ({
         projectId: LedgerProjectId.make(project),
         participantId: ParticipantId.make(id),
@@ -208,7 +208,7 @@ it.effect(
                 ]),
             }),
             Layer.mock(AgentCrewInstanceService)({ listForProject: () => Effect.succeed([]) }),
-            Layer.mock(PlaybookCrewRelay)({}),
+            Layer.mock(PlaybookStore)({ activeRunSummaries: () => Effect.succeed([]) }),
           ),
         ),
       );
@@ -231,9 +231,9 @@ it.effect(
         ["Remote receiver", "Remote receiver"],
       );
       yield* sql`INSERT INTO j5_a2a_human_person
-        (person_id, is_local_operator, created_at, display_name, name_key, removed_at)
-        VALUES ('human:viewer', 0, ${at}, 'Viewer', 'viewer', NULL),
-               ('human:removed', 0, ${at}, 'Removed person', NULL, ${at})`;
+        (person_id, is_local_operator, created_at, display_name, removed_at)
+        VALUES ('human:viewer', 0, ${at}, 'Viewer', NULL),
+               ('human:removed', 0, ${at}, 'Removed person', ${at})`;
       yield* sql`INSERT INTO j5_a2a_person_level
         (person_id, scope_kind, scope_id, level, created_at, updated_at)
         VALUES ('human:viewer', 'project', 'p', 'viewer', ${at}, ${at})`;

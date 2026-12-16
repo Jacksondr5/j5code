@@ -20,7 +20,7 @@ import {
   toggleCleanupPath,
   uncommittedFilesLabel,
   worktreeCleanupKey,
-} from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+} from "@t3tools/client-runtime/j5/crewWorktreeCleanup";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useState } from "react";
 import { Linking, Platform, Pressable, View } from "react-native";
@@ -40,6 +40,7 @@ import {
   readWorktreeCleanupSources,
   worktreeCleanupSourcesAtom,
 } from "./inboxSources";
+import { serverLabel } from "../serverLabel";
 
 const UNAVAILABLE = msg(
   "This environment is unavailable, or only an Owner of this server can answer.",
@@ -75,7 +76,11 @@ export function useWorktreeCleanupInbox() {
     if (result._tag === "Success") {
       setAnsweredHere((current) => new Map(current).set(key, { ...item, ...result.value.item }));
     } else {
-      const failure = answerFailure(squashAtomCommandFailure(result), m);
+      const failure = answerFailure(
+        squashAtomCommandFailure(result),
+        serverLabel(item.environmentId),
+        m,
+      );
       setErrors((current) => ({ ...current, [key]: failure.message }));
       if (failure.alreadyAnswered) setAnsweredHere((current) => new Map(current).set(key, null));
     }

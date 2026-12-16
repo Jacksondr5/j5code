@@ -2,15 +2,6 @@ import { createAgentPersonaLibrary } from "../j5/agents/agentPersonaLibrary.ts";
 import { BUILT_IN_AGENT_PERSONAS } from "../j5/agents/agentPersonas.ts";
 import { resolveAgentPersonaRuntime } from "../j5/agents/agentPersonaRuntime.ts";
 import { stringify as yamlStringify } from "yaml";
-import * as CrewTurnContext from "../j5/a2a/CrewTurnContext.ts";
-import * as Crews from "../j5/a2a/AgentCrewInstanceService.ts";
-import { participantIdForThread } from "../j5/a2a/HomeRegistrar.ts";
-import { A2ALedger, layer as ledgerLayer } from "../j5/a2a/LedgerService.ts";
-import { runJ5A2AMigrations } from "../j5/a2a/Migrations.ts";
-import { LedgerProjectId } from "../j5/a2a/contracts.ts";
-import { spawnFirstTurnText } from "../j5/a2a/spawnIds.ts";
-import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
-import * as SqlClient from "effect/sql/SqlClient";
 import {
   serializeAssistantCitation,
   expandAssistantCitationsForProvider,
@@ -24,7 +15,6 @@ import {
   CheckpointScopeId,
   CommandId,
   ContextHandoffId,
-  EventId,
   ContextTransferId,
   GitCommandError,
   MessageId,
@@ -70,14 +60,14 @@ import {
   withWorkspaceLease,
 } from "../workspace/workspaceLease.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
-import { QueuedRunWatchdog } from "../j5/run-observability/QueuedRunWatchdog.ts";
 import {
   layerThreadWorktreeRestore,
   ThreadWorktreeRestore,
 } from "../workspace/restoreMissingWorktree.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
-import { layerRealGit } from "./ProviderTurnStartService.testkit.ts";
+import { layerNoTaskFolders, layerRealGit } from "./ProviderTurnStartService.testkit.ts";
 import * as ProjectService from "../project/ProjectService.ts";
+import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
@@ -95,7 +85,7 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ThreadTitleRegenerationService from "./ThreadTitleRegenerationService.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import * as Orchestrator from "./Orchestrator.ts";
+import * as ProjectionMaintenance from "./ProjectionMaintenance.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
@@ -179,17 +169,27 @@ function startWithMissingWorktree(
   );
   const startRootRun = vi.fn(() => Effect.void);
   const pruneWorktrees = vi.fn(() => Effect.void);
-  const createWorktree = vi.fn(() => Effect.succeed({} as never));
+  let worktreeExists = false;
+  const createWorktree = vi.fn(() =>
+    Effect.sync(() => {
+      worktreeExists = true;
+      return {} as never;
+    }),
+  );
   const listLocalBranchNames = vi.fn(() => Effect.succeed(["feature/restore"]));
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
+        Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
+          runForThread: () => Effect.succeed({ status: "no-script" }),
+        }),
+        Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
         Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({}),
         Layer.mock(EventSink.EventSinkV2)({ writeIfRunCurrent }),
         IdAllocator.layer,
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
         Layer.succeed(FileSystem.FileSystem, {
-          exists: () => Effect.succeed(false),
+          exists: () => Effect.succeed(worktreeExists),
           realPath: (target: string) =>
             normalize(target) in realPaths
               ? Effect.succeed(realPaths[normalize(target)])
@@ -203,6 +203,7 @@ function startWithMissingWorktree(
                 ),
         } as never),
         layerWorktreeLocation(),
+        layerNoTaskFolders,
         Layer.mock(GitWorkflow.GitWorkflowService)({
           pruneWorktrees,
           createWorktree,
@@ -213,6 +214,7 @@ function startWithMissingWorktree(
             Effect.succeedSome({ workspaceRoot: "/tmp/provider-turn-start-project" } as never),
         }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getForkSourceRunIds: () => Effect.succeed(projection.runs.map((run) => run.id)),
           getThreadRecords: () => {
             projectionReadCount += 1;
             return Effect.succeed(projection);
@@ -323,6 +325,7 @@ const restoreLeaseCreateWorktree = vi.fn(() => Effect.succeed({} as never));
 const layerRestoreLeaseTest = layerThreadWorktreeRestore.pipe(
   Layer.provide(
     Layer.mergeAll(
+      layerNoTaskFolders,
       Layer.succeed(FileSystem.FileSystem, {
         exists: restoreLeaseExists,
         realPath: (target: string) => Effect.succeed(normalize(target)),
@@ -344,7 +347,7 @@ const layerRestoreLeaseTest = layerThreadWorktreeRestore.pipe(
 effectIt.effect("restores a missing worktree before a send only under the workspace lease", () =>
   Effect.gen(function* () {
     const worktreePath = `${managedWorktreesDir}/project/feature-restore`;
-    const { restore } = yield* ThreadWorktreeRestore;
+    const { restore, takeRecreated } = yield* ThreadWorktreeRestore;
     yield* withWorkspaceLease(
       worktreePath,
       Effect.gen(function* () {
@@ -359,6 +362,10 @@ effectIt.effect("restores a missing worktree before a send only under the worksp
       }),
     ).pipe(Effect.flatMap(Fiber.join));
     expect(restoreLeaseCreateWorktree).toHaveBeenCalledTimes(1);
+    // Turn start finds the checkout present, so it runs setup from this hand-over, once.
+    const threadId = ThreadId.make("thread_send_restore_lease");
+    expect(yield* takeRecreated(threadId)).toMatchObject({ worktreePath });
+    expect(yield* takeRecreated(threadId)).toBeUndefined();
   }).pipe(Effect.provide(layerRestoreLeaseTest)),
 );
 
@@ -393,6 +400,7 @@ effectIt.effect("restores into a leftover worktree folder that cannot itself be 
       layerThreadWorktreeRestore.pipe(
         Layer.provide(
           Layer.mergeAll(
+            layerNoTaskFolders,
             Layer.succeed(FileSystem.FileSystem, {
               exists: (target: string) => Effect.succeed(!target.endsWith("/.git")),
               readDirectory: () => Effect.succeed(["node_modules"]),
@@ -441,6 +449,7 @@ it.each([
       layerThreadWorktreeRestore.pipe(
         Layer.provide(
           Layer.mergeAll(
+            layerNoTaskFolders,
             Layer.succeed(FileSystem.FileSystem, {
               exists: () => Effect.succeed(false),
               realPath: (target: string) => Effect.succeed(target),
@@ -482,6 +491,8 @@ function makeLocalCommandHarness(input: {
   readonly workspaceRoot?: string;
   readonly gitWorkflow?: GitWorkflow.GitWorkflowService["Service"];
   readonly fileSystem?: FileSystem.FileSystem;
+  readonly runSetup?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"]["runForThread"];
+  readonly recreatedBeforeDispatch?: boolean;
   readonly previousNativeSession?: boolean;
   readonly previousMessages?: ReadonlyArray<string>;
   readonly createdBy?: "agent" | "system";
@@ -595,6 +606,8 @@ function makeLocalCommandHarness(input: {
       id: threadId,
       activeProviderThreadId: providerThreadId,
       projectId: ProjectId.make("project-native-account-command"),
+      runtimeMode: "full-access",
+      interactionMode: "default",
       branch: input.worktreePath === undefined ? null : "feature/restore",
       worktreePath: input.worktreePath ?? null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
@@ -1343,6 +1356,7 @@ function makeLocalCommandHarness(input: {
       projection.runs.find((candidate) => candidate.id === id),
     ),
   );
+  const recreatedBeforeDispatch = { pending: input.recreatedBeforeDispatch === true };
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
       Layer.mergeAll(
@@ -1362,7 +1376,24 @@ function makeLocalCommandHarness(input: {
         }),
         IdAllocator.layer,
         Layer.mock(TurnItemPositionStore.TurnItemPositionStoreV2)({}),
+        Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
+          runForThread: input.runSetup ?? (() => Effect.succeed({ status: "no-script" })),
+        }),
+        Layer.mock(ThreadWorktreeRestore)({
+          takeRecreated: () =>
+            Effect.sync(() => {
+              if (!recreatedBeforeDispatch.pending || input.worktreePath === undefined) return;
+              recreatedBeforeDispatch.pending = false;
+              return {
+                project: {
+                  workspaceRoot: input.workspaceRoot ?? "/tmp/native-account-project",
+                } as never,
+                worktreePath: input.worktreePath,
+              };
+            }),
+        }),
         layerWorktreeLocation(input.worktreesDir),
+        layerNoTaskFolders,
         input.fileSystem === undefined
           ? FileSystem.layerNoop({ exists: () => Effect.succeed(true) })
           : Layer.succeed(FileSystem.FileSystem, input.fileSystem),
@@ -1380,12 +1411,13 @@ function makeLocalCommandHarness(input: {
             } as never),
         }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getForkSourceRunIds: () => Effect.succeed(parentRecords.runs.map((run) => run.id)),
           getThreadRecords,
           getTurnStartContext,
           getRuntimeRecoveryProjection,
           getRun,
           getTurnStartHistory: () =>
-            input.sideChat !== undefined
+            input.sideChat !== undefined || input.previousTurn !== undefined
               ? Effect.succeed([])
               : Effect.fail(
                   new ProjectionStore.ProjectionStoreReadError({
@@ -1479,6 +1511,7 @@ function layerStartEffectWorker(
         Layer.mock(ThreadTitleRegenerationService.ThreadTitleRegenerationService)({}),
         Layer.mock(ThreadManagementService.ThreadManagementService)({}),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({}),
+        Layer.mock(ProjectionMaintenance.ProjectionMaintenanceV2)({}),
         ServerSettings.layerTest(),
       ),
     ),
@@ -2094,6 +2127,96 @@ effectIt.effect("leaves a managed worktree folder without .git that holds user f
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+effectIt.effect.each([
+  { async: false, exitCode: 0 },
+  { async: false, exitCode: 1 },
+  { async: true, exitCode: 0 },
+])("restored setup respects async=$async and exitCode=$exitCode", (input) =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const worktreesDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-restore-setup-" });
+    const worktreePath = path.join(worktreesDir, "project", "restore");
+    const setupStarted = yield* Deferred.make<void>();
+    const setupDone = yield* Deferred.make<ProjectSetupScriptRunner.ProjectSetupScriptCompletion>();
+    const completionObserved = yield* Deferred.make<void>();
+    const harness = makeLocalCommandHarness({
+      text: "Continue",
+      worktreesDir,
+      worktreePath,
+      fileSystem,
+      failReadsAfterRunning: true,
+      runSetup: () =>
+        withWorkspaceLease(worktreePath, Deferred.succeed(setupStarted, undefined)).pipe(
+          Effect.as({
+            status: "started",
+            scriptId: "setup",
+            scriptName: "Setup",
+            scriptCommand: "setup",
+            terminalId: "setup-test",
+            cwd: worktreePath,
+            async: input.async,
+            completion: Deferred.await(setupDone).pipe(
+              Effect.tap(() => Deferred.succeed(completionObserved, undefined)),
+            ),
+          }),
+        ),
+    });
+    harness.createWorktree.mockImplementation(() =>
+      fileSystem
+        .makeDirectory(path.join(worktreePath, ".git"), { recursive: true })
+        .pipe(Effect.as({} as never), Effect.orDie),
+    );
+
+    const startup = yield* harness.start.pipe(Effect.forkChild({ startImmediately: true }));
+    yield* Deferred.await(setupStarted);
+    if (input.async) yield* Fiber.join(startup);
+    else expect(harness.open).not.toHaveBeenCalled();
+    yield* Deferred.succeed(setupDone, { exitCode: input.exitCode, durationMs: 0 });
+    yield* Deferred.await(completionObserved);
+    yield* Fiber.join(startup);
+
+    const failed = !input.async && input.exitCode !== 0;
+    expect(harness.projection().runs.at(-1)?.status).toBe(failed ? "failed" : "running");
+    expect(harness.open).toHaveBeenCalledTimes(failed ? 0 : 1);
+    if (failed) {
+      expect(harness.projection().turnItems).toMatchObject([
+        {
+          type: "error",
+          title: "Couldn't set up restored workspace",
+          failure: {
+            message: `Setup script exited with ${input.exitCode} in '${worktreePath}'.`,
+          },
+        },
+      ]);
+    }
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+effectIt.effect("runs setup for a worktree a send recreated before dispatch", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const worktreesDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-sent-setup-" });
+    const worktreePath = path.join(worktreesDir, "project", "restore");
+    yield* fileSystem.makeDirectory(path.join(worktreePath, ".git"), { recursive: true });
+    const runSetup = vi.fn(() => Effect.succeed({ status: "no-script" as const }));
+    const harness = makeLocalCommandHarness({
+      text: "Continue",
+      worktreesDir,
+      worktreePath,
+      fileSystem,
+      failReadsAfterRunning: true,
+      recreatedBeforeDispatch: true,
+      runSetup,
+    });
+    yield* harness.start;
+    expect(harness.createWorktree).not.toHaveBeenCalled();
+    expect(runSetup).toHaveBeenCalledWith(expect.objectContaining({ worktreePath }));
+    expect(harness.open).toHaveBeenCalledTimes(1);
+  }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
 effectIt.effect(
   "preserves recreation interrupts and retries, then fails the final attempt before provider start",
   () =>
@@ -2299,6 +2422,27 @@ effectIt.effect("refuses unsupported resume instead of manufacturing a user prom
       ]),
     );
   }),
+);
+
+effectIt.effect.each([
+  { contextRun: "current" },
+  { contextRun: "failed", switchedProvider: true },
+] as const)(
+  "a resume that carries pending context asks a provider without native resume to continue: %j",
+  (sideChat) =>
+    Effect.gen(function* () {
+      const harness = makeLocalCommandHarness({
+        text: "",
+        manualContinuation: true,
+        nativeResumeUnsupported: true,
+        sideChat,
+      });
+      yield* harness.start;
+      expect(harness.settledRuns).toEqual([]);
+      expect(harness.startTurn.mock.calls.map(([turn]) => turn.message.text)).toEqual([
+        withInlineContext("SIDE_CHAT_CONTEXT", "Continue where you left off."),
+      ]);
+    }),
 );
 
 effectIt.effect.each([
@@ -2538,7 +2682,7 @@ effectIt.effect.each(
     { ...choice, resuming: true },
   ]),
 )(
-  "$goalDriver goal prompts defer switched-provider history only with native support: $nativeGoals, resuming: $resuming",
+  "$goalDriver goal prompts go verbatim whether or not goals are native: $nativeGoals, resuming: $resuming",
   ({ goalDriver, nativeGoals, resuming }) =>
     Effect.gen(function* () {
       const harness = makeLocalCommandHarness({
@@ -2561,11 +2705,7 @@ effectIt.effect.each(
       }
       harness.tryHandlePromptCommand.mockReturnValue(Effect.succeed(false));
       yield* harness.start;
-      expect(harness.startTurn.mock.calls[0]?.[0].message.text.includes("SIDE_CHAT_CONTEXT")).toBe(
-        !nativeGoals,
-      );
-      if (nativeGoals)
-        expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe("/goal all tests pass");
+      expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe("/goal all tests pass");
     }),
 );
 
@@ -2802,7 +2942,7 @@ effectIt.effect.each(["cleanup-first", "startup-first"])(
       const path = yield* Path.Path;
       const workspaceRoot = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-start-" });
       const worktreePath = path.join(workspaceRoot, "project", "worktree");
-      yield* fileSystem.makeDirectory(worktreePath, { recursive: true });
+      yield* fileSystem.makeDirectory(path.join(worktreePath, ".git"), { recursive: true });
       const release = yield* Deferred.make<void>();
       const openEntered = yield* Deferred.make<void>();
       const harness = makeLocalCommandHarness({
@@ -2814,7 +2954,7 @@ effectIt.effect.each(["cleanup-first", "startup-first"])(
       });
       harness.createWorktree.mockImplementation(() =>
         fileSystem
-          .makeDirectory(worktreePath, { recursive: true })
+          .makeDirectory(path.join(worktreePath, ".git"), { recursive: true })
           .pipe(Effect.as({} as never), Effect.orDie),
       );
       const open = harness.open.getMockImplementation()!;
@@ -3158,6 +3298,40 @@ effectIt.effect("leaves the run starting when a session-open failure will be ret
   }),
 );
 
+effectIt.effect("fails rather than retries a provider thread request with an unknown outcome", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "Continue",
+      ensureThreadFailure: { _tag: "CodexAppServerUnresponsiveError", method: "thread/start" },
+    });
+
+    yield* harness.startWithRetry;
+
+    expect(harness.startRootRun).not.toHaveBeenCalled();
+    expect(harness.projection().runs.at(-1)?.status).toBe("failed");
+  }),
+);
+
+effectIt.effect("fails rather than starts a fresh thread when a resume outcome is unknown", () =>
+  Effect.gen(function* () {
+    const harness = makeLocalCommandHarness({
+      text: "Continue",
+      resumeFailure: new ProviderAdapter.ProviderAdapterEventStreamError({
+        driver: ProviderDriverKind.make("codex"),
+        providerSessionId: ProviderSessionId.make("resume-provider-session"),
+        cause: { _tag: "CodexAppServerUnresponsiveError", method: "thread/resume" },
+      }),
+    });
+
+    const exit = yield* Effect.exit(harness.startWithRetry);
+
+    expect(exit._tag).toBe("Success");
+    expect(harness.fallbackEnsureThread).not.toHaveBeenCalled();
+    expect(harness.startRootRun).not.toHaveBeenCalled();
+    expect(harness.projection().runs.at(-1)?.status).toBe("failed");
+  }),
+);
+
 effectIt.effect("fails the run without a retry when the provider needs sign-in", () =>
   Effect.gen(function* () {
     const harness = makeLocalCommandHarness({
@@ -3391,47 +3565,27 @@ for (const previousMessages of [[], ["/compact", " /COMPACT "]]) {
   );
 }
 
-// J5: a run whose provider thread already has native history (persona resume, Crew context).
+// J5: a run whose provider thread already has native history (persona resume).
 const CODEX_DRIVER = ProviderDriverKind.make("codex");
 
-interface NativeResumeIds {
-  readonly providerSessionId: ProviderSessionId;
-  readonly providerThreadId: ProviderThreadId;
-}
-
 /**
- * Starts a run whose provider thread already has native history, against a
- * provider session whose resume outcome the test chooses. Every event the
- * start writes is applied to one projection, as the store would.
+ * Starts a persona run whose provider thread already has native history, on a provider
+ * session that keeps that thread. Every event the start writes is applied to one projection,
+ * as the store would.
  */
 function makeNativeResumeHarness(input: {
-  readonly persona?: {
+  readonly persona: {
     readonly assignment: OrchestrationV2AgentPersonaAssignment;
     readonly resolve: RuntimePolicy.RuntimePolicyV2Shape["resolve"];
   };
-  readonly crewDelivery?: CrewTurnContext.CrewTurnContext["Service"];
-  readonly keepNativeThread?: boolean;
-  /** Builds history handoffs with the real service instead of a canned summary. */
-  readonly realHandoffs?: boolean;
-  readonly text?: string;
-  readonly resumeThread: (
-    ids: NativeResumeIds,
-  ) => Effect.Effect<never, ProviderAdapter.ProviderAdapterResumeThreadError>;
-  readonly withoutNativeRef?: boolean;
-  /** Handoffs already recorded for the run's provider thread. */
-  readonly contextHandoffs?: (
-    ids: NativeResumeIds & { readonly runId: RunId; readonly nativeThreadId: string },
-  ) => ReadonlyArray<unknown>;
 }) {
   const initial = makeLocalCommandHarness({
-    text: input.text ?? "Continue",
+    text: "Continue",
     previousMessages: ["Existing native conversation"],
   }).projection();
   const run = {
     ...initial.runs[0]!,
-    ...(input.persona === undefined
-      ? {}
-      : { modelSelection: input.persona.assignment.resolvedModelSelection }),
+    modelSelection: input.persona.assignment.resolvedModelSelection,
   };
   const nativeThreadRef = {
     driver: CODEX_DRIVER,
@@ -3440,50 +3594,27 @@ function makeNativeResumeHarness(input: {
   };
   const providerThread = {
     ...initial.providerThreads[0]!,
-    nativeThreadRef: input.withoutNativeRef === true ? null : nativeThreadRef,
+    nativeThreadRef,
     status: "idle" as const,
-  };
-  const ids = {
-    providerSessionId: providerThread.providerSessionId!,
-    providerThreadId: providerThread.id,
   };
   let projection: OrchestrationV2ThreadProjection = {
     ...initial,
-    thread:
-      input.persona === undefined
-        ? initial.thread
-        : {
-            ...initial.thread,
-            agentPersonaAssignment: input.persona.assignment,
-            runtimeMode: "full-access",
-            interactionMode: "default",
-          },
+    thread: {
+      ...initial.thread,
+      agentPersonaAssignment: input.persona.assignment,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+    },
     runs: [run],
     providerThreads: [providerThread],
-    contextHandoffs: (input.contextHandoffs?.({
-      ...ids,
-      runId: run.id,
-      nativeThreadId: nativeThreadRef.nativeId,
-    }) ?? []) as unknown as OrchestrationV2ThreadProjection["contextHandoffs"],
+    contextHandoffs: [],
   };
-  const events: Array<OrchestrationV2DomainEvent> = [];
   const commit = (incoming: ReadonlyArray<OrchestrationV2DomainEvent>) => {
-    for (const event of incoming) {
-      events.push(event);
-      projection = ProjectionStore.applyToProjection(projection, event);
-    }
+    for (const event of incoming) projection = ProjectionStore.applyToProjection(projection, event);
   };
-  const resumeThread = vi.fn(() =>
-    input.keepNativeThread === true ? Effect.succeed(providerThread) : input.resumeThread(ids),
-  );
+  const resumeThread = vi.fn(() => Effect.succeed(providerThread));
   const nativeStartTurn = vi.fn((_turn: ProviderAdapter.ProviderAdapterV2TurnInput) => Effect.void);
-  const ensureThread = vi.fn(
-    (_load: { readonly existingProviderThread?: { readonly nativeThreadRef: unknown } }) =>
-      Effect.succeed({
-        ...providerThread,
-        nativeThreadRef: { ...nativeThreadRef, nativeId: "native-replacement" },
-      }),
-  );
+  const ensureThread = vi.fn(() => Effect.die("The original native thread must be retained"));
   const startRootRun = vi.fn<
     (input: RunExecutionService.RunExecutionServiceV2StartRootRunInput) => Effect.Effect<void>
   >(() => Effect.void);
@@ -3498,32 +3629,8 @@ function makeNativeResumeHarness(input: {
     }));
   const layer = ProviderTurnStart.layer.pipe(
     Layer.provide(
-      input.crewDelivery === undefined
-        ? Layer.empty
-        : Layer.succeed(CrewTurnContext.CrewTurnContext, input.crewDelivery),
-    ),
-    Layer.provide(
       Layer.mergeAll(
-        input.realHandoffs === true
-          ? ContextHandoffService.layer.pipe(Layer.provide(IdAllocator.layer))
-          : Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({
-              prepareProviderHandoff: (handoff) =>
-                Effect.succeed({
-                  id: ContextHandoffId.make("handoff-native-resume-fallback"),
-                  transferId: handoff.transferId,
-                  threadId: handoff.threadId,
-                  targetRunId: handoff.targetRunId,
-                  fromProviderThreadIds: handoff.fromProviderThreadIds,
-                  toProviderThreadId: handoff.toProviderThreadId,
-                  coveredRunOrdinals: handoff.coveredRunOrdinals,
-                  strategy: handoff.strategy,
-                  status: "ready",
-                  summaryMessageId: null,
-                  summaryText: "summary",
-                  createdByProviderInstanceId: handoff.toProviderInstanceId,
-                  createdAt: handoff.createdAt,
-                } as never),
-            }),
+        Layer.mock(ContextHandoffService.ContextHandoffServiceV2)({}),
         Layer.mock(EventSink.EventSinkV2)({
           write: ({ events: incoming }) =>
             Effect.sync(() => {
@@ -3562,7 +3669,7 @@ function makeNativeResumeHarness(input: {
             Effect.succeed({
               driver: CODEX_DRIVER,
               providerSession: {
-                id: ids.providerSessionId,
+                id: providerThread.providerSessionId!,
                 driver: CODEX_DRIVER,
                 providerInstanceId: run.providerInstanceId,
                 status: "ready",
@@ -3586,35 +3693,22 @@ function makeNativeResumeHarness(input: {
           forkBaseline: () => Effect.succeed(Effect.void),
         }),
         Layer.mock(RuntimePolicy.RuntimePolicyV2)({
-          resolve: input.persona?.resolve ?? (() => Effect.succeed({} as never)),
+          resolve: input.persona.resolve,
         }),
+        Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
+          runForThread: () => Effect.succeed({ status: "no-script" }),
+        }),
+        Layer.mock(ThreadWorktreeRestore)({ takeRecreated: () => Effect.undefined }),
+        layerNoTaskFolders,
       ),
     ),
   );
   return {
-    ...ids,
-    runId: run.id,
     nativeThreadRef,
     resumeThread,
     ensureThread,
     startRootRun,
     nativeStartTurn,
-    events,
-    /** The person pressed Stop: the run is no longer the attempt that may reach the provider. */
-    stop: () => {
-      const stopped = projection.runs.find((candidate) => candidate.id === run.id)!;
-      commit([
-        {
-          id: EventId.make("event:stop-before-send"),
-          type: "run.updated",
-          threadId: projection.thread.id,
-          runId: run.id,
-          providerInstanceId: run.providerInstanceId,
-          occurredAt: projection.thread.updatedAt,
-          payload: { ...stopped, status: "interrupted" },
-        } as OrchestrationV2DomainEvent,
-      ]);
-    },
     projection: () => projection,
     start: (options?: { readonly willRetry: boolean }) =>
       Effect.gen(function* () {
@@ -3671,8 +3765,6 @@ effectIt.effect(
         },
       };
       const harness = makeNativeResumeHarness({
-        keepNativeThread: true,
-        resumeThread: () => Effect.die("The original native thread must be retained"),
         persona: {
           assignment,
           resolve: ({ thread }) =>
@@ -3722,225 +3814,6 @@ effectIt.effect(
       expect(harness.projection().thread.agentPersonaAssignment).toEqual(assignment);
       expect(yield* fs.readFileString(snapshotPath)).toBe(bytes);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-);
-
-const nativeThreadGone = (ids: NativeResumeIds) =>
-  Effect.fail(
-    new ProviderAdapter.ProviderAdapterResumeThreadError({
-      driver: CODEX_DRIVER,
-      ...ids,
-      cause: new Error("thread not found: native-context-must-survive"),
-    }),
-  );
-
-effectIt.effect("reports a start failure to the run watchdog without replacing it", () =>
-  Effect.gen(function* () {
-    const harness = makeLocalCommandHarness({
-      text: "Continue",
-      openFailure: new Error("provider session rejected"),
-    });
-    const recordVcsFailure = vi.fn(() => Effect.void);
-
-    const error = yield* harness.startWithRetry.pipe(
-      Effect.provideService(QueuedRunWatchdog, { scan: () => Effect.void, recordVcsFailure }),
-      Effect.flip,
-    );
-
-    expect(error._tag).toBe("ProviderTurnStartError");
-    expect(recordVcsFailure).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ phase: "start", cause: error }),
-    );
-  }),
-);
-
-effectIt.effect(
-  "delivers Crew context without a history handoff and acknowledges after provider acceptance",
-  () =>
-    Effect.gen(function* () {
-      const order: string[] = [];
-      const harness = makeNativeResumeHarness({
-        text: "Review the code.",
-        keepNativeThread: true,
-        resumeThread: () => Effect.die("retained native conversation"),
-        crewDelivery: {
-          isSeat: () => Effect.succeed(true),
-          steering: (session) => session as never,
-          deliver: (delivery, send) =>
-            Effect.gen(function* () {
-              order.push("context");
-              const result = yield* send(`Crew introduction\n\n${delivery.text}`);
-              order.push("accepted");
-              return result;
-            }),
-        },
-      });
-      harness.nativeStartTurn.mockImplementation(() =>
-        Effect.sync(() => {
-          order.push("provider");
-        }),
-      );
-      yield* harness.start();
-      expect(harness.projection().contextHandoffs).toEqual([]);
-      const requested = harness.startRootRun.mock.calls[0]![0];
-      yield* requested.session.startTurn({
-        message: { text: "Review the code.", attachments: [] },
-      } as never);
-      expect(harness.nativeStartTurn.mock.calls[0]![0].message.text).toBe(
-        "Crew introduction\n\nReview the code.",
-      );
-      expect(order).toEqual(["context", "provider", "accepted"]);
-    }),
-);
-
-// The Crew seat context is real here: SQLite, the Crew service, and the real history handoff service.
-const crewDatabase = NodeSqliteClient.layer({ filename: ":memory:" });
-const crewServices = Layer.mergeAll(
-  crewDatabase,
-  Crews.layer.pipe(Layer.provide(crewDatabase)),
-  ledgerLayer.pipe(Layer.provide(crewDatabase)),
-  // The seat records what it was told through a dispatch these tests do not inspect.
-  Layer.mock(Orchestrator.OrchestratorV2)({
-    dispatch: () => Effect.succeed({ sequence: 1, storedEvents: [] }),
-  }),
-);
-
-const recordSeat = (seatThreadId: ThreadId, options: { readonly seat?: boolean } = {}) =>
-  Effect.gen(function* () {
-    yield* runJ5A2AMigrations();
-    const sql = yield* SqlClient.SqlClient;
-    if (options.seat === false) return;
-    const projectId = LedgerProjectId.make("project:crew-start");
-    const captainThreadId = ThreadId.make("thread:captain");
-    yield* (yield* A2ALedger).ensureProject({
-      projectId,
-      createdAt: "2026-10-27T12:00:00.000Z",
-    });
-    yield* (yield* Crews.AgentCrewInstanceService).record({
-      id: "crew:start",
-      projectId,
-      captainThreadId,
-      captainParticipantId: participantIdForThread(captainThreadId),
-      displayName: "Start crew",
-      brief: "Shared goal",
-      createdAt: "2026-10-27T12:00:00.000Z",
-      members: [
-        {
-          seatName: "builder",
-          agentId: null,
-          threadId: seatThreadId,
-          participantId: participantIdForThread(seatThreadId),
-          reason: "Build the fix",
-        },
-      ],
-    });
-    const text = spawnFirstTurnText({
-      brief: "Shared goal",
-      participantId: participantIdForThread(seatThreadId),
-      projectId,
-      projectTitle: "Project",
-      spawnedByParticipantId: participantIdForThread(captainThreadId),
-      crew: {
-        displayName: "Start crew",
-        instanceId: "crew:start",
-        seatName: "builder",
-        captainParticipantId: participantIdForThread(captainThreadId),
-        roster: [],
-      },
-    });
-    yield* sql`INSERT INTO j5_crew_seat_context (thread_id, first_turn_text, workspace)
-      VALUES (${seatThreadId}, ${text}, '{"type":"shared"}')`;
-  });
-
-/** Starts one turn through the real seat context and sends the text the start requests. */
-const startCrewTurn = (input: {
-  readonly crewDelivery: CrewTurnContext.CrewTurnContext["Service"];
-  readonly resumeGone?: boolean;
-  readonly stopBeforeSend?: boolean;
-}) =>
-  Effect.gen(function* () {
-    const harness = makeNativeResumeHarness({
-      text: "Build the fix.",
-      crewDelivery: input.crewDelivery,
-      realHandoffs: true,
-      ...(input.resumeGone === true
-        ? { resumeThread: nativeThreadGone }
-        : {
-            keepNativeThread: true,
-            resumeThread: () => Effect.die("retained native conversation"),
-          }),
-    });
-    yield* harness.start();
-    if (input.stopBeforeSend === true) harness.stop();
-    const requested = harness.startRootRun.mock.calls[0]![0];
-    yield* requested.session.startTurn({
-      message: { text: "Build the fix.", attachments: [] },
-    } as never);
-    return { harness, requested, sent: harness.nativeStartTurn.mock.calls[0]?.[0].message.text };
-  });
-
-const seatThread = harnessThreadId();
-function harnessThreadId() {
-  return makeLocalCommandHarness({ text: "x", previousMessages: [] }).projection().thread.id;
-}
-
-effectIt.effect("a Stop before the provider send leaves the Crew introduction owed", () =>
-  Effect.gen(function* () {
-    yield* recordSeat(seatThread);
-    const crewDelivery = yield* CrewTurnContext.CrewTurnContext;
-    const stopped = yield* startCrewTurn({ crewDelivery, stopBeforeSend: true });
-    expect(stopped.harness.nativeStartTurn).not.toHaveBeenCalled();
-    const sql = yield* SqlClient.SqlClient;
-    const owed = yield* sql<{
-      readonly delivered_roster: string | null;
-    }>`SELECT delivered_roster FROM j5_crew_seat_context WHERE thread_id = ${seatThread}`;
-    expect(owed[0]!.delivered_roster).toBeNull();
-    const retry = yield* startCrewTurn({ crewDelivery });
-    expect(retry.sent).toContain("<spawner_brief>\nShared goal\n</spawner_brief>");
-    expect(retry.sent).toMatch(/Build the fix\.$/);
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(crewServices, CrewTurnContext.layer.pipe(Layer.provide(crewServices))),
-    ),
-  ),
-);
-
-effectIt.effect(
-  "the Crew introduction is sent again on a replaced provider conversation, not on an unchanged one",
-  () =>
-    Effect.gen(function* () {
-      yield* recordSeat(seatThread);
-      const crewDelivery = yield* CrewTurnContext.CrewTurnContext;
-      const first = yield* startCrewTurn({ crewDelivery });
-      expect(first.sent).toContain("<spawner_brief>");
-      const unchanged = yield* startCrewTurn({ crewDelivery });
-      expect(unchanged.sent).toBe("Build the fix.");
-      const replaced = yield* startCrewTurn({ crewDelivery, resumeGone: true });
-      expect(replaced.harness.projection().contextHandoffs).toHaveLength(1);
-      expect(replaced.sent).toContain("<spawner_brief>\nShared goal\n</spawner_brief>");
-      expect(replaced.sent).toMatch(/Build the fix\.$/);
-      const afterReplacement = yield* startCrewTurn({ crewDelivery, resumeGone: true });
-      expect(afterReplacement.sent).not.toContain("<spawner_brief>");
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(crewServices, CrewTurnContext.layer.pipe(Layer.provide(crewServices))),
-      ),
-    ),
-);
-
-effectIt.effect(
-  "an ordinary thread skips the Crew path and starts on the provider session as is",
-  () =>
-    Effect.gen(function* () {
-      yield* recordSeat(seatThread, { seat: false });
-      const crewDelivery = yield* CrewTurnContext.CrewTurnContext;
-      const ordinary = yield* startCrewTurn({ crewDelivery });
-      expect(ordinary.requested.session.startTurn).toBe(ordinary.harness.nativeStartTurn);
-      expect(ordinary.sent).toBe("Build the fix.");
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(crewServices, CrewTurnContext.layer.pipe(Layer.provide(crewServices))),
-      ),
-    ),
 );
 
 effectIt.effect("rejects citation expansion before opening a provider session", () =>

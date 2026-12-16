@@ -6,6 +6,7 @@ import type {
   ServerProviderModel,
 } from "@t3tools/contracts";
 import { isAgentPersonaReasoningOptionId } from "@t3tools/contracts";
+import { refusesJ5Tools } from "@t3tools/contracts/j5";
 import type {
   CrewProposalSeat,
   CrewProposalSeatRuntime,
@@ -150,7 +151,24 @@ export const crewModelSelection = (
   return { instanceId: provider.instanceId, model: model.slug, ...(options ? { options } : {}) };
 };
 
-/** ACP cannot enforce Auto or Auto-accept edits; a harness switch visibly chooses its supervised mode. */
+/**
+ * The mode a seat moves to when its harness refuses the one chosen: ACP cannot enforce Auto or
+ * Auto-accept edits, and Cursor loses J5's tools in Auto-accept edits, where Supervised runs like Auto.
+ */
+const crewSeatFallbackMode = (
+  driver: string | undefined,
+  mode: RuntimeMode,
+): RuntimeMode | undefined =>
+  driver === "acpRegistry" && (mode === "auto" || mode === "auto-accept-edits")
+    ? "approval-required"
+    : driver !== undefined && refusesJ5Tools(driver, mode)
+      ? "auto"
+      : undefined;
+
+export const crewSeatAccessOptions = (driver: string | undefined) =>
+  CREW_ACCESS_OPTIONS.filter(({ value }) => crewSeatFallbackMode(driver, value) === undefined);
+
+/** A harness switch away from a mode the harness refuses visibly chooses another. */
 export const chooseCrewHarness = (
   draft: CrewSeatDraft,
   provider: Pick<ServerProvider, "instanceId" | "driver">,
@@ -158,10 +176,11 @@ export const chooseCrewHarness = (
 ): CrewSeatDraft => ({
   ...draft,
   modelSelection: crewModelSelection(provider, model),
-  ...(provider.driver === "acpRegistry" &&
-  (draft.runtimeMode === "auto" || draft.runtimeMode === "auto-accept-edits")
-    ? { runtimeMode: "approval-required" }
-    : {}),
+  ...(draft.runtimeMode === undefined
+    ? {}
+    : {
+        runtimeMode: crewSeatFallbackMode(provider.driver, draft.runtimeMode) ?? draft.runtimeMode,
+      }),
 });
 
 export const crewReasoningDescriptor = (
@@ -193,7 +212,6 @@ export const applyCrewSeatDraft = (
   ...(draft.modelSelection ? { modelSelection: draft.modelSelection } : {}),
   ...(draft.runtimeMode ? { runtimeMode: draft.runtimeMode } : {}),
   ...(draft.workspace ? { workspace: draft.workspace } : {}),
-  ...(seat.steps === undefined ? {} : { steps: seat.steps }),
   ...(seat.reviews === undefined ? {} : { reviews: seat.reviews }),
 });
 

@@ -1,0 +1,31 @@
+what: J5 apps open j5code links for pairing, prompts and threads. Shared prompt and thread links use j5.codes, and the apps claim no web domain.
+seam: App link handlers, widgets and pairing use J5's scheme. promptLinks and threadLinks default to J5_LINK_ORIGIN. The app config and .well-known files drop T3 Code's associations.
+home: packages/shared/src/j5/linkOrigin.ts
+decision: D19
+issue: none
+drop_when: never
+paths:
+  - packages/shared/src/promptLinks.ts
+  - packages/shared/src/promptLinks.test.ts
+  - packages/shared/src/threadLinks.ts
+  - packages/shared/src/threadLinks.test.ts
+  - apps/web/src/components/promptLinks/copyPromptLink.ts
+  - apps/server/src/mcp/toolkits/project/handlers.test.ts
+  - apps/mobile/app.config.ts
+  - apps/mobile/app.config.test.ts
+  - apps/web/public/.well-known/apple-app-site-association.json
+  - apps/web/public/.well-known/assetlinks.json
+  - apps/mobile/src/lib/composerContextClipboard.test.ts
+  - apps/web/src/components/composerInlineTokenPaste.test.ts
+  - packages/client-runtime/src/threadReference.test.ts
+  - packages/shared/src/composerContextReferences.test.ts
+  - apps/mobile/src/features/connection/pairing.test.ts
+  - apps/mobile/src/features/connection/pairing.ts
+  - apps/mobile/src/lib/appLinking.test.ts
+  - apps/mobile/src/lib/appLinking.ts
+  - apps/mobile/src/widgets/AgentActivity.tsx
+  - apps/web/src/components/desktop/DesktopWebLinkCoordinator.browser.test.tsx
+  - packages/shared/src/remote.test.ts
+  - packages/shared/src/remote.ts
+  - apps/desktop/scripts/electron-launcher.mjs
+  - scripts/build-desktop-artifact.ts

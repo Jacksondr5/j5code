@@ -6,7 +6,7 @@ import { inboxBellPresentation, mergeOpenInboxCounts } from "@t3tools/client-run
 
 import { useSidebar } from "../../components/ui/sidebar";
 import { cn } from "../../lib/utils";
-import { inboxBellCount } from "@t3tools/client-runtime/j5/crew-inbox-requests";
+import { inboxBellCount } from "@t3tools/client-runtime/j5/crewInboxRequests";
 import { useCrewRuntimeRequests } from "../crew/crewRuntimeRequestsClient";
 import {
   crewRuntimeRequestSourcesAtom,

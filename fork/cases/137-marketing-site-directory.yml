@@ -1,0 +1,9 @@
+what: J5's marketing site is its own package, and upstream's site stays as the pin ships it, unbuilt.
+seam: pnpm-workspace.yaml excludes apps/marketing, and the root package.json's marketing scripts filter on @j5code/marketing.
+home: apps/j5-marketing
+decision: zone-2
+issue: 1477
+drop_when: never
+paths:
+  - pnpm-workspace.yaml
+  - package.json

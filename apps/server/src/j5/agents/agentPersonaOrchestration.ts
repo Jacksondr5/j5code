@@ -1,18 +1,23 @@
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import { clientModeCeiling, type McpClientCaller } from "../../mcp/McpInvocationContext.ts";
+import {
+  ProviderAdapterRegistryV2,
+  type ProviderAdapterRegistryV2Error,
+} from "../../orchestration-v2/ProviderAdapterRegistry.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
 import {
   personaBlockedThereNextStep,
+  pickAgentPersona,
   pickDelegatedPersona,
   receivedPersonaDefinition,
 } from "./agentPersonaPick.ts";
+import { AgentPersonaEscalations } from "./agentPersonaEscalation.ts";
 import { CrewMemberModels } from "./crewMemberModels.ts";
 import {
   type AgentPersonaId,
   isAgentPersonaAuthorityPolicy,
   ProviderDriverKind,
-  type CommandId,
   type ModelSelection,
   type ProjectId,
   type OrchestrationV2AgentPersonaAssignment,
@@ -22,6 +27,7 @@ import {
   type OrchestrationV2AppThread,
   type OrchestrationV2Command,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ServerCommand,
   type ProviderInstanceId,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -29,6 +35,7 @@ import { modelSelectionsEqual } from "@t3tools/shared/model";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
@@ -48,6 +55,7 @@ import {
 } from "./agentPersonaRouting.ts";
 import { mapAgentPersonaPolicy } from "./agentPersonas.ts";
 import { validateAgentPersonaSubagent } from "./agentPersonaSubagent.ts";
+import { errorText } from "../rpcActionError.ts";
 import {
   AgentPersonaLibraryError,
   makeAgentPersonaLibrary,
@@ -59,7 +67,9 @@ type PersonaThread = Pick<OrchestrationV2AppThread, "id" | "agentPersonaAssignme
 
 const isLibraryError = Schema.is(AgentPersonaLibraryError);
 const libraryError = (cause: unknown) =>
-  isLibraryError(cause) ? cause : new AgentPersonaLibraryError({ message: String(cause), cause });
+  isLibraryError(cause)
+    ? cause
+    : new AgentPersonaLibraryError({ message: errorText(cause), cause });
 
 /**
  * `thread.create` guard: a persona assignment must reference an intact snapshot, the
@@ -137,6 +147,23 @@ const agentPersonaSwitchRefusal = (
   const phrase = routeFailurePhrase(selection, { code: unavailable }, driverLabel(provider.driver));
   return `${phrase.charAt(0).toUpperCase()}${phrase.slice(1)}. ${stays}`;
 };
+
+/**
+ * Why a queued edit that names `selection` may not reach a persona thread, or undefined when it
+ * may. Upstream's queued edit takes a model without asking the guards below, so J5's command
+ * admission asks. `providers` is undefined when the caller is not a person.
+ */
+export const agentPersonaQueuedEditRefusal = (
+  assignment: OrchestrationV2AgentPersonaAssignment,
+  selection: ModelSelection,
+  providers: ReadonlyArray<ServerProvider> | undefined,
+  now: number,
+): string | undefined =>
+  modelSelectionsEqual(selection, assignment.resolvedModelSelection)
+    ? undefined
+    : providers === undefined
+      ? AGENT_MODEL_SWITCH_REFUSAL
+      : agentPersonaSwitchRefusal(assignment, selection, providers, now);
 
 /** The assignment after a switch: the model fields follow; the snapshot, access and pick stay. */
 const switchedAgentPersonaAssignment = (
@@ -278,7 +305,14 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
     runtimeModeRank(delegated.callerAccess.runtimeMode) < runtimeModeRank(linkLevel)
       ? delegated.callerAccess.runtimeMode
       : linkLevel;
-  const picked = yield* pickDelegatedPersona({
+  const { escalation } = delegated;
+  // Upstream's launch service holds none, so it comes from `t3_thread_launch` (upstreamCatalog.ts).
+  const escalations = Option.getOrUndefined(yield* Effect.serviceOption(AgentPersonaEscalations));
+  if (escalation !== undefined && escalations === undefined)
+    return yield* new AgentPersonaLibraryError({
+      message: `Persona ${personaId} can't be picked here for another machine's agent on this launch path.`,
+    });
+  const pickInput = {
     personaId,
     definition,
     source: delegated.pickSource,
@@ -289,7 +323,18 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
       models: delegated.authorModels,
       partlyUnknown: delegated.authorsPartlyUnknown,
     },
-  }).pipe(
+  };
+  const picked = yield* (
+    escalation === undefined || escalations === undefined
+      ? pickDelegatedPersona(pickInput)
+      : pickAgentPersona({
+          ...pickInput,
+          escalateFor: escalation.callerParticipantId,
+          elsewhereEscalationId: escalation.id,
+          ceiling: linkLevel,
+          allowOnce: escalation.allowOnce,
+        }).pipe(Effect.provideService(AgentPersonaEscalations, escalations))
+  ).pipe(
     Effect.provideService(ProviderRegistry, services.providerRegistry),
     Effect.provideService(ThreadManagementService, services.threads),
     Effect.provideService(CrewMemberModels, services.memberModels),
@@ -297,19 +342,21 @@ const resolveDelegatedPersonaLaunch = Effect.fn("j5.resolveDelegatedPersonaLaunc
       (error) =>
         new AgentPersonaLibraryError({
           message:
-            error.code !== undefined || error.constraint !== null
+            error.escalationId === undefined &&
+            (error.code !== undefined || error.constraint !== null)
               ? `${error.message} ${personaBlockedThereNextStep}`
               : error.message,
         }),
     ),
   );
-  if (
-    delegated.pickSource === "person" &&
-    runtimeModeRank(picked.runtimeMode) > runtimeModeRank(linkLevel)
-  )
+  if (runtimeModeRank(picked.runtimeMode) > runtimeModeRank(linkLevel))
     return yield* new AgentPersonaLibraryError({
       message: `Persona ${personaId} runs in ${picked.runtimeMode} here, broader than the link from your machine and your thread's own mode allow (${linkLevel}). Choose a persona within that level, delegate it from a thread that runs with more access, or link the machines again with broader access.`,
     });
+  if (picked.assignment.pickSource?.kind === "allow-once")
+    yield* escalations!
+      .use(escalation!.allowOnce!)
+      .pipe(Effect.mapError((error) => new AgentPersonaLibraryError({ message: error.message })));
   return {
     modelSelection: picked.assignment.resolvedModelSelection,
     agentPersonaAssignment: picked.assignment,
@@ -325,29 +372,33 @@ export const durableLaunchModelSelection = (
   return created?.type === "thread.created" ? created.payload.modelSelection : fallback;
 };
 
-type CommandContext = { readonly commandId: CommandId; readonly type: string };
+type CommandContext = Pick<OrchestrationV2ServerCommand, "commandId" | "type">;
 type ThreadCreateCommand = Extract<OrchestrationV2Command, { readonly type: "thread.create" }>;
 
 /**
  * Guards for the upstream orchestrator, built once next to its other services. The upstream
- * file supplies only its two error constructors and the adapter lookup; every call site is a
- * single `yield*`. Failures use the orchestrator's own error types so dispatch semantics do
- * not change.
+ * file supplies only its dispatch-error mapping and adapter-error class; every call site
+ * is a single `yield*`. Failures use the orchestrator's own error types so dispatch semantics
+ * do not change.
  */
 export const makeAgentPersonaGuards = Effect.fn(
   "j5.agents.agentPersonaOrchestration.makeAgentPersonaGuards",
-)(function* <D, A, E>(deps: {
-  readonly getDriver: (providerInstanceId: ProviderInstanceId) => Effect.Effect<string, E>;
-  readonly adapterError: (
+)(function* <D, A>(deps: {
+  readonly mapDispatchError: (
     command: CommandContext,
-    providerInstanceId: ProviderInstanceId,
-    cause: E,
-  ) => A;
-  readonly dispatchError: (command: CommandContext, cause: unknown) => D;
+  ) => <T, E, R>(effect: Effect.Effect<T, E, R>) => Effect.Effect<T, D, R>;
+  readonly adapterError: new (fields: {
+    readonly commandId: CommandContext["commandId"];
+    readonly providerInstanceId: ProviderInstanceId;
+    readonly cause: ProviderAdapterRegistryV2Error;
+  }) => A;
 }) {
   const library = yield* makeAgentPersonaLibrary;
+  const providerAdapters = yield* ProviderAdapterRegistryV2;
+  const getDriver = (providerInstanceId: ProviderInstanceId) =>
+    providerAdapters.get(providerInstanceId).pipe(Effect.map((adapter) => adapter.driver));
   const reject = (command: CommandContext, message: string | undefined) =>
-    message === undefined ? Effect.void : Effect.fail(deps.dispatchError(command, message));
+    message === undefined ? Effect.void : deps.mapDispatchError(command)(Effect.fail(message));
   const checkSwitch = Effect.fnUntraced(function* (
     thread: PersonaThread,
     command: CommandContext & { readonly modelSelection?: ModelSelection | undefined },
@@ -371,11 +422,16 @@ export const makeAgentPersonaGuards = Effect.fn(
     /** `thread.create`: the assignment must be an intact snapshot on the resolved route. */
     threadCreate: (command: ThreadCreateCommand): Effect.Effect<void, D | A> =>
       guardAgentPersonaThreadCreate(command, library, (providerInstanceId) =>
-        deps
-          .getDriver(providerInstanceId)
-          .pipe(Effect.mapError((cause) => deps.adapterError(command, providerInstanceId, cause))),
+        getDriver(providerInstanceId).pipe(
+          Effect.mapError(
+            (cause) =>
+              new deps.adapterError({ commandId: command.commandId, providerInstanceId, cause }),
+          ),
+        ),
       ).pipe(
-        Effect.catchIf(isLibraryError, (cause) => Effect.fail(deps.dispatchError(command, cause))),
+        Effect.catchIf(isLibraryError, (cause) =>
+          deps.mapDispatchError(command)(Effect.fail(cause)),
+        ),
       ),
     /** Thread commands: a model or provider change is a person's alone, and is checked again. */
     modelChange: (
@@ -405,7 +461,7 @@ export const makeAgentPersonaGuards = Effect.fn(
         modelSelectionsEqual(thread.modelSelection, assignment.resolvedModelSelection)
       )
         return event;
-      const driver = yield* deps.getDriver(thread.modelSelection.instanceId);
+      const driver = yield* getDriver(thread.modelSelection.instanceId);
       const definition = yield* library
         .readSnapshot(assignment)
         .pipe(Effect.mapError(libraryError));
@@ -425,8 +481,13 @@ export const makeAgentPersonaGuards = Effect.fn(
       },
       driver: string,
     ): Effect.Effect<void, D> =>
-      validateAgentPersonaSubagent(command, library, driver).pipe(
-        Effect.mapError((cause) => deps.dispatchError(command, cause)),
-      ),
+      validateAgentPersonaSubagent(command, library, driver).pipe(deps.mapDispatchError(command)),
+    /** A command's persona assignment, as the optional field of the thread it creates. */
+    assignment: (command: {
+      readonly agentPersonaAssignment?: OrchestrationV2AgentPersonaAssignment | undefined;
+    }) =>
+      command.agentPersonaAssignment === undefined
+        ? {}
+        : { agentPersonaAssignment: command.agentPersonaAssignment },
   };
 });

@@ -17,6 +17,7 @@ import {
   type AuthEnvironmentScope,
 } from "@t3tools/contracts";
 import {
+  J5_ACTION_FAILED,
   J5_ACCESS_WS_METHODS,
   J5_CLIENT_ACTION_WS_METHODS,
   J5_IDENTITY_WS_METHODS,
@@ -358,6 +359,9 @@ const callEach = (client: Effect.Success<ReturnType<typeof clientFor>>["client"]
     [ACTIONS.declinePersona]: outcome(
       client[ACTIONS.declinePersona]({ exchangeId: "ask:1", clientRequestId: "decline-1" }),
     ),
+    [ACTIONS.allowPersonaBlock]: outcome(
+      client[ACTIONS.allowPersonaBlock]({ escalationId: "escalation-1" }),
+    ),
     [ACTIONS.savePersonaDraft]: outcome(
       client[ACTIONS.savePersonaDraft]({ exchangeId: "ask:1", clientRequestId: "save-1" }),
     ),
@@ -631,7 +635,7 @@ describe("J5 client action RPC handlers", () => {
       ]);
       assert.deepInclude(
         yield* client[ACTIONS.stopCrew]({ crewInstanceId: "crew:broken" }).pipe(Effect.flip),
-        { code: "CrewStopOperationError", message: "Stopping the crew failed." },
+        { code: J5_ACTION_FAILED, message: "Stopping the crew failed." },
       );
       assert.deepInclude(
         yield* client[ACTIONS.archiveCrew]({ crewInstanceId: "crew:half" }).pipe(Effect.flip),

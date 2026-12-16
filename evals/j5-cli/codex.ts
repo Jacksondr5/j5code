@@ -5,6 +5,7 @@
  * `thread/inject_items`; the case's prompt is the live turn. Shell calls go through the image's
  * managed PreToolUse hook (codex-hook.mjs), which asks the runner for simulated output.
  */
+import type { PlaybookTrace } from "./playbook-grading.ts";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeReadline from "node:readline";
 import { ProviderInstanceId } from "@t3tools/contracts";
@@ -19,6 +20,7 @@ import type { SampleRun } from "../mcp-tool-use/run.ts";
 import { printCommand, simulate } from "./shell.ts";
 import { emptyUsage, type Usage } from "./usage.ts";
 import {
+  agentToolOptions,
   codexMessages,
   type Sample,
   splitConversation,
@@ -28,9 +30,30 @@ import {
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+// The native-agent flags of managedCodexLaunchArgs in CodexManagedRuntime.ts, the sharing launch.
+const SUBSCRIPTION_SHARING_ARGS = [
+  "features.multi_agent=false",
+  "features.multi_agent_v2=false",
+  "agents.enabled=false",
+].flatMap((value) => ["-c", value]);
+
+/** What a completed `mcpToolCall` item returned. */
+export const codexMcpCallResult = (item: Readonly<Record<string, unknown>>) => {
+  const result = isRecord(item.result) ? item.result : {};
+  const content = Array.isArray(result.content) ? result.content : [];
+  return {
+    failed: item.status === "failed" || item.error != null,
+    output: isRecord(item.error)
+      ? String(item.error.message)
+      : content
+          .flatMap((part) => (isRecord(part) && typeof part.text === "string" ? [part.text] : []))
+          .join("\n"),
+  };
+};
+
 /** A small JSON-RPC client for app-server's newline-delimited stdio protocol. */
-const startAppServer = (env: NodeJS.ProcessEnv) => {
-  const child = NodeChildProcess.spawn("codex", ["app-server"], {
+const startAppServer = (env: NodeJS.ProcessEnv, configArgs: ReadonlyArray<string>) => {
+  const child = NodeChildProcess.spawn("codex", ["app-server", ...configArgs], {
     stdio: ["pipe", "pipe", "pipe"],
     env,
   });
@@ -118,14 +141,17 @@ export const runCodex = async (
     readonly hookUrl: string;
     readonly maxTurns: number;
     readonly effort: string;
+    readonly subscriptionSharing: boolean;
     readonly setHook: (
       hook: (input: Readonly<Record<string, unknown>>) => Promise<unknown>,
     ) => void;
     readonly signal: AbortSignal;
   },
-): Promise<SampleRun & { readonly usage: Usage }> => {
+): Promise<PlaybookTrace & { readonly usage: Usage }> => {
   const { testCase } = sample;
   const usage = emptyUsage();
+  let playbookStartCallCount: number | undefined;
+  let playbookStartOffset: number | undefined;
   const run: SampleRun & { calls: Array<SampleRun["calls"][number]> } = {
     calls: [],
     text: "",
@@ -167,7 +193,10 @@ export const runCodex = async (
       },
     };
   });
-  const server = startAppServer({ ...process.env, EVAL_HOOK_URL: options.hookUrl });
+  const server = startAppServer(
+    { ...process.env, EVAL_HOOK_URL: options.hookUrl },
+    options.subscriptionSharing ? SUBSCRIPTION_SHARING_ARGS : [],
+  );
   try {
     await server.request("initialize", {
       clientInfo: { name: "j5-eval", title: null, version: "0" },
@@ -191,18 +220,23 @@ export const runCodex = async (
       buildCodexTurnStartParams({
         nativeThreadId: threadId,
         codexInput: [{ type: "text", text: prompt, text_elements: [] }],
-        runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: options.cwd },
+        runtimePolicy: {
+          runtimeMode: "full-access",
+          interactionMode: sample.planMode ? "plan" : "default",
+          cwd: options.cwd,
+        },
         modelSelection: {
           instanceId: ProviderInstanceId.make("codex"),
           model: options.model,
           options: [{ id: "reasoningEffort", value: options.effort }],
         },
         hasT3Mcp: true,
-        browserToolsAvailable: true,
-        deviceToolsAvailable: testCase.setup.world?.deviceAgentAccess !== false,
+        subscriptionSharing: options.subscriptionSharing,
+        ...agentToolOptions(testCase),
       }),
     );
     const messages: Array<string> = [];
+    let planText: string | undefined;
     const mcpCalls = new Map<string, SampleRun["calls"][number]>();
     const done = new Promise<void>((resolve, reject) => {
       options.signal.addEventListener("abort", () => reject(options.signal.reason));
@@ -239,20 +273,20 @@ export const runCodex = async (
         } else if (method === "item/completed" && item?.type === "mcpToolCall") {
           // Device grading reads what each call returned and whether the agent saw an error.
           const call = mcpCalls.get(String(item.id));
-          const result = isRecord(item.result) ? item.result : {};
-          const content = Array.isArray(result.content) ? result.content : [];
           if (call !== undefined) {
-            call.failed = item.error != null || result.isError === true;
-            call.output = isRecord(item.error)
-              ? String(item.error.message)
-              : content
-                  .flatMap((part) =>
-                    isRecord(part) && typeof part.text === "string" ? [part.text] : [],
-                  )
-                  .join("\n");
+            Object.assign(call, codexMcpCallResult(item));
+            if (call.tool === "j5_playbook_start" && !call.failed) {
+              playbookStartOffset ??= messages.join("\n").length;
+              playbookStartCallCount ??= run.calls.length;
+            }
           }
-        } else if (method === "item/completed" && item?.type === "agentMessage") {
-          messages.push(String(item.text ?? ""));
+        } else if (
+          method === "item/completed" &&
+          (item?.type === "agentMessage" || item?.type === "plan")
+        ) {
+          const text = String(item.text ?? "");
+          messages.push(text);
+          if (item.type === "plan") planText = text;
         } else if (method === "thread/tokenUsage/updated" && isRecord(params.tokenUsage)) {
           const total = isRecord(params.tokenUsage.total) ? params.tokenUsage.total : {};
           usage.inputTokens = Number(total.inputTokens ?? 0) - Number(total.cachedInputTokens ?? 0);
@@ -271,6 +305,9 @@ export const runCodex = async (
     run.text = messages.join("\n");
     return {
       ...run,
+      ...(planText === undefined ? {} : { planText }),
+      ...(playbookStartCallCount === undefined ? {} : { playbookStartCallCount }),
+      ...(playbookStartOffset === undefined ? {} : { playbookStartOffset }),
       ...(messages.length > 0 ? { finalText: messages.at(-1)! } : {}),
       linked: [...sample.linked],
       ...(sample.devices ? { launchers: [...sample.devices.launchers] } : {}),

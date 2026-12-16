@@ -92,6 +92,7 @@ const READS_A_NARROW_PERSON_SENDS: ReadonlySet<string> = new Set([
   J5_CLIENT_READ_WS_METHODS.listHumanInbox,
   J5_CLIENT_READ_WS_METHODS.readOpenInboxCount,
   J5_CLIENT_READ_WS_METHODS.listCrewProposals,
+  J5_CLIENT_READ_WS_METHODS.readPersonaBlock,
   J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests,
   J5_CLIENT_READ_WS_METHODS.listCrewMemberships,
   J5_CLIENT_READ_WS_METHODS.listSpawnedChildren,
@@ -150,6 +151,13 @@ export function createJ5EnvironmentAtoms<R, E>(
     tag: J5_PLAYBOOK_WS_METHODS.subscribeChanges,
     idleTtlMs: 0,
   });
+  const progressChanges = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => {
+      const playbook = get(playbookChanges({ environmentId, input: {} }));
+      const inbox = get(rereadOn("inbox")({ environmentId }));
+      return `${Option.getOrNull(AsyncResult.value(playbook))}:${inbox}`;
+    }),
+  );
   return {
     readChanges,
     /** A `refreshTrigger` for a read made elsewhere that one of the server's revisions covers. */
@@ -218,6 +226,7 @@ export function createJ5EnvironmentAtoms<R, E>(
     ),
     playbooks: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "j5:playbooks",
+      refreshTrigger: (target) => progressChanges(target.environmentId),
       tag: J5_PLAYBOOK_WS_METHODS.listThreadRuns,
       execute: (input) => j5Read(J5_PLAYBOOK_WS_METHODS.listThreadRuns, input),
       staleTimeMs: 2_500,
@@ -226,6 +235,14 @@ export function createJ5EnvironmentAtoms<R, E>(
       label: "j5:inbox",
       tag: J5_CLIENT_READ_WS_METHODS.listHumanInbox,
       execute: (input) => j5Read(J5_CLIENT_READ_WS_METHODS.listHumanInbox, input),
+      staleTimeMs: 7_500,
+      refreshTrigger: rereadOn("inbox"),
+    }),
+    // A block this environment holds, for an ask on another one.
+    personaBlock: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "j5:persona-block",
+      tag: J5_CLIENT_READ_WS_METHODS.readPersonaBlock,
+      execute: (input) => j5Read(J5_CLIENT_READ_WS_METHODS.readPersonaBlock, input),
       staleTimeMs: 7_500,
       refreshTrigger: rereadOn("inbox"),
     }),
@@ -343,6 +360,11 @@ export function createJ5EnvironmentAtoms<R, E>(
       runtime,
       "j5:allow-persona-once",
       J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce,
+    ),
+    allowPersonaBlock: createJ5ActionCommand(
+      runtime,
+      "j5:allow-persona-block",
+      J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock,
     ),
     declinePersona: createJ5ActionCommand(
       runtime,

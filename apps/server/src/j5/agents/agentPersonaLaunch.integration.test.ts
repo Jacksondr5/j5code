@@ -24,6 +24,10 @@ import * as ThreadMessageIntake from "../../orchestration-v2/ThreadMessageIntake
 import * as ServerConfig from "../../config.ts";
 import * as ThreadLaunch from "../../orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "../../orchestration-v2/ThreadManagementService.ts";
+import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
+import { AgentCrewInstanceService } from "../a2a/AgentCrewInstanceService.ts";
+import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
+import * as AgentPersonaEscalation from "./agentPersonaEscalation.ts";
 import { definitionDigest, makeAgentPersonaLibrary } from "./agentPersonaLibrary.ts";
 import { BUILT_IN_AGENT_PERSONAS } from "./agentPersonas.ts";
 import {
@@ -997,6 +1001,91 @@ it.effect(
     }).pipe(Effect.provide(switchLayer(harness)), Effect.scoped);
   },
 );
+
+const escalationsLayer = AgentPersonaEscalation.layer.pipe(
+  Layer.provide(Layer.mock(AgentCrewInstanceService)({})),
+  Layer.provide(
+    Layer.effectDiscard(runJ5A2AMigrations()).pipe(
+      Layer.provideMerge(NodeSqliteClient.layer({ filename: ":memory:" })),
+    ),
+  ),
+  Layer.orDie,
+);
+
+it.effect("records a delegated persona's block here, and a grant here lets it launch once", () => {
+  const harness = switchHarness();
+  return Effect.gen(function* () {
+    const launches = yield* ThreadLaunch.ThreadLaunchService;
+    const escalations = yield* AgentPersonaEscalation.AgentPersonaEscalations;
+    const callerParticipantId = "agent:j5:a2a:thread:elsewhere";
+    const launch = (
+      id: string,
+      escalation: OrchestrationV2DelegatedPersonaPick["escalation"],
+      limits: Pick<OrchestrationV2DelegatedPersonaPick, "callerAccess" | "linkLevel">,
+    ) =>
+      launches.launch(delegatedPersonaLaunch(id, { pickSource: "agent", escalation, ...limits }));
+    // The caller can't write, so builder's Repository write is past it, within the link.
+    const readOnlyCaller = {
+      callerAccess: { runtimeMode: "full-access", sandbox: "readOnly" },
+      linkLevel: "full-access",
+    } as const;
+    const blockId = "escalation-sent-1";
+    const refused = yield* launch(
+      "delegated:blocked",
+      { id: blockId, callerParticipantId },
+      readOnlyCaller,
+    ).pipe(Effect.flip);
+    assert.include(refused.message, `escalation_id: ${blockId}.`);
+    assert.include(
+      refused.message,
+      "that project on that machine, or to the whole server there, can allow it once",
+    );
+    assert.notInclude(refused.message, "have it unblocked there");
+    assert.equal((yield* escalations.readForElsewhere(blockId)).projectId, projectId);
+
+    const retry = { id: "escalation-sent-2", callerParticipantId, allowOnce: blockId };
+    const early = yield* launch("delegated:early", retry, readOnlyCaller).pipe(Effect.flip);
+    assert.include(early.message, "has not been allowed");
+    yield* escalations.grantForElsewhere({ escalationId: blockId, grantedBy: "human:mac" });
+    const another = yield* launch(
+      "delegated:another",
+      { ...retry, callerParticipantId: "agent:j5:a2a:thread:another" },
+      readOnlyCaller,
+    ).pipe(Effect.flip);
+    assert.include(another.message, "granted to another caller");
+    // The link was lowered since: the grant stays unspent, and nothing runs above it.
+    const lowered = yield* launch("delegated:lowered", retry, {
+      ...readOnlyCaller,
+      linkLevel: "approval-required",
+    }).pipe(Effect.flip);
+    assert.include(lowered.message, "broader than the link from your machine");
+    const launched = yield* launch("delegated:allowed", retry, readOnlyCaller);
+    assert.deepEqual(launched.projection.thread.agentPersonaAssignment?.pickSource, {
+      kind: "allow-once",
+      waived: "access-above-caller",
+    });
+    const spent = yield* launch("delegated:spent", retry, readOnlyCaller).pipe(Effect.flip);
+    assert.include(spent.message, "already used");
+
+    // Nothing lifts a block by the link itself, so none is offered.
+    const overLink = yield* launch(
+      "delegated:over-the-link",
+      { id: "escalation-sent-3", callerParticipantId },
+      { ...readOnlyCaller, linkLevel: "approval-required" },
+    ).pipe(Effect.flip);
+    assert.include(overLink.message, "No single exception lets it run");
+    assert.include(
+      overLink.message,
+      "It would also run above Supervised, the most this launch may run with there: the link's level, or the asking agent's own mode if that is lower.",
+    );
+    assert.include(
+      (yield* escalations
+        .grantForElsewhere({ escalationId: "escalation-sent-3", grantedBy: "human:mac" })
+        .pipe(Effect.flip)).message,
+      "can't be allowed once",
+    );
+  }).pipe(Effect.provide(Layer.merge(switchLayer(harness), escalationsLayer)), Effect.scoped);
+});
 
 it.effect("runs a person's pick of a delegated persona as saved, within the link", () => {
   const harness = switchHarness();

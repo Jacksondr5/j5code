@@ -41,7 +41,8 @@ it("names exactly the J5 verbs plus the artifact, Subagent and interrupt verbs",
   assert.sameMembers(
     [...J5_PREAPPROVED_TOOLS],
     [
-      ...Object.keys(J5Toolkit.tools),
+      // A linked server's door: no agent is offered it or can call it, so none needs it pre-approved.
+      ...Object.keys(J5Toolkit.tools).filter((name) => name !== "j5_crew_seat"),
       "j5_write_artifact",
       // Refused members are told to use delegate_task; it must not then be refused by the sandbox.
       "delegate_task",
@@ -62,9 +63,10 @@ it("names exactly the J5 verbs plus the artifact, Subagent and interrupt verbs",
       "j5_playbook_start",
       "j5_playbook_next",
       "j5_playbook_back",
-      "j5_playbook_reselect",
+      "j5_playbook_assign",
       "j5_playbook_complete",
       "j5_playbook_cancel",
+      "j5_playbook_revise",
     ],
   );
 });

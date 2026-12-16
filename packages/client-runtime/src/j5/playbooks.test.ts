@@ -1,4 +1,7 @@
-import { LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS } from "./playbookAuthorLegacy.ts";
+import {
+  LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS,
+  PREVIOUS_PLAYBOOK_AUTHOR_INSTRUCTIONS,
+} from "./playbookAuthorLegacy.ts";
 import type { AgentPersonaEditInput } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
@@ -24,7 +27,6 @@ import {
   playbookMenuItems,
   playbookSelectionText,
   presentPlaybook,
-  presentPlaybookStages,
   playbookRunSelection,
   playbookStagesView,
   rememberPlaybookStagesView,
@@ -138,10 +140,15 @@ describe("Playbook Author launch", () => {
 });
 
 describe("saved Playbook Author instructions", () => {
-  it.each([true, false])("updates only unchanged stock instructions (stock=%s)", async (stock) => {
-    const original = stock
-      ? LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS
-      : `${LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS}\nMy custom rule.`;
+  it.each([
+    { version: "workspace", original: LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS, stock: true },
+    { version: "library", original: PREVIOUS_PLAYBOOK_AUTHOR_INSTRUCTIONS, stock: true },
+    {
+      version: "custom",
+      original: `${LEGACY_PLAYBOOK_AUTHOR_INSTRUCTIONS}\nMy custom rule.`,
+      stock: false,
+    },
+  ])("updates only unchanged stock instructions ($version)", async ({ original, stock }) => {
     let instructions = original;
     const modelRoute = decodePersonaCreate({
       id: "playbook-author",
@@ -192,6 +199,7 @@ describe("saved Playbook Author instructions", () => {
     if (stock)
       expect(edits[0]).toMatchObject({
         expectedDigest: "a".repeat(64),
+        instructions: expect.stringContaining("wait for explicit approval"),
         displayName: author.displayName,
         modelRoute,
       });
@@ -405,11 +413,22 @@ const run: PlaybookProgress = {
   ],
   position: 2,
   total: 3,
-  issue: null,
 };
 it("presents the current phase without inventing success for earlier steps", () => {
   const display = presentPlaybook(run);
   expect(display.position).toBe("Step 2 of 3");
+  expect(display.headline).toBe("Step 2 of 3 · Build");
+  expect(display.flags).toEqual([]);
+  expect(presentPlaybook({ ...run, waitingForApproval: true }).flags).toEqual([
+    "Waiting for approval",
+  ]);
+  expect(presentPlaybook({ ...run, blocked: true }).flags).toEqual(["Blocked"]);
+  expect(presentPlaybook({ ...run, waitingForApproval: true, blocked: true }).flags).toEqual([
+    "Waiting for approval",
+    "Blocked",
+  ]);
+  expect(presentPlaybook({ ...run, waitingForApproval: false, blocked: false }).flags).toEqual([]);
+  expect(presentPlaybook({ ...run, holderName: "Builder" }).holder).toBe("Held by Builder");
   expect(display.currentTitle).toBe("Build");
   expect(display.steps.map(({ label }) => label)).toEqual(["Earlier", "Current", "Later"]);
   expect(presentPlaybook({ ...run, status: "cancelled" })).toMatchObject({
@@ -437,9 +456,9 @@ it.each(["completed", "cancelled"] as const)(
   },
 );
 
-it("shows available steps without guessing progress when the live definition loses the current step", () => {
+it("shows the last recorded step for legacy history without a snapshot", () => {
   const display = presentPlaybook({ ...run, currentStepId: "removed", position: null });
-  expect(display.position).toBe("Step unavailable");
+  expect(display.position).toBe("Last step: removed");
   expect(display.currentTitle).toBe("removed");
   expect(display.steps.every((step) => step.state === "available" && !step.current)).toBe(true);
   expect(presentPlaybook({ ...run, steps: [], position: null, total: 0 }).steps).toEqual([]);
@@ -469,12 +488,7 @@ it("retains all 100 step names and identifies the current position by stable ID"
   expect(display.steps[50]?.state).toBe("later");
 });
 
-it("prioritizes active issues, then active runs and recency, without changing the fetched page", () => {
-  const issue = new PlaybookError({
-    code: "step_missing",
-    message: "Step removed",
-    availableStepIds: [],
-  });
+it("prioritizes active runs and recency, without changing the fetched page", () => {
   const runs = Object.freeze([
     { ...run, runId: "completed", status: "completed" as const, updatedAt: "2026-09-21T14:00:00Z" },
     { ...run, runId: "older-active" },
@@ -482,19 +496,18 @@ it("prioritizes active issues, then active runs and recency, without changing th
       ...run,
       runId: "cancelled-issue",
       status: "cancelled" as const,
-      issue,
       updatedAt: "2026-09-21T15:00:00Z",
     },
-    { ...run, runId: "active-issue", issue },
+    { ...run, runId: "active-issue" },
     { ...run, runId: "recent-active", updatedAt: "2026-09-21T11:00:00Z" },
     { ...run, runId: "tied-active", updatedAt: "2026-09-21T11:00:00Z" },
   ]);
   const original = [...runs];
   expect(sortPlaybookRuns(runs).map(({ runId }) => runId)).toEqual([
-    "active-issue",
     "recent-active",
     "tied-active",
     "older-active",
+    "active-issue",
     "cancelled-issue",
     "completed",
   ]);
@@ -504,7 +517,7 @@ it("prioritizes active issues, then active runs and recency, without changing th
 
 it("ranks playbook suggestions by exact name, then prefix, then name or title match", () => {
   const issue = new PlaybookError({
-    code: "step_missing",
+    code: "invalid_definition",
     message: "Broken",
     availableStepIds: [],
   });
@@ -531,7 +544,7 @@ it("ranks playbook suggestions by exact name, then prefix, then name or title ma
 
 describe("playbook mention picker", () => {
   const broken = new PlaybookError({
-    code: "step_missing",
+    code: "invalid_definition",
     message: "Step report is missing a prompt.",
     availableStepIds: [],
   });
@@ -602,31 +615,6 @@ describe("playbook mention picker", () => {
       "@playbook:code-release ",
     );
   });
-});
-
-it("checks earlier composer stages and reopens stages when going back", () => {
-  const middle = presentPlaybookStages(run);
-  expect(middle.completedSteps).toBe(1);
-  expect(middle.steps.map(({ status }) => status)).toEqual(["completed", "inProgress", "pending"]);
-  const beginning = presentPlaybookStages({ ...run, position: 1, currentStepId: "research" });
-  expect(beginning.completedSteps).toBe(0);
-  expect(beginning.steps.map(({ status }) => status)).toEqual(["inProgress", "pending", "pending"]);
-});
-
-it("checks every composer stage when the playbook completes, even when ended early", () => {
-  const completed = presentPlaybookStages({ ...run, status: "completed" });
-  expect(completed.completedSteps).toBe(3);
-  expect(completed.steps.every((step) => step.status === "completed")).toBe(true);
-  expect(completed.steps.some((step) => step.current)).toBe(false);
-  const cancelled = presentPlaybookStages({ ...run, status: "cancelled" });
-  expect(cancelled.completedSteps).toBe(1);
-  expect(cancelled.steps.map(({ status }) => status)).toEqual(["completed", "pending", "pending"]);
-});
-
-it("leaves stages unchecked when the current position is unavailable", () => {
-  const unavailable = presentPlaybookStages({ ...run, position: null, currentStepId: "removed" });
-  expect(unavailable.completedSteps).toBe(0);
-  expect(unavailable.steps.every((step) => step.status === "pending")).toBe(true);
 });
 
 it("follows new runs again once the latest run is picked from history", () => {

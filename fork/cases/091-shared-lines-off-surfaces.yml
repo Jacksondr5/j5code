@@ -1,0 +1,11 @@
+what: A shared conversation's stored author lines stay off message search, generated titles and up-arrow recall, while the agent still receives them.
+seam: ThreadSearch selects hit text through typedMessageTextSql; runtimeLayer.ts gives title regeneration titleSource.layer; composerCommandKey recalls through sharedPromptHistoryMessages.
+home: apps/server/src/j5/sharing/typedMessageText.ts
+decision: zone-2
+issue: 612
+drop_when: never
+paths:
+  - apps/server/src/orchestration-v2/ThreadSearch.ts
+  - apps/server/src/orchestration-v2/runtimeLayer.ts
+  - apps/web/src/components/chat/composerCommandKey.ts
+  - apps/web/src/components/chat/ChatComposer.tsx

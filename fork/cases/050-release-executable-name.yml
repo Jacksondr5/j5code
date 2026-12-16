@@ -1,0 +1,49 @@
+what: The release archive ships only the j5 executable, and every launcher and unit runs it by that name.
+seam: The j5 name in upstream's runtime, launcher, installer, archive, WSL and SSH code. isVersionExecutable and PINNED_RUNTIME_ENTRY still match t3 alongside j5 to keep upstream's tests unchanged.
+home: apps/server/src/cloud/j5/
+decision: D28
+issue: 403
+drop_when: never
+paths:
+  - apps/server/src/cloud/pinnedRuntime.ts
+  - apps/server/src/cloud/pinnedRuntime.test.ts
+  - apps/server/src/serviceLauncher.ts
+  - apps/server/src/serviceLauncher.test.ts
+  - apps/server/src/cloud/serviceLauncherClient.ts
+  - apps/server/src/cloud/bootService.test.ts
+  - apps/server/src/cloud/selfUpdate.test.ts
+  - apps/server/src/cli/install.ts
+  - apps/server/src/cli/invocation.ts
+  - packages/ssh/src/tunnel.ts
+  - packages/ssh/src/tunnel.test.ts
+  - scripts/install.sh
+  - scripts/install.ps1
+  - scripts/install.test.ts
+  - scripts/build-cli-archive.ts
+  - scripts/smoke-cli-archive.ts
+  - scripts/build-desktop-artifact.ts
+  - scripts/build-desktop-artifact.test.ts
+  - apps/desktop/src/wsl/DesktopWslEnvironment.ts
+  - apps/desktop/src/wsl/DesktopWslEnvironment.test.ts
+  - apps/desktop/src/backend/DesktopBackendConfiguration.ts
+  - apps/desktop/src/backend/DesktopBackendConfiguration.test.ts
+  - apps/server/src/cli/invocation.test.ts
+  - apps/server/src/cli/install.test.ts
+  - apps/server/src/cli/uninstall.test.ts
+  - apps/server/src/cloud/servicePreflight.test.ts
+  - apps/server/src/cloud/serviceLauncherClient.test.ts
+  - apps/server/src/cli/update.test.ts
+  - apps/server/src/cliCompileCache.test.ts
+  - packages/ssh/src/launcherTestHarness.ts
+  - apps/mobile/src/features/triage/useStartTriage.ts
+  - apps/server/src/cloud/CliTokenManager.test.ts
+  - apps/server/src/cloud/CliTokenManager.ts
+  - apps/server/src/cloud/CloudLink.ts
+  - apps/server/src/cloud/ConnectReachability.test.ts
+  - apps/web/src/components/cloud/ConnectCliAuthSurface.tsx
+  - apps/web/src/lib/bootError.test.ts
+  - packages/client-runtime/src/preview/serverBrowserStream.ts
+  - apps/web/src/versionSkew.test.ts
+  - apps/server/src/cli/theme.ts
+  - apps/server/src/cli/service.ts
+  - apps/server/src/cloud/selfUpdate.ts

@@ -1,7 +1,9 @@
 import {
+  EnvironmentId,
   EventId,
   MessageId,
   NodeId,
+  OrchestratorMcpFailure,
   ProjectId,
   ProviderInstanceId,
   RunId,
@@ -18,6 +20,7 @@ import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as TestClock from "effect/testing/TestClock";
 
+import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
 import { OrchestratorProjectionError } from "../../orchestration-v2/Orchestrator.ts";
 import {
   ProjectionStoreThreadNotFoundError,
@@ -26,11 +29,13 @@ import {
   threadShellFromProjection,
 } from "../../orchestration-v2/ProjectionStore.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import * as PeerMcpClient from "../../peer/PeerMcpClient.ts";
 import { layerMemory as sqliteMemory } from "../../persistence/Sqlite.ts";
 import { AgentCrewInstanceService, type AgentCrewInstance } from "./AgentCrewInstanceService.ts";
 import { CrewWorktrees } from "./CrewWorktrees.ts";
 import { ArchiveCrewService, type ArchiveCrewInput } from "./ArchiveCrewService.ts";
 import { CrewCaptainArchiveCascade, layer as cascadeLayer } from "./CrewCaptainArchiveCascade.ts";
+import * as TerminalManager from "../../terminal/Manager.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
 import { ParticipantId, LedgerProjectId } from "./contracts.ts";
 
@@ -73,7 +78,12 @@ const captainProjection = (archivedAt: string | null, deletedAt: string | null =
     },
   }) as unknown as OrchestrationV2ThreadProjection;
 const noThreads = Layer.mock(ThreadManagementService)({});
-const noWorktrees = Layer.mock(CrewWorktrees)({ withdrawCleanup: () => Effect.void });
+const noSeatWorktrees = Layer.mock(CrewWorktrees)({ withdrawCleanup: () => Effect.void });
+/** No worktrees to clean up, and no program running in any seat's Terminal panel. */
+const noWorktrees = Layer.merge(
+  noSeatWorktrees,
+  Layer.mock(TerminalManager.TerminalManager)({ hasActiveSubprocess: () => Effect.succeed(false) }),
+);
 
 it.effect("retires the live Crews a Captain commanded when the person archives its thread", () =>
   Effect.gen(function* () {
@@ -409,8 +419,10 @@ it.effect("unarchiving a Captain brings back the Crews that retired with it", ()
           Layer.mock(CrewWorktrees)({
             withdrawCleanup: (id) => Ref.update(withdrawn, (items) => [...items, id]),
           }),
+          Layer.mock(TerminalManager.TerminalManager)({}),
           Layer.mock(AgentCrewInstanceService)({
             // The store lists only Crews that retired with this Captain, never one retired alone.
+            read: () => Effect.succeed(null),
             listRetiredWithCaptain: (threadId) =>
               Effect.succeed(
                 threadId === captainThread
@@ -492,6 +504,7 @@ it.effect("unarchiving a Captain brings a replaced member's thread back, still r
         Layer.mergeAll(
           noWorktrees,
           Layer.mock(AgentCrewInstanceService)({
+            read: () => Effect.succeed(null),
             listRetiredWithCaptain: () => Effect.succeed([retired]),
             restoreWithCaptain: () => Effect.succeed(true),
             serialize: (_id, effect) => effect,
@@ -537,6 +550,7 @@ it.effect("a Captain archived again after an unarchive retires its Crew again", 
           noWorktrees,
           Layer.mock(AgentCrewInstanceService)({
             listInvolving: () => Effect.map(current, (instance) => [instance]),
+            read: () => Effect.succeed(null),
             listRetiredWithCaptain: () =>
               Effect.map(current, (instance) => (instance.archivedAt === null ? [] : [instance])),
             restoreWithCaptain: () => Ref.set(retiredAt, null).pipe(Effect.as(true)),
@@ -596,57 +610,65 @@ it.effect("a Captain archived again after an unarchive retires its Crew again", 
   }),
 );
 
-it.effect("settling a Captain leaves a seat that is waiting on the person or still running", () =>
-  Effect.gen(function* () {
-    const waitingThread = ThreadId.make("thread:waiting");
-    const runningThread = ThreadId.make("thread:running");
-    const trio: AgentCrewInstance = {
-      ...crew("crew:busy", null),
-      members: [
-        ...crew("crew:busy", null).members,
-        { ...crew("x", null).members[0]!, seatName: "waiting", threadId: waitingThread },
-        { ...crew("x", null).members[0]!, seatName: "running", threadId: runningThread },
-      ],
-    };
-    const dispatched = yield* Ref.make<ReadonlyArray<OrchestrationV2Command>>([]);
-    const layer = cascadeLayer.pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          noWorktrees,
-          Layer.mock(AgentCrewInstanceService)({ listInvolving: () => Effect.succeed([trio]) }),
-          Layer.mock(ArchiveCrewService)({}),
-          Layer.mock(ThreadManagementService)({
-            getThreadShell: (threadId) =>
-              Effect.succeed(
-                seatShell(threadId, {
-                  pendingRequest: threadId === waitingThread,
-                  running: threadId === runningThread,
-                }),
-              ),
-            dispatch: (command) =>
-              Ref.update(dispatched, (items) => [...items, command]).pipe(
-                Effect.as({ sequence: 1 } as never),
-              ),
-          }),
+it.effect(
+  "settling a Captain leaves a seat that is waiting, running, or running a terminal program",
+  () =>
+    Effect.gen(function* () {
+      const waitingThread = ThreadId.make("thread:waiting");
+      const runningThread = ThreadId.make("thread:running");
+      const terminalThread = ThreadId.make("thread:terminal");
+      const trio: AgentCrewInstance = {
+        ...crew("crew:busy", null),
+        members: [
+          ...crew("crew:busy", null).members,
+          { ...crew("x", null).members[0]!, seatName: "waiting", threadId: waitingThread },
+          { ...crew("x", null).members[0]!, seatName: "running", threadId: runningThread },
+          { ...crew("x", null).members[0]!, seatName: "terminal", threadId: terminalThread },
+        ],
+      };
+      const dispatched = yield* Ref.make<ReadonlyArray<OrchestrationV2Command>>([]);
+      const layer = cascadeLayer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            noSeatWorktrees,
+            // Idle like the seat that settles, but its Terminal panel still runs a program.
+            Layer.mock(TerminalManager.TerminalManager)({
+              hasActiveSubprocess: ({ threadId }) => Effect.succeed(threadId === terminalThread),
+            }),
+            Layer.mock(AgentCrewInstanceService)({ listInvolving: () => Effect.succeed([trio]) }),
+            Layer.mock(ArchiveCrewService)({}),
+            Layer.mock(ThreadManagementService)({
+              getThreadShell: (threadId) =>
+                Effect.succeed(
+                  seatShell(threadId, {
+                    pendingRequest: threadId === waitingThread,
+                    running: threadId === runningThread,
+                  }),
+                ),
+              dispatch: (command) =>
+                Ref.update(dispatched, (items) => [...items, command]).pipe(
+                  Effect.as({ sequence: 1 } as never),
+                ),
+            }),
+          ),
         ),
-      ),
-    );
-    yield* Effect.gen(function* () {
-      const cascade = yield* CrewCaptainArchiveCascade;
-      assert.deepStrictEqual(
-        yield* cascade.handleStoredEvent(lifecycleEvent("event:settle", "thread.settled")),
-        ["crew:busy"],
       );
-      // Only the idle seat settles, as upstream's auto-settle would have it.
-      assert.deepStrictEqual(
-        (yield* Ref.get(dispatched)).map((command) => [
-          command.type,
-          "threadId" in command ? command.threadId : null,
-        ]),
-        [["thread.settle", seatThread]],
-      );
-    }).pipe(Effect.provide(layer));
-  }),
+      yield* Effect.gen(function* () {
+        const cascade = yield* CrewCaptainArchiveCascade;
+        assert.deepStrictEqual(
+          yield* cascade.handleStoredEvent(lifecycleEvent("event:settle", "thread.settled")),
+          ["crew:busy"],
+        );
+        // Only the idle seat settles, as upstream's auto-settle would have it.
+        assert.deepStrictEqual(
+          (yield* Ref.get(dispatched)).map((command) => [
+            command.type,
+            "threadId" in command ? command.threadId : null,
+          ]),
+          [["thread.settle", seatThread]],
+        );
+      }).pipe(Effect.provide(layer));
+    }),
 );
 
 it.effect(
@@ -902,4 +924,125 @@ it.effect("a Captain's settle decides each seat from the SQL shell and skips a d
       );
     }).pipe(Effect.provide(layer));
   }),
+);
+
+it.effect(
+  "a seat on another machine settles and comes back there, and an unanswered one is not retried",
+  () =>
+    Effect.gen(function* () {
+      const sent = yield* Ref.make<
+        ReadonlyArray<{ readonly action: string; readonly request: unknown }>
+      >([]);
+      const answers = yield* Ref.make(true);
+      const cleared = yield* Ref.make<ReadonlyArray<string>>([]);
+      const far = (archivedAt: string | null): AgentCrewInstance => ({
+        ...crew("crew:far", archivedAt),
+        members: [
+          {
+            ...crew("crew:far", archivedAt).members[0]!,
+            host: {
+              environmentId: EnvironmentId.make("environment:mac"),
+              projectId: ProjectId.make("project:mac-app"),
+            },
+          },
+        ],
+      });
+      const layer = cascadeLayer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            noWorktrees,
+            Layer.mock(AgentCrewInstanceService)({
+              listInvolving: () => Effect.succeed([far(null)]),
+              // It retired while its host slept, so its archive there is still owed.
+              listRetiredWithCaptain: () => {
+                const retired = far("2026-09-15T11:00:00.000Z");
+                return Effect.succeed([
+                  {
+                    ...retired,
+                    members: retired.members.map((member) => ({
+                      ...member,
+                      hostOwed: {
+                        archive: {
+                          requestKey: "archive:far",
+                          archivedAt: "2026-09-15T11:00:00.000Z",
+                          interruptCommandId: "interrupt:builder",
+                          archiveCommandId: "archive:builder",
+                        },
+                      },
+                    })),
+                  },
+                ]);
+              },
+              // A newer archive was owed while the restore waited for the lock: that one is dropped.
+              read: () => {
+                const current = far("2026-09-15T11:00:00.000Z");
+                return Effect.succeed({
+                  ...current,
+                  members: current.members.map((member) => ({
+                    ...member,
+                    hostOwed: {
+                      archive: {
+                        requestKey: "archive:newer",
+                        archivedAt: "2026-09-15T11:00:00.000Z",
+                        interruptCommandId: "interrupt:newer",
+                        archiveCommandId: "archive:newer",
+                      },
+                    },
+                  })),
+                });
+              },
+              clearHostOwed: (_id, seatName, act) =>
+                Ref.update(cleared, (items) => [
+                  ...items,
+                  `${seatName}:${"archive" in act ? act.archive.archiveCommandId : "stop"}`,
+                ]),
+              serialize: (_id, effect) => effect,
+              restoreWithCaptain: () => Effect.succeed(true),
+            }),
+            Layer.mock(ArchiveCrewService)({}),
+            // Nothing of the seat is here: every act on it goes to its host.
+            Layer.mock(ThreadManagementService)({ getThreadShell: () => Effect.succeed(null) }),
+            Layer.mock(PeerMcpClient.PeerMcpClient)({
+              call: (call) =>
+                Ref.update(sent, (items) => [...items, call.arguments as never]).pipe(
+                  Effect.andThen(Ref.get(answers)),
+                  Effect.flatMap((answering) =>
+                    answering
+                      ? Effect.succeed({ moved: true, restored: true })
+                      : Effect.fail(
+                          new OrchestratorMcpFailure({
+                            code: "peer_unreachable",
+                            message: "The linked environment stopped answering.",
+                          }),
+                        ),
+                  ),
+                ) as never,
+            }),
+            Layer.mock(ServerEnvironment.ServerEnvironment)({
+              getEnvironmentId: Effect.succeed(EnvironmentId.make("environment:work")),
+            }),
+          ),
+        ),
+      );
+      yield* Effect.gen(function* () {
+        const cascade = yield* CrewCaptainArchiveCascade;
+        yield* cascade.handleStoredEvent(lifecycleEvent("event:settle", "thread.settled"));
+        const [settle] = yield* Ref.get(sent);
+        assert.equal(settle?.action, "settle");
+        assert.deepInclude(settle?.request as object, { thread_id: seatThread, to: "settle" });
+
+        // Its host asleep: the Crew still comes back here, and the restore is sent once.
+        yield* Ref.set(answers, false);
+        yield* Ref.set(sent, []);
+        assert.deepStrictEqual(
+          yield* cascade.handleStoredEvent(lifecycleEvent("event:unarchive", "thread.unarchived")),
+          ["crew:far"],
+        );
+        assert.deepStrictEqual(
+          (yield* Ref.get(sent)).map(({ action }) => action),
+          ["restore"],
+        );
+        assert.deepStrictEqual(yield* Ref.get(cleared), ["builder:archive:newer"]);
+      }).pipe(Effect.provide(layer));
+    }),
 );

@@ -2,7 +2,11 @@ import * as Context from "effect/Context";
 import * as Fiber from "effect/Fiber";
 import { McpSchema, Tool, Toolkit } from "effect/ai";
 
-import { McpInvocationContext } from "../../../mcp/McpInvocationContext.ts";
+import {
+  hiddenFromThreads,
+  hiddenUnlessWorkflowEvents,
+  McpInvocationContext,
+} from "../../../mcp/McpInvocationContext.ts";
 
 import type { HandlersLayer } from "../../../mcp/McpToolAccess.ts";
 import { ArtifactToolkit } from "../../../mcp/toolkits/artifacts/tools.ts";
@@ -10,6 +14,8 @@ import { EnvironmentToolkit } from "../../../mcp/toolkits/environment/tools.ts";
 import { OrchestratorToolkit } from "../../../mcp/toolkits/orchestrator/tools.ts";
 import { ProjectToolkit } from "../../../mcp/toolkits/project/tools.ts";
 import { ThreadToolkit } from "../../../mcp/toolkits/thread/tools.ts";
+import { WorkflowToolkit } from "../../../mcp/toolkits/workflow/tools.ts";
+import { AgentPersonaEscalations } from "../../agents/agentPersonaEscalation.ts";
 
 // Original tool objects reuse upstream's handlers, and with them upstream's access
 // declarations, without registering their excluded siblings. Keep this catalog explicit when
@@ -38,7 +44,7 @@ export const J5EnvironmentToolkit = Toolkit.make(
  * delegates here starts through `t3_thread_launch` (register D42). An agent here uses
  * `j5_spawn_agent`.
  */
-const linkSessionsOnly = (): boolean => {
+export const linkSessionsOnly = (): boolean => {
   const fiber = Fiber.getCurrent();
   const scope = fiber && Context.getOrUndefined(fiber.context, McpInvocationContext);
   return scope?.client?.linked === true;
@@ -58,7 +64,10 @@ export const J5ProjectToolkit = Toolkit.make(
   ProjectToolkit.tools.t3_project_create,
   ProjectToolkit.tools.t3_project_update,
   ProjectToolkit.tools.t3_project_clone,
-  ProjectToolkit.tools.t3_thread_launch.annotate(McpSchema.EnabledWhen, linkSessionsOnly),
+  ProjectToolkit.tools.t3_thread_launch
+    .annotate(McpSchema.EnabledWhen, linkSessionsOnly)
+    // A persona delegated here and refused is recorded, and a granted one is spent.
+    .addDependency(AgentPersonaEscalations),
 );
 
 // Raw send and bulk-create stay out: `j5_send_message` and `j5_spawn_agent` are their doors
@@ -99,6 +108,21 @@ export const J5ThreadToolkit = Toolkit.make(
     .annotate(Tool.Destructive, false)
     .annotate(Tool.OpenWorld, false),
   ThreadToolkit.tools.run_scheduled_task_now,
+  // A turn asked for data answers with it; upstream's turn start names this tool (register D2).
+  ThreadToolkit.tools.t3_submit_output.annotate(Tool.OpenWorld, false),
+);
+
+/**
+ * Workflow runs, what they keep and their events stay on the server that runs them. Upstream
+ * refuses a link session's writes and answers its reads; J5 offers a link session neither
+ * `t3_workflow` nor the `workflow.*` event types (register D2).
+ */
+const workflowToolCallers = (): boolean => hiddenFromThreads() && !linkSessionsOnly();
+export const workflowEventCallers = (): boolean =>
+  hiddenUnlessWorkflowEvents() && !linkSessionsOnly();
+
+export const J5WorkflowToolkit = Toolkit.make(
+  WorkflowToolkit.tools.t3_workflow.annotate(McpSchema.EnabledWhen, workflowToolCallers),
 );
 
 // Artifact verbs are J5-owned even though their original toolkit lives in the MCP tree.

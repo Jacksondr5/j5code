@@ -384,6 +384,22 @@ describe("Fleet runtime measurements", () => {
     }
   });
 
+  it("says an archived seat on another machine is archived, and never an agent here", () => {
+    for (const status of ["completed", "failed", "running"] as const) {
+      const source = shell({ status, latestRunStartedAt: date, archivedAt: date });
+      const factsOf = (hosted: boolean) =>
+        deriveFleetFacts({ shell: source, ledger, hosted, now }).facts;
+      expect(factsOf(true).problems).toEqual(ledger.problems);
+      expect(factsOf(true).runtime).toEqual({
+        state: "known",
+        status: "archived",
+        since: at,
+        settled: false,
+      });
+      expect(factsOf(false).runtime).not.toMatchObject({ status: "archived" });
+    }
+  });
+
   it("preserves native child approval and input measurements on the parent row", () => {
     const source = shell({
       status: "running",

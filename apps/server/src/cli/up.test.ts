@@ -187,7 +187,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer, NetService.layer))
     },
     {
       label: "the local network opens",
-      prints: ["Run `j5 pair --base-dir <baseDir> --person <name>`."],
+      prints: [
+        "Run `j5 pair --base-dir <baseDir> --person <your name>`, or `--email <your account email>`",
+      ],
       installed: true,
       env: "T3CODE_LAN=false\n",
       args: ["--lan"],

@@ -1,4 +1,4 @@
-import { rosterGatesForThread } from "@t3tools/client-runtime/j5/crew-proposals";
+import { rosterGatesForThread } from "@t3tools/client-runtime/j5/crewProposals";
 import { j5LedgerSupported } from "@t3tools/client-runtime/j5/readSources";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";

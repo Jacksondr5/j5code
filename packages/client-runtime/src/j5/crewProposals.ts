@@ -1,6 +1,4 @@
 import type {
-  CrewPersonaSwap,
-  CrewProposalPlaybook,
   CrewProposalPreviewResponse,
   CrewProposalSeat,
   CrewProposalSeatRuntime,
@@ -36,15 +34,17 @@ export const removeSeat = (seats: ReadonlyArray<CrewProposalSeat>, seatName: str
 
 /**
  * Whether a seat will pause for the person's approval in its own thread: any resolved access short
- * of Full access. A saved persona on its own default policy is the exception; its sandbox refuses
- * what it may not do instead of asking. A seat whose runtime has not resolved yet is not counted.
+ * of Full access, on a provider that can ask. A saved persona on its own default policy is the
+ * exception; its sandbox refuses what it may not do instead of asking. A seat whose runtime has not
+ * resolved yet is not counted.
  */
 export const crewSeatStopsForApprovals = (
   seat: Pick<CrewProposalSeat, "agentId" | "runtimeMode">,
-  runtime: Pick<CrewProposalSeatRuntime, "runtimeMode"> | undefined,
+  runtime: Pick<CrewProposalSeatRuntime, "runtimeMode" | "asksForApprovals"> | undefined,
 ): boolean =>
   runtime !== undefined &&
   runtime.runtimeMode !== "full-access" &&
+  runtime.asksForApprovals !== false &&
   (seat.agentId === null || seat.runtimeMode !== undefined);
 
 export const describeCrewSeatWorkspace = (
@@ -68,93 +68,6 @@ export const describeCrewSeatWorkspace = (
           }),
         );
 
-/** A step's live title for the card; the id when the definition no longer has it. */
-export const stepTitle = (playbook: CrewProposalPlaybook | null, id: string): string =>
-  playbook?.steps.find((step) => step.id === id)?.title ?? id;
-
-/** Steps no seat on the card owns, in YAML order; the Captain does them. */
-export const unownedSteps = (
-  playbook: CrewProposalPlaybook | null,
-  seats: ReadonlyArray<Pick<CrewProposalSeat, "steps">>,
-): ReadonlyArray<string> =>
-  playbook === null
-    ? []
-    : playbook.steps
-        .map(({ id }) => id)
-        .filter((id) => !seats.some((seat) => seat.steps?.includes(id)));
-
-/** Seats the person removed from the card that owned steps, so the card can say what they leave. */
-export const removedSeatSteps = (
-  requested: ReadonlyArray<CrewProposalSeat>,
-  seats: ReadonlyArray<CrewProposalSeat>,
-): ReadonlyArray<{ readonly seat: string; readonly steps: ReadonlyArray<string> }> =>
-  requested.flatMap((seat) =>
-    seat.steps === undefined ||
-    seat.steps.length === 0 ||
-    seats.some((current) => current.seat === seat.seat)
-      ? []
-      : [{ seat: seat.seat, steps: seat.steps }],
-  );
-
-/**
- * "wants planner; lead is a custom seat (turned off)". Given the step's title, the whole sentence:
- * "Review wants planner; lead is a custom seat (turned off)".
- */
-export const describePersonaSwap = (
-  swap: CrewPersonaSwap,
-  seatName: string,
-  resolve: MFunctionType = mFallback,
-  stepTitle?: string,
-): string => {
-  const values = { wanted: swap.wanted, seat: seatName };
-  const persona = swap.seatPersona;
-  const problem = swap.wantedProblem;
-  if (stepTitle === undefined) {
-    if (persona === null)
-      return problem === "missing"
-        ? resolve(msg("wants {wanted}; {seat} is a custom seat ({wanted} is missing)", values))
-        : problem === "disabled"
-          ? resolve(msg("wants {wanted}; {seat} is a custom seat ({wanted} is turned off)", values))
-          : resolve(msg("wants {wanted}; {seat} is a custom seat", values));
-    return problem === "missing"
-      ? resolve(
-          msg("wants {wanted}; {seat} is {persona} ({wanted} is missing)", { ...values, persona }),
-        )
-      : problem === "disabled"
-        ? resolve(
-            msg("wants {wanted}; {seat} is {persona} ({wanted} is turned off)", {
-              ...values,
-              persona,
-            }),
-          )
-        : resolve(msg("wants {wanted}; {seat} is {persona}", { ...values, persona }));
-  }
-  const step = { ...values, step: stepTitle };
-  if (persona === null)
-    return problem === "missing"
-      ? resolve(msg("{step} wants {wanted}; {seat} is a custom seat ({wanted} is missing)", step))
-      : problem === "disabled"
-        ? resolve(
-            msg("{step} wants {wanted}; {seat} is a custom seat ({wanted} is turned off)", step),
-          )
-        : resolve(msg("{step} wants {wanted}; {seat} is a custom seat", step));
-  return problem === "missing"
-    ? resolve(
-        msg("{step} wants {wanted}; {seat} is {persona} ({wanted} is missing)", {
-          ...step,
-          persona,
-        }),
-      )
-    : problem === "disabled"
-      ? resolve(
-          msg("{step} wants {wanted}; {seat} is {persona} ({wanted} is turned off)", {
-            ...step,
-            persona,
-          }),
-        )
-      : resolve(msg("{step} wants {wanted}; {seat} is {persona}", { ...step, persona }));
-};
-
 /**
  * Whether a runtime preview answers for exactly these seats. An approval token authorizes only the
  * roster and settings that were shown, so a partial or mismatched preview must never enable it.
@@ -170,7 +83,7 @@ export const crewPreviewIsComplete = (
   seats.every((seat) => data.seats.filter((row) => row.seat === seat.seat).length === 1);
 
 const seatSettings = (seat: CrewProposalSeat) =>
-  JSON.stringify([seat.agentId, seat.modelSelection, seat.runtimeMode, seat.workspace, seat.steps]);
+  JSON.stringify([seat.agentId, seat.modelSelection, seat.runtimeMode, seat.workspace]);
 
 /**
  * The previewed runtime rows still true for the seats on screen: a seat whose settings changed

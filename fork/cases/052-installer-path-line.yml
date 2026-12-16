@@ -1,0 +1,12 @@
+what: The installer appends upstream's PATH line with J5's marker unless the person opts out. The desktop app recognizes the marker and j5 uninstall removes marked lines.
+seam: install.sh calls j5_add_path_line before printing the command. DesktopCliCommand checks the marker, uninstall.ts calls planShellCleanup and vite.config.ts sets J5CODE_NO_MODIFY_PATH for tests.
+home: packages/shared/src/j5/shellProfile.ts
+decision: D28
+issue: 397
+drop_when: never
+paths:
+  - scripts/install.sh
+  - apps/desktop/src/app/DesktopCliCommand.ts
+  - apps/server/src/cli/uninstall.ts
+  - apps/desktop/src/app/DesktopCliCommand.test.ts
+  - vite.config.ts

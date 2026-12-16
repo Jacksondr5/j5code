@@ -3,6 +3,7 @@ import {
   J5_AGENT_PERSONA_WS_METHODS,
   J5_SKILL_CATALOG_WS_METHODS,
   J5_SKILL_LINK_WS_METHODS,
+  AuthAccessWriteScope,
   AuthOrchestrationReadScope,
   EnvironmentAuthorizationError,
   J5_ARTIFACT_WS_METHODS,
@@ -16,6 +17,7 @@ import {
   authScopeRequiredResponse,
 } from "@t3tools/contracts";
 import {
+  J5_NOT_SHARED_MESSAGE,
   type ParticipantIdentitiesResponse,
   J5_ACCESS_WS_METHODS,
   J5_IDENTITY_WS_METHODS,
@@ -106,6 +108,10 @@ type AccessRpcRule = (
       readonly level: PersonLevel;
     }
   | { readonly kind: "collaborator" }
+  /** The folders a project tracks, to a Collaborator on the project `projectId` names or a thread in it. */
+  | { readonly kind: "projectFolders" }
+  /** A worktree's repositories, to a Collaborator on a thread working at the `worktreePath` named. */
+  | { readonly kind: "taskFolder" }
   | { readonly kind: "anyone" }
   /** Participants' names, each told only when the person may know that one (`participantVisible`). */
   | { readonly kind: "identities" }
@@ -194,8 +200,8 @@ const narrowedForAll: AccessRpcRule = { kind: "narrowed", unknownToo: true };
 /**
  * Every WebSocket request a narrowed connection may make, keyed by method so an upstream rename
  * fails to compile; absent means refused. Upstream's permission check still runs on each. Left
- * out on purpose: whole-server lists and changes (projects, archive, usage, diagnostics,
- * PR lists, peers, relay) and Persona and skill writes.
+ * out on purpose: whole-server lists and changes (projects, archive, usage, diagnostics, PR
+ * lists, peers, relay, workflows), Persona and skill writes, and `OWNER_ONLY_RPCS`.
  */
 const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   // A connection cannot start without these; each answers in a reduced form (`GuestView`).
@@ -230,6 +236,8 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [WS_METHODS.worktreeSetupCancel]: onThread("collaborator"),
   [WS_METHODS.assetsPersistChatAttachments]: onThread("collaborator"),
   [WS_METHODS.secretsAnswerRequest]: onThread("collaborator"),
+  [WS_METHODS.agentFeedbackAnswerRequest]: onThread("collaborator"),
+  [WS_METHODS.workspaceAddTaskFolderRepository]: onThread("collaborator"),
   // The scheduled tasks bound to a thread or project the person reaches (`GuestView`), and a
   // Collaborator's changes to them there (AC20).
   [WS_METHODS.scheduledTasksSubscribe]: narrowed,
@@ -273,6 +281,10 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   [WS_METHODS.shellOpenInEditor]: collaborator,
   [WS_METHODS.filesystemBrowse]: collaborator,
   [WS_METHODS.filesystemGetMetadata]: collaborator,
+  // What a project tracks and what a worktree holds are read where the person writes, not by
+  // any folder: the answers name other projects' folders.
+  [WS_METHODS.workspaceListFolders]: { kind: "projectFolders" },
+  [WS_METHODS.workspaceTaskFolder]: { kind: "taskFolder" },
   [WS_METHODS.attachmentsCreateUploadUrl]: collaborator,
   [WS_METHODS.attachmentsDelete]: collaborator,
   [WS_METHODS.subscribeVcsStatus]: collaborator,
@@ -358,6 +370,9 @@ const ACCESS_RPC_RULES: Partial<Record<WsRpcMethod, AccessRpcRule>> = {
   // Their handlers check the person writes to the asking agent's thread.
   [J5_CLIENT_ACTION_WS_METHODS.allowPersonaOnce]: narrowed,
   [J5_CLIENT_ACTION_WS_METHODS.declinePersona]: narrowed,
+  // Theirs check the project the refused launch was for.
+  [J5_CLIENT_READ_WS_METHODS.readPersonaBlock]: narrowed,
+  [J5_CLIENT_ACTION_WS_METHODS.allowPersonaBlock]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewProposals]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewRuntimeRequests]: narrowed,
   [J5_CLIENT_READ_WS_METHODS.listCrewMemberships]: narrowed,
@@ -449,6 +464,9 @@ export const accessHttpRule = (method: string, target: string): AccessHttpRule =
 };
 
 const isServerAuthInternalError = Schema.is(EnvironmentAuth.ServerAuthInternalError);
+const isServerAuthInvalidCredentialError = Schema.is(
+  EnvironmentAuth.ServerAuthInvalidCredentialError,
+);
 
 /**
  * Wraps upstream's `EnvironmentAuth`, which signs in every route and upgrade and ends every
@@ -685,6 +703,8 @@ export const layerGatedEnvironmentAuth = Layer.effect(
           );
         },
       ),
+      // Upstream's `revokeMcpClientToken` ends an MCP client's session without passing here, and
+      // needs nothing from it: such a session is no person's and carries no renewal mark.
       revokeSession: Effect.fn("EnvironmentAuth.EnvironmentAuth.revokeSession")(
         function (sessionId) {
           return thenUnbind(
@@ -771,8 +791,9 @@ export const layerGatedEnvironmentAuth = Layer.effect(
                   changes.issueMcpClient(approval, inner.issueMcpClientSession(input)),
               }),
             ),
+            // Upstream's own refusal passes as it is: its sign-in tells the agent the code is spent.
             Effect.mapError((cause) =>
-              isServerAuthInternalError(cause)
+              isServerAuthInternalError(cause) || isServerAuthInvalidCredentialError(cause)
                 ? cause
                 : new EnvironmentAuth.ServerAuthSessionTokenIssueError({ cause }),
             ),
@@ -797,36 +818,45 @@ export const layerGatedEnvironmentAuth = Layer.effect(
   }),
 );
 
+const gateWith =
+  <IE, IR>(identity: Layer.Layer<Identity.Identity, IE, IR>) =>
+  <A, E, R>(
+    upstream: Layer.Layer<
+      | A
+      | EnvironmentAuth.EnvironmentAuth
+      | PersonAccess
+      | PairingIntents
+      | SessionStore.SessionStore
+      | PairingGrantStore.PairingGrantStore,
+      E,
+      R
+    >,
+  ) =>
+    peopleLayer.pipe(
+      // Sign-in through J5 Connect; it revokes through the gate.
+      Layer.provideMerge(identity),
+      Layer.provideMerge(linksLayer),
+      Layer.provideMerge(renewOutdatedDevicesAtStartup),
+      Layer.provideMerge(nameDevOwnerAtStartup),
+      Layer.provideMerge(layerGatedEnvironmentAuth),
+      // A suspended person's devices are refused beneath the gate, so nothing it allows reaches them.
+      Layer.provideMerge(layerSuspensionGate),
+      Layer.provideMerge(accessLayer.pipe(Layer.provide(sharedThreadsWriteHook))),
+      Layer.provideMerge(upstream),
+    );
+
 /**
  * Upstream's auth layer with the access gate in front of it, and beside it the services that
- * manage people and what they reach. `upstream` must also give `PersonAccess` and
- * `PairingIntents`, the same layers upstream's pairing code was built over
+ * manage people and what they reach, with J5 Connect's hourly confirmation. `upstream` must also
+ * give `PersonAccess` and `PairingIntents`, the same layers upstream's pairing code was built over
  * (`PairingIntents.peopleLayer`), and the database.
  */
-export const gateEnvironmentAuth = <A, E, R>(
-  upstream: Layer.Layer<
-    | A
-    | EnvironmentAuth.EnvironmentAuth
-    | PersonAccess
-    | PairingIntents
-    | SessionStore.SessionStore
-    | PairingGrantStore.PairingGrantStore,
-    E,
-    R
-  >,
-) =>
-  peopleLayer.pipe(
-    // Sign-in through J5 Connect, with its hourly confirmation; it revokes through the gate.
-    Layer.provideMerge(Identity.confirmationLayer.pipe(Layer.provideMerge(Identity.layer))),
-    Layer.provideMerge(linksLayer),
-    Layer.provideMerge(renewOutdatedDevicesAtStartup),
-    Layer.provideMerge(nameDevOwnerAtStartup),
-    Layer.provideMerge(layerGatedEnvironmentAuth),
-    // A suspended person's devices are refused beneath the gate, so nothing it allows reaches them.
-    Layer.provideMerge(layerSuspensionGate),
-    Layer.provideMerge(accessLayer.pipe(Layer.provide(sharedThreadsWriteHook))),
-    Layer.provideMerge(upstream),
-  );
+export const gateEnvironmentAuth = gateWith(
+  Identity.confirmationLayer.pipe(Layer.provideMerge(Identity.layer)),
+);
+
+/** The same without the hourly confirmation, for a test that runs each pass at the hour it means. */
+export const gateEnvironmentAuthUnconfirmed = gateWith(Identity.layer);
 
 /**
  * Upstream's auth for the `j5` CLI, which builds its own rather than asking the running server:
@@ -849,17 +879,65 @@ export const cliEnvironmentAuth = <E, R>(
     Layer.provideMerge(runtime),
   );
 
+/**
+ * Upstream requests J5 keeps to Owners, a whole-server Collaborator included (register D33): a
+ * linked server's threads, which its own Owners never shared with this server's people, and
+ * approving a project's worktree layout commands.
+ */
+const OWNER_ONLY_RPCS: ReadonlySet<string> = new Set([
+  WS_METHODS.peerLinksNames,
+  WS_METHODS.peerLinksSubscribeThread,
+  WS_METHODS.peerLinksThreadHistoryPage,
+  WS_METHODS.peerLinksThreadItem,
+  WS_METHODS.workspaceApproveLayoutCommands,
+]);
+
+/** Upstream pairs a device or a link through a link; what it pairs would be no person's. */
+const LINK_PAIRING_RPCS: ReadonlySet<string> = new Set([
+  WS_METHODS.peerLinksPairClient,
+  WS_METHODS.peerLinksPairLink,
+]);
+
+const ownersOnlyError = () =>
+  new EnvironmentAuthorizationError({
+    message: "Only an Owner of this server does this. Ask an Owner to do it.",
+    ...authScopeRequiredResponse(AuthAccessWriteScope),
+  });
+
+const linkPairingUnsupportedError = () =>
+  new EnvironmentAuthorizationError({
+    message:
+      "J5 Code does not pair a device or a link through a link. Pair it from that server's Settings → Sharing & access.",
+    ...authScopeRequiredResponse(AuthAccessWriteScope),
+  });
+
+/** A wide session's requests: upstream's check, behind the refusals no level lifts or only an Owner's does. */
+const layerWideRpcAuthorization = (upstream: Layer.Layer<RpcScopeAuthorization>, owner: boolean) =>
+  Layer.effect(
+    RpcScopeAuthorization,
+    Effect.gen(function* () {
+      const inner = yield* RpcScopeAuthorization;
+      return RpcScopeAuthorization.of((effect, options) =>
+        LINK_PAIRING_RPCS.has(options.rpc._tag)
+          ? Effect.fail(linkPairingUnsupportedError())
+          : !owner && OWNER_ONLY_RPCS.has(options.rpc._tag)
+            ? Effect.fail(ownersOnlyError())
+            : inner(effect, options),
+      );
+    }),
+  ).pipe(Layer.provide(upstream));
+
 const notSharedError = () =>
   new EnvironmentAuthorizationError({
-    message: "This is not shared with you on this server.",
+    message: J5_NOT_SHARED_MESSAGE,
     ...authScopeRequiredResponse(AuthOrchestrationReadScope),
   });
 
 /**
- * Per-connection RPC authorization for `ws.ts`. A wide session gets upstream's layer untouched; a
- * narrowed one must match `ACCESS_RPC_RULES` before upstream's check runs, and a running request
- * ends if the person's reach stops meeting its rule. Wideness is read at socket open; a change
- * that would flip it renews their sessions, closing this socket (`Access`).
+ * Per-connection RPC authorization for `ws.ts`. A wide session gets upstream's layer behind
+ * `layerWideRpcAuthorization`; a narrowed one must match `ACCESS_RPC_RULES` first, and a running
+ * request ends if the person's reach stops meeting its rule. Wideness and Owner are read at
+ * socket open; a change that would flip either renews their sessions, closing this socket.
  */
 export const layerRpcAuthorization = (
   session: SessionIdentity,
@@ -875,7 +953,13 @@ export const layerRpcAuthorization = (
           }).pipe(Effect.as({ kind: "unknown" } as SessionReach)),
         ),
       );
-      if (isWide(reach)) return upstream;
+      if (isWide(reach)) {
+        return layerWideRpcAuthorization(
+          upstream,
+          reach.kind === "service" ||
+            (reach.kind === "person" && levelReaches(reach.serverLevel, "owner")),
+        );
+      }
       return Layer.effect(
         RpcScopeAuthorization,
         Effect.gen(function* () {
@@ -903,6 +987,21 @@ export const layerRpcAuthorization = (
                   ),
                   Effect.catch(refuseUnreadable),
                 );
+              case "projectFolders": {
+                const projectId = payloadProjectId(payload);
+                if (projectId === undefined) return Effect.succeed(false);
+                return access
+                  .projectInFeed(personId, ProjectId.make(projectId), "collaborator")
+                  .pipe(Effect.catch(refuseUnreadable));
+              }
+              case "taskFolder": {
+                const worktreePath = stringField("worktreePath")(payload);
+                if (worktreePath === undefined) return Effect.succeed(false);
+                return access.worktreePathLevel(personId, worktreePath).pipe(
+                  Effect.map((held) => levelReaches(held, "collaborator")),
+                  Effect.catch(refuseUnreadable),
+                );
+              }
               case "server":
                 return access.listLevels(personId).pipe(
                   Effect.map((levels) => levels.some((held) => held.scope.kind === "server")),
@@ -941,10 +1040,17 @@ export const layerRpcAuthorization = (
                     if (home === null && projectId === undefined) return false;
                   }
                   if (projectId === undefined) return taskId !== undefined;
-                  return yield* atHome({
-                    projectId,
-                    threadId: typeof threadId === "string" ? threadId : null,
-                  });
+                  if (typeof threadId === "string") {
+                    if (!(yield* atHome({ projectId, threadId }))) return false;
+                    // Only a task that stays bound in the thread's project takes its level there.
+                    if (
+                      field(payload, "threadMode") !== "new_thread" &&
+                      (yield* access.threadProject(ThreadId.make(threadId))) === projectId
+                    ) {
+                      return true;
+                    }
+                  }
+                  return yield* atHome({ projectId, threadId: null });
                 }).pipe(Effect.catch(refuseUnreadable));
               }
               case "mcpAppResource": {

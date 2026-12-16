@@ -1,5 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalDate:off - builds throwaway directory layouts to exercise the path guards.
 import { assert, describe, expect, it } from "@effect/vitest";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -12,6 +13,7 @@ import {
   descendantGroupsFromTable,
   processTableFromPs,
   configuredLivePort,
+  copyCursorSignIns,
   formatGuest,
   formatInstructions,
   formatUpgrade,
@@ -19,7 +21,6 @@ import {
   pathFromLsofFields,
   guestRefusal,
   parseGuest,
-  refusedAsUnknownPerson,
   LiveTestRefusal,
   addRemoteUrl,
   baseEnvironment,
@@ -553,7 +554,7 @@ describe("liveTestEnvironment", () => {
         T3CODE_PORT: "5773",
         T3CODE_HOST: "127.0.0.1",
         J5CODE_HOME: "/home/dev/.j5code",
-        J5CODE_SERVER_NAME: "live",
+        T3CODE_ENVIRONMENT_LABEL: "live",
         PATH: "/usr/bin",
         KEEP: "1",
       },
@@ -563,16 +564,16 @@ describe("liveTestEnvironment", () => {
       KEEP: "1",
       T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
       J5CODE_DEV_OWNER_NAME: "",
-      J5CODE_SERVER_NAME: "Test (tree)",
+      T3CODE_ENVIRONMENT_LABEL: "Test (tree)",
       T3CODE_CODEX_LAUNCH_ARGS: CODEX_CONNECTORS_OFF,
       NODE_OPTIONS: "--disable-warning=ExperimentalWarning",
       PATH: `/work/tree/node_modules/.bin${NodePath.delimiter}/usr/bin`,
     });
     assert.equal(
       liveTestEnvironment(
-        { J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        { T3CODE_ENVIRONMENT_LABEL: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
         "/work/tree",
-      ).J5CODE_SERVER_NAME,
+      ).T3CODE_ENVIRONMENT_LABEL,
       "Acme build",
     );
   });
@@ -1200,15 +1201,26 @@ describe("baseProgress", () => {
 describe("baseEnvironment", () => {
   const inherited = { T3CODE_PORT: "5773", J5CODE_HOME: "/home/dev/.j5code", PATH: "/usr/bin" };
 
-  it("gives the base the clock the head was built with, on every start", () => {
+  it("gives the base the clock the head was built with and the capture's server name, on every start", () => {
     const manifest = { baseClock: 1_760_000_000_000 };
     const first = baseEnvironment(inherited, "/w", manifest);
+    assert.equal(
+      baseEnvironment(
+        { ...inherited, T3CODE_ENVIRONMENT_LABEL: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        "/w",
+        manifest,
+      ).J5_LIVE_TEST_SERVER_NAME,
+      "Acme build",
+    );
     // A retry in a later invocation has no J5_LIVE_TEST_NOW of its own; the manifest supplies it.
     const retry = baseEnvironment({ PATH: "/usr/bin" }, "/w", manifest);
     assert.equal(first.J5_LIVE_TEST_NOW, "1760000000000");
     assert.equal(retry.J5_LIVE_TEST_NOW, "1760000000000");
     assert.isUndefined(first.T3CODE_PORT);
     assert.isUndefined(first.J5CODE_HOME);
+    // In its place the base's script gets the live home, to copy the Cursor sign-in from.
+    assert.equal(first.J5_LIVE_TEST_LIVE_HOME, "/home/dev/.j5code");
+    assert.isUndefined(liveTestEnvironment(first, "/w").J5_LIVE_TEST_LIVE_HOME);
     // Its home stays in its own checkout, where `upgrade` reads it, whatever the personal config says.
     assert.equal(first.J5_LIVE_TEST_HOME_INSIDE, "1");
   });
@@ -1460,21 +1472,6 @@ describe("parseGuest", () => {
   });
 });
 
-describe("refusedAsUnknownPerson", () => {
-  it("tells the CLI's refusal of a name no one has by its tag, and no other", () => {
-    assert.isTrue(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonUnknownError: No one on this server is called Priya.\n    at refuse (file:///cliPairing.ts:96:52)",
-      ),
-    );
-    assert.isFalse(
-      refusedAsUnknownPerson(
-        "[05:26:07.635] ERROR (#1): PairingPersonError: Priya is already on this server.\n    at refuse",
-      ),
-    );
-  });
-});
-
 describe("guestRefusal", () => {
   const startCommand = "node script";
   const ask = (built: LiveTestMode | undefined, serving = true) =>
@@ -1503,11 +1500,16 @@ describe("guestRefusal", () => {
 });
 
 describe("formatGuest", () => {
-  const pairingUrl = "http://localhost:5000/pair#token=T";
+  const given = {
+    url: "http://localhost:5000/pair#token=T",
+    account: { name: "Priya", email: "priya-123abc@example.test" },
+    issuer: "http://127.0.0.1:5999",
+  };
 
-  it("says a new person was added, at what level where, and how to open the link", () => {
+  it("says the invitation adds a new person, at what level where, and whom to sign in as", () => {
     assert.equal(
       formatGuest({
+        ...given,
         peer: false,
         outcome: {
           kind: "new",
@@ -1515,22 +1517,22 @@ describe("formatGuest", () => {
           level: "viewer",
           scope: { kind: "project", id: "p-1" },
         },
-        pairingUrl,
       }),
-      `Added a new person to the live-test server:
+      `Made an invitation that adds a new person to the live-test server once someone opens it and signs in:
 
-  Name          Priya
-  Level         viewer on project p-1
-  Pairing URL   http://localhost:5000/pair#token=T
+  Level           viewer on project p-1
+  Invitation URL  http://localhost:5000/pair#token=T
+  Sign in as      Priya (priya-123abc@example.test)
 
-Open it in a new tab.
+Open it in a new tab. The sign-in page is the live-test J5 Connect at http://127.0.0.1:5999, which only a
+browser on this machine reaches; pick the account above there.
 `,
     );
     assert.include(
       formatGuest({
+        ...given,
         peer: false,
         outcome: { kind: "new", name: "Backup", level: "owner", scope: { kind: "server" } },
-        pairingUrl,
       }),
       "owner on the server",
     );
@@ -1538,21 +1540,21 @@ Open it in a new tab.
 
   it("tells a further device of someone already here from a new person", () => {
     const output = formatGuest({
+      ...given,
       peer: false,
-      outcome: { kind: "device", name: "Priya" },
-      pairingUrl,
+      outcome: { kind: "signIn", name: "Priya" },
     });
-    assert.include(output, "Made a link for a new device of someone already on");
-    assert.notInclude(output, "Added a new person");
+    assert.include(output, "Priya is already on the live-test server. A new device of theirs");
+    assert.notInclude(output, "adds a new person");
   });
 
   it("in a peer build says the person went to Local, and that Remote is not reached", () => {
     const output = formatGuest({
+      ...given,
       peer: true,
-      outcome: { kind: "device", name: "Priya" },
-      pairingUrl,
+      outcome: { kind: "signIn", name: "Priya" },
     });
-    assert.include(output, "the live-test server Local:");
+    assert.include(output, "the live-test server Local");
     assert.include(output, "People are added to Local only; this command does not reach Remote.");
   });
 });
@@ -1857,5 +1859,65 @@ describe("preservePeerSetup", () => {
       }),
     ).rejects.toThrow(LiveTestRefusal);
     assert.equal(issued, 0);
+  });
+});
+
+describe("copyCursorSignIns", () => {
+  const authFile = (driver: string, id: string) =>
+    `provider-auth-${NodeCrypto.createHash("sha256").update(`${driver.length}:${driver}${id}`).digest("hex")}.bin`;
+  // Upstream's own pinned name for ("cursor", "../../personal") in ProviderCredentialStore.test.ts.
+  const personalFile =
+    "provider-auth-db3cc9436c8272847fe0c152ba8b0d4695af90acd916f555649e17ba6efe6094.bin";
+
+  it("copies each live Cursor instance's sign-in once, and no other provider's", () => {
+    const base = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "j5-live-test-cursor-"));
+    try {
+      const live = NodePath.join(base, "live", "userdata");
+      const home = NodePath.join(base, "test-home");
+      const secrets = NodePath.join(home, "userdata", "secrets");
+      NodeFS.mkdirSync(NodePath.join(live, "secrets"), { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(live, "settings.json"),
+        JSON.stringify({
+          providerInstances: {
+            cursor_work: { driver: "cursor" },
+            "../../personal": { driver: "cursor" },
+            codex_personal: { driver: "codex" },
+          },
+        }),
+      );
+      for (const [file, content] of [
+        [authFile("cursor", "cursor"), "cursor:cursor"],
+        [authFile("cursor", "cursor_work"), "cursor:cursor_work"],
+        [personalFile, "cursor:personal"],
+        [authFile("codex-chatgpt", "codex_personal"), "codex"],
+      ] as const) {
+        NodeFS.writeFileSync(NodePath.join(live, "secrets", file), content);
+      }
+      NodeFS.mkdirSync(secrets, { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(secrets, authFile("cursor", "cursor_work")),
+        "signed in here",
+      );
+
+      assert.deepEqual(copyCursorSignIns(live, home), ["cursor", "../../personal"]);
+      for (const [file, content] of [
+        [authFile("cursor", "cursor"), "cursor:cursor"],
+        [personalFile, "cursor:personal"],
+      ] as const) {
+        assert.equal(NodeFS.readFileSync(NodePath.join(secrets, file), "utf8"), content);
+        assert.equal(NodeFS.statSync(NodePath.join(secrets, file)).mode & 0o777, 0o600);
+      }
+      assert.equal(
+        NodeFS.readFileSync(NodePath.join(secrets, authFile("cursor", "cursor_work")), "utf8"),
+        "signed in here",
+      );
+      assert.isFalse(
+        NodeFS.existsSync(NodePath.join(secrets, authFile("codex-chatgpt", "codex_personal"))),
+      );
+      assert.deepEqual(copyCursorSignIns(live, home), []);
+    } finally {
+      NodeFS.rmSync(base, { recursive: true, force: true });
+    }
   });
 });

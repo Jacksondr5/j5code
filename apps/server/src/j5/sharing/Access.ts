@@ -1,5 +1,6 @@
 import type { AuthSessionId } from "@t3tools/contracts";
 import {
+  type J5PeopleRefusalCode,
   type PersonLevel,
   type PersonScope,
   devicePermissions,
@@ -28,11 +29,11 @@ import {
   type OwnerOutsideServerError,
   PersonAccess,
   PersonAccessStorageError,
-  type PersonNameTakenError,
   type PersonNotFoundError,
   type SessionIdentity,
   sameScope,
 } from "./PersonAccess.ts";
+import { PersonNamedByAccountError } from "./personNames.ts";
 
 /**
  * Every change to what a person holds (People and access AC12, AC17). Permissions are fixed in a
@@ -50,6 +51,14 @@ export class AccessRenewalError extends Schema.TaggedError<AccessRenewalError>()
     saved: Schema.optional(Schema.Boolean),
   },
 ) {
+  get refusalCode(): J5PeopleRefusalCode {
+    return this.saved === true
+      ? "AccessRenewalSavedError"
+      : this.saved === false
+        ? "PersonNotRemovedError"
+        : "AccessRenewalUnchangedError";
+  }
+
   override get message(): string {
     // `saved: false` is only set by removing a person, whose devices end before the removal.
     return this.saved === true
@@ -127,11 +136,17 @@ export interface AccessShape {
    * that lapsed: a disabled account counts as a removed Owner for its MCP clients.
    */
   readonly endMcpApprovals: (personId: ParticipantId) => Effect.Effect<void, ChangeError>;
-  /** A person's new name, told to whatever follows it, such as a shared conversation's note. */
+  /**
+   * A person's new local name, told to whatever follows it, such as a shared conversation's note.
+   * A person with an account is named by it alone (People and access AC59).
+   */
   readonly rename: (input: {
     readonly personId: ParticipantId;
     readonly displayName: string;
-  }) => Effect.Effect<void, PersonAccessStorageError | PersonNotFoundError | PersonNameTakenError>;
+  }) => Effect.Effect<
+    void,
+    PersonAccessStorageError | PersonNotFoundError | PersonNamedByAccountError
+  >;
   /**
    * Revokes for renewal every live device holding a permission its person's level and its ceiling
    * no longer give. Run once at startup; a device only short of a newly added one keeps its session.
@@ -144,10 +159,10 @@ export interface AccessShape {
    */
   readonly ownersGeneration: Effect.Effect<number, PersonAccessStorageError>;
   /**
-   * Issues an MCP client's session, unless an Owner was lowered or removed since its approval was
-   * checked: the approval may have been an Owner's who is not one now, and is refused to be
-   * approved again. The session is recorded as its approver's, so lowering or removing them as an
-   * Owner ends it. Held under the same lock as a change of level, so the two never cross.
+   * Issues an MCP client's session unless an Owner was lowered or removed since its approval was
+   * checked, and records it as its approver's, so lowering or removing them ends it. Issued
+   * outside the lock a change of level holds, then recorded under it; one issued while the Owners
+   * changed is ended.
    */
   readonly issueMcpClient: <
     A extends { readonly token: string; readonly expiresAt: DateTime.DateTime },
@@ -365,6 +380,15 @@ const make = Effect.gen(function* () {
     `.pipe(Effect.mapError(mcpStorage("record who approved an MCP client")));
   });
 
+  /** Ends a session issued for an approval that went stale, or whose approver was not recorded. */
+  const endUnrecordedMcpClient = Effect.fn("j5.sharing.access.endUnrecordedMcpClient")(
+    function* (issued: { readonly token: string }) {
+      const { sessionId } = yield* sessions.verify(issued.token);
+      yield* sessions.revoke(sessionId);
+    },
+    Effect.ignoreCause({ log: true }),
+  );
+
   /**
    * Ends the MCP clients `personId` approved once the change that lowers or removes them commits.
    * One that cannot be ended is named in the change's error and is ended by hand in Sharing &
@@ -509,7 +533,23 @@ const make = Effect.gen(function* () {
     }),
 
     rename: Effect.fn("j5.sharing.access.rename")(function* (input) {
-      yield* committed(people.setName(input).pipe(Effect.andThen(afterChange(input.personId))));
+      // Checked in the rename's own transaction, so an account added meanwhile isn't renamed.
+      const namedByAccount = sql`
+        SELECT 1 AS found FROM j5_identity_account WHERE person_id = ${input.personId}
+      `.pipe(
+        Effect.mapError(
+          (cause) => new PersonAccessStorageError({ operation: "read a person's sign-in", cause }),
+        ),
+        Effect.flatMap((rows) =>
+          rows.length > 0 ? Effect.fail(new PersonNamedByAccountError({})) : Effect.void,
+        ),
+      );
+      yield* committed(
+        namedByAccount.pipe(
+          Effect.andThen(people.setName(input)),
+          Effect.andThen(afterChange(input.personId)),
+        ),
+      );
       yield* tell({ personId: input.personId, kind: "name" });
     }),
 
@@ -542,15 +582,26 @@ const make = Effect.gen(function* () {
     ownersGeneration: committed(Ref.get(ownersGeneration)),
 
     issueMcpClient: Effect.fn("Access.issueMcpClient")(function (approval, issue) {
-      return committed(
-        Effect.gen(function* () {
-          if ((yield* Ref.get(ownersGeneration)) !== approval.generation) {
-            return yield* new StaleMcpApprovalError({});
-          }
-          const issued = yield* issue;
-          if (approval.approver !== null) yield* recordMcpApprover(approval.approver, issued);
-          return issued;
-        }),
+      const stillApproved = Ref.get(ownersGeneration).pipe(
+        Effect.flatMap((generation) =>
+          generation === approval.generation
+            ? Effect.void
+            : Effect.fail(new StaleMcpApprovalError({})),
+        ),
+      );
+      // Upstream issues under its Connect lock, which a pairing holds while it waits for SQLite's
+      // writer. Issuing inside this transaction would hold the writer and wait for that lock.
+      return stillApproved.pipe(
+        Effect.andThen(issue),
+        Effect.flatMap((issued) =>
+          committed(
+            Effect.gen(function* () {
+              yield* stillApproved;
+              if (approval.approver !== null) yield* recordMcpApprover(approval.approver, issued);
+              return issued;
+            }),
+          ).pipe(Effect.tapError(() => endUnrecordedMcpClient(issued))),
+        ),
       );
     }),
   });

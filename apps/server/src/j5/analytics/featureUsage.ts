@@ -54,10 +54,7 @@ export const J5_METHOD_FEATURES: Readonly<
   [J5_SKILL_LINK_WS_METHODS.delete]: () => ({ feature: "skill.delete" }),
   [J5_ARTIFACT_WS_METHODS.deleteArtifact]: () => ({ feature: "artifact.delete" }),
   [J5_ARTIFACT_WS_METHODS.deleteAllArtifacts]: () => ({ feature: "artifact.delete_all" }),
-  [J5_PEOPLE_WS_METHODS.createLink]: (payload) =>
-    payload.kind === "device"
-      ? { feature: "sharing.device_link.create" }
-      : level("sharing.invite.create", payload.level),
+  [J5_PEOPLE_WS_METHODS.createLink]: (payload) => level("sharing.invite.create", payload.level),
   [J5_PEOPLE_WS_METHODS.revokeLink]: () => ({ feature: "sharing.link.revoke" }),
   [J5_PEOPLE_WS_METHODS.setLevel]: (payload) => level("sharing.level.set", payload.level),
   [J5_PEOPLE_WS_METHODS.removeLevel]: () => ({ feature: "sharing.level.remove" }),

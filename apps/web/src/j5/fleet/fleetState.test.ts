@@ -1,6 +1,7 @@
 import type { J5ReadSources } from "@t3tools/client-runtime/j5/readSources";
-import { EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId, type OrchestrationV2ThreadShell } from "@t3tools/contracts";
 import type { FleetAgent, FleetResponse } from "@t3tools/contracts/j5";
+import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
@@ -190,4 +191,54 @@ it("updates badge eligibility and coverage through closure, disconnection, old r
   } finally {
     stopBadge();
   }
+});
+
+// Only what the facts read of a seat that has never run.
+const farShell = {
+  status: "idle",
+  latestRunId: null,
+  activeRunId: null,
+  createdAt: DateTime.makeUnsafe(at),
+  archivedAt: null,
+  latestUserMessageAt: null,
+  pendingRuntimeRequest: null,
+  settledOverride: null,
+  settledAt: null,
+} as unknown as OrchestrationV2ThreadShell;
+
+it("reads a seat on another machine from what its host last showed, until it is gone there", () => {
+  const host = {
+    environmentId: "environment:mac",
+    machine: "Mac",
+    threadId: "thread:far",
+    notStarted: false,
+    readAt: at,
+    goneAt: null as string | null,
+    shell: farShell,
+  };
+  const withHost = (seat: typeof host): J5ReadSources<FleetResponse> => {
+    const base = sources();
+    const [origin, ...rest] = base.sources;
+    const project = origin!.data!.projects[0]!;
+    return {
+      ...base,
+      sources: [
+        {
+          ...origin!,
+          data: {
+            ...origin!.data!,
+            projects: [{ ...project, agents: [{ ...project.agents[0]!, host: seat }] }],
+          },
+        },
+        ...rest,
+      ],
+    };
+  };
+  registry.set(input.sources, withHost(host));
+  expect(registry.get(fleetFactsAtom).get(key)?.runtime).toMatchObject({ status: "idle" });
+  const archived = { ...farShell, archivedAt: DateTime.makeUnsafe(at) };
+  registry.set(input.sources, withHost({ ...host, shell: archived }));
+  expect(registry.get(fleetFactsAtom).get(key)?.runtime).toMatchObject({ status: "archived" });
+  registry.set(input.sources, withHost({ ...host, goneAt: at }));
+  expect(registry.get(fleetFactsAtom).get(key)?.runtime.state).toBe("unknown");
 });

@@ -14,6 +14,7 @@ export function isSidebarUtilityPage(pathname: string) {
     pathname.startsWith("/projects/") ||
     pathname === "/pull-requests" ||
     pathname === "/issues" ||
+    pathname === "/workflows" ||
     // J5: Inbox, Fleet and Artifacts are utility pages too.
     pathname === "/inbox" ||
     pathname === "/fleet" ||

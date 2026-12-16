@@ -10,8 +10,13 @@ import {
   ProjectId,
   ProviderInstanceId,
   ThreadId,
+  WsRpcGroup,
 } from "@t3tools/contracts";
-import { requiredScopeForRpcMethod } from "../../auth/RpcAuthorization.ts";
+import {
+  type RPC_REQUIRED_SCOPES,
+  layer as rpcAuthorizationLayer,
+  requiredScopeForRpcMethod,
+} from "../../auth/RpcAuthorization.ts";
 import {
   J5_PLAYBOOK_WS_METHODS,
   LEVEL_PERMISSIONS,
@@ -24,6 +29,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as RpcTest from "effect/rpc/RpcTest";
 import * as SqlClient from "effect/sql/SqlClient";
 import { stringify } from "yaml";
 
@@ -35,7 +41,8 @@ import {
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
-import { makePlaybookStore, playbookError } from "./PlaybookStore.ts";
+import { playbookError } from "./PlaybookStore.ts";
+import { makePlaybookStoreForTests } from "./testFixtures.ts";
 import { makePlaybookRpcHandlers, PLAYBOOK_RPC_SCOPES } from "./playbookRpc.ts";
 
 const projectId = ProjectId.make("project:playbook-rpc");
@@ -80,7 +87,7 @@ const fixture = Effect.gen(function* () {
   }
   yield* runJ5A2AMigrations();
   yield* seedPlaybookOwners(["delete-owner", "rename-owner", owner, otherOwner]);
-  const store = yield* makePlaybookStore;
+  const store = yield* makePlaybookStoreForTests;
   const projects = Layer.mock(ProjectService)({
     getById: (id) =>
       Effect.succeed(
@@ -215,6 +222,47 @@ it("requires an Owner's settings permission to change the library or read its fo
     assert.notInclude(LEVEL_PERMISSIONS.collaborator, AuthSettingsWriteScope);
   }
 });
+
+it.effect(
+  "lets an Owner save through RPC and refuses a Collaborator before calling the store",
+  () =>
+    Effect.gen(function* () {
+      const method = J5_PLAYBOOK_WS_METHODS.savePlaybook;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof method> => tag !== method,
+        ),
+      );
+      const { handlers, store } = yield* fixture;
+      const input = { name: "new-review", yaml: stringify(definition("New review")) };
+      const makeClient = (role: "owner" | "collaborator") =>
+        RpcTest.makeClient(group).pipe(
+          Effect.provide(
+            Layer.mergeAll(
+              group.toLayerHandler(method, handlers[method]),
+              rpcAuthorizationLayer(LEVEL_PERMISSIONS[role]),
+            ),
+          ),
+        );
+      const collaborator = yield* makeClient("collaborator");
+      const refused = yield* Effect.flip(collaborator[method](input));
+      assert.include(refused, {
+        _tag: "EnvironmentAuthorizationError",
+        requiredPermission: AuthSettingsWriteScope,
+      });
+      assert.equal((yield* Effect.flip(store.read("", input.name))).code, "not_found");
+      const ownerClient = yield* makeClient("owner");
+      assert.deepStrictEqual(yield* ownerClient[method](input), { name: input.name, saved: true });
+      assert.equal((yield* store.read("", input.name)).title, "New review");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        ServerConfig.layerTest(process.cwd(), { prefix: "j5-playbook-rpc-owner-" }).pipe(
+          Layer.provideMerge(TestLayer),
+        ),
+      ),
+    ),
+);
 
 it("requires read scope to read the library and runs, and to export a playbook", () => {
   for (const method of [
@@ -397,8 +445,8 @@ it.effect("keeps a run whose definition broke visible, and reflects its cancella
     const broken = (yield* listThreadRuns(owner)).runs[0]!;
     assert.equal(broken.status, "active");
     assert.equal(broken.currentStepId, "one");
-    assert.equal(broken.issue?.code, "invalid_definition");
-    assert.deepStrictEqual(broken.steps, []);
+
+    assert.lengthOf(broken.steps, 2);
     yield* store.mutate(owner, {
       operation: "cancel",
       runId: run.runId,
@@ -406,7 +454,6 @@ it.effect("keeps a run whose definition broke visible, and reflects its cancella
     });
     const cancelled = (yield* listThreadRuns(owner)).runs[0]!;
     assert.equal(cancelled.status, "cancelled");
-    assert.isNull(cancelled.issue);
   }).pipe(Effect.scoped, Effect.provide(TestLayer)),
 );
 
@@ -443,34 +490,34 @@ it.effect("rejects missing, foreign, and deleted workspaces and bad names", () =
   }).pipe(Effect.scoped, Effect.provide(TestLayer)),
 );
 
-it.effect("deletes only the selected workspace's file, and never one a run is using", () =>
-  Effect.gen(function* () {
-    const { fs, filename, projectRoot, worktree, store, deletePlaybook } = yield* fixture;
-    const request = { projectId, name: "demo" };
-    assert.equal(yield* codeOf(deletePlaybook({ projectId, name: "../demo" })), "invalid_name");
-    assert.equal(yield* codeOf(deletePlaybook({ projectId, name: "demo/other" })), "invalid_name");
-    for (const input of [
-      { projectId: missingProjectId, name: "demo" },
-      { projectId, threadId: foreignThread, name: "demo" },
-    ])
-      assert.equal(yield* codeOf(deletePlaybook(input)), "workspace_not_found");
-    const run = yield* store.start(ThreadId.make("delete-owner"), projectRoot, "demo", "start");
-    assert.equal(yield* codeOf(deletePlaybook(request)), "in_use");
-    yield* store.mutate(run.ownerThreadId, {
-      operation: "cancel",
-      runId: run.runId,
-      client_request_id: "cancel",
-    });
-    assert.deepStrictEqual(yield* deletePlaybook(request), { deleted: true });
-    assert.isFalse(yield* fs.exists(filename(projectRoot)));
-    assert.isTrue(yield* fs.exists(filename(worktree)));
-    assert.equal(yield* codeOf(deletePlaybook(request)), "not_found");
-    assert.equal((yield* store.listForThread(run.ownerThreadId)).runs[0]?.status, "cancelled");
-    assert.deepStrictEqual(yield* deletePlaybook({ ...request, threadId: worktreeThread }), {
-      deleted: true,
-    });
-    assert.isFalse(yield* fs.exists(filename(worktree)));
-  }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+it.effect(
+  "deletes only the selected workspace's file, while an active run carries on from its copy",
+  () =>
+    Effect.gen(function* () {
+      const { fs, filename, projectRoot, worktree, store, deletePlaybook } = yield* fixture;
+      const request = { projectId, name: "demo" };
+      assert.equal(yield* codeOf(deletePlaybook({ projectId, name: "../demo" })), "invalid_name");
+      assert.equal(
+        yield* codeOf(deletePlaybook({ projectId, name: "demo/other" })),
+        "invalid_name",
+      );
+      for (const input of [
+        { projectId: missingProjectId, name: "demo" },
+        { projectId, threadId: foreignThread, name: "demo" },
+      ])
+        assert.equal(yield* codeOf(deletePlaybook(input)), "workspace_not_found");
+      const run = yield* store.start(ThreadId.make("delete-owner"), projectRoot, "demo", "start");
+      assert.deepStrictEqual(yield* deletePlaybook(request), { deleted: true });
+      assert.equal((yield* store.current(run.ownerThreadId, run.runId)).status, "active");
+      assert.isFalse(yield* fs.exists(filename(projectRoot)));
+      assert.isTrue(yield* fs.exists(filename(worktree)));
+      assert.equal(yield* codeOf(deletePlaybook(request)), "not_found");
+      assert.equal((yield* store.listForThread(run.ownerThreadId)).runs[0]?.status, "active");
+      assert.deepStrictEqual(yield* deletePlaybook({ ...request, threadId: worktreeThread }), {
+        deleted: true,
+      });
+      assert.isFalse(yield* fs.exists(filename(worktree)));
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
 );
 
 it.effect("can delete an invalid YAML definition without reading its contents", () =>
@@ -493,7 +540,7 @@ it.effect("renames the YAML title without changing its stable filename or active
     assert.equal(playbook?.title, "Renamed playbook");
     assert.equal(playbook?.description, "Purpose of Project library.");
     assert.equal(playbook?.steps[0]?.id, "first");
-    assert.equal((yield* store.current(run.ownerThreadId, run.runId)).title, "Renamed playbook");
+    assert.equal((yield* store.current(run.ownerThreadId, run.runId)).title, "Project library");
     assert.deepStrictEqual(yield* renamePlaybook(request), { renamed: false });
   }).pipe(Effect.scoped, Effect.provide(TestLayer)),
 );

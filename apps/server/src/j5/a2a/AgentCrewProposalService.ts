@@ -1,6 +1,8 @@
 import {
   AGENT_PERSONA_INSTRUCTIONS_MAX_LENGTH,
+  EnvironmentId,
   ModelSelection,
+  ProjectId,
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
@@ -65,6 +67,8 @@ export const CrewProposalSeat = Schema.Struct({
   ),
   /** Recomputed by the server whenever the seats are validated; never taken from a client. */
   personaSwaps: Schema.optionalKey(Schema.Array(CrewPersonaSwap)),
+  /** The linked J5 machine the seat lives on, and its project there; absent for a seat here. */
+  host: Schema.optionalKey(Schema.Struct({ environmentId: EnvironmentId, projectId: ProjectId })),
 });
 export type CrewProposalSeat = typeof CrewProposalSeat.Type;
 

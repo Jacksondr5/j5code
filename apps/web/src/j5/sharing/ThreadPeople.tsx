@@ -38,9 +38,9 @@ export function ThreadPeopleChip({
     <>
       <span className="flex -space-x-1.5 *:ring-2 *:ring-background">
         {rows.slice(0, 3).map((row, index) => (
-          // Someone who is not an Owner is told no ids, and two people may share initials.
+          // An older server tells only Owners ids.
           // oxlint-disable-next-line react/no-array-index-key -- the list is replaced whole on every change
-          <PersonAvatar key={index} name={row.name} size="xs" />
+          <PersonAvatar key={index} personId={row.personId} name={row.name} size="xs" />
         ))}
       </span>
       {label}
@@ -134,7 +134,7 @@ export function ThreadPeopleSection({
         <div className="flex flex-col">
           {rows.map((row, index) => (
             <AccessRowLine
-              // Someone who is not an Owner is told no ids.
+              // An older server tells only Owners ids.
               key={row.personId ?? index}
               environmentId={environmentId}
               scope={scope}

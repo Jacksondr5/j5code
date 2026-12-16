@@ -20,7 +20,7 @@ export interface ScopedParticipantLabels {
 /**
  * Names for senders spread across servers, as web's merged inbox reads them: each connected
  * server names its own senders as the Inbox opens or reconnects, and the names are kept per
- * server and paired credential, so a revisit shows them on its first frame.
+ * server, so a revisit shows them on its first frame.
  */
 export function useScopedParticipantLabels(
   refs: ReadonlyArray<ScopedParticipantRef>,

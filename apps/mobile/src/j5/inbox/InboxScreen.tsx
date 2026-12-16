@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import {
   mergeCrewRuntimeRequestSources,
   mergeNativeQuestionInboxSources,
-} from "@t3tools/client-runtime/j5/crew-inbox-requests";
+} from "@t3tools/client-runtime/j5/crewInboxRequests";
 import {
   askWaitsForServerLine,
   closedLine,
@@ -10,11 +10,11 @@ import {
   mergeHumanInboxSources,
   type PresentedHumanInboxItem,
 } from "@t3tools/client-runtime/j5/inbox";
-import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participant-identity";
+import { presentParticipantIdentity } from "@t3tools/client-runtime/j5/participantIdentity";
 import {
   type ScopedWorktreeCleanup,
   worktreeCleanupKey,
-} from "@t3tools/client-runtime/j5/crew-worktree-cleanup";
+} from "@t3tools/client-runtime/j5/crewWorktreeCleanup";
 import { spansMultipleEnvironments } from "@t3tools/client-runtime/j5/readSources";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { scopedInboxItemKey } from "@t3tools/contracts/j5";
@@ -58,6 +58,7 @@ import {
   WorktreeCleanupsSection,
 } from "./InboxWorktreeCleanups";
 import { J5RecordPanel } from "./J5RecordPanel";
+import { PersonaBlockPanel } from "./personaBlock";
 import {
   answeredInboxQueryAtom,
   answeredInboxSourcesAtom,
@@ -423,6 +424,9 @@ function InboxItem(props: {
       {expanded ? (
         <View className="mt-3 gap-3 border-t border-border-subtle pt-3">
           <InboxMessage item={item} markdown={item.message} />
+          {item.escalationElsewhere === undefined ? null : (
+            <PersonaBlockPanel elsewhere={item.escalationElsewhere} />
+          )}
           {[item.escalation?.summary, item.personaDraft?.summary].map((record) =>
             record === undefined ? null : <J5RecordPanel key={record} text={record} />,
           )}

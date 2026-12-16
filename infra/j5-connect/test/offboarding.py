@@ -7,6 +7,7 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
@@ -15,6 +16,8 @@ CALLBACK = "http://localhost/callback"
 CLIENT = "j5-live-fixture"
 UPDATED_CALLBACK = "http://localhost/updated-callback"
 SERVER_CALLBACK = "http://localhost:3773/api/j5/identity/callback"
+REUSE_INTERVAL = json.loads(Path(__file__).parents[1].joinpath("dex.json").read_text())["expiry"]["refreshTokens"]["reuseInterval"]
+REUSE_SECONDS = int(REUSE_INTERVAL.removesuffix("s"))
 
 
 class LoginForm(HTMLParser):
@@ -30,6 +33,25 @@ class LoginForm(HTMLParser):
             self.action = attrs.get("action", "")
         if tag == "input" and "name" in attrs:
             self.inputs[attrs["name"]] = attrs.get("value", "")
+
+
+class VisibleText(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.text = []
+        self.hidden = 0
+        self.feed(html)
+
+    def handle_starttag(self, tag, attrs):
+        self.hidden += tag in ("script", "style")
+        self.text += [value for name, value in attrs if name in ("alt", "placeholder") and value]
+
+    def handle_endtag(self, tag):
+        self.hidden -= tag in ("script", "style")
+
+    def handle_data(self, data):
+        if not self.hidden:
+            self.text.append(data)
 
 
 def run(*args):
@@ -71,7 +93,7 @@ def test_offboarding(compose, directory):
         if basic:
             args += ["--user", basic]
         status, _, redirect = run(*args, url).partition("\n")
-        return int(status), body.read_text(), redirect
+        return int(status), body.read_text(errors="replace"), redirect
 
     def clients(*args):
         return run(*compose, "exec", "-T", "connect", "j5-connect", "clients", *args)
@@ -91,6 +113,17 @@ def test_offboarding(compose, directory):
     status, payload, _ = request(issuer + "/.well-known/openid-configuration")
     assert status == 200 and json.loads(payload)["issuer"] == issuer, "Issuer discovery failed"
     print("OIDC discovery over Caddy TLS: HTTP 200, issuer matches")
+
+    status, _, redirect = request(issuer + "/")
+    assert status == 302 and redirect.rstrip("/") == "https://j5.codes", f"Root returned HTTP {status}"
+    for path in ("/auth", "/device"):
+        _, html, _ = request(issuer + path)
+        text = " ".join(VisibleText(html).text)
+        assert "J5 Connect" in text and "dex" not in text.lower(), f"{path} doesn't read as J5 Connect"
+    for path in ("/theme/styles.css", "/theme/logo.svg", "/theme/favicon.png"):
+        status, _, _ = request(issuer + path)
+        assert status == 200, f"{path} returned HTTP {status}"
+    print("Root redirects to j5.codes; the error and device pages say J5 Connect, not Dex; the theme is served")
 
     def follow_sign_in(url, callback_uri):
         """Signs in as the fixture account, following redirects until one reaches `callback_uri`."""
@@ -190,9 +223,8 @@ def test_offboarding(compose, directory):
     assert not unchanged.stdout
     print("Rejected an unchanged secret supplied on stdin")
     status, refreshed = token("refresh_token", refresh_token=tokens["refresh_token"])
-    assert status == 200 and refreshed.get("refresh_token"), "Initial refresh failed"
-    assert refreshed["refresh_token"] != tokens["refresh_token"], "Refresh token did not rotate"
-    print("Refresh with upstream account present: HTTP 200 (rotated token redacted)")
+    assert status == 200 and refreshed.get("refresh_token") == tokens["refresh_token"], "Initial refresh failed"
+    print(f"Refresh within {REUSE_INTERVAL} of sign-in: HTTP 200 with the same token (tokens redacted)")
 
     clients("update", "--id", CLIENT, "--redirect-uri", UPDATED_CALLBACK)
     assert {"id": CLIENT, "redirectURIs": [UPDATED_CALLBACK]} in json.loads(clients("list"))
@@ -216,7 +248,27 @@ def test_offboarding(compose, directory):
     assert status == 200 and refreshed.get("refresh_token"), "Existing refresh token failed after rotation"
     print("Existing refresh token survived secret rotation. Old secret refused with HTTP 401")
     refreshed = sign_in(UPDATED_CALLBACK)
+    used_at = time.monotonic()
     print("Sign-in at updated redirect URI: HTTP 200 (tokens redacted)")
+
+    def after_reuse_interval():
+        """Waits until Dex's reuse interval since the token was last used has passed."""
+        time.sleep(max(0, used_at + REUSE_SECONDS + 1 - time.monotonic()))
+
+    after_reuse_interval()
+    obsolete = refreshed["refresh_token"]
+    status, refreshed = token("refresh_token", refresh_token=obsolete)
+    used_at = time.monotonic()
+    assert status == 200 and refreshed.get("refresh_token"), "Refresh after the reuse interval failed"
+    assert refreshed["refresh_token"] != obsolete, "Refresh token did not rotate"
+    print(f"Refresh {REUSE_INTERVAL} after sign-in, with upstream account present: HTTP 200, token rotated")
+    status, retried = token("refresh_token", refresh_token=obsolete)
+    assert status == 200 and retried.get("refresh_token") == refreshed["refresh_token"], "Lost reply not recovered"
+    print(f"Previous token within {REUSE_INTERVAL} of rotating (a lost reply): HTTP 200 with the current token")
+    after_reuse_interval()
+    status, payload = token("refresh_token", refresh_token=obsolete)
+    assert status == 400 and payload.get("error") == "invalid_grant", f"Previous token returned HTTP {status}"
+    print(f"Previous token {REUSE_INTERVAL} after rotating: HTTP 400 invalid_grant")
 
     deleted = run(
         *compose, "exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1",

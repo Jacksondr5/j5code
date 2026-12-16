@@ -1,6 +1,7 @@
 import {
   AuthOrchestrationOperateScope,
   EnvironmentAuthorizationError,
+  OrchestrationV2AgentPersonaAssignment,
   OrchestrationV2DispatchCommandError,
   type OrchestrationV2Command,
   type OrchestrationV2ThreadLaunchInput,
@@ -11,13 +12,21 @@ import {
   ThreadId,
   authScopeRequiredResponse,
 } from "@t3tools/contracts";
-import { type PersonLevel, levelReaches } from "@t3tools/contracts/j5";
+import { J5_NOT_SHARED_MESSAGE, type PersonLevel, levelReaches } from "@t3tools/contracts/j5";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
-import type { CrewSeatArchiveGuard } from "../a2a/crewSeatArchiveGuard.ts";
-import { AgentPersonaModelSwitch } from "../agents/agentPersonaOrchestration.ts";
+import {
+  CrewSeatArchiveGuardService,
+  type CrewSeatArchiveGuard,
+} from "../a2a/crewSeatArchiveGuard.ts";
+import {
+  AgentPersonaModelSwitch,
+  agentPersonaQueuedEditRefusal,
+} from "../agents/agentPersonaOrchestration.ts";
 import { claimPersonQueuedEdit, releaseQueuedEditClaim } from "../a2a/queuedEdits.ts";
 import {
   PersonAccess,
@@ -136,7 +145,10 @@ const refused = (message: string) =>
     ...authScopeRequiredResponse(AuthOrchestrationOperateScope),
   });
 
-const NOT_SHARED = "This is not shared with you on this server.";
+const decodeStoredAssignment = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(OrchestrationV2AgentPersonaAssignment),
+);
+
 const OWNERS_ONLY =
   "Only an Owner of this server archives or deletes a thread, for now. Ask an Owner to do it.";
 
@@ -220,9 +232,9 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
     )(
       function* (scope, level) {
         if (isWide(reach)) return;
-        if (reach.kind !== "person") return yield* refused(NOT_SHARED);
+        if (reach.kind !== "person") return yield* refused(J5_NOT_SHARED_MESSAGE);
         const held = yield* levelAt(reach.person.personId, scope);
-        if (!levelReaches(held, level)) return yield* refused(NOT_SHARED);
+        if (!levelReaches(held, level)) return yield* refused(J5_NOT_SHARED_MESSAGE);
       },
       Effect.catchTags({ PersonAccessStorageError: refuseUnreadable }),
     );
@@ -275,7 +287,7 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
       const scopeOf = NARROWED_COMMAND_SCOPES[command.type] as
         | ((command: OrchestrationV2Command) => CommandScope)
         | undefined;
-      if (scopeOf === undefined) return yield* refused(NOT_SHARED);
+      if (scopeOf === undefined) return yield* refused(J5_NOT_SHARED_MESSAGE);
       yield* requireLevel(scopeOf(command), "collaborator");
       if (command.type === "thread.visit") {
         // The thread's `opens` rank its owner's Cmd+K, so a narrowed person's open and the query
@@ -306,6 +318,27 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
               ),
             ),
           );
+    // Upstream's queued edit can name a model and asks no persona guard, so a switch a persona
+    // thread refuses anywhere else is refused here.
+    const personaQueuedEdit = Effect.fn("j5.sharing.commandAdmission.personaQueuedEdit")(function* (
+      command: OrchestrationV2Command,
+    ) {
+      if (command.type !== "queued-run.edit" || command.modelSelection === undefined) return;
+      const unreadable = () => refused("Could not read the thread's persona.");
+      const rows = yield* sql<{ readonly assignment: string | null }>`
+          SELECT json_extract(payload_json, '$.agentPersonaAssignment') AS assignment
+          FROM orchestration_v2_projection_threads WHERE thread_id = ${command.threadId}
+        `.pipe(Effect.mapError(unreadable));
+      const stored = rows[0]?.assignment ?? null;
+      if (stored === null) return;
+      const refusal = agentPersonaQueuedEditRefusal(
+        yield* decodeStoredAssignment(stored).pipe(Effect.mapError(unreadable)),
+        command.modelSelection,
+        person === null ? undefined : yield* providers,
+        yield* Clock.currentTimeMillis,
+      );
+      if (refusal !== undefined) return yield* refused(refusal);
+    });
     const releaseEdit = (command: OrchestrationV2Command) =>
       releaseQueuedEditClaim(command.commandId).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
@@ -315,6 +348,7 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
       );
     const dispatchCommand: CommandAdmission["dispatchCommand"] = (command, dispatch) =>
       checked(command).pipe(
+        Effect.tap(personaQueuedEdit),
         Effect.flatMap((admitted) =>
           conversation.dispatch(person, admitted, (stamped) =>
             Effect.gen(function* () {
@@ -382,3 +416,7 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
     return { dispatchCommand, launchThread, upsertScheduledTask };
   },
 );
+
+/** A socket's admission, with the server's Crew-seat archive check (FORK.md cases 37 and 78). */
+export const socketCommandAdmission = (session: SessionIdentity) =>
+  CrewSeatArchiveGuardService.pipe(Effect.flatMap((guard) => makeCommandAdmission(guard, session)));

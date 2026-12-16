@@ -41,6 +41,8 @@ const RANK: Record<PersonLevel, number> = { owner: 0, collaborator: 1, viewer: 2
 export interface AccessRow {
   readonly personId: string | null;
   readonly name: string | null;
+  /** The account's verified email, for the person's card (AC76). */
+  readonly email: string | null;
   readonly level: PersonLevel;
   readonly here: PersonLevel | null;
   readonly wider: ScopeReach | null;
@@ -73,6 +75,7 @@ export function accessRowsFromScope(
       return {
         personId: person.personId,
         name: person.name,
+        email: person.email ?? null,
         level: person.level,
         here: here?.level ?? null,
         wider,
@@ -94,6 +97,7 @@ export function accessRowsForServer(people: ReadonlyArray<PeopleEntry>): Readonl
             {
               personId: person.personId,
               name: person.name,
+              email: person.signIn?.email ?? null,
               level: held.level,
               here: held.level,
               wider: null,
@@ -161,6 +165,12 @@ export function linkMeta(link: PeopleLink, nowMs: number, resolve: MessageResolv
   const left = lifetimeLeft(link.expiresAt.epochMilliseconds, nowMs, resolve);
   const { joined } = link;
   if (link.use === "one") {
+    // An invitation's list never calls it a link.
+    if (link.signIn) {
+      return left === null
+        ? resolve(msg("not used yet · expired"))
+        : resolve(msg("not used yet · {left} left", { left }));
+    }
     return left === null
       ? resolve(msg("link unused · expired"))
       : resolve(msg("link unused · {left} left", { left }));
@@ -181,24 +191,6 @@ export function linkMeta(link: PeopleLink, nowMs: number, resolve: MessageResolv
         }),
       );
 }
-
-/** The person someone typed, when the name is exactly one already on the server (AC44's rule). */
-export function personNamed(people: ReadonlyArray<PeopleEntry>, typed: string): PeopleEntry | null {
-  const key = nameKey(typed);
-  if (key === "") return null;
-  return people.find((person) => person.name !== null && nameKey(person.name) === key) ?? null;
-}
-
-/** The people whose name holds what was typed, offered as the Owner types. */
-export function peopleMatching(
-  people: ReadonlyArray<PeopleEntry>,
-  typed: string,
-): ReadonlyArray<PeopleEntry> {
-  const key = nameKey(typed);
-  if (key === "") return [];
-  return people.filter((person) => person.name !== null && nameKey(person.name).includes(key));
-}
-
 // Names are compared without case and surrounding or repeated whitespace (AC44).
 const nameKey = (name: string) => name.trim().replace(/\s+/gu, " ").toLowerCase();
 
@@ -224,8 +216,8 @@ export type SummaryPart =
   | { readonly kind: "threads"; readonly level: PersonLevel; readonly count: number };
 
 /**
- * What a person holds, highest first, for the line under their name: "Owner · whole server",
- * "Collaborator · [icon] Live test repo · Viewer · 1 thread". Threads at one level are counted.
+ * What a person holds, highest first, for the line under their name: "Owner on whole server",
+ * "Collaborator on Live test repo · Viewer on 1 thread". Threads at one level are counted.
  */
 export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyArray<SummaryPart> {
   const parts: SummaryPart[] = [];
@@ -243,12 +235,21 @@ export function summaryParts(levels: ReadonlyArray<HeldPersonLevel>): ReadonlyAr
   return parts;
 }
 
-export const devicesLabel = (devices: number, resolve: MessageResolver = m) =>
-  devices === 0
-    ? resolve(msg("no devices"))
-    : resolve(
-        msg("{devices, plural, one {{devices} device} other {{devices} devices}}", { devices }),
-      );
+/**
+ * Whether a People row's Access adds to its summary: a level control or Leave, more than one
+ * place, or which thread, since the summary only counts threads. The first owner's one fixed
+ * level only repeats it.
+ */
+export function showsAccess(
+  person: Pick<PeopleEntry, "levels" | "firstOwner" | "you">,
+  canManage: boolean,
+): boolean {
+  return (
+    person.levels.length > 1 ||
+    person.levels.some((held) => held.scope.kind === "thread") ||
+    (person.levels.length > 0 && !person.firstOwner && (canManage || person.you))
+  );
+}
 
 export const threadsLabel = (threads: number, resolve: MessageResolver = m) =>
   resolve(msg("{threads, plural, one {{threads} thread} other {{threads} threads}}", { threads }));
@@ -526,24 +527,31 @@ export function peopleServerState(input: {
 }
 
 /**
- * Where an Owner can widen a person at their highest level: the server, then each listed project
- * not yet reached at it, in server order. `null` when they hold nothing, already hold the server at
- * that level, or are an Owner (server scope only). Narrower levels stay for the Owner to remove.
+ * Where an Owner can widen a person, by level: at their highest level, the server and then each
+ * listed project not yet reached at it, in server order; nothing when they already hold the server
+ * at that level, as an Owner does. Narrower levels stay for the Owner to remove. Someone who holds
+ * no level gets every level for the Owner to choose from, Owner at the server only (AC8, AC35).
  */
 export function widenTargets(
   levels: ReadonlyArray<HeldPersonLevel>,
   listedProjectIds: ReadonlyArray<string>,
-): { readonly level: PersonLevel; readonly projectIds: ReadonlyArray<string> } | null {
+): ReadonlyArray<{ readonly level: PersonLevel; readonly projectIds: ReadonlyArray<string> }> {
   const level = levels
     .map((held) => held.level)
     .toSorted((left, right) => RANK[left] - RANK[right])[0];
-  if (level === undefined) return null;
+  if (level === undefined) {
+    return [
+      { level: "viewer", projectIds: listedProjectIds },
+      { level: "collaborator", projectIds: listedProjectIds },
+      { level: "owner", projectIds: [] },
+    ];
+  }
   const reachedAt = (scope: (held: HeldPersonLevel) => boolean) =>
     levels.some((held) => scope(held) && levelReaches(held.level, level));
-  if (reachedAt((held) => held.scope.kind === "server")) return null;
+  if (reachedAt((held) => held.scope.kind === "server")) return [];
   const projectIds = listedProjectIds.filter(
     (projectId) =>
       !reachedAt((held) => held.scope.kind === "project" && held.scope.projectId === projectId),
   );
-  return { level, projectIds };
+  return [{ level, projectIds }];
 }

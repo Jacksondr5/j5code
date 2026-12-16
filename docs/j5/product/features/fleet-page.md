@@ -106,7 +106,7 @@ The Fleet page is **not** the inbox: it never demands a reply. It is **not** a p
 ### Active and Settled
 
 30. An agent row is Settled exactly when its thread shell reads as settled and nothing outranks that fact: a running or connecting turn, a failed last run, or a pending approval or input places the row in Active whatever its settle mark says. An idle agent that is not marked settled is Active, and an agent whose thread the client cannot read is Active with its facts shown as `?`.
-31. A Crew is Settled as a unit only when every seat, and every agent placed beneath a seat, is Settled by AC30; one running, failed, waiting, idle, or unknown seat keeps the whole Crew Active.
+31. A Crew is Settled as a unit only when every seat, and every agent placed beneath a seat, is Settled by AC30; one running, failed, waiting, idle, or unknown seat keeps the whole Crew Active. A seat that its own machine's person archived there doesn't keep its Crew out of Settled.
 32. A placement tree is placed by its root and is never split across sections: it is Settled only when the root and every agent and Crew beneath it are Settled, and otherwise the whole tree stays in Active, where a settled agent's status cell reads "Settled".
 33. The Settled table has the same columns as Active, a Settled row opens the agent's thread, and a Settled Crew header offers Archive crew and never Stop crew.
 
@@ -150,3 +150,4 @@ The Fleet page is **not** the inbox: it never demands a reply. It is **not** a p
 - 2026-10-24 — receiving servers expose later peer delivery alarms through their own Fleet read, and the client attaches them to the remote sender only while both environments are readable; unavailable receivers of open asks leave badge coverage incomplete, with no alarm returned over A2A (Jackson, 2026-10-24; [#662](https://github.com/Jacksondr5/j5code/pull/662)).
 - 2026-11-04 — rows lose their inline origin tag, since placement already shows which agent spawned a child; an outside spawner's name moves to hover on the agent's title, and unknown provenance adds no label; AC12 (Jackson, 2026-11-04; [#291](https://github.com/Jacksondr5/j5code/issues/291)).
 - 2026-11-07 — AC10 names delegates beside provider Subagents: neither is a participant, so neither is a row ([record](../../worklog/2026-11-07-agent-tool-boundary-session.md)).
+- 2026-12-02 — AC31: a seat that its own machine's person archived there doesn't keep its Crew out of Settled (waiting for Jackson's OK; [#1285](https://github.com/Jacksondr5/j5code/issues/1285)).

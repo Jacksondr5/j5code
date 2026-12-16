@@ -1,5 +1,4 @@
-import { type AccessRequest, SharingPersonName } from "@t3tools/contracts/j5";
-import * as Schema from "effect/Schema";
+import type { AccessRequest } from "@t3tools/contracts/j5";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
 
@@ -19,9 +18,6 @@ const emailName = (email: string | null) => {
 /** The name a request is shown and let in by: the account's, else its email's local part. */
 export const requestName = (request: AccessRequest) =>
   (request.name?.trim() || null) ?? emailName(request.email);
-
-/** Whether the server takes `name` as a person's name, checked before it is sent. */
-export const isPersonNameHere = Schema.is(SharingPersonName);
 
 /** The Inbox item's title: "Grace Hopper is waiting to be let in to Test". */
 export const accessRequestTitle = (
@@ -51,8 +47,8 @@ export const allOfServerLabel = (server: string, resolve: MFunctionType = mFallb
   resolve(msg("All of {server}", { server }));
 
 /** The toast once someone is let in. */
-export const letInToast = (name: string, resolve: MFunctionType = mFallback) =>
-  resolve(msg("{name} is in.", { name }));
+export const letInToast = (name: string | null, resolve: MFunctionType = mFallback) =>
+  name === null ? resolve(msg("The account is in.")) : resolve(msg("{name} is in.", { name }));
 
 /** The toast once a request is declined, naming the account when there is one to name. */
 export const declinedToast = (account: string | null, resolve: MFunctionType = mFallback) =>

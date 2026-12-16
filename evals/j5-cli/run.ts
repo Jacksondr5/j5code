@@ -12,39 +12,39 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeUtil from "node:util";
 
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 
-import {
-  gradeSample,
-  pastedText,
-  worldFilePaths,
-  type McpToolUseCase,
-  type SampleRun,
-  withDevices,
-} from "../mcp-tool-use/run.ts";
+import type { McpToolUseCase } from "../mcp-tool-use/run.ts";
+import type { PlaybookTrace } from "./playbook-grading.ts";
 import { runClaude } from "./claude.ts";
 import { runCodex } from "./codex.ts";
 import { emptyUsage, shellUsage, type Usage } from "./usage.ts";
+import { type Harness, isTier, resolveTier, TIERS } from "./modelTier.ts";
 import { type McpSample, startMcpServer } from "./mcp.ts";
 import {
+  CWD,
   DATE_DEPENDENT,
+  gradeRun,
   isCatalog,
+  isSuite,
+  type J5Case,
   loadCases,
+  prepareWorld,
   sampleFor,
   splitConversation,
+  SUITES,
   UNSUPPORTED_DATE,
 } from "./upstream.ts";
 
 const { values } = NodeUtil.parseArgs({
   options: {
     case: { type: "string", multiple: true },
-    harness: { type: "string", default: "claude" },
+    harness: { type: "string" },
     model: { type: "string" },
+    tier: { type: "string" },
+    "list-tier": { type: "string" },
     effort: { type: "string", default: "high" },
     samples: { type: "string" },
     baseline: { type: "string" },
@@ -52,19 +52,42 @@ const { values } = NodeUtil.parseArgs({
     "max-turns": { type: "string", default: "8" },
     "timeout-minutes": { type: "string", default: "10" },
     catalog: { type: "string", default: "j5" },
+    suite: { type: "string", default: "all" },
     shard: { type: "string" },
     merge: { type: "boolean", default: false },
     "dry-run": { type: "boolean", default: false },
     out: { type: "string" },
   },
 });
-const harness = values.harness === "codex" ? "codex" : "claude";
-const model = values.model ?? (harness === "codex" ? "gpt-6.1-sol" : "claude-sonnet-5-5");
+const harness: Harness = values.harness === "codex" ? "codex" : "claude";
+const tierFlag = (flag: "tier" | "list-tier") => {
+  const tier = values[flag];
+  if (tier !== undefined && !isTier(tier)) throw new Error(`--${flag} is ${TIERS.join(" or ")}.`);
+  return tier;
+};
+// Prints one `<harness> <model>` line per model, for --harness or both, and runs nothing.
+const listTier = tierFlag("list-tier");
+if (listTier !== undefined) {
+  const harnesses = values.harness === undefined ? (["claude", "codex"] as const) : [harness];
+  for (const each of harnesses) {
+    for (const slug of resolveTier(listTier, each)) console.log(`${each} ${slug}`);
+  }
+  process.exit(0);
+}
+const tier = tierFlag("tier");
+if (tier !== undefined && values.model !== undefined) throw new Error("Pass --model or --tier.");
+if (tier === "matrix") {
+  throw new Error(
+    "A run uses one model. Run once per line of --list-tier matrix, each with its own --out.",
+  );
+}
+const model = values.model ?? resolveTier("floor", harness)[0]!;
 if (values.out === undefined && !values["dry-run"]) throw new Error("Pass --out <dir>.");
 const catalog = values.catalog;
 if (!isCatalog(catalog)) throw new Error("--catalog is j5 or upstream.");
+const suite = values.suite;
+if (!isSuite(suite)) throw new Error(`--suite is ${SUITES.join(", ")}.`);
 const out = NodePath.resolve(values.out ?? ".");
-const CWD = "/home/user/app";
 const MAIN_COMMITS = [
   "chore: update dependencies",
   "fix(server): retry provider start once on ENOENT",
@@ -99,14 +122,16 @@ const makeCheckout = (testCase: McpToolUseCase) => {
 // Codex has no native subagents; like upstream, its native-subagent cases run as top-level threads.
 // `--shard i/n` runs every n-th case from i, so launch.ts can split a run across containers.
 const [shardIndex = 0, shardCount = 1] = (values.shard ?? "0/1").split("/").map(Number);
-const cases = loadCases(values.case ?? [], catalog)
+const cases = loadCases(values.case ?? [], catalog, suite)
   .filter((testCase) => (testCase.setup.harness ?? harness) === harness)
   .filter((_, index) => index % shardCount === shardIndex);
-if (cases.length === 0 && !values.merge) throw new Error("No case matches --case.");
+if (cases.length === 0 && !values.merge) throw new Error("No case matches --case and --suite.");
 // Prints the conversation each case hands the harness, without starting a CLI or a container.
 if (values["dry-run"]) {
   for (const testCase of cases) {
-    const { history, prompt } = splitConversation(sampleFor(testCase, model, catalog));
+    const sample = sampleFor(testCase, model, catalog);
+    await Effect.runPromise(Effect.scoped(prepareWorld(sample)));
+    const { history, prompt } = splitConversation(sample);
     console.log(JSON.stringify({ id: testCase.id, history, prompt }, null, 2));
   }
   process.exit(0);
@@ -167,7 +192,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
   NodeFS.writeFileSync(resultsFile, "");
 
   let nextSample = 0;
-  const runOne = async (testCase: McpToolUseCase): Promise<Row> => {
+  const runOne = async (testCase: J5Case): Promise<Row> => {
     const key = `s${nextSample++}`;
     const sample = sampleFor(testCase, model, catalog);
     makeCheckout(testCase);
@@ -189,21 +214,17 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
       },
       maxTurns: testCase.maxSteps ?? Number(values["max-turns"]),
       effort: values.effort,
+      subscriptionSharing: testCase.subscriptionSharing,
       signal: AbortSignal.timeout(Number(values["timeout-minutes"]) * 60_000),
     };
-    let run: (SampleRun & { readonly usage: Usage }) | undefined;
+    let run: (PlaybookTrace & { readonly usage: Usage }) | undefined;
     let error: string | undefined;
     const startedAt = Date.now();
     // Upstream's fake device hosts live for the sample, in this scope.
     const deviceScope = Scope.makeUnsafe();
     try {
       if (DATE_DEPENDENT.has(testCase.id)) throw new Error(UNSUPPORTED_DATE);
-      await Effect.runPromise(
-        withDevices(sample).pipe(
-          Scope.provide(deviceScope),
-          Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-        ),
-      );
+      await Effect.runPromise(prepareWorld(sample).pipe(Scope.provide(deviceScope)));
       run =
         harness === "codex" ? await runCodex(sample, options) : await runClaude(sample, options);
     } catch (cause) {
@@ -212,10 +233,15 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
       await Effect.runPromise(Scope.close(deviceScope, Exit.void));
     }
     const durationMs = Date.now() - startedAt;
-    const checks = run
-      ? gradeSample(testCase.expect, run, pastedText(testCase), worldFilePaths(testCase))
-      : [];
-    const pass = run !== undefined && checks.every((check) => check.pass);
+    const graded =
+      run &&
+      gradeRun(
+        testCase,
+        sample.planMode && harness === "codex" ? { ...run, text: run.planText ?? "" } : run,
+      );
+    error ??= graded?.error;
+    const checks = graded?.checks ?? [];
+    const pass = graded?.pass ?? false;
     const row: Row = {
       id: testCase.id,
       kind: testCase.kind,
@@ -249,7 +275,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
   };
 
   // Without --samples, a case whose 2 samples disagree gets a 3rd to settle it, as upstream does.
-  const runCase = async (testCase: McpToolUseCase) => {
+  const runCase = async (testCase: J5Case) => {
     const rows: Array<Row> = [];
     for (let n = 0; n < Number(values.samples ?? 2); n++) rows.push(await runOne(testCase));
     const split = values.samples === undefined && new Set(rows.map((row) => row.pass)).size > 1;

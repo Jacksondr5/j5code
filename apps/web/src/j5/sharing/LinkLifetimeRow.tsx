@@ -1,4 +1,4 @@
-import { T, useGT, useMessages } from "gt-react";
+import { useGT, useMessages } from "gt-react";
 
 import {
   Select,
@@ -15,21 +15,25 @@ export function LinkLifetimeRow({
   onChange,
   helper,
   disabled,
+  invitation = false,
 }: {
   readonly value: LinkLifetime;
   readonly onChange: (value: LinkLifetime) => void;
   readonly helper: string;
   readonly disabled: boolean;
+  /** An invitation's row, which never calls it a link. */
+  readonly invitation?: boolean;
 }) {
   const gt = useGT();
   const messages = useMessages();
   const selected = LINK_LIFETIMES.find((option) => option.id === value);
+  const label = invitation
+    ? gt("Expires in", { $context: "how long an invitation stays usable" })
+    : gt("Link expires in");
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="text-xs font-medium text-foreground">
-          <T>Link expires in</T>
-        </p>
+        <p className="text-xs font-medium text-foreground">{label}</p>
         <p className="text-xs text-muted-foreground">{helper}</p>
       </div>
       <div className="w-36 shrink-0">
@@ -38,7 +42,7 @@ export function LinkLifetimeRow({
           disabled={disabled}
           onValueChange={(next) => onChange(next as LinkLifetime)}
         >
-          <SelectTrigger size="sm" aria-label={gt("Link expires in")}>
+          <SelectTrigger size="sm" aria-label={label}>
             <SelectValue>
               {selected === undefined ? undefined : messages(selected.label)}
             </SelectValue>

@@ -1,0 +1,10 @@
+what: The fork-surface check and the case lookup run as root scripts, and check:changed runs the check against its own merge base.
+seam: fork:check and fork:why entries in the root package.json; check-changed.ts spreads j5CheckSteps into its steps.
+home: scripts/j5/check-changed-steps.ts
+decision: zone-2
+issue: 1482
+drop_when: never
+paths:
+  - package.json
+  - scripts/check-changed.ts
+  - scripts/check-changed.test.ts
