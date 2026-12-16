@@ -515,7 +515,7 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
         targetVersion,
         databasePath: input.databasePath,
         // The target then runs under its own launcher, so only its database check matters.
-        // J5: releases 0.0.48 to 0.0.55 refuse 3, so an older target is asked under 4 too
+        // J5: releases 0.0.48 to 0.0.56 refuse 3, so an older target is asked under 4 too
         // (FORK.md case 117).
         launcherProtocol: SERVICE_LAUNCHER_PROTOCOL,
       }).pipe(

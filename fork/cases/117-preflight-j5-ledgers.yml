@@ -1,5 +1,5 @@
 what: The update preflight refuses a staged build that doesn't know migrations recorded in J5's ledgers, and asks it under launcher protocol 4.
-seam: runServicePreflight counts J5 ledgers through withNewerJ5Migrations. cli/update.ts sends SERVICE_LAUNCHER_PROTOCOL even to older targets because releases 0.0.48 to 0.0.55 refuse protocol 3.
+seam: runServicePreflight counts J5 ledgers through withNewerJ5Migrations. cli/update.ts sends SERVICE_LAUNCHER_PROTOCOL even to older targets because releases 0.0.48 to 0.0.56 refuse protocol 3.
 home: apps/server/src/j5/persistence/j5MigrationLedgers.ts
 decision: zone-2
 issue: 518
