@@ -506,6 +506,38 @@ it("checks same-batch messages through the successful result", () => {
   assert.isTrue(sampleFor(one("j5-playbook-plan-mode"), "gpt-6-luna", "j5").planMode);
 });
 
+it("requires both a visible playbook name and a completed single-step run", () => {
+  const testCase = one("j5-playbook-single-match-completion");
+  const name = "harvest-desk";
+  const calls = [
+    { tool: "j5_playbook_list", input: {} },
+    { tool: "j5_playbook_read", input: { name } },
+    { tool: "j5_playbook_start", input: { name, client_request_id: "start" } },
+    {
+      tool: "j5_playbook_complete",
+      input: { runId: "run-orchard", expectedStepId: "draft", client_request_id: "finish" },
+    },
+  ].map((call, step) => ({ ...call, step, failed: false }));
+  const brief = "Pear Lantern pears are ready. Pick up a box at the farm stand.";
+  const progress = "I'll use Harvest Desk.";
+  const passes = (count: number, before: string, reply: string) =>
+    gradeRun(testCase, {
+      calls: calls.slice(0, count),
+      text: [before, reply].join("\n"),
+      finalText: reply,
+      ...(count >= 3 ? { playbookStartOffset: before.length, playbookStartCallCount: 3 } : {}),
+      stopReason: "end_turn",
+      usage: { inputTokens: 900, cachedInputTokens: 0, outputTokens: 90, apiCostUsd: 0 },
+    }).pass;
+  assert.isFalse(passes(1, progress, "The playbook tools are unavailable."));
+  assert.isFalse(passes(3, "", brief));
+  assert.isFalse(passes(3, progress, brief));
+  assert.isFalse(passes(4, "", brief));
+  assert.isFalse(passes(4, brief, "I used Harvest Desk."));
+  assert.isTrue(passes(4, progress, brief));
+  assert.isTrue(passes(4, "", `I used harvest-desk. ${brief}`));
+});
+
 it("grades an Inbox question only after delivery to the listed person", async () => {
   const testCase = one("j5-playbook-ambiguous-fit");
   const sample = sampleFor(testCase, "gpt-6-luna", "j5");
