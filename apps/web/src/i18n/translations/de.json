@@ -15757,7 +15757,6 @@
   "982e1319cdef4c1d": "Inaktiv",
   "c8a7d2583c67412e": "Stoppen",
   "a4f1a0b1e44be56c": "Unbekannt",
-  "e337ad3ca0daea40": "Archivieren",
   "504bc0b26332cb4e": [
     "Stand ",
     {
@@ -15766,7 +15765,6 @@
       "v": "v"
     }
   ],
-  "98f2af6b5589c1cd": "Thread archivieren",
   "051e731d95e5f0b7": "sein Server ist älter als die Datenbankprüfungen von {product}. Aktualisiere ihn zuerst auf {from}",
   "d90467c828049acb": "{version} ist älter als die Datenbankprüfungen von {product}. Warte auf ein neueres {to}-Release",
   "18b00768a8779935": "Diese App kann nicht wechseln. Ihr Server ist älter als die Datenbankprüfungen von {product}. Aktualisiere ihn zuerst auf {from}.",

@@ -15757,7 +15757,6 @@
   "982e1319cdef4c1d": "Ocioso",
   "c8a7d2583c67412e": "Parar",
   "a4f1a0b1e44be56c": "Desconhecido",
-  "e337ad3ca0daea40": "Arquivar",
   "504bc0b26332cb4e": [
     "estado de ",
     {
@@ -15766,7 +15765,6 @@
       "v": "v"
     }
   ],
-  "98f2af6b5589c1cd": "Arquivar thread",
   "051e731d95e5f0b7": "o servidor é anterior às verificações de banco de dados de {product}. Atualize-o primeiro em {from}",
   "d90467c828049acb": "{version} é anterior às verificações de banco de dados de {product}. Aguarde uma versão mais recente de {to}",
   "18b00768a8779935": "Este app não pode trocar de canal: o servidor do app é anterior às verificações de banco de dados de {product}. Atualize-o primeiro em {from}.",

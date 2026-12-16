@@ -15752,7 +15752,6 @@
   "982e1319cdef4c1d": "Inactivo",
   "c8a7d2583c67412e": "Detener",
   "a4f1a0b1e44be56c": "Desconocido",
-  "e337ad3ca0daea40": "Archivar",
   "504bc0b26332cb4e": [
     "estado de ",
     {
@@ -15761,7 +15760,6 @@
       "v": "v"
     }
   ],
-  "98f2af6b5589c1cd": "Archivar hilo",
   "051e731d95e5f0b7": "su servidor es anterior a las comprobaciones de base de datos de {product}. Actualízalo primero en {from}",
   "d90467c828049acb": "{version} es anterior a las comprobaciones de base de datos de {product}. Espera una versión más reciente de {to}",
   "18b00768a8779935": "Esta app no puede cambiar de canal: su servidor es anterior a las comprobaciones de base de datos de {product}. Actualízalo primero en {from}.",

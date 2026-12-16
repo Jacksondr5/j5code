@@ -15768,7 +15768,6 @@
   "982e1319cdef4c1d": "Inaktiv",
   "c8a7d2583c67412e": "Stoppa",
   "a4f1a0b1e44be56c": "Okänd",
-  "e337ad3ca0daea40": "Arkivera",
   "504bc0b26332cb4e": [
     "status från ",
     {
@@ -15777,7 +15776,6 @@
       "v": "v"
     }
   ],
-  "98f2af6b5589c1cd": "Arkivera tråd",
   "051e731d95e5f0b7": "servern är äldre än databaskontrollerna i {product}. Uppdatera den på {from} först",
   "d90467c828049acb": "{version} är äldre än databaskontrollerna i {product}. Vänta på en nyare version i {to}",
   "18b00768a8779935": "Appen kan inte byta: servern är äldre än databaskontrollerna i {product}. Uppdatera den på {from} först.",

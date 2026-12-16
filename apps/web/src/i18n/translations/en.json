@@ -15772,7 +15772,6 @@
   "982e1319cdef4c1d": "Idle",
   "c8a7d2583c67412e": "Stop",
   "a4f1a0b1e44be56c": "Unknown",
-  "e337ad3ca0daea40": "Archive",
   "504bc0b26332cb4e": [
     "as of",
     " ",
@@ -15782,7 +15781,6 @@
       "v": "v"
     }
   ],
-  "98f2af6b5589c1cd": "Archive thread",
   "051e731d95e5f0b7": "its server predates {product}'s database checks; update it on {from} first",
   "d90467c828049acb": "{version} predates {product}'s database checks; wait for a newer {to} release",
   "18b00768a8779935": "This app cannot switch: its server predates {product}'s database checks; update it on {from} first.",

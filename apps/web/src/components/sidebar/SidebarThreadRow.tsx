@@ -713,7 +713,6 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     isRenaming,
     onCancelRename,
     onCommitRename,
-    onArchiveThread,
     onContextMenu,
     onAcknowledgeWoke,
     onFileDropThreads,
@@ -1330,6 +1329,17 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
     </span>
   ) : null;
 
+  const spawnedChildren = (
+    <SpawnedChildren
+      thread={thread}
+      renamingThreadKey={props.renamingChildThreadKey}
+      onContextMenu={onContextMenu}
+      onCommitRename={onCommitRename}
+      onCancelRename={onCancelRename}
+      onArchive={props.onArchiveThread}
+    />
+  );
+
   if (variant !== "card") {
     const multiline = variant === "folder-multiline";
     const inFolder = variant === "folder" || multiline;
@@ -1551,17 +1561,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
           </TooltipTrigger>
           {detailsTooltip}
         </Tooltip>
-        {/* J5 (register D22): agent-spawned threads list under their spawner, as on a card. */}
-        {inFolder ? (
-          <SpawnedChildren
-            thread={thread}
-            renamingThreadKey={props.renamingChildThreadKey}
-            onContextMenu={onContextMenu}
-            onCommitRename={onCommitRename}
-            onCancelRename={onCancelRename}
-            onArchive={onArchiveThread}
-          />
-        ) : null}
+        {inFolder ? spawnedChildren : null}
       </li>
     );
   }
@@ -1784,14 +1784,7 @@ const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThreadRowP
         </TooltipTrigger>
         {detailsTooltip}
       </Tooltip>
-      <SpawnedChildren
-        thread={thread}
-        renamingThreadKey={props.renamingChildThreadKey}
-        onContextMenu={onContextMenu}
-        onCommitRename={onCommitRename}
-        onCancelRename={onCancelRename}
-        onArchive={onArchiveThread}
-      />
+      {spawnedChildren}
     </li>
   );
 });

@@ -18,7 +18,7 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, useMessages, Var } from "gt-react";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ArchiveIcon, ChevronRightIcon } from "lucide-react";
 import {
   useRef,
@@ -407,6 +407,10 @@ function SpawnedChildRowItem(
       .finally(() => setArchiving(false));
   };
 
+  const archiveLabel = showQuickArchive
+    ? messages(msg("Archive", { $context: "verb, confirms archiving a thread" }))
+    : null;
+  const archiveThreadLabel = showQuickArchive ? messages(msg("Archive thread")) : undefined;
   const rowBody = (
     <>
       {/* Same anatomy as the parent card: time on the top line, provider on the bottom. */}
@@ -448,7 +452,7 @@ function SpawnedChildRowItem(
               )}
             >
               <ArchiveIcon className="size-3 shrink-0" />
-              <T context="verb, archives a thread in the sidebar">Archive</T>
+              {archiveLabel}
             </span>
           </span>
         ) : (
@@ -559,18 +563,16 @@ function SpawnedChildRowItem(
                       type="button"
                       data-quick-archive
                       aria-disabled={archiving || undefined}
-                      aria-label={gt("Archive thread")}
+                      aria-label={archiveThreadLabel}
                       onClick={handleArchiveClick}
                       className="-me-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1 text-2xs text-muted-foreground outline-hidden hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:opacity-50"
                     />
                   }
                 >
                   <ArchiveIcon aria-hidden className="size-3 shrink-0" />
-                  <T context="verb, archives a thread in the sidebar">Archive</T>
+                  {archiveLabel}
                 </TooltipTrigger>
-                <TooltipPopup side="top">
-                  <T>Archive thread</T>
-                </TooltipPopup>
+                <TooltipPopup side="top">{archiveThreadLabel}</TooltipPopup>
               </Tooltip>
             </span>
           ) : null}
