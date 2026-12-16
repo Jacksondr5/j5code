@@ -16,7 +16,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
 
-import type { McpToolUseCase, SampleRun } from "../mcp-tool-use/run.ts";
+import type { McpToolUseCase } from "../mcp-tool-use/run.ts";
+import type { PlaybookTrace } from "./playbook-grading.ts";
 import { runClaude } from "./claude.ts";
 import { runCodex } from "./codex.ts";
 import { emptyUsage, shellUsage, type Usage } from "./usage.ts";
@@ -216,7 +217,7 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
       subscriptionSharing: testCase.subscriptionSharing,
       signal: AbortSignal.timeout(Number(values["timeout-minutes"]) * 60_000),
     };
-    let run: (SampleRun & { readonly usage: Usage }) | undefined;
+    let run: (PlaybookTrace & { readonly usage: Usage }) | undefined;
     let error: string | undefined;
     const startedAt = Date.now();
     // Upstream's fake device hosts live for the sample, in this scope.
@@ -232,7 +233,12 @@ const collect = async (): Promise<{ rows: Array<Row>; regressions: Array<string>
       await Effect.runPromise(Scope.close(deviceScope, Exit.void));
     }
     const durationMs = Date.now() - startedAt;
-    const graded = run && gradeRun(testCase, run);
+    const graded =
+      run &&
+      gradeRun(
+        testCase,
+        sample.planMode && harness === "codex" ? { ...run, text: run.planText ?? "" } : run,
+      );
     error ??= graded?.error;
     const checks = graded?.checks ?? [];
     const pass = graded?.pass ?? false;

@@ -1040,10 +1040,17 @@ export const layerRpcAuthorization = (
                     if (home === null && projectId === undefined) return false;
                   }
                   if (projectId === undefined) return taskId !== undefined;
-                  return yield* atHome({
-                    projectId,
-                    threadId: typeof threadId === "string" ? threadId : null,
-                  });
+                  if (typeof threadId === "string") {
+                    if (!(yield* atHome({ projectId, threadId }))) return false;
+                    // Only a task that stays bound in the thread's project takes its level there.
+                    if (
+                      field(payload, "threadMode") !== "new_thread" &&
+                      (yield* access.threadProject(ThreadId.make(threadId))) === projectId
+                    ) {
+                      return true;
+                    }
+                  }
+                  return yield* atHome({ projectId, threadId: null });
                 }).pipe(Effect.catch(refuseUnreadable));
               }
               case "mcpAppResource": {

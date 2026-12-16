@@ -79,6 +79,11 @@ import Migration0076 from "./migrations/076_PersonNamesFromAccounts.ts";
 import Migration0077 from "./migrations/077_IdentityLeftSessions.ts";
 import Migration0078 from "./migrations/078_PersonNamesHeld.ts";
 import Migration0079 from "./migrations/079_PlaybookRunSnapshots.ts";
+import Migration0080 from "./migrations/080_PlaybookRunRevisions.ts";
+import Migration0081 from "./migrations/081_PlaybookRuntimeHolders.ts";
+import Migration0082 from "./migrations/082_PlaybookCancellation.ts";
+import Migration0083 from "./migrations/083_PlaybookCheckpoints.ts";
+import Migration0084 from "./migrations/084_PlaybookRequiredPersonas.ts";
 
 export const J5_A2A_MIGRATIONS_TABLE = "j5_a2a_migrations";
 
@@ -167,6 +172,11 @@ export const migrationEntries = [
   [77, "IdentityLeftSessions", Migration0077],
   [78, "PersonNamesHeld", Migration0078],
   [79, "PlaybookRunSnapshots", Migration0079],
+  [80, "PlaybookRunRevisions", Migration0080],
+  [81, "PlaybookRuntimeHolders", Migration0081],
+  [82, "PlaybookCancellation", Migration0082],
+  [83, "PlaybookCheckpoints", Migration0083],
+  [84, "PlaybookRequiredPersonas", Migration0084],
 ] as const;
 
 const makeMigrationLoader = (throughId?: number) =>

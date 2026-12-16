@@ -1,8 +1,21 @@
-import { seedPersonas, seedPlaybookOwners } from "./testFixtures.ts";
+import { CommCommandId, ExchangeId, ParticipantId } from "../a2a/contracts.ts";
+import {
+  makePlaybookStoreForTests,
+  seedPersonas,
+  seedPlaybookOwners,
+  seedPlaybookInbox,
+} from "./testFixtures.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
-import { AuthOrchestrationReadScope, ThreadId } from "@t3tools/contracts";
+import {
+  AuthOrchestrationReadScope,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  ThreadId,
+  type ServerProvider,
+} from "@t3tools/contracts";
 import {
   J5_PLAYBOOK_WS_METHODS,
   PLAYBOOK_MAX_BYTES,
@@ -25,6 +38,12 @@ import { parse, stringify } from "yaml";
 
 import { ServerConfig } from "../../config.ts";
 import { ThreadManagementService } from "../../orchestration-v2/ThreadManagementService.ts";
+import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
+import { layer as personaEscalationsLayer } from "../agents/agentPersonaEscalation.ts";
+import { pickAgentPersona } from "../agents/agentPersonaPick.ts";
+import { CrewMemberModels } from "../agents/crewMemberModels.ts";
+import { AgentCrewInstanceService } from "../a2a/AgentCrewInstanceService.ts";
+import { participantIdForThread } from "../a2a/HomeRegistrar.ts";
 import { ProjectService } from "../../project/ProjectService.ts";
 import { AnalyticsService } from "../../telemetry/AnalyticsService.ts";
 import { runJ5A2AMigrations } from "../a2a/Migrations.ts";
@@ -64,7 +83,7 @@ const initializeStore = Effect.gen(function* () {
     "healthy-owner",
     ...Array.from({ length: PLAYBOOK_RUNS_PAGE_SIZE + 1 }, (_, index) => `owner-${index}`),
   ]);
-  return yield* makePlaybookStore;
+  return yield* makePlaybookStoreForTests;
 });
 
 const makeFixture = Effect.gen(function* () {
@@ -72,6 +91,58 @@ const makeFixture = Effect.gen(function* () {
   const store = yield* initializeStore;
   return { ...workspace, store };
 });
+
+it.effect("derives owner ask flags without recipient filtering or request contents", () =>
+  Effect.gen(function* () {
+    const { store, workspaceRoot } = yield* makeFixture;
+    const sql = yield* SqlClient.SqlClient;
+    const run = yield* store.start(owner, workspaceRoot, "demo", "progress-start");
+    yield* sql`UPDATE j5_playbook_run SET holder_thread_id = ${otherOwner} WHERE run_id = ${run.runId}`;
+    assert.equal((yield* store.listForThread(owner)).runs[0]?.holderName, "Owner");
+    yield* sql`UPDATE j5_playbook_run SET holder_thread_id = ${owner} WHERE run_id = ${run.runId}`;
+    assert.isNull((yield* store.listForThread(owner)).runs[0]?.holderName);
+    const at = "2026-11-01T00:00:00Z";
+    yield* sql`INSERT INTO j5_a2a_project_ledger (project_id, created_at) VALUES ('progress', ${at})`;
+    for (const [id, thread, person] of [
+      ["owner-ask", owner, "human:other-person"],
+      ["other-ask", otherOwner, "human:viewer"],
+    ]) {
+      yield* sql`INSERT INTO j5_a2a_membership (project_id, participant_id, participant_kind, thread_id, joined_seq, updated_seq, payload)
+        VALUES ('progress', ${id}, 'agent', ${thread}, 1, 1, '{}')`;
+      yield* sql`INSERT INTO j5_a2a_exchange (project_id, exchange_id, sender_id, receiver_id, status, intent, opened_seq, created_at, updated_at)
+        VALUES ('progress', ${id}, ${id}, ${person}, 'open', 'private intent', 1, ${at}, ${at})`;
+      yield* sql`INSERT INTO j5_a2a_human_inbox (person_id, project_id, exchange_id, sender_id, intent, urgency, latest_message_id, latest_message, opened_seq, opened_at, status)
+        VALUES (${person}, 'progress', ${id}, ${id}, 'private intent', 'soon', ${id}, 'private body', 1, ${at}, 'open')`;
+    }
+    const progress = () => store.listForThread(owner).pipe(Effect.map(({ runs }) => runs[0]!));
+    assert.isTrue((yield* progress()).blocked);
+    assert.isFalse((yield* progress()).waitingForApproval, "ordinary asks do not gate a step");
+    yield* sql`UPDATE j5_playbook_run SET checkpoint_request_id = 'owner-ask' WHERE run_id = ${run.runId}`;
+    assert.isTrue((yield* progress()).waitingForApproval);
+    assert.isFalse((yield* progress()).blocked, "the checkpoint does not count as an ordinary ask");
+    yield* sql`INSERT INTO j5_a2a_exchange (project_id, exchange_id, sender_id, receiver_id, status, intent, opened_seq, created_at, updated_at)
+      VALUES ('progress', 'second-ask', 'owner-ask', 'human:viewer', 'open', 'private intent', 2, ${at}, ${at})`;
+    yield* sql`INSERT INTO j5_a2a_human_inbox (person_id, project_id, exchange_id, sender_id, intent, urgency, latest_message_id, latest_message, opened_seq, opened_at, status)
+      VALUES ('human:viewer', 'progress', 'second-ask', 'owner-ask', 'private intent', 'soon', 'second-message', 'private body', 2, ${at}, 'open')`;
+    assert.isTrue((yield* progress()).blocked, "another open ask can coexist with the checkpoint");
+    yield* sql`UPDATE j5_a2a_human_inbox SET status = 'answered', terminal_seq = 3, terminal_at = ${at} WHERE exchange_id = 'second-ask'`;
+    yield* sql`UPDATE j5_playbook_run SET checkpoint_request_id = NULL WHERE run_id = ${run.runId}`;
+    assert.isFalse((yield* progress()).waitingForApproval);
+    assert.notInclude(JSON.stringify(yield* progress()), "private");
+    for (const status of ["answered", "dropped"]) {
+      yield* sql`UPDATE j5_a2a_human_inbox SET status = ${status}, terminal_seq = 2, terminal_at = ${at} WHERE exchange_id = 'owner-ask'`;
+      assert.isFalse((yield* progress()).blocked, "another thread's open ask does not count");
+      yield* sql`UPDATE j5_a2a_human_inbox SET status = 'open', terminal_seq = NULL, terminal_at = NULL WHERE exchange_id = 'owner-ask'`;
+      assert.isTrue((yield* progress()).blocked);
+    }
+    yield* store.mutate(owner, {
+      runId: run.runId,
+      operation: "cancel",
+      client_request_id: "progress-cancel",
+    });
+    assert.isFalse((yield* progress()).blocked, "terminal runs do not claim to be blocked");
+  }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+);
 
 it.effect(
   "publishes committed playbook changes during a turn and ignores failures and retries",
@@ -166,7 +237,7 @@ it.effect(
     Effect.gen(function* () {
       const { workspaceRoot, fs, write, filename } = yield* makeFixture;
       let reads = 0;
-      const store = yield* makePlaybookStore.pipe(
+      const store = yield* makePlaybookStoreForTests.pipe(
         Effect.provideService(FileSystem.FileSystem, {
           ...fs,
           readFileString: (file, encoding) => {
@@ -219,7 +290,7 @@ it.effect("reads no files for twenty thread runs", () =>
   Effect.gen(function* () {
     const { workspaceRoot, fs, write, filename } = yield* makeFixture;
     let reads = 0;
-    const store = yield* makePlaybookStore.pipe(
+    const store = yield* makePlaybookStoreForTests.pipe(
       Effect.provideService(FileSystem.FileSystem, {
         ...fs,
         readFileString: (file, encoding) => {
@@ -272,6 +343,27 @@ it.effect("pages beyond 100 runs without losing older active owners", () =>
       runs.length,
     );
     assert.deepStrictEqual((yield* store.listAll({ offset: runs.length })).runs, []);
+  }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+);
+
+it.effect("replays a pre-upgrade crew receipt only for the original start", () =>
+  Effect.gen(function* () {
+    const { store, workspaceRoot } = yield* makeFixture;
+    const sql = yield* SqlClient.SqlClient;
+    const first = yield* store.start(owner, workspaceRoot, "demo", "legacy");
+    const receipt = JSON.stringify(["start", first.definitionPath, "old-crew"]);
+    yield* sql`UPDATE j5_playbook_request SET request_json = ${receipt} WHERE run_id = ${first.runId}`;
+    const retry = yield* store.start(owner, workspaceRoot, "demo.yaml", "legacy");
+    assert.isTrue(retry.replayed);
+    assert.equal(retry.runId, first.runId);
+    assert.equal(
+      (yield* Effect.flip(store.start(owner, workspaceRoot, "demo", "legacy", "peer"))).code,
+      "request_conflict",
+    );
+    assert.equal(
+      (yield* Effect.flip(store.start(owner, workspaceRoot, "other", "legacy"))).code,
+      "request_conflict",
+    );
   }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
 );
 
@@ -813,6 +905,14 @@ it.effect(
           )).code,
           "request_conflict",
         );
+        yield* store.mutate(owner, {
+          operation: "revise",
+          runId: run.runId,
+          expectedStepId: "research",
+          client_request_id: "revise-before-restart",
+          basis: "approved",
+          steps: definition().steps.map((step) => ({ ...step, prompt: `Revised ${step.id}.` })),
+        });
         return run.runId;
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
 
@@ -825,7 +925,9 @@ it.effect(
         const current = yield* store.current(owner);
         assert.equal(current.runId, runId);
         assert.equal(current.currentStepId, "research");
-        assert.equal(current.currentStep?.prompt, "Follow research.");
+        assert.equal(current.currentStep?.prompt, "Revised research.");
+        assert.equal(current.revisionCount, 1);
+        assert.equal(current.latestRevision?.basis, "approved");
         const retry = yield* store.mutate(owner, {
           operation: "next",
           runId,
@@ -834,7 +936,7 @@ it.effect(
         });
         assert.isTrue(retry.replayed);
         assert.equal(retry.currentStepId, "research");
-        assert.equal(retry.currentStep?.prompt, "Follow research.");
+        assert.equal(retry.currentStep?.prompt, "Revised research.");
         assert.equal((yield* store.current(owner)).currentStepId, "research");
         assert.equal((yield* store.listForThread(owner)).runs.length, 1);
         const moved = yield* store.mutate(owner, {
@@ -844,59 +946,41 @@ it.effect(
           client_request_id: "new-next",
         });
         assert.equal(moved.currentStepId, "implement");
-        const newStore = yield* makePlaybookStore;
+        const newStore = yield* makePlaybookStoreForTests;
         assert.equal((yield* newStore.current(owner, runId)).currentStepId, "implement");
       }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: databasePath })));
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
-it.effect(
-  "cancels deleted and missing owners before reads or deletion, while archived owners remain active",
-  () =>
-    Effect.gen(function* () {
-      const { store, workspaceRoot, write, fs, filename } = yield* makeFixture;
-      const sql = yield* SqlClient.SqlClient;
-      yield* write("archived");
-      const archived = yield* store.start(otherOwner, workspaceRoot, "archived", "archived");
-      yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at = '2026-09-23' WHERE thread_id = ${otherOwner}`;
-      for (const entry of ["current", "thread", "active", "delete"] as const) {
-        for (const missing of [false, true]) {
-          yield* seedPlaybookOwners([owner]);
-          yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = NULL WHERE thread_id = ${owner}`;
-          yield* write("demo");
-          const run = yield* store.start(owner, workspaceRoot, "demo", `${entry}-${missing}`);
-          if (missing)
-            yield* sql`DELETE FROM orchestration_v2_projection_threads WHERE thread_id = ${owner}`;
-          else
-            yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-09-23' WHERE thread_id = ${owner}`;
-          if (entry === "current")
-            assert.equal((yield* store.current(owner, run.runId)).status, "cancelled");
-          if (entry === "thread")
-            assert.equal((yield* store.listForThread(owner)).runs[0]?.status, "cancelled");
-          if (entry === "active")
-            assert.deepStrictEqual(
-              (yield* store.listAll({ status: "active" })).runs.map((run) => run.runId),
-              [archived.runId],
-            );
-          yield* store.removeDefinition(workspaceRoot, "demo");
-          assert.isFalse(yield* fs.exists(filename("demo")));
-          const history = yield* store.current(owner, run.runId);
-          assert.equal(history.status, "cancelled");
+it.effect("preserves orphaned runs until the startup sweep records cancellation", () =>
+  Effect.gen(function* () {
+    const { store, workspaceRoot, write } = yield* makeFixture;
+    const sql = yield* SqlClient.SqlClient;
+    yield* write("demo");
+    for (const cause of ["archived", "deleted", "missing"] as const) {
+      const run = yield* store.start(owner, workspaceRoot, "demo", cause);
+      if (cause === "missing")
+        yield* sql`DELETE FROM orchestration_v2_projection_threads WHERE thread_id = ${owner}`;
+      else if (cause === "archived")
+        yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at = '2026-09-23' WHERE thread_id = ${owner}`;
+      else
+        yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-09-23' WHERE thread_id = ${owner}`;
 
-          yield* write("demo");
-          assert.equal(
-            (yield* Effect.flip(
-              store.start(owner, workspaceRoot, "demo", `deleted-${entry}-${missing}`),
-            )).code,
-            "thread_not_found",
-          );
-        }
-      }
-      assert.equal((yield* store.current(otherOwner, archived.runId)).status, "active");
-      assert.deepStrictEqual(yield* store.removeDefinition(workspaceRoot, "archived"), {
-        deleted: true,
-      });
-    }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+      assert.equal((yield* store.listForThread(owner)).runs[0]?.status, "active");
+      assert.deepStrictEqual(
+        (yield* store.listAll({ status: "active" })).runs.map((item) => item.runId),
+        [run.runId],
+      );
+      yield* store.reconcileOwners();
+      const ended = yield* store.current(owner, run.runId);
+      assert.equal(ended.status, "cancelled");
+      assert.equal(ended.cancelReason, cause === "archived" ? "owner_archived" : "owner_deleted");
+      assert.equal(ended.holderStop?.status, "not_stopped");
+
+      yield* seedPlaybookOwners([owner]);
+      yield* sql`UPDATE orchestration_v2_projection_threads SET archived_at = NULL, deleted_at = NULL WHERE thread_id = ${owner}`;
+    }
+  }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
 );
 
 it.effect(
@@ -998,7 +1082,7 @@ it.effect(
       const { workspaceRoot, fs } = yield* makeFixture;
       const sql = yield* SqlClient.SqlClient;
       let reads = 0;
-      const store = yield* makePlaybookStore.pipe(
+      const store = yield* makePlaybookStoreForTests.pipe(
         Effect.provideService(FileSystem.FileSystem, {
           ...fs,
           readFileString: (file, encoding) =>
@@ -1023,26 +1107,25 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
 );
 
-it.effect("keeps an unreadable snapshot in history and allows cancelling it", () =>
+it.effect("isolates unreadable snapshots and allows their cancellation", () =>
   Effect.gen(function* () {
     const { store, workspaceRoot } = yield* makeFixture;
     const sql = yield* SqlClient.SqlClient;
-    const run = yield* store.start(owner, workspaceRoot, "demo", "start");
-    yield* sql`UPDATE j5_playbook_run SET definition_json = 'malformed' WHERE run_id = ${run.runId}`;
-    const [history] = (yield* store.listAll({})).runs;
-    assert.equal(history?.title, "demo");
-    assert.strictEqual(history?.issue, null);
-    assert.equal(
-      (yield* Effect.flip(
+    yield* store.start(otherOwner, workspaceRoot, "demo", "healthy");
+    const run = yield* store.start(owner, workspaceRoot, "demo", "damaged");
+    for (const snapshot of ["{", '{"steps":["invalid"]}']) {
+      yield* sql`UPDATE j5_playbook_run SET definition_json = ${snapshot} WHERE run_id = ${run.runId}`;
+      assert.isNull((yield* store.current(owner)).currentStep);
+      const failure = yield* Effect.flip(
         store.mutate(owner, {
           operation: "complete",
           runId: run.runId,
           expectedStepId: "research",
-          client_request_id: "finish",
+          client_request_id: "complete",
         }),
-      )).code,
-      "invalid_snapshot",
-    );
+      );
+      assert.equal(failure.code, "invalid_snapshot");
+    }
     assert.equal(
       (yield* store.mutate(owner, {
         operation: "cancel",
@@ -1198,7 +1281,7 @@ it.effect("reads a definition without personas exactly as before, with no warnin
   }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
 );
 
-it.effect("returns step personas from discover, read, and every step tool", () =>
+it.effect("returns required personas from discover, read, and start", () =>
   Effect.gen(function* () {
     const { store, workspaceRoot, write } = yield* makeFixture;
     yield* seedPersonas([
@@ -1216,32 +1299,341 @@ it.effect("returns step personas from discover, read, and every step tool", () =
     assert.deepStrictEqual((yield* store.read(workspaceRoot, "demo")).steps, staffed().steps);
 
     const run = yield* store.start(owner, workspaceRoot, "demo", "start");
-    assert.equal(run.currentStep?.persona, "planner");
-    assert.equal((yield* store.current(owner)).currentStep?.persona, "planner");
-    const next = yield* store.mutate(owner, {
-      operation: "next",
-      runId: run.runId,
-      expectedStepId: "research",
-      client_request_id: "next",
-    });
-    assert.equal(next.currentStep?.persona, "builder-bot");
-    const back = yield* store.mutate(owner, {
-      operation: "back",
-      runId: run.runId,
-      expectedStepId: "implement",
-      client_request_id: "back",
-    });
-    assert.equal(back.currentStep?.persona, "planner");
-    const advanced = yield* store.mutate(owner, {
-      operation: "next",
-      runId: run.runId,
-      expectedStepId: "research",
-      client_request_id: "next-again",
-    });
-    assert.equal(advanced.currentStep?.persona, "builder-bot");
-    // Progress on the board stays titles only.
-    assert.deepStrictEqual(advanced.steps[0], { id: "research", title: "Research" });
+    assert.isNull(run.currentStep);
+    assert.deepEqual(
+      run.requiredPersonas?.map(({ persona, status }) => [persona, status]),
+      [
+        ["planner", "unavailable"],
+        ["builder-bot", "unavailable"],
+      ],
+    );
+    assert.deepStrictEqual(run.steps[0], { id: "research", title: "Research" });
   }).pipe(Effect.scoped, Effect.provide(CatalogLayer)),
+);
+
+const requiredPersonaProviders = [
+  { kind: "codex", models: ["gpt-5.5", "allowed-model"], reasoningId: "reasoningEffort" },
+  { kind: "claudeAgent", models: ["claude-opus-5-5"], reasoningId: "effort" },
+].map(
+  ({ kind, models, reasoningId }) =>
+    ({
+      instanceId: ProviderInstanceId.make(kind),
+      driver: ProviderDriverKind.make(kind),
+      enabled: true,
+      installed: true,
+      status: "ready",
+      auth: { status: "authenticated" },
+      availability: "available",
+      models: models.map((slug) => ({
+        slug,
+        name: slug,
+        capabilities: {
+          optionDescriptors: [
+            {
+              id: reasoningId,
+              label: "Reasoning",
+              type: "select",
+              options: [{ id: "high", label: "High" }],
+            },
+          ],
+        },
+      })),
+    }) as unknown as ServerProvider,
+);
+const requiredPersonaRoutingLayer = Layer.mergeAll(
+  Layer.mock(ProviderRegistry)({ getProviders: Effect.succeed(requiredPersonaProviders) }),
+  Layer.mock(CrewMemberModels)({
+    eligibility: () => Effect.succeed(({ model }) => model === "allowed-model"),
+  }),
+  Layer.mock(ThreadManagementService)({}),
+  personaEscalationsLayer.pipe(Layer.provide(Layer.mock(AgentCrewInstanceService)({}))),
+);
+
+it.effect(
+  "checks the checkpoint before refusing an unavailable next holder and reads persona files outside transactions",
+  () =>
+    Effect.gen(function* () {
+      const { workspaceRoot, write, fs } = yield* makeFixture;
+      const sql = yield* SqlClient.SqlClient;
+      const { answer } = yield* seedPlaybookInbox(owner);
+      const readFiles: string[] = [];
+      const lockedFiles: string[] = [];
+      const store = yield* makePlaybookStore.pipe(
+        Effect.provideService(FileSystem.FileSystem, {
+          ...fs,
+          readFileString: (file, encoding) =>
+            Effect.gen(function* () {
+              readFiles.push(file);
+              if (Option.isSome(yield* Effect.serviceOption(sql.transactionService)))
+                lockedFiles.push(file);
+              return yield* fs.readFileString(file, encoding);
+            }),
+        }),
+      );
+      yield* seedPersonas([{ id: "disabled", enabled: false }]);
+      const procedure = definition(["plan", "review"]);
+      const steps = [
+        { ...procedure.steps[0]!, approval: "required" as const },
+        { ...procedure.steps[1]!, persona: "disabled" },
+      ];
+      yield* write("demo", { ...procedure, steps });
+      const run = yield* store.start(owner, workspaceRoot, "demo", "start");
+      const next = {
+        operation: "next",
+        expectedStepId: "plan",
+        runId: run.runId,
+        client_request_id: "next",
+        summary: "Plan ready.",
+      } as const;
+      assert.equal((yield* Effect.flip(store.mutate(owner, next))).code, "approval_pending");
+      const checkpoint = (yield* store.current(owner)).checkpoint!;
+      yield* answer(checkpoint.requestId, "Approve");
+      assert.equal((yield* Effect.flip(store.mutate(owner, next))).code, "persona_unavailable");
+      assert.equal((yield* store.current(owner)).currentStepId, "plan");
+      assert.lengthOf(
+        readFiles.filter((file) => file.endsWith("/demo.yaml")),
+        1,
+      );
+      assert.isTrue(readFiles.some((file) => file.includes("agent-personas")));
+      assert.deepEqual(lockedFiles, []);
+    }).pipe(
+      Effect.provide(requiredPersonaRoutingLayer),
+      Effect.scoped,
+      Effect.provide(CatalogLayer),
+    ),
+);
+
+it.effect("groups limited picks for one run and keeps reviewer preference and step approval", () =>
+  Effect.gen(function* () {
+    const { workspaceRoot, write } = yield* makeFixture;
+    const store = yield* makePlaybookStore;
+    const sql = yield* SqlClient.SqlClient;
+    const { answer } = yield* seedPlaybookInbox(owner);
+    yield* sql`UPDATE orchestration_v2_projection_threads SET runtime_mode = 'approval-required'
+      WHERE thread_id = ${owner}`;
+    yield* seedPersonas([
+      { id: "ready", enabled: true, codexModel: "allowed-model" },
+      { id: "reviewer", enabled: true, independentReviewer: true },
+      { id: "researcher", enabled: true, codexModel: "allowed-model", access: "full-access" },
+      { id: "unavailable", enabled: false },
+    ]);
+    const firstStep = { ...definition(["plan"]).steps[0]!, approval: "required" as const };
+    const procedure: PlaybookDefinition = {
+      ...definition(),
+      steps: [
+        firstStep,
+        { id: "staff", title: "Staff", prompt: "Staff the remaining steps." },
+        ...["ready", "reviewer", "researcher", "unavailable"].map((persona) => ({
+          id: persona,
+          title: persona,
+          prompt: persona,
+          persona,
+        })),
+      ],
+    };
+    yield* write("demo", procedure);
+    const run = yield* store.start(owner, workspaceRoot, "demo", "start");
+    assert.deepEqual(
+      run.requiredPersonas?.map(({ persona, status }) => [persona, status]),
+      [
+        ["ready", "available"],
+        ["reviewer", "limited"],
+        ["researcher", "limited"],
+        ["unavailable", "unavailable"],
+      ],
+    );
+    assert.equal(run.personaRequestStatus, "pending");
+    const requestId = run.personaRequestId!;
+    const [ask] = yield* sql<{ message_text: string }>`SELECT message_text FROM j5_a2a_delivery
+      WHERE exchange_id = ${requestId} AND exchange_role = 'ask'`;
+    assert.include(ask!.message_text, "researcher");
+    assert.include(ask!.message_text, "gpt-5.5");
+    assert.include(ask!.message_text, "broader than the Supervised");
+    assert.notInclude(ask!.message_text, "unavailable");
+    assert.equal(
+      (yield* store.start(owner, workspaceRoot, "demo", "start")).personaRequestId,
+      requestId,
+    );
+
+    const pick = (ownerThreadId: ThreadId) =>
+      pickAgentPersona({
+        personaId: "reviewer",
+        source: "agent",
+        ownerThreadId,
+        caller: { approvedLevel: "full-access" },
+        projectId: ProjectId.make("project:playbook-test"),
+        reviewAuthors: { threads: [], models: ["gpt-5.5"] },
+      });
+    assert.equal((yield* Effect.flip(pick(owner))).code, "models_exhausted");
+    const move = {
+      operation: "next",
+      runId: run.runId,
+      expectedStepId: firstStep.id,
+      client_request_id: "leave-step",
+      summary: "Plan reviewed.",
+    } as const;
+    const requireCheckpoint = store.mutate(owner, move).pipe(Effect.flip);
+    assert.equal((yield* requireCheckpoint).code, "approval_pending");
+    const stepRequest = (yield* store.current(owner)).checkpoint!;
+    assert.notEqual(requestId, stepRequest.requestId);
+    yield* answer(requestId, "Approve");
+    assert.equal((yield* store.current(owner)).personaRequestStatus, "approved");
+    assert.equal((yield* requireCheckpoint).code, "approval_pending");
+    assert.equal((yield* store.current(owner)).checkpoint?.requestId, stepRequest.requestId);
+    assert.equal((yield* Effect.flip(pick(otherOwner))).code, "models_exhausted");
+
+    const reviewer = (yield* pick(owner)).assignment;
+    assert.deepEqual(reviewer.pickSource, { kind: "person" });
+    assert.equal(reviewer.resolvedModelSelection.model, "claude-opus-5-5");
+    assert.equal(reviewer.reviewIndependence?.outcome, "different-model");
+    yield* answer(stepRequest.requestId, "Approve");
+    assert.equal((yield* store.current(owner)).checkpoint?.status, "approved");
+    assert.equal((yield* store.mutate(owner, move)).currentStepId, "staff");
+    assert.equal((yield* store.current(owner)).personaRequestId, requestId);
+    yield* store.mutate(owner, {
+      operation: "revise",
+      runId: run.runId,
+      expectedStepId: "staff",
+      basis: "asked",
+      client_request_id: "revise",
+      steps: procedure.steps.map((step) =>
+        step.id === "staff" ? { ...step, prompt: "Prepare staffing." } : step,
+      ),
+    });
+    assert.deepEqual((yield* pick(owner)).assignment.pickSource, { kind: "person" });
+    yield* store.mutate(owner, {
+      operation: "cancel",
+      runId: run.runId,
+      client_request_id: "cancel",
+    });
+    assert.equal((yield* Effect.flip(pick(owner))).code, "models_exhausted");
+  }).pipe(Effect.provide(requiredPersonaRoutingLayer), Effect.scoped, Effect.provide(CatalogLayer)),
+);
+
+it.effect(
+  "withholds an unstaffed first step, refuses wrong holders and recovers the same run",
+  () =>
+    Effect.gen(function* () {
+      const { workspaceRoot, write } = yield* makeFixture;
+      const store = yield* makePlaybookStore;
+      const sql = yield* SqlClient.SqlClient;
+      yield* seedPersonas([{ id: "reviewer", enabled: true }]);
+      const { assignment } = yield* pickAgentPersona({
+        personaId: "reviewer",
+        source: "person",
+        caller: { approvedLevel: "full-access" },
+        projectId: ProjectId.make("project:playbook-test"),
+      });
+      yield* sql`UPDATE orchestration_v2_projection_threads
+      SET payload_json = ${JSON.stringify({ agentPersonaAssignment: assignment })} WHERE thread_id = ${otherOwner}`;
+      const project = "persona-handoff-test";
+      const wrongThread = ThreadId.make("healthy-owner");
+      const ownerParticipant = participantIdForThread(owner);
+      const correct = participantIdForThread(otherOwner);
+      const wrong = participantIdForThread(wrongThread);
+      yield* sql`INSERT INTO j5_a2a_project_ledger (project_id, created_at) VALUES (${project}, 'now')`;
+      for (const [id, thread] of [
+        [ownerParticipant, owner],
+        [correct, otherOwner],
+        [wrong, wrongThread],
+      ] as const) {
+        yield* sql`INSERT INTO j5_a2a_membership (project_id, participant_id, participant_kind, thread_id, joined_seq, updated_seq, payload)
+        VALUES (${project}, ${id}, 'agent', ${thread}, 1, 1, '{}')`;
+        if (id !== ownerParticipant)
+          yield* sql`INSERT INTO j5_a2a_participant_placement
+          (project_id, participant_id, provenance_kind, provenance_participant_id,
+            provenance_source, placement_parent_id, created_event_seq, updated_event_seq)
+          VALUES (${project}, ${id}, 'spawned-by', ${ownerParticipant}, 'j5_spawn', ${ownerParticipant}, 1, 1)`;
+      }
+      const initial = definition(["review", "continue"]);
+      yield* write("demo", {
+        ...initial,
+        steps: [{ ...initial.steps[0]!, persona: "reviewer" }, initial.steps[1]!],
+      });
+      const run = yield* store.start(owner, workspaceRoot, "demo", "start", wrong);
+      assert.isNull(run.currentStep);
+      assert.isNull(run.holderThreadId);
+      assert.isFalse((yield* store.listForThread(owner)).runs[0]!.blocked);
+      assert.isNull(yield* store.latestLanding(run.runId, "review"));
+      const current = { runId: run.runId, expectedStepId: "review" };
+      for (const operation of ["assign", "next", "complete"] as const)
+        assert.equal(
+          (yield* Effect.flip(
+            store.mutate(owner, {
+              ...current,
+              operation,
+              client_request_id: `refused-${operation}`,
+            }),
+          )).code,
+          "required_persona_mismatch",
+        );
+      assert.equal(
+        (yield* Effect.flip(
+          store.mutate(owner, {
+            ...current,
+            operation: "assign",
+            assignee: wrong,
+            client_request_id: "wrong-holder",
+          }),
+        )).code,
+        "required_persona_mismatch",
+      );
+      const recovered = yield* store.mutate(owner, {
+        ...current,
+        operation: "assign",
+        assignee: correct,
+        client_request_id: "matching-holder",
+      });
+      assert.equal(recovered.runId, run.runId);
+      assert.equal(recovered.currentStep?.persona, "reviewer");
+      assert.equal(recovered.holderThreadId, otherOwner);
+      yield* seedPersonas([{ id: "builder", enabled: true }]);
+      const builder = yield* pickAgentPersona({
+        personaId: "builder",
+        source: "person",
+        caller: { approvedLevel: "full-access" },
+        projectId: ProjectId.make("project:playbook-test"),
+      });
+      yield* sql`UPDATE orchestration_v2_projection_threads SET payload_json = ${JSON.stringify({ agentPersonaAssignment: builder.assignment })} WHERE thread_id = ${wrongThread}`;
+      const revision = {
+        ...current,
+        operation: "revise",
+        basis: "approved",
+        assignee: wrong,
+        steps: [{ ...initial.steps[0]!, persona: "builder" }, initial.steps[1]!],
+        client_request_id: "replace-reviewer",
+      } as const;
+      const revised = yield* store.mutate(owner, revision);
+      assert.equal(revised.currentStepId, "review");
+      assert.equal(revised.currentStep?.persona, "builder");
+      assert.equal(revised.holderThreadId, wrongThread);
+      assert.equal((yield* store.landing(run.runId, "matching-holder"))?.outcome, "skipped");
+      assert.equal((yield* store.mutate(owner, revision)).holderThreadId, wrongThread);
+      const moved = yield* store.mutate(owner, {
+        ...current,
+        operation: "next",
+        client_request_id: "next-after-recovery",
+      });
+      assert.equal(moved.currentStepId, "continue");
+      assert.equal(
+        (yield* Effect.flip(
+          store.mutate(owner, {
+            ...current,
+            expectedStepId: "continue",
+            operation: "back",
+            client_request_id: "cannot-take-back",
+          }),
+        )).code,
+        "required_persona_mismatch",
+      );
+      const owned = yield* store.start(otherOwner, workspaceRoot, "demo", "matching-owner");
+      assert.equal(owned.holderThreadId, otherOwner);
+      assert.equal(owned.currentStep?.persona, "reviewer");
+    }).pipe(
+      Effect.provide(requiredPersonaRoutingLayer),
+      Effect.scoped,
+      Effect.provide(CatalogLayer),
+    ),
 );
 
 it.effect("warns about a disabled or missing persona without invalidating the definition", () =>
@@ -1254,13 +1646,13 @@ it.effect("warns about a disabled or missing persona without invalidating the de
         code: "persona_disabled",
         stepId: "research",
         persona: "planner",
-        message: `Step "research" names persona "planner", which is turned off.`,
+        message: `Step "research" has a required persona disabled in this environment: "planner".`,
       },
       {
         code: "persona_missing",
         stepId: "implement",
         persona: "builder-bot",
-        message: `Step "implement" names persona "builder-bot", which is not in this environment's library.`,
+        message: `Step "implement" has a required persona missing from this environment's library: "builder-bot".`,
       },
     ];
     const [entry] = (yield* store.discover(workspaceRoot)).playbooks;
@@ -1352,6 +1744,19 @@ it.effect("reports personas as unverified when persona configuration cannot be r
       ],
     );
     assert.include(read.warnings[0]?.message ?? "", "could not be checked");
+    const run = yield* store.start(owner, workspaceRoot, "demo", "start");
+    assert.equal(run.status, "active");
+    assert.deepEqual(
+      run.requiredPersonas?.map((entry) => [
+        entry.persona,
+        entry.status,
+        "code" in entry ? entry.code : null,
+      ]),
+      [
+        ["planner", "unavailable", "library_unreadable"],
+        ["builder-bot", "unavailable", "library_unreadable"],
+      ],
+    );
   }).pipe(Effect.scoped, Effect.provide(CatalogLayer)),
 );
 
@@ -1402,27 +1807,39 @@ it.effect(
       assert.equal(yield* moved(store.removeDefinition(workspaceRoot, "unused")), 1);
       assert.equal(yield* moved(Effect.flip(store.removeDefinition(workspaceRoot, "unused"))), 0);
 
-      // A Crew-linked run's landing gets its target once; Fleet shows the seat it is headed to.
-      const run = yield* store.start(owner, workspaceRoot, "demo", "start", {
-        crewInstanceId: "crew:watch",
-      });
+      // The first landing records the owner as holder in the start transaction.
+      const run = yield* store.start(owner, workspaceRoot, "demo", "start");
+      assert.equal((yield* store.landing(run.runId, "start"))?.targetThreadId, owner);
+      assert.equal(yield* moved(store.resolveLanding(run.runId, "start", "captain")), 1);
+      assert.equal(yield* moved(store.resolveLanding(run.runId, "start", "captain")), 0);
 
-      const target = { seat: "builder", threadId: "thread:builder" };
-      assert.equal(yield* moved(store.targetLanding(run.runId, "start", target)), 1);
-      assert.equal(
-        yield* moved(store.targetLanding(run.runId, "start", { seat: null, threadId: "thread:x" })),
-        0,
-        "a later call keeps the first target",
-      );
-
-      // Reads cancel a run whose owner is gone. One that cancelled nothing moves nothing, or every
-      // read would cause the next.
+      // Reads preserve the revision until startup recovery cancels the orphan.
       assert.equal(yield* moved(store.listAll({})), 0);
       assert.equal(yield* moved(store.listForThread(owner)), 0);
       yield* sql`UPDATE orchestration_v2_projection_threads SET deleted_at = '2026-09-23' WHERE thread_id = ${owner}`;
-      assert.equal(yield* moved(store.listAll({})), 1);
       assert.equal(yield* moved(store.listAll({})), 0);
+      assert.equal(yield* moved(store.reconcileOwners()), 1);
+      assert.equal(yield* moved(store.reconcileOwners()), 0);
     }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+);
+
+it.effect("projects a compact active run for its owner without prompt bodies", () =>
+  Effect.gen(function* () {
+    const { store, workspaceRoot } = yield* makeFixture;
+    const run = yield* store.start(owner, workspaceRoot, "demo", "start");
+    assert.deepStrictEqual(yield* store.activeRunSummaries([owner, otherOwner]), [
+      {
+        ownerThreadId: owner,
+        runId: run.runId,
+        position: 1,
+        total: 3,
+        stepId: "research",
+        stepTitle: "Step research",
+        holderParticipantId: run.holderParticipantId,
+        state: "captain",
+      },
+    ]);
+  }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
 );
 
 it.effect(
@@ -1549,11 +1966,24 @@ it.effect(
         )).code,
         "read_only",
       );
-      yield* fs.makeDirectory(path.join(stateDir, "playbooks"), { recursive: true });
-      yield* fs.writeFileString(
-        path.join(stateDir, "playbooks/shared.yaml"),
-        stringify(definition()),
+      const changed = stringify({ ...definition(), title: "Environment override" });
+      assert.equal(
+        (yield* Effect.flip(store.saveDefinition({ name: "shared", yaml: changed }))).code,
+        "already_exists",
       );
+      yield* store.saveDefinition({ name: "shared", yaml: changed, overrideFolder: true });
+      assert.equal((yield* store.read(workspaceRoot, "shared")).title, "Environment override");
+      assert.isTrue(
+        (yield* store.discover(workspaceRoot)).playbooks.find((entry) => entry.name === "shared")
+          ?.overridesFolder,
+      );
+      yield* store.removeDefinition("", "shared", { kind: "environment" });
+      assert.equal((yield* store.read(workspaceRoot, "shared")).source?.kind, "folder");
+      yield* store.saveDefinition({ name: "shared", yaml: changed, overrideFolder: true });
+      const second = path.join(stateDir, "second");
+      yield* fs.makeDirectory(second);
+      yield* fs.writeFileString(path.join(second, "shared.yaml"), stringify(definition()));
+      yield* store.setFolders({ folders: ["external", second] });
       assert.equal(
         (yield* Effect.flip(store.read(workspaceRoot, "shared"))).code,
         "duplicate_name",
@@ -1699,7 +2129,7 @@ it.effect(
       assert.equal(yield* fs.readFileString(path.join(stateDir, "playbooks/shared.yaml")), yaml);
       assert.isFalse(yield* fs.exists(path.join(stateDir, "playbooks/invalid.yaml")));
       // Recreating the store reloads the same library files.
-      const restarted = yield* makePlaybookStore;
+      const restarted = yield* makePlaybookStoreForTests;
       assert.equal((yield* restarted.read("", "shared")).title, "Test playbook");
     }).pipe(Effect.scoped, Effect.provide(CatalogLayer)),
 );
@@ -1719,7 +2149,419 @@ it.effect("shows legacy terminal history without consulting its definition file"
     assert.equal(history.cancelReason, "started before runs kept their own copy; start it again.");
     assert.deepStrictEqual(history.steps, []);
     assert.isNull(history.position);
+    assert.isFalse(history.waitingForApproval);
+    assert.isFalse(history.blocked);
     assert.notProperty(history, "definition");
     assert.notProperty(history, "currentStep");
+  }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+);
+
+it.effect("revises only the owner's run copy and records an idempotent attributed revision", () =>
+  Effect.gen(function* () {
+    const { store, workspaceRoot, fs, filename } = yield* makeFixture;
+    const saved = yield* fs.readFileString(filename("demo"));
+    const run = yield* store.start(owner, workspaceRoot, "demo", "revision-start");
+    const other = yield* store.start(otherOwner, workspaceRoot, "demo", "other-start");
+    const input = {
+      operation: "revise" as const,
+      runId: run.runId,
+      expectedStepId: "research",
+      steps: definition(["review", "research", "added"]).steps,
+      basis: "asked" as const,
+      client_request_id: "revision",
+    };
+    assert.equal((yield* Effect.flip(store.mutate(otherOwner, input))).code, "not_owner");
+    assert.equal(
+      (yield* Effect.flip(store.mutate(owner, { ...input, expectedStepId: "stale" }))).code,
+      "step_conflict",
+    );
+    for (const steps of [
+      [],
+      [input.steps[0]!, input.steps[0]!],
+      [{ id: "x", title: "X", prompt: "x".repeat(PLAYBOOK_MAX_BYTES) }],
+    ]) {
+      assert.equal(
+        (yield* Effect.flip(store.mutate(owner, { ...input, steps }))).code,
+        "invalid_definition",
+      );
+      assert.deepStrictEqual((yield* store.current(owner)).steps, run.steps);
+    }
+    const revised = yield* store.mutate(owner, input);
+    assert.equal(revised.currentStepId, "research");
+    assert.equal(revised.position, 2);
+    assert.equal(revised.revisionCount, 1);
+    assert.equal(revised.latestRevision?.basis, "asked");
+    assert.equal(revised.latestRevision?.ownerThreadId, owner);
+    assert.equal(revised.latestRevision?.revisedAt, revised.updatedAt);
+    assert.deepStrictEqual((yield* store.current(otherOwner, other.runId)).steps, other.steps);
+    assert.equal(yield* fs.readFileString(filename("demo")), saved);
+    const restarted = yield* makePlaybookStoreForTests;
+    assert.deepStrictEqual((yield* restarted.current(owner)).steps, revised.steps);
+    assert.isTrue((yield* restarted.mutate(owner, input)).replayed);
+    assert.equal(
+      (yield* Effect.flip(store.mutate(owner, { ...input, basis: "approved" }))).code,
+      "request_conflict",
+    );
+    assert.equal(
+      (yield* Effect.flip(
+        store.mutate(owner, { ...input, steps: definition(["different"]).steps }),
+      )).code,
+      "request_conflict",
+    );
+    const sql = yield* SqlClient.SqlClient;
+    const history = yield* sql<{
+      basis: string;
+      owner_thread_id: string;
+    }>`SELECT * FROM j5_playbook_revision WHERE run_id = ${run.runId}`;
+    assert.equal(history.length, 1);
+    assert.equal(history[0]?.basis, "asked");
+    assert.equal(history[0]?.owner_thread_id, owner);
+    const second = yield* store.mutate(owner, {
+      ...input,
+      client_request_id: "second-revision",
+      basis: "approved",
+      stepId: "added",
+    });
+    assert.equal(second.currentStepId, "research");
+    assert.equal(second.revisionCount, 2);
+    assert.equal(second.latestRevision?.basis, "approved");
+    const originalRetry = yield* store.mutate(owner, input);
+    assert.isTrue(originalRetry.replayed);
+    assert.equal(originalRetry.revisionCount, 2);
+    assert.equal(originalRetry.latestRevision?.basis, "approved");
+    const allHistory = yield* sql`SELECT * FROM j5_playbook_revision WHERE run_id = ${run.runId}`;
+    assert.equal(allHistory.length, 2);
+  }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+);
+
+it.effect(
+  "requires a replacement when revising away the current step and refuses terminal revisions",
+  () =>
+    Effect.gen(function* () {
+      const { store, workspaceRoot } = yield* makeFixture;
+      const run = yield* store.start(owner, workspaceRoot, "demo", "start");
+      const input = {
+        operation: "revise" as const,
+        runId: run.runId,
+        expectedStepId: "research",
+        steps: definition(["implement", "review"]).steps,
+        basis: "approved" as const,
+        client_request_id: "replace",
+      };
+      for (const stepId of [undefined, "absent"]) {
+        assert.equal(
+          (yield* Effect.flip(store.mutate(owner, { ...input, ...(stepId ? { stepId } : {}) })))
+            .code,
+          "step_missing",
+        );
+        assert.equal((yield* store.current(owner)).currentStepId, "research");
+      }
+      const revised = yield* store.mutate(owner, { ...input, stepId: "review" });
+      assert.equal(revised.currentStepId, "review");
+      assert.equal(revised.latestRevision?.basis, "approved");
+      yield* store.mutate(owner, {
+        operation: "complete",
+        runId: run.runId,
+        expectedStepId: "review",
+        client_request_id: "complete",
+      });
+      assert.equal(
+        (yield* Effect.flip(store.mutate(owner, { ...input, client_request_id: "terminal" }))).code,
+        "run_terminal",
+      );
+      assert.equal((yield* store.listForThread(owner)).runs[0]?.revisionCount, 1);
+    }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+);
+
+it.effect(
+  "gates checkpoint departures once per visit, persists answers, and rejects obsolete approval",
+  () =>
+    Effect.gen(function* () {
+      const { store, workspaceRoot, write } = yield* makeFixture;
+      const { answer, personId, inbox, drain } = yield* seedPlaybookInbox(owner);
+      const checked = {
+        ...definition(["plan", "build"]),
+        steps: definition(["plan", "build"]).steps.map((step) => ({
+          ...step,
+          approval: "required" as const,
+        })),
+      };
+      yield* write("demo", checked);
+      const run = yield* store.start(owner, workspaceRoot, "demo", "checkpoint-start");
+      const leave = {
+        operation: "next" as const,
+        runId: run.runId,
+        expectedStepId: "plan",
+        client_request_id: "checkpoint-next",
+        summary: "Plan and tradeoffs are ready.",
+      };
+      assert.equal((yield* Effect.flip(store.mutate(owner, leave))).code, "approval_pending");
+      const first = (yield* store.current(owner)).checkpoint!;
+      assert.equal(
+        (yield* Effect.flip(store.mutate(owner, { ...leave, expectedStepId: "wrong" }))).code,
+        "step_conflict",
+      );
+      assert.equal(first.summary, leave.summary);
+      assert.equal(first.ownerThreadId, owner);
+      assert.equal(first.stepTitle, "Step plan");
+      assert.equal(
+        (yield* Effect.flip(
+          store.mutate(owner, { ...leave, summary: "Reworded.", client_request_id: "repeat" }),
+        )).code,
+        "approval_pending",
+      );
+      const restarted = yield* makePlaybookStoreForTests;
+      assert.deepStrictEqual((yield* restarted.current(owner)).checkpoint, first);
+      yield* drain;
+      const open = yield* inbox.list(personId, "open");
+      assert.deepStrictEqual(
+        open.map((item) => item.exchangeId),
+        [first.requestId],
+      );
+      assert.equal(open[0]?.senderThreadId, owner);
+      const sql = yield* SqlClient.SqlClient;
+      const viewer = ParticipantId.make("human:viewer");
+      yield* sql`INSERT INTO j5_a2a_human_person(person_id, is_local_operator, created_at) VALUES (${viewer}, 0, 'now')`;
+      yield* sql`INSERT INTO j5_a2a_person_level(person_id, scope_kind, scope_id, level, created_at, updated_at)
+        VALUES (${viewer}, 'server', '', 'viewer', 'now', 'now')`;
+      const progress = () => store.listForThread(owner).pipe(Effect.map(({ runs }) => runs[0]!));
+      const pending = yield* progress();
+      assert.equal(pending.checkpointSummary, first.summary);
+      assert.isTrue(pending.waitingForApproval);
+      assert.isFalse(pending.blocked, "the real Inbox checkpoint is not an ordinary ask");
+      assert.notInclude(JSON.stringify(yield* store.listAll({ status: "active" })), first.summary);
+      assert.equal(
+        (yield* Effect.flip(
+          inbox.answer({
+            commandId: CommCommandId.make("viewer"),
+            personId: viewer,
+            exchangeId: ExchangeId.make(first.requestId),
+            message: "Approve",
+            acceptedAt: "now",
+          }),
+        ))._tag,
+        "A2AAskNotYoursError",
+      );
+      assert.equal(
+        (yield* Effect.flip(answer(first.requestId, "Looks good")))._tag,
+        "InvalidPlaybookDecisionError",
+      );
+      const reply = yield* answer(first.requestId, "Decline: Add rollback instructions.");
+      assert.deepStrictEqual(
+        yield* answer(first.requestId, "Decline: Add rollback instructions."),
+        reply,
+      );
+      assert.equal(
+        (yield* Effect.flip(answer(first.requestId, "Approve", "second-device")))._tag,
+        "A2AAskAnsweredError",
+      );
+      assert.deepStrictEqual(
+        (yield* inbox.list(personId, "answered")).map((item) => item.exchangeId),
+        [first.requestId],
+      );
+      assert.equal(
+        (yield* restarted.current(owner)).checkpoint?.reason,
+        "Add rollback instructions.",
+      );
+      assert.equal((yield* Effect.flip(store.mutate(owner, leave))).code, "approval_pending");
+      const second = (yield* store.current(owner)).checkpoint!;
+      assert.isTrue((yield* progress()).waitingForApproval);
+      assert.notEqual(second.requestId, first.requestId);
+      yield* answer(second.requestId, "Approve");
+      assert.equal((yield* restarted.current(owner)).checkpoint?.status, "approved");
+      assert.isFalse((yield* progress()).waitingForApproval);
+      // Same work with a new holder keeps the approval.
+      yield* store.mutate(owner, {
+        operation: "assign",
+        runId: run.runId,
+        expectedStepId: "plan",
+        client_request_id: "assign-approved",
+      });
+      assert.equal((yield* store.current(owner)).checkpoint?.status, "approved");
+      yield* store.mutate(owner, { ...leave, summary: "Ready now." });
+      const { summary: submittedSummary, ...withoutSummary } = leave;
+      assert.equal(
+        (yield* Effect.flip(store.mutate(owner, { ...withoutSummary, assignee: submittedSummary })))
+          .code,
+        "request_conflict",
+      );
+      yield* store.mutate(owner, {
+        operation: "back",
+        runId: run.runId,
+        expectedStepId: "build",
+        client_request_id: "back-checkpoint",
+      });
+      assert.equal(
+        (yield* Effect.flip(store.mutate(owner, { ...leave, client_request_id: "revisit" }))).code,
+        "approval_pending",
+      );
+      const revisit = (yield* store.current(owner)).checkpoint!;
+      assert.notEqual(revisit.requestId, second.requestId);
+      const revisedSteps = checked.steps.map((step) =>
+        step.id === "plan" ? { ...step, prompt: "A different plan." } : step,
+      );
+      yield* store.mutate(owner, {
+        operation: "revise",
+        runId: run.runId,
+        expectedStepId: "plan",
+        steps: revisedSteps,
+        basis: "asked",
+        client_request_id: "change-work",
+      });
+      assert.equal((yield* store.current(owner)).checkpoint?.requestId, revisit.requestId);
+      yield* answer(revisit.requestId, "Approve");
+      yield* store.mutate(owner, { ...leave, client_request_id: "approved-change" });
+      const complete = {
+        operation: "complete" as const,
+        runId: run.runId,
+        expectedStepId: "build",
+        client_request_id: "finish-checkpoint",
+        summary: "Implementation tested.",
+      };
+      assert.equal((yield* Effect.flip(store.mutate(owner, complete))).code, "approval_pending");
+      assert.equal((yield* store.current(owner)).currentStepId, "build");
+      const last = (yield* store.current(owner)).checkpoint!;
+      yield* store.mutate(owner, {
+        operation: "cancel",
+        runId: run.runId,
+        client_request_id: "cancel-checkpoint",
+      });
+      assert.equal(
+        (yield* Effect.flip(answer(last.requestId, "Approve")))._tag,
+        "A2AExchangeNotOpenError",
+      );
+    }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+);
+
+it.effect("startup recovery withdraws an open checkpoint for an archived or deleted owner", () =>
+  Effect.gen(function* () {
+    const { store, workspaceRoot, write } = yield* makeFixture;
+    const { answer, inbox, personId, drain } = yield* seedPlaybookInbox(owner);
+    const sql = yield* SqlClient.SqlClient;
+    const checked = definition(["plan"]);
+    yield* write("demo", {
+      ...checked,
+      steps: checked.steps.map((step) => ({ ...step, approval: "required" })),
+    });
+    for (const column of ["archived_at", "deleted_at"] as const) {
+      const run = yield* store.start(owner, workspaceRoot, "demo", column);
+      assert.equal(
+        (yield* Effect.flip(
+          store.mutate(owner, {
+            operation: "complete",
+            expectedStepId: "plan",
+            runId: run.runId,
+            client_request_id: `finish:${column}`,
+            summary: "Please review.",
+          }),
+        )).code,
+        "approval_pending",
+      );
+      const pending = (yield* store.current(owner)).checkpoint!;
+      yield* drain;
+      assert.equal((yield* inbox.list(personId)).length, 1);
+      yield* sql`UPDATE orchestration_v2_projection_threads SET ${sql(column)} = '2026-11-24' WHERE thread_id = ${owner}`;
+      yield* store.reconcileOwners();
+      assert.equal((yield* store.current(owner)).status, "cancelled");
+      assert.equal((yield* inbox.list(personId)).length, 0);
+      assert.equal(
+        (yield* Effect.flip(answer(pending.requestId, "Approve")))._tag,
+        "A2AExchangeNotOpenError",
+      );
+      yield* sql`UPDATE orchestration_v2_projection_threads SET ${sql(column)} = NULL WHERE thread_id = ${owner}`;
+    }
+  }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+);
+
+it.effect("accepts an authorized revision that moves or removes a required checkpoint", () =>
+  Effect.gen(function* () {
+    const { store, workspaceRoot, write } = yield* makeFixture;
+    const { answer } = yield* seedPlaybookInbox(owner);
+    const procedure = definition(["prepare", "publish"]);
+    const checked = { ...procedure.steps[0]!, approval: "required" as const };
+    yield* write("demo", { ...procedure, steps: [checked, procedure.steps[1]!] });
+    const run = yield* store.start(owner, workspaceRoot, "demo", "start");
+    const move = {
+      operation: "next" as const,
+      runId: run.runId,
+      expectedStepId: "prepare",
+      summary: "Ready",
+      client_request_id: "move",
+    };
+    assert.equal((yield* Effect.flip(store.mutate(owner, move))).code, "approval_pending");
+    const pending = (yield* store.current(owner)).checkpoint!;
+    const revised = yield* store.mutate(owner, {
+      operation: "revise",
+      runId: run.runId,
+      expectedStepId: "prepare",
+      basis: "asked",
+      steps: [{ ...procedure.steps[1]!, approval: "required" }, procedure.steps[0]!],
+      client_request_id: "revise",
+    });
+    assert.equal(revised.checkpoint, null);
+    assert.equal(
+      (yield* Effect.flip(answer(pending.requestId, "Approve")))._tag,
+      "A2AExchangeNotOpenError",
+    );
+    assert.equal(
+      (yield* store.mutate(owner, {
+        operation: "complete",
+        runId: run.runId,
+        expectedStepId: "prepare",
+        client_request_id: "finish",
+      })).status,
+      "completed",
+    );
+  }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
+);
+
+it.effect("refuses completion ahead of a required checkpoint", () =>
+  Effect.gen(function* () {
+    const { store, workspaceRoot, write } = yield* makeFixture;
+    const procedure = definition(["prepare", "publish"]);
+    yield* write("demo", {
+      ...procedure,
+      steps: procedure.steps.map((step) =>
+        step.id === "publish" ? { ...step, approval: "required" } : step,
+      ),
+    });
+    const run = yield* store.start(owner, workspaceRoot, "demo", "start");
+    const error = yield* Effect.flip(
+      store.mutate(owner, {
+        operation: "complete",
+        runId: run.runId,
+        expectedStepId: "prepare",
+        client_request_id: "finish",
+      }),
+    );
+    assert.equal(error.code, "step_boundary");
+    assert.equal((yield* store.current(owner)).status, "active");
+    const { answer } = yield* seedPlaybookInbox(owner);
+    yield* store.mutate(owner, {
+      operation: "next",
+      runId: run.runId,
+      expectedStepId: "prepare",
+      client_request_id: "next",
+    });
+    const complete = {
+      operation: "complete" as const,
+      runId: run.runId,
+      expectedStepId: "publish",
+      client_request_id: "complete",
+      summary: "Ready to publish.",
+    };
+    assert.equal((yield* Effect.flip(store.mutate(owner, complete))).code, "approval_pending");
+    const request = (yield* store.current(owner)).checkpoint!;
+    yield* store.mutate(owner, {
+      operation: "back",
+      runId: run.runId,
+      expectedStepId: "publish",
+      client_request_id: "back",
+    });
+    assert.equal(
+      (yield* Effect.flip(answer(request.requestId, "Approve")))._tag,
+      "A2AExchangeNotOpenError",
+    );
+    assert.equal((yield* store.current(owner)).currentStepId, "prepare");
   }).pipe(Effect.scoped, Effect.provide(MemoryLayer)),
 );

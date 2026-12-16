@@ -173,9 +173,12 @@ function PlaybookRunCard({
           </T>
         )}
       </p>
-      {run.cancelReason && (
+      {display.revisionHistory && (
+        <p className="mt-1 text-xs text-muted-foreground">{display.revisionHistory}</p>
+      )}
+      {display.cancelReason && (
         <p role="status" className="mt-3 text-sm text-warning">
-          {run.cancelReason}
+          {display.cancelReason}
         </p>
       )}
     </article>

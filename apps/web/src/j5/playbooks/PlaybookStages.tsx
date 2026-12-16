@@ -1,19 +1,14 @@
 import {
   type PlaybookStagesView,
   playbookRunSelection,
+  playbookRunStatus,
   playbookStagesView,
-  presentPlaybookStages,
+  presentPlaybook,
   rememberPlaybookStagesView,
   selectedPlaybookRun,
 } from "@t3tools/client-runtime/j5/playbooks";
 import type { PlaybookProgress } from "@t3tools/contracts/j5";
-import {
-  AlertTriangleIcon,
-  BookOpenIcon,
-  CheckIcon,
-  CircleDotIcon,
-  CircleIcon,
-} from "lucide-react";
+import { AlertTriangleIcon, BookOpenIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import { T, useGT, useMessages } from "gt-react";
 import { useId, useState } from "react";
 import { ComposerBanner } from "../../components/chat/ComposerBanner";
@@ -48,10 +43,11 @@ export function PlaybookStages({
   const contentId = useId();
   const run = selectedPlaybookRun(runs, view.selectedRunId);
   if (!run) return null;
-  const display = presentPlaybookStages(run, messages);
+  const display = presentPlaybook(run, messages);
   const historical = run.runId !== runs[0]?.runId;
   const warning = stale;
   const runItems = runs.map((entry, index) => {
+    const status = playbookRunStatus(entry.status, messages);
     const createdAt = new Date(entry.createdAt).toLocaleString();
     return {
       value: entry.runId,
@@ -59,10 +55,10 @@ export function PlaybookStages({
         index === 0
           ? gt("Latest: {title} · {status} · {createdAt}", {
               title: entry.title,
-              status: entry.status,
+              status,
               createdAt,
             })
-          : `${entry.title} · ${entry.status} · ${createdAt}`,
+          : `${entry.title} · ${status} · ${createdAt}`,
     };
   });
   const toggleVariables = {
@@ -83,7 +79,7 @@ export function PlaybookStages({
           render={<button type="button" />}
           aria-expanded={expanded}
           aria-controls={expanded ? contentId : undefined}
-          aria-label={toggleLabel}
+          aria-label={[toggleLabel, ...display.flags].join(". ")}
           onClick={() => setView({ ...view, expanded: !expanded })}
           onPointerDown={(event) => event.preventDefault()}
         >
@@ -92,7 +88,7 @@ export function PlaybookStages({
           </ComposerBanner.Icon>
           <ComposerBanner.Content>
             <span className="min-w-0 flex-1 truncate font-medium text-foreground/80">
-              {run.title}
+              {display.headline}
             </span>
           </ComposerBanner.Content>
           <ComposerBanner.Actions>
@@ -120,30 +116,11 @@ export function PlaybookStages({
                 {display.status}
               </span>
             ) : null}
-            <ComposerBanner.Count
-              aria-label={
-                run.total === 0
-                  ? display.position
-                  : gt(
-                      "{total, plural, one {{completed} of {total} stages complete} other {{completed} of {total} stages complete}}",
-                      { completed: display.completedSteps, total: run.total },
-                    )
-              }
-              className={run.status === "completed" ? "text-success" : undefined}
-            >
-              {run.total === 0 ? (
-                display.position
-              ) : (
-                <>
-                  <span className="sr-only">
-                    {gt("Stage", {
-                      $context: "noun, screen-reader prefix before a playbook stage count like 2/5",
-                    })}{" "}
-                  </span>
-                  {display.completedSteps}/{run.total}
-                </>
-              )}
-            </ComposerBanner.Count>
+            {display.flags.map((flag) => (
+              <span key={flag} className="text-warning">
+                {flag}
+              </span>
+            ))}
             {display.steps.length > 1 && display.steps.length <= 10 && (
               <span
                 aria-hidden
@@ -154,9 +131,9 @@ export function PlaybookStages({
                     key={step.id}
                     className={cn(
                       "h-[3px] min-w-0 flex-1 rounded-full",
-                      step.status === "completed"
-                        ? "bg-success"
-                        : step.status === "inProgress"
+                      step.state === "earlier"
+                        ? "bg-muted-foreground/40"
+                        : step.current
                           ? "bg-primary"
                           : "bg-muted-foreground/25",
                     )}
@@ -175,6 +152,8 @@ export function PlaybookStages({
             className="max-h-[min(16rem,30dvh)]"
           >
             <ComposerBanner.Body>
+              <p className="my-2 font-medium">{run.title}</p>
+              {display.holder && <p className="my-2 text-muted-foreground">{display.holder}</p>}
               {runs.length > 1 && (
                 <div className="my-2 pe-2">
                   <Select
@@ -203,9 +182,17 @@ export function PlaybookStages({
                   <T>Progress could not refresh. Showing the last received state.</T>
                 </p>
               )}
-              {run.cancelReason && (
+              {run.checkpointSummary && (
+                <p className="my-2 whitespace-pre-wrap text-muted-foreground">
+                  {gt("Submitted for approval: {summary}", { summary: run.checkpointSummary })}
+                </p>
+              )}
+              {display.revisionHistory && (
+                <p className="my-2 text-muted-foreground">{display.revisionHistory}</p>
+              )}
+              {display.cancelReason && (
                 <p role="status" className="my-2 text-warning">
-                  {run.cancelReason}
+                  {display.cancelReason}
                 </p>
               )}
             </ComposerBanner.Body>
@@ -221,27 +208,21 @@ export function PlaybookStages({
                     <ComposerBanner.Icon
                       className={cn(
                         "h-4",
-                        step.status === "completed"
-                          ? "text-success"
-                          : step.status === "inProgress"
+                        step.state === "earlier"
+                          ? "text-muted-foreground/55"
+                          : step.current
                             ? "text-primary"
                             : "text-muted-foreground/40",
                       )}
                     >
-                      {step.status === "completed" ? (
-                        <CheckIcon />
-                      ) : step.status === "inProgress" ? (
-                        <CircleDotIcon />
-                      ) : (
-                        <CircleIcon />
-                      )}
+                      {step.current ? <CircleDotIcon /> : <CircleIcon />}
                     </ComposerBanner.Icon>
                     <ComposerBanner.Content
                       className={cn(
                         "block wrap-anywhere",
-                        step.status === "completed"
+                        step.state === "earlier"
                           ? "text-muted-foreground/55"
-                          : step.status === "inProgress"
+                          : step.current
                             ? "text-foreground/90"
                             : "text-muted-foreground/70",
                       )}

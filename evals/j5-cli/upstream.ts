@@ -68,15 +68,21 @@ import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
 import {
   j5Artifacts,
   j5Default,
+  type participantRow,
   j5MockedArchive,
   j5MockedPlaybookError,
   j5Queue,
   j5Refusal,
 } from "./j5Results.ts";
 import { withJ5Turns } from "./j5Turns.ts";
+import { A2AParticipantNotFoundError } from "../../apps/server/src/j5/a2a/SendService.ts";
+import { gradePlaybookDraft, type PlaybookTrace } from "./playbook-grading.ts";
 import type { Usage } from "./usage.ts";
 
-export type Sample = ReturnType<typeof makeSample>;
+export type Sample = ReturnType<typeof makeSample> & {
+  planMode: boolean;
+  additionalParticipants: Array<ReturnType<typeof participantRow>>;
+};
 type BaseModel = Parameters<typeof buildBase>[1]["model"];
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
@@ -85,10 +91,20 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 const upstreamDir = NodePath.join(import.meta.dirname, "../mcp-tool-use");
 /** The throwaway checkout each sample's CLI runs in. */
 export const CWD = "/home/user/app";
+const isParticipantNotFound = Schema.is(A2AParticipantNotFoundError);
+const decodeDraftCheck = Schema.decodeUnknownSync(
+  Schema.Struct({
+    planMode: Schema.optionalKey(Schema.Boolean),
+    draftPattern: Schema.optionalKey(Schema.NonEmptyString),
+  }),
+);
 const decodeCase = Schema.decodeUnknownSync(Schema.fromJsonString(McpToolUseCase));
 
 /** A case plus J5's own setup fields, which upstream's schema leaves out. */
 export type J5Case = McpToolUseCase & {
+  readonly planMode?: boolean;
+  readonly draftPattern?: string;
+  readonly crewParticipants?: Array<ReturnType<typeof participantRow>>;
   /** Codex as J5 launches it under ChatGPT subscription sharing: no native subagent tools. */
   readonly subscriptionSharing: boolean;
   /** At most this many failed calls of each tool, such as reads of artifacts that don't exist. */
@@ -106,7 +122,7 @@ export const j5Checks = (testCase: J5Case, run: SampleRun) =>
  * Upstream's grader, then J5's checks. A turn that failed or used no tokens didn't finish, so it
  * errors instead of being graded: it would pass every case that only lists calls to avoid.
  */
-export const gradeRun = (testCase: J5Case, run: SampleRun & { readonly usage: Usage }) => {
+export const gradeRun = (testCase: J5Case, run: PlaybookTrace & { readonly usage: Usage }) => {
   const { inputTokens, cachedInputTokens, outputTokens } = run.usage;
   const tokens = inputTokens + cachedInputTokens + outputTokens;
   if (run.stopReason === "failed" || tokens === 0) {
@@ -121,6 +137,7 @@ export const gradeRun = (testCase: J5Case, run: SampleRun & { readonly usage: Us
       worldFilePaths(testCase),
     ),
     ...j5Checks(testCase, run),
+    ...(testCase.draftPattern ? [gradePlaybookDraft(testCase.draftPattern, run)] : []),
   ];
   return { checks, error: undefined, pass: checks.every((check) => check.pass) };
 };
@@ -136,6 +153,7 @@ const readCases = (dir: string, keep: (file: string) => boolean = () => true): A
           const raw = JSON.parse(line);
           return {
             ...withJ5Turns(decodeCase(line), raw),
+            ...decodeDraftCheck(raw),
             subscriptionSharing: raw.subscriptionSharing === true,
             maxFailedCalls: (raw.maxFailedCalls ?? {}) as Record<string, number>,
           };
@@ -180,7 +198,11 @@ export const agentToolOptions = ({ setup }: McpToolUseCase) => ({
  * Upstream's sample state, built on its Claude template. Only the state is used here (the fake
  * world, linked PRs, task numbers); the real harness supplies its own prompt and tools.
  */
-export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Catalog) => {
+export const sampleFor = (
+  testCase: McpToolUseCase & Pick<J5Case, "planMode" | "crewParticipants">,
+  model: string,
+  catalog: Catalog,
+) => {
   const template = JSON.parse(
     NodeZlib.gunzipSync(
       NodeFS.readFileSync(NodePath.join(upstreamDir, "templates/claude.json.gz")),
@@ -207,11 +229,17 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
       input_schema: tool.inputSchema,
     }))
     .filter((tool) => !base.deferred.some(({ name }) => name === tool.name));
-  return makeSample(testCase, {
-    ...base,
-    deferred: [...base.deferred, ...missing],
-    model: model as BaseModel,
-  });
+  return Object.assign(
+    makeSample(testCase, {
+      ...base,
+      deferred: [...base.deferred, ...missing],
+      model: model as BaseModel,
+    }),
+    {
+      planMode: testCase.planMode === true,
+      additionalParticipants: [...(testCase.crewParticipants ?? [])],
+    },
+  );
 };
 
 /**
@@ -495,6 +523,7 @@ const answer = async (
     const artifact = j5Artifacts(sample, name, input);
     if (artifact !== undefined) return artifact;
     const value = j5Default(sample, name, input);
+    if (isParticipantNotFound(value)) return { value: value.message, isError: true };
     if (value !== undefined) return { value, isError: false };
   }
   const queued = mock === undefined ? j5Queue(sample, name, input) : undefined;

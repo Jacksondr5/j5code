@@ -212,7 +212,6 @@ export const applyCrewSeatDraft = (
   ...(draft.modelSelection ? { modelSelection: draft.modelSelection } : {}),
   ...(draft.runtimeMode ? { runtimeMode: draft.runtimeMode } : {}),
   ...(draft.workspace ? { workspace: draft.workspace } : {}),
-  ...(seat.steps === undefined ? {} : { steps: seat.steps }),
   ...(seat.reviews === undefined ? {} : { reviews: seat.reviews }),
 });
 

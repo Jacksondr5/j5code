@@ -849,6 +849,28 @@ it.layer(testLayer)("access gate", (it) => {
         }),
         "ran",
       );
+      // Moving a task off its thread's project or choosing a new thread saves at project scope.
+      for (const destination of [
+        { id: "task:mine", projectId: OTHER_PROJECT },
+        { threadMode: "new_thread", projectId: PROJECT },
+      ]) {
+        assert.match(
+          yield* call(session, WS_METHODS.scheduledTasksUpsert, { ...destination, threadId: mine }),
+          /^refused/,
+        );
+      }
+      const { session: writer } = yield* signed("Task mover", [
+        { scope: { kind: "thread", threadId: mine }, level: "collaborator" },
+        { scope: { kind: "project", projectId: OTHER_PROJECT }, level: "collaborator" },
+      ]);
+      assert.strictEqual(
+        yield* call(writer, WS_METHODS.scheduledTasksUpsert, {
+          id: "task:mine",
+          projectId: OTHER_PROJECT,
+          threadId: mine,
+        }),
+        "ran",
+      );
       // A task addressed by the command that made it is the same task.
       yield* task("scheduled-task:command-other", other);
       assert.match(
