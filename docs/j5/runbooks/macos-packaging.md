@@ -32,8 +32,8 @@ pnpm dist:desktop:dmg:arm64 --adhoc-sign --output-dir release-j5
 The output is `release-j5/J5-Code-<version>-arm64.dmg` plus the matching ZIP. No certificate,
 Apple account, or signing secret is required.
 
-Do not insert a standalone `--` before the build flags. With pnpm `11.10.0`, that separator is
-forwarded to this script as a positional argument instead of being removed.
+Do not insert a standalone `--` before the build flags. With the repository's pnpm version,
+that separator is forwarded to this script as a positional argument instead of being removed.
 
 ## Verify
 

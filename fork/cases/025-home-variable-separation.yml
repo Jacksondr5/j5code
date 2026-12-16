@@ -1,5 +1,5 @@
-what: J5 reads and writes J5CODE_HOME and .j5code, with its own profiles, caches, services and agent slices, so it never shares state with T3 Code.
-seam: Each upstream read or write of T3CODE_HOME, .t3, t3code profile, cache, task or slice name is changed in place to J5's.
+what: J5 uses J5CODE_HOME and defaults to ~/.j5code across the server, desktop, dev runner and SSH, with separate profiles, caches and agent slices. Dev database tools refuse to write either installed home.
+seam: Upstream home lookups and defaults use J5CODE_HOME and .j5code, profile, cache and slice names use j5code, and the database scripts protect both ~/.t3 and ~/.j5code.
 home: scripts/lib/j5-branding.ts
 decision: D19
 issue: 68
@@ -57,3 +57,16 @@ paths:
   - apps/server/src/process/agentScope.test.ts
   - apps/server/src/testUtils/managedServiceEnv.setup.ts
   - scripts/install.test.ts
+  - apps/server/src/os-jank.ts
+  - apps/desktop/src/app/DesktopStatePaths.ts
+  - apps/desktop/src/app/DesktopEnvironment.test.ts
+  - packages/ssh/src/tunnel.ts
+  - packages/ssh/src/tunnel.test.ts
+  - packages/ssh/src/launcherTestHarness.ts
+  - apps/desktop/src/app/DesktopCliCommand.test.ts
+  - apps/server/src/cli/uninstall.test.ts
+  - apps/desktop/src/app/DesktopConnectionCatalogStore.test.ts
+  - apps/desktop/src/backend/DesktopServerExposure.test.ts
+  - apps/desktop/src/wsl/DesktopWslServerTree.test.ts
+  - apps/web/src/versionSkew.test.ts
+  - apps/server/src/cli/invocation.test.ts

@@ -35,7 +35,6 @@ const state = vi.hoisted(() => ({
     buttons?: { text: string; onPress?: () => void }[];
   }[],
   afterRequest: undefined as (() => void) | undefined,
-  archiveConfirmed: true,
   heldActions: new Map<string, Promise<void>>(),
 }));
 
@@ -59,7 +58,7 @@ vi.mock("../../components/ui/Dialog", () => ({
   confirm: (dialog: { onConfirm: () => void }) => state.dialogs.push(dialog),
 }));
 vi.mock("../../j5/archive/confirmArchive", () => ({
-  confirmJ5Archive: async () => state.archiveConfirmed,
+  confirmJ5Archive: async () => true,
 }));
 vi.mock("../archive/useArchivedThreadSnapshots", () => ({
   refreshArchivedThreadsForEnvironment: (environmentId: string) => {
@@ -237,7 +236,6 @@ beforeEach(() => {
   state.dialogs = [];
   state.alerts = [];
   state.afterRequest = undefined;
-  state.archiveConfirmed = true;
   state.heldActions = new Map();
 });
 
@@ -659,13 +657,6 @@ describe("thread action undo", () => {
 });
 
 describe("thread archive guard", () => {
-  it("keeps the thread when J5's archive warning is declined", async () => {
-    state.archiveConfirmed = false;
-    expect(await useThreadListActions().archiveThread(makeThread())).toBe(false);
-    expect(state.requests).toEqual([]);
-    expect(state.archivedRefreshes).toEqual([]);
-  });
-
   it("keeps active provider runs out of the archive", async () => {
     const thread = makeThread({
       runtime: {

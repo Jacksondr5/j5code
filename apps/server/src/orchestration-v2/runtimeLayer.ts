@@ -297,20 +297,19 @@ const layerAgentSessionImporterProvided = AgentSessionImporter.layer.pipe(
   ),
 );
 
-const layerThreadManagementProvided = j5ThreadLineageLayer.pipe(
+const layerThreadManagementProvided = ThreadManagementService.layerWithLegacyImporter.pipe(
   Layer.provide(
-    ThreadManagementService.layerWithLegacyImporter.pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          layerOrchestratorProvided,
-          layerLegacyV1ThreadImporterProvided,
-          layerCommandReceiptStoreProvided,
-          layerProviderSessionManagerProvided,
-          layerThreadWorktreeRestore,
-        ),
-      ),
+    Layer.mergeAll(
+      layerOrchestratorProvided,
+      layerLegacyV1ThreadImporterProvided,
+      layerCommandReceiptStoreProvided,
+      layerProviderSessionManagerProvided,
+      layerThreadWorktreeRestore,
     ),
   ),
+);
+const layerJ5ThreadManagementProvided = j5ThreadLineageLayer.pipe(
+  Layer.provide(layerThreadManagementProvided),
 );
 export const layerProjectSetupScriptRunner = ProjectSetupScriptRunner.layer.pipe(
   Layer.provide(layerProjectService),
@@ -325,7 +324,7 @@ const layerThreadLaunchProvided = ThreadLaunchService.layer.pipe(
     Layer.mergeAll(
       layerProjectSetupScriptRunner,
       layerManagedProjectFoldersProvided,
-      layerThreadManagementProvided,
+      layerJ5ThreadManagementProvided,
       layerCommandReceiptStoreProvided,
       layerEventSink,
       IdAllocator.layer,
@@ -336,7 +335,7 @@ const layerWorkflowsProvided = WorkflowRuntime.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerThreadLaunchProvided,
-      layerThreadManagementProvided,
+      layerJ5ThreadManagementProvided,
       ThreadIssueService.layer.pipe(Layer.provide(layerOrchestratorProvided)),
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
@@ -346,11 +345,11 @@ const layerWorkflowsProvided = WorkflowRuntime.layer.pipe(
   Layer.provide(J5ServerLinkContext),
 );
 const layerSecretRequestsProvided = SecretRequests.layer.pipe(
-  Layer.provide(layerThreadManagementProvided),
+  Layer.provide(layerJ5ThreadManagementProvided),
 );
 // Cards are shown from /mcp and answered over WebSocket; one instance serializes both.
 const layerFeedbackStoreProvided = FeedbackStore.layer.pipe(
-  Layer.provide(layerThreadManagementProvided),
+  Layer.provide(layerJ5ThreadManagementProvided),
 );
 const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
   // J5: a run on a shared conversation names who scheduled it (FORK.md case 81).
@@ -358,7 +357,7 @@ const layerScheduledTaskProvided = ScheduledTaskService.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerThreadLaunchProvided,
-      layerThreadManagementProvided,
+      layerJ5ThreadManagementProvided,
       layerManagedProjectFoldersProvided,
       layerSecretRequestsProvided,
     ),
@@ -368,7 +367,7 @@ const layerScratchThreadPromotionProvided = ScratchThreadPromotion.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerManagedProjectFoldersProvided,
-      layerThreadManagementProvided,
+      layerJ5ThreadManagementProvided,
       layerScheduledTaskProvided,
     ).pipe(Layer.provideMerge(layerProjectService)),
   ),
@@ -377,7 +376,7 @@ const layerProviderContinuationWorkerProvided = ProviderContinuationService.laye
   Layer.provide(
     Layer.mergeAll(
       ProviderContinuationRequests.layer,
-      layerThreadManagementProvided,
+      layerJ5ThreadManagementProvided,
       IdAllocator.layer,
     ),
   ),
@@ -387,7 +386,7 @@ const layerThreadTitleRegenerationProvided = ThreadTitleRegenerationService.laye
   Layer.provide(j5TitleSourceLayer),
   Layer.provide(
     Layer.mergeAll(
-      layerThreadManagementProvided,
+      layerJ5ThreadManagementProvided,
       ProjectStore.layer,
       TextGeneration.layer.pipe(Layer.provide(ProviderInstallationGate.layer)),
     ),
@@ -403,7 +402,7 @@ const layerEffectExecutorProvided = EffectWorker.layerExecutor.pipe(
       layerProviderTurnStartServiceProvided,
       layerRuntimeRequestServiceProvided,
       layerThreadTitleRegenerationProvided,
-      layerThreadManagementProvided,
+      layerJ5ThreadManagementProvided,
       ProjectionStore.layer,
       layerProjectionMaintenanceProvided,
     ),
@@ -430,14 +429,14 @@ const layerMcpAppRequestsProvided = McpAppRequests.layer.pipe(
     Layer.mergeAll(
       McpAppModelContext.layer,
       layerOrchestratorProvided,
-      layerThreadManagementProvided,
+      layerJ5ThreadManagementProvided,
       layerProviderSessionManagerProvided,
     ),
   ),
 );
 
 const layerMcpSignInProvided = McpSignIn.layer.pipe(
-  Layer.provide(Layer.merge(layerThreadManagementProvided, layerProviderSessionManagerProvided)),
+  Layer.provide(Layer.merge(layerJ5ThreadManagementProvided, layerProviderSessionManagerProvided)),
 );
 
 export const layer = Layer.mergeAll(
@@ -446,7 +445,7 @@ export const layer = Layer.mergeAll(
   layerOrchestratorProvided,
   layerMcpAppRequestsProvided,
   layerMcpSignInProvided,
-  layerThreadManagementProvided,
+  layerJ5ThreadManagementProvided,
   layerEffectWorkerProvided,
   layerProviderSessionManagerProvided,
   layerProviderAuthServiceProvided,
@@ -457,7 +456,7 @@ export const layer = Layer.mergeAll(
 
 export const layerProduction = Layer.mergeAll(
   WorktreeBranchSync.layer.pipe(
-    Layer.provide(Layer.merge(layerThreadManagementProvided, ProjectionStore.layer)),
+    Layer.provide(Layer.merge(layerJ5ThreadManagementProvided, ProjectionStore.layer)),
   ),
   layer,
   layerManagedProjectFoldersProvided,
@@ -474,7 +473,7 @@ export const layerProduction = Layer.mergeAll(
     Layer.provide(
       Layer.mergeAll(
         ProjectionStore.layer,
-        layerThreadManagementProvided,
+        layerJ5ThreadManagementProvided,
         layerOrchestratorProvided,
       ),
     ),

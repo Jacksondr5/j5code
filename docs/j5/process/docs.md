@@ -60,7 +60,7 @@ Nothing else is numbered:
 - **Principles and lenses are cited by name** ("never guess", "the human-contact spectrum"), never by position — positions have changed and will change again.
 - **Glossary terms are cited by name**, in Title Case for named product concepts (Crew, Captain, Role, Playbook, Memo, Exchange, Peer Agent, Subagent, Spawning Guide, Fleet page) and lowercase for descriptive words (fleet, agent, participant, inbox, ledger, dashboard).
 - **Work items are GitHub issues** ("#28") and nothing else. No document assigns a letter-number to a piece of work.
-- **Milestones are GitHub milestones**, cited by name ("Crews").
+- **Milestones are J5 releases**, cited by version ("0.1.0"); themes are parent issues with `theme:` labels.
 
 The letter registers used before 2026-09-05 (D, E, X, R, SC, ST, SB, IB, TA, AR, SP, QS, FV, DV, M, P, J, and the A/B/DQ/SQ ticket series) are retired. Records that use them are left as written; each definition that absorbed a register says so in its History line ("former E1–E7 and SC1–SC4 → AC1–AC11") so an old reference can still be followed.
 
