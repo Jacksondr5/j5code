@@ -203,6 +203,11 @@ export function PlaybookStages({
                   <T>Progress could not refresh. Showing the last received state.</T>
                 </p>
               )}
+              {run.checkpointSummary && (
+                <p className="my-2 whitespace-pre-wrap text-muted-foreground">
+                  {gt("Submitted for approval: {summary}", { summary: run.checkpointSummary })}
+                </p>
+              )}
               {display.revisionHistory && (
                 <p className="my-2 text-muted-foreground">{display.revisionHistory}</p>
               )}

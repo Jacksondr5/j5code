@@ -1,3 +1,4 @@
+import { PLAYBOOK_EXCHANGE_PREFIX } from "@t3tools/contracts/j5";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -69,6 +70,15 @@ export class A2AAskNotYoursError extends Schema.TaggedError<A2AAskNotYoursError>
   }
 }
 
+export class InvalidPlaybookDecisionError extends Schema.TaggedError<InvalidPlaybookDecisionError>()(
+  "InvalidPlaybookDecisionError",
+  {},
+) {
+  override get message(): string {
+    return "Choose Approve or Decline. A decline can include a reason after a colon.";
+  }
+}
+
 export type A2AHumanInboxError =
   | A2ALedgerError
   | SqlError
@@ -79,7 +89,8 @@ export type A2AHumanInboxError =
   | A2AExchangeNotOpenError
   | A2AExchangeAlreadyAnsweredError
   | A2AAskAnsweredError
-  | A2AAskNotYoursError;
+  | A2AAskNotYoursError
+  | InvalidPlaybookDecisionError;
 
 const decodeFollowUps = Schema.decodeSync(
   Schema.fromJsonString(
@@ -362,6 +373,12 @@ export const layer: Layer.Layer<A2AHumanInbox, never, A2ALedger | SqlClient.SqlC
           ) {
             return yield* new A2AAskNotYoursError({});
           }
+          if (
+            input.exchangeId.startsWith(PLAYBOOK_EXCHANGE_PREFIX) &&
+            !/^(?:approve|decline(?::[\s\S]*)?)$/i.test(input.message.trim())
+          ) {
+            return yield* new InvalidPlaybookDecisionError({});
+          }
           const forEveryone = exchange.receiver_id === EVERYONE_HERE_PERSON_ID;
           const firstAnswer = sql<{ readonly display_name: string | null }>`
             SELECT display_name FROM j5_a2a_everyone_answer
@@ -459,13 +476,20 @@ export const layer: Layer.Layer<A2AHumanInbox, never, A2ALedger | SqlClient.SqlC
           ];
           // A reply that is not recorded leaves the ask open for someone else to answer.
           const result = yield* ledger
-            .appendEvents({
-              commandId: input.commandId,
-              projectId,
-              acceptedAt: input.acceptedAt,
-              events,
-            })
+            .appendEventsIfExchangeOpen(
+              {
+                commandId: input.commandId,
+                projectId,
+                acceptedAt: input.acceptedAt,
+                events,
+              },
+              input.exchangeId,
+            )
             .pipe(Effect.onError(() => (forEveryone ? releaseClaim : Effect.void)));
+          if (!result) {
+            if (forEveryone) yield* releaseClaim;
+            return yield* new A2AExchangeNotOpenError({ exchangeId: input.exchangeId });
+          }
           const sent = result.events.find((event) => event.kind === "message.sent");
           if (sent === undefined) {
             return yield* new A2AParticipantNotFoundError({ participantId: input.personId });
