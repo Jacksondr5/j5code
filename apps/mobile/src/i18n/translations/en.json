@@ -900,6 +900,8 @@
   "c9445b9d2662b4ab": "It no longer needs an answer.",
   "017f8490349d0293": "{environment} is reachable again",
   "091aba546caf0956": "Reminded to write its handoff",
+  "d3a4798f752f9a8e": "Crew {name} archived",
+  "ac0128bb45940741": "Its playbook run was cancelled.",
   "192de2b9424e1da6": "Question from an agent",
   "2b742a2f67ac9cfe": "Question from {agent}",
   "e443653eafe27c5f": "Playbook step {position} of {total}",

@@ -30,7 +30,7 @@ const NO_FLAGS = {
   lan: Option.none(),
 };
 
-// J5's home: `J5CODE_HOME` and `~/.j5code`, never an installed T3 Code's (FORK.md cases 15, 25).
+// J5's home: `J5CODE_HOME` and `~/.j5code`, never an installed T3 Code's (FORK.md case 25).
 it.layer(NodeServices.layer)("cli config resolution in J5", (it) => {
   it.effect("opens the explicit disposable home carried by the dev runner", () =>
     Effect.gen(function* () {
