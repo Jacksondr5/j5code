@@ -1,4 +1,4 @@
-what: Agents and terminals run the server's own j5 from <home>/bin, put first on PATH, and j5 update repoints the person's link, not the agents'.
+what: Agents and terminals get a directory holding only the server's j5 first on PATH, and j5 update repoints the person's link, not the agents'.
 seam: server.ts calls exposeOwnCliToAgents after fixPath; update.ts and serviceLauncherClient.ts skip the agents' link through J5's agentPath helpers.
 home: apps/server/src/j5/cli/agentPath.ts
 decision: D28
