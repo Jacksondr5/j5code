@@ -1,5 +1,5 @@
-what: Prompt and thread links use the j5code scheme and j5.codes, not T3 Code's apps or hosted domain, and J5's apps claim no web domain.
-seam: promptLinks and threadLinks default to J5_LINK_ORIGIN and J5's scheme; web's copy drops the hosted origin; app config and .well-known list only J5's apps.
+what: J5 apps open j5code links for pairing, prompts and threads. Shared prompt and thread links use j5.codes, and the apps claim no web domain.
+seam: App link handlers, widgets and pairing use J5's scheme. promptLinks and threadLinks default to J5_LINK_ORIGIN. The app config and .well-known files drop T3 Code's associations.
 home: packages/shared/src/j5/linkOrigin.ts
 decision: D19
 issue: none
@@ -19,3 +19,13 @@ paths:
   - apps/web/src/components/composerInlineTokenPaste.test.ts
   - packages/client-runtime/src/threadReference.test.ts
   - packages/shared/src/composerContextReferences.test.ts
+  - apps/mobile/src/features/connection/pairing.test.ts
+  - apps/mobile/src/features/connection/pairing.ts
+  - apps/mobile/src/lib/appLinking.test.ts
+  - apps/mobile/src/lib/appLinking.ts
+  - apps/mobile/src/widgets/AgentActivity.tsx
+  - apps/web/src/components/desktop/DesktopWebLinkCoordinator.browser.test.tsx
+  - packages/shared/src/remote.test.ts
+  - packages/shared/src/remote.ts
+  - apps/desktop/scripts/electron-launcher.mjs
+  - scripts/build-desktop-artifact.ts

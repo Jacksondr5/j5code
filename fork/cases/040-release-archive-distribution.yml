@@ -33,3 +33,7 @@ paths:
   - apps/web/src/components/desktopUpdate.logic.test.ts
   - apps/web/src/versionSkew.test.ts
   - packages/ssh/src/launcherTestHarness.ts
+  - apps/server/src/cli/install.ts
+  - apps/server/src/cloud/servicePreflight.ts
+  - apps/server/src/cloud/servicePreflight.test.ts
+  - packages/client-runtime/src/state/server.ts

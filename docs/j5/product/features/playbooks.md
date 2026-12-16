@@ -19,7 +19,7 @@ It runs in three moves. **An agent declares when to advance** through a tool cal
 
 Definitions live in the environment library, available from every project and worktree on that server. J5 also reads configured team folders. An environment library copy can override a same-named team definition. A project's `.j5/playbooks/` definitions take precedence within that workspace and follow the workspace's write access. Playbook Author shows the full YAML and waits for approval before writing. Only an environment Owner can save to the library. An agent's library save requires an authenticated Owner to start the current chat turn and a library edit checks the digest of the version the agent read.
 
-Playbooks are linear sequences. The initiative-level view — a plan whose nodes are Crews' Playbook positions — is the same idea one level up, with a recorded position for each run. A Playbook is not a workflow engine: no platform-owned branching, retries or step-level automation. Where a step needs judgment, an agent judges.
+Playbooks are linear sequences. The initiative-level view — a plan whose nodes are Crews' Playbook positions — is the same idea one level up, with a recorded position for each run. A Playbook is not a workflow engine: no platform-owned branching, retries or step-level automation. Where a step needs judgment, an agent judges. Agents guide Playbooks step by step, while upstream's Workflows handles triggers, schedules and approval requests in automated runs.
 
 ## Acceptance criteria
 
