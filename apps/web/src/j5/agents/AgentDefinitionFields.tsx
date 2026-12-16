@@ -340,7 +340,9 @@ export function AgentRoutePolicyFields(props: {
                   />
                   <span
                     className={
-                      field.invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"
+                      field.invalid
+                        ? "text-xs text-destructive-foreground"
+                        : "text-xs text-muted-foreground"
                     }
                   >
                     {field.hint}
