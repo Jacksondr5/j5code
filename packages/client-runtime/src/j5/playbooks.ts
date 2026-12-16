@@ -320,15 +320,13 @@ export function presentPlaybook(run: PlaybookProgress, resolve: MFunctionType = 
   return {
     status:
       run.status === "active"
-        ? run.issue
-          ? resolve(msg("Needs attention", { $context: "Playbook run status" }))
-          : resolve(msg("In progress", { $context: "Playbook run status" }))
+        ? resolve(msg("In progress", { $context: "Playbook run status" }))
         : run.status === "completed"
           ? resolve(msg("Completed", { $context: "Playbook run status" }))
           : resolve(msg("Cancelled", { $context: "Playbook run status" })),
     position:
       run.position === null
-        ? resolve(msg("Step unavailable"))
+        ? resolve(msg("Last step: {stepId}", { stepId: run.currentStepId }))
         : resolve(msg("Step {position} of {total}", { position: run.position, total: run.total })),
     currentTitle: current?.title ?? run.currentStepId,
     steps: run.steps.map((step, index) => {
@@ -434,11 +432,10 @@ export function playbookRunSelection(
   return runId === runs[0]?.runId ? null : runId;
 }
 
-/** Prioritize active runs with issues within a fetched page without mutating the query's runs. */
+/** Prioritize active runs within a fetched page without mutating the query's runs. */
 export function sortPlaybookRuns(runs: ReadonlyArray<PlaybookProgress>) {
   return [...runs].sort(
     (a, b) =>
-      Number(b.status === "active" && !!b.issue) - Number(a.status === "active" && !!a.issue) ||
       Number(b.status === "active") - Number(a.status === "active") ||
       Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
   );

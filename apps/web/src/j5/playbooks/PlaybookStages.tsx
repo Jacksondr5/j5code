@@ -50,7 +50,7 @@ export function PlaybookStages({
   if (!run) return null;
   const display = presentPlaybookStages(run, messages);
   const historical = run.runId !== runs[0]?.runId;
-  const warning = stale || Boolean(run.issue);
+  const warning = stale;
   const runItems = runs.map((entry, index) => {
     const createdAt = new Date(entry.createdAt).toLocaleString();
     return {
@@ -107,7 +107,7 @@ export function PlaybookStages({
               <span className="text-warning">
                 <T>Out of date</T>
               </span>
-            ) : run.status !== "active" || run.issue ? (
+            ) : run.status !== "active" ? (
               <span
                 className={
                   warning
@@ -121,18 +121,28 @@ export function PlaybookStages({
               </span>
             ) : null}
             <ComposerBanner.Count
-              aria-label={gt(
-                "{total, plural, one {{completed} of {total} stages complete} other {{completed} of {total} stages complete}}",
-                { completed: display.completedSteps, total: run.total },
-              )}
+              aria-label={
+                run.total === 0
+                  ? display.position
+                  : gt(
+                      "{total, plural, one {{completed} of {total} stages complete} other {{completed} of {total} stages complete}}",
+                      { completed: display.completedSteps, total: run.total },
+                    )
+              }
               className={run.status === "completed" ? "text-success" : undefined}
             >
-              <span className="sr-only">
-                {gt("Stage", {
-                  $context: "noun, screen-reader prefix before a playbook stage count like 2/5",
-                })}{" "}
-              </span>
-              {display.completedSteps}/{run.total}
+              {run.total === 0 ? (
+                display.position
+              ) : (
+                <>
+                  <span className="sr-only">
+                    {gt("Stage", {
+                      $context: "noun, screen-reader prefix before a playbook stage count like 2/5",
+                    })}{" "}
+                  </span>
+                  {display.completedSteps}/{run.total}
+                </>
+              )}
             </ComposerBanner.Count>
             {display.steps.length > 1 && display.steps.length <= 10 && (
               <span
@@ -193,54 +203,56 @@ export function PlaybookStages({
                   <T>Progress could not refresh. Showing the last received state.</T>
                 </p>
               )}
-              {run.issue && (
+              {run.cancelReason && (
                 <p role="status" className="my-2 text-warning">
-                  {run.issue.message}
+                  {run.cancelReason}
                 </p>
               )}
             </ComposerBanner.Body>
-            <ComposerBanner.Children render={<ol />} aria-label={gt("Playbook stage list")}>
-              {display.steps.map((step, index) => (
-                <ComposerBanner.Row
-                  key={step.id}
-                  render={<li />}
-                  className="items-start py-1 pe-2"
-                  aria-current={step.current ? "step" : undefined}
-                >
-                  <ComposerBanner.Icon
-                    className={cn(
-                      "h-4",
-                      step.status === "completed"
-                        ? "text-success"
-                        : step.status === "inProgress"
-                          ? "text-primary"
-                          : "text-muted-foreground/40",
-                    )}
+            {display.steps.length > 0 && (
+              <ComposerBanner.Children render={<ol />} aria-label={gt("Playbook stage list")}>
+                {display.steps.map((step, index) => (
+                  <ComposerBanner.Row
+                    key={step.id}
+                    render={<li />}
+                    className="items-start py-1 pe-2"
+                    aria-current={step.current ? "step" : undefined}
                   >
-                    {step.status === "completed" ? (
-                      <CheckIcon />
-                    ) : step.status === "inProgress" ? (
-                      <CircleDotIcon />
-                    ) : (
-                      <CircleIcon />
-                    )}
-                  </ComposerBanner.Icon>
-                  <ComposerBanner.Content
-                    className={cn(
-                      "block wrap-anywhere",
-                      step.status === "completed"
-                        ? "text-muted-foreground/55"
-                        : step.status === "inProgress"
-                          ? "text-foreground/90"
-                          : "text-muted-foreground/70",
-                    )}
-                  >
-                    <span className="sr-only">{step.label}: </span>
-                    {index + 1}. {step.title}
-                  </ComposerBanner.Content>
-                </ComposerBanner.Row>
-              ))}
-            </ComposerBanner.Children>
+                    <ComposerBanner.Icon
+                      className={cn(
+                        "h-4",
+                        step.status === "completed"
+                          ? "text-success"
+                          : step.status === "inProgress"
+                            ? "text-primary"
+                            : "text-muted-foreground/40",
+                      )}
+                    >
+                      {step.status === "completed" ? (
+                        <CheckIcon />
+                      ) : step.status === "inProgress" ? (
+                        <CircleDotIcon />
+                      ) : (
+                        <CircleIcon />
+                      )}
+                    </ComposerBanner.Icon>
+                    <ComposerBanner.Content
+                      className={cn(
+                        "block wrap-anywhere",
+                        step.status === "completed"
+                          ? "text-muted-foreground/55"
+                          : step.status === "inProgress"
+                            ? "text-foreground/90"
+                            : "text-muted-foreground/70",
+                      )}
+                    >
+                      <span className="sr-only">{step.label}: </span>
+                      {index + 1}. {step.title}
+                    </ComposerBanner.Content>
+                  </ComposerBanner.Row>
+                ))}
+              </ComposerBanner.Children>
+            )}
           </ComposerBanner.Scroll>
         )}
       </ComposerBanner.Root>

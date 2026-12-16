@@ -298,27 +298,6 @@ it("carries each live Crew's playbook run, and null for a Crew without one", () 
   );
 });
 
-it("carries a run whose playbook can't be read, with its issue, for the header to flag", () => {
-  const playbookRun = {
-    runId: "run:1",
-    position: 0,
-    total: 0,
-    stepId: "review",
-    stepTitle: "review",
-    state: "delivered" as const,
-    seat: "builder",
-    issue: "Cannot read the live playbook.",
-  };
-  const projected = projectFleetProject({
-    project: { id: projectId, name: "Fleet" },
-    participants: [],
-    crews: [crew],
-    openAsks: new Map(),
-    playbookRuns: new Map([["crew:1", playbookRun]]),
-  });
-  assert.deepStrictEqual(projected.crews[0]?.playbookRun, playbookRun);
-});
-
 it("carries a seat on another machine as its host last showed it, and a seat held here for one elsewhere", () => {
   const sitterThread = ThreadId.make("thread:sitter");
   const sitter = participantIdForThread(sitterThread);
