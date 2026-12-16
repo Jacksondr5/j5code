@@ -323,18 +323,34 @@ export function playbookSelectionText(text: string, trigger: PlaybookTriggerRang
 
 export function presentPlaybook(run: PlaybookProgress, resolve: MFunctionType = mFallback) {
   const current = run.steps.find((step) => step.id === run.currentStepId);
+  const position =
+    run.position === null
+      ? resolve(msg("Last step: {stepId}", { stepId: run.currentStepId }))
+      : resolve(msg("Step {position} of {total}", { position: run.position, total: run.total }));
+  const currentTitle = current?.title ?? run.currentStepId;
   return {
+    headline: `${position} · ${currentTitle}`,
+    flags: [
+      run.waitingForApproval ? resolve(msg("Waiting for approval")) : null,
+      run.blocked ? resolve(msg("Blocked")) : null,
+    ].filter((flag) => flag !== null),
+    holder: run.holderName ? resolve(msg("Held by {name}", { name: run.holderName })) : null,
+    cancelReason:
+      run.cancelReason === "owner_archived"
+        ? resolve(msg("The owning conversation was archived."))
+        : run.cancelReason === "owner_deleted"
+          ? resolve(msg("The owning conversation was deleted."))
+          : run.cancelReason === "agent_cancelled"
+            ? resolve(msg("Cancelled by the playbook owner."))
+            : (run.cancelReason ?? null),
     status:
       run.status === "active"
         ? resolve(msg("In progress", { $context: "Playbook run status" }))
         : run.status === "completed"
           ? resolve(msg("Completed", { $context: "Playbook run status" }))
           : resolve(msg("Cancelled", { $context: "Playbook run status" })),
-    position:
-      run.position === null
-        ? resolve(msg("Last step: {stepId}", { stepId: run.currentStepId }))
-        : resolve(msg("Step {position} of {total}", { position: run.position, total: run.total })),
-    currentTitle: current?.title ?? run.currentStepId,
+    position,
+    currentTitle,
     revisionHistory: run.latestRevision
       ? `Revised ${run.revisionCount ?? 1} ${(run.revisionCount ?? 1) === 1 ? "time" : "times"} · Latest change ${run.latestRevision.basis === "asked" ? "requested" : "approved"}`
       : null,
@@ -364,35 +380,6 @@ export function presentPlaybook(run: PlaybookProgress, resolve: MFunctionType = 
         ),
       } as const;
     }),
-  };
-}
-
-/** Task-style stage progress follows the live order; backtracking reopens following stages. */
-export function presentPlaybookStages(run: PlaybookProgress, resolve: MFunctionType = mFallback) {
-  const display = presentPlaybook(run, resolve);
-  const steps = display.steps.map((step) => {
-    const status =
-      run.status === "completed" || step.state === "earlier"
-        ? "completed"
-        : step.current
-          ? "inProgress"
-          : "pending";
-    return {
-      ...step,
-      status,
-      label: resolve(
-        {
-          completed: msg("Completed", { $context: "Playbook step status" }),
-          inProgress: msg("Running", { $context: "Playbook step status" }),
-          pending: msg("Pending", { $context: "Playbook step status" }),
-        }[status],
-      ),
-    } as const;
-  });
-  return {
-    ...display,
-    steps,
-    completedSteps: steps.filter((step) => step.status === "completed").length,
   };
 }
 

@@ -3,7 +3,6 @@ import {
   playbookRunSelection,
   playbookStagesView,
   presentPlaybook,
-  presentPlaybookStages,
   rememberPlaybookStagesView,
   selectedPlaybookRun,
   stepsExpandedFor,
@@ -48,15 +47,12 @@ export function usePlaybookCard(environmentId: EnvironmentId, threadId: ThreadId
     rememberPlaybookStagesView(viewKey, next);
     setViewState(next);
   };
-  const changes = useEnvironmentQuery(
-    focused && query.data ? j5Environment.playbookChanges({ environmentId, input: {} }) : null,
-  );
   usePlaybookRefresh({
     focused,
     connected: runtime?.connectionState === "connected",
     supported,
     isPending: query.isPending,
-    refreshKey: `${thread?.latestRun?.runId}:${thread?.latestRun?.status}:${changes.data}`,
+    refreshKey: `${thread?.latestRun?.runId}:${thread?.latestRun?.status}`,
     refresh: query.refresh,
   });
   const runs = query.data?.runs ?? [];
@@ -78,7 +74,7 @@ export function usePlaybookCard(environmentId: EnvironmentId, threadId: ThreadId
 export type PlaybookCardState = NonNullable<ReturnType<typeof usePlaybookCard>>;
 
 function StepSegments(props: { readonly run: PlaybookCardState["active"] }) {
-  const { steps } = presentPlaybookStages(props.run);
+  const { steps } = presentPlaybook(props.run);
   if (steps.length < 2 || steps.length > 10) return null;
   return (
     <View
@@ -90,9 +86,9 @@ function StepSegments(props: { readonly run: PlaybookCardState["active"] }) {
         <View
           key={step.id}
           className={`h-[3px] min-w-0 flex-1 rounded-full ${
-            step.status === "completed"
-              ? "bg-adaptive-emerald-600-400"
-              : step.status === "inProgress"
+            step.state === "earlier"
+              ? "bg-foreground-muted/40"
+              : step.current
                 ? "bg-primary"
                 : "bg-foreground-muted/25"
           }`}
@@ -102,13 +98,9 @@ function StepSegments(props: { readonly run: PlaybookCardState["active"] }) {
   );
 }
 
-const positionLine = (
-  card: PlaybookCardState,
-  run: PlaybookCardState["active"],
-  resolve: MessageResolver,
-) => (card.outOfDate ? resolve(msg("Out of date")) : presentPlaybookStages(run, resolve).position);
+const cardStatus = (card: PlaybookCardState, resolve: MessageResolver) =>
+  card.outOfDate ? resolve(msg("Out of date")) : null;
 
-/** "PLAYBOOK · Step 2 of 4" and its segments, then "‹title› · ‹current step›" (D10). */
 function PlaybookFaceRows(props: {
   readonly card: PlaybookCardState;
   readonly run: PlaybookCardState["active"];
@@ -116,6 +108,7 @@ function PlaybookFaceRows(props: {
   const { run } = props;
   const gt = useGT();
   const messages = useMessages();
+  const display = presentPlaybook(run, messages);
   return (
     <>
       <View className="h-4 flex-row items-center gap-1.5">
@@ -125,16 +118,12 @@ function PlaybookFaceRows(props: {
           })}
         />
         <Text numberOfLines={1} className="shrink text-xs text-foreground-muted">
-          · {positionLine(props.card, run, messages)}
+          {[cardStatus(props.card, messages), ...display.flags].filter(Boolean).join(" · ")}
         </Text>
         <StepSegments run={run} />
       </View>
       <Text numberOfLines={1} className="text-sm font-t3-medium text-foreground">
-        {run.title}
-        <Text className="text-sm font-sans text-foreground-secondary">
-          {" "}
-          · {presentPlaybookStages(run, messages).currentTitle}
-        </Text>
+        {display.headline}
       </Text>
     </>
   );
@@ -145,14 +134,10 @@ export function PlaybookCardFace(props: { readonly card: PlaybookCardState }) {
 }
 
 export const playbookCardLabel = (card: PlaybookCardState, resolve: MessageResolver = m) => {
-  const display = presentPlaybookStages(card.active, resolve);
-  return resolve(
-    msg("Playbook {title}. {position}. {currentTitle}", {
-      title: card.active.title,
-      position: positionLine(card, card.active, resolve),
-      currentTitle: display.currentTitle,
-    }),
-  );
+  const display = presentPlaybook(card.active, resolve);
+  return [resolve(msg("Playbook")), display.headline, ...display.flags, cardStatus(card, resolve)]
+    .filter(Boolean)
+    .join(". ");
 };
 
 /** The expanded Playbook card: alone in the row, its steps under the folded face. */
@@ -164,7 +149,7 @@ export function PlaybookSteps(props: {
   const gt = useGT();
   const messages = useMessages();
   const { runs, shown: run, view } = card;
-  const display = presentPlaybookStages(run, messages);
+  const display = presentPlaybook(run, messages);
   return (
     <View className="px-4 pb-3" accessibilityLabel={gt("Playbook progress")}>
       <View className={`${J5_CARD_CHROME} px-4 pb-2.5 pt-[5.25px]`}>
@@ -182,6 +167,10 @@ export function PlaybookSteps(props: {
           nestedScrollEnabled
           accessibilityLabel={gt("Playbook stages")}
         >
+          <Text className="my-2 text-xs text-foreground">{run.title}</Text>
+          {display.holder && (
+            <Text className="my-2 text-xs text-foreground-muted">{display.holder}</Text>
+          )}
           {runs.length > 1 && (
             <ScrollView
               horizontal
@@ -219,12 +208,17 @@ export function PlaybookSteps(props: {
               <T>Progress could not refresh. Showing the last received state.</T>
             </Text>
           )}
+          {run.checkpointSummary && (
+            <Text className="my-2 text-xs text-foreground-muted">
+              {gt("Submitted for approval: {summary}", { summary: run.checkpointSummary })}
+            </Text>
+          )}
           {display.revisionHistory && (
             <Text className="my-2 text-xs text-foreground-muted">{display.revisionHistory}</Text>
           )}
-          {run.cancelReason && (
+          {display.cancelReason && (
             <Text accessibilityRole="alert" className="my-2 text-xs text-foreground-muted">
-              {run.cancelReason}
+              {display.cancelReason}
             </Text>
           )}
           {display.steps.map((step, index) => (
@@ -235,26 +229,22 @@ export function PlaybookSteps(props: {
               className="flex-row items-center gap-2 py-1"
             >
               <View className="h-4 w-6 items-center justify-center">
-                {step.status === "inProgress" ? (
+                {step.current ? (
                   <View className="size-3 items-center justify-center rounded-full border border-primary">
                     <View className="size-1 rounded-full bg-primary" />
                   </View>
                 ) : (
-                  <View className={step.status === "completed" ? undefined : "opacity-40"}>
+                  <View className={step.state === "earlier" ? undefined : "opacity-40"}>
                     <SymbolView
-                      name={step.status === "completed" ? "checkmark" : "circle"}
+                      name="circle"
                       size={12}
-                      tintColorClassName={
-                        step.status === "completed"
-                          ? "accent-adaptive-emerald-600-400"
-                          : "accent-foreground-muted"
-                      }
+                      tintColorClassName="accent-foreground-muted"
                     />
                   </View>
                 )}
               </View>
               <Text
-                className={`min-w-0 flex-1 text-xs ${step.status === "inProgress" ? "font-t3-medium text-foreground" : "text-foreground-muted"}`}
+                className={`min-w-0 flex-1 text-xs ${step.current ? "font-t3-medium text-foreground" : "text-foreground-muted"}`}
               >
                 {index + 1}. {step.title}
               </Text>
