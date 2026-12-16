@@ -19,7 +19,7 @@ It runs in three moves. **An agent declares when to advance** through a tool cal
 
 Definitions live in the environment's library, available from every project and worktree on that server, and in folders the environment is configured to read. A project can also keep its own definitions in `.j5/playbooks/`; inside that project they override a library definition with the same name. Saving a definition to the library is a separate writing operation, pre-approved the same way but refused to read-only personas and plan-mode callers. An agent edits a library definition only against the version it read, so it can't overwrite a change it hasn't seen.
 
-Playbooks are linear sequences. The initiative-level view — a plan whose nodes are Crews' Playbook positions — is the same idea one level up, with a recorded position for each run. A Playbook is not a workflow engine: no platform-owned branching, retries or step-level automation. Where a step needs judgment, an agent judges.
+Playbooks are linear sequences. The initiative-level view — a plan whose nodes are Crews' Playbook positions — is the same idea one level up, with a recorded position for each run. A Playbook is not a workflow engine: no platform-owned branching, retries or step-level automation. Where a step needs judgment, an agent judges. Agents guide Playbooks step by step, while upstream's Workflows handles triggers, schedules and approval requests in automated runs.
 
 ## Acceptance criteria
 
