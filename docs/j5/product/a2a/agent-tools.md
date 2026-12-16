@@ -412,7 +412,7 @@ stopping retires nothing.
 
 ### `j5_playbook_cancel`
 
-**Description (contract):** "Cancel your playbook. This does not interrupt or archive your agent. Reuse client_request_id only to retry this exact operation; use a fresh ID for each new action. Active-run retries return current live progress without moving again. After completion or cancellation, only start and finish retries are retained."
+**Description (contract):** "Cancel your playbook first, then stop its current holder if that is another agent. Your own turn is never interrupted. The result records whether Stop was requested, unnecessary, or failed; retries do not stop again. Work and history remain. Reuse client_request_id only to retry this exact operation; use a fresh ID for each new action. Active-run retries return current live progress without moving again. After completion or cancellation, only start and finish retries are retained."
 
 Cancellation preserves the run and its saved procedure in history.
 
@@ -569,3 +569,4 @@ Fleet shows the active run on its owner agent, including current step, recorded 
 - 2026-11-24 — Playbook movement accepts an assignee, and `j5_playbook_assign` changes the current holder without advancing ([#788](https://github.com/Jacksondr5/j5code/issues/788)).
 - 2026-11-30 — Playbook moves use the copy saved at start, and cancel remains available for an unreadable copy ([#795](https://github.com/Jacksondr5/j5code/issues/795)).
 - 2026-12-12 — the tools that need a participant as sender are not listed to a delegate; AC45 (Jackson; [#1615](https://github.com/Jacksondr5/j5code/issues/1615)).
+- 2026-11-30 — Cancelling a playbook or receiving its owner’s archive or deletion stops the current non-owner holder once. Recovery records that the holder was not stopped ([#789](https://github.com/Jacksondr5/j5code/issues/789)).
