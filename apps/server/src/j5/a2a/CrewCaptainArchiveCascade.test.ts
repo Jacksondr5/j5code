@@ -35,6 +35,7 @@ import { AgentCrewInstanceService, type AgentCrewInstance } from "./AgentCrewIns
 import { CrewWorktrees } from "./CrewWorktrees.ts";
 import { ArchiveCrewService, type ArchiveCrewInput } from "./ArchiveCrewService.ts";
 import { CrewCaptainArchiveCascade, layer as cascadeLayer } from "./CrewCaptainArchiveCascade.ts";
+import * as TerminalManager from "../../terminal/Manager.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
 import { ParticipantId, LedgerProjectId } from "./contracts.ts";
 
@@ -77,7 +78,12 @@ const captainProjection = (archivedAt: string | null, deletedAt: string | null =
     },
   }) as unknown as OrchestrationV2ThreadProjection;
 const noThreads = Layer.mock(ThreadManagementService)({});
-const noWorktrees = Layer.mock(CrewWorktrees)({ withdrawCleanup: () => Effect.void });
+const noSeatWorktrees = Layer.mock(CrewWorktrees)({ withdrawCleanup: () => Effect.void });
+/** No worktrees to clean up, and no program running in any seat's Terminal panel. */
+const noWorktrees = Layer.merge(
+  noSeatWorktrees,
+  Layer.mock(TerminalManager.TerminalManager)({ hasActiveSubprocess: () => Effect.succeed(false) }),
+);
 
 it.effect("retires the live Crews a Captain commanded when the person archives its thread", () =>
   Effect.gen(function* () {
@@ -413,6 +419,7 @@ it.effect("unarchiving a Captain brings back the Crews that retired with it", ()
           Layer.mock(CrewWorktrees)({
             withdrawCleanup: (id) => Ref.update(withdrawn, (items) => [...items, id]),
           }),
+          Layer.mock(TerminalManager.TerminalManager)({}),
           Layer.mock(AgentCrewInstanceService)({
             // The store lists only Crews that retired with this Captain, never one retired alone.
             read: () => Effect.succeed(null),
@@ -603,57 +610,65 @@ it.effect("a Captain archived again after an unarchive retires its Crew again", 
   }),
 );
 
-it.effect("settling a Captain leaves a seat that is waiting on the person or still running", () =>
-  Effect.gen(function* () {
-    const waitingThread = ThreadId.make("thread:waiting");
-    const runningThread = ThreadId.make("thread:running");
-    const trio: AgentCrewInstance = {
-      ...crew("crew:busy", null),
-      members: [
-        ...crew("crew:busy", null).members,
-        { ...crew("x", null).members[0]!, seatName: "waiting", threadId: waitingThread },
-        { ...crew("x", null).members[0]!, seatName: "running", threadId: runningThread },
-      ],
-    };
-    const dispatched = yield* Ref.make<ReadonlyArray<OrchestrationV2Command>>([]);
-    const layer = cascadeLayer.pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          noWorktrees,
-          Layer.mock(AgentCrewInstanceService)({ listInvolving: () => Effect.succeed([trio]) }),
-          Layer.mock(ArchiveCrewService)({}),
-          Layer.mock(ThreadManagementService)({
-            getThreadShell: (threadId) =>
-              Effect.succeed(
-                seatShell(threadId, {
-                  pendingRequest: threadId === waitingThread,
-                  running: threadId === runningThread,
-                }),
-              ),
-            dispatch: (command) =>
-              Ref.update(dispatched, (items) => [...items, command]).pipe(
-                Effect.as({ sequence: 1 } as never),
-              ),
-          }),
+it.effect(
+  "settling a Captain leaves a seat that is waiting, running, or running a terminal program",
+  () =>
+    Effect.gen(function* () {
+      const waitingThread = ThreadId.make("thread:waiting");
+      const runningThread = ThreadId.make("thread:running");
+      const terminalThread = ThreadId.make("thread:terminal");
+      const trio: AgentCrewInstance = {
+        ...crew("crew:busy", null),
+        members: [
+          ...crew("crew:busy", null).members,
+          { ...crew("x", null).members[0]!, seatName: "waiting", threadId: waitingThread },
+          { ...crew("x", null).members[0]!, seatName: "running", threadId: runningThread },
+          { ...crew("x", null).members[0]!, seatName: "terminal", threadId: terminalThread },
+        ],
+      };
+      const dispatched = yield* Ref.make<ReadonlyArray<OrchestrationV2Command>>([]);
+      const layer = cascadeLayer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            noSeatWorktrees,
+            // Idle like the seat that settles, but its Terminal panel still runs a program.
+            Layer.mock(TerminalManager.TerminalManager)({
+              hasActiveSubprocess: ({ threadId }) => Effect.succeed(threadId === terminalThread),
+            }),
+            Layer.mock(AgentCrewInstanceService)({ listInvolving: () => Effect.succeed([trio]) }),
+            Layer.mock(ArchiveCrewService)({}),
+            Layer.mock(ThreadManagementService)({
+              getThreadShell: (threadId) =>
+                Effect.succeed(
+                  seatShell(threadId, {
+                    pendingRequest: threadId === waitingThread,
+                    running: threadId === runningThread,
+                  }),
+                ),
+              dispatch: (command) =>
+                Ref.update(dispatched, (items) => [...items, command]).pipe(
+                  Effect.as({ sequence: 1 } as never),
+                ),
+            }),
+          ),
         ),
-      ),
-    );
-    yield* Effect.gen(function* () {
-      const cascade = yield* CrewCaptainArchiveCascade;
-      assert.deepStrictEqual(
-        yield* cascade.handleStoredEvent(lifecycleEvent("event:settle", "thread.settled")),
-        ["crew:busy"],
       );
-      // Only the idle seat settles, as upstream's auto-settle would have it.
-      assert.deepStrictEqual(
-        (yield* Ref.get(dispatched)).map((command) => [
-          command.type,
-          "threadId" in command ? command.threadId : null,
-        ]),
-        [["thread.settle", seatThread]],
-      );
-    }).pipe(Effect.provide(layer));
-  }),
+      yield* Effect.gen(function* () {
+        const cascade = yield* CrewCaptainArchiveCascade;
+        assert.deepStrictEqual(
+          yield* cascade.handleStoredEvent(lifecycleEvent("event:settle", "thread.settled")),
+          ["crew:busy"],
+        );
+        // Only the idle seat settles, as upstream's auto-settle would have it.
+        assert.deepStrictEqual(
+          (yield* Ref.get(dispatched)).map((command) => [
+            command.type,
+            "threadId" in command ? command.threadId : null,
+          ]),
+          [["thread.settle", seatThread]],
+        );
+      }).pipe(Effect.provide(layer));
+    }),
 );
 
 it.effect(

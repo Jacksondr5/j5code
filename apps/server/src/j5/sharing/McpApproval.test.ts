@@ -38,6 +38,8 @@ const signIn = Effect.gen(function* () {
   const hooks = {
     beforeCodeSpent: Effect.void as Effect.Effect<void>,
     browser: undefined as EnvironmentAuth.AuthenticatedSession | undefined,
+    // Upstream refuses a session approved before the approver ended their other sessions.
+    othersRevokedSinceApproval: false,
   };
   const upstreamAuth = Layer.mock(EnvironmentAuth.EnvironmentAuth)({
     consumeMcpApprovalCode: (code, access) =>
@@ -47,18 +49,21 @@ const signIn = Effect.gen(function* () {
         yield* hooks.beforeCodeSpent;
         return access;
       }),
+    otherSessionRevocationCount: Effect.succeed(0),
     authenticateHttpRequest: () =>
       hooks.browser === undefined
         ? Effect.fail(new EnvironmentAuth.ServerAuthMissingCredentialError({}))
         : Effect.succeed(hooks.browser),
     issueMcpClientSession: (input) =>
-      sessions
-        .issue({
-          subject: "mcp-client",
-          method: "bearer-access-token",
-          scopes: mcpClientScopes(input.access),
-        })
-        .pipe(Effect.orDie),
+      hooks.othersRevokedSinceApproval
+        ? Effect.fail(new EnvironmentAuth.ServerAuthInvalidCredentialError({}))
+        : sessions
+            .issue({
+              subject: "mcp-client",
+              method: "bearer-access-token",
+              scopes: mcpClientScopes(input.access),
+            })
+            .pipe(Effect.orDie),
   });
   const oauth = yield* McpOAuth.McpOAuth.pipe(
     Effect.provide(
@@ -155,6 +160,23 @@ const isRevoked = (token: string) =>
   );
 
 it.layer(accessLayer)("MCP approval", (it) => {
+  it.effect("tells an agent its code is spent when upstream refuses the approved session", () =>
+    Effect.gen(function* () {
+      const { hooks, approveWithCode, exchange } = yield* signIn;
+      const owner = yield* person("Owner who ended their other sessions", [
+        { scope: { kind: "server" }, level: "owner" },
+      ]);
+      const pending = yield* approveWithCode(owner);
+      hooks.othersRevokedSinceApproval = true;
+      const refused = yield* exchange(pending).pipe(Effect.flip);
+      assert.strictEqual(refused.error, "invalid_grant");
+      assert.strictEqual(
+        refused.error_description,
+        "The authorization code is invalid or expired.",
+      );
+    }),
+  );
+
   it.effect("refuses a code an Owner approved just before they were lowered", () =>
     Effect.gen(function* () {
       const access = yield* Access;

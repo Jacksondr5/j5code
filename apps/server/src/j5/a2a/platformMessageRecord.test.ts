@@ -2,10 +2,13 @@ import { assert, it } from "@effect/vitest";
 import {
   CommandId,
   MessageId,
+  type OrchestrationV2TurnItem,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  RunId,
   ThreadId,
+  TurnItemId,
 } from "@t3tools/contracts";
 import { historicalMessage } from "@t3tools/provider-core/server/handoffBudget";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -14,6 +17,8 @@ import * as Layer from "effect/Layer";
 
 import * as SqlitePersistence from "../../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "../../orchestration-v2/Adapters/CodexAdapterV2.ts";
+import { turnItemsSinceContextBoundary } from "../../orchestration-v2/contextBoundary.ts";
+import { visibleConversationItems } from "../../orchestration-v2/ContextHandoffService.ts";
 import * as Orchestrator from "../../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../../orchestration-v2/ProviderAdapterRegistry.ts";
@@ -135,5 +140,117 @@ it.effect(
         text: record.text,
       });
       assert.isFalse(after.runs.some((run) => run.userMessageId === record.messageId));
+    }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect(
+  "a platform message follows its run across a /clear, and a feedback card beside it still rebuilds",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const threadId = ThreadId.make("thread:platform-message-boundary");
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make("create-platform-message-boundary"),
+        threadId,
+        projectId: ProjectId.make("project:platform-message"),
+        title: "Member",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("assignment-before-clear"),
+        threadId,
+        messageId: MessageId.make("message:assignment-before-clear"),
+        text: "Review the fix.",
+        attachments: [],
+        dispatchMode: { type: "defer_start" },
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
+      const earlier = (yield* projections.getThreadProjection(threadId)).runs[0]!;
+      yield* orchestrator.dispatch({
+        type: "platform-message.record",
+        commandId: CommandId.make("record-before-clear"),
+        threadId,
+        runId: earlier.id,
+        messageId: MessageId.make("message:before-clear"),
+        text: "Told before the clear.",
+      });
+      const projection = yield* projections.getThreadProjection(threadId);
+      const told = projection.turnItems.find(
+        (item) => item.type === "user_message" && item.messageId === "message:before-clear",
+      )!;
+
+      // Upstream's agent-feedback card, a turn-item kind new in v0.1.12, in the same run.
+      const card = {
+        ...told,
+        id: TurnItemId.make("turn-item:feedback-card"),
+        ordinal: told.ordinal + 1,
+        type: "feedback_request",
+        status: "waiting",
+        title: "Feedback for the J5 team",
+        preview: {
+          kind: "bug",
+          subject: "general",
+          expected: "a",
+          actual: "b",
+          workaround: "",
+          trace: null,
+        },
+        feedbackStatus: "pending",
+      } as unknown as OrchestrationV2TurnItem;
+      // A started /clear run after it, with a platform message of its own.
+      const cleared = {
+        ...earlier,
+        id: RunId.make("run:after-clear"),
+        ordinal: earlier.ordinal + 1,
+        status: "completed" as const,
+        freshContext: true,
+        userMessageId: MessageId.make("message:assignment-after-clear"),
+      };
+      const toldAfter = {
+        ...told,
+        id: TurnItemId.make("turn-item:after-clear"),
+        runId: cleared.id,
+        ordinal: told.ordinal + 2,
+        messageId: MessageId.make("message:after-clear"),
+        text: "Told after the clear.",
+      } as OrchestrationV2TurnItem;
+      const runs = [earlier, cleared];
+      const turnItems = [...projection.turnItems, card, toldAfter];
+      // What a rebuilt history tells the model it was told, without the sender note.
+      const texts = (items: ReadonlyArray<OrchestrationV2TurnItem>) =>
+        items.flatMap((item) =>
+          item.type === "user_message" && historicalMessage(item) !== null ? [item.text] : [],
+        );
+      assert.strictEqual(historicalMessage(card), null);
+
+      // Without the clear, the card rebuilds beside the platform message and adds no turn.
+      const uncleared = turnItemsSinceContextBoundary({
+        runs: [earlier],
+        turnItems: [...projection.turnItems, card],
+      });
+      assert.equal(uncleared.boundary, 0);
+      assert.deepStrictEqual(
+        texts(visibleConversationItems({ runs: [earlier], attempts: [] }, uncleared.turnItems)),
+        ["Review the fix.", "Told before the clear."],
+      );
+
+      // A handoff after the clear leaves out what was told before it, as upstream leaves out the
+      // rest of that run, and keeps what was told since.
+      const bounded = turnItemsSinceContextBoundary({ runs, turnItems });
+      assert.equal(bounded.boundary, cleared.ordinal);
+      assert.deepStrictEqual(
+        texts(visibleConversationItems({ runs, attempts: [] }, bounded.turnItems)),
+        ["Told after the clear."],
+      );
     }).pipe(Effect.provide(layerTest)),
 );

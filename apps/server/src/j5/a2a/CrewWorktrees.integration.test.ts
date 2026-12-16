@@ -19,6 +19,7 @@ import { LedgerProjectId } from "./contracts.ts";
 import { A2ALedger, layer as ledgerLayer } from "./LedgerService.ts";
 import { participantIdForThread } from "./HomeRegistrar.ts";
 import { ReadChanges } from "./ReadChanges.ts";
+import * as TaskFolderStore from "../../workspace/TaskFolderStore.ts";
 
 it.effect(
   "records the worktree upstream's launch creates for a seat's first assignment, from the event it commits",
@@ -53,6 +54,7 @@ it.effect(
             Layer.mock(GitVcsDriver)({}),
             Layer.mock(GitManager)({}),
             Layer.mock(ReadChanges)({}),
+            Layer.mock(TaskFolderStore.TaskFolderStore)({}),
             NodeServices.layer,
           ),
         ),

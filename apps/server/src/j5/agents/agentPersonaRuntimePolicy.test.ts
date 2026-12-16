@@ -16,6 +16,7 @@ import * as Stream from "effect/Stream";
 import { layerFromProjectStore, RuntimePolicyV2 } from "../../orchestration-v2/RuntimePolicy.ts";
 import * as ProjectStore from "../../orchestration-v2/ProjectStore.ts";
 import * as ProviderInstanceRegistry from "../../provider/ProviderInstanceRegistry.ts";
+import * as WorkspaceFolders from "../../workspace/WorkspaceFolders.ts";
 import { BUILDER_AGENT_PERSONA_INSTRUCTIONS_V1 } from "./agentPersonaPrompts.ts";
 
 // Mirrors the fixtures in orchestration-v2/RuntimePolicy.test.ts (FORK.md).
@@ -60,7 +61,23 @@ function makeThread(input: {
   };
 }
 
+const trackedWorkspace = {
+  folders: [
+    { name: "api", path: "/project-root/api", isGitRepository: true },
+    { name: "docs", path: "/elsewhere/docs", isGitRepository: false },
+  ],
+  extraRoots: ["/elsewhere/docs"],
+};
+
 const TestLayer = layerFromProjectStore.pipe(
+  Layer.provide(
+    Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+      forThread: (input) =>
+        Effect.succeed(
+          input.worktreePath === null ? trackedWorkspace : { folders: [], extraRoots: [] },
+        ),
+    }),
+  ),
   Layer.provide(
     Layer.succeed(ProviderInstanceRegistry.ProviderInstanceRegistry, {
       getInstance: () => Effect.undefined,
@@ -84,12 +101,18 @@ const TestLayer = layerFromProjectStore.pipe(
           faviconPath: null,
           projectIcon: null,
           scripts: [],
+          trackedFolders: [],
           createdAt: "2026-06-21T00:00:00.000Z",
           updatedAt: "2026-06-21T00:00:00.000Z",
           pinnedAt: null,
           archivedAt: null,
           deletedAt: null,
         }),
+    }),
+  ),
+  Layer.provide(
+    Layer.mock(WorkspaceFolders.WorkspaceFolders)({
+      forThread: () => Effect.succeed({ folders: [], extraRoots: [] }),
     }),
   ),
   Layer.provide(ServerSettingsService.layerTest()),
@@ -124,6 +147,29 @@ it.layer(TestLayer)("agent persona runtime policy", (it) => {
           networkAccess: false,
         },
       });
+    }),
+  );
+
+  it.effect("keeps a multi-folder project's folders on a persona thread", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicyV2;
+      const now = yield* DateTime.now;
+      const thread = {
+        ...makeThread({ now, worktreePath: null }),
+        agentPersonaAssignment: {
+          personaId: "critic",
+          definitionVersion: 1,
+          authorityPolicy: "critic-review",
+          resolvedRoute: "primary",
+          resolvedDriver: ProviderDriverKind.make("codex"),
+          resolvedModelSelection: modelSelection,
+        },
+      } satisfies OrchestrationV2AppThread;
+
+      const resolved = yield* policy.resolve({ thread, modelSelection });
+
+      assert.deepEqual(resolved.workspace, trackedWorkspace);
+      assert.equal(resolved.approvalPolicy, "never");
     }),
   );
 

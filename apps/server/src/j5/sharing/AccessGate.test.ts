@@ -75,6 +75,18 @@ it("names the few routes a narrowed connection keeps permissions on", () => {
   }
 });
 
+const WORKFLOW_RPCS = [
+  WS_METHODS.workflowsSubscribe,
+  WS_METHODS.workflowsCounts,
+  WS_METHODS.workflowsGet,
+  WS_METHODS.workflowsAnswer,
+  WS_METHODS.workflowsResume,
+  WS_METHODS.workflowsCancel,
+  WS_METHODS.workflowsGetDefinition,
+  WS_METHODS.workflowsSaveDefinition,
+  WS_METHODS.workflowsDeleteDefinition,
+];
+
 /** A session as upstream signs one in, carried by a header the stub reads. */
 type Signed = EnvironmentAuth.AuthenticatedSession;
 const signedIn = new Map<string, Signed>();
@@ -366,6 +378,26 @@ it.layer(testLayer)("access gate", (it) => {
       }
       assert.strictEqual(yield* call(session, WS_METHODS.terminalOpen, { threadId: mine }), "ran");
       assert.match(yield* call(session, WS_METHODS.terminalOpen, { threadId: other }), /^refused/);
+      // Adding a repository to a thread's task folder, and answering its agent's feedback report,
+      // are writes to that thread.
+      for (const method of [
+        WS_METHODS.workspaceAddTaskFolderRepository,
+        WS_METHODS.agentFeedbackAnswerRequest,
+      ]) {
+        assert.strictEqual(yield* call(session, method, { threadId: mine }), "ran", method);
+        assert.match(yield* call(session, method, { threadId: other }), /^refused/, method);
+      }
+      // Upstream's workflows are the whole server's, and its layout commands an Owner's.
+      for (const method of [
+        ...WORKFLOW_RPCS,
+        WS_METHODS.workspaceScanFolders,
+        WS_METHODS.workspaceLayoutCommands,
+        WS_METHODS.workspaceApproveLayoutCommands,
+        WS_METHODS.peerLinksSubscribeThread,
+        WS_METHODS.peerLinksPairClient,
+      ]) {
+        assert.match(yield* call(session, method, { threadId: mine }), /^refused/, method);
+      }
       // The server's own surfaces are not theirs.
       assert.match(yield* call(session, J5_CLIENT_READ_WS_METHODS.readFleet, {}), /^refused/);
       // Allowing their agent's persona once, or not, reaches its handler, which checks the
@@ -385,6 +417,86 @@ it.layer(testLayer)("access gate", (it) => {
     }),
   );
 
+  it.effect(
+    "holds a project's tracked folders and a worktree's repositories to where a person writes",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        const at = Effect.fn("test.at")(function* (
+          id: string,
+          worktreePath: string,
+          project = PROJECT,
+        ) {
+          const threadId = yield* thread(id, project);
+          yield* sql`
+            UPDATE orchestration_v2_projection_threads
+            SET payload_json = json_set(payload_json, '$.worktreePath', ${worktreePath})
+            WHERE thread_id = ${threadId}
+          `;
+          return threadId;
+        });
+        const mine = yield* at("thread:folders-mine", "/worktrees/mine");
+        yield* at("thread:folders-other", "/worktrees/other");
+        yield* at("thread:folders-elsewhere", "/worktrees/elsewhere", OTHER_PROJECT);
+        const gone = yield* at("thread:folders-gone", "/worktrees/gone");
+        const folders = (who: Signed, projectId: ProjectId) =>
+          call(who, WS_METHODS.workspaceListFolders, { projectId });
+        const taskFolder = (who: Signed, worktreePath: string) =>
+          call(who, WS_METHODS.workspaceTaskFolder, { worktreePath });
+
+        // A thread's Collaborator: their thread's worktree, and the folders of its project.
+        const onThread = yield* signed("Folder Builder", [
+          { scope: { kind: "thread", threadId: mine }, level: "collaborator" },
+          { scope: { kind: "thread", threadId: gone }, level: "collaborator" },
+        ]);
+        yield* sql`
+          UPDATE orchestration_v2_projection_threads SET deleted_at = updated_at
+          WHERE thread_id = ${gone}
+        `;
+        assert.strictEqual(yield* taskFolder(onThread.session, "/worktrees/mine"), "ran");
+        for (const path of [
+          "/worktrees/other",
+          "/worktrees/elsewhere",
+          "/worktrees/gone",
+          "/worktrees/Mine",
+          "/worktrees/mine/packages/app",
+          "/anywhere",
+        ]) {
+          assert.match(yield* taskFolder(onThread.session, path), /^refused/, path);
+        }
+        assert.match(yield* call(onThread.session, WS_METHODS.workspaceTaskFolder, {}), /^refused/);
+        assert.strictEqual(yield* folders(onThread.session, PROJECT), "ran");
+        assert.match(yield* folders(onThread.session, OTHER_PROJECT), /^refused/);
+        assert.match(
+          yield* call(onThread.session, WS_METHODS.workspaceListFolders, {}),
+          /^refused/,
+        );
+
+        // A project's Collaborator: that project's folders and its threads' worktrees.
+        const onProject = yield* signed("Folder Lead", [
+          { scope: { kind: "project", projectId: PROJECT }, level: "collaborator" },
+        ]);
+        assert.strictEqual(yield* folders(onProject.session, PROJECT), "ran");
+        assert.match(yield* folders(onProject.session, OTHER_PROJECT), /^refused/);
+        assert.strictEqual(yield* taskFolder(onProject.session, "/worktrees/other"), "ran");
+        assert.match(yield* taskFolder(onProject.session, "/worktrees/elsewhere"), /^refused/);
+
+        // A Viewer reads neither, where they read or anywhere else.
+        const reader = yield* signed(
+          "Folder Reader",
+          [
+            { scope: { kind: "thread", threadId: mine }, level: "viewer" },
+            { scope: { kind: "project", projectId: OTHER_PROJECT }, level: "viewer" },
+          ],
+          LEVEL_PERMISSIONS.viewer,
+        );
+        assert.match(yield* taskFolder(reader.session, "/worktrees/mine"), /^refused/);
+        assert.match(yield* taskFolder(reader.session, "/worktrees/elsewhere"), /^refused/);
+        assert.match(yield* folders(reader.session, PROJECT), /^refused/);
+        assert.match(yield* folders(reader.session, OTHER_PROJECT), /^refused/);
+      }),
+  );
+
   it.effect("gives a server-scope Viewer the server's surfaces to read and no folders", () =>
     Effect.gen(function* () {
       const anywhere = yield* thread("thread:rpc-server-viewer");
@@ -399,6 +511,17 @@ it.layer(testLayer)("access gate", (it) => {
         "ran",
       );
       assert.match(yield* call(session, WS_METHODS.projectsReadFile, {}), /^refused/);
+      // Upstream's workflows are for whoever writes to the whole server (AC96), though upstream
+      // asks only a read permission for three of them. Writing to one project changes nothing.
+      const { session: builder } = yield* signed("Auditor who builds", [
+        { scope: { kind: "server" }, level: "viewer" },
+        { scope: { kind: "project", projectId: PROJECT }, level: "collaborator" },
+      ]);
+      for (const method of WORKFLOW_RPCS) {
+        for (const viewer of [session, builder]) {
+          assert.match(yield* call(viewer, method, {}), /^refused: This is not shared/, method);
+        }
+      }
     }),
   );
 
@@ -802,6 +925,44 @@ it.layer(testLayer)("access gate", (it) => {
         );
         for (const [method, payload] of changes) {
           assert.strictEqual(yield* call(owner, method, payload), "ran", method);
+        }
+      }),
+  );
+
+  it.effect(
+    "keeps a linked server's threads and layout approvals to Owners, and pairs no one through a link",
+    () =>
+      Effect.gen(function* () {
+        const { session: wide } = yield* signed("Linked-thread collaborator", [
+          { scope: { kind: "server" }, level: "collaborator" },
+        ]);
+        const { session: owner } = yield* signed(
+          "Linked-thread owner",
+          [{ scope: { kind: "server" }, level: "owner" }],
+          LEVEL_PERMISSIONS.owner,
+        );
+        for (const method of [
+          WS_METHODS.peerLinksNames,
+          WS_METHODS.peerLinksSubscribeThread,
+          WS_METHODS.peerLinksThreadHistoryPage,
+          WS_METHODS.peerLinksThreadItem,
+          WS_METHODS.workspaceApproveLayoutCommands,
+        ]) {
+          assert.match(yield* call(wide, method, {}), /^refused: Only an Owner/, method);
+          assert.strictEqual(yield* call(owner, method, {}), "ran", method);
+        }
+        // A whole-server Collaborator follows upstream for workflows.
+        for (const method of [WS_METHODS.workflowsGet, WS_METHODS.workflowsSaveDefinition]) {
+          assert.strictEqual(yield* call(wide, method, {}), "ran", method);
+        }
+        for (const method of [WS_METHODS.peerLinksPairClient, WS_METHODS.peerLinksPairLink]) {
+          for (const session of [wide, owner]) {
+            assert.match(
+              yield* call(session, method, {}),
+              /^refused: J5 Code does not pair a device or a link through a link/,
+              method,
+            );
+          }
         }
       }),
   );

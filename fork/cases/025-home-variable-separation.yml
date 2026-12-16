@@ -41,6 +41,8 @@ paths:
   - apps/desktop/src/app/DesktopUserData.test.ts
   - apps/desktop/src/backend/DesktopBackendConfiguration.ts
   - apps/desktop/src/backend/DesktopBackendConfiguration.test.ts
+  - apps/desktop/src/backend/DesktopBackendRecovery.ts
+  - apps/desktop/src/backend/DesktopBackendRecovery.test.ts
   - apps/desktop/src/compileCache.ts
   - apps/desktop/src/settings/DesktopAppSettings.test.ts
   - apps/desktop/src/settings/DesktopClientSettings.test.ts

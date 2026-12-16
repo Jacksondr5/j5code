@@ -321,6 +321,138 @@ it.effect(
     }).pipe(Effect.scoped),
 );
 
+// Upstream runs a project's setup script for a worktree an agent asked for only when the thread
+// it judges is in Full access, in the default interaction mode. For a seat's worktree, made when
+// its first message arrives, that thread is whoever sent the message, not the seat.
+it.effect("a seat's worktree gets the project's setup script by who first assigns it", () => {
+  const harness = makeHarness({
+    crewDeliveryContext: true,
+    createWorktree: (input) =>
+      Effect.succeed({
+        worktree: {
+          path: `/repo-worktrees/${input.newRefName}`,
+          refName: input.newRefName,
+          headSha: "abc",
+        },
+      } as never),
+  });
+  const services = Layer.mergeAll(
+    harness.layer,
+    Crews.layer.pipe(Layer.provide(harness.layer)),
+    ledgerLayer.pipe(Layer.provide(harness.layer)),
+  );
+  const layer = Preparation.layer.pipe(
+    Layer.provideMerge(services),
+    Layer.provideMerge(harness.orchestrator),
+  );
+  type Modes = {
+    readonly runtimeMode: "full-access" | "auto-accept-edits";
+    readonly interactionMode: "default" | "plan";
+  };
+  const fullAccess: Modes = { runtimeMode: "full-access", interactionMode: "default" };
+  const below: Modes = { runtimeMode: "auto-accept-edits", interactionMode: "default" };
+  const planning: Modes = { runtimeMode: "full-access", interactionMode: "plan" };
+  const cases: ReadonlyArray<{
+    readonly seat: string;
+    readonly seatModes: Modes;
+    /** An agent's thread here, an agent that names none, a thread this server does not hold, or a person. */
+    readonly from: Modes | "agent-without-thread" | "agent-elsewhere" | "person";
+    readonly setupRuns: boolean;
+  }> = [
+    { seat: "below-from-full-captain", seatModes: below, from: fullAccess, setupRuns: true },
+    { seat: "planning-from-full-captain", seatModes: planning, from: fullAccess, setupRuns: true },
+    { seat: "full-from-captain-below", seatModes: fullAccess, from: below, setupRuns: false },
+    { seat: "full-from-planning-captain", seatModes: fullAccess, from: planning, setupRuns: false },
+    { seat: "below-from-person", seatModes: below, from: "person", setupRuns: true },
+    { seat: "full-unnamed", seatModes: fullAccess, from: "agent-without-thread", setupRuns: true },
+    { seat: "below-unnamed", seatModes: below, from: "agent-without-thread", setupRuns: false },
+    {
+      seat: "full-from-elsewhere",
+      seatModes: fullAccess,
+      from: "agent-elsewhere",
+      setupRuns: false,
+    },
+  ];
+  return Effect.gen(function* () {
+    const threads = yield* ThreadManagementService;
+    const crews = yield* Crews.AgentCrewInstanceService;
+    const sql = yield* SqlClient.SqlClient;
+    const ledgerProjectId = LedgerProjectId.make(projectId);
+    const createThread = (threadId: ThreadId, modes: Modes) =>
+      threads.dispatch({
+        type: "thread.create",
+        commandId: CommandId.make(`command:create:${threadId}`),
+        threadId,
+        projectId,
+        title: threadId,
+        modelSelection,
+        ...modes,
+        createdBy: "agent",
+        creationSource: "mcp",
+        branch: null,
+        worktreePath: null,
+      });
+    yield* (yield* A2ALedger).ensureProject({
+      projectId: ledgerProjectId,
+      createdAt: "2026-10-27T12:00:00Z",
+    });
+    const captainThreadId = ThreadId.make("thread:setup-captain");
+    const seatThread = (seat: string) => ThreadId.make(`thread:setup-seat:${seat}`);
+    yield* crews.record({
+      id: "crew:setup",
+      projectId: ledgerProjectId,
+      captainThreadId,
+      captainParticipantId: participantIdForThread(captainThreadId),
+      displayName: "Setup",
+      brief: "Shared goal",
+      createdAt: "2026-10-27T12:00:00Z",
+      members: cases.map(({ seat }) => ({
+        seatName: seat,
+        agentId: null,
+        threadId: seatThread(seat),
+        participantId: participantIdForThread(seatThread(seat)),
+        reason: "Do the work",
+      })),
+    });
+    for (const { seat, seatModes, from } of cases) {
+      const threadId = seatThread(seat);
+      const assigner = ThreadId.make(`thread:setup-assigner:${seat}`);
+      if (typeof from !== "string") yield* createThread(assigner, from);
+      yield* sql`INSERT INTO j5_crew_seat_context (thread_id, first_turn_text, workspace)
+        VALUES (${threadId}, 'Introduction', '{"type":"worktree","baseRef":"main"}')`;
+      yield* createThread(threadId, seatModes);
+      // As J5's delivery sends a first assignment (`DeliveryTransport`).
+      yield* threads.sendToThread({
+        projectId,
+        threadId,
+        commandId: CommandId.make(`command:assign:${seat}`),
+        messageId: MessageId.make(`message:assign:${seat}`),
+        ...(from === "person" || from === "agent-without-thread"
+          ? {}
+          : { senderThreadId: assigner }),
+        text: "Start now.",
+        attachments: [],
+        mode: "auto",
+        createdBy: from === "person" ? "user" : "agent",
+        creationSource: from === "person" ? "web" : "mcp",
+      });
+      yield* threads.streamStoredEventsFrom({ threadId }).pipe(
+        Stream.filter(
+          (stored) =>
+            stored.event.type === "run.updated" && stored.event.payload.status === "starting",
+        ),
+        Stream.runHead,
+      );
+    }
+    const ranFor = new Set(harness.runSetup.mock.calls.map(([input]) => input.threadId));
+    assert.deepStrictEqual(
+      cases.map(({ seat }) => [seat, ranFor.has(seatThread(seat))]),
+      cases.map(({ seat, setupRuns }) => [seat, setupRuns]),
+    );
+    assert.lengthOf(harness.createWorktree.mock.calls, cases.length);
+  }).pipe(Effect.provide(layer), Effect.scoped);
+});
+
 it.effect("a preparing Crew seat resumes worktree preparation after restart", () => {
   const harness = makeHarness();
   return Effect.gen(function* () {

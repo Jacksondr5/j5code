@@ -1,5 +1,5 @@
 what: A /playbook message sends the playbook's prompt, and the composer shows a playbook stages control, on web and mobile.
-seam: expandPlaybookPrompt where each client sends, ChatComposer's threadProgressControl slot fed by ChatView, and ws.ts providing the server's PlaybookStore.
+seam: expandPlaybookPrompt where each client sends, and ChatComposer's threadProgressControl slot fed by ChatView.
 home: apps/server/src/j5/playbooks/
 decision: zone-2
 issue: none
@@ -9,7 +9,6 @@ paths:
   - apps/web/src/components/chat/ChatComposer.tsx
   - apps/web/src/components/chat/useComposerSend.ts
   - apps/web/src/composer-logic.ts
-  - apps/server/src/ws.ts
   - apps/mobile/src/features/threads/NewTaskDraftScreen.tsx
   - apps/mobile/src/features/threads/new-task-flow-provider.tsx
   - apps/mobile/src/features/threads/use-composer-command-menu.ts

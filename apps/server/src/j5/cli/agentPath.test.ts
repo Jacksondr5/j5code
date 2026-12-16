@@ -5,7 +5,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
-import { resolveLauncherPath } from "../../cloud/pinnedRuntime.ts";
+import { posixLauncherScript, resolveLauncherPath } from "../../cloud/pinnedRuntime.ts";
+import { repointLaunchers } from "../../cloud/serviceLauncherClient.ts";
 import { exposeOwnCliToAgents, withoutAgentCliOnPath } from "./agentPath.ts";
 
 // A home with two installed versions; returns each version's executable.
@@ -109,7 +110,7 @@ it.layer(NodeServices.layer)("j5 for the server's agents", (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const { baseDir, running } = yield* makeHome;
+      const { baseDir, previous, running } = yield* makeHome;
       const agents = path.join(baseDir, "bin/j5");
       const installer = path.join(baseDir, "local-bin/j5");
       for (const link of [agents, installer]) {
@@ -128,6 +129,25 @@ it.layer(NodeServices.layer)("j5 for the server's agents", (it) => {
       );
 
       assert.equal(found, installer);
+
+      // In a shell standing in the agents' directory, an empty PATH entry names that directory too.
+      const standingThere = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        effect.pipe(
+          Effect.provideService(HostProcess.Environment, {
+            HOME: baseDir,
+            PATH: `${path.dirname(agents)}::${path.dirname(installer)}`,
+          }),
+          Effect.provideService(HostProcess.InvokedAs, "j5"),
+          Effect.provideService(HostProcess.WorkingDirectory, path.dirname(agents)),
+          Effect.provideService(HostProcess.Platform, "linux"),
+        );
+      assert.equal(
+        yield* standingThere(withoutAgentCliOnPath(baseDir, resolveLauncherPath)),
+        installer,
+      );
+      // And the update repoints the person's link there, not only the agents'.
+      yield* standingThere(repointLaunchers({ baseDir, targetVersion: "1.0.0" }));
+      assert.equal(yield* fs.readFileString(installer), posixLauncherScript(previous));
     }).pipe(Effect.scoped),
   );
 });

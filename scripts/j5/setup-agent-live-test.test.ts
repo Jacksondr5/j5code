@@ -554,7 +554,7 @@ describe("liveTestEnvironment", () => {
         T3CODE_PORT: "5773",
         T3CODE_HOST: "127.0.0.1",
         J5CODE_HOME: "/home/dev/.j5code",
-        J5CODE_SERVER_NAME: "live",
+        T3CODE_ENVIRONMENT_LABEL: "live",
         PATH: "/usr/bin",
         KEEP: "1",
       },
@@ -564,16 +564,16 @@ describe("liveTestEnvironment", () => {
       KEEP: "1",
       T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
       J5CODE_DEV_OWNER_NAME: "",
-      J5CODE_SERVER_NAME: "Test (tree)",
+      T3CODE_ENVIRONMENT_LABEL: "Test (tree)",
       T3CODE_CODEX_LAUNCH_ARGS: CODEX_CONNECTORS_OFF,
       NODE_OPTIONS: "--disable-warning=ExperimentalWarning",
       PATH: `/work/tree/node_modules/.bin${NodePath.delimiter}/usr/bin`,
     });
     assert.equal(
       liveTestEnvironment(
-        { J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        { T3CODE_ENVIRONMENT_LABEL: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
         "/work/tree",
-      ).J5CODE_SERVER_NAME,
+      ).T3CODE_ENVIRONMENT_LABEL,
       "Acme build",
     );
   });
@@ -1206,7 +1206,7 @@ describe("baseEnvironment", () => {
     const first = baseEnvironment(inherited, "/w", manifest);
     assert.equal(
       baseEnvironment(
-        { ...inherited, J5CODE_SERVER_NAME: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
+        { ...inherited, T3CODE_ENVIRONMENT_LABEL: "live", J5_LIVE_TEST_SERVER_NAME: "Acme build" },
         "/w",
         manifest,
       ).J5_LIVE_TEST_SERVER_NAME,

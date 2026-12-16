@@ -18,6 +18,7 @@ import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.
 import { makeAgentPersonaRuntimePolicyResolver } from "../j5/agents/agentPersonaRuntime.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../serverSettings.ts";
+import * as WorkspaceFolders from "../workspace/WorkspaceFolders.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 
 export class RuntimePolicyResolveError extends Schema.TaggedError<RuntimePolicyResolveError>()(
@@ -88,18 +89,6 @@ const resolveThreadPolicy = makeAgentPersonaRuntimePolicyResolver(
     }),
 );
 
-export const layer: Layer.Layer<RuntimePolicyV2> = Layer.effect(
-  RuntimePolicyV2,
-  Effect.gen(function* () {
-    const resolve = yield* resolveThreadPolicy;
-    return RuntimePolicyV2.of({
-      resolve: Effect.fn("RuntimePolicyV2.resolve")(function (input) {
-        return resolve({ thread: input.thread, cwd: input.thread.worktreePath });
-      }),
-    });
-  }),
-);
-
 export function providerRuntimeMode(
   runtimeMode: RuntimeMode,
   supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined,
@@ -155,10 +144,12 @@ export const layerFromProjectStore: Layer.Layer<
   | ProjectStore.ProjectStoreV2
   | ProviderInstanceRegistry.ProviderInstanceRegistry
   | ServerSettings.ServerSettingsService
+  | WorkspaceFolders.WorkspaceFolders
 > = Layer.effect(
   RuntimePolicyV2,
   Effect.gen(function* () {
     const projects = yield* ProjectStore.ProjectStoreV2;
+    const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     const resolve = yield* resolveThreadPolicy;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
@@ -197,11 +188,25 @@ export const layerFromProjectStore: Layer.Layer<
               }),
             ),
           ));
+        // The turn can still run in its own cwd, as a single-folder thread does.
+        const workspace = yield* workspaceFolders
+          .forThread({
+            projectId: input.thread.projectId,
+            worktreePath: input.thread.worktreePath,
+          })
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Could not resolve the thread's tracked folders.", cause).pipe(
+                Effect.as(undefined),
+              ),
+            ),
+          );
         const policy = yield* resolve({ thread: input.thread, cwd });
         return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
           ...policy,
           runtimeMode: providerRuntimeMode(policy.runtimeMode, supportedRuntimeModes),
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
+          ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
         });
       }),
     });

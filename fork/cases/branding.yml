@@ -53,6 +53,7 @@ paths:
   - apps/mobile/src/features/connection/pairing.ts
   - apps/mobile/src/widgets/AgentActivity.tsx
   - apps/server/package.json
+  - apps/server/src/auth/McpOAuth.ts
   - apps/server/src/binCli.ts
   - apps/server/src/cli/browser.ts
   - apps/server/src/cli/install.ts
@@ -134,6 +135,7 @@ paths:
   - packages/contracts/src/orchestratorMcp.ts
   - packages/contracts/src/settings.ts
   - packages/provider-core/src/server/orchestrationInstructions.ts
+  - packages/provider-core/src/server/runtimeInstructions.ts
   - packages/shared/src/codexAuthHandoff.ts
   - packages/shared/src/git.ts
   - packages/shared/src/managedPolicyFile.ts
@@ -167,13 +169,18 @@ paths:
   - apps/server/src/auth/EnvironmentAuth.test.ts
   - apps/server/src/cli/connect.ts
   - apps/server/src/cli/doctor.ts
+  - apps/server/src/cli/feedback.test.ts
+  - apps/server/src/cli/feedback.ts
   - apps/server/src/cli/install.test.ts
   - apps/server/src/cli/invocation.test.ts
+  - apps/server/src/cli/policy.test.ts
   - apps/server/src/cli/runningServer.ts
   - apps/server/src/cli/service.test.ts
   - apps/server/src/cli/service.ts
   - apps/server/src/cli/uninstall.test.ts
   - apps/server/src/cli/update.test.ts
+  - apps/server/src/cli/workflow.test.ts
+  - apps/server/src/cli/workflow.ts
   - apps/server/src/cliCompileCache.test.ts
   - apps/server/src/cloud/CliTokenManager.test.ts
   - apps/server/src/cloud/CliTokenManager.ts
@@ -184,6 +191,8 @@ paths:
   - apps/server/src/cloud/serviceLauncherClient.test.ts
   - apps/server/src/cloud/servicePreflight.test.ts
   - apps/server/src/cloud/serviceProtection.test.ts
+  - apps/server/src/feedback/FeedbackReport.ts
+  - apps/server/src/feedback/FeedbackService.test.ts
   - apps/server/src/git/GitManager.test.ts
   - apps/server/src/git/GitManager.ts
   - apps/server/src/orchestration-v2/ThreadLaunchService.test.ts
@@ -195,6 +204,8 @@ paths:
   - apps/server/src/preview/PreviewBrowserHost.ts
   - apps/server/src/process/agentScope.test.ts
   - apps/server/src/project/ManagedProjectFolders.ts
+  - apps/server/src/mcp/toolkits/feedback/tools.ts
+  - apps/server/src/workflows/Workflows.ts
   - apps/web/package.json
   - apps/web/src/components/HostedEmptyState.tsx
   - apps/web/src/components/auth/ConnectAgentSurface.tsx
@@ -208,6 +219,7 @@ paths:
   - apps/web/src/components/settings/BranchNamingSettings.tsx
   - apps/web/src/components/settings/SettingsFontPreviews.tsx
   - apps/web/src/components/sidebar/SidebarFolderDrop.tsx
+  - apps/web/src/components/workflows/WorkflowRunsView.tsx
   - apps/web/src/hooks/useStartTriage.ts
   - apps/web/src/state/desktopCliCommand.ts
   - apps/web/src/versionSkew.test.ts

@@ -22,6 +22,7 @@ import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
 import { UseInAnotherAppDialogHost } from "../components/mcp/UseInAnotherAppDialog";
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
+import { WorktreeLayoutApprovalDialogHost } from "../components/WorktreeLayoutApprovalDialogHost";
 import { SharingDialogHost } from "../j5/sharing/SharingDialogHost";
 import { useFirstRunSetupOffered } from "../j5/sharing/firstRunSetup";
 import { DevReplayHost } from "../components/DevReplayHost";
@@ -202,6 +203,7 @@ function RootRouteBranch() {
       <SnapShotCoordinator />
       <ReopenClosedViewShortcut />
       <ConfirmDialogHost />
+      <WorktreeLayoutApprovalDialogHost />
       <SharingDialogHost />
       <CustomSnoozeDialogHost />
       <GuestShareDialogHost />

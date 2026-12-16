@@ -11,7 +11,7 @@ The J5 vocabulary, in one place, so that a name used anywhere in these docs reso
 
 **Casing.** A named product concept is written in Title Case — Crew, Captain, Persona, etc. — so a reader knows it is our concept and not the ordinary word. Everything else is lowercase, including fleet, agent, participant, inbox, ledger and dashboard. A surface's proper name is Title Case (Fleet page). Code identifiers keep their own spelling.
 
-**Upstream's words.** T3 Code's own vocabulary is defined in [upstream's glossary](../../internals/glossary.md) and is not restated here. Upstream words that upstream does not define are used in J5 docs with upstream's meaning; where J5 defines behavior around one of them, the entry below points at the definition that does. J5 does not write its own definition of an upstream word unless a measured confusion requires one.
+**Upstream's words.** T3 Code's own vocabulary is defined in [upstream's glossary](../../internals/00_glossary.md) and is not restated here. Upstream words that upstream does not define are used in J5 docs with upstream's meaning; where J5 defines behavior around one of them, the entry below points at the definition that does. J5 does not write its own definition of an upstream word unless a measured confusion requires one.
 
 ## Organization
 

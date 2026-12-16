@@ -1,6 +1,7 @@
 import {
   AuthOrchestrationOperateScope,
   EnvironmentAuthorizationError,
+  OrchestrationV2AgentPersonaAssignment,
   OrchestrationV2DispatchCommandError,
   type OrchestrationV2Command,
   type OrchestrationV2ThreadLaunchInput,
@@ -12,7 +13,9 @@ import {
   authScopeRequiredResponse,
 } from "@t3tools/contracts";
 import { J5_NOT_SHARED_MESSAGE, type PersonLevel, levelReaches } from "@t3tools/contracts/j5";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { ProviderRegistry } from "../../provider/ProviderRegistry.ts";
@@ -20,7 +23,10 @@ import {
   CrewSeatArchiveGuardService,
   type CrewSeatArchiveGuard,
 } from "../a2a/crewSeatArchiveGuard.ts";
-import { AgentPersonaModelSwitch } from "../agents/agentPersonaOrchestration.ts";
+import {
+  AgentPersonaModelSwitch,
+  agentPersonaQueuedEditRefusal,
+} from "../agents/agentPersonaOrchestration.ts";
 import { claimPersonQueuedEdit, releaseQueuedEditClaim } from "../a2a/queuedEdits.ts";
 import {
   PersonAccess,
@@ -138,6 +144,10 @@ const refused = (message: string) =>
     message,
     ...authScopeRequiredResponse(AuthOrchestrationOperateScope),
   });
+
+const decodeStoredAssignment = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(OrchestrationV2AgentPersonaAssignment),
+);
 
 const OWNERS_ONLY =
   "Only an Owner of this server archives or deletes a thread, for now. Ask an Owner to do it.";
@@ -308,6 +318,27 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
               ),
             ),
           );
+    // Upstream's queued edit can name a model and asks no persona guard, so a switch a persona
+    // thread refuses anywhere else is refused here.
+    const personaQueuedEdit = Effect.fn("j5.sharing.commandAdmission.personaQueuedEdit")(function* (
+      command: OrchestrationV2Command,
+    ) {
+      if (command.type !== "queued-run.edit" || command.modelSelection === undefined) return;
+      const unreadable = () => refused("Could not read the thread's persona.");
+      const rows = yield* sql<{ readonly assignment: string | null }>`
+          SELECT json_extract(payload_json, '$.agentPersonaAssignment') AS assignment
+          FROM orchestration_v2_projection_threads WHERE thread_id = ${command.threadId}
+        `.pipe(Effect.mapError(unreadable));
+      const stored = rows[0]?.assignment ?? null;
+      if (stored === null) return;
+      const refusal = agentPersonaQueuedEditRefusal(
+        yield* decodeStoredAssignment(stored).pipe(Effect.mapError(unreadable)),
+        command.modelSelection,
+        person === null ? undefined : yield* providers,
+        yield* Clock.currentTimeMillis,
+      );
+      if (refusal !== undefined) return yield* refused(refusal);
+    });
     const releaseEdit = (command: OrchestrationV2Command) =>
       releaseQueuedEditClaim(command.commandId).pipe(
         Effect.provideService(SqlClient.SqlClient, sql),
@@ -317,6 +348,7 @@ export const makeCommandAdmission = Effect.fn("j5.sharing.commandAdmission.makeC
       );
     const dispatchCommand: CommandAdmission["dispatchCommand"] = (command, dispatch) =>
       checked(command).pipe(
+        Effect.tap(personaQueuedEdit),
         Effect.flatMap((admitted) =>
           conversation.dispatch(person, admitted, (stamped) =>
             Effect.gen(function* () {

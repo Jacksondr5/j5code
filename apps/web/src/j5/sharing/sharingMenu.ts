@@ -71,6 +71,34 @@ export function withSharingMenuItems<Id extends string>(
   });
 }
 
+/**
+ * Upstream's own items as `withSharingMenuItems` leaves them, with none of J5's added: for a reader
+ * that draws the list itself, as Cmd+K does, where J5's sharing rows already stand.
+ */
+export function narrowThreadMenuItems<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  thread: ScopedThreadRef,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  return narrowedItems(items, accessOn(thread));
+}
+
+function narrowedItems<Id extends string>(
+  items: ReadonlyArray<ContextMenuItem<Id>>,
+  access: SharingMenuAccess | null,
+): ReadonlyArray<ContextMenuItem<Id>> {
+  const removed = (item: ContextMenuItem<Id>) =>
+    access !== null &&
+    ((!access.owner && OWNERS_ONLY.has(item.id)) ||
+      (access.level === "viewer" && NOT_A_VIEWERS.has(item.id)));
+  return items
+    .filter((item) => !removed(item))
+    .map((item) =>
+      access !== null && !access.startsInProject && STARTS_A_THREAD.has(item.id)
+        ? { ...item, disabled: true }
+        : item,
+    );
+}
+
 /** `withSharingMenuItems` with what it reads given; see there. */
 export function sharingMenuItems<Id extends string>(
   items: ReadonlyArray<ContextMenuItem<Id>>,
@@ -84,17 +112,7 @@ export function sharingMenuItems<Id extends string>(
     icon: "users",
     disabled: !device.canShare,
   };
-  const removed = (item: ContextMenuItem<Id>) =>
-    access !== null &&
-    ((!access.owner && OWNERS_ONLY.has(item.id)) ||
-      (access.level === "viewer" && NOT_A_VIEWERS.has(item.id)));
-  const kept = items
-    .filter((item) => !removed(item))
-    .map((item) =>
-      access !== null && !access.startsInProject && STARTS_A_THREAD.has(item.id)
-        ? { ...item, disabled: true }
-        : item,
-    );
+  const kept = narrowedItems(items, access);
   const copy = kept.findIndex((item) => item.id === "copy");
   const withShare: ReadonlyArray<ContextMenuItem<Id | SharingMenuActionId>> =
     copy === -1 ? [...kept, share] : [...kept.slice(0, copy + 1), share, ...kept.slice(copy + 1)];

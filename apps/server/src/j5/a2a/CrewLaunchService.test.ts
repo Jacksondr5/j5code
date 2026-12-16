@@ -367,7 +367,10 @@ it.effect("creates approved seats and additions without starting turns", () =>
           AnalyticsService,
           AnalyticsService.of({
             record: (event, properties = {}) =>
-              Effect.sync(() => void launches.push({ event, ...properties })),
+              Effect.sync(() => {
+                launches.push({ event, ...properties });
+                return true;
+              }),
             flush: Effect.void,
             recordOwners: () => Effect.void,
           }),

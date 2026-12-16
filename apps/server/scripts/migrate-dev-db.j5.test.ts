@@ -13,7 +13,7 @@ import {
 } from "../src/j5/a2a/Migrations.ts";
 import { setProcessHome } from "../src/j5/test-support/processEnv.ts";
 import { runMigrations } from "../src/persistence/Migrations.ts";
-import { runMigrateDevDb } from "./migrate-dev-db.ts";
+import { dropResumableFamilies, runMigrateDevDb } from "./migrate-dev-db.ts";
 
 const withDatabase = <A, E, R>(
   databasePath: string,
@@ -184,6 +184,9 @@ it.layer(NodeServices.layer)("migrate-dev-db in J5", (it) => {
           threadsPerProject: 10,
         }).pipe(Effect.flip);
         assert.equal(error._tag, "MigrateDevDbSharedHomeError");
+        // Dropping resumable threads in place refuses it too, before it opens the file.
+        const refused = yield* Effect.flip(dropResumableFamilies(source));
+        assert.equal(refused._tag, "MigrateDevDbSharedHomeError");
       }
     }),
   );

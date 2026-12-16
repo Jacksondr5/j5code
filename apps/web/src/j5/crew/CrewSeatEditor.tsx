@@ -181,7 +181,10 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
               <SelectItem
                 key={option.value}
                 value={option.value}
-                disabled={option.value === "existing_worktree" && !options?.worktrees.length}
+                disabled={
+                  (option.value === "worktree" && options.cwd === null) ||
+                  (option.value === "existing_worktree" && !options.worktrees.length)
+                }
               >
                 {messages(option.label)}
               </SelectItem>
@@ -190,7 +193,14 @@ function CrewSeatWorkspaceField(props: CrewSeatEditorProps) {
         </Select>
       </div>
       <p className="text-xs text-muted-foreground">
-        <T>Where this member will work.</T>
+        {workspace?.type === "worktree" ? (
+          <T>
+            Only the primary repository is pinned. Any companion repositories are resolved when the
+            worktree is prepared.
+          </T>
+        ) : (
+          <T>Where this member will work.</T>
+        )}
       </p>
       {workspace?.type === "worktree" ? (
         <div className="grid min-w-0 gap-1.5 text-xs text-muted-foreground">

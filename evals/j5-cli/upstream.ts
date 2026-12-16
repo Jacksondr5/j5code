@@ -9,8 +9,11 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeZlib from "node:zlib";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { FetchHttpClient } from "effect/http";
@@ -23,6 +26,7 @@ import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationCo
 import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.ts";
 import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.ts";
 import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.ts";
+import { FeedbackToolkit } from "../../apps/server/src/mcp/toolkits/feedback/tools.ts";
 import { HtmlToolkit } from "../../apps/server/src/mcp/toolkits/html/tools.ts";
 import { IssuesToolkit } from "../../apps/server/src/mcp/toolkits/issues/tools.ts";
 import { MessageToolkit } from "../../apps/server/src/mcp/toolkits/message/tools.ts";
@@ -44,6 +48,7 @@ import {
   J5OrchestratorToolkit,
   J5ProjectToolkit,
   J5ThreadToolkit,
+  J5WorkflowToolkit,
 } from "../../apps/server/src/j5/a2a/mcp/upstreamCatalog.ts";
 import {
   answerToolCall,
@@ -55,6 +60,8 @@ import {
   pastedText,
   type SampleRun,
   t3Default,
+  withBackgroundWait,
+  withDevices,
   worldFilePaths,
 } from "../mcp-tool-use/run.ts";
 import { deviceFailure, isDeviceTool } from "../mcp-tool-use/devices.ts";
@@ -162,6 +169,13 @@ export const loadCases = (ids: ReadonlyArray<string>, catalog: Catalog, suite: S
   return ids.length === 0 ? all : all.filter((testCase) => ids.includes(testCase.id));
 };
 
+/** What the case's world lets its agent use, as J5's server would tell the harness. */
+export const agentToolOptions = ({ setup }: McpToolUseCase) => ({
+  agentFeedback: setup.world?.agentFeedback ?? "off",
+  browserToolsAvailable: setup.world?.browserAgentAccess !== false,
+  deviceToolsAvailable: setup.world?.deviceAgentAccess !== false,
+});
+
 /**
  * Upstream's sample state, built on its Claude template. Only the state is used here (the fake
  * world, linked PRs, task numbers); the real harness supplies its own prompt and tools.
@@ -173,16 +187,20 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
     ).toString("utf8"),
   ).request.provider_native;
   const { role } = testCase.setup;
+  const access = agentToolOptions(testCase);
   const base = buildBase(template, {
     model: "claude-sonnet-5-5",
     keepUserInstructions: false,
     subagent: role === "delegated-child",
     nativeSubagent: role === "native-subagent",
     links: testCase.setup.linkedEnvironments === true,
-    deviceAccess: testCase.setup.world?.deviceAgentAccess !== false,
+    forge: testCase.setup.forge !== false,
+    agentFeedback: access.agentFeedback,
+    browserAccess: access.browserToolsAvailable,
+    deviceAccess: access.deviceToolsAvailable,
   });
   // Upstream's list lacks J5's tools; earlier turns that call one load it from the catalog.
-  const missing = t3McpTools(testCase, catalog)
+  const missing = t3McpTools(testCase, catalog, { codex: false })
     .map((tool) => ({
       name: `mcp__t3-code__${tool.name}`,
       description: tool.description,
@@ -195,6 +213,16 @@ export const sampleFor = (testCase: McpToolUseCase, model: string, catalog: Cata
     model: model as BaseModel,
   });
 };
+
+/**
+ * The parts of the case's world upstream builds before a run: its fake device hosts, and its
+ * background tasks with the results earlier `t3_background_wait` calls got. Device hosts live
+ * until the scope closes.
+ */
+export const prepareWorld = (sample: Sample) =>
+  Effect.andThen(withDevices(sample), withBackgroundWait(sample)).pipe(
+    Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+  );
 
 /** Neither CLI can resume a turn without a new user message, which these cases need. */
 export const UNSUPPORTED_EMPTY_PROMPT = "Unsupported: the case resumes without a user message.";
@@ -261,6 +289,7 @@ const CATALOGS = {
     ProjectToolkit,
     EnvironmentToolkit,
     ThemeToolkit,
+    FeedbackToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
     PullRequestsToolkit,
@@ -281,6 +310,8 @@ const CATALOGS = {
     J5ProjectToolkit,
     J5EnvironmentToolkit,
     J5ArtifactToolkit,
+    J5WorkflowToolkit,
+    FeedbackToolkit,
     ThemeToolkit,
     PreviewControlsToolkit,
     WorktreeToolkit,
@@ -297,13 +328,20 @@ export const isCatalog = (value: string): value is Catalog => value in CATALOGS;
 /**
  * The tools the server lists for this case's thread: each tool's own EnabledWhen rule, run with
  * the invocation context T3 would give the thread (child or not, links beta off unless the case
- * turns it on, not a link session).
+ * turns it on, not a link session, agent feedback as the case's world sets it). Claude Code can
+ * hold for background work and Codex cannot, which decides `t3_background_wait`.
  */
-export const t3McpTools = (testCase: McpToolUseCase, catalog: Catalog) => {
+export const t3McpTools = (
+  testCase: McpToolUseCase,
+  catalog: Catalog,
+  harness: { readonly codex: boolean },
+) => {
   const scope = {
     thread: { subagent: testCase.setup.role === "delegated-child" },
+    capabilities: new Set(harness.codex ? [] : ["background-wait"]),
     linkedEnvironments: testCase.setup.linkedEnvironments === true,
     forge: testCase.setup.forge !== false,
+    agentFeedback: testCase.setup.world?.agentFeedback ?? "off",
   } as unknown as McpInvocationContext.McpInvocationContext["Service"];
   const client = { protocolVersion: "2025-06-18", capabilities: {} };
   const enabled = (tool: Tool.Any) => {

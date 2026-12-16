@@ -610,6 +610,7 @@ const makeLayer = (daemon: boolean) =>
                 json_extract(thread.payload_json, '$.lineage.relationshipToParent'), ''
               ) <> 'subagent'
               AND COALESCE(json_extract(thread.payload_json, '$.lineage.sideChat'), 0) <> 1
+              AND COALESCE(json_extract(thread.payload_json, '$.lineage.workflowStep'), 0) <> 1
               AND json_extract(thread.payload_json, '$.delegatedFrom') IS NULL
               AND NOT EXISTS (
                 SELECT 1 FROM j5_a2a_comm_event AS joined
